@@ -52,7 +52,7 @@ modules and platforms using `ci/module-graph.json`. After changing module depend
 module, run `CI=true ./gradlew ciModuleGraph` and commit the JSON (PR CI runs `--check` whenever
 build logic changes). Preview a branch with
 `python3 scripts/ci/affected_targets.py --base origin/develop --explain`. Pushes to `develop` still
-build everything.
+build everything. Full guide: `docs/CI.md`.
 
 **Important:** Always use the `noFirebase` build variant for local development. This is set as the
 default (`isDefault = true`). The `full` flavor requires `google-services.json` secrets.
