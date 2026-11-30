@@ -50,6 +50,9 @@ class WorkerInfoViewModel(
         return !alreadyRunning && backgroundWorkHandler.runNow(model.workerKey)
     }
 
+    /** False on platforms where there is no finished work to clear. */
+    val canClearFinished: Boolean get() = workRepository.canPruneWork
+
     fun clearFinished() {
         workRepository.pruneWork()
     }

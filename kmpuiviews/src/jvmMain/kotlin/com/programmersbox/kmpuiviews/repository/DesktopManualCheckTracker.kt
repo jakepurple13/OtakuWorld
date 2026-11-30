@@ -22,9 +22,14 @@ class DesktopManualCheckTracker {
     @Volatile
     private var job: Job? = null
 
-    /** Remembers the coroutine running the check so [cancel] can stop it. */
+    /** The coroutine running the check; null once it has completed. */
+    internal val trackedJob: Job? get() = job
+
+    /** Remembers the coroutine running the check so [cancel] can stop it, and forgets it once it completes. */
     fun track(job: Job) {
         this.job = job
+        // Runs at once if the job already completed
+        job.invokeOnCompletion { if (this.job === job) this.job = null }
     }
 
     /** Cancels the running check; its runner ends the state as not RUNNING. */
@@ -56,6 +61,14 @@ class DesktopManualCheckTracker {
         }
     }
 
+    /** Ends the run as stopped by the user: not a failure. */
+    fun finishCancelled() {
+        _state.update { current ->
+            val last = current.firstOrNull()
+            listOf(info(CANCELLED, last?.source.orEmpty(), last?.progress, last?.max))
+        }
+    }
+
     fun finish(success: Boolean) {
         _state.update { current ->
             val last = current.firstOrNull()
@@ -75,5 +88,6 @@ class DesktopManualCheckTracker {
         const val RUNNING = "RUNNING"
         const val SUCCEEDED = "SUCCEEDED"
         const val FAILED = "FAILED"
+        const val CANCELLED = "CANCELLED"
     }
 }

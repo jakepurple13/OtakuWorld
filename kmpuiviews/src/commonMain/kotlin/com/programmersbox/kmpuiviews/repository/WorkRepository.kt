@@ -10,6 +10,9 @@ interface WorkRepository {
     val manualCheck: Flow<List<WorkInfoKmp>>
     val allWorkCheck: Flow<List<WorkInfoKmp>>
     fun pruneWork()
+
+    /** False where [pruneWork] does nothing, so callers can hide the action. */
+    val canPruneWork: Boolean get() = true
     fun checkManually()
 
     /**

@@ -67,7 +67,7 @@ class WorkerInfoViewModelTest {
         override fun restoreResultsFlow(): Flow<List<ItemResult>> = flowOf(emptyList())
     }
 
-    private class FakeRepository : WorkRepository {
+    private class FakeRepository(override val canPruneWork: Boolean = true) : WorkRepository {
         var pruneCalls = 0
         override val manualCheck: Flow<List<WorkInfoKmp>> = flowOf(emptyList())
         override val allWorkCheck: Flow<List<WorkInfoKmp>> = flowOf(emptyList())
@@ -254,5 +254,10 @@ class WorkerInfoViewModelTest {
         viewModel(FakeHandler(), repository).clearFinished()
 
         assertEquals(1, repository.pruneCalls)
+    }
+
+    @Test fun `canClearFinished follows the repository`() {
+        assertTrue(viewModel(FakeHandler(), FakeRepository(canPruneWork = true)).canClearFinished)
+        assertFalse(viewModel(FakeHandler(), FakeRepository(canPruneWork = false)).canClearFinished)
     }
 }
