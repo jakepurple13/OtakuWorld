@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.repository
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -17,6 +18,19 @@ class DesktopManualCheckTracker {
     val state: StateFlow<List<WorkInfoKmp>> = _state.asStateFlow()
 
     val isRunning: Boolean get() = _state.value.any { it.state == RUNNING }
+
+    @Volatile
+    private var job: Job? = null
+
+    /** Remembers the coroutine running the check so [cancel] can stop it. */
+    fun track(job: Job) {
+        this.job = job
+    }
+
+    /** Cancels the running check; its runner ends the state as not RUNNING. */
+    fun cancel() {
+        job?.cancel()
+    }
 
     fun tryStart(): Boolean {
         var started = false

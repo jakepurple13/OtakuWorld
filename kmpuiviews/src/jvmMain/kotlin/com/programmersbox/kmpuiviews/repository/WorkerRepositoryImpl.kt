@@ -36,7 +36,7 @@ class WorkerRepositoryImpl(
 
     private fun run(data: SyncCheckWorker.SyncCheckData): Boolean {
         if (!tracker.tryStart()) return false
-        scope.launch {
+        val job = scope.launch {
             try {
                 val result = TestTaskRunner.runTask(
                     SyncCheckWorker(),
@@ -54,6 +54,7 @@ class WorkerRepositoryImpl(
                 if (tracker.isRunning) tracker.finish(false)
             }
         }
+        tracker.track(job)
         return true
     }
 }

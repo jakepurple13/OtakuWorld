@@ -32,6 +32,7 @@ import dev.nucleusframework.scheduler.TaskResult
 import dev.nucleusframework.scheduler.inputData
 import dev.nucleusframework.scheduler.testing.TestTaskRunner
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
@@ -161,11 +162,17 @@ class BackgroundWorkHandlerImpl(
     }
 
     override fun cancel(uuid: String) {
-        // Only OS-scheduled tasks can be cancelled; in-app runs (manual check, backup) cannot
-        val isScheduled = runCatching { DesktopTaskScheduler.getAllTasks() }
-            .getOrDefault(emptyList())
-            .any { it.taskId.value == uuid }
-        if (isScheduled) DesktopTaskScheduler.cancel(TaskId(uuid))
+        if (uuid == ManualSyncId.value) {
+            tracker.cancel()
+            return
+        }
+        // Otherwise only OS-scheduled tasks can be cancelled; in-app backup/restore cannot
+        scope.launch {
+            val isScheduled = runCatching { DesktopTaskScheduler.getAllTasks() }
+                .getOrDefault(emptyList())
+                .any { it.taskId.value == uuid }
+            if (isScheduled) DesktopTaskScheduler.cancel(TaskId(uuid))
+        }
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -315,6 +322,9 @@ class SyncCheckWorker : DesktopTask, KoinComponent {
             }
 
             TaskResult.Success
+        } catch (e: CancellationException) {
+            // Let a cancelled manual check end as cancelled, not as a failed check
+            throw e
         } catch (e: Exception) {
             //update.sendFinishedNotification()
             TaskResult.Failure(e.message.orEmpty())

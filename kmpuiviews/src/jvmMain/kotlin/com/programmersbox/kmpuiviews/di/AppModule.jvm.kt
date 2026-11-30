@@ -91,7 +91,7 @@ actual fun platformModule(): Module = module {
     )
     desktopWorkerDisplay(
         BackgroundWorkHandlerImpl.ManualSyncId,
-        "Check favorites for updates",
+        "Manual update check",
         "Looks for new chapters and episodes on your favorites.",
         WorkerIcon.Update,
     )

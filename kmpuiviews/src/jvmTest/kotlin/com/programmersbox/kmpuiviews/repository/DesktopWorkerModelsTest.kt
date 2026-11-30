@@ -10,6 +10,7 @@ import dev.nucleusframework.scheduler.TaskId
 import dev.nucleusframework.scheduler.TaskInfo
 import dev.nucleusframework.scheduler.TaskResult
 import dev.nucleusframework.scheduler.TaskState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -136,6 +137,36 @@ class DesktopWorkerModelsTest {
             thrown.recordDesktopRun(TaskId(sync), now = { 7 }) { error("crash") }
         }
         assertEquals("finish sync-7 Failed crash 7", thrown.calls.last())
+    }
+
+    @Test
+    fun `recordDesktopRun stores cancellation as stopped`() = runBlocking {
+        val history = FakeHistory()
+        assertFailsWith<CancellationException> {
+            history.recordDesktopRun(TaskId(manualSync), now = { 9 }) { throw CancellationException("job cancelled") }
+        }
+        assertEquals("finish manualSync-9 Stopped Cancelled 9", history.calls.last())
+    }
+
+    @Test
+    fun `history-only stopped run is cancelled`() {
+        val runs = listOf(WorkRun(backup, "backup-5", 5, 6, WorkRunResult.Stopped, "Cancelled"))
+        val model = models(history = mapOf(backup to runs)).single()
+        assertEquals(WorkerState.Cancelled, model.state)
+        assertEquals("Cancelled", model.lastResultMessage)
+    }
+
+    @Test
+    fun `history-only open run is running`() {
+        val runs = listOf(
+            WorkRun(backup, "backup-1", 1, 2, WorkRunResult.Succeeded, null),
+            WorkRun(backup, "backup-5", 5, null, null, null),
+        )
+        val model = models(history = mapOf(backup to runs)).single()
+        assertEquals(WorkerState.Running, model.state)
+        assertEquals(5L, model.startedAtMillis)
+        assertNull(model.workerProgress)
+        assertEquals("In-app runner", model.owner)
     }
 
     @Test

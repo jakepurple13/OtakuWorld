@@ -42,6 +42,9 @@ suspend fun WorkRunHistory.recordDesktopRun(
     safely { runStarted(workId, taskId.value, startedAt) }
     val result = try {
         block()
+    } catch (e: CancellationException) {
+        withContext(NonCancellable) { safely { runFinished(workId, WorkRunResult.Stopped, "Cancelled", now()) } }
+        throw e
     } catch (e: Throwable) {
         withContext(NonCancellable) { safely { runFinished(workId, WorkRunResult.Failed, e.message, now()) } }
         throw e
@@ -178,12 +181,17 @@ fun desktopWorkerModels(
     val historyOnly = history
         .filterKeys { it !in taken }
         .mapNotNull { (key, runs) ->
-            val newest = runs.lastOrNull { it.result != null } ?: return@mapNotNull null
-            val result = newest.result ?: return@mapNotNull null
+            val newest = runs.lastOrNull() ?: return@mapNotNull null
+            // An open newest run is still going (in-app or in the scheduler's process); no progress is known
+            val state = if (newest.endedAtMillis == null) WorkerState.Running else when (newest.result) {
+                WorkRunResult.Failed -> WorkerState.Failed
+                WorkRunResult.Stopped -> WorkerState.Cancelled
+                WorkRunResult.Succeeded, null -> WorkerState.Succeeded
+            }
             model(
                 key = key,
-                state = if (result == WorkRunResult.Failed) WorkerState.Failed else WorkerState.Succeeded,
-                status = result.name,
+                state = state,
+                status = state.name,
                 owner = IN_APP_OWNER,
                 runCount = runs.size,
                 lastResultMessage = newest.message,
