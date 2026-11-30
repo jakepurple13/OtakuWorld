@@ -52,6 +52,7 @@ import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.worker_details
 import otakuworld.kmpuiviews.generated.resources.worker_keep_running
+import otakuworld.kmpuiviews.generated.resources.worker_next_due_now
 import otakuworld.kmpuiviews.generated.resources.worker_next_in
 import otakuworld.kmpuiviews.generated.resources.worker_nothing_running
 import otakuworld.kmpuiviews.generated.resources.worker_run_now
@@ -282,9 +283,12 @@ private fun IdleText(nextUp: WorkerInfoModel?, nowMillis: () -> Long) {
     val scheme = MaterialTheme.colorScheme
     val nothing = stringResource(Res.string.worker_nothing_running)
     val nextAt = nextUp?.nextRunAtMillis
-    val next = if (nextUp != null && nextAt != null) {
-        stringResource(Res.string.worker_next_in, nextUp.title, formatDuration(nextAt - nowMillis()))
-    } else null
+    val now = nowMillis()
+    val next = when {
+        nextUp == null || nextAt == null -> null
+        nextAt <= now -> stringResource(Res.string.worker_next_due_now, nextUp.title)
+        else -> stringResource(Res.string.worker_next_in, nextUp.title, formatDuration(nextAt - now))
+    }
     Text(
         buildAnnotatedString {
             append(nothing)

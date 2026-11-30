@@ -2,12 +2,17 @@ package com.programmersbox.kmpuiviews.presentation.settings.workerinfo
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import com.programmersbox.kmpuiviews.repository.WorkRun
 import com.programmersbox.kmpuiviews.repository.WorkRunResult
@@ -17,6 +22,7 @@ import com.programmersbox.kmpuiviews.utils.toLocalDateTime
 import kotlinx.datetime.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 @OptIn(ExperimentalTestApi::class)
 class WorkerComponentsTest {
@@ -174,6 +180,71 @@ class WorkerComponentsTest {
             )
         }
         onNodeWithText(expected).assertIsDisplayed()
+    }
+
+    @Test
+    fun overdueScheduledCardSaysDueNow() = runComposeUiTest {
+        setWorkerContent {
+            WorkerCard(
+                model = scheduled.copy(nextRunAtMillis = now - 5_000),
+                nowMillis = { now },
+                expanded = false,
+                flash = false,
+                onToggle = {},
+                onCancel = {},
+                onRunNow = {},
+                onCopy = {},
+                onRunClick = {},
+            )
+        }
+        onNodeWithText("Due now").assertIsDisplayed()
+    }
+
+    @Test
+    fun hourlyScheduleReadsEveryHour() = runComposeUiTest {
+        setWorkerContent {
+            WorkerCard(
+                model = scheduled.copy(repeatIntervalMillis = hour),
+                nowMillis = { now },
+                expanded = true,
+                flash = false,
+                onToggle = {},
+                onCancel = {},
+                onRunNow = {},
+                onCopy = {},
+                onRunClick = {},
+            )
+        }
+        // Shown in the meta chip and the details list
+        onAllNodesWithText("Repeats every hour").onFirst().assertIsDisplayed()
+    }
+
+    @Test
+    fun cancelConfirmKeepsTitleCase() = runComposeUiTest {
+        setWorkerContent {
+            WorkerCard(
+                model = scheduled,
+                nowMillis = { now },
+                expanded = true,
+                flash = false,
+                onToggle = {},
+                onCancel = {},
+                onRunNow = {},
+                onCopy = {},
+                onRunClick = {},
+            )
+        }
+        onNodeWithText("Cancel…").performClick()
+        onNodeWithText("Cancel Check extensions?", substring = true).assertIsDisplayed()
+    }
+
+    @Test
+    fun timelineTapInTopPadHitsNoLane() = runComposeUiTest {
+        var tapped: WorkerInfoModel? = null
+        setWorkerContent { WorkerTimeline(lanes = listOf(scheduled), nowMillis = { now }, onLaneClick = { tapped = it }) }
+        onNodeWithContentDescription("Scheduled work from 2 hours ago to 22 hours ahead")
+            .performTouchInput { click(Offset(centerX, 1f)) }
+        assertNull(tapped)
     }
 
     private fun ComposeUiTest.setWorkerContent(is24Hour: Boolean = false, content: @Composable () -> Unit) =

@@ -87,6 +87,7 @@ import otakuworld.kmpuiviews.generated.resources.worker_kv_run_count
 import otakuworld.kmpuiviews.generated.resources.worker_kv_schedule
 import otakuworld.kmpuiviews.generated.resources.worker_kv_tags
 import otakuworld.kmpuiviews.generated.resources.worker_kv_worker
+import otakuworld.kmpuiviews.generated.resources.worker_due_now
 import otakuworld.kmpuiviews.generated.resources.worker_next_at
 import otakuworld.kmpuiviews.generated.resources.worker_next_run_in
 import otakuworld.kmpuiviews.generated.resources.worker_ran_at
@@ -192,7 +193,7 @@ fun WorkerCard(
                         ConfirmPanel(
                             message = buildAnnotatedString {
                                 withStyle(SpanStyle(fontWeight = FontWeight.Bold)) {
-                                    append(stringResource(Res.string.worker_cancel_question, model.title.lowercase()))
+                                    append(stringResource(Res.string.worker_cancel_question, model.title))
                                 }
                                 append(' ')
                                 append(
@@ -250,7 +251,11 @@ private fun StatusLine(model: WorkerInfoModel, nowMillis: () -> Long) {
 @Composable
 private fun statusLine(model: WorkerInfoModel, now: Long): String {
     val next = model.nextRunAtMillis
-    val nextText = next?.let { stringResource(Res.string.worker_next_run_in, formatDuration(it - now)) }
+    val nextText = next?.let {
+        // Overdue work waits for the OS to start it; a "0m 00s" countdown would look stuck
+        if (it <= now) stringResource(Res.string.worker_due_now)
+        else stringResource(Res.string.worker_next_run_in, formatDuration(it - now))
+    }
     return when (model.state) {
         WorkerState.Scheduled -> nextText ?: scheduleText(model)
         WorkerState.Waiting -> model.waitingReason ?: nextText ?: stateLabel(model.state)

@@ -83,6 +83,7 @@ import otakuworld.kmpuiviews.generated.resources.worker_clear_finished
 import otakuworld.kmpuiviews.generated.resources.worker_cleared
 import otakuworld.kmpuiviews.generated.resources.worker_collapse_all
 import otakuworld.kmpuiviews.generated.resources.worker_details_copied
+import otakuworld.kmpuiviews.generated.resources.worker_empty_all
 import otakuworld.kmpuiviews.generated.resources.worker_empty_filter
 import otakuworld.kmpuiviews.generated.resources.worker_expand_all
 import otakuworld.kmpuiviews.generated.resources.worker_kv_id
@@ -94,9 +95,6 @@ import otakuworld.kmpuiviews.generated.resources.worker_kv_run_count
 import otakuworld.kmpuiviews.generated.resources.worker_kv_schedule
 import otakuworld.kmpuiviews.generated.resources.worker_kv_tags
 import otakuworld.kmpuiviews.generated.resources.worker_kv_worker
-import otakuworld.kmpuiviews.generated.resources.worker_one_time
-import otakuworld.kmpuiviews.generated.resources.worker_repeats_daily
-import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_hours
 import otakuworld.kmpuiviews.generated.resources.worker_result_failed
 import otakuworld.kmpuiviews.generated.resources.worker_result_stopped
 import otakuworld.kmpuiviews.generated.resources.worker_result_succeeded
@@ -312,16 +310,18 @@ fun WorkerInfoScreen(
                     title = { Text(stringResource(Res.string.worker_screen_title)) },
                     navigationIcon = { BackButton() },
                     actions = {
-                        IconButton(
-                            onClick = {
-                                viewModel.clearFinished()
-                                snack { getString(Res.string.worker_cleared) }
+                        if (viewModel.canClearFinished) {
+                            IconButton(
+                                onClick = {
+                                    viewModel.clearFinished()
+                                    snack { getString(Res.string.worker_cleared) }
+                                }
+                            ) {
+                                Icon(
+                                    Icons.Default.CleaningServices,
+                                    contentDescription = stringResource(Res.string.worker_clear_finished)
+                                )
                             }
-                        ) {
-                            Icon(
-                                Icons.Default.CleaningServices,
-                                contentDescription = stringResource(Res.string.worker_clear_finished)
-                            )
                         }
                     }
                 )
@@ -477,7 +477,11 @@ private fun LazyListScope.emptyFilterItem(state: WorkerScreenState) {
     if (state.items.isEmpty()) {
         item(key = "empty") {
             Text(
-                stringResource(Res.string.worker_empty_filter, stringResource(state.filter.label).lowercase()),
+                if (state.filter == WorkerFilter.All) {
+                    stringResource(Res.string.worker_empty_all)
+                } else {
+                    stringResource(Res.string.worker_empty_filter, stringResource(state.filter.label).lowercase())
+                },
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 textAlign = TextAlign.Center,
@@ -514,20 +518,14 @@ private fun SectionLabel(
     }
 }
 
-private suspend fun scheduleTextOf(model: WorkerInfoModel): String {
-    val interval = model.repeatIntervalMillis
-    return when {
-        interval == null || !model.isPeriodic -> getString(Res.string.worker_one_time)
-        interval >= 24 * HOUR -> getString(Res.string.worker_repeats_daily)
-        else -> getString(Res.string.worker_repeats_every_hours, (interval / HOUR).toInt().coerceAtLeast(1))
-    }
-}
-
 /** The same key/values the details list shows, one "key: value" per line, under the title and state. */
 private suspend fun detailsText(model: WorkerInfoModel, format: DateTimeFormat<LocalDateTime>): String = buildList {
     add(model.title)
     add(model.state.name)
-    add("${getString(Res.string.worker_kv_schedule)}: ${scheduleTextOf(model)}")
+    val schedule = scheduleLabel(model).let { label ->
+        label.count?.let { getString(label.resource, it) } ?: getString(label.resource)
+    }
+    add("${getString(Res.string.worker_kv_schedule)}: $schedule")
     if (model.isLive) {
         model.nextRunAtMillis?.let { add("${getString(Res.string.worker_kv_next_run)}: ${formatDateTime(it, format)}") }
     } else {

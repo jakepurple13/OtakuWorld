@@ -10,7 +10,10 @@ import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.worker_one_time
+import org.jetbrains.compose.resources.StringResource
 import otakuworld.kmpuiviews.generated.resources.worker_repeats_daily
+import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_days
+import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_hour
 import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_hours
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
@@ -18,14 +21,20 @@ import kotlin.time.Instant
 private const val SECOND = 1_000L
 private const val MINUTE = 60 * SECOND
 internal const val HOUR = 60 * MINUTE
+private const val DAY = 24 * HOUR
 
-/** "2h 14m" at an hour or more, otherwise "4m 05s" (mockup `dur`). */
+/** "6d 23h" at a day or more, "2h 14m" at an hour or more, otherwise "4m 05s" (mockup `dur`). */
 internal fun formatDuration(millis: Long): String {
     val ms = millis.coerceAtLeast(0)
-    val h = ms / HOUR
+    val d = ms / DAY
+    val h = ms % DAY / HOUR
     val m = ms % HOUR / MINUTE
     val s = ms % MINUTE / SECOND
-    return if (h > 0) "${h}h ${m.toString().padStart(2, '0')}m" else "${m}m ${s.toString().padStart(2, '0')}s"
+    return when {
+        d > 0 -> "${d}d ${h}h"
+        h > 0 -> "${h}h ${m.toString().padStart(2, '0')}m"
+        else -> "${m}m ${s.toString().padStart(2, '0')}s"
+    }
 }
 
 @OptIn(ExperimentalTime::class)
@@ -50,12 +59,25 @@ fun formatWeekdayClock(millis: Long, format: DateTimeFormat<LocalDateTime>): Str
 internal val WorkerInfoModel.isLive: Boolean
     get() = state == WorkerState.Scheduled || state == WorkerState.Waiting || state == WorkerState.Running
 
+/** A schedule string and its count argument, if it takes one. */
+internal data class ScheduleLabel(val resource: StringResource, val count: Int? = null)
+
+/** "One time", "Repeats every hour/N hours", or, for whole days, "Repeats every day/N days". */
+internal fun scheduleLabel(model: WorkerInfoModel): ScheduleLabel {
+    val interval = model.repeatIntervalMillis
+    if (interval == null || !model.isPeriodic) return ScheduleLabel(Res.string.worker_one_time)
+    if (interval >= DAY && interval % DAY == 0L) {
+        val days = (interval / DAY).toInt()
+        return if (days == 1) ScheduleLabel(Res.string.worker_repeats_daily)
+        else ScheduleLabel(Res.string.worker_repeats_every_days, days)
+    }
+    val hours = (interval / HOUR).toInt().coerceAtLeast(1)
+    return if (hours == 1) ScheduleLabel(Res.string.worker_repeats_every_hour)
+    else ScheduleLabel(Res.string.worker_repeats_every_hours, hours)
+}
+
 @Composable
 internal fun scheduleText(model: WorkerInfoModel): String {
-    val interval = model.repeatIntervalMillis
-    return when {
-        interval == null || !model.isPeriodic -> stringResource(Res.string.worker_one_time)
-        interval >= 24 * HOUR -> stringResource(Res.string.worker_repeats_daily)
-        else -> stringResource(Res.string.worker_repeats_every_hours, (interval / HOUR).toInt().coerceAtLeast(1))
-    }
+    val label = scheduleLabel(model)
+    return label.count?.let { stringResource(label.resource, it) } ?: stringResource(label.resource)
 }

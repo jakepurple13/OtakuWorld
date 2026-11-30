@@ -64,9 +64,11 @@ fun WorkSnapshot.toWorkerInfoModel(
     val key = workerKeyOf(tags, registry)
     val display = registry.forKey(key)
     val runs = history[key].orEmpty()
+    // WorkManager documents stopReason as meaningful only once the work has been attempted
+    val waitingFor = waitingReason?.takeIf { runAttemptCount > 0 }
     val workerState = when (state) {
         "RUNNING" -> WorkerState.Running
-        "ENQUEUED" -> if (waitingReason != null) WorkerState.Waiting else WorkerState.Scheduled
+        "ENQUEUED" -> if (waitingFor != null) WorkerState.Waiting else WorkerState.Scheduled
         "BLOCKED" -> WorkerState.Waiting
         "SUCCEEDED" -> WorkerState.Succeeded
         "FAILED" -> WorkerState.Failed
@@ -97,7 +99,7 @@ fun WorkSnapshot.toWorkerInfoModel(
         workerProgress = if (current != null && max != null) {
             WorkerProgress(current, max, progress["source"] as? String)
         } else null,
-        waitingReason = waitingReason,
+        waitingReason = waitingFor,
         isRunNow = isRunNow,
         canRunNow = display?.allowRunNow == true && !isRunNow,
         history = runs,

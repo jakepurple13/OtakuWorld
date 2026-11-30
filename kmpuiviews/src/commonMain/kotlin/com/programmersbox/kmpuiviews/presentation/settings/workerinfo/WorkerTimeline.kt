@@ -46,6 +46,7 @@ import otakuworld.kmpuiviews.generated.resources.worker_timeline_ahead
 import otakuworld.kmpuiviews.generated.resources.worker_timeline_description
 import otakuworld.kmpuiviews.generated.resources.worker_timeline_hint
 import otakuworld.kmpuiviews.generated.resources.worker_timeline_now
+import kotlin.math.floor
 
 private const val WINDOW_BACK_HOURS = 2
 private const val WINDOW_HOURS = 24
@@ -120,8 +121,9 @@ fun WorkerTimeline(
                         .semantics { contentDescription = description }
                         .pointerInput(Unit) {
                             detectTapGestures { offset ->
-                                val index = ((offset.y - TopPad.toPx()) / LaneHeight.toPx()).toInt()
-                                currentLanes.getOrNull(index)?.let(currentOnClick)
+                                // floor, not toInt: taps in the top pad give a negative index and hit no lane
+                                val index = floor((offset.y - TopPad.toPx()) / LaneHeight.toPx()).toInt()
+                                if (index >= 0) currentLanes.getOrNull(index)?.let(currentOnClick)
                             }
                         }
                 ) {

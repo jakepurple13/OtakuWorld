@@ -22,7 +22,8 @@ class WorkerSnapshotMapperTest {
         waitingReason: String? = null,
         progress: Map<String, Any?> = emptyMap(),
         next: Long = 1000L,
-    ) = WorkSnapshot(id, state, tags, true, 900_000L, next, 0, waitingReason, progress)
+        runAttemptCount: Int = 0,
+    ) = WorkSnapshot(id, state, tags, true, 900_000L, next, runAttemptCount, waitingReason, progress)
 
     private fun map(s: WorkSnapshot, history: Map<String, List<WorkRun>> = emptyMap()) =
         s.toWorkerInfoModel(registry, history, TimeZone.UTC)
@@ -57,10 +58,18 @@ class WorkerSnapshotMapperTest {
 
     @Test
     fun `enqueued with waiting reason maps to Waiting`() {
-        assertEquals(WorkerState.Waiting, map(snapshot(waitingReason = "Constraints")).state)
+        assertEquals(WorkerState.Waiting, map(snapshot(waitingReason = "Constraints", runAttemptCount = 1)).state)
         assertEquals(WorkerState.Running, map(snapshot(state = "RUNNING")).state)
         assertEquals(WorkerState.Waiting, map(snapshot(state = "BLOCKED")).state)
         assertEquals(WorkerState.Cancelled, map(snapshot(state = "CANCELLED")).state)
+    }
+
+    @Test
+    fun `waiting reason before any attempt is ignored`() {
+        // WorkManager documents stopReason as meaningful only once the work has run
+        val m = map(snapshot(waitingReason = "Constraints", runAttemptCount = 0))
+        assertEquals(WorkerState.Scheduled, m.state)
+        assertNull(m.waitingReason)
     }
 
     @Test

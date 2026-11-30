@@ -1032,6 +1032,7 @@
     <string name="worker_filter_done">Done</string>
     <string name="worker_filter_failed">Failed</string>
     <string name="worker_empty_filter">No %1$s work right now.</string>
+    <string name="worker_empty_all">No background work right now.</string>
     <string name="worker_recent_runs">Recent runs</string>
     <string name="worker_succeeded_count">%1$d/%2$d succeeded</string>
     <string name="worker_run_now">Run now</string>
@@ -1042,7 +1043,7 @@
     <string name="worker_cancel">Cancel…</string>
     <string name="worker_cancel_confirm_periodic">It won't run again until the app reschedules it on next launch.</string>
     <string name="worker_cancel_confirm_once">This can't be undone.</string>
-    <string name="worker_stop_confirm_periodic">Stop this? Work done so far keeps its results. It runs again at its next scheduled time.</string>
+    <string name="worker_stop_confirm_periodic">Stop this? Work done so far keeps its results. It won't run again until the app reschedules it on next launch.</string>
     <string name="worker_stop_confirm_run_now">Stop this? Your scheduled run is not affected.</string>
     <string name="worker_keep_running">Keep running</string>
     <string name="worker_stop">Stop</string>
@@ -1051,7 +1052,9 @@
     <string name="worker_clear_finished">Clear finished work</string>
     <string name="worker_cleared">Cleared finished work</string>
     <string name="worker_repeats_every_hours">Repeats every %1$d hours</string>
+    <string name="worker_repeats_every_hour">Repeats every hour</string>
     <string name="worker_repeats_daily">Repeats every day</string>
+    <string name="worker_repeats_every_days">Repeats every %1$d days</string>
     <string name="worker_one_time">One time</string>
     <string name="worker_stop_confirm_once">Stop this? Work done so far is kept.</string>
     <string name="worker_cancel_question">Cancel %1$s?</string>
@@ -1061,6 +1064,8 @@
     <string name="worker_details">Details</string>
     <string name="worker_stop_options">Stop options</string>
     <string name="worker_next_run_in">Next run in %1$s</string>
+    <string name="worker_due_now">Due now</string>
+    <string name="worker_next_due_now">next: %1$s due now</string>
     <string name="worker_next_at">Next %1$s</string>
     <string name="worker_ran_at">Ran %1$s</string>
     <string name="worker_result_succeeded">Succeeded</string>

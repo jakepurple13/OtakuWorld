@@ -55,7 +55,10 @@ import otakuworld.kmpuiviews.generated.resources.worker_succeeded_count
 private val GrowEasing = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 private const val GROW_MILLIS = 400
 private const val STAGGER_MILLIS = 30L
-private const val GROW_WINDOW_MILLIS = 1_000L
+private const val MAX_BARS = 20
+
+// Long enough for the last of 20 staggered bars to finish growing, plus a margin
+private const val GROW_WINDOW_MILLIS = STAGGER_MILLIS * (MAX_BARS - 1) + GROW_MILLIS + 200L
 private val BarShape = RoundedCornerShape(3.dp)
 
 /**
@@ -141,6 +144,9 @@ private fun RunBar(
             scale.snapTo(0f)
             delay(index * STAGGER_MILLIS)
             scale.animateTo(1f, tween(GROW_MILLIS, easing = GrowEasing))
+        } else {
+            // The grow can be cut off mid-way when animate turns false; never leave a bar short
+            scale.snapTo(1f)
         }
     }
     val label = run.resultLabel()
