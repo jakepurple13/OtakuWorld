@@ -143,7 +143,8 @@ private val HiddenCursor by lazy {
  * the mouse shows them (they auto-hide after 3 s while playing), a double-click toggles fullscreen,
  * and the keyboard map is
  * listed in [ShortcutSheet]. [externalSubtitles] are fetched with [referer]; embedded subtitle
- * tracks come from [player].
+ * tracks come from [player]. The picture size is remembered for [showUrl]; null (a download) keeps
+ * it for this screen only.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -151,6 +152,7 @@ fun DesktopPlayerScreen(
     player: DesktopPlayer,
     title: String,
     modifier: Modifier = Modifier,
+    showUrl: String? = null,
     externalSubtitles: List<KmpSubtitle> = emptyList(),
     referer: String? = null,
     streamHeaders: Map<String, String> = emptyMap(),
@@ -186,7 +188,7 @@ fun DesktopPlayerScreen(
     val blur = rememberPlayerBlur(blurOn)
     val feedback = remember { PlayerFeedback() }
     val fullscreen = rememberFullscreen()
-    val zoom = rememberPictureZoom(player, storageHolder.showUrl)
+    val zoom = rememberPictureZoom(player, showUrl)
     var pictureSizeOpen by remember { mutableStateOf(false) }
 
     val barInteraction = remember { MutableInteractionSource() }

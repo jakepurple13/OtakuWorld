@@ -27,6 +27,9 @@ import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlin.math.pow
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 /** Keyboard step for zoom in / out: 10 percentage points of Fit. */
 internal const val ZOOM_KEY_STEP = 0.1f
@@ -100,6 +103,10 @@ internal class PictureZoomState(
     private var from: Rect? = null
     private var animation: Job? = null
 
+    // The unsnapped Fit-relative level during a wheel burst, so small steps can leave a snap zone.
+    private var scrollLevel: Float? = null
+    private var lastScroll: TimeMark? = null
+
     // Written while drawing; plain fields so they never trigger recomposition.
     private var drawn: Rect? = null
     private var container = Size.Zero
@@ -136,6 +143,11 @@ internal class PictureZoomState(
      * still; without one the pan resets, as for a preset change.
      */
     fun change(newSize: PictureSize, anchor: Offset? = Offset.Zero) {
+        scrollLevel = null
+        applySize(newSize, anchor)
+    }
+
+    private fun applySize(newSize: PictureSize, anchor: Offset?) {
         val newPan = if (anchor == null || !known) {
             Offset.Zero
         } else {
@@ -154,8 +166,12 @@ internal class PictureZoomState(
     /** Ctrl/⌘ + wheel: zooms by [ratio] around [pointer] (container px), snapping at Fit and Fill. False until the size is known. */
     fun zoomAt(ratio: Float, pointer: Offset): Boolean {
         if (!known) return false
-        val level = fitLevel(container, video, size)
-        change(zoomTo(size, level * ratio, fillZoom(container, video)), pointer - container.center)
+        val burst = lastScroll?.let { it.elapsedNow() < SCROLL_BURST_IDLE } == true
+        val start = scrollLevel.takeIf { burst } ?: fitLevel(container, video, size)
+        val level = (start * ratio).coerceIn(MIN_ZOOM, MAX_ZOOM)
+        applySize(zoomTo(size, level, fillZoom(container, video)), pointer - container.center)
+        scrollLevel = level
+        lastScroll = TimeSource.Monotonic.markNow()
         return true
     }
 
@@ -173,10 +189,9 @@ internal class PictureZoomState(
         return true
     }
 
-    /** Turning remembering off forgets the show's saved size; turning it on saves the current one. */
+    /** Turning remembering off forgets the show's saved size (see [rememberPictureZoom]); turning it on saves the current one. */
     fun setRemember(on: Boolean) {
         rememberSize = on
-        if (!on && showUrl != null) scope.launch { videoPlayerPictureSizes.set(videoPlayerPictureSizes.get().withPictureSize(showUrl, null)) }
     }
 
     /** A new episode starts centered; the size and the switch stay. */
@@ -185,6 +200,7 @@ internal class PictureZoomState(
     }
 
     internal fun restore(saved: PictureSize) {
+        scrollLevel = null
         size = saved
         pan = Offset.Zero
     }
@@ -204,7 +220,7 @@ private fun PictureTransform.toRect() = Rect(left, top, left + width, top + heig
 
 /**
  * The picture size for [showUrl]: loaded from the show's saved size, then saved 300 ms after each
- * change while "Remember for this show" is on. Size and switch live as long as the show does; a new
+ * change while "Remember for this show" is on; turning it off deletes the show's entry. Size and switch live as long as the show does; a new
  * [source] (the episode's player) only resets the pan.
  */
 @Composable
@@ -219,12 +235,15 @@ internal fun rememberPictureZoom(source: Any, showUrl: String?): PictureZoomStat
         snapshotFlow { state.size to state.rememberSize }
             .drop(1)
             .collectLatest { (size, on) ->
-                if (!on) return@collectLatest
-                delay(SAVE_DELAY_MS)
-                videoPlayerPictureSizes.set(videoPlayerPictureSizes.get().withPictureSize(state.showUrl, size))
+                // One collector for saves and deletes, so a pending save can't land after a delete.
+                if (on) delay(SAVE_DELAY_MS)
+                videoPlayerPictureSizes.set(videoPlayerPictureSizes.get().withPictureSize(state.showUrl, size.takeIf { on }))
             }
     }
     return state
 }
 
 private const val SAVE_DELAY_MS = 300L
+
+/** A wheel burst ends after this long without a Ctrl/⌘ + wheel event. */
+private val SCROLL_BURST_IDLE = 300.milliseconds

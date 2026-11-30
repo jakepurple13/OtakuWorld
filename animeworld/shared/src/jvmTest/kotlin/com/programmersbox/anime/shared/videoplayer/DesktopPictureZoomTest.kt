@@ -14,6 +14,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
+import kotlin.test.assertTrue
 
 class DesktopPictureZoomTest {
     private val screen = Size(3440f, 1440f)
@@ -87,6 +88,39 @@ class DesktopPictureZoomTest {
             assertEquals(PictureSize(PicturePreset.Fit, 2f), zoom.size)
             assertFalse(zoom.rememberSize)
             assertEquals(Offset.Zero, zoom.pan)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun smallWheelStepsAccumulatePastTheFitSnap() = runComposeUiTest {
+        lateinit var zoom: PictureZoomState
+        setContent { MaterialTheme { zoom = rememberPictureZoom("episode", showUrl = null) } }
+        runOnIdle {
+            zoom.place(screen, video)
+            // Trackpad deltas are fractions of a notch; each step alone stays inside the 4% Fit snap.
+            repeat(10) { assertTrue(zoom.zoomAt(1.01f, Offset(screen.width / 2f, screen.height / 2f))) }
+        }
+        runOnIdle {
+            assertEquals(PicturePreset.Fit, zoom.size.preset)
+            assertEquals(1.1046f, zoom.size.zoom, 0.001f)
+        }
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun keyAfterWheelStartsFromTheShownLevel() = runComposeUiTest {
+        lateinit var zoom: PictureZoomState
+        setContent { MaterialTheme { zoom = rememberPictureZoom("episode", showUrl = null) } }
+        runOnIdle {
+            zoom.place(screen, video)
+            // Snapped back to Fit: the unsnapped level is 1.03, but a key press must not continue from it.
+            repeat(3) { zoom.zoomAt(1.01f, Offset(screen.width / 2f, screen.height / 2f)) }
+            assertEquals(PictureSize.Default, zoom.size)
+            zoom.onKey(ZoomKey.In)
+            zoom.zoomAt(1.01f, Offset(screen.width / 2f, screen.height / 2f))
+            assertEquals(PicturePreset.Fit, zoom.size.preset)
+            assertEquals(1.111f, zoom.size.zoom, 0.0001f)
         }
     }
 
