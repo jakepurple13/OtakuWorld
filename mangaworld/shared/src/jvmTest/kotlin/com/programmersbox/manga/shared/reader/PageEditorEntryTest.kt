@@ -8,6 +8,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.performKeyInput
@@ -146,6 +147,19 @@ class PageEditorEntryTest {
         onNodeWithTag("reader").performTouchInput { click(center) }
         waitForIdle()
         assertEquals(0, presses)
+    }
+
+    @Test
+    fun tool_button_tap_with_slight_movement_selects_tool() = runComposeUiTest {
+        hostOverCounter(load = { Result.success(ImageBitmap(200, 300)) }, onPress = {})
+        waitForIdle()
+        onNodeWithTag("tool_Eraser").performTouchInput {
+            down(center)
+            moveBy(Offset(4f, 2f))
+            up()
+        }
+        waitForIdle()
+        onNodeWithTag("tool_Eraser").assertIsSelected()
     }
 
     @Test

@@ -411,7 +411,7 @@ internal fun PageEditorHost(
     }
 
     // Takes every press the scrim or editor leaves, so none reach the reader underneath
-    Box(Modifier.fillMaxSize().consumeAllPointerInput()) {
+    Box(Modifier.fillMaxSize().blockPointerInputBelow()) {
         val loaded = image
         if (loaded == null) {
             // Back / Esc cancel; leaving composition cancels the load
@@ -511,9 +511,13 @@ internal fun PageEditorHost(
     }
 }
 
-/** Consumes every pointer event after the children had them. */
-private fun Modifier.consumeAllPointerInput(): Modifier = pointerInput(Unit) {
+/**
+ * Stops presses reaching siblings composed beneath. Hit-testing ends at the topmost sibling with a
+ * pointer-input node over the point, so the node alone blocks. Never consume here: a Main-pass consume
+ * of a move event cancels taps with slight finger movement in the children.
+ */
+private fun Modifier.blockPointerInputBelow(): Modifier = pointerInput(Unit) {
     awaitPointerEventScope {
-        while (true) awaitPointerEvent().changes.forEach { it.consume() }
+        while (true) awaitPointerEvent()
     }
 }
