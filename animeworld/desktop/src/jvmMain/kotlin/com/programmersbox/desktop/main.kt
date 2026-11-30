@@ -64,6 +64,8 @@ import dev.nucleusframework.systeminfo.SystemInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import okhttp3.OkHttpClient
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
@@ -113,6 +115,10 @@ fun main(args: Array<String>) {
         genericInfo = { singleOf(::GenericAnimeDesktop) },
         moduleBlock = {
             singleOf(::AnimeDesktopSettings)
+            single {
+                val settings = get<AnimeDesktopSettings>()
+                DownloadSidecarRoots { listOf(runBlocking { settings.downloadsDirectory.get() }) }
+            }
             single { DownloadsDestination(VideoViewerRoute) }
             // Every page this app adds, so saved tabs showing them restore on the next launch.
             single(named("animeNavKeys")) {

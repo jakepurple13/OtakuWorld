@@ -38,6 +38,8 @@ import dev.nucleusframework.systeminfo.SystemInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.runBlocking
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
@@ -64,6 +66,10 @@ fun main(args: Array<String>) {
         },
         moduleBlock = {
             factoryOf(::DownloadedMediaHandler)
+            single {
+                val settings = get<MangaDesktopSettings>()
+                DownloadSidecarRoots { listOf(runBlocking { settings.downloadsDirectory.get() }) }
+            }
             single { DownloadsDestination(DownloadRoute) }
             // Every page this app adds, so saved tabs showing them restore on the next launch.
             single(named("mangaNavKeys")) {

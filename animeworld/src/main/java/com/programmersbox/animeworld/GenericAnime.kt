@@ -77,6 +77,7 @@ import com.programmersbox.anime.shared.cast.wifiIpv4
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadRequest
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
@@ -159,6 +160,7 @@ val appModule = module {
     viewModelOf(::SubtitleSettingsViewModel)
     single { VideoLibrarySource(get(), downloadFolder = { get<Context>().folderLocation }) }
     singleOf(::DownloadQueueSource)
+    single { DownloadSidecarRoots { listOf(get<Context>().folderLocation) } }
     single { AnimeDataStoreHandling() }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
