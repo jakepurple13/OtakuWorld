@@ -49,6 +49,9 @@ class PinchZoomState(
 
     val known get() = container.minDimension > 0f && video.minDimension > 0f
 
+    /** The picture level relative to Fit (see [fitRelative]), for the popover slider. */
+    val level: Float get() = fitRelative(size, if (known) fillZoom(container, video) else 1f)
+
     // The unsnapped Fit-relative level during a pinch, so small per-frame steps can leave a snap zone.
     private var rawLevel: Float? = null
 

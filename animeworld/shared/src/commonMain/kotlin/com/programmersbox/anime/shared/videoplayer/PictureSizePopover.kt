@@ -38,6 +38,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -60,6 +62,7 @@ private val DismissClickWindow = 300.milliseconds
  * An icon button that toggles a [PictureSizePanel] popup anchored to it. The popup is right-aligned
  * to the button and opens above it when there is room, otherwise below.
  *
+ * @param level the drawn picture's width relative to Fit, for the slider and the percent label.
  * @param remember the "Remember for this show" switch state, or null to hide the switch.
  * @param hint a short line of gesture help shown in the panel.
  * @param onOpenChange reports when the popup opens or closes.
@@ -67,6 +70,7 @@ private val DismissClickWindow = 300.milliseconds
 @Composable
 fun PictureSizeButton(
     size: PictureSize,
+    level: Float,
     presets: List<PicturePreset>,
     remember: Boolean?,
     hint: String,
@@ -131,6 +135,7 @@ fun PictureSizeButton(
                 ) {
                     PictureSizePanel(
                         size = size,
+                        level = level,
                         presets = presets,
                         remember = remember,
                         hint = hint,
@@ -168,11 +173,13 @@ private class AnchoredAbovePositionProvider(
 
 /**
  * The popup content: title with the current level, preset picker, zoom slider, hint, remember
- * switch (when [remember] is non-null) and a reset button.
+ * switch (when [remember] is non-null) and a reset button. The slider and percent label show
+ * [level] (relative to Fit), so Fill and 1:1 sit where they are drawn; moving it sets a Fit zoom.
  */
 @Composable
 internal fun PictureSizePanel(
     size: PictureSize,
+    level: Float,
     presets: List<PicturePreset>,
     remember: Boolean?,
     hint: String,
@@ -197,7 +204,7 @@ internal fun PictureSizePanel(
             ) {
                 Text("Picture size", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    text = if (size.zoom != 1f) "${(size.zoom * 100).roundToInt()}%" else size.preset.label,
+                    text = if (size.zoom != 1f) "${(level * 100).roundToInt()}%" else size.preset.label,
                     style = MaterialTheme.typography.labelLarge,
                     color = MaterialTheme.colorScheme.primary,
                 )
@@ -214,11 +221,12 @@ internal fun PictureSizePanel(
             }
 
             Slider(
-                value = (size.zoom * 100).coerceIn(MinZoomPercent, MaxZoomPercent),
+                value = (level * 100).coerceIn(MinZoomPercent, MaxZoomPercent),
                 onValueChange = { onSizeChange(PictureSize(PicturePreset.Fit, it / 100f)) },
                 valueRange = MinZoomPercent..MaxZoomPercent,
                 steps = 49,
                 enabled = size.preset != PicturePreset.Stretch,
+                modifier = Modifier.semantics { contentDescription = "Zoom" },
             )
 
             Text(

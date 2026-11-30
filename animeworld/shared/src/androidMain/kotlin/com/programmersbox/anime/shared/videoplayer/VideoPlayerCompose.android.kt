@@ -420,6 +420,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                 topActions = {
                     PictureSizeButton(
                         size = viewModel.pictureZoom.size,
+                        level = viewModel.pictureZoom.level,
                         presets = listOf(PicturePreset.Fit, PicturePreset.Fill, PicturePreset.Stretch),
                         remember = if (viewModel.pictureZoom.showUrl != null) viewModel.pictureZoom.rememberSize else null,
                         hint = "Pinch the video to zoom. Two fingers move it.",

@@ -448,6 +448,7 @@ fun DesktopPlayerScreen(
                 )
                 PictureSizeButton(
                     size = zoom.size,
+                    level = zoom.level(),
                     presets = PicturePreset.entries,
                     remember = if (zoom.showUrl != null) zoom.rememberSize else null,
                     hint = "Drag the picture to move it when it's bigger than the screen.",

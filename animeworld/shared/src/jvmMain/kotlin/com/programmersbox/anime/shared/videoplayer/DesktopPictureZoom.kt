@@ -126,6 +126,9 @@ internal class PictureZoomState(
         return rect
     }
 
+    /** The drawn width relative to Fit (see [fitLevel]); the zoom alone until a frame is drawn. */
+    fun level(): Float = if (known) fitLevel(container, video, size) else size.zoom
+
     /** True while the picture is bigger than the screen on either axis, so a drag can move it. */
     fun canPan(): Boolean {
         if (!known) return false
