@@ -58,29 +58,37 @@
 
 ### 漫画世界
 <p align="center">
-  <img src="/ss/mw_recent.png" width="32%"/>
-  <img src="/ss/mw_details.png" width="32%"/>
-  <img src="/ss/mw_notifications.png" width="32%"/>
+  <img src="/ss/mw_recent.jpg" width="32%"/>
+  <img src="/ss/mw_details.jpg" width="32%"/>
+  <img src="/ss/mw_reader.jpg" width="32%"/>
+</p>
+
+### 桌面版
+<p align="center">
+  <img src="/ss/mwd_details.jpg" width="49%"/>
+  <img src="/ss/awd_recent.jpg" width="49%"/>
 </p>
 
 <details>
-<summary><b>更多漫画世界、动漫世界和小说世界截图</b></summary>
+<summary><b>更多漫画世界、动漫世界、小说世界和桌面版截图</b></summary>
 
 ### 漫画世界
 <p align="center">
-  <img src="/ss/mw_all.png" width="32%"/>
-  <img src="/ss/mw_top_settings.png" width="32%"/>
-  <img src="/ss/mw_more_settings.png" width="32%"/>
+  <img src="/ss/mw_favorites.jpg" width="32%"/>
+  <img src="/ss/mw_notifications.jpg" width="32%"/>
+  <img src="/ss/mw_settings.jpg" width="32%"/>
 </p>
 
 ### 动漫世界
 <p align="center">
-  <img src="/ss/aw_recent.png" width="32%"/>
-  <img src="/ss/aw_all.png" width="32%"/>
-  <img src="/ss/aw_details.png" width="32%"/>
-  <img src="/ss/aw_history.png" width="32%"/>
-  <img src="/ss/aw_top_settings.png" width="32%"/>
-  <img src="/ss/aw_more_settings.png" width="32%"/>
+  <img src="/ss/aw_recent.jpg" width="32%"/>
+  <img src="/ss/aw_details.jpg" width="32%"/>
+  <img src="/ss/aw_history.jpg" width="32%"/>
+  <img src="/ss/aw_favorites.jpg" width="32%"/>
+  <img src="/ss/aw_settings.jpg" width="32%"/>
+</p>
+<p align="center">
+  <img src="/ss/aw_player.jpg" width="80%"/>
 </p>
 
 ### 小说世界
@@ -91,6 +99,18 @@
   <img src="/ss/nw_global_search.png" width="32%"/>
   <img src="/ss/nw_favorites.png" width="32%"/>
   <img src="/ss/nw_settings.png" width="32%"/>
+</p>
+
+### 漫画世界桌面版
+<p align="center">
+  <img src="/ss/mwd_recent.jpg" width="49%"/>
+  <img src="/ss/mwd_reader.jpg" width="49%"/>
+</p>
+
+### 动漫世界桌面版
+<p align="center">
+  <img src="/ss/awd_details.jpg" width="49%"/>
+  <img src="/ss/awd_favorites.jpg" width="49%"/>
 </p>
 
 </details>
@@ -255,7 +275,7 @@ VLC）及键盘快捷键（在播放器中按 `?`）、字幕、渐进式/HLS/DA
 <summary><b>AnimeWorldTV 和宅文化管理者（目前未构建）</b></summary>
 
 AnimeWorldTV、宅文化管理者（Otaku Manager）和 `app` 同步管理器已在 `settings.gradle.kts` 中被注释掉，目前不会构建。
-以下截图和说明仅供参考。
+以下说明仅供参考。
 
 动漫世界电视：
 - 从多个不同的视频网站上播放动漫、电视剧和电影
@@ -264,24 +284,9 @@ AnimeWorldTV、宅文化管理者（Otaku Manager）和 `app` 同步管理器已
 - 包含跳过片头（直接跳过90秒）
 - 仅适用于Android TV设备
 
-<p align="center">
-  <img src="/ss/tv_ss_homescreen.png" width="32%"/>
-  <img src="/ss/tv_ss_details.png" width="32%"/>
-  <img src="/ss/tv_ss_episodes.png" width="32%"/>
-  <img src="/ss/tv_ss_settings.png" width="32%"/>
-  <img src="/ss/tv_ss_search.png" width="32%"/>
-  <img src="/ss/tv_ss_favorites.png" width="32%"/>
-</p>
-
 宅文化管理者：
 - 查看所有OtakuWorld应用程序中的所有收藏夹。需要您登录
 - 使用纯粹的Jetpack Compose编写。没有任何视图的XML
-
-<p align="center">
-  <img src="/ss/otakumanager_ss_1.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_2.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_3.png" width="32%"/>
-</p>
 
 #### 安装或更新 AnimeWorldTV 的指南
 1. 下载 animeworldtv-release.apk

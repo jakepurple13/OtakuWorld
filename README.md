@@ -58,29 +58,37 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
 
 ### MangaWorld
 <p align="center">
-  <img src="/ss/mw_recent.png" width="32%"/>
-  <img src="/ss/mw_details.png" width="32%"/>
-  <img src="/ss/mw_notifications.png" width="32%"/>
+  <img src="/ss/mw_recent.jpg" width="32%"/>
+  <img src="/ss/mw_details.jpg" width="32%"/>
+  <img src="/ss/mw_reader.jpg" width="32%"/>
+</p>
+
+### Desktop
+<p align="center">
+  <img src="/ss/mwd_details.jpg" width="49%"/>
+  <img src="/ss/awd_recent.jpg" width="49%"/>
 </p>
 
 <details>
-<summary><b>More MangaWorld, AnimeWorld, and NovelWorld screenshots</b></summary>
+<summary><b>More MangaWorld, AnimeWorld, NovelWorld, and Desktop screenshots</b></summary>
 
 ### MangaWorld
 <p align="center">
-  <img src="/ss/mw_all.png" width="32%"/>
-  <img src="/ss/mw_top_settings.png" width="32%"/>
-  <img src="/ss/mw_more_settings.png" width="32%"/>
+  <img src="/ss/mw_favorites.jpg" width="32%"/>
+  <img src="/ss/mw_notifications.jpg" width="32%"/>
+  <img src="/ss/mw_settings.jpg" width="32%"/>
 </p>
 
 ### AnimeWorld
 <p align="center">
-  <img src="/ss/aw_recent.png" width="32%"/>
-  <img src="/ss/aw_all.png" width="32%"/>
-  <img src="/ss/aw_details.png" width="32%"/>
-  <img src="/ss/aw_history.png" width="32%"/>
-  <img src="/ss/aw_top_settings.png" width="32%"/>
-  <img src="/ss/aw_more_settings.png" width="32%"/>
+  <img src="/ss/aw_recent.jpg" width="32%"/>
+  <img src="/ss/aw_details.jpg" width="32%"/>
+  <img src="/ss/aw_history.jpg" width="32%"/>
+  <img src="/ss/aw_favorites.jpg" width="32%"/>
+  <img src="/ss/aw_settings.jpg" width="32%"/>
+</p>
+<p align="center">
+  <img src="/ss/aw_player.jpg" width="80%"/>
 </p>
 
 ### NovelWorld
@@ -91,6 +99,18 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
   <img src="/ss/nw_global_search.png" width="32%"/>
   <img src="/ss/nw_favorites.png" width="32%"/>
   <img src="/ss/nw_settings.png" width="32%"/>
+</p>
+
+### MangaWorld Desktop
+<p align="center">
+  <img src="/ss/mwd_recent.jpg" width="49%"/>
+  <img src="/ss/mwd_reader.jpg" width="49%"/>
+</p>
+
+### AnimeWorld Desktop
+<p align="center">
+  <img src="/ss/awd_details.jpg" width="49%"/>
+  <img src="/ss/awd_favorites.jpg" width="49%"/>
 </p>
 
 </details>
@@ -279,7 +299,7 @@ If you want to add a new source or have a change that might make the app better
 <summary><b>AnimeWorldTV and Otaku Manager (not currently built)</b></summary>
 
 AnimeWorldTV, Otaku Manager, and the `app` sync manager are commented out of `settings.gradle.kts`
-and are not currently built. The screenshots and instructions below are kept for reference.
+and are not currently built. The instructions below are kept for reference.
 
 AnimeWorldTV:
 - Stream Anime/TV/Movies from various different video sites
@@ -288,24 +308,9 @@ AnimeWorldTV:
 - Includes an opening skipper (just skips ahead 90 seconds)
 - Available only on Android TV devices
 
-<p align="center">
-  <img src="/ss/tv_ss_homescreen.png" width="32%"/>
-  <img src="/ss/tv_ss_details.png" width="32%"/>
-  <img src="/ss/tv_ss_episodes.png" width="32%"/>
-  <img src="/ss/tv_ss_settings.png" width="32%"/>
-  <img src="/ss/tv_ss_search.png" width="32%"/>
-  <img src="/ss/tv_ss_favorites.png" width="32%"/>
-</p>
-
 Otaku Manager:
 - View all favorites across all OtakuWorld applications. Requires you to login.
 - Made using pure Jetpack Compose. No Xml for any views.
-
-<p align="center">
-  <img src="/ss/otakumanager_ss_1.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_2.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_3.png" width="32%"/>
-</p>
 
 #### Instructions to Install/Update AnimeWorldTV
 1. Download animeworldtv-release.apk
