@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -75,6 +76,23 @@ class PictureSizePopoverTest {
         }
         onNodeWithText("Remember for this show").performClick()
         assertEquals(true, reported)
+    }
+
+    @Test
+    fun buttonTogglesPopupClosed() = runComposeUiTest {
+        val opens = mutableListOf<Boolean>()
+        setContent {
+            MaterialTheme {
+                PictureSizeButton(PictureSize.Default, presets, false, "hint", {}, {}, { opens += it })
+            }
+        }
+        onNodeWithContentDescription("Picture size").performClick()
+        waitForIdle()
+        onNodeWithText("Reset to Fit").assertExists()
+        onNodeWithContentDescription("Picture size").performClick()
+        waitForIdle()
+        onAllNodes(hasText("Reset to Fit")).assertCountEquals(0)
+        assertEquals(listOf(true, false), opens)
     }
 
     @Test

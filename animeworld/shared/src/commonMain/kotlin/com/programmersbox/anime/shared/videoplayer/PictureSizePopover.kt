@@ -47,10 +47,14 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeMark
+import kotlin.time.TimeSource
 
 private const val MinZoomPercent = 50f
 private const val MaxZoomPercent = 300f
 private val PanelWidth = 320.dp
+private val DismissClickWindow = 300.milliseconds
 
 /**
  * An icon button that toggles a [PictureSizePanel] popup anchored to it. The popup is right-aligned
@@ -76,14 +80,33 @@ fun PictureSizeButton(
         AnchoredAbovePositionProvider { origin = it }
     }
 
+    // The button sits outside the popup, so a press on it while open also fires an outside-dismiss.
+    // Event order differs per platform: after a recent dismiss the button click is ignored so the
+    // popup stays closed; if the click comes first it closes and the dismiss is a no-op.
+    var lastDismiss by rememberState { mutableStateOf<TimeMark?>(null) }
+
     fun setOpen(open: Boolean) {
+        if (visibleState.targetState == open) return
         visibleState.targetState = open
         onOpenChange(open)
     }
 
+    fun dismiss() {
+        lastDismiss = TimeSource.Monotonic.markNow()
+        setOpen(false)
+    }
+
+    fun toggle() {
+        if (visibleState.targetState) {
+            setOpen(false)
+        } else if (lastDismiss?.let { it.elapsedNow() < DismissClickWindow } != true) {
+            setOpen(true)
+        }
+    }
+
     Box {
         IconButton(
-            onClick = { setOpen(!visibleState.targetState) },
+            onClick = { toggle() },
             colors = IconButtonDefaults.iconButtonColors(
                 contentColor = if (size != PictureSize.Default) {
                     MaterialTheme.colorScheme.primary
@@ -98,7 +121,7 @@ fun PictureSizeButton(
         if (visibleState.currentState || visibleState.targetState) {
             Popup(
                 popupPositionProvider = positionProvider,
-                onDismissRequest = { setOpen(false) },
+                onDismissRequest = { dismiss() },
                 properties = PopupProperties(focusable = true, dismissOnClickOutside = true),
             ) {
                 AnimatedVisibility(
