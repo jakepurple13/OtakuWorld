@@ -32,6 +32,19 @@ MangaWorld reads and downloads chapters with nothing extra. These features need 
     3. Pick **Ollama** or **Custom**, then pick the model and the language to translate into.
     4. Type something in the test box and click **Translate** to check it works.
 
+## Mark downloads as read
+
+Open **Settings › Details** and find **When downloading**, below **Show download button**.
+
+- **Keep unread** (the default) leaves a chapter alone when you download it.
+- **Mark as read** marks a chapter read when its download finishes. A download that fails is never marked. A chapter you already read keeps its read time.
+
+A downloaded chapter you open from **Downloads** is also marked read when you reach its end or move to the next chapter.
+
+Sources you use in incognito are never marked.
+
+Downloads made before this update aren't marked. They don't have the small `.otaku.json` file that links a download to its chapter. MangaWorld removes that file with the download and cleans up any leftovers on its own (weekly on Android, at launch on desktop).
+
 ## AI features
 
 TL;DR summaries, note writing tools, mood suggestions, and update summaries use an AI model on
