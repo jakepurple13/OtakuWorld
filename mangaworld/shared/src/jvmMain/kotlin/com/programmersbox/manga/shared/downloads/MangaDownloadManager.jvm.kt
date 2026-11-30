@@ -114,9 +114,11 @@ actual class MangaDownloadManager(
                                     itemUrl = itemUrl,
                                     source = request.source,
                                 )
-                                DownloadSidecars.write(DownloadSidecars.chapterFile(destDir), sidecar)
-                                // A marking failure must not fail a finished download
-                                runCatching { readMarker.onDownloadFinished(sidecar) }
+                                // Neither a sidecar write nor a marking failure may fail a finished download
+                                runCatching {
+                                    DownloadSidecars.write(DownloadSidecars.chapterFile(destDir), sidecar)
+                                    readMarker.onDownloadFinished(sidecar)
+                                }
                             }
                             updateState(request.chapterUrl) { it.copy(state = DownloadState.Completed) }
                         } catch (e: CancellationException) {

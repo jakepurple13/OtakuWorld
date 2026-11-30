@@ -140,7 +140,10 @@ class DownloadChapterWorker(
                         chapterName = chapterName,
                         itemUrl = it,
                         source = source,
-                    ).also { sidecar -> DownloadSidecars.write(DownloadSidecars.chapterFile(destDir), sidecar) }
+                    )
+                }?.takeIf {
+                    // A sidecar write failure must not fail a finished download; without one it is just not marked
+                    runCatching { DownloadSidecars.write(DownloadSidecars.chapterFile(destDir), it) }.isSuccess
                 }
                 MediaScannerConnection.scanFile(
                     applicationContext,
