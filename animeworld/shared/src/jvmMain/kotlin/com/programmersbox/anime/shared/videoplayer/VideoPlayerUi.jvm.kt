@@ -125,9 +125,16 @@ private fun externalSubtitles(source: PlayerSource, storageHolder: StorageHolder
     is PlayerSource.Stream -> storageHolder.storageModel?.subtitles.orEmpty()
 }
 
-/** Downloads play from their file; everything else streams the resolved [StorageHolder] video with its headers. */
-private fun playerSource(videoScreen: VideoScreen, storageHolder: StorageHolder): PlayerSource {
-    if (videoScreen.downloadOrStream) return PlayerSource.LocalFile(videoScreen.showPath)
+/**
+ * Downloads play from their file; everything else streams the resolved [StorageHolder] video with its headers.
+ * A download has no show of its own, so it also clears [StorageHolder.showUrl]: it must never save a
+ * picture size under the show last opened from Details.
+ */
+internal fun playerSource(videoScreen: VideoScreen, storageHolder: StorageHolder): PlayerSource {
+    if (videoScreen.downloadOrStream) {
+        storageHolder.showUrl = null
+        return PlayerSource.LocalFile(videoScreen.showPath)
+    }
     val storage = storageHolder.storageModel
     return PlayerSource.Stream(
         url = storage?.link ?: videoScreen.showPath,
