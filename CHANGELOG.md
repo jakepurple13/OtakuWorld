@@ -329,8 +329,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - Cancelling an export or quitting no longer leaves ffmpeg, whisper, or `.part` files behind
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
-- Desktop: the video player no longer shows only the top-left corner of the picture after a
-  stream switches quality.
+- The video player no longer shows only the top-left corner of the picture after a stream
+  switches quality.
 
 ---
 
