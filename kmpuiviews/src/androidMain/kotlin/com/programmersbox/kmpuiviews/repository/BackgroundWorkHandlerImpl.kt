@@ -288,6 +288,8 @@ class BackgroundWorkHandlerImpl(
             )
     }
 
+    override fun runNow(workerKey: String): Boolean = false
+
     override fun cancel(uuid: String) {
         workManager.cancelWorkById(UUID.fromString(uuid))
     }

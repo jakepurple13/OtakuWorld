@@ -81,6 +81,8 @@ private class FakeHandler : BackgroundWorkHandler {
     override fun syncCloudToLocal() = Unit
     override fun setupPeriodicCheckers() = Unit
     override fun sourceUpdate() = Unit
+    override fun runNow(workerKey: String): Boolean = false
+
     override fun cancel(uuid: String) = Unit
     override fun startBackup(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>?) = Unit
     override fun startRestore(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>?) = Unit

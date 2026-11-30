@@ -51,6 +51,8 @@ class WorkerInfoViewModelTest {
         override fun setupPeriodicCheckers() {}
         override fun workerInfoFlow(): Flow<List<WorkerInfoModel>> = workerInfo
         override fun sourceUpdate() {}
+        override fun runNow(workerKey: String): Boolean = false
+
         override fun cancel(uuid: String) {
             cancelledIds.add(uuid)
         }

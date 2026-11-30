@@ -35,6 +35,7 @@ interface BackgroundWorkHandler {
     fun setupPeriodicCheckers()
     fun workerInfoFlow(): Flow<List<WorkerInfoModel>>
     fun sourceUpdate()
+    fun runNow(workerKey: String): Boolean
     fun cancel(uuid: String)
     fun startBackup(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>? = null)
     fun startRestore(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>? = null)
