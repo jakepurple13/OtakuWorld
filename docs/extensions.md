@@ -17,7 +17,7 @@ site you want to read or watch from.
 Community extension lists are called *repos*. To add one:
 
 1. Go to **Extensions** › **⋮** menu › **Custom repos**.
-2. Paste the repo link into **Custom Url** and add it.
+2. Paste the repo link and tap **Add**.
 3. Its extensions appear under **Get extensions**.
 
 OtakuWorld doesn't host or recommend any third-party repo. Find them through each project's own

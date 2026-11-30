@@ -216,6 +216,21 @@ class WhisperCliInstallerTest {
     }
 
     @Test
+    fun reinstallsAfterTheFileWasRemoved() = runBlocking {
+        serve(zip)
+        serve(zip)
+        val installer = installer()
+        val exe = installer.ensureInstalled {}!!
+
+        exe.delete()
+
+        assertEquals(exe, installer.ensureInstalled {})
+        assertTrue(exe.isFile)
+        assertEquals(CliInstall.Ready(exe), installer.state.value)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun staleTmpIsReplaced() {
         File(installRoot, "b5454.tmp").apply { mkdirs(); File(this, "old.dll").writeText("old") }
         serve(zip)

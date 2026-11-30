@@ -1,4 +1,4 @@
-# Using a small on-device model (Gemma 3 1B)
+# AI model files
 
 The AI features (TL;DR, chapter recap, notes writing tools, list suggestions, error explanations,
 describe-to-search, mood suggestions) run on **Gemini Nano** when the phone has it. On phones

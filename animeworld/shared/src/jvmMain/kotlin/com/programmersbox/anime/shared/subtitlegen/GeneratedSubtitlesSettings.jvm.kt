@@ -17,8 +17,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
@@ -30,6 +33,7 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
@@ -50,6 +54,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.AnimeDesktopSettings
+import com.programmersbox.anime.shared.videoexport.VideoExportManager
 import com.programmersbox.anime.shared.videos.SectionHeader
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
@@ -77,9 +82,25 @@ internal actual fun GeneratedSubtitlesSettings() {
     val configuredPath by settings.whisperPath.asFlow().collectAsState(initial = "")
     var found by remember { mutableStateOf<File?>(null) }
     var lookedUp by remember { mutableStateOf(false) }
+    val setup = koinInject<SubtitleGenerator>().setup
+    val tools by setup.tools.collectAsState()
+    var showSetup by remember { mutableStateOf(false) }
     LaunchedEffect(configuredPath, install is CliInstall.Ready) {
         found = resolveWhisperCli(settings, installer)
         lookedUp = true
+        setup.recheck()
+    }
+
+    val exportManager = koinInject<VideoExportManager>()
+    val ffmpegInstaller = koinInject<FfmpegInstaller>()
+    val ffmpegInstall by ffmpegInstaller.state.collectAsState()
+    val ffmpegConfigured by settings.ffmpegPath.asFlow().collectAsState(initial = "")
+    var ffmpegFound by remember { mutableStateOf<File?>(null) }
+    var ffmpegLookedUp by remember { mutableStateOf(false) }
+    LaunchedEffect(ffmpegConfigured, ffmpegInstall is CliInstall.Ready) {
+        ffmpegFound = exportManager.ffmpeg()
+        ffmpegLookedUp = true
+        setup.recheck()
     }
 
     HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -91,6 +112,19 @@ internal actual fun GeneratedSubtitlesSettings() {
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
+    SetupStatusCard(missing = tools.count { it.state !is ToolState.Ready }, onSetUp = { showSetup = true })
+    if (showSetup) {
+        AlertDialog(
+            onDismissRequest = { showSetup = false },
+            title = { Text("Set up subtitle generation") },
+            text = {
+                Column(modifier = Modifier.verticalScroll(rememberScrollState())) {
+                    SubtitleSetupPanel(tools = tools, os = setup.os, onInstallAll = setup::installAll, onRecheck = setup::recheck)
+                }
+            },
+            confirmButton = { TextButton(onClick = { showSetup = false }) { Text("Close") } },
+        )
+    }
 
     // A Column, not a lazy list: custom rows animate with AnimatedVisibility keyed by path. Removed custom
     // rows are retained until their exit animation finishes.
@@ -229,6 +263,19 @@ internal actual fun GeneratedSubtitlesSettings() {
             }
         },
     )
+    FfmpegLocationRow(
+        found = ffmpegFound,
+        lookedUp = ffmpegLookedUp,
+        configuredPath = ffmpegConfigured,
+        install = ffmpegInstall,
+        sizeLabel = ffmpegInstaller.asset?.sizeLabel,
+        isMac = isMac,
+        onUseAutomatic = { scope.launch { settings.ffmpegPath.set("") } },
+        onDownload = ffmpegInstaller::install,
+        onChoose = {
+            chooseFile("Choose ffmpeg")?.let { file -> scope.launch { settings.ffmpegPath.set(file.absolutePath) } }
+        },
+    )
 
     Text(
         "Downloaded models use ${formatDownloadedBytes(downloaded)}. " +
@@ -237,6 +284,108 @@ internal actual fun GeneratedSubtitlesSettings() {
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+}
+
+@Composable
+private fun SetupStatusCard(missing: Int, onSetUp: () -> Unit) {
+    OutlinedCard(modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(16.dp),
+        ) {
+            if (missing == 0) {
+                Icon(Icons.Default.Check, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text("Ready to generate subtitles", style = MaterialTheme.typography.titleSmall)
+            } else {
+                Column(Modifier.weight(1f)) {
+                    Text("Subtitle generation isn't set up", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "$missing of 3 missing",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                OutlinedButton(onClick = onSetUp) { Text("Set up…") }
+            }
+        }
+    }
+}
+
+/** Mirrors the whisper-cli row. The path is the `ffmpegPath` setting Export uses too. */
+@Composable
+private fun FfmpegLocationRow(
+    found: File?,
+    lookedUp: Boolean,
+    configuredPath: String,
+    install: CliInstall,
+    sizeLabel: String?,
+    isMac: Boolean,
+    onUseAutomatic: () -> Unit,
+    onDownload: () -> Unit,
+    onChoose: () -> Unit,
+) {
+    ListItem(
+        headlineContent = { Text("ffmpeg location") },
+        supportingContent = {
+            val badConfigured = configuredPath.isNotBlank() && !File(configuredPath).canExecute()
+            // A pinned build exists for this computer: AnimeWorld can download it.
+            val downloadable = install !is CliInstall.NotNeeded
+            val failed = install as? CliInstall.Failed
+            // While downloading, the progress line below says it all.
+            val installing = found == null && !badConfigured && install is CliInstall.Installing
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!installing) Text(
+                    when {
+                        !lookedUp -> ""
+                        badConfigured ->
+                            configuredPath + "\n" + "Chosen file can't be run. Choose another, or clear it to search automatically."
+                        found == null && failed != null -> failed.message
+                        found == null && downloadable -> "Not found. Download it ($sizeLabel), or choose the file."
+                        found == null && isMac -> "Not found. Install it with brew install ffmpeg, or choose the file."
+                        found == null -> "Not found. Install ffmpeg, then choose the file."
+                        configuredPath.isNotBlank() && found.path == configuredPath -> found.path
+                        found == (install as? CliInstall.Ready)?.file -> found.path + " · downloaded by AnimeWorld"
+                        else -> found.path + " · found automatically"
+                    },
+                    fontFamily = if (found != null) FontFamily.Monospace else null,
+                    color = if (lookedUp && (badConfigured || (found == null && (!downloadable || failed != null)))) {
+                        MaterialTheme.colorScheme.error
+                    } else {
+                        Color.Unspecified
+                    },
+                )
+                AnimatedVisibility(
+                    visible = found == null && install is CliInstall.Installing,
+                    enter = expandVertically(),
+                    exit = shrinkVertically(),
+                ) {
+                    // Keep the last progress visible while the bar collapses.
+                    var last by remember { mutableStateOf(0f) }
+                    (install as? CliInstall.Installing)?.let { last = it.fraction }
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        LinearProgressIndicator(progress = { last }, modifier = Modifier.fillMaxWidth())
+                        Text(
+                            "Downloading ffmpeg · ${(last * 100).toInt()}%",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+            }
+        },
+        trailingContent = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (configuredPath.isNotBlank()) {
+                    TextButton(onClick = onUseAutomatic) { Text("Use automatic") }
+                }
+                if (found == null && (install is CliInstall.Missing || install is CliInstall.Failed)) {
+                    OutlinedButton(onClick = onDownload) { Text("Download now") }
+                }
+                OutlinedButton(onClick = onChoose) { Text("Choose…") }
+            }
+        },
     )
 }
 

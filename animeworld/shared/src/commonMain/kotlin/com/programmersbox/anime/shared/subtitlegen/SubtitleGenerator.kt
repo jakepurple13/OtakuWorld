@@ -73,6 +73,7 @@ interface SubtitleGenerator {
     val finished: SharedFlow<String>
     val model: StateFlow<ModelSummary>
     val lastRequest: StateFlow<GenerationRequest>
+    val setup: SubtitleSetup
     fun enqueue(videoPath: String, request: GenerationRequest, remember: Boolean)
     fun cancel(videoPath: String)
     fun dismiss(videoPath: String)

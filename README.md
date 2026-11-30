@@ -1,99 +1,79 @@
-## 🌐  Supported Languages
+English | [中文](README-zh.md)
 
-[中文](README-zh.md)
-- 🇺🇸 English
-- 🇨🇳 Chinese
-  
-# English
-# OtakuWorld
-
-![Build Status](https://github.com/jakepurple13/OtakuWorld/actions/workflows/build_check.yaml/badge.svg)
-![Build Status](https://github.com/jakepurple13/OtakuWorld/actions/workflows/nightly_release.yaml/badge.svg)
-![Build Status](https://github.com/jakepurple13/OtakuWorld/actions/workflows/main_release.yml/badge.svg)
- 
- [Discord Link](https://discord.gg/MhhHMWqryg) There's a discord now!!! This is something that will probably be changed and modified since it's the first time I've done this.
-
-**New here?** The [OtakuWorld help site](https://jakepurple13.github.io/OtakuWorld/) explains which
-file to download, what each app does, how to add extensions, and how to set up sync.
-
-For the nightly release, go [here](https://github.com/jakepurple13/OtakuWorld/releases/tag/nightly)
-
-A combined version of my [MangaWorld](https://github.com/jakepurple13/MangaWorld) and [AnimeWorld](https://github.com/jakepurple13/AnimeWorld) apps. This was created because there were a ton of shared elements between the two apps so I combined them, allowing two separate apps but a lot of the same base logic.
-
-MangaWorld, AnimeWorld, and NovelWorld run on Android and on Desktop (Windows, macOS, and Linux).
-
-These apps do not contain ANY sources themselves. Sources are extensions that you install from the
-in-app Extensions screen, which shows catalog shelves, installed extensions, and per-extension
-details with install progress.
-
-## Extensions
-
-- **MangaWorld:** installed [Mihon](https://mihon.app/)/Tachiyomi extensions load natively, with no
-  bridge app. Add a Mihon repo URL in Extensions so its signing key marks that repo's extensions as
-  trusted. In-app browsing and installing supports both repos that publish the legacy
-  `index.min.json` and repos that publish Mihon's newer `index_v2` format. Desktop can install and
-  use Mihon extensions too (non-Cloudflare sources; source settings are Android only).
-- **AnimeWorld:** [Aniyomi](https://aniyomi.org/) extension APKs and
-  [CloudStream](https://github.com/recloudstream/cloudstream) `.cs3` plugins load natively, with no
-  bridge app. Repos must be trusted before their extensions load. Both work on Desktop as well
-  (non-Cloudflare sources; plugins that need Android resources or a WebView, and extension
-  settings, are Android only).
-- **JavaScript/TypeScript extensions:** a sandboxed extension format (QuickJs) that runs on Android
-  and Desktop in every app. See [Writing a JS/TS Extension](docs/js_ts_extension.md).
-
-## Cloud Sync
-
-Cloud sync uses your own [Supabase](https://supabase.com) project. Sign in from the app, then choose
-which tables sync on each device. MangaWorld, AnimeWorld, and NovelWorld keep their data separate
-even when signed into the same account. A Supabase config can be shared between devices by QR code.
-See [docs/supabase/SETUP.md](docs/supabase/SETUP.md) for setup. Existing projects created before
-per-app sync must run `docs/supabase/migration_add_app_column.sql` once.
-
-Firebase sync and the custom server sync are no longer used.
-
-## Privacy & Telemetry
-
-Builds from the Play Store and GitHub releases can send anonymous usage analytics and crash reports
-through Firebase. Titles, links, searches and notes are never sent, and both can be turned off in
-Settings › Behavior › Privacy & Security. `noFirebase` builds and the desktop apps send nothing.
-See [TELEMETRY.md](TELEMETRY.md) for every event and field.
-
-## Contents
-   * [Extensions](#extensions)
-   * [Cloud Sync](#cloud-sync)
-   * [Privacy & Telemetry](#privacy--telemetry)
-   * [Screenshots](#screenshots)
-      * [MangaWorld](#mangaworld)
-      * [AnimeWorld](#animeworld)
-      * [NovelWorld](#novelworld)
-      * [Desktop](#desktop)
-   * [Features](#features)
-        * [Shared](#shared-features)
-      * [MangaWorld](#mangaworld-1)
-      * [AnimeWorld](#animeworld-1)
-      * [NovelWorld](#novelworld-1)
-   * [AnimeWorldTV and Otaku Manager](#animeworldtv-and-otaku-manager)
-   * [Building Locally](#building-locally)
-   * [Desktop Apps](#desktop-apps)
-   * [Issues](#issues)
-   * [Contributing](#pull-requests)
-
-## [Latest Release](https://github.com/jakepurple13/OtakuWorld/releases/latest)
-
-Maintainers: see [docs/RELEASING.md](docs/RELEASING.md) for the release steps and checklist.
-
-# Screenshots
 <p align="center">
-  <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="32%"/>
-  <img src="/animeworld/src/main/ic_launcher-playstore.png" width="32%"/>
-  <img src="/novelworld/src/main/ic_launcher-playstore.png" width="32%"/>
+  <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="80"/>
+  <img src="/animeworld/src/main/ic_launcher-playstore.png" width="80"/>
+  <img src="/novelworld/src/main/ic_launcher-playstore.png" width="80"/>
 </p>
+
+<h1 align="center">OtakuWorld</h1>
+
+<p align="center">
+  <b>Read manga, watch anime, and read novels.</b><br/>
+  Three free apps for Android and Desktop, with your favorites, history, and lists kept in one place.
+</p>
+
+<p align="center">
+  <img src="https://github.com/jakepurple13/OtakuWorld/actions/workflows/build_check.yaml/badge.svg" alt="Build check"/>
+  <img src="https://github.com/jakepurple13/OtakuWorld/actions/workflows/nightly_release.yaml/badge.svg" alt="Nightly release"/>
+  <img src="https://github.com/jakepurple13/OtakuWorld/actions/workflows/main_release.yml/badge.svg" alt="Main release"/>
+  <a href="https://github.com/jakepurple13/OtakuWorld/releases/latest"><img src="https://img.shields.io/github/v/release/jakepurple13/OtakuWorld" alt="Latest release"/></a>
+</p>
+
+<p align="center">
+  <a href="https://jakepurple13.github.io/OtakuWorld/"><b>📖 Help site</b></a> ·
+  <a href="https://github.com/jakepurple13/OtakuWorld/releases/latest"><b>Download latest</b></a> ·
+  <a href="https://github.com/jakepurple13/OtakuWorld/releases/tag/nightly">Nightly builds</a> ·
+  <a href="https://discord.gg/MhhHMWqryg">Discord</a>
+</p>
+
+> **New here?** Start with the [OtakuWorld help site](https://jakepurple13.github.io/OtakuWorld/).
+> It explains which file to download, how to add extensions, and how to set up sync.
+
+## Pick your app
+
+| | App | What it does | Runs on |
+|---|---|---|---|
+| <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld** | Read manga with a list or page-by-page reader. Download chapters to read offline. Uses [Mihon](https://mihon.app/)/Tachiyomi extensions. | Android, Windows, macOS, Linux |
+| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld** | Stream and download anime with a built-in player, subtitles, and Chromecast. Uses [Aniyomi](https://aniyomi.org/) extensions and [CloudStream](https://github.com/recloudstream/cloudstream) plugins. | Android, Windows, macOS, Linux |
+| <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld** | Read web novels in a clean reader. | Android, Windows, macOS, Linux |
+
+The apps don't include any sources. You add sources as extensions from the in-app **Extensions**
+screen. See [Extensions](https://jakepurple13.github.io/OtakuWorld/extensions/) on the help site.
+
+## Get started
+
+1. **Download** the app from the [latest release](https://github.com/jakepurple13/OtakuWorld/releases/latest).
+   Android uses the `.apk`; Desktop has a ZIP for macOS, an installer for Windows, and an AppImage
+   for Linux. [Which file do I need?](https://jakepurple13.github.io/OtakuWorld/install/)
+2. **Add extensions** from the Extensions screen so you have something to browse.
+   [How](https://jakepurple13.github.io/OtakuWorld/extensions/)
+3. **Optional: sync** favorites and history between devices with your own free Supabase project.
+   [Set up sync](https://jakepurple13.github.io/OtakuWorld/sync/)
+
+Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or ask on
+[Discord](https://discord.gg/MhhHMWqryg).
+
+## Screenshots
 
 ### MangaWorld
 <p align="center">
   <img src="/ss/mw_recent.jpg" width="32%"/>
   <img src="/ss/mw_details.jpg" width="32%"/>
   <img src="/ss/mw_reader.jpg" width="32%"/>
+</p>
+
+### Desktop
+<p align="center">
+  <img src="/ss/mwd_details.jpg" width="49%"/>
+  <img src="/ss/awd_recent.jpg" width="49%"/>
+</p>
+
+<details>
+<summary><b>More MangaWorld, AnimeWorld, NovelWorld, and Desktop screenshots</b></summary>
+
+### MangaWorld
+<p align="center">
   <img src="/ss/mw_favorites.jpg" width="32%"/>
   <img src="/ss/mw_notifications.jpg" width="32%"/>
   <img src="/ss/mw_settings.jpg" width="32%"/>
@@ -121,22 +101,33 @@ Maintainers: see [docs/RELEASING.md](docs/RELEASING.md) for the release steps an
   <img src="/ss/nw_settings.png" width="32%"/>
 </p>
 
-### Desktop
-MangaWorld
+### MangaWorld Desktop
 <p align="center">
   <img src="/ss/mwd_recent.jpg" width="49%"/>
-  <img src="/ss/mwd_details.jpg" width="49%"/>
   <img src="/ss/mwd_reader.jpg" width="49%"/>
 </p>
 
-AnimeWorld
+### AnimeWorld Desktop
 <p align="center">
-  <img src="/ss/awd_recent.jpg" width="49%"/>
   <img src="/ss/awd_details.jpg" width="49%"/>
   <img src="/ss/awd_favorites.jpg" width="49%"/>
 </p>
 
-# Features
+</details>
+
+## Features
+
+**In every app**
+
+- Get notified when a favorite has new chapters or episodes
+- Favorites, custom lists, notes, and history, with full-text search
+- Search every installed source at once
+- Sync between devices, plus backup and restore
+- Daily recap and description translation, with optional on-device AI
+- Themes, blur styles, and biometric lock
+
+<details>
+<summary><b>Full feature list per app</b></summary>
 
 ### Shared Features
 - Sign in to sync favorites, history, lists, and watched chapters/episodes between devices through
@@ -195,7 +186,117 @@ AnimeWorld
 ### NovelWorld
 - Read novels from installed extensions in the built-in reader, on Android and Desktop
 
-### AnimeWorldTV and Otaku Manager
+</details>
+
+## Privacy
+
+GitHub release builds can send anonymous usage analytics and crash reports through Firebase. Titles,
+links, searches, and notes are never sent, and you can turn both off in Settings › Behavior ›
+Privacy & Security. `noFirebase` builds and the Desktop apps send nothing. See
+[TELEMETRY.md](TELEMETRY.md) for every event and field.
+
+---
+
+# For developers
+
+Want to fix a bug, add a feature, or write a source? Start here.
+
+## Building Locally
+
+Be sure to change the build variant to a `noFirebase` variant (it is the default). Other than that,
+nothing needs to change to run/build locally!
+
+```bash
+./gradlew :mangaworld:assembleNoFirebaseDebug
+./gradlew :animeworld:assembleNoFirebaseDebug
+./gradlew :novelworld:assembleNoFirebaseDebug
+./gradlew test
+```
+
+Desktop apps:
+
+```bash
+./gradlew :mangaworld:desktop:run
+./gradlew :animeworld:desktop:run
+./gradlew :novelworld:desktop:run
+```
+
+The build uses Kotlin 2.4.20, Gradle 9.7.1, and Java 21.
+
+## Project layout
+
+| Module | What lives there |
+|---|---|
+| `kmpmodels` | The source plugin contract (`KmpApiService`, item/info/chapter models) |
+| `kmpuiviews` | Shared Compose Multiplatform UI, ViewModels, and navigation |
+| `mihonsupport` | Mihon extension runtime and loader |
+| `mangaworld`, `animeworld`, `novelworld` | Each app, with `:shared` and `:desktop` submodules |
+
+More detail: [Multiplatform Roadmap](Multiplatform%20Roadmap.md) ·
+[Writing a JS/TS extension](docs/js_ts_extension.md) ·
+[Supabase setup](docs/supabase/SETUP.md) ·
+[Releasing](docs/RELEASING.md) (maintainers)
+
+## Desktop support status
+
+<details>
+<summary><b>What works on Desktop and what doesn't yet</b></summary>
+
+Desktop builds are unsigned for now. The apps check for updates on launch; pick the Nightly or
+Stable track under Settings › Updates.
+
+### MangaWorld Desktop
+
+**Works:** browsing, search, favorites, manga lists/details, reading chapters in the built-in reader,
+downloads (with configurable download directory in Platform Settings), custom lists, and Mihon
+extensions from Mihon repos (non-Cloudflare sources).
+
+**Not yet supported:** Mihon source settings.
+
+### AnimeWorld Desktop
+
+**Works:** browsing, search, favorites, episode lists/details, Aniyomi extensions and CloudStream
+plugins, an in-app video player (libVLC is bundled, no VLC install needed) with keyboard shortcuts
+(press `?` in the player), subtitles, episode downloads for progressive, HLS, and DASH streams,
+local video folders on the Downloads screen, a Free up space screen, and subtitle generation for
+downloaded episodes with whisper.cpp (Settings › Subtitles).
+
+**Not yet supported:** Chromecast/casting, Aniyomi/CloudStream extension settings, and plugins that
+need Android resources or a WebView.
+
+### NovelWorld Desktop
+
+**Works:** browsing, search, favorites, reading chapters in the built-in reader, and installed
+extensions.
+
+**Not yet supported:** downloads (NovelWorld has no download support on any platform yet).
+
+</details>
+
+## Issues
+
+If you run into any issues, please create an issue request with the following details:
+
+- Small description
+- Steps taken
+- Device
+- Version of Android
+- Expected behavior
+- Actual behavior
+- If the issue is a breaking issue or not
+- Any other additional information you might think will help
+
+## Pull Requests
+
+If you want to add a new source or have a change that might make the app better
+
+- Make a new branch
+- Make changes
+- Push and create a new PR
+- Add me (@jakepurple13) as a reviewer
+
+<details>
+<summary><b>AnimeWorldTV and Otaku Manager (not currently built)</b></summary>
 
 AnimeWorldTV, Otaku Manager, and the `app` sync manager are commented out of `settings.gradle.kts`
 and are not currently built. The instructions below are kept for reference.
@@ -225,155 +326,9 @@ If not using `adb`:
 
 2. Follow [Android Authority][aa]'s steps
 
-# Building Locally
-Be sure to change the build variant to a `noFirebase` variant (it is the default). Other than that,
-nothing needs to change to run/build locally!
-
-```bash
-./gradlew :mangaworld:assembleNoFirebaseDebug
-./gradlew :animeworld:assembleNoFirebaseDebug
-./gradlew :novelworld:assembleNoFirebaseDebug
-./gradlew test
-```
-
-The build uses Kotlin 2.4.20, Gradle 9.7.1, and Java 21.
-
-# Desktop Apps
-
-All three apps have a JVM/Desktop Compose build. Packaged builds are in the
-[nightly release](https://github.com/jakepurple13/OtakuWorld/releases/tag/nightly) and stable
-releases: a ZIP for macOS, an NSIS installer for Windows, and an AppImage for Linux. Desktop builds
-are unsigned for now. The apps check for updates on launch; pick the Nightly or Stable track under
-Settings › Updates.
-
-## MangaWorld Desktop
-
-A JVM/Desktop Compose build of MangaWorld, sharing UI with the Android app via `:mangaworld:shared`.
-
-```bash
-./gradlew :mangaworld:desktop:run
-```
-
-**Works:** browsing, search, favorites, manga lists/details, reading chapters in the built-in reader, downloads
-(with configurable download directory in Platform Settings), custom lists, and Mihon extensions from
-Mihon repos (non-Cloudflare sources).
-
-**Not yet supported:** Mihon source settings.
-
-## AnimeWorld Desktop
-
-A JVM/Desktop Compose build of AnimeWorld, sharing UI with the Android app via `:animeworld:shared`.
-
-```bash
-./gradlew :animeworld:desktop:run
-```
-
-**Works:** browsing, search, favorites, episode lists/details, Aniyomi extensions and CloudStream
-plugins, an in-app video player (libVLC is bundled, no VLC install needed) with keyboard shortcuts
-(press `?` in the player), subtitles, episode downloads for progressive, HLS, and DASH streams,
-local video folders on the Downloads screen, a Free up space screen, and subtitle generation for
-downloaded episodes with whisper.cpp (Settings › Subtitles).
-
-**Not yet supported:** Chromecast/casting, Aniyomi/CloudStream extension settings, and plugins that
-need Android resources or a WebView.
-
-## NovelWorld Desktop
-
-A JVM/Desktop Compose build of NovelWorld, sharing UI with the Android app via `:novelworld:shared`.
-
-```bash
-./gradlew :novelworld:desktop:run
-```
-
-**Works:** browsing, search, favorites, reading chapters in the built-in reader, and installed
-extensions.
-
-**Not yet supported:** downloads (NovelWorld has no download support on any platform yet).
-
-# Issues
-
-If you run into any issues, please create an issue request with the following details:
-
-- Small description
-- Steps taken
-- Device
-- Version of Android
-- Expected behavior
-- Actual behavior
-- If the issue is a breaking issue or not
-- Any other additional information you might think will help
-
-# Pull Requests
-
-If you want to add a new source or have a change that might make the app better
-
-- Make a new branch
-- Make changes
-- Push and create a new PR
-- Add me (@jakepurple13) as a reviewer
+</details>
 
 Disclaimer: I am not affiliated with Tachiyomi app or any fork hosted on GitHub.
-
----
-
-## Custom Web Scraper
-
-### Overview
-
-The `:kmpuiviews:koogintegration:customscraper` module provides an on-demand HTML scraping pipeline that extracts manga image URLs and anime video stream URLs from any public webpage using an on-device LLM agent.
-
-### Architecture Flow
-
-    WebScraper.scrape(url)
-      └─ Ktor HTTP GET → raw HTML
-           └─ HtmlSanitizer → stripped HTML (≤ 8,000 chars)
-                └─ LlmMediaExtractor (Koog AIAgent)
-                     └─ CustomScrapeKmpChapterModel(urls=[...])
-
-### Supported Use Cases
-
-| Use Case | What it extracts |
-|---|---|
-| Manga chapter page | All `<img>` `src`, `data-src`, `data-lazy-src` URLs (page images) |
-| Anime episode page | All `<video>`, `<source>` URLs and `.mp4` / `.m3u8` JS variables |
-
-### Limitations
-
-- **No authentication** — login-gated pages are not supported.
-- **No CAPTCHA bypassing** — CAPTCHA-protected pages return an empty result.
-- **No JS rendering** — client-side SPA content (rendered after page load) is not visible to the scraper.
-- **No caching** — results are not persisted; each `scrape()` call is a fresh fetch.
-- **URL extraction only** — downloading or displaying media is handled elsewhere in the app.
-
-### Data Model
-
-```kotlin
-@Serializable
-data class CustomScrapeKmpChapterModel(
-    val urls: List<String>,  // extracted media URLs; empty on failure
-)
-```
-
-### Usage
-
-```kotlin
-// Obtain executor + model from your AgentMaker (or any Koog LLM setup):
-val executor = MultiLLMPromptExecutor(agentInfo.llmClient)
-val model = agentInfo.model
-
-val scraper = WebScraper(executor = executor, model = model)
-val result = scraper.scrape("https://example.com/manga/chapter-1")
-result.urls.forEach { println(it) }
-```
-
-### Technologies
-
-| Technology | Role |
-|---|---|
-| **Kotlin Multiplatform** | Android + JVM Desktop targets |
-| **Ktor** | HTTP client (OkHttp engine on both platforms) |
-| **Koog** | LLM agent framework for structured JSON extraction |
-| **kotlinx.serialization** | JSON deserialization of `CustomScrapeKmpChapterModel` |
 
 [//]: # (Reference Links)
   [aa]: <https://www.androidauthority.com/sideloading-apps-on-android-tv-1189896/>

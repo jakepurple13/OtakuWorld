@@ -78,6 +78,7 @@ class DesktopSubtitleGenerator(
     private val scope: CoroutineScope,
     private val settings: AnimeDesktopSettings,
     private val models: WhisperModelStore,
+    override val setup: SubtitleSetup,
     private val ffmpeg: suspend () -> File?,
     /** Downloads whisper.cpp when nothing else is found, on platforms that have a build for it. */
     installer: WhisperCliInstaller? = null,
@@ -85,6 +86,8 @@ class DesktopSubtitleGenerator(
     private val whisper: suspend (onProgress: (Float) -> Unit) -> File? = { onProgress -> locateWhisperCli(settings, installer, onProgress) },
     private val runner: CommandRunner = ProcessCommandRunner,
     private val onSidecarsChanged: () -> Unit,
+    /** Where a track goes when the video's folder is read-only. */
+    private val fallbackDirs: SubtitleFallbackDirs,
     private val trayState: TrayState?,
     private val isMac: Boolean = System.getProperty("os.name").startsWith("Mac"),
 ) : SubtitleGenerator {
@@ -212,7 +215,7 @@ class DesktopSubtitleGenerator(
     /** Extracts, transcribes and saves the track in [temp]; returns once the sidecar is saved and the status cleared. */
     private suspend fun generate(entry: Entry, temp: File) {
         val video = File(entry.path)
-        val ffmpeg = ffmpeg() ?: throw GenerationFailure("ffmpeg not found. Install it or set its location in Video export.")
+        val ffmpeg = ffmpeg() ?: throw GenerationFailure("ffmpeg not found. Install it or set its location in Settings › Subtitles.")
         var downloaded = false
         val whisper = try {
             whisper { fraction ->
@@ -252,7 +255,7 @@ class DesktopSubtitleGenerator(
         synchronized(lock) {
             if (entry.cancelled) throw CancellationException("Cancelled")
             if (!video.isFile) throw GenerationFailure("The episode was deleted.")
-            GeneratedSidecars.add(video, vtt, language)
+            GeneratedSidecars.add(video, vtt, language, fallbackDirs.forVideo(video))
             _statuses.update { it - entry.path }
         }
     }

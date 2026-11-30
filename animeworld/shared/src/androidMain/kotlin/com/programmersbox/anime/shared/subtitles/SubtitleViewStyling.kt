@@ -2,6 +2,7 @@ package com.programmersbox.anime.shared.subtitles
 
 import android.graphics.Color
 import android.graphics.Typeface
+import androidx.media3.common.text.Cue
 import androidx.media3.ui.CaptionStyleCompat
 import androidx.media3.ui.SubtitleView
 
@@ -34,3 +35,16 @@ fun SubtitleView.apply(spec: CaptionSpec) {
     setApplyEmbeddedStyles(spec.applyEmbedded)
     setApplyEmbeddedFontSizes(spec.applyEmbedded)
 }
+
+/**
+ * [SubtitleView.setBottomPaddingFraction] only moves cues whose line is unset. SSA/ASS dialogue
+ * (line 0.95) and SRT bottom-aligned cues (line 0.92) are pinned to a fractional bottom line, so the
+ * raise setting did nothing for them. Unset the line on bottom-anchored cues so the padding applies.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+fun Cue.raisable(): Cue =
+    if (line != Cue.DIMEN_UNSET && lineType == Cue.LINE_TYPE_FRACTION && lineAnchor == Cue.ANCHOR_TYPE_END) {
+        buildUpon().setLine(Cue.DIMEN_UNSET, Cue.TYPE_UNSET).setLineAnchor(Cue.TYPE_UNSET).build()
+    } else {
+        this
+    }
