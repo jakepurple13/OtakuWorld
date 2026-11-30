@@ -111,6 +111,37 @@ class DownloadSidecarsTest {
     }
 
     @Test
+    fun `sweep keeps folder with hidden subdirectory`() {
+        val root = tmp()
+        val folder = File(root, "Ch1").apply { mkdirs() }
+        File(folder, ".thumbs").mkdirs()
+        DownloadSidecars.write(DownloadSidecars.chapterFile(folder), sidecar)
+        assertEquals(1, DownloadSidecars.sweep(listOf(root)))
+        assertFalse(DownloadSidecars.chapterFile(folder).exists())
+        assertTrue(folder.exists())
+        assertTrue(File(folder, ".thumbs").exists())
+    }
+
+    @Test
+    fun `sweep never deletes the root`() {
+        val root = tmp()
+        DownloadSidecars.write(DownloadSidecars.chapterFile(root), sidecar)
+        assertEquals(1, DownloadSidecars.sweep(listOf(root)))
+        assertFalse(DownloadSidecars.chapterFile(root).exists())
+        assertTrue(root.exists())
+    }
+
+    @Test
+    fun `sweep does not treat a directory as the video`() {
+        val root = tmp()
+        File(root, "Ep 1.mkv").mkdirs()
+        val side = DownloadSidecars.videoFile(File(root, "Ep 1.mp4"))
+        DownloadSidecars.write(side, sidecar)
+        assertEquals(1, DownloadSidecars.sweep(listOf(root)))
+        assertFalse(side.exists())
+    }
+
+    @Test
     fun `sweep ignores missing root`() {
         assertEquals(0, DownloadSidecars.sweep(listOf(File("/nope"))))
     }

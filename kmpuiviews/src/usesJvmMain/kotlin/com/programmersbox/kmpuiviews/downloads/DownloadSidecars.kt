@@ -45,11 +45,12 @@ object DownloadSidecars {
                 }
                 if (!hasPages && f.delete()) {
                     deleted++
-                    if (dir.listFiles().orEmpty().all { it.name.startsWith(".") }) dir.deleteRecursively()
+                    val onlyDotFiles = dir.listFiles().orEmpty().all { it.isFile && it.name.startsWith(".") }
+                    if (depth > 0 && onlyDotFiles) dir.deleteRecursively()
                 }
             } else if (f.name.endsWith(SUFFIX)) {
                 val base = f.name.removeSuffix(SUFFIX)
-                val hasVideo = children.any { it != f && it.nameWithoutExtension == base }
+                val hasVideo = children.any { it != f && it.isFile && it.nameWithoutExtension == base }
                 if (base.isNotEmpty() && !hasVideo && f.delete()) deleted++
             }
         }
