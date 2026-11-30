@@ -37,6 +37,9 @@ import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.programmersbox.kmpuiviews.utils.LocalSystemDateTimeFormat
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.format.DateTimeFormat
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.worker_timeline_ahead
@@ -69,6 +72,7 @@ fun WorkerTimeline(
     val scheme = MaterialTheme.colorScheme
     val muted = scheme.onSurfaceVariant
     val textMeasurer = rememberTextMeasurer()
+    val timeFormat = LocalSystemDateTimeFormat.current
     val currentLanes by rememberUpdatedState(lanes)
     val currentOnClick by rememberUpdatedState(onLaneClick)
     val laneColors = lanes.map {
@@ -121,7 +125,7 @@ fun WorkerTimeline(
                             }
                         }
                 ) {
-                    drawTimeline(lanes, laneColors, nowMillis, textMeasurer, muted, scheme.error, nowLabel)
+                    drawTimeline(lanes, laneColors, nowMillis, textMeasurer, timeFormat, muted, scheme.error, nowLabel)
                 }
             }
             Row(
@@ -140,6 +144,7 @@ private fun DrawScope.drawTimeline(
     colors: List<LaneColors>,
     now: Long,
     textMeasurer: TextMeasurer,
+    timeFormat: DateTimeFormat<LocalDateTime>,
     muted: Color,
     nowColor: Color,
     nowLabel: String,
@@ -161,7 +166,7 @@ private fun DrawScope.drawTimeline(
             strokeWidth = 1.dp.toPx()
         )
         if (i == 0) continue
-        val layout = textMeasurer.measure(formatClock(t), labelStyle)
+        val layout = textMeasurer.measure(formatClock(t, timeFormat), labelStyle)
         val left = if (i == WINDOW_HOURS) x(t) - layout.size.width else x(t) - layout.size.width / 2f
         drawText(layout, topLeft = Offset(left, size.height - layout.size.height))
     }

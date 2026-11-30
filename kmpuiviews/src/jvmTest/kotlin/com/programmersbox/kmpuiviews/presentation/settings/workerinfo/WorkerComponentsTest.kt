@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.settings.workerinfo
 
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.onNodeWithContentDescription
@@ -8,6 +11,9 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.programmersbox.kmpuiviews.repository.WorkRun
 import com.programmersbox.kmpuiviews.repository.WorkRunResult
+import com.programmersbox.kmpuiviews.utils.DateTimeFormatItem
+import com.programmersbox.kmpuiviews.utils.LocalSystemDateTimeFormat
+import com.programmersbox.kmpuiviews.utils.toLocalDateTime
 import kotlinx.datetime.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -54,7 +60,7 @@ class WorkerComponentsTest {
 
     @Test
     fun filterRowShowsCounts() = runComposeUiTest {
-        setContent {
+        setWorkerContent {
             WorkerFilterRow(
                 selected = WorkerFilter.All,
                 counts = mapOf(
@@ -74,7 +80,7 @@ class WorkerComponentsTest {
     @Test
     fun filterRowReportsSelection() = runComposeUiTest {
         var selected: WorkerFilter? = null
-        setContent {
+        setWorkerContent {
             WorkerFilterRow(selected = WorkerFilter.All, counts = emptyMap(), onSelect = { selected = it })
         }
         onNodeWithText("Waiting").performClick()
@@ -83,14 +89,14 @@ class WorkerComponentsTest {
 
     @Test
     fun stripShowsSucceededCount() = runComposeUiTest {
-        setContent { RecentRunsStrip(runs = runs, animate = false, onRunClick = {}) }
+        setWorkerContent { RecentRunsStrip(runs = runs, animate = false, onRunClick = {}) }
         onNodeWithText("3/4 succeeded").assertIsDisplayed()
     }
 
     @Test
     fun stripBarClickReportsRun() = runComposeUiTest {
         var clicked: WorkRun? = null
-        setContent { RecentRunsStrip(runs = runs, animate = true, onRunClick = { clicked = it }) }
+        setWorkerContent { RecentRunsStrip(runs = runs, animate = true, onRunClick = { clicked = it }) }
         onNodeWithContentDescription("Run 2 of 4, Failed").performClick()
         assertEquals(runs[1], clicked)
     }
@@ -98,7 +104,7 @@ class WorkerComponentsTest {
     @Test
     fun cardCancelRequiresConfirm() = runComposeUiTest {
         var cancels = 0
-        setContent {
+        setWorkerContent {
             WorkerCard(
                 model = scheduled,
                 nowMillis = now,
@@ -125,7 +131,7 @@ class WorkerComponentsTest {
             startedAtMillis = now - 4 * 60_000,
             workerProgress = WorkerProgress(34, 120, "MangaDex"),
         )
-        setContent {
+        setWorkerContent {
             WorkerHero(
                 model = running,
                 nowMillis = now,
@@ -145,8 +151,36 @@ class WorkerComponentsTest {
     @Test
     fun timelineLaneTapReportsWorker() = runComposeUiTest {
         var tapped: WorkerInfoModel? = null
-        setContent { WorkerTimeline(lanes = listOf(scheduled), nowMillis = now, onLaneClick = { tapped = it }) }
+        setWorkerContent { WorkerTimeline(lanes = listOf(scheduled), nowMillis = now, onLaneClick = { tapped = it }) }
         onNodeWithText("Check extensions").performClick()
         assertEquals(scheduled, tapped)
     }
+
+    @Test
+    fun cardTimesFollow24HourSetting() = runComposeUiTest {
+        val next = (now + 2 * hour).toLocalDateTime()
+        val expected = "Next ${next.hour.toString().padStart(2, '0')}:${next.minute.toString().padStart(2, '0')}"
+        setWorkerContent(is24Hour = true) {
+            WorkerCard(
+                model = scheduled,
+                nowMillis = now,
+                expanded = true,
+                flash = false,
+                onToggle = {},
+                onCancel = {},
+                onRunNow = {},
+                onCopy = {},
+                onRunClick = {},
+            )
+        }
+        onNodeWithText(expected).assertIsDisplayed()
+    }
+
+    private fun ComposeUiTest.setWorkerContent(is24Hour: Boolean = false, content: @Composable () -> Unit) =
+        setContent {
+            CompositionLocalProvider(
+                LocalSystemDateTimeFormat provides DateTimeFormatItem(isUsing24HourTime = is24Hour),
+                content = content,
+            )
+        }
 }

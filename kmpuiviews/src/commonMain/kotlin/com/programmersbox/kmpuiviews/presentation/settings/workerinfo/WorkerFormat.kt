@@ -1,11 +1,11 @@
 package com.programmersbox.kmpuiviews.presentation.settings.workerinfo
 
 import androidx.compose.runtime.Composable
+import com.programmersbox.kmpuiviews.utils.LocalSystemDateTimeFormat
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone
 import kotlinx.datetime.format.DayOfWeekNames
-import kotlinx.datetime.format.Padding
-import kotlinx.datetime.format.char
+import kotlinx.datetime.format.DateTimeFormat
 import kotlinx.datetime.toLocalDateTime
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -28,50 +28,23 @@ internal fun formatDuration(millis: Long): String {
     return if (h > 0) "${h}h ${m.toString().padStart(2, '0')}m" else "${m}m ${s.toString().padStart(2, '0')}s"
 }
 
-private val ClockFormat = LocalDateTime.Format {
-    amPmHour(padding = Padding.NONE)
-    char(':')
-    minute()
-    char(' ')
-    amPmMarker("AM", "PM")
-}
-
-private val WeekdayClockFormat = LocalDateTime.Format {
-    dayOfWeek(DayOfWeekNames.ENGLISH_ABBREVIATED)
-    char(' ')
-    amPmHour(padding = Padding.NONE)
-    char(':')
-    minute()
-    char(' ')
-    amPmMarker("AM", "PM")
-}
-
-private val DateTimeFormat = LocalDateTime.Format {
-    monthNumber()
-    char('/')
-    day()
-    char('/')
-    year()
-    char(' ')
-    amPmHour(padding = Padding.NONE)
-    char(':')
-    minute()
-    char(' ')
-    amPmMarker("AM", "PM")
-}
-
 @OptIn(ExperimentalTime::class)
 private fun Long.local(): LocalDateTime =
     Instant.fromEpochMilliseconds(this).toLocalDateTime(TimeZone.currentSystemDefault())
 
-/** "3:05 PM". */
-internal fun formatClock(millis: Long): String = ClockFormat.format(millis.local())
+/** Full date and time in the user's 12/24-hour setting ([LocalSystemDateTimeFormat]), for the details list. */
+internal fun formatDateTime(millis: Long, format: DateTimeFormat<LocalDateTime>): String = format.format(millis.local())
 
-/** "Mon 3:05 PM", for the run-strip snackbar. */
-fun formatWeekdayClock(millis: Long): String = WeekdayClockFormat.format(millis.local())
+/**
+ * Time only, in the user's 12/24-hour setting. The app's format is "<date>, <time>"
+ * (`DateTimeFormatItem`), so this keeps the part after the first ", ".
+ */
+internal fun formatClock(millis: Long, format: DateTimeFormat<LocalDateTime>): String =
+    formatDateTime(millis, format).substringAfter(", ")
 
-/** "11/30/2026 3:05 PM", for the details list. */
-internal fun formatDateTime(millis: Long): String = DateTimeFormat.format(millis.local())
+/** "Mon 3:05 PM" (or "Mon 15:05"), for the run-strip snackbar. */
+fun formatWeekdayClock(millis: Long, format: DateTimeFormat<LocalDateTime>): String =
+    DayOfWeekNames.ENGLISH_ABBREVIATED.names[millis.local().dayOfWeek.ordinal] + " " + formatClock(millis, format)
 
 /** Workers that have not finished yet; the only ones that can be cancelled or drawn on the timeline. */
 internal val WorkerInfoModel.isLive: Boolean

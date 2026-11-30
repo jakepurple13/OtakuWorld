@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.repository.WorkRun
 import com.programmersbox.kmpuiviews.theme.Emerald
 import com.programmersbox.kmpuiviews.theme.Sunflower
+import com.programmersbox.kmpuiviews.utils.LocalSystemDateTimeFormat
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.worker_cancel
@@ -255,10 +256,11 @@ private fun WorkerInfoModel.lastEndedAt(): Long? = history.mapNotNull { it.ended
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun MetaChips(model: WorkerInfoModel, modifier: Modifier = Modifier) {
+    val timeFormat = LocalSystemDateTimeFormat.current
     val whenText = if (model.isLive) {
-        model.nextRunAtMillis?.let { stringResource(Res.string.worker_next_at, formatClock(it)) }
+        model.nextRunAtMillis?.let { stringResource(Res.string.worker_next_at, formatClock(it, timeFormat)) }
     } else {
-        model.lastEndedAt()?.let { stringResource(Res.string.worker_ran_at, formatClock(it)) }
+        model.lastEndedAt()?.let { stringResource(Res.string.worker_ran_at, formatClock(it, timeFormat)) }
     }
     FlowRow(
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -290,6 +292,7 @@ internal fun WorkerDetails(
     onRunClick: (WorkRun) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val timeFormat = LocalSystemDateTimeFormat.current
     Column(modifier) {
         if (model.history.isNotEmpty()) {
             RecentRunsStrip(
@@ -302,9 +305,9 @@ internal fun WorkerDetails(
         val rows = buildList {
             add(stringResource(Res.string.worker_kv_schedule) to scheduleText(model))
             if (model.isLive) {
-                model.nextRunAtMillis?.let { add(stringResource(Res.string.worker_kv_next_run) to formatDateTime(it)) }
+                model.nextRunAtMillis?.let { add(stringResource(Res.string.worker_kv_next_run) to formatDateTime(it, timeFormat)) }
             } else {
-                model.lastEndedAt()?.let { add(stringResource(Res.string.worker_kv_ran) to formatDateTime(it)) }
+                model.lastEndedAt()?.let { add(stringResource(Res.string.worker_kv_ran) to formatDateTime(it, timeFormat)) }
             }
             add(stringResource(Res.string.worker_kv_worker) to model.workerKey)
             add(stringResource(Res.string.worker_kv_id) to model.id)
