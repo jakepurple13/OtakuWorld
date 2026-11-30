@@ -17,11 +17,15 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.io.IOException
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -430,5 +434,115 @@ class DesktopUpdaterTest {
         val u = updater(FakeUpdaterEngine())
         u.showDialog()
         assertTrue(u.showLaunchDialog.value)
+    }
+
+    private fun TestScope.timed(engine: FakeUpdaterEngine, prefs: FakeUpdatePrefs) =
+        DesktopUpdater(engine, prefs, CoroutineScope(StandardTestDispatcher(testScheduler)), checkInterval = 6.hours)
+
+    private fun TestScope.advance(by: kotlin.time.Duration) {
+        advanceTimeBy(by)
+        runCurrent()
+    }
+
+    @Test
+    fun tickChecksAfterSixHours() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours - 1.milliseconds)
+        assertEquals(0, engine.checkCalls)
+        advance(1.milliseconds)
+        assertEquals(1, engine.checkCalls)
+        advance(6.hours)
+        assertEquals(2, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickDownloadsFoundVersion() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        assertTrue(u.state.value is DesktopUpdateState.Downloading)
+        assertFalse(u.showLaunchDialog.value)
+        job.cancel()
+    }
+
+    @Test
+    fun tickSkippedWhenReady() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        engine.progress.emit(DownloadProgress(100, 100, 100.0, File("f.dmg")))
+        runCurrent()
+        assertEquals(DesktopUpdateState.Ready("34.0.0"), u.state.value)
+        advance(6.hours)
+        assertEquals(1, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickSkippedWhileDownloading() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        assertTrue(u.state.value is DesktopUpdateState.Downloading)
+        advance(6.hours)
+        assertEquals(1, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickOffWhenBackgroundOff() = runTest {
+        val engine = FakeUpdaterEngine()
+        val prefs = FakeUpdatePrefs(background = true)
+        val u = timed(engine, prefs)
+        val job = u.startBackgroundChecks()
+        prefs.background = false
+        advance(6.hours)
+        assertEquals(0, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickOffWhenCheckAutomaticallyOff() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(launch = false, background = true))
+        val job = u.startBackgroundChecks()
+        advance(12.hours)
+        assertEquals(0, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickRetriesAfterError() = runTest {
+        val engine = FakeUpdaterEngine(result = UpdateResult.Error(NetworkException("x", IOException("down"))))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        assertTrue(u.state.value is DesktopUpdateState.Error)
+        assertFalse(u.showLaunchDialog.value)
+        engine.result = UpdateResult.NotAvailable
+        advance(6.hours)
+        assertEquals(2, engine.checkCalls)
+        assertEquals(DesktopUpdateState.UpToDate, u.state.value)
+        job.cancel()
+    }
+
+    @Test
+    fun checkNowRestartsCount() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(4.hours)
+        u.checkNow()
+        advance(4.hours)
+        assertEquals(1, engine.checkCalls)
+        advance(2.hours)
+        assertEquals(2, engine.checkCalls)
+        job.cancel()
     }
 }

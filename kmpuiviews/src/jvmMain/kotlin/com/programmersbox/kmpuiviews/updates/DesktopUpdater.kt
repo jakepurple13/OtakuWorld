@@ -6,13 +6,18 @@ import dev.nucleusframework.updater.UpdateResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 fun UpdateLevel.displayName(): String = when (this) {
     UpdateLevel.MAJOR -> "Major"
@@ -38,6 +43,7 @@ class DesktopUpdater(
     private val engine: UpdaterEngine,
     private val prefs: UpdatePrefs,
     private val scope: CoroutineScope,
+    private val checkInterval: Duration = 6.hours,
 ) {
     private val _state = MutableStateFlow<DesktopUpdateState>(
         if (engine.isSupported()) DesktopUpdateState.Idle else DesktopUpdateState.Unsupported
@@ -67,8 +73,24 @@ class DesktopUpdater(
         runCheck(fromLaunch = true, background = prefs.downloadInBackground())
     }
 
+    /** Bumped by [checkNow] so the periodic count starts over. */
+    private val timerReset = MutableStateFlow(0)
+
+    /** Checks every [checkInterval] while background downloads are on. Runs until the returned job is cancelled. */
+    fun startBackgroundChecks(): Job = scope.launch {
+        timerReset.collectLatest {
+            while (true) {
+                delay(checkInterval)
+                if (canCheck() && prefs.checkOnLaunch() && prefs.downloadInBackground()) {
+                    runCheck(fromLaunch = false, background = true)
+                }
+            }
+        }
+    }
+
     fun checkNow() {
         if (!canCheck()) return
+        timerReset.update { it + 1 }
         _showLaunchDialog.value = false
         downloadFromDialog = false
         _state.value = DesktopUpdateState.Checking
