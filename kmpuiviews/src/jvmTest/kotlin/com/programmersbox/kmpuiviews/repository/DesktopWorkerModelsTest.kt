@@ -194,6 +194,7 @@ class DesktopWorkerModelsTest {
 
         override suspend fun reportFailure(workId: String, workerKey: String, message: String, atMillis: Long) = Unit
         override suspend fun closeOpenRunsExcept(runningWorkIds: Set<String>, atMillis: Long) = Unit
+        override suspend fun closeOpenRunsForKeys(workerKeys: Set<String>, atMillis: Long) = Unit
         override suspend fun pruneIfDue(nowMillis: Long): Boolean = false
     }
 }

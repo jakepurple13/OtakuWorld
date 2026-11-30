@@ -14,7 +14,7 @@ sealed interface RunEvent {
 
 /** Stateful: remembers the previous state per work id. Not thread-safe; call from one collector. */
 class WorkRunTransitions(private val keyOf: (WorkSnapshot) -> String) {
-    private data class Seen(val state: String, val key: String)
+    private data class Seen(val state: String, val key: String, val nextScheduleTimeMillis: Long)
 
     private var previous: Map<String, Seen> = emptyMap()
 
@@ -23,8 +23,9 @@ class WorkRunTransitions(private val keyOf: (WorkSnapshot) -> String) {
         val next = HashMap<String, Seen>()
         for (item in items) {
             val key = keyOf(item)
-            val prev = previous[item.id]?.state
-            next[item.id] = Seen(item.state, key)
+            val seen = previous[item.id]
+            val prev = seen?.state
+            next[item.id] = Seen(item.state, key, item.nextScheduleTimeMillis)
             if (item.state == RUNNING) {
                 if (prev != RUNNING) events += RunEvent.Started(item.id, key)
             } else if (prev == RUNNING) {
@@ -37,6 +38,14 @@ class WorkRunTransitions(private val keyOf: (WorkSnapshot) -> String) {
                     if (item.state == SUCCEEDED) WorkRunResult.Succeeded else WorkRunResult.Failed,
                     null
                 )
+            } else if (
+                item.isPeriodic && prev == ENQUEUED && item.state == ENQUEUED &&
+                item.nextScheduleTimeMillis > seen.nextScheduleTimeMillis
+            ) {
+                // A periodic run started and finished between snapshots, so RUNNING was never seen.
+                // Recorded as a success; the history keeps an explicit failure reported by the worker.
+                events += RunEvent.Started(item.id, key)
+                events += RunEvent.Finished(item.id, key, WorkRunResult.Succeeded, null)
             }
         }
         for ((id, seen) in previous) {

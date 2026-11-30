@@ -97,6 +97,43 @@ class WorkRunHistoryTest {
     }
 
     @Test
+    fun `closeOpenRunsForKeys closes only those keys and keeps failures`() = runBlocking {
+        history.runStarted("a", "A", 10)
+        history.reportFailure("b", "B", "boom", 10)
+        history.runStarted("c", "C", 10)
+        history.closeOpenRunsForKeys(setOf("A", "B"), 50)
+        val runs = history.snapshot()
+        assertEquals(WorkRunResult.Stopped, runs.getValue("A").single().result)
+        assertEquals("App closed during run", runs.getValue("A").single().message)
+        assertEquals(WorkRunResult.Failed, runs.getValue("B").single().result)
+        assertEquals("boom", runs.getValue("B").single().message)
+        assertEquals(50L, runs.getValue("B").single().endedAtMillis)
+        assertNull(runs.getValue("C").single().endedAtMillis)
+    }
+
+    @Test
+    fun `desktop launch closes in-app runs but not the scheduler sync`() = runBlocking {
+        val sync = BackgroundWorkHandlerImpl.SyncId.value
+        val inApp = listOf(
+            BackgroundWorkHandlerImpl.BackupId,
+            BackgroundWorkHandlerImpl.RestoreId,
+            BackgroundWorkHandlerImpl.ManualSyncId,
+        ).map { it.value }
+        inApp.forEach { history.runStarted(it + "-1", it, 10) }
+        history.runStarted(sync + "-1", sync, 10)
+
+        history.closeInAppRunsOnLaunch(50)
+
+        val runs = history.snapshot()
+        inApp.forEach {
+            val run = runs.getValue(it).single()
+            assertEquals(WorkRunResult.Stopped, run.result)
+            assertEquals(50L, run.endedAtMillis)
+        }
+        assertNull(runs.getValue(sync).single().endedAtMillis)
+    }
+
+    @Test
     fun `pruneIfDue runs once per 7 days`() = runBlocking {
         val now = 40 * day
         history.runStarted("old", "A", now - 31 * day)

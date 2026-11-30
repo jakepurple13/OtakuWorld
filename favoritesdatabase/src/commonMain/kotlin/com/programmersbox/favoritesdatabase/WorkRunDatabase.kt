@@ -102,14 +102,27 @@ interface WorkRunDao {
 
     @Query(
         """
-        UPDATE work_runs SET ended_at = :endedAt, result = 'Stopped', message = :message
+        UPDATE work_runs SET ended_at = :endedAt, result = COALESCE(result, 'Stopped'), message = COALESCE(message, :message)
         WHERE ended_at IS NULL AND work_id NOT IN (:runningWorkIds)
         """
     )
     suspend fun closeOpenExcept(runningWorkIds: List<String>, endedAt: Long, message: String)
 
-    @Query("UPDATE work_runs SET ended_at = :endedAt, result = 'Stopped', message = :message WHERE ended_at IS NULL AND started_at < :cutoff")
+    @Query(
+        """
+        UPDATE work_runs SET ended_at = :endedAt, result = COALESCE(result, 'Stopped'), message = COALESCE(message, :message)
+        WHERE ended_at IS NULL AND started_at < :cutoff
+        """
+    )
     suspend fun closeOpenStartedBefore(cutoff: Long, endedAt: Long, message: String)
+
+    @Query(
+        """
+        UPDATE work_runs SET ended_at = :endedAt, result = COALESCE(result, 'Stopped'), message = COALESCE(message, :message)
+        WHERE ended_at IS NULL AND worker_key IN (:workerKeys)
+        """
+    )
+    suspend fun closeOpenForKeys(workerKeys: List<String>, endedAt: Long, message: String)
 
     @Query("DELETE FROM work_runs WHERE started_at < :cutoff")
     suspend fun deleteStartedBefore(cutoff: Long)

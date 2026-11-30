@@ -83,6 +83,12 @@ class BackgroundWorkHandlerImpl(
         val scheduler = DesktopTaskScheduler
         // Weekly run history cleanup; desktop has no cleanup worker, so it runs on app start
         GlobalScope.launch(Dispatchers.IO) {
+            // Backup, restore and the manual check died with the last process if it was killed mid-run
+            try {
+                history.closeInAppRunsOnLaunch(System.currentTimeMillis())
+            } catch (e: Exception) {
+                println("Work run history close failed: ${e.message}")
+            }
             try {
                 history.pruneIfDue(System.currentTimeMillis())
             } catch (e: Exception) {

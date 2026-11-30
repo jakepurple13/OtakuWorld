@@ -58,6 +58,22 @@ suspend fun WorkRunHistory.recordDesktopRun(
     return result
 }
 
+/**
+ * On app start, closes runs left open by the in-app runners (backup, restore, manual check), which
+ * died with the previous process. The periodic sync is left alone: the OS scheduler's process may
+ * still be running it.
+ */
+suspend fun WorkRunHistory.closeInAppRunsOnLaunch(nowMillis: Long) {
+    closeOpenRunsForKeys(
+        setOf(
+            BackgroundWorkHandlerImpl.BackupId.value,
+            BackgroundWorkHandlerImpl.RestoreId.value,
+            BackgroundWorkHandlerImpl.ManualSyncId.value,
+        ),
+        nowMillis,
+    )
+}
+
 private suspend fun safely(block: suspend () -> Unit) {
     try {
         block()

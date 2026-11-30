@@ -26,6 +26,9 @@ interface WorkRunHistory {
     suspend fun reportFailure(workId: String, workerKey: String, message: String, atMillis: Long)
     suspend fun closeOpenRunsExcept(runningWorkIds: Set<String>, atMillis: Long)
 
+    /** Closes open runs of [workerKeys] as stopped, keeping a failure already recorded. */
+    suspend fun closeOpenRunsForKeys(workerKeys: Set<String>, atMillis: Long)
+
     /** Runs the weekly cleanup when 7 days have passed since the last one. Returns true if it ran. */
     suspend fun pruneIfDue(nowMillis: Long): Boolean
 }
@@ -54,6 +57,10 @@ class WorkRunHistoryImpl(
 
     override suspend fun closeOpenRunsExcept(runningWorkIds: Set<String>, atMillis: Long) {
         dao.closeOpenExcept(runningWorkIds.toList(), atMillis, CLOSED_MESSAGE)
+    }
+
+    override suspend fun closeOpenRunsForKeys(workerKeys: Set<String>, atMillis: Long) {
+        dao.closeOpenForKeys(workerKeys.toList(), atMillis, CLOSED_MESSAGE)
     }
 
     override suspend fun pruneIfDue(nowMillis: Long): Boolean {

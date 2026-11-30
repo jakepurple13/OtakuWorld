@@ -7,6 +7,8 @@ import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkRunTra
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplayRegistry
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.workerKeyOf
 import com.programmersbox.kmpuiviews.repository.WorkRunHistory
+import com.programmersbox.kmpuiviews.telemetry.koinCrashReporter
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.flowOn
@@ -32,11 +34,11 @@ class WorkRunWatcher(
                     first = false
                     // Runs left open by a killed process never got an end event.
                     val running = items.filter { it.state == WorkInfo.State.RUNNING.name }.map { it.id }.toSet()
-                    runCatching { history.closeOpenRunsExcept(running, now) }
+                    safely("close open runs") { history.closeOpenRunsExcept(running, now) }
                 }
                 transitions.onSnapshot(items).forEach { event ->
                     // A failed write must not stop the watcher.
-                    runCatching {
+                    safely("record run event") {
                         when (event) {
                             is RunEvent.Started -> history.runStarted(event.workId, event.workerKey, now)
                             is RunEvent.Finished -> history.runFinished(event.workId, event.result, event.message, now)
@@ -46,5 +48,17 @@ class WorkRunWatcher(
             }
             .flowOn(Dispatchers.IO)
             .launchIn(scope)
+    }
+
+    private suspend fun safely(what: String, block: suspend () -> Unit) {
+        try {
+            block()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            val reporter = koinCrashReporter()
+            reporter.log("work run history: $what failed (${e::class.simpleName})")
+            reporter.recordException(e)
+        }
     }
 }

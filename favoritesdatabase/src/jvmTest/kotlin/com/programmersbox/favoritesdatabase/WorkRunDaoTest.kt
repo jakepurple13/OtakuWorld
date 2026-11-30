@@ -83,6 +83,48 @@ class WorkRunDaoTest {
         assertNull(rows.getValue("w2").endedAt)
     }
 
+    @Test fun `closeOpenExcept keeps a failure already recorded`() = runTest {
+        dao.markFailed("w1", "A", "boom", 1)
+
+        dao.closeOpenExcept(emptyList(), 50, "App closed during run")
+
+        val row = dao.getAll().single()
+        assertEquals("Failed", row.result)
+        assertEquals("boom", row.message)
+        assertEquals(50L, row.endedAt)
+    }
+
+    @Test fun `closeOpenStartedBefore keeps a failure already recorded`() = runTest {
+        dao.markFailed("w1", "A", "boom", 1)
+        dao.ensureOpen("w2", "B", 2)
+
+        dao.closeOpenStartedBefore(10, 50, "App closed during run")
+
+        val rows = dao.getAll().associateBy { it.workId }
+        assertEquals("Failed", rows.getValue("w1").result)
+        assertEquals("boom", rows.getValue("w1").message)
+        assertEquals(50L, rows.getValue("w1").endedAt)
+        assertEquals("Stopped", rows.getValue("w2").result)
+        assertEquals("App closed during run", rows.getValue("w2").message)
+    }
+
+    @Test fun `closeOpenForKeys closes only the listed keys and keeps failures`() = runTest {
+        dao.ensureOpen("w1", "A", 1)
+        dao.markFailed("w2", "B", "boom", 2)
+        dao.ensureOpen("w3", "C", 3)
+
+        dao.closeOpenForKeys(listOf("A", "B"), 50, "App closed during run")
+
+        val rows = dao.getAll().associateBy { it.workId }
+        assertEquals("Stopped", rows.getValue("w1").result)
+        assertEquals("App closed during run", rows.getValue("w1").message)
+        assertEquals(50L, rows.getValue("w1").endedAt)
+        assertEquals("Failed", rows.getValue("w2").result)
+        assertEquals("boom", rows.getValue("w2").message)
+        assertEquals(50L, rows.getValue("w2").endedAt)
+        assertNull(rows.getValue("w3").endedAt)
+    }
+
     @Test fun `deleteStartedBefore removes old rows only`() = runTest {
         dao.ensureOpen("w1", "A", 5)
         dao.ensureOpen("w2", "A", 15)
