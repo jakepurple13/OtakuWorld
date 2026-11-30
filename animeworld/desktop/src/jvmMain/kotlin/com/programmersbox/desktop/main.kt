@@ -172,6 +172,7 @@ fun main(args: Array<String>) {
                     animeDesktopSettings = get(),
                     trayState = get(),
                     partsDir = File(get<AppDirs>().getUserDataDir(), "download-parts"),
+                    readMarker = get(),
                 )
             } bind EpisodeDownloadQueue::class
             single {

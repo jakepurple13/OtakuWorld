@@ -21,6 +21,7 @@ import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadQueue
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
 import com.programmersbox.anime.shared.videoexport.VideoExportRoute
 import com.programmersbox.anime.shared.videoexport.VideoExportScreen
@@ -136,6 +137,12 @@ open class GenericAnimeDesktop(
             referer = storage.headers["referer"] ?: storage.source,
             animeTitle = infoModel.title.ifBlank { infoModel.url },
             episodeName = model.name,
+            sidecar = DownloadSidecar(
+                chapterUrl = model.url,
+                chapterName = model.name,
+                itemUrl = infoModel.url,
+                source = model.source.serviceName,
+            ),
         )
     }
 

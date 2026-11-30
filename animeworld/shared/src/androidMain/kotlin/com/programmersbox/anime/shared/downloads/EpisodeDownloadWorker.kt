@@ -30,11 +30,14 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
 import kotlinx.coroutines.CancellationException
 import okhttp3.OkHttpClient
 import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import java.io.File
 import java.util.concurrent.TimeUnit
 
@@ -153,7 +156,15 @@ class EpisodeDownloadWorker(
                     notify(notificationId, progressNotification(request.title, percent))
                 }
             }
-            MediaScannerConnection.scanFile(applicationContext, arrayOf(file.absolutePath), null, null)
+            val sidecarFile = DownloadSidecars.videoFile(file).takeIf { it.isFile }
+            MediaScannerConnection.scanFile(
+                applicationContext,
+                listOfNotNull(file.absolutePath, sidecarFile?.absolutePath).toTypedArray(),
+                null,
+                null,
+            )
+            // Only a sidecar that was written is marked; a marking failure must not fail or retry a finished download
+            if (sidecarFile != null) request.sidecar?.let { runCatching { get<DownloadReadMarker>().onDownloadFinished(it) } }
             notify(
                 notificationId + 1,
                 resultNotification(request.title, "Download complete").setTimeoutAfter(5000).build(),

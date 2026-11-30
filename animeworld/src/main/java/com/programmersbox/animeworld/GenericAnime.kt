@@ -109,6 +109,7 @@ import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.PreferenceSetting
@@ -385,6 +386,12 @@ class GenericAnime(
                 subtitles = storage.subtitles,
                 title = "${infoModel.title} - ${model.name}",
                 folder = context.folderLocation,
+                sidecar = DownloadSidecar(
+                    chapterUrl = model.url,
+                    chapterName = model.name,
+                    itemUrl = infoModel.url,
+                    source = model.source.serviceName,
+                ),
             )
         )
         notifier.success(context.getString(R.string.download_started))

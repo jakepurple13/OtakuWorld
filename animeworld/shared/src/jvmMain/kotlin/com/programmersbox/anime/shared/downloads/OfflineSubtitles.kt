@@ -1,6 +1,7 @@
 package com.programmersbox.anime.shared.downloads
 
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.serialization.json.Json
 import java.io.File
 
@@ -23,13 +24,13 @@ object OfflineSubtitles {
     internal fun inFolder(folder: File, base: String): List<KmpSubtitle> =
         fromIndex(folder, base) ?: fromGlob(folder, base)
 
-    /** Every file [find] could return for [video], plus its `.subtitles.json` index. */
+    /** Every file [find] could return for [video], plus its `.subtitles.json` index and `.otaku.json` sidecar. */
     fun sidecarFiles(video: File): List<File> {
         val folder = video.absoluteFile.parentFile ?: return emptyList()
         val base = video.nameWithoutExtension
         val index = File(folder, sidecarIndexName(base))
         val indexed = readIndex(index).orEmpty().map { File(folder, File(it.file).name) }
-        return (indexed + sidecars(folder, base).map { it.second } + index).filter { it.isFile }.distinct()
+        return (indexed + sidecars(folder, base).map { it.second } + index + DownloadSidecars.videoFile(video)).filter { it.isFile }.distinct()
     }
 
     internal fun readIndex(index: File): List<SidecarEntry>? =
