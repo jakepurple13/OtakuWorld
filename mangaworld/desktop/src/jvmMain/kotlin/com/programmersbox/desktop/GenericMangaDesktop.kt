@@ -72,7 +72,7 @@ class GenericMangaDesktop(
         infoModel: KmpInfoModel,
         navController: NavigationActions,
     ) {
-        mangaDownloadManager.downloadChapter(model, infoModel.title.ifBlank { infoModel.url })
+        mangaDownloadManager.downloadChapter(model, infoModel.title.ifBlank { infoModel.url }, infoModel.url)
     }
 
     @Composable

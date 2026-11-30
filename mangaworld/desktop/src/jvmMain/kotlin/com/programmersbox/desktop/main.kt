@@ -124,6 +124,7 @@ fun main(args: Array<String>) {
                     scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
                     mangaDesktopSettings = get(),
                     trayState = get(),
+                    readMarker = get(),
                 )
             }
             single {

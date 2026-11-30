@@ -17,6 +17,9 @@ import androidx.core.content.ContextCompat
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
@@ -24,6 +27,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import org.koin.core.component.KoinComponent
+import org.koin.core.component.get
 import java.io.File
 
 private val downloadDispatcher = Dispatchers.IO.limitedParallelism(CONCURRENT_DOWNLOADS)
@@ -31,7 +36,7 @@ private val downloadDispatcher = Dispatchers.IO.limitedParallelism(CONCURRENT_DO
 class DownloadChapterWorker(
     context: Context,
     workerParams: WorkerParameters,
-) : CoroutineWorker(context, workerParams) {
+) : CoroutineWorker(context, workerParams), KoinComponent {
 
     private val notificationManager by lazy {
         NotificationManagerCompat.from(applicationContext)
@@ -48,6 +53,9 @@ class DownloadChapterWorker(
         val mangaTitle = inputData.getString(KEY_MANGA_TITLE) ?: return Result.failure()
         val chapterName = inputData.getString(KEY_CHAPTER_NAME) ?: return Result.failure()
         val chapterUrl = inputData.getString(KEY_CHAPTER_URL) ?: return Result.failure()
+        // Older queued work has no item url, so it gets no sidecar
+        val itemUrl = inputData.getString(KEY_ITEM_URL)
+        val source = inputData.getString(KEY_SOURCE).orEmpty()
         // Older queued work carries the lists inline; newer work points at a request file
         val requestFile = inputData.getString(KEY_REQUEST_FILE)
             ?.let { path -> runCatching { Json.decodeFromString<DownloadRequestFile>(File(path).readText()) }.getOrNull() }
@@ -73,6 +81,8 @@ class DownloadChapterWorker(
             mangaTitle = mangaTitle,
             imageUrls = imageUrls,
             headers = headers,
+            itemUrl = itemUrl,
+            source = source,
         )
 
         println(request)
@@ -124,12 +134,22 @@ class DownloadChapterWorker(
                     },
                 )
                 File(destDir, INCOMPLETE_MARKER).delete()
+                val sidecar = itemUrl?.let {
+                    DownloadSidecar(
+                        chapterUrl = chapterUrl,
+                        chapterName = chapterName,
+                        itemUrl = it,
+                        source = source,
+                    ).also { sidecar -> DownloadSidecars.write(DownloadSidecars.chapterFile(destDir), sidecar) }
+                }
                 MediaScannerConnection.scanFile(
                     applicationContext,
                     destDir.listFiles()?.map { it.absolutePath }?.toTypedArray() ?: emptyArray(),
                     null,
                     null,
                 )
+                // A marking failure must not fail or retry a finished download
+                sidecar?.let { runCatching { get<DownloadReadMarker>().onDownloadFinished(it) } }
                 // Dismiss progress, show completion
                 notificationManager.cancel(notifId)
                 postNotification(
@@ -226,6 +246,8 @@ class DownloadChapterWorker(
         const val KEY_IMAGE_URLS = "imageUrls"
         const val KEY_HEADERS = "headers"
         const val KEY_REQUEST_FILE = "requestFile"
+        const val KEY_ITEM_URL = "itemUrl"
+        const val KEY_SOURCE = "source"
         const val REQUEST_DIR = "manga_download_requests"
         const val KEY_PROGRESS_DONE = "done"
         const val KEY_PROGRESS_TOTAL = "total"

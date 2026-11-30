@@ -1,13 +1,14 @@
 package com.programmersbox.manga.shared.downloads
 
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import kotlinx.coroutines.flow.Flow
 
 actual class MangaDownloadManager {
-    actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String) {
+    actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String) {
     }
 
-    actual fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String) {
+    actual fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String) {
     }
 
     actual fun cancelDownload(chapterUrl: String) {
@@ -26,4 +27,6 @@ actual class MangaDownloadManager {
 
     actual fun deleteChapter(chapter: KmpChapterModel, mangaTitle: String) {
     }
+
+    actual suspend fun readSidecar(chapterFolder: String): DownloadSidecar? = null
 }

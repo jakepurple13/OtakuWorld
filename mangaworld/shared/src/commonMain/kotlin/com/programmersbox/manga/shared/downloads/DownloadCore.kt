@@ -14,6 +14,8 @@ internal data class DownloadRequest(
     val mangaTitle: String,
     val imageUrls: List<String>,
     val headers: Map<String, String>,
+    val itemUrl: String? = null,
+    val source: String = "",
 )
 
 internal suspend fun executeDownload(
