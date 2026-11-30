@@ -98,6 +98,7 @@ class PageEditorState(val imageSize: IntSize) {
     }
 
     fun placeText(point: Offset) {
+        if (text.isBlank()) return
         commit(EditOp.Text(point, text, color, size))
     }
 

@@ -91,6 +91,14 @@ class PageEditorStateTest {
     }
 
     @Test
+    fun blank_text_is_not_placed() {
+        val s = state()
+        s.text = "   "
+        s.placeText(Offset(1f, 1f))
+        assertEquals(0, s.editCount)
+    }
+
+    @Test
     fun defaults_match_spec() {
         val s = state()
         assertEquals(EditorTool.Pen, s.tool)
