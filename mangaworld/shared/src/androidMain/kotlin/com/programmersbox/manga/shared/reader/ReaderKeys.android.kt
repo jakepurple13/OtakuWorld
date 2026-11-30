@@ -5,5 +5,5 @@ import androidx.compose.runtime.remember
 
 @Composable
 internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions = remember {
-    ReaderPlatformActions(toggleFullscreen = null, exitFullscreen = { false }, openShortcuts = null)
+    ReaderPlatformActions(toggleFullscreen = null, exitFullscreen = { false }, openShortcuts = null, showEditPageButton = false)
 }

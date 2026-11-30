@@ -73,6 +73,12 @@ class ReaderKeysTest {
     }
 
     @Test
+    fun readerKeyAction_E_is_EditPage() {
+        assertEquals(ReaderKeyAction.EditPage, action(Key.E))
+        assertNull(action(Key.E, appModifier = true))
+    }
+
+    @Test
     fun `switch mode cycles through every reader type`() {
         assertEquals(ReaderType.Pager, ReaderType.List.nextReaderType())
         assertEquals(ReaderType.FlipPager, ReaderType.Pager.nextReaderType())
