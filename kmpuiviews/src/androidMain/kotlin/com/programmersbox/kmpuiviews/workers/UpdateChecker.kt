@@ -99,6 +99,7 @@ class UpdateFlowWorker(
             throw e
         } catch (e: Exception) {
             koinCrashReporter().recordException(e)
+            reportRunFailure(e)
             dataStoreHandling.updateCheckingEnd.set(System.currentTimeMillis())
             update.cancelProgressNotification()
             // The checker saved a stopped-early report before rethrowing.
