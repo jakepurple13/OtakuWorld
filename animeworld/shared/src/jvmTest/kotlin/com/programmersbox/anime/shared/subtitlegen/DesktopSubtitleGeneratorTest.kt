@@ -408,6 +408,18 @@ class DesktopSubtitleGeneratorTest {
     }
 
     @Test
+    fun resolveSkipsDeletedInstalledCopy() = runBlocking {
+        File(root, "cli/b5454").mkdirs()
+        val installed = File(root, "cli/b5454/whisper-cli.exe").apply { writeText("exe") }
+        val windows = WhisperCliInstaller(File(root, "cli"), OkHttpClient(), scope, asset = testWhisperAsset(testWhisperZip()))
+        val searched = File("/usr/bin/whisper-cli")
+
+        // The installer still reports Ready, but the file is gone: fall through to the search.
+        installed.delete()
+        assertEquals(searched, resolveWhisperCli(settings, windows, search = { searched }))
+    }
+
+    @Test
     fun sameAsSpokenSavesOriginalTrack() {
         val gen = generator()
         val a = video("Frieren - Episode 07")
