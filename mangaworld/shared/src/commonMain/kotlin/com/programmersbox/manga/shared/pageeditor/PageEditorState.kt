@@ -69,13 +69,17 @@ class PageEditorState(val imageSize: IntSize) {
         if (draft.totalDifference(crop) > 1f) commit(EditOp.Crop(draft))
     }
 
-    fun begin(point: Offset) {
+    /**
+     * Starts a stroke, arrow or blur at [point] (image px). [size] is in screen dp; [sizeScale]
+     * (image px per dp at the current view scale) converts it, so the op stores image px.
+     */
+    fun begin(point: Offset, sizeScale: Float = 1f) {
         dragStart = point
         inProgress = when (tool) {
             EditorTool.Pen, EditorTool.Marker, EditorTool.Eraser ->
-                EditOp.Stroke(tool, color, size, listOf(point))
+                EditOp.Stroke(tool, color, size * sizeScale, listOf(point))
 
-            EditorTool.Arrow -> EditOp.Arrow(point, point, color, size)
+            EditorTool.Arrow -> EditOp.Arrow(point, point, color, size * sizeScale)
             EditorTool.Blur -> EditOp.Blur(Rect(point, point))
             EditorTool.Text, EditorTool.Crop -> null
         }
@@ -97,9 +101,10 @@ class PageEditorState(val imageSize: IntSize) {
         commit(op)
     }
 
-    fun placeText(point: Offset) {
+    /** Places [text] at [point] (image px); [sizeScale] converts [size] as in [begin]. */
+    fun placeText(point: Offset, sizeScale: Float = 1f) {
         if (text.isBlank()) return
-        commit(EditOp.Text(point, text, color, size))
+        commit(EditOp.Text(point, text, color, size * sizeScale))
     }
 
     fun undo() {

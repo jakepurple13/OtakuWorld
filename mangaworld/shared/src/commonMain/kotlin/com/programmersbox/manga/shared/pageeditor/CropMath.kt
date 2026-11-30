@@ -90,5 +90,16 @@ fun Rect.snapToPixels(imageSize: IntSize): Rect {
     return Rect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
 }
 
+/** Corner of [view] closest to [point] whose handle box (±[range] on each axis) holds it, or null. */
+internal fun nearestCropCorner(view: Rect, point: Offset, range: Float): CropCorner? = listOf(
+    CropCorner.TopLeft to view.topLeft,
+    CropCorner.TopRight to view.topRight,
+    CropCorner.BottomLeft to view.bottomLeft,
+    CropCorner.BottomRight to view.bottomRight,
+)
+    .filter { (_, p) -> abs(p.x - point.x) <= range && abs(p.y - point.y) <= range }
+    .minByOrNull { (_, p) -> (p - point).getDistanceSquared() }
+    ?.first
+
 internal fun Rect.totalDifference(other: Rect): Float =
     abs(left - other.left) + abs(top - other.top) + abs(right - other.right) + abs(bottom - other.bottom)

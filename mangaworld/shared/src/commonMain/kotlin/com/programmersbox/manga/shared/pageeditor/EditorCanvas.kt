@@ -27,7 +27,6 @@ import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import kotlin.math.abs
 import kotlin.math.min
 import kotlin.math.roundToInt
 
@@ -123,6 +122,8 @@ private suspend fun PointerInputScope.editorGestures(
         val src = state.visibleSource()
         return src to fitRect(src, Size(size.width.toFloat(), size.height.toFloat()), padding)
     }
+    // Tool sizes are screen dp; ops store image px (view px per image px = dest.width / src.width)
+    fun sizeScale(src: Rect, dest: Rect): Float = density * src.width / dest.width
     when (state.tool) {
         EditorTool.Crop -> {
             var mode: CropDrag? = null
@@ -135,18 +136,12 @@ private suspend fun PointerInputScope.editorGestures(
                     val draft = state.cropDraft ?: return@detectDragGestures
                     val (src, dest) = dest()
                     val view = draft.toView(src, dest)
-                    val corners = listOf(
-                        CropCorner.TopLeft to view.topLeft,
-                        CropCorner.TopRight to view.topRight,
-                        CropCorner.BottomLeft to view.bottomLeft,
-                        CropCorner.BottomRight to view.bottomRight,
-                    )
-                    val hit = corners.firstOrNull { (_, p) -> abs(p.x - down.x) <= handleTouch && abs(p.y - down.y) <= handleTouch }
+                    val hit = nearestCropCorner(view, down, handleTouch)
                     startRect = draft
                     pointer = down
                     startPointer = down.toImage(src, dest)
                     mode = when {
-                        hit != null -> CropDrag.Corner.also { corner = hit.first }
+                        hit != null -> CropDrag.Corner.also { corner = hit }
                         view.contains(down) -> CropDrag.Move
                         else -> null
                     }
@@ -169,13 +164,13 @@ private suspend fun PointerInputScope.editorGestures(
 
         EditorTool.Text -> detectTapGestures { tap ->
             val (src, dest) = dest()
-            state.placeText(tap.toImage(src, dest))
+            state.placeText(tap.toImage(src, dest), sizeScale(src, dest))
         }
 
         else -> detectDragGestures(
             onDragStart = { down ->
                 val (src, dest) = dest()
-                state.begin(down.toImage(src, dest))
+                state.begin(down.toImage(src, dest), sizeScale(src, dest))
             },
             onDragEnd = { state.end() },
             onDragCancel = { state.end() },

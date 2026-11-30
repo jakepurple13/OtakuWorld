@@ -99,6 +99,18 @@ class PageEditorStateTest {
     }
 
     @Test
+    fun size_scale_converts_tool_size_to_image_px() {
+        val s = state()
+        s.begin(Offset(1f, 1f), sizeScale = 10f); s.extend(Offset(5f, 5f)); s.end()
+        assertEquals(60f, (s.ops.last() as EditOp.Stroke).size)
+        s.selectTool(EditorTool.Arrow)
+        s.begin(Offset(1f, 1f), sizeScale = 0.5f); s.extend(Offset(50f, 50f)); s.end()
+        assertEquals(3f, (s.ops.last() as EditOp.Arrow).size)
+        s.placeText(Offset(1f, 1f), sizeScale = 2f)
+        assertEquals(12f, (s.ops.last() as EditOp.Text).size)
+    }
+
+    @Test
     fun defaults_match_spec() {
         val s = state()
         assertEquals(EditorTool.Pen, s.tool)

@@ -5,6 +5,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class CropMathTest {
     private val img = IntSize(800, 1200)
@@ -63,5 +64,20 @@ class CropMathTest {
     fun top_left_drag_anchors_bottom_right() {
         val r = dragCropCorner(Rect(100f, 100f, 500f, 500f), CropCorner.TopLeft, Offset(-50f, 200f), img, null)
         assertEquals(Rect(0f, 200f, 500f, 500f), r)
+    }
+
+    @Test
+    fun corner_hit_picks_nearest_in_range() {
+        // A small crop puts several corners within range; the closest one wins
+        val view = Rect(100f, 100f, 130f, 130f)
+        assertEquals(CropCorner.BottomRight, nearestCropCorner(view, Offset(125f, 126f), range = 48f))
+        assertEquals(CropCorner.TopLeft, nearestCropCorner(view, Offset(104f, 103f), range = 48f))
+        assertEquals(CropCorner.TopRight, nearestCropCorner(view, Offset(128f, 101f), range = 48f))
+    }
+
+    @Test
+    fun corner_hit_out_of_range_is_null() {
+        val view = Rect(100f, 100f, 500f, 500f)
+        assertNull(nearestCropCorner(view, Offset(300f, 300f), range = 24f))
     }
 }
