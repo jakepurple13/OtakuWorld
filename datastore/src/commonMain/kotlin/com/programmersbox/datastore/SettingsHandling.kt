@@ -235,6 +235,13 @@ class NewSettingsHandling(
         defaultValue = emptyMap()
     )
 
+    val markReadOnDownload = ProtoStoreHandler(
+        preferences = preferences,
+        key = { it.markReadOnDownload },
+        update = { copy(markReadOnDownload = it) },
+        defaultValue = false
+    )
+
     @Composable
     fun rememberShowDownload() = preferences.rememberPreference(
         key = { it.showDownload },

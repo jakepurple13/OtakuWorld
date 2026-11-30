@@ -43,6 +43,7 @@ class VideoLibrarySourceTest {
             val video = dir.resolve("Ep 1.mp4").apply { writeText("v") }
             val other = dir.resolve("Ep 2.mp4").apply { writeText("v") }
             val otherSub = dir.resolve("Ep 2.0.English.vtt").apply { writeText("w") }
+            dir.resolve("Ep 1.otaku.json").writeText("{}")
             dir.resolve("Ep 1.0.English.vtt").writeText("w")
             dir.resolve("Ep 1.1.Spanish.vtt").writeText("w")
             dir.resolve(sidecarIndexName("Ep 1")).writeText("[]")

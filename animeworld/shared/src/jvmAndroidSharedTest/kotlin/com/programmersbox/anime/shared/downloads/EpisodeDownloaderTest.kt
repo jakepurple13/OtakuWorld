@@ -1,6 +1,8 @@
 package com.programmersbox.anime.shared.downloads
 
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -27,6 +29,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EpisodeDownloaderTest {
@@ -76,6 +79,7 @@ class EpisodeDownloaderTest {
         mimeType: String? = null,
         subtitles: List<KmpSubtitle> = emptyList(),
         headers: Map<String, String> = emptyMap(),
+        sidecar: DownloadSidecar? = null,
     ) = EpisodeDownloadRequest(
         url = url(path),
         headers = headers,
@@ -84,6 +88,7 @@ class EpisodeDownloaderTest {
         subtitles = subtitles,
         title = "Ep 1",
         folder = folder.absolutePath,
+        sidecar = sidecar,
     )
 
     private fun fileNames() = folder.listFiles().orEmpty().map { it.name }.toSet()
@@ -97,6 +102,35 @@ class EpisodeDownloaderTest {
         append(extra)
         names.forEach { appendLine("#EXTINF:10,"); appendLine(it) }
         appendLine("#EXT-X-ENDLIST")
+    }
+
+    @Test
+    fun `download writes video sidecar when request has one`() = runTest {
+        route("/video.mp4", "video/mp4", ByteArray(10))
+        val sidecar = DownloadSidecar(chapterUrl = "c", chapterName = "Ep 1", itemUrl = "i", source = "s")
+
+        val file = downloader.download(request("/video.mp4", sidecar = sidecar)) {}
+
+        val written = File(folder, "Ep 1.otaku.json")
+        assertEquals(written, DownloadSidecars.videoFile(file))
+        assertEquals(sidecar, DownloadSidecars.read(written))
+    }
+
+    @Test
+    fun `download writes no sidecar when request has none`() = runTest {
+        route("/video.mp4", "video/mp4", ByteArray(10))
+
+        downloader.download(request("/video.mp4")) {}
+
+        assertEquals(setOf("Ep 1.mp4"), fileNames())
+    }
+
+    @Test
+    fun `request without sidecar field still decodes`() {
+        val file = File(folder, "old.json").apply {
+            writeText("""{"url":"u","headers":{},"mimeType":null,"qualityHint":null,"subtitles":[],"title":"t","folder":"/f"}""")
+        }
+        assertNull(readRequestFile(file)?.sidecar)
     }
 
     @Test

@@ -1,0 +1,62 @@
+package com.programmersbox.kmpuiviews.downloads
+
+import kotlinx.serialization.json.Json
+import java.io.File
+
+object DownloadSidecars {
+    const val CHAPTER_FILE = ".otaku.json"
+    private const val SUFFIX = ".otaku.json"
+    private const val INCOMPLETE = ".incomplete"
+    private const val MAX_DEPTH = 3
+
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+
+    fun chapterFile(chapterFolder: File): File = File(chapterFolder, CHAPTER_FILE)
+
+    fun videoFile(video: File): File = File(video.parentFile, video.nameWithoutExtension + SUFFIX)
+
+    fun write(target: File, sidecar: DownloadSidecar) {
+        val tmp = File(target.parentFile, target.name + ".tmp")
+        tmp.writeText(json.encodeToString(DownloadSidecar.serializer(), sidecar))
+        if (!tmp.renameTo(target)) {
+            tmp.copyTo(target, overwrite = true)
+            tmp.delete()
+        }
+    }
+
+    fun read(target: File): DownloadSidecar? = runCatching {
+        json.decodeFromString(DownloadSidecar.serializer(), target.readText())
+    }.getOrNull()
+
+    /** Deletes sidecars whose pages/video are gone. Returns the number of files deleted. */
+    fun sweep(roots: List<File>): Int = roots.filter { it.isDirectory }.sumOf { sweepDir(it, 0) }
+
+    private fun sweepDir(dir: File, depth: Int): Int {
+        val children = dir.listFiles() ?: return 0
+        var deleted = 0
+        if (depth < MAX_DEPTH) {
+            for (f in children) if (f.isDirectory) deleted += sweepDir(f, depth + 1)
+        }
+        for (f in children) {
+            if (!f.isFile) continue
+            if (f.name == CHAPTER_FILE) {
+                val hasPages = children.any {
+                    it != f && (!it.name.startsWith(".") || it.name == INCOMPLETE)
+                }
+                if (!hasPages && f.delete()) {
+                    deleted++
+                    val onlyDotFiles = dir.listFiles().orEmpty().all { it.isFile && it.name.startsWith(".") }
+                    if (depth > 0 && onlyDotFiles) dir.deleteRecursively()
+                }
+            } else if (f.name.endsWith(SUFFIX)) {
+                val base = f.name.removeSuffix(SUFFIX)
+                val hasVideo = children.any { it != f && it.isFile && it.nameWithoutExtension == base }
+                if (base.isNotEmpty() && !hasVideo && f.delete()) deleted++
+            }
+        }
+        return deleted
+    }
+}

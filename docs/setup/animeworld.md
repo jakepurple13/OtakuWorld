@@ -89,6 +89,19 @@ Open **Downloads**, click **⋮** on an episode, and choose **Export…**
 Export needs [ffmpeg](../tools/ffmpeg.md). If it isn't found, the Export screen offers
 **Download ffmpeg**.
 
+## Mark downloads as watched
+
+Open **Settings › Behavior › Content & Reading › Details** and find **When downloading**, below **Show Download Button**.
+
+- **Keep unread** (the default) leaves an episode alone when you download it.
+- **Mark as watched** marks an episode watched when its download finishes. A download that fails is never marked. An episode you already watched keeps its watched time.
+
+AnimeWorld marks an episode watched once 90% of it has played, whether you stream it or play the download, on Android and desktop.
+
+Sources you use in incognito are never marked.
+
+Downloads made before this update aren't marked. They don't have the small `.otaku.json` file that links a download to its episode. AnimeWorld removes that file with the download and cleans up any leftovers on its own (weekly on Android, at launch on desktop).
+
 ## AI features
 
 TL;DR summaries, note writing tools, mood suggestions, and update summaries use an AI model on

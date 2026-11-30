@@ -71,6 +71,9 @@ actual class DownloadedMediaHandler(
                     "${MediaStore.Images.Media._ID} = ?",
                     arrayOf(downloadedChapters.id)
                 )
+                // Called once per page: remove the folder once only hidden files remain
+                val chapterFolder = File(downloadedChapters.chapterFolder)
+                if (chapterFolder.list().orEmpty().all { it.startsWith(".") }) chapterFolder.deleteRecursively()
             } else {
                 // Called once per page: delete the page, then the folder once only hidden files remain
                 File(downloadedChapters.data).delete()

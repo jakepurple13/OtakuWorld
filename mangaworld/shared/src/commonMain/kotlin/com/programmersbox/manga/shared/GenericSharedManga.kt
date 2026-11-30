@@ -149,7 +149,7 @@ abstract class GenericSharedManga(
         infoModel: KmpInfoModel,
         navController: NavigationActions,
     ) {
-        mangaDownloadManager.downloadChapter(model, infoModel.title.ifBlank { infoModel.url })
+        mangaDownloadManager.downloadChapter(model, infoModel.title.ifBlank { infoModel.url }, infoModel.url)
     }
 
     override val supportsBatchDownload: Boolean get() = true
@@ -158,7 +158,7 @@ abstract class GenericSharedManga(
         chapters: List<KmpChapterModel>,
         infoModel: KmpInfoModel,
     ) {
-        mangaDownloadManager.downloadChapters(chapters, infoModel.title.ifBlank { infoModel.url })
+        mangaDownloadManager.downloadChapters(chapters, infoModel.title.ifBlank { infoModel.url }, infoModel.url)
     }
 
     @Composable

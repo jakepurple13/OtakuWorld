@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.downloads
 
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import kotlinx.coroutines.flow.Flow
 
 
@@ -30,11 +31,14 @@ fun List<ChapterDownloadProgress>.inProgressRows(): List<ChapterDownloadProgress
         .distinctBy { it.chapterUrl }
 
 expect class MangaDownloadManager {
-    fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String)
-    fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String)
+    fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String)
+    fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String)
     fun cancelDownload(chapterUrl: String)
     fun cancelAll()
     fun getDownloadedChapterPath(chapter: KmpChapterModel, mangaTitle: String): String?
     fun observeDownloads(): Flow<List<ChapterDownloadProgress>>
     fun deleteChapter(chapter: KmpChapterModel, mangaTitle: String)
+
+    /** The sidecar saved in [chapterFolder], or null when the download has none. */
+    suspend fun readSidecar(chapterFolder: String): DownloadSidecar?
 }

@@ -41,7 +41,7 @@ class GenericAnimeDesktopTest {
         holder: StorageHolder,
     ) : GenericAnimeDesktop(
         appConfig = AppConfig("test", BuildType.NoFirebase, false),
-        episodeDownloads = EpisodeDownloadQueue { _, _, _, _ -> error("enqueueDownload is overridden") },
+        episodeDownloads = EpisodeDownloadQueue { _, _, _, _, _ -> error("enqueueDownload is overridden") },
         storageHolder = holder,
         trayState = TrayState(),
     ) {

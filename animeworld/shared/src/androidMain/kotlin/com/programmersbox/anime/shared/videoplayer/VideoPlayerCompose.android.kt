@@ -131,6 +131,7 @@ import com.programmersbox.anime.shared.subtitles.raisable
 import com.programmersbox.anime.shared.subtitles.toCaptionSpec
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.helpfulutils.audioManager
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
@@ -177,7 +178,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val storageHolder = koinInject<StorageHolder>()
     val subtitleSettings = koinInject<SubtitleSettingsRepository>()
     // Application context: the ViewModel outlives the Activity across the forced rotation.
-    val viewModel: VideoViewModel = viewModel { VideoViewModel(videoScreen, context.applicationContext, storageHolder, subtitleSettings) }
+    val downloadReadMarker = koinInject<DownloadReadMarker>()
+    val viewModel: VideoViewModel = viewModel { VideoViewModel(videoScreen, context.applicationContext, storageHolder, subtitleSettings, downloadReadMarker) }
     val activity = LocalActivity.current
     val navController = LocalNavActions.current
 
@@ -658,6 +660,7 @@ fun VideoPlayer(
     )
     DisposableEffect(Unit) {
         onDispose {
+            viewModel.onPlaybackProgress(exoPlayer.currentPosition, exoPlayer.duration)
             context.savePosition(viewModel, exoPlayer.currentPosition)
             // A rotation keeps the player in the ViewModel for the recreated screen; it releases it if never reused.
             if (activity?.isChangingConfigurations != true) {

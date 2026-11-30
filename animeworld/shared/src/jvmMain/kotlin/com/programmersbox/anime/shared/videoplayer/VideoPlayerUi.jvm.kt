@@ -28,7 +28,12 @@ import com.programmersbox.kmpuiviews.tabs.MiniPlayerRegistry
 import com.programmersbox.kmpuiviews.tabs.TabId
 import com.programmersbox.kmpuiviews.tabs.TabsController
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.downloads.WatchProgressTracker
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import uk.co.caprica.vlcj.factory.MediaPlayerFactory
@@ -89,6 +94,7 @@ private fun PlayerHost(
 ) {
     val tab = LocalTabId.current
     val player = if (tab == null) rememberScreenPlayer(factory, source) else rememberTabPlayer(tab, factory, source, videoScreen)
+    MarkWatchedAtNinetyPercent(player, videoScreen)
     DesktopPlayerScreen(
         player,
         title = videoScreen.showName,
@@ -97,6 +103,25 @@ private fun PlayerHost(
         referer = videoScreen.referer,
         streamHeaders = streamHeaders,
     )
+}
+
+/** Marks the episode watched once playback passes 90%; runs on the UI thread, which the tracker needs. */
+@Composable
+private fun MarkWatchedAtNinetyPercent(player: DesktopPlayer, videoScreen: VideoScreen) {
+    val marker = koinInject<DownloadReadMarker>()
+    LaunchedEffect(player, videoScreen) {
+        val target = withContext(Dispatchers.IO) {
+            videoScreen.watchTarget(File(videoScreen.showPath).takeIf { videoScreen.downloadOrStream })
+        } ?: return@LaunchedEffect
+        val tracker = WatchProgressTracker {
+            // Own scope: leaving the screen right after 90% must not cancel the write.
+            CoroutineScope(Dispatchers.IO).launch {
+                runCatching { marker.onFinishedReading(target) }
+                    .onFailure { if (it is CancellationException) throw it }
+            }
+        }
+        player.state.collect { tracker.onProgress(it.positionMs, it.durationMs) }
+    }
 }
 
 /** Outside the tab shell: the player lives as long as the screen. */

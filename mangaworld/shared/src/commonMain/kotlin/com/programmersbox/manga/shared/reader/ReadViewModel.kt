@@ -26,6 +26,7 @@ import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.toDbModel
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
@@ -65,10 +66,13 @@ class ReadViewModel(
     private val heatMapDao: HeatMapDao,
     private val exceptionDao: ExceptionDao,
     private val mangaDownloadManager: MangaDownloadManager,
+    private val downloadReadMarker: DownloadReadMarker,
     private val bookmarkRepository: BookmarkRepository,
     private val analytics: Analytics = NoOpAnalytics,
     private val sourceNamer: TelemetrySourceNamer? = null,
 ) : ViewModel() {
+
+    private val directFilePath = mangaReader.filePath
 
     private val readingSession = ReadingSessionTracker(mediaType = "manga")
 
@@ -198,6 +202,16 @@ class ReadViewModel(
     private var windowGeneration = 0
 
     private var downloadedPaths: List<String> = emptyList()
+
+    // A downloaded chapter is marked once per reader, however often it is scrolled past
+    private val markedDownloadFolders = mutableSetOf<String>()
+
+    private fun markDownloadedRead(folder: String) {
+        if (!markedDownloadFolders.add(folder)) return
+        viewModelScope.launch {
+            mangaDownloadManager.readSidecar(folder)?.let { downloadReadMarker.onFinishedReading(it) }
+        }
+    }
     val isDownloadedPathsMode: Boolean get() = downloadedPaths.isNotEmpty()
     val chapterCount: Int get() = if (isDownloadedPathsMode) downloadedPaths.size else list.size
 
@@ -265,11 +279,11 @@ class ReadViewModel(
     var firstScroll by mutableStateOf(true)
 
     fun loadPreviousChapter(chapter: (String) -> Unit) {
-        loadChapter(++currentChapter, chapter)
+        loadChapter(currentChapter + 1, chapter)
     }
 
     fun loadNextChapter(chapter: (String) -> Unit) {
-        loadChapter(--currentChapter, chapter)
+        loadChapter(currentChapter - 1, chapter)
     }
 
     /** Cancels every load into the old window so its pages can't land in the new one. */
@@ -290,6 +304,9 @@ class ReadViewModel(
     private fun loadChapter(newChapter: Int, chapter: (String) -> Unit) {
         if (isDownloadedPathsMode) {
             if (newChapter !in downloadedPaths.indices) return
+            val old = currentChapter
+            // Lower index is newer: only moving forward finishes the chapter being left.
+            if (newChapter < old) downloadedPaths.getOrNull(old)?.let(::markDownloadedRead)
             currentChapter = newChapter
             addToFavorites = addToFavorites.copy(count = addToFavorites.count + 1)
             chapterName(newChapter)?.let(chapter)
@@ -408,6 +425,7 @@ class ReadViewModel(
         if (chapterListIndex in loadedChapterWindow) return
         loadedChapterWindow.addLast(chapterListIndex)
         val fromChapterListIndex = loadedChapterWindow[loadedChapterWindow.size - 2]
+        markDownloadedRead(downloadedPaths[fromChapterListIndex])
 
         viewModelScope.launch {
             while (loadedChapterWindow.size > WINDOW_SIZE) {
@@ -435,9 +453,18 @@ class ReadViewModel(
     }
 
     fun chapterRead(item: PageItem.ChapterTransition) {
+        if (isDownloadedPathsMode) {
+            downloadedPaths.getOrNull(item.fromChapterListIndex)?.let(::markDownloadedRead)
+            return
+        }
+        if (list.isEmpty()) {
+            directFilePath?.let(::markDownloadedRead)
+            return
+        }
         viewModelScope.launch {
             list.getOrNull(item.fromChapterListIndex)?.let { item ->
-                if (chapters.fastAny { it.url == item.url }) return@let
+                // A download-marked row has createdAt 0; stamp it once it is really read.
+                if (chapters.fastAny { it.url == item.url && it.createdAt > 0 }) return@let
                 if (!favoritesRepository.isIncognito(item.source.serviceName)) {
                     favoritesRepository.addWatched(ChapterWatched(item.url, item.name, mangaUrl))
                 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.Uri
 import android.provider.MediaStore
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.serialization.json.Json
 import java.io.File
 
@@ -43,6 +44,7 @@ object OfflineSubtitles {
         entries?.forEach { File(folder, File(it.file).name).delete() }
         sidecars(folder, base).forEach { it.second.delete() }
         index.delete()
+        DownloadSidecars.videoFile(video).delete()
     }
 
     private fun readIndex(index: File): List<SidecarEntry>? =

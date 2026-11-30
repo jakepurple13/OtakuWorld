@@ -5,6 +5,9 @@ import androidx.compose.ui.window.TrayState
 import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.videoplayer.playerHeaders
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -24,7 +27,7 @@ import java.io.IOException
 /** Starts episode downloads; [AnimeDownloadManager] in the app. */
 fun interface EpisodeDownloadQueue {
     /** Queues [storage] for download into the [animeTitle] folder and returns its queue key. */
-    fun download(storage: KmpStorage, referer: String?, animeTitle: String, episodeName: String): String
+    fun download(storage: KmpStorage, referer: String?, animeTitle: String, episodeName: String, sidecar: DownloadSidecar?): String
 }
 
 /**
@@ -41,6 +44,8 @@ class AnimeDownloadManager(
     client: OkHttpClient = OkHttpClient(),
     /** Holds a parts record per running download, so `.part` files left by a quit are deleted on the next start. */
     private val partsDir: File? = null,
+    /** Told when a download with a sidecar finishes; it decides whether to mark the episode watched. */
+    private val readMarker: DownloadReadMarker? = null,
 ) : EpisodeDownloadQueue {
 
     init {
@@ -54,6 +59,7 @@ class AnimeDownloadManager(
         val referer: String?,
         val animeTitle: String,
         val episodeName: String,
+        val sidecar: DownloadSidecar?,
     ) {
         val title = "$animeTitle - $episodeName"
         var view = QueuedDownload(key, title, QueuedDownloadState.Waiting)
@@ -69,6 +75,7 @@ class AnimeDownloadManager(
                 subtitles = storage.subtitles,
                 title = episodeName,
                 folder = folder.absolutePath,
+                sidecar = sidecar,
             )
         }
     }
@@ -94,13 +101,17 @@ class AnimeDownloadManager(
     private val _queue = MutableStateFlow<List<QueuedDownload>>(emptyList())
     val queue: StateFlow<List<QueuedDownload>> = _queue.asStateFlow()
 
+    /** Queues a download that is never marked watched (no sidecar). */
+    fun download(storage: KmpStorage, referer: String?, animeTitle: String, episodeName: String): String =
+        download(storage, referer, animeTitle, episodeName, sidecar = null)
+
     /** A live download of the same episode is kept as is; a failed one is replaced. */
-    override fun download(storage: KmpStorage, referer: String?, animeTitle: String, episodeName: String): String {
+    override fun download(storage: KmpStorage, referer: String?, animeTitle: String, episodeName: String, sidecar: DownloadSidecar?): String {
         val key = "$animeTitle/$episodeName"
         synchronized(lock) {
             val existing = entries[key]
             if (existing != null && existing.view.state != QueuedDownloadState.Failed) return key
-            start(Entry(key, storage, referer, animeTitle, episodeName))
+            start(Entry(key, storage, referer, animeTitle, episodeName, sidecar))
         }
         return key
     }
@@ -140,13 +151,18 @@ class AnimeDownloadManager(
                 val folder = File(animeDesktopSettings.downloadsDirectory.get(), sanitizeFileName(entry.animeTitle))
                 var lastPercent = -1
                 val partsRecord = partsDir?.let { partsRecordFor(requestFileFor(it.apply { mkdirs() }, entry.key)) }
-                downloader.download(entry.request(folder), partsRecord) { p ->
+                val request = entry.request(folder)
+                val video = downloader.download(request, partsRecord) { p ->
                     // Known-length progress arrives per buffer; publish whole-percent steps only.
                     val percent = p.fraction?.let { (it * 100).toInt() }
                     if (percent == null || percent != lastPercent) {
                         lastPercent = percent ?: -1
                         update(entry) { it.copy(progress = p.fraction, bytesDownloaded = p.bytes, totalBytes = p.totalBytes) }
                     }
+                }
+                // Only a sidecar that was written is marked; a marking failure must not fail a finished download
+                if (DownloadSidecars.videoFile(video).isFile) {
+                    request.sidecar?.let { sidecar -> runCatching { readMarker?.onDownloadFinished(sidecar) } }
                 }
             }
             synchronized(lock) {

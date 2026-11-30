@@ -4,6 +4,9 @@ import androidx.compose.ui.window.Notification
 import androidx.compose.ui.window.TrayState
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -29,6 +32,7 @@ actual class MangaDownloadManager(
     private val scope: CoroutineScope,
     mangaDesktopSettings: MangaDesktopSettings,
     private val trayState: TrayState,
+    private val readMarker: DownloadReadMarker,
 ) {
 
     private val httpClient = HttpClient()
@@ -103,6 +107,19 @@ actual class MangaDownloadManager(
                                 },
                             )
                             File(destDir, INCOMPLETE_MARKER).delete()
+                            request.itemUrl?.let { itemUrl ->
+                                val sidecar = DownloadSidecar(
+                                    chapterUrl = request.chapterUrl,
+                                    chapterName = request.chapterName,
+                                    itemUrl = itemUrl,
+                                    source = request.source,
+                                )
+                                // Neither a sidecar write nor a marking failure may fail a finished download
+                                runCatching {
+                                    DownloadSidecars.write(DownloadSidecars.chapterFile(destDir), sidecar)
+                                    readMarker.onDownloadFinished(sidecar)
+                                }
+                            }
                             updateState(request.chapterUrl) { it.copy(state = DownloadState.Completed) }
                         } catch (e: CancellationException) {
                             updateState(request.chapterUrl) { it.copy(state = DownloadState.Cancelled) }
@@ -193,7 +210,7 @@ actual class MangaDownloadManager(
             .launchIn(scope)
     }
 
-    actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String) {
+    actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String) {
         scope.launch {
             val storages = chapter.getChapterInfo().firstOrNull() ?: return@launch
             val urls = storages.mapNotNull { it.link }
@@ -208,6 +225,8 @@ actual class MangaDownloadManager(
                 mangaTitle = mangaTitle,
                 imageUrls = urls,
                 headers = headers,
+                itemUrl = itemUrl,
+                source = chapter.source.serviceName,
             )
 
             mutex.withLock {
@@ -224,9 +243,9 @@ actual class MangaDownloadManager(
         }
     }
 
-    actual fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String) {
+    actual fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String) {
         println("Downloading chapters ${chapters.size} for manga $mangaTitle")
-        chapters.forEach { downloadChapter(it, mangaTitle) }
+        chapters.forEach { downloadChapter(it, mangaTitle, itemUrl) }
     }
 
     actual fun cancelDownload(chapterUrl: String) {
@@ -275,6 +294,9 @@ actual class MangaDownloadManager(
         // Chapters found on disk at startup are keyed by their folder path
         _downloads.update { list -> list.filter { it.chapterUrl != chapter.url && it.chapterUrl != dir.absolutePath } }
     }
+
+    actual suspend fun readSidecar(chapterFolder: String): DownloadSidecar? =
+        withContext(Dispatchers.IO) { DownloadSidecars.read(DownloadSidecars.chapterFile(File(chapterFolder))) }
 
     private fun updateState(
         chapterUrl: String,

@@ -16,6 +16,8 @@ import androidx.work.workDataOf
 import com.programmersbox.datastore.MediaCheckerNetworkType
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,6 +36,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
 import java.io.File
 import java.util.UUID
@@ -135,7 +138,7 @@ actual class MangaDownloadManager(
         awaitClose { observer.stopWatching() }
     }.onStart { emit(Unit) }
 
-    actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String) {
+    actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String) {
         scope.launch {
             val storages = chapter.getChapterInfo().firstOrNull() ?: return@launch
             val urls = storages.mapNotNull { it.link }
@@ -155,6 +158,8 @@ actual class MangaDownloadManager(
                 DownloadChapterWorker.KEY_CHAPTER_NAME to chapter.name,
                 DownloadChapterWorker.KEY_CHAPTER_URL to chapter.url,
                 DownloadChapterWorker.KEY_REQUEST_FILE to requestFile.absolutePath,
+                DownloadChapterWorker.KEY_ITEM_URL to itemUrl,
+                DownloadChapterWorker.KEY_SOURCE to chapter.source.serviceName,
             )
 
             val mediaCheckerSettings = settingsHandling
@@ -193,8 +198,8 @@ actual class MangaDownloadManager(
 
     private fun requestFile(workId: UUID) = File(requestDir, "$workId.json")
 
-    actual fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String) {
-        chapters.forEach { downloadChapter(it, mangaTitle) }
+    actual fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String) {
+        chapters.forEach { downloadChapter(it, mangaTitle, itemUrl) }
     }
 
     actual fun cancelDownload(chapterUrl: String) {
@@ -244,4 +249,7 @@ actual class MangaDownloadManager(
         File(rootDir, "${mangaTitle.sanitize()}/${chapter.name.sanitize()}").deleteRecursively()
         scope.launch { _dirTick.emit(Unit) }
     }
+
+    actual suspend fun readSidecar(chapterFolder: String): DownloadSidecar? =
+        withContext(Dispatchers.IO) { DownloadSidecars.read(DownloadSidecars.chapterFile(File(chapterFolder))) }
 }

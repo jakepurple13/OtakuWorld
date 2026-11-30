@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.di
 
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
@@ -32,6 +33,7 @@ val repositories = module {
     singleOf(::FavoritesSearchRepository)
     singleOf(::PrereleaseRepository)
     singleOf(::SetupRepository)
+    singleOf(::DownloadReadMarker)
     includes(platformRepositories())
     singleOf(::ListRepository)
     singleOf(::IncognitoRepository)

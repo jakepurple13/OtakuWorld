@@ -3,6 +3,8 @@ package com.programmersbox.anime.shared.downloads
 import com.programmersbox.anime.shared.cast.toWebVtt
 import com.programmersbox.anime.shared.videoplayer.upstreamRequest
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
@@ -37,6 +39,8 @@ data class EpisodeDownloadRequest(
     val subtitles: List<KmpSubtitle>,
     val title: String,
     val folder: String,
+    /** Written beside the video once it is complete, so finishing the download can mark the episode watched. */
+    val sidecar: DownloadSidecar? = null,
 )
 
 /**
@@ -111,6 +115,7 @@ class EpisodeDownloader(
                 }
             }
             downloadSubtitles(request, video, written)
+            writeSidecar(request, video, written)
             partsRecord?.delete()
             video
         } catch (t: Throwable) {
@@ -328,6 +333,18 @@ class EpisodeDownloader(
     }
 
     // endregion
+
+    /** A sidecar failure never fails a finished download; the episode is then just never marked. */
+    private fun writeSidecar(request: EpisodeDownloadRequest, video: File, written: MutableList<File>) {
+        val sidecar = request.sidecar ?: return
+        val target = DownloadSidecars.videoFile(video)
+        written.add(target)
+        try {
+            DownloadSidecars.write(target, sidecar)
+        } catch (e: Exception) {
+            warn("Failed to write download sidecar for ${video.name}", e)
+        }
+    }
 
     // region subtitles
 

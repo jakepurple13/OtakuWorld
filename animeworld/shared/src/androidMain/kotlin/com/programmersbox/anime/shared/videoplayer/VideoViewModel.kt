@@ -40,9 +40,14 @@ import com.programmersbox.anime.shared.cast.closestSubtitleIndex
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleStyle
-import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.helpfulutils.battery
+import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.WatchProgressTracker
 import com.programmersbox.uiviews.utils.BatteryInformation2
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -57,6 +62,7 @@ class VideoViewModel(
     context: Context,
     private val storageHolder: StorageHolder,
     val subtitleSettings: SubtitleSettingsRepository,
+    private val downloadReadMarker: DownloadReadMarker,
 ) : ViewModel() {
 
     val showPath = storageHolder.storageModel?.link ?: videoScreen.showPath
@@ -71,6 +77,28 @@ class VideoViewModel(
         storageHolder.storageModel?.subtitles.orEmpty()
     }
     val mimeType = storageHolder.storageModel?.let(::streamMime)
+
+    // Sidecar is read off the main thread; until it resolves the tracker's mark is a no-op.
+    @Volatile
+    private var watchTarget: DownloadSidecar? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { watchTarget = videoScreen.watchTarget(localFile) }
+    }
+
+    // Marks the episode watched once, at 90%. Fed from the main thread only.
+    private val watchTracker = WatchProgressTracker {
+        val target = watchTarget ?: return@WatchProgressTracker
+        // Own scope: leaving the player clears the ViewModel and must not cancel the write.
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { downloadReadMarker.onFinishedReading(target) }
+                .onFailure { if (it is CancellationException) throw it }
+        }
+    }
+
+    fun onPlaybackProgress(positionMs: Long, durationMs: Long) {
+        watchTracker.onProgress(positionMs, durationMs)
+    }
 
     /** Where the resume position is kept: the episode URL for streams, since the resolved link is often signed and expires. */
     val resumeKey = if (downloadOrStream) showPath else videoScreen.episodeUrl ?: showPath
@@ -259,6 +287,14 @@ fun ExoPlayerAttributes(exoPlayer: ExoPlayer, viewModel: VideoViewModel, pollPos
         while (pollPosition) {
             viewModel.videoInfo = VideoInfo(exoPlayer.currentPosition, exoPlayer.duration, exoPlayer.bufferedPosition)
             delay(100)
+        }
+    }
+
+    // Independent of pollPosition: the 90% mark has to be seen while the controls are hidden too.
+    LaunchedEffect(exoPlayer) {
+        while (true) {
+            viewModel.onPlaybackProgress(exoPlayer.currentPosition, exoPlayer.duration)
+            delay(500)
         }
     }
 

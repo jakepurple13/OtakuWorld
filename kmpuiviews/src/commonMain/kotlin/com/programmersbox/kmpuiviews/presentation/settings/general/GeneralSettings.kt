@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.presentation.settings.general
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -35,6 +36,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -55,6 +57,7 @@ import com.programmersbox.datastore.MiddleNavigationAction
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.asState
 import com.programmersbox.datastore.rememberFloatingNavigation
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.item
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
@@ -67,14 +70,19 @@ import com.programmersbox.kmpuiviews.presentation.components.visibleName
 import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.cancel
+import otakuworld.kmpuiviews.generated.resources.download_keep_unread
+import otakuworld.kmpuiviews.generated.resources.download_mark_read
+import otakuworld.kmpuiviews.generated.resources.download_mark_watched
 import otakuworld.kmpuiviews.generated.resources.general_menu_title
 import otakuworld.kmpuiviews.generated.resources.history_save_summary
 import otakuworld.kmpuiviews.generated.resources.history_save_title
 import otakuworld.kmpuiviews.generated.resources.share_chapters
 import otakuworld.kmpuiviews.generated.resources.show_download_button
 import otakuworld.kmpuiviews.generated.resources.show_list_detail_pane_for_lists
+import otakuworld.kmpuiviews.generated.resources.when_downloading
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @ExperimentalMaterial3Api
@@ -247,6 +255,37 @@ fun ShowDownloadSettings(handling: NewSettingsHandling) {
         value = showDownload,
         updateValue = { showDownload = it }
     )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+fun MarkReadOnDownloadSettings(handling: NewSettingsHandling) {
+    var markRead by handling.markReadOnDownload.rememberPreference()
+    val markLabel = stringResource(
+        if (koinInject<KmpGenericInfo>().sourceType == "anime") Res.string.download_mark_watched
+        else Res.string.download_mark_read
+    )
+
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(
+            stringResource(Res.string.when_downloading),
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
+        )
+        listOf(false to stringResource(Res.string.download_keep_unread), true to markLabel)
+            .forEachIndexed { index, (value, label) ->
+                SegmentedListItem(
+                    selected = markRead == value,
+                    onClick = { markRead = value },
+                    content = { Text(label) },
+                    colors = ListItemDefaults.segmentedColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                    ),
+                    leadingContent = { RadioButton(selected = markRead == value, onClick = null) },
+                    shapes = ListItemDefaults.segmentedShapes(index = index, count = 2)
+                )
+            }
+    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

@@ -64,6 +64,8 @@ message Settings {
   optional float nativeBlurFade = 50;
   // Alpha of the surface tint drawn over the blur.
   optional float nativeBlurTint = 51;
+  // Mark a chapter/episode as read once its download finishes.
+  bool markReadOnDownload = 52;
 }
 
 message GlobalSearchLanguageOverride {

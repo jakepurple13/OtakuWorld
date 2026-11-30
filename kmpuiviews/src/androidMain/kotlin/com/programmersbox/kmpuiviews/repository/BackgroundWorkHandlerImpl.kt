@@ -19,6 +19,7 @@ import com.programmersbox.kmpuiviews.workers.AppCleanupWorker
 import com.programmersbox.kmpuiviews.workers.BackupWorker
 import com.programmersbox.kmpuiviews.workers.CloudToLocalSyncWorker
 import com.programmersbox.kmpuiviews.workers.LocalToCloudSyncWorker
+import com.programmersbox.kmpuiviews.workers.OrphanSidecarWorker
 import com.programmersbox.kmpuiviews.workers.RestoreWorker
 import com.programmersbox.kmpuiviews.workers.SourceUpdateChecker
 import com.programmersbox.kmpuiviews.workers.UpdateFlowWorker
@@ -125,6 +126,22 @@ class BackgroundWorkHandlerImpl(
     @OptIn(DelicateCoroutinesApi::class)
     override fun setupPeriodicCheckers() {
         AppCleanupWorker.setupWorker(workManager)
+
+        workManager.enqueueUniquePeriodicWork(
+            "orphanSidecars",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<OrphanSidecarWorker>(
+                repeatInterval = 7,
+                repeatIntervalTimeUnit = TimeUnit.DAYS
+            )
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiresDeviceIdle(true)
+                        .setRequiresBatteryNotLow(true)
+                        .build()
+                )
+                .build()
+        )
 
         workManager.enqueueUniquePeriodicWork(
             "appChecks",

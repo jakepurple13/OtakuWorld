@@ -3,12 +3,15 @@ package com.programmersbox.mangaworld
 import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
+import android.os.Environment
+import java.io.File
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.createProtobuf
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -53,6 +56,11 @@ val appModule = module {
     factoryOf(::DownloadedMediaHandler)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     singleOf(::MangaDownloadManager)
+    single {
+        DownloadSidecarRoots {
+            listOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MangaWorld").absolutePath)
+        }
+    }
     workerOf(::DownloadChapterWorker)
 
     navigation<Screen.SourcePreferences> { MihonPreferencesScreen(it.serviceName) }

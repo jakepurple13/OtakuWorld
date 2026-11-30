@@ -67,6 +67,8 @@ import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.di.kmpModule
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.kmpuiviews.motion.AppQuitHandler
 import com.programmersbox.kmpuiviews.motion.PendingQuitReply
 import com.programmersbox.kmpuiviews.motion.QuitController
@@ -405,6 +407,18 @@ private fun InternalDesktopUi(
             val backgroundWorkHandler = koinInject<BackgroundWorkHandler>()
             LaunchedEffect(Unit) {
                 backgroundWorkHandler.setupPeriodicCheckers()
+            }
+
+            // Clears download sidecars whose files are gone, once the window has had time to settle
+            val sidecarKoin = getKoin()
+            val sidecarRoots = remember { sidecarKoin.getOrNull<DownloadSidecarRoots>() }
+            LaunchedEffect(Unit) {
+                if (sidecarRoots == null) return@LaunchedEffect
+                withContext(Dispatchers.IO) {
+                    delay(5_000)
+                    runCatching { DownloadSidecars.sweep(sidecarRoots.roots().map(::File)) }
+                        .onFailure { it.printStackTrace() }
+                }
             }
 
             // Created at Koin start, which also restored the last session (tabs and the main window's bounds).
