@@ -23,6 +23,7 @@ import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.subtitlegen.DesktopSubtitleGenerator
 import com.programmersbox.desktop.motion.animeMotionCatalog
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.anime.shared.subtitlegen.SubtitleGenerator
 import com.programmersbox.anime.shared.subtitlegen.WhisperCliInstaller
 import com.programmersbox.anime.shared.subtitlegen.WhisperModelStore
@@ -149,6 +150,7 @@ fun main(args: Array<String>) {
                 JvmSubtitleSettingsRepository(File(get<AppDirs>().getUserDataDir(), "subtitle_style.json"))
             }
             viewModelOf(::SubtitleSettingsViewModel)
+            single { SubtitleFallbackDirs(File(get<AppDirs>().getUserDataDir(), "generated-subtitles")) }
             singleOf(::VideoLibrarySource)
             singleOf(::DownloadQueueSource)
             single {
@@ -171,6 +173,7 @@ fun main(args: Array<String>) {
                     scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
                     settings = get(),
                     trayState = get(),
+                    subtitleFallback = get(),
                 )
             }
             single {
@@ -196,6 +199,7 @@ fun main(args: Array<String>) {
                     ffmpeg = { get<VideoExportManager>().ffmpeg() },
                     installer = get(),
                     onSidecarsChanged = { get<VideoLibrarySource>().rescan() },
+                    fallbackDirs = get(),
                     trayState = get(),
                 )
             } bind SubtitleGenerator::class

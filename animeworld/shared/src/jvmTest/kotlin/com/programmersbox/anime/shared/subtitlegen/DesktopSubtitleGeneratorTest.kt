@@ -61,6 +61,7 @@ class DesktopSubtitleGeneratorTest {
         isMac = isMac,
         runner = runner,
         onSidecarsChanged = { sidecarsChanged.incrementAndGet(); onSidecarsChanged() },
+        fallbackDirs = SubtitleFallbackDirs(File(root, "fallback")),
         trayState = null,
     ).also { gen ->
         scope.launch(start = CoroutineStart.UNDISPATCHED) { gen.finished.collect { finished += it } }

@@ -86,4 +86,28 @@ class GeneratedSidecarsTest {
         assertTrue(target.isFile)
         assertEquals(listOf("English (generated)"), OfflineSubtitles.find(v).map { it.lang })
     }
+
+    @Test
+    fun readOnlyFolderSavesToFallback() {
+        val src = File(Files.createTempDirectory("gensidecars-src").toFile(), "tmp.vtt").also { it.writeText("WEBVTT") }
+        val fallback = File(Files.createTempDirectory("gensidecars-fallback").toFile(), "abc")
+        dir.setWritable(false)
+        try {
+            val target = GeneratedSidecars.add(video, src, english, fallback)
+            assertEquals(fallback, target.parentFile)
+            assertEquals(listOf("English (generated)"), OfflineSubtitles.find(video, fallback).map { it.lang })
+        } finally {
+            dir.setWritable(true)
+            src.parentFile.deleteRecursively()
+            fallback.parentFile.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun writableFolderIgnoresFallback() {
+        val fallback = File(dir, "fallback")
+        val target = GeneratedSidecars.add(video, vtt(), english, fallback)
+        assertEquals(dir, target.parentFile)
+        assertFalse(fallback.exists())
+    }
 }

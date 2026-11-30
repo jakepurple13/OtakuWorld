@@ -85,6 +85,8 @@ class DesktopSubtitleGenerator(
     private val whisper: suspend (onProgress: (Float) -> Unit) -> File? = { onProgress -> locateWhisperCli(settings, installer, onProgress) },
     private val runner: CommandRunner = ProcessCommandRunner,
     private val onSidecarsChanged: () -> Unit,
+    /** Where a track goes when the video's folder is read-only. */
+    private val fallbackDirs: SubtitleFallbackDirs,
     private val trayState: TrayState?,
     private val isMac: Boolean = System.getProperty("os.name").startsWith("Mac"),
 ) : SubtitleGenerator {
@@ -252,7 +254,7 @@ class DesktopSubtitleGenerator(
         synchronized(lock) {
             if (entry.cancelled) throw CancellationException("Cancelled")
             if (!video.isFile) throw GenerationFailure("The episode was deleted.")
-            GeneratedSidecars.add(video, vtt, language)
+            GeneratedSidecars.add(video, vtt, language, fallbackDirs.forVideo(video))
             _statuses.update { it - entry.path }
         }
     }

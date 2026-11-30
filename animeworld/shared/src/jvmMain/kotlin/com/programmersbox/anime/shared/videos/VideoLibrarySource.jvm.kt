@@ -3,6 +3,7 @@ package com.programmersbox.anime.shared.videos
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -127,6 +128,7 @@ data class LibraryScanProgress(val folder: String, val done: Int, val total: Int
 actual class VideoLibrarySource(
     private val animeDesktopSettings: AnimeDesktopSettings,
     appDirs: AppDirs,
+    private val subtitleFallback: SubtitleFallbackDirs,
 ) {
 
     private val resumePositions = Preferences.userNodeForPackage(VideoLibrarySource::class.java)
@@ -187,7 +189,7 @@ actual class VideoLibrarySource(
         dateAddedMs = file.lastModified(),
         isDownload = isDownload,
         folder = folder,
-        subtitleLabels = OfflineSubtitles.find(file).map { it.lang },
+        subtitleLabels = OfflineSubtitles.find(file, subtitleFallback.forVideo(file)).map { it.lang },
     )
 
     private fun scan(config: ScanConfig): List<SharedVideoContent> {

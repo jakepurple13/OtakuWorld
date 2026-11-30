@@ -6,6 +6,7 @@ import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.downloads.isBaseTaken
 import com.programmersbox.anime.shared.downloads.uniqueBaseName
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,6 +47,7 @@ class VideoExportManager(
     private val scope: CoroutineScope,
     private val settings: AnimeDesktopSettings,
     private val trayState: TrayState?,
+    private val subtitleFallback: SubtitleFallbackDirs,
 ) {
     private val jobs = mutableMapOf<String, Job>()
     private val _exports = MutableStateFlow<Map<String, VideoExport>>(emptyMap())
@@ -82,7 +84,7 @@ class VideoExportManager(
         hasSubtitlesFilter(text)
     }
 
-    fun subtitlesFor(source: File): List<ExportSubtitle> = OfflineSubtitles.find(source).mapNotNull { sub ->
+    fun subtitlesFor(source: File): List<ExportSubtitle> = OfflineSubtitles.find(source, subtitleFallback.forVideo(source)).mapNotNull { sub ->
         val file = runCatching { File(URI(sub.url)) }.getOrNull()?.takeIf { it.isFile } ?: return@mapNotNull null
         ExportSubtitle(file, sub.lang)
     }

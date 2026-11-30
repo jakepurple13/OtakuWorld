@@ -178,6 +178,7 @@ private fun VideoLoad(
                 title = remember(item) { splitEpisodeTitle(item.videoName.substringBeforeLast('.')) },
                 initial = initial,
                 model = model,
+                isDownload = item.isDownload,
                 onOpenSettings = {
                     generateFor = null
                     navActions.navigate(SubtitleSettingsRoute)

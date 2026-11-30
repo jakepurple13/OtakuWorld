@@ -3,6 +3,7 @@ package com.programmersbox.anime.shared.videos
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.downloads.sidecarIndexName
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.anime.shared.subtitlegen.TestDesktopSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,7 +72,7 @@ class VideoLibrarySourceTest {
                 settings.extraLibraryFolders.set(setOf(other.absolutePath))
                 settings.disabledLibraryFolders.set(AnimeDesktopSettings.DEFAULT_LIBRARY_FOLDERS.toSet())
             }
-            val source = VideoLibrarySource(settings, AppDirs { appName = "AnimeWorldTest"; appAuthor = "test" })
+            val source = VideoLibrarySource(settings, AppDirs { appName = "AnimeWorldTest"; appAuthor = "test" }, SubtitleFallbackDirs(root.resolve("fallback")))
 
             val row = runBlocking { withTimeout(30_000) { source.observeVideos().first().single() } }
 

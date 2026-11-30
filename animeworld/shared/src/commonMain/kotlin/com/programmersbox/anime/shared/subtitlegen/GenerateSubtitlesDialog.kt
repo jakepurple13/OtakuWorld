@@ -54,6 +54,8 @@ fun GenerateSubtitlesDialog(
     title: EpisodeTitle,
     initial: GenerationRequest,
     model: ModelSummary,
+    /** Downloads keep generated tracks with their other subtitles; other videos may fall back to the app folder. */
+    isDownload: Boolean,
     onOpenSettings: () -> Unit,
     onGenerate: (GenerationRequest, remember: Boolean) -> Unit,
     onDismiss: () -> Unit,
@@ -128,6 +130,16 @@ fun GenerateSubtitlesDialog(
 
                 Text(
                     "Whisper translates into English only. Run it again with another “To” language to add a second track.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text(
+                    if (isDownload) {
+                        "Saved with the download, beside its other subtitles."
+                    } else {
+                        "Saved next to the video. If that folder is read-only, AnimeWorld keeps it in its own subtitle folder instead."
+                    },
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
