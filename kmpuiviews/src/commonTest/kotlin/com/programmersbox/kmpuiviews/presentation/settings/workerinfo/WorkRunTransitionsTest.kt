@@ -99,4 +99,30 @@ class WorkRunTransitionsTest {
             t.onSnapshot(emptyList())
         )
     }
+
+    @Test
+    fun `running to blocked finishes as stopped`() {
+        val t = transitions()
+        t.onSnapshot(listOf(snap("RUNNING")))
+        assertEquals(
+            listOf(RunEvent.Finished("w1", "key-w1", WorkRunResult.Stopped, "Not running")),
+            t.onSnapshot(listOf(snap("BLOCKED")))
+        )
+    }
+
+    @Test
+    fun `multiple items emit in input order`() {
+        val keys = mutableMapOf("a" to "keyA", "b" to "keyB", "c" to "keyC")
+        val t = WorkRunTransitions { keys.getValue(it.id) }
+        t.onSnapshot(listOf(snap("RUNNING", id = "a"), snap("RUNNING", id = "b")))
+        keys["a"] = "changedA"
+        assertEquals(
+            listOf(
+                RunEvent.Started("c", "keyC"),
+                RunEvent.Finished("b", "keyB", WorkRunResult.Succeeded, null),
+                RunEvent.Finished("a", "keyA", WorkRunResult.Stopped, null),
+            ),
+            t.onSnapshot(listOf(snap("RUNNING", id = "c"), snap("SUCCEEDED", id = "b")))
+        )
+    }
 }

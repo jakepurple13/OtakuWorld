@@ -28,7 +28,7 @@ class WorkRunTransitions(private val keyOf: (WorkSnapshot) -> String) {
             if (item.state == RUNNING) {
                 if (prev != RUNNING) events += RunEvent.Started(item.id, key)
             } else if (prev == RUNNING) {
-                finishedAfterRunning(item, key)?.let { events += it }
+                events += finishedAfterRunning(item, key)
             } else if (prev != null && (item.state == SUCCEEDED || item.state == FAILED)) {
                 events += RunEvent.Started(item.id, key)
                 events += RunEvent.Finished(
@@ -48,18 +48,18 @@ class WorkRunTransitions(private val keyOf: (WorkSnapshot) -> String) {
         return events
     }
 
-    private fun finishedAfterRunning(item: WorkSnapshot, key: String): RunEvent.Finished? {
+    private fun finishedAfterRunning(item: WorkSnapshot, key: String): RunEvent.Finished {
         val (result, message) = when (item.state) {
             SUCCEEDED -> WorkRunResult.Succeeded to null
             FAILED -> WorkRunResult.Failed to null
-            "CANCELLED" -> WorkRunResult.Stopped to "Cancelled"
-            "ENQUEUED" -> when {
+            CANCELLED -> WorkRunResult.Stopped to "Cancelled"
+            ENQUEUED -> when {
                 item.waitingReason != null -> WorkRunResult.Stopped to "Waiting for ${item.waitingReason}"
                 item.runAttemptCount > 0 -> WorkRunResult.Stopped to "Will retry"
                 else -> WorkRunResult.Succeeded to null
             }
 
-            else -> return null
+            else -> WorkRunResult.Stopped to "Not running"
         }
         return RunEvent.Finished(item.id, key, result, message)
     }
@@ -68,5 +68,7 @@ class WorkRunTransitions(private val keyOf: (WorkSnapshot) -> String) {
         const val RUNNING = "RUNNING"
         const val SUCCEEDED = "SUCCEEDED"
         const val FAILED = "FAILED"
+        const val CANCELLED = "CANCELLED"
+        const val ENQUEUED = "ENQUEUED"
     }
 }
