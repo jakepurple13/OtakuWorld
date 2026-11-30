@@ -12,13 +12,20 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import java.io.IOException
 import kotlin.test.Test
+import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -65,8 +72,10 @@ private class FakeUpdaterEngine(
 private class FakeUpdatePrefs(
     var launch: Boolean = true,
     var skipped: String = "",
+    var background: Boolean = false,
 ) : UpdatePrefs {
     override suspend fun checkOnLaunch() = launch
+    override suspend fun downloadInBackground() = background
     override suspend fun skippedVersion() = skipped
     override suspend fun setSkippedVersion(version: String) {
         skipped = version
@@ -352,5 +361,203 @@ class DesktopUpdaterTest {
             DesktopUpdateState.Error("Couldn’t install the update. Use Download from GitHub to install it yourself."),
             u.state.value
         )
+    }
+
+    private fun TestScope.collectReady(u: DesktopUpdater): MutableList<String> {
+        val emitted = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { u.backgroundReady.toList(emitted) }
+        return emitted
+    }
+
+    @Test
+    fun backgroundLaunchDownloadsWithoutDialog() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(background = true))
+        val emitted = collectReady(u)
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertTrue(u.state.value is DesktopUpdateState.Downloading)
+        assertFalse(u.showLaunchDialog.value)
+        engine.progress.emit(DownloadProgress(100, 100, 100.0, File("f.dmg")))
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Ready("34.0.0"), u.state.value)
+        assertFalse(u.showLaunchDialog.value)
+        assertEquals(listOf("34.0.0"), emitted)
+    }
+
+    @Test
+    fun backgroundLaunchSkipsSkippedVersion() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(background = true, skipped = "34.0.0"))
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Available("34.0.0", UpdateLevel.PATCH), u.state.value)
+        assertFalse(u.showLaunchDialog.value)
+    }
+
+    @Test
+    fun backgroundNeedsCheckAutomatically() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(launch = false, background = true))
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(0, engine.checkCalls)
+    }
+
+    @Test
+    fun backgroundOffKeepsLaunchDialog() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(background = false))
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Available("34.0.0", UpdateLevel.PATCH), u.state.value)
+        assertTrue(u.showLaunchDialog.value)
+    }
+
+    @Test
+    fun manualDownloadDoesNotEmitBackgroundReady() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine)
+        val emitted = collectReady(u)
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        u.download()
+        advanceUntilIdle()
+        engine.progress.emit(DownloadProgress(100, 100, 100.0, File("f.dmg")))
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Ready("34.0.0"), u.state.value)
+        assertTrue(emitted.isEmpty())
+    }
+
+    @Test
+    fun showDialogOpensDialog() = runTest {
+        val u = updater(FakeUpdaterEngine())
+        u.showDialog()
+        assertTrue(u.showLaunchDialog.value)
+    }
+
+    private fun TestScope.timed(engine: FakeUpdaterEngine, prefs: FakeUpdatePrefs) =
+        DesktopUpdater(engine, prefs, CoroutineScope(StandardTestDispatcher(testScheduler)), checkInterval = 6.hours)
+
+    private fun TestScope.advance(by: kotlin.time.Duration) {
+        advanceTimeBy(by)
+        runCurrent()
+    }
+
+    @Test
+    fun tickChecksAfterSixHours() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours - 1.milliseconds)
+        assertEquals(0, engine.checkCalls)
+        advance(1.milliseconds)
+        assertEquals(1, engine.checkCalls)
+        advance(6.hours)
+        assertEquals(2, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickDownloadsFoundVersion() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        assertTrue(u.state.value is DesktopUpdateState.Downloading)
+        assertFalse(u.showLaunchDialog.value)
+        job.cancel()
+    }
+
+    @Test
+    fun tickSkippedWhenReady() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        engine.progress.emit(DownloadProgress(100, 100, 100.0, File("f.dmg")))
+        runCurrent()
+        assertEquals(DesktopUpdateState.Ready("34.0.0"), u.state.value)
+        advance(6.hours)
+        assertEquals(1, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickSkippedWhileDownloading() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        assertTrue(u.state.value is DesktopUpdateState.Downloading)
+        advance(6.hours)
+        assertEquals(1, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickOffWhenBackgroundOff() = runTest {
+        val engine = FakeUpdaterEngine()
+        val prefs = FakeUpdatePrefs(background = true)
+        val u = timed(engine, prefs)
+        val job = u.startBackgroundChecks()
+        prefs.background = false
+        advance(6.hours)
+        assertEquals(0, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickOffWhenCheckAutomaticallyOff() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(launch = false, background = true))
+        val job = u.startBackgroundChecks()
+        advance(12.hours)
+        assertEquals(0, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun tickRetriesAfterError() = runTest {
+        val engine = FakeUpdaterEngine(result = UpdateResult.Error(NetworkException("x", IOException("down"))))
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(6.hours)
+        assertTrue(u.state.value is DesktopUpdateState.Error)
+        assertFalse(u.showLaunchDialog.value)
+        engine.result = UpdateResult.NotAvailable
+        advance(6.hours)
+        assertEquals(2, engine.checkCalls)
+        assertEquals(DesktopUpdateState.UpToDate, u.state.value)
+        job.cancel()
+    }
+
+    @Test
+    fun checkNowRestartsCount() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        advance(4.hours)
+        u.checkNow()
+        advance(4.hours)
+        assertEquals(1, engine.checkCalls)
+        advance(2.hours)
+        assertEquals(2, engine.checkCalls)
+        job.cancel()
+    }
+
+    @Test
+    fun startTwiceRunsOneTimer() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        val second = u.startBackgroundChecks()
+        try {
+            advance(6.hours)
+            assertEquals(1, engine.checkCalls)
+        } finally {
+            job.cancel()
+            second.cancel()
+        }
     }
 }

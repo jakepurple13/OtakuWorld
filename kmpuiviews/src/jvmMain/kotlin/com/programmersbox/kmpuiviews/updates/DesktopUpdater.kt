@@ -6,11 +6,18 @@ import dev.nucleusframework.updater.UpdateResult
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 
 fun UpdateLevel.displayName(): String = when (this) {
     UpdateLevel.MAJOR -> "Major"
@@ -36,6 +43,7 @@ class DesktopUpdater(
     private val engine: UpdaterEngine,
     private val prefs: UpdatePrefs,
     private val scope: CoroutineScope,
+    private val checkInterval: Duration = 6.hours,
 ) {
     private val _state = MutableStateFlow<DesktopUpdateState>(
         if (engine.isSupported()) DesktopUpdateState.Idle else DesktopUpdateState.Unsupported
@@ -44,6 +52,11 @@ class DesktopUpdater(
 
     private val _showLaunchDialog = MutableStateFlow(false)
     val showLaunchDialog: StateFlow<Boolean> = _showLaunchDialog.asStateFlow()
+
+    private val _backgroundReady = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** Emits the version once a background download is ready to install. */
+    val backgroundReady: SharedFlow<String> = _backgroundReady
 
     val currentVersion: String get() = engine.currentVersion
     val track: UpdateTrack get() = engine.track
@@ -57,15 +70,36 @@ class DesktopUpdater(
     suspend fun checkOnLaunch() {
         if (!canCheck()) return
         if (!prefs.checkOnLaunch()) return
-        runCheck(fromLaunch = true)
+        runCheck(fromLaunch = true, background = prefs.downloadInBackground())
     }
+
+    /** Bumped by [checkNow] so the periodic count starts over. */
+    private val timerReset = MutableStateFlow(0)
+
+    private var timerJob: Job? = null
+
+    /**
+     * Checks every [checkInterval] while background downloads are on. Runs until the returned job is cancelled.
+     * Calling again while it runs returns the same job, so a recomposed window can't start a second timer.
+     */
+    fun startBackgroundChecks(): Job = timerJob?.takeIf { it.isActive } ?: scope.launch {
+        timerReset.collectLatest {
+            while (true) {
+                delay(checkInterval)
+                if (canCheck() && prefs.checkOnLaunch() && prefs.downloadInBackground()) {
+                    runCheck(fromLaunch = false, background = true)
+                }
+            }
+        }
+    }.also { timerJob = it }
 
     fun checkNow() {
         if (!canCheck()) return
+        timerReset.update { it + 1 }
         _showLaunchDialog.value = false
         downloadFromDialog = false
         _state.value = DesktopUpdateState.Checking
-        scope.launch { runCheck(fromLaunch = false) }
+        scope.launch { runCheck(fromLaunch = false, background = false) }
     }
 
     private fun canCheck() = when (_state.value) {
@@ -77,7 +111,7 @@ class DesktopUpdater(
         else -> true
     }
 
-    private suspend fun runCheck(fromLaunch: Boolean) {
+    private suspend fun runCheck(fromLaunch: Boolean, background: Boolean) {
         _state.value = DesktopUpdateState.Checking
         val result = try {
             engine.check()
@@ -92,8 +126,11 @@ class DesktopUpdater(
                 pendingInfo = result.info
                 pendingLevel = result.level
                 _state.value = DesktopUpdateState.Available(result.info.version, result.level)
-                if (fromLaunch && result.info.version != prefs.skippedVersion()) {
-                    _showLaunchDialog.value = true
+                val skipped = result.info.version == prefs.skippedVersion()
+                when {
+                    skipped -> Unit
+                    background -> startDownload(background = true)
+                    fromLaunch -> _showLaunchDialog.value = true
                 }
             }
 
@@ -110,10 +147,12 @@ class DesktopUpdater(
         }
     }
 
-    fun download() {
+    fun download() = startDownload(background = false)
+
+    private fun startDownload(background: Boolean) {
         val info = pendingInfo ?: return
         if (_state.value !is DesktopUpdateState.Available) return
-        downloadFromDialog = _showLaunchDialog.value
+        downloadFromDialog = !background && _showLaunchDialog.value
         _state.value = DesktopUpdateState.Downloading(info.version, 0f, 0, 0)
         downloadJob = scope.launch {
             try {
@@ -123,6 +162,7 @@ class DesktopUpdater(
                         downloadedFile = file
                         _state.value = DesktopUpdateState.Ready(info.version)
                         if (downloadFromDialog) _showLaunchDialog.value = true
+                        if (background) _backgroundReady.emit(info.version)
                     } else {
                         _state.value = DesktopUpdateState.Downloading(
                             info.version,
@@ -164,6 +204,11 @@ class DesktopUpdater(
         val version = pendingInfo?.version ?: return
         _showLaunchDialog.value = false
         scope.launch { prefs.setSkippedVersion(version) }
+    }
+
+    /** Opens the update dialog for the current state (used by the toolbar chip and the Ready banner). */
+    fun showDialog() {
+        _showLaunchDialog.value = true
     }
 
     fun dismissLaunchDialog() {

@@ -37,6 +37,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.updateCheck
+import com.programmersbox.kmpuiviews.updates.UpdateChip
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -114,6 +115,8 @@ fun TabToolbar(
                         )
                     }
                 }
+
+                UpdateChip(modifier = Modifier.padding(horizontal = 4.dp))
 
                 IconButton(onClick = { nav.globalSearch(null) }) {
                     Icon(Icons.Default.Search, stringResource(Res.string.global_search))

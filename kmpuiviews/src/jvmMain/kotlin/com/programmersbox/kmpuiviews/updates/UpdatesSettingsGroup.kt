@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.SystemUpdateAlt
@@ -37,9 +38,9 @@ import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import org.koin.compose.koinInject
 import java.util.Locale
 
-private const val UPDATES_COUNT = 4
+private const val UPDATES_COUNT = 5
 
-/** "Updates" header plus the 4 update rows. Needs [DesktopUpdater] and [MangaDesktopSettings] in Koin. */
+/** "Updates" header plus the 5 update rows. Needs [DesktopUpdater] and [MangaDesktopSettings] in Koin. */
 fun LazyListScope.updatesSettingsGroup() {
     item(contentType = "updatesHeader") {
         Text(
@@ -54,6 +55,7 @@ fun LazyListScope.updatesSettingsGroup() {
     }
     item(contentType = "updatesCheck") { CheckForUpdatesItem() }
     item(contentType = "updatesAuto") { CheckAutomaticallyItem() }
+    item(contentType = "updatesBackground") { DownloadInBackgroundItem() }
     item(contentType = "updatesTrack") { UpdateTrackItem() }
     item(contentType = "updatesGithub") { DownloadFromGitHubItem() }
 }
@@ -187,6 +189,39 @@ private fun LazyItemScope.CheckAutomaticallyItem() {
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
+private fun LazyItemScope.DownloadInBackgroundItem() {
+    val updater = koinInject<DesktopUpdater>()
+    val settings = koinInject<MangaDesktopSettings>()
+    val state by updater.state.collectAsState()
+    val checkOnLaunch by settings.checkUpdatesOnLaunch.asState()
+    var inBackground by settings.downloadUpdatesInBackground.asState()
+    val enabled = state != DesktopUpdateState.Unsupported && checkOnLaunch
+
+    SegmentedListItem(
+        content = { Text("Download in the background") },
+        supportingContent = {
+            Text("Also check every 6 hours and download new versions without asking. You still choose when to restart.")
+        },
+        leadingContent = { Icon(Icons.Default.Download, null) },
+        trailingContent = {
+            Switch(checked = inBackground, onCheckedChange = null, enabled = enabled)
+        },
+        checked = inBackground,
+        onCheckedChange = { inBackground = it },
+        enabled = enabled,
+        colors = ListItemDefaults.segmentedColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainer,
+            selectedContainerColor = MaterialTheme.colorScheme.surfaceContainer,
+        ),
+        shapes = ListItemDefaults.segmentedShapes(index = 2, count = UPDATES_COUNT),
+        modifier = Modifier
+            .animateItem()
+            .padding(start = 28.dp)
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
 private fun LazyItemScope.UpdateTrackItem() {
     val updater = koinInject<DesktopUpdater>()
     val track = updater.track
@@ -208,7 +243,7 @@ private fun LazyItemScope.UpdateTrackItem() {
             content = MaterialTheme.colorScheme.onSurface,
             supporting = MaterialTheme.colorScheme.onSurfaceVariant,
         ),
-        shapes = ListItemDefaults.segmentedShapes(index = 2, count = UPDATES_COUNT),
+        shapes = ListItemDefaults.segmentedShapes(index = 3, count = UPDATES_COUNT),
         modifier = Modifier.animateItem()
     )
 }
@@ -227,7 +262,7 @@ private fun LazyItemScope.DownloadFromGitHubItem() {
         },
         leadingContent = { Icon(Icons.Default.OpenInBrowser, null) },
         colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
-        shapes = ListItemDefaults.segmentedShapes(index = 3, count = UPDATES_COUNT),
+        shapes = ListItemDefaults.segmentedShapes(index = 4, count = UPDATES_COUNT),
         modifier = Modifier.animateItem()
     )
 }
