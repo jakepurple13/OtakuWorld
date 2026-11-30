@@ -65,6 +65,9 @@ subprojects {
     }
 }
 
+// Writes ci/module-graph.json for scoped PR builds. See buildSrc/src/main/kotlin/CiModuleGraph.kt.
+registerCiModuleGraph()
+
 tasks.register("runOnlyCommonTests") {
     group = "verification"
     description = "Runs only the common multiplatform tests."

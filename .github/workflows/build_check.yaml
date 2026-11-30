@@ -44,30 +44,86 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  # Picks the targets and test tasks this PR can affect. See scripts/ci/affected_targets.py.
+  # Manual runs skip it and use the checkboxes instead.
+  changes:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    outputs:
+      mangaworld: ${{ steps.affected.outputs.mangaworld }}
+      mangaworld_desktop: ${{ steps.affected.outputs.mangaworld_desktop }}
+      animeworld: ${{ steps.affected.outputs.animeworld }}
+      animeworld_desktop: ${{ steps.affected.outputs.animeworld_desktop }}
+      novelworld: ${{ steps.affected.outputs.novelworld }}
+      novelworld_desktop: ${{ steps.affected.outputs.novelworld_desktop }}
+      test_tasks: ${{ steps.affected.outputs.test_tasks }}
+      run_tests: ${{ steps.affected.outputs.run_tests }}
+      full: ${{ steps.affected.outputs.full }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Test the scoping script
+        run: python3 scripts/ci/test_affected_targets.py
+
+      - name: Find affected targets
+        id: affected
+        run: python3 scripts/ci/affected_targets.py --base ${{ github.event.pull_request.base.sha }} --explain >> "$GITHUB_OUTPUT"
+
+  # Build logic changed, so the committed graph may be stale. Fails if it is.
+  module_graph:
+    needs: changes
+    if: needs.changes.outputs.full == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Setup JDK
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+        with:
+          cache-encryption-key: ${{ secrets.GRADLE_ENCRYPTION_KEY }}
+          cache-read-only: true
+
+      - name: Check ci/module-graph.json
+        run: ./gradlew ciModuleGraph --check
+
   mangaworld:
+    needs: changes
     uses: ./.github/workflows/mangaworld_build.yaml
-    if: github.event.inputs.build_mangaworld == 'true' || github.event_name == 'pull_request'
+    if: ${{ !cancelled() && (github.event.inputs.build_mangaworld == 'true' || needs.changes.outputs.mangaworld == 'true') }}
     secrets: inherit # pass all secrets
     with:
       NO_FIREBASE_ONLY: true
 
   mangaworld_desktop:
+    needs: changes
     uses: ./.github/workflows/mangaworld_desktop_build.yaml
-    if: github.event.inputs.build_mangaworld == 'true' || github.event_name == 'pull_request'
+    if: ${{ !cancelled() && (github.event.inputs.build_mangaworld == 'true' || needs.changes.outputs.mangaworld_desktop == 'true') }}
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
 
   animeworld:
+    needs: changes
     uses: ./.github/workflows/animeworld_build.yaml
-    if: github.event.inputs.build_animeworld == 'true' || github.event_name == 'pull_request'
+    if: ${{ !cancelled() && (github.event.inputs.build_animeworld == 'true' || needs.changes.outputs.animeworld == 'true') }}
     secrets: inherit # pass all secrets
     with:
       NO_FIREBASE_ONLY: true
 
   animeworld_desktop:
+    needs: changes
     uses: ./.github/workflows/animeworld_desktop_build.yaml
-    if: github.event.inputs.build_animeworld == 'true' || github.event_name == 'pull_request'
+    if: ${{ !cancelled() && (github.event.inputs.build_animeworld == 'true' || needs.changes.outputs.animeworld_desktop == 'true') }}
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
@@ -78,23 +134,28 @@ jobs:
   #    secrets: inherit # pass all secrets
 
   novelworld:
+    needs: changes
     uses: ./.github/workflows/novelworld_build.yaml
-    if: github.event.inputs.build_novelworld == 'true' || github.event_name == 'pull_request'
+    if: ${{ !cancelled() && (github.event.inputs.build_novelworld == 'true' || needs.changes.outputs.novelworld == 'true') }}
     secrets: inherit # pass all secrets
     with:
       NO_FIREBASE_ONLY: true
 
   novelworld_desktop:
+    needs: changes
     uses: ./.github/workflows/novelworld_desktop_build.yaml
-    if: github.event.inputs.build_novelworld == 'true' || github.event_name == 'pull_request'
+    if: ${{ !cancelled() && (github.event.inputs.build_novelworld == 'true' || needs.changes.outputs.novelworld_desktop == 'true') }}
     secrets: inherit # pass all secrets
     with:
       ALL_OS: false
 
   unit_tests:
+    needs: changes
     uses: ./.github/workflows/unit_tests.yaml
-    if: github.event_name == 'pull_request'
+    if: needs.changes.outputs.run_tests == 'true'
     secrets: inherit # pass all secrets
+    with:
+      TASKS: ${{ needs.changes.outputs.test_tasks }}
 
 #  otakuworld:
 #    uses: ./.github/workflows/otakuworld_build.yaml
