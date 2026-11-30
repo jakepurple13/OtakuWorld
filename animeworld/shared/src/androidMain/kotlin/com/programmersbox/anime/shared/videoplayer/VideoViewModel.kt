@@ -40,12 +40,13 @@ import com.programmersbox.anime.shared.cast.closestSubtitleIndex
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleStyle
-import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.helpfulutils.battery
-import com.programmersbox.uiviews.utils.BatteryInformation2
+import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.downloads.WatchProgressTracker
+import com.programmersbox.uiviews.utils.BatteryInformation2
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -79,7 +80,8 @@ class VideoViewModel(
     // Marks the episode watched once, at 90%. Fed from the main thread only.
     private val watchTracker = videoScreen.watchTarget(localFile)?.let { target ->
         WatchProgressTracker {
-            viewModelScope.launch {
+            // Own scope: leaving the player clears the ViewModel and must not cancel the write.
+            CoroutineScope(Dispatchers.IO).launch {
                 runCatching { downloadReadMarker.onFinishedReading(target) }
                     .onFailure { if (it is CancellationException) throw it }
             }

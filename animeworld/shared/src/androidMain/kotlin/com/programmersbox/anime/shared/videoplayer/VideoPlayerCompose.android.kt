@@ -1,7 +1,6 @@
 package com.programmersbox.anime.shared.videoplayer
 
 import androidx.compose.runtime.setValue
-import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.telemetry.CrashReporter
 import kotlin.time.TimeSource
@@ -125,6 +124,7 @@ import com.programmersbox.anime.shared.subtitles.raisable
 import com.programmersbox.anime.shared.subtitles.toCaptionSpec
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.helpfulutils.audioManager
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
@@ -617,6 +617,7 @@ fun VideoPlayer(
     )
     DisposableEffect(Unit) {
         onDispose {
+            viewModel.onPlaybackProgress(exoPlayer.currentPosition, exoPlayer.duration)
             context.savePosition(viewModel, exoPlayer.currentPosition)
             // A rotation keeps the player in the ViewModel for the recreated screen; it releases it if never reused.
             if (activity?.isChangingConfigurations != true) {
