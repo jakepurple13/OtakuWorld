@@ -19,6 +19,8 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -38,6 +40,7 @@ fun WorkerInfoScreen(
     viewModel: WorkerInfoViewModel = koinViewModel(),
 ) {
     val dateFormat = LocalSystemDateTimeFormat.current
+    val state by viewModel.state.collectAsState()
 
     OtakuScaffold(
         topBar = {
@@ -73,8 +76,7 @@ fun WorkerInfoScreen(
                 }
             }
 
-            viewModel
-                .workers
+            (state.running + state.items)
                 .groupBy { it.workerName }
                 .forEach {
                     item {
@@ -84,7 +86,7 @@ fun WorkerInfoScreen(
                                     WorkerItem(
                                         workerInfoModel = it,
                                         dateFormat = dateFormat,
-                                        onCancelled = viewModel::cancelWorker,
+                                        onCancelled = viewModel::cancel,
                                         modifier = Modifier.animateItem()
                                     )
                                 }
