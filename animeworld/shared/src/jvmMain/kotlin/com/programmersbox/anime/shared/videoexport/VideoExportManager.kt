@@ -67,7 +67,7 @@ class VideoExportManager(
         val exe = if (System.getProperty("os.name").startsWith("Windows")) "ffmpeg.exe" else "ffmpeg"
         listOf("/opt/homebrew/opt/ffmpeg-full/bin", "/usr/local/opt/ffmpeg-full/bin")
             .map { File(it, exe) }.firstOrNull { it.canExecute() }?.let { return@withContext it }
-        (installer?.state?.value as? CliInstall.Ready)?.let { return@withContext it.file }
+        (installer?.state?.value as? CliInstall.Ready)?.file?.takeIf { it.canExecute() }?.let { return@withContext it }
         val dirs = System.getenv("PATH").orEmpty().split(File.pathSeparator) +
             listOf("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin")
         dirs.filter { it.isNotBlank() }.map { File(it, exe) }.firstOrNull { it.canExecute() }

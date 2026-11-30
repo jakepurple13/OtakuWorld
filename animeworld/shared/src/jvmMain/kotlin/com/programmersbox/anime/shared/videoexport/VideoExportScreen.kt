@@ -53,6 +53,8 @@ import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.formatBytes
+import com.programmersbox.anime.shared.subtitlegen.CliInstall
+import com.programmersbox.anime.shared.subtitlegen.FfmpegInstaller
 import com.programmersbox.anime.shared.videos.toDurationText
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -87,8 +89,11 @@ fun VideoExportScreen(route: VideoExportRoute) {
     var info by remember { mutableStateOf<MediaInfo?>(null) }
     var canBurn by remember { mutableStateOf(false) }
     val subtitles = remember(source) { manager.subtitlesFor(source) }
+    val installer = koinInject<FfmpegInstaller>()
+    val install by installer.state.collectAsState()
 
-    LaunchedEffect(source, ffmpegLookup) {
+    // Looked up again once a download finishes.
+    LaunchedEffect(source, ffmpegLookup, install is CliInstall.Ready) {
         loading = true
         ffmpeg = manager.ffmpeg()
         ffmpeg?.let {
@@ -122,6 +127,8 @@ fun VideoExportScreen(route: VideoExportRoute) {
             when {
                 loading -> CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 ffmpeg == null -> FfmpegMissing(
+                    install = install,
+                    onDownload = installer::install,
                     onChoose = {
                         chooseFile()?.let {
                             scope.launch {
@@ -370,7 +377,7 @@ private fun ExportProgress(export: VideoExport, onCancel: () -> Unit, onClear: (
 }
 
 @Composable
-private fun FfmpegMissing(onChoose: () -> Unit) {
+private fun FfmpegMissing(install: CliInstall, onDownload: () -> Unit, onChoose: () -> Unit) {
     OutlinedCard(
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
         modifier = Modifier.fillMaxWidth()
@@ -378,7 +385,23 @@ private fun FfmpegMissing(onChoose: () -> Unit) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("ffmpeg wasn't found", style = MaterialTheme.typography.titleMedium)
             Text("Install it (macOS: brew install ffmpeg) and come back, or choose the ffmpeg program yourself.")
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+            (install as? CliInstall.Installing)?.let {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    LinearProgressIndicator(progress = { it.fraction }, modifier = Modifier.fillMaxWidth())
+                    Text(
+                        "Downloading ffmpeg · ${(it.fraction * 100).toInt()}%",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+            (install as? CliInstall.Failed)?.let {
+                Text(it.message, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
+                if (install is CliInstall.Missing || install is CliInstall.Failed) {
+                    Button(onClick = onDownload) { Text("Download ffmpeg") }
+                }
                 Button(onClick = onChoose) { Text("Choose ffmpeg…") }
             }
         }
