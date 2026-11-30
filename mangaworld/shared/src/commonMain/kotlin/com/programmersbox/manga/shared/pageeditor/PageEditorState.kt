@@ -114,6 +114,8 @@ class PageEditorState(val imageSize: IntSize) {
     fun redo() {
         if (redoList.isEmpty()) return
         opList.add(redoList.removeAt(redoList.lastIndex))
+        // Keep the draft on the redone crop, or leaving Crop would commit the stale draft over it
+        if (tool == EditorTool.Crop) cropDraft = crop
     }
 
     private fun commit(op: EditOp) {

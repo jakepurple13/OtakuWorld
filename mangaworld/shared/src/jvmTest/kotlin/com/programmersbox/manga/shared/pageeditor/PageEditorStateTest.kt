@@ -77,6 +77,20 @@ class PageEditorStateTest {
     }
 
     @Test
+    fun redo_in_crop_mode_resyncs_draft() {
+        val s = state()
+        s.selectTool(EditorTool.Crop); s.selectAspect(CropAspect.Square); s.applyCrop()
+        val cropped = s.crop
+        s.undo()
+        s.selectTool(EditorTool.Crop)
+        s.redo()
+        assertEquals(cropped, s.cropDraft)
+        s.selectTool(EditorTool.Pen)
+        assertEquals(cropped, s.crop)
+        assertEquals(1, s.editCount)
+    }
+
+    @Test
     fun defaults_match_spec() {
         val s = state()
         assertEquals(EditorTool.Pen, s.tool)
