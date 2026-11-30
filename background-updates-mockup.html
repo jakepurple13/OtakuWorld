@@ -1,0 +1,479 @@
+<title>Background Updates Mockup</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: doc column of sections; each section pairs explanation with a live mock of the MangaWorld desktop window (M3 tonal surfaces). */
+:root {
+  --bg: #f6f7fb; --fg: #1a1c22; --muted: #5b5f6b; --line: #d9dce6;
+  --surface: #ffffff; --s1: #eef0f7; --s2: #e4e7f1; --s3: #d8dcea;
+  --primary: #3b5bb5; --on-primary: #fff; --pc: #dbe2ff; --on-pc: #0f2363;
+  --tc: #ffd9e3; --on-tc: #3e0020;
+  --err: #b3261e; --ec: #f9dedc; --on-ec: #410e0b;
+  --ok: #1f7a46; --okc: #d3f2dd;
+  --scrim: rgba(10,12,20,.45);
+  --font: "Roboto Flex", system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #111318; --fg: #e3e4ec; --muted: #a5a9b8; --line: #2f333e;
+  --surface: #181a21; --s1: #1d2029; --s2: #242834; --s3: #2e3240;
+  --primary: #b3c5ff; --on-primary: #14296b; --pc: #2c4392; --on-pc: #dbe2ff;
+  --tc: #63304a; --on-tc: #ffd9e3;
+  --err: #f2b8b5; --ec: #8c1d18; --on-ec: #f9dedc;
+  --ok: #8fd8a8; --okc: #1d4a2f; --scrim: rgba(0,0,0,.6); color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #111318; --fg: #e3e4ec; --muted: #a5a9b8; --line: #2f333e;
+  --surface: #181a21; --s1: #1d2029; --s2: #242834; --s3: #2e3240;
+  --primary: #b3c5ff; --on-primary: #14296b; --pc: #2c4392; --on-pc: #dbe2ff;
+  --tc: #63304a; --on-tc: #ffd9e3;
+  --err: #f2b8b5; --ec: #8c1d18; --on-ec: #f9dedc;
+  --ok: #8fd8a8; --okc: #1d4a2f; --scrim: rgba(0,0,0,.6); color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--font); font-size: 15px; line-height: 1.5; }
+.wrap { max-width: 1100px; margin: 0 auto; padding-block: 32px 64px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); display: grid; gap: 56px; }
+h1 { font-size: 2rem; font-weight: 700; letter-spacing: -.01em; margin: 0; text-wrap: balance; }
+h2 { font-size: 1.35rem; font-weight: 650; margin: 0; text-wrap: balance; }
+h3 { font-size: 1rem; font-weight: 600; margin: 0; }
+p { margin: 0; max-width: 68ch; }
+.lede { color: var(--muted); font-size: 1.05rem; }
+.eyebrow { font-size: .72rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--primary); }
+section { display: grid; gap: 18px; }
+.head { display: grid; gap: 6px; }
+code, .mono { font-family: var(--mono); font-size: .85em; }
+.rec { display: inline-block; font-size: .7rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; padding: 2px 8px; border-radius: 99px; background: var(--okc); color: var(--ok); vertical-align: middle; margin-left: 8px; }
+
+/* ===== desktop window mock ===== */
+.win { border-radius: 14px; overflow: hidden; background: var(--surface); border: 1px solid var(--line); box-shadow: 0 18px 50px -24px rgba(20,30,70,.35); position: relative; }
+.titlebar { display: flex; align-items: center; gap: 10px; height: 40px; padding: 0 12px; background: var(--s1); border-bottom: 1px solid var(--line); }
+.lights { display: flex; gap: 7px; } .lights i { width: 11px; height: 11px; border-radius: 50%; background: var(--s3); display: block; }
+.tabs { display: flex; gap: 4px; flex: 1; min-width: 0; overflow: hidden; }
+.tab { font-size: .8rem; padding: 5px 12px; border-radius: 8px; color: var(--muted); white-space: nowrap; }
+.tab.on { background: var(--surface); color: var(--fg); font-weight: 500; }
+.tbtools { display: flex; align-items: center; gap: 6px; }
+.iconbtn { width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center; color: var(--muted); position: relative; }
+.iconbtn svg { width: 18px; height: 18px; fill: currentColor; }
+.chip-update { display: none; align-items: center; gap: 6px; font-size: .75rem; font-weight: 600; padding: 4px 10px 4px 8px; border-radius: 99px; background: var(--pc); color: var(--on-pc); cursor: pointer; border: 0; font-family: inherit; }
+.chip-update svg { width: 14px; height: 14px; fill: currentColor; }
+.chip-update.show { display: inline-flex; animation: pop .45s cubic-bezier(.2,1.4,.4,1); }
+.ring { width: 16px; height: 16px; }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .track { stroke: color-mix(in srgb, var(--on-pc) 20%, transparent); }
+.ring .bar { stroke: var(--on-pc); stroke-linecap: round; transform: rotate(-90deg); transform-origin: center; transition: stroke-dashoffset .3s linear; }
+@keyframes pop { from { transform: scale(.4); opacity: 0 } to { transform: scale(1); opacity: 1 } }
+
+.body { display: grid; grid-template-columns: 180px minmax(0,1fr); min-height: 420px; }
+.rail { background: var(--s1); border-right: 1px solid var(--line); padding: 14px 10px; display: grid; align-content: start; gap: 2px; }
+.rail div { font-size: .82rem; padding: 7px 10px; border-radius: 99px; color: var(--muted); }
+.rail div.on { background: var(--pc); color: var(--on-pc); font-weight: 600; }
+.pane { padding: 18px 22px 26px; display: grid; align-content: start; gap: 4px; min-width: 0; }
+.group-h { font-size: .8rem; font-weight: 600; color: var(--primary); padding: 6px 4px 6px; }
+.seg { display: grid; gap: 2px; }
+.row { display: grid; grid-template-columns: 24px minmax(0,1fr) auto; gap: 14px; align-items: center; padding: 12px 16px; background: var(--s1); border-radius: 4px; transition: background .35s, color .35s; }
+.seg .row:first-child { border-radius: 16px 16px 4px 4px; }
+.seg .row:last-child { border-radius: 4px 4px 16px 16px; }
+.row .ic svg { width: 22px; height: 22px; fill: currentColor; }
+.row .t { font-weight: 500; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.row .s { font-size: .82rem; color: var(--muted); transition: color .35s; }
+.row.hl { background: var(--pc); color: var(--on-pc); } .row.hl .s { color: var(--on-pc); }
+.row.er { background: var(--ec); color: var(--on-ec); } .row.er .s { color: var(--on-ec); }
+.row.sub { margin-left: 28px; }
+.row.dim { opacity: .45; }
+.badge { font-size: .68rem; font-weight: 600; padding: 1px 6px; border-radius: 6px; background: var(--primary); color: var(--on-primary); }
+.tbtn { font: inherit; font-size: .85rem; font-weight: 600; color: var(--primary); background: none; border: 0; padding: 6px 10px; border-radius: 99px; cursor: pointer; }
+.row.hl .tbtn { color: var(--on-pc); }
+.tbtn:hover { background: color-mix(in srgb, currentColor 10%, transparent); }
+.lpi { height: 4px; border-radius: 4px; background: color-mix(in srgb, currentColor 18%, transparent); overflow: hidden; margin: 6px 0 2px; }
+.lpi b { display: block; height: 100%; width: 0; background: currentColor; border-radius: 4px; transition: width .3s linear; }
+
+.switch { width: 52px; height: 32px; border-radius: 99px; background: var(--s3); border: 2px solid var(--muted); position: relative; cursor: pointer; transition: background .25s, border-color .25s; flex: none; padding: 0; }
+.switch::after { content: ""; position: absolute; top: 50%; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--muted); transform: translateY(-50%); transition: all .25s cubic-bezier(.3,1.4,.5,1); }
+.switch[aria-checked="true"] { background: var(--primary); border-color: var(--primary); }
+.switch[aria-checked="true"]::after { left: 24px; width: 24px; height: 24px; background: var(--on-primary); }
+.switch:disabled { opacity: .38; cursor: default; }
+
+.segbtn { display: inline-flex; border: 1px solid var(--muted); border-radius: 99px; overflow: hidden; }
+.segbtn button { font: inherit; font-size: .8rem; font-weight: 500; padding: 6px 12px; background: none; border: 0; color: var(--fg); cursor: pointer; display: inline-flex; gap: 4px; align-items: center; transition: background .25s; }
+.segbtn button + button { border-left: 1px solid var(--muted); }
+.segbtn button[aria-pressed="true"] { background: var(--pc); color: var(--on-pc); }
+.segbtn button[aria-pressed="true"]::before { content: "✓"; font-size: .75rem; }
+
+/* banner (floating stack style) */
+.banners { position: absolute; right: 16px; bottom: 16px; display: grid; gap: 8px; width: min(360px, calc(100% - 32px)); z-index: 5; }
+.banner { display: grid; grid-template-columns: 28px minmax(0,1fr) auto; gap: 10px; align-items: center; padding: 12px 12px 12px 14px; border-radius: 16px; background: var(--s3); color: var(--fg); box-shadow: 0 12px 30px -12px rgba(0,0,0,.4); animation: slideup .5s cubic-bezier(.2,1,.3,1); }
+.banner .bic { width: 28px; height: 28px; border-radius: 50%; display: grid; place-items: center; background: var(--pc); color: var(--on-pc); }
+.banner .bic svg { width: 16px; height: 16px; fill: currentColor; }
+.banner .bt { font-size: .85rem; font-weight: 600; }
+.banner .bs { font-size: .78rem; color: var(--muted); }
+.banner.out { animation: slidedown .35s ease-in forwards; }
+@keyframes slideup { from { transform: translateY(24px) scale(.96); opacity: 0 } to { transform: none; opacity: 1 } }
+@keyframes slidedown { to { transform: translateY(16px); opacity: 0 } }
+
+/* dialog */
+.scrim { position: absolute; inset: 40px 0 0; background: var(--scrim); display: none; place-items: center; z-index: 6; padding: 16px; }
+.scrim.show { display: grid; animation: fade .25s; }
+.dialog { background: var(--s2); border-radius: 28px; padding: 24px; width: min(380px, 100%); display: grid; gap: 14px; animation: grow .35s cubic-bezier(.2,1,.3,1); }
+.dialog h3 { font-size: 1.3rem; font-weight: 500; }
+.dialog p { font-size: .88rem; color: var(--muted); }
+.dialog .acts { display: flex; justify-content: flex-end; gap: 4px; flex-wrap: wrap; }
+@keyframes fade { from { opacity: 0 } }
+@keyframes grow { from { transform: scale(.9); opacity: 0 } }
+
+/* controls under window */
+.controls { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn { font: inherit; font-size: .85rem; font-weight: 600; padding: 8px 14px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); color: var(--fg); cursor: pointer; }
+.btn.primary { background: var(--primary); color: var(--on-primary); border-color: var(--primary); }
+.btn:focus-visible, .tbtn:focus-visible, .switch:focus-visible, .segbtn button:focus-visible, .chip-update:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+.clock { font-family: var(--mono); font-size: .8rem; color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
+.log { font-family: var(--mono); font-size: .78rem; background: var(--s1); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; height: 120px; overflow-y: auto; display: grid; align-content: start; gap: 2px; font-variant-numeric: tabular-nums; }
+.log div { color: var(--muted); } .log div b { color: var(--fg); font-weight: 500; }
+.log div:last-child { color: var(--fg); }
+
+/* variant compare */
+.variants { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 440px), 1fr)); gap: 20px; }
+.vcard { display: grid; gap: 12px; align-content: start; }
+.vcard .mini { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: grid; gap: 4px; }
+.pc { display: grid; gap: 4px; font-size: .86rem; color: var(--muted); }
+.pc span::before { content: "+ "; color: var(--ok); font-weight: 700; }
+.pc span.con::before { content: "– "; color: var(--err); }
+
+/* flow diagram */
+.flow { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 18px; }
+.flow svg { display: block; min-width: 820px; width: 100%; height: auto; }
+.flow text { font-family: var(--font); fill: var(--fg); font-size: 12.5px; }
+.flow .sub { fill: var(--muted); font-size: 11px; }
+.flow .node { fill: var(--s1); stroke: var(--line); }
+.flow .node.key { fill: var(--pc); stroke: var(--primary); }
+.flow .node.end { fill: var(--okc); stroke: var(--ok); }
+.flow .node.bad { fill: var(--ec); stroke: var(--err); }
+.flow .edge { stroke: var(--muted); stroke-width: 1.5; fill: none; marker-end: url(#arr); }
+.flow .loop { stroke: var(--primary); stroke-dasharray: 5 5; animation: dash 1.2s linear infinite; }
+.flow #arr path { fill: var(--muted); }
+@keyframes dash { to { stroke-dashoffset: -20 } }
+
+.rules { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 12px; }
+.rule { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; display: grid; gap: 4px; }
+.rule p { font-size: .88rem; color: var(--muted); }
+.qs { display: grid; gap: 10px; padding-left: 1.2em; margin: 0; }
+.qs li { max-width: 72ch; }
+
+@media (max-width: 640px) {
+  .body { grid-template-columns: minmax(0,1fr); }
+  .rail { display: none; }
+  .pane { padding: 14px 10px 90px; }
+  .row { grid-template-columns: 22px minmax(0,1fr); }
+  .row > :last-child { grid-column: 2; justify-self: start; }
+  .row.sub { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+</style>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-sys" viewBox="0 0 24 24"><path d="M20 3H4a2 2 0 0 0-2 2v11a2 2 0 0 0 2 2h4v2h8v-2h4a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 13H4V5h16v11zm-8-1 4-4h-3V6h-2v5H8l4 4z"/></symbol>
+  <symbol id="i-sched" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16zm.5-13H11v6l5.2 3.2.8-1.3-4.5-2.7V7z"/></symbol>
+  <symbol id="i-dl" viewBox="0 0 24 24"><path d="M5 20h14v-2H5v2zM19 9h-4V3H9v6H5l7 7 7-7z"/></symbol>
+  <symbol id="i-upd" viewBox="0 0 24 24"><path d="M21 10.1h-6.8l2.7-2.8a7 7 0 0 0-9.8-.1 6.8 6.8 0 0 0 0 9.7 7 7 0 0 0 9.8 0c.9-.9 1.4-1.9 1.4-3.2h2a9 9 0 0 1-2.6 6.2 9.2 9.2 0 0 1-12.9 0A9 9 0 0 1 4.8 5.1a9.1 9.1 0 0 1 12.8 0L21 2v8.1zM12.5 8v4.2l3.5 2.1-.7 1.2-4.3-2.6V8h1.5z"/></symbol>
+  <symbol id="i-web" viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4v-2H5V8h14v10h-4v2h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-7 6-4 4h3v6h2v-6h3l-4-4z"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><path d="M12 5V2L8 6l4 4V7a5 5 0 1 1-5 5H5a7 7 0 1 0 7-7z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5-5-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></symbol>
+  <symbol id="i-more" viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></symbol>
+</svg>
+
+<div class="wrap">
+
+<header class="head">
+  <span class="eyebrow">MangaWorld · AnimeWorld · NovelWorld desktop</span>
+  <h1>Download updates in the background</h1>
+  <p class="lede">A new setting in Settings › Updates. When it is on, the app checks GitHub on launch and every 6 hours. If a new version shows up, it downloads quietly, then tells you it is ready to install. Nothing restarts without you.</p>
+</header>
+
+<!-- ============ 1. SETTINGS ROW VARIANTS ============ -->
+<section>
+  <div class="head">
+    <span class="eyebrow">1 · The setting</span>
+    <h2>Where the option lives</h2>
+    <p>Today the Updates group has four rows: Check for updates, Check automatically (launch only), Update track, Download from GitHub. Two ways to add the new option. Click the controls to try them.</p>
+  </div>
+  <div class="variants">
+    <div class="vcard">
+      <h3>A · Sub-toggle under "Check automatically" <span class="rec">Chosen</span></h3>
+      <div class="mini" id="varA">
+        <div class="seg">
+          <div class="row"><span class="ic"><svg><use href="#i-sched"/></svg></span>
+            <div><div class="t">Check automatically</div><div class="s" id="aSub">Look for updates each time the app starts</div></div>
+            <button class="switch" role="switch" aria-checked="true" id="aCheck" aria-label="Check automatically"></button></div>
+          <div class="row sub" id="aDlRow"><span class="ic"><svg><use href="#i-dl"/></svg></span>
+            <div><div class="t">Download in the background</div><div class="s">Also check every 6 hours and download new versions without asking. You still choose when to restart.</div></div>
+            <button class="switch" role="switch" aria-checked="true" id="aDl" aria-label="Download in the background"></button></div>
+        </div>
+      </div>
+      <div class="pc"><span>Smallest change: one new boolean next to <code>checkUpdatesOnLaunch</code></span><span>Reads like a normal settings list</span><span class="con">Two switches, one depends on the other (disabled when parent is off)</span></div>
+    </div>
+    <div class="vcard">
+      <h3>B · One "Automatic updates" choice (not chosen)</h3>
+      <div class="mini">
+        <div class="seg">
+          <div class="row"><span class="ic"><svg><use href="#i-sched"/></svg></span>
+            <div><div class="t">Automatic updates</div><div class="s" id="bSub">Check on launch and every 6 hours, then download new versions</div></div>
+            <span></span></div>
+          <div class="row" style="grid-template-columns: minmax(0,1fr)"><div class="segbtn" id="bSeg" role="group" aria-label="Automatic updates">
+            <button aria-pressed="false" data-v="off">Off</button>
+            <button aria-pressed="false" data-v="notify">Notify me</button>
+            <button aria-pressed="true" data-v="download">Download</button>
+          </div></div>
+        </div>
+      </div>
+      <div class="pc"><span>No impossible combination (download on, checking off)</span><span>The sentence under the title says exactly what will happen</span><span class="con">Replaces the existing boolean: needs a one-time migration (on → Notify me)</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ 2. LIVE FLOW ============ -->
+<section>
+  <div class="head">
+    <span class="eyebrow">2 · The flow</span>
+    <h2>What happens when an update lands</h2>
+    <p>The window below runs the full flow with background downloads on. Press <b>Play</b> to watch it, or step through by hand. The 6-hour timer is sped up.</p>
+  </div>
+
+  <div class="win" id="win">
+    <div class="titlebar">
+      <div class="lights"><i></i><i></i><i></i></div>
+      <div class="tabs"><span class="tab">Recent</span><span class="tab">One Piece</span><span class="tab on">Settings</span></div>
+      <div class="tbtools">
+        <button class="chip-update" id="chip" title="Update status">
+          <svg class="ring" id="chipRing" viewBox="0 0 20 20"><circle class="track" cx="10" cy="10" r="7"/><circle class="bar" id="chipBar" cx="10" cy="10" r="7" stroke-dasharray="44" stroke-dashoffset="44"/></svg>
+          <svg id="chipRestart" hidden><use href="#i-restart"/></svg>
+          <span id="chipText">34.0</span>
+        </button>
+        <span class="iconbtn"><svg><use href="#i-search"/></svg></span>
+        <span class="iconbtn"><svg><use href="#i-more"/></svg></span>
+      </div>
+    </div>
+    <div class="body">
+      <nav class="rail"><div>General</div><div>Appearance</div><div>Reader</div><div>Motion</div><div class="on">Updates</div><div>About</div></nav>
+      <div class="pane">
+        <div class="group-h">Updates</div>
+        <div class="seg">
+          <div class="row" id="mainRow"><span class="ic"><svg><use href="#i-sys"/></svg></span>
+            <div style="min-width:0"><div class="t" id="mainTitle">Check for updates</div>
+              <div class="s" id="mainStatus">Up to date · checked 2 min ago</div>
+              <div class="lpi" id="mainBar" hidden><b id="mainBarFill"></b></div>
+              <div class="s" id="mainNext">Current: 33.0 · next check in 6 h</div></div>
+            <button class="tbtn" id="mainBtn">Check now</button></div>
+          <div class="row"><span class="ic"><svg><use href="#i-sched"/></svg></span>
+            <div><div class="t">Check automatically</div><div class="s">Look for updates each time the app starts</div></div>
+            <span class="switch" role="img" aria-label="On" aria-checked="true"></span></div>
+          <div class="row sub"><span class="ic"><svg><use href="#i-dl"/></svg></span>
+            <div><div class="t">Download in the background</div><div class="s">Also check every 6 hours and download new versions without asking. You still choose when to restart.</div></div>
+            <span class="switch" role="img" aria-label="On" aria-checked="true"></span></div>
+          <div class="row"><span class="ic"><svg><use href="#i-upd"/></svg></span>
+            <div><div class="t">Update track · Stable</div><div class="s">Gets stable releases only. Set by the build you installed.</div></div><span></span></div>
+          <div class="row"><span class="ic"><svg><use href="#i-web"/></svg></span>
+            <div><div class="t">Download from GitHub</div><div class="s">Open the Stable release page and install it yourself</div></div><span></span></div>
+        </div>
+      </div>
+    </div>
+    <div class="banners" id="banners"></div>
+    <div class="scrim" id="scrim"><div class="dialog" role="dialog" aria-label="Restart to update">
+      <h3>Restart to update</h3>
+      <p>MangaWorld 34.0 is downloaded and verified. The app will close, install the update, and reopen where you left off.</p>
+      <div class="acts"><button class="tbtn" id="dlgLater">Later</button><button class="tbtn" id="dlgRestart">Restart now</button></div>
+    </div></div>
+  </div>
+
+  <div class="controls">
+    <button class="btn primary" id="play">▶ Play</button>
+    <button class="btn" id="tick">Next 6-hour check</button>
+    <button class="btn" id="fail">Simulate network error</button>
+    <button class="btn" id="reset">Reset</button>
+    <span class="clock" id="clock">Mon 09:00 · app open</span>
+  </div>
+  <div class="log" id="log" aria-live="polite"></div>
+</section>
+
+<!-- ============ 3. DIAGRAM ============ -->
+<section>
+  <div class="head">
+    <span class="eyebrow">3 · State map</span>
+    <h2>The loop, start to finish</h2>
+    <p>Dashed blue is the timer. Background mode skips the "Update available" dialog and goes straight to downloading. Only the finished download gets your attention.</p>
+  </div>
+  <div class="flow">
+    <svg viewBox="0 0 900 300" role="img" aria-label="Flow: launch or 6-hour timer, check, then up to date or update found; skipped version stops; otherwise download silently, then ready banner and toolbar chip, then restart now or later.">
+      <defs><marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0 10 5 0 10z"/></marker></defs>
+      <rect class="node" x="10" y="40" width="130" height="54" rx="12"/><text x="75" y="63" text-anchor="middle">App launch</text><text class="sub" x="75" y="80" text-anchor="middle">or every 6 h</text>
+      <rect class="node key" x="180" y="40" width="130" height="54" rx="12"/><text x="245" y="63" text-anchor="middle">Check GitHub</text><text class="sub" x="245" y="80" text-anchor="middle">silent, no dialog</text>
+      <rect class="node end" x="180" y="200" width="130" height="54" rx="12"/><text x="245" y="223" text-anchor="middle">Up to date</text><text class="sub" x="245" y="240" text-anchor="middle">wait 6 h</text>
+      <rect class="node" x="350" y="40" width="130" height="54" rx="12"/><text x="415" y="63" text-anchor="middle">Version found</text><text class="sub" x="415" y="80" text-anchor="middle">skipped? stop here</text>
+      <rect class="node key" x="520" y="40" width="140" height="54" rx="12"/><text x="590" y="63" text-anchor="middle">Download quietly</text><text class="sub" x="590" y="80" text-anchor="middle">progress in chip + row</text>
+      <rect class="node bad" x="520" y="200" width="140" height="54" rx="12"/><text x="590" y="223" text-anchor="middle">Failed</text><text class="sub" x="590" y="240" text-anchor="middle">retry at next check</text>
+      <rect class="node key" x="700" y="40" width="180" height="54" rx="12"/><text x="790" y="63" text-anchor="middle">Ready · banner + chip</text><text class="sub" x="790" y="80" text-anchor="middle">checks pause</text>
+      <rect class="node end" x="700" y="200" width="180" height="54" rx="12"/><text x="790" y="223" text-anchor="middle">Restart now</text><text class="sub" x="790" y="240" text-anchor="middle">or Later: chip stays</text>
+      <path class="edge" d="M140 67H178"/><path class="edge" d="M310 67H348"/><path class="edge" d="M480 67H518"/><path class="edge" d="M660 67H698"/>
+      <path class="edge" d="M245 94V198"/><path class="edge" d="M590 94V198"/><path class="edge" d="M790 94V198"/>
+      <path class="edge loop" d="M180 227H60V96"/>
+      <path class="edge loop" d="M520 240C400 290 120 290 70 98"/>
+      <text class="sub" x="110" y="218">6 h timer</text>
+    </svg>
+  </div>
+</section>
+
+<!-- ============ 4. RULES ============ -->
+<section>
+  <div class="head">
+    <span class="eyebrow">4 · Behavior rules</span>
+    <h2>How it acts in the edge cases</h2>
+  </div>
+  <div class="rules">
+    <div class="rule"><h3>No dialog while downloading</h3><p>The launch "Update available" dialog only shows when background downloads are off. With them on, the first thing you see is the Ready banner.</p></div>
+    <div class="rule"><h3>Skip this version still works</h3><p>A version you skipped is never auto-downloaded. The next newer version is.</p></div>
+    <div class="rule"><h3>Ready pauses the timer</h3><p>Once a download is ready, no more checks run until you restart. If a newer build appears later, it is picked up after that restart.</p></div>
+    <div class="rule"><h3>Errors stay quiet</h3><p>A failed check or download only shows in the Settings row. No banner. It tries again at the next 6-hour check.</p></div>
+    <div class="rule"><h3>Later means later</h3><p>Dismissing the banner keeps the toolbar chip. Click the chip any time to get the Restart dialog. Quitting does not install.</p></div>
+    <div class="rule"><h3>Timer counts while open</h3><p>The 6 hours run while the app is open. Closing and reopening checks on launch, then restarts the 6-hour count.</p></div>
+    <div class="rule"><h3>Gradle runs stay off</h3><p>When updates are unsupported (running from Gradle), the setting is disabled and no timer starts, same as today.</p></div>
+    <div class="rule"><h3>Manual still wins</h3><p>Check now and the Download button keep working in every mode. A manual check resets the 6-hour count.</p></div>
+  </div>
+</section>
+
+<!-- ============ 5. OPEN QUESTIONS ============ -->
+<section>
+  <div class="head">
+    <span class="eyebrow">5 · Decided</span>
+    <h2>Decisions</h2>
+  </div>
+  <ol class="qs">
+    <li><b>Setting:</b> A, a "Download in the background" switch under "Check automatically", disabled when that is off.</li>
+    <li><b>Default:</b> off. Nothing changes for anyone until they turn it on. "Check automatically" alone stays launch-only; the 6-hour timer runs only with the new switch on.</li>
+    <li><b>Toolbar chip:</b> yes. Progress ring while downloading, restart icon when ready.</li>
+    <li><b>Install on quit:</b> no. Restart is the only way to install.</li>
+  </ol>
+</section>
+
+</div>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+
+  /* --- variant A --- */
+  const aCheck = $('aCheck'), aDl = $('aDl'), aDlRow = $('aDlRow');
+  const syncA = () => {
+    const on = aCheck.getAttribute('aria-checked') === 'true';
+    $('aSub').textContent = on ? 'Look for updates each time the app starts' : 'Only when you press Check now';
+    aDl.disabled = !on; aDlRow.classList.toggle('dim', !on);
+  };
+  [aCheck, aDl].forEach(s => s.addEventListener('click', () => {
+    s.setAttribute('aria-checked', s.getAttribute('aria-checked') !== 'true'); syncA();
+  }));
+
+  /* --- variant B --- */
+  const bText = { off: 'Only when you press Check now', notify: 'Check on launch and every 6 hours, then ask before downloading', download: 'Check on launch and every 6 hours, then download new versions' };
+  $('bSeg').addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    $('bSeg').querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b));
+    $('bSub').textContent = bText[b.dataset.v];
+  });
+
+  /* --- live flow --- */
+  const TOTAL = 142.6;
+  let state, timers = [], hour, failNext = false;
+  const log = (msg) => { const d = document.createElement('div'); d.innerHTML = `<b>${clockStr()}</b>  ${msg}`; $('log').append(d); $('log').scrollTop = 1e6; };
+  const days = ['Mon','Tue','Wed','Thu'];
+  const clockStr = () => { const h = 9 + hour; return `${days[Math.floor(h/24)%4]} ${String(h%24).padStart(2,'0')}:00`; };
+  const clear = () => { timers.forEach(clearTimeout); timers.forEach(clearInterval); timers = []; };
+  const later = (fn, ms) => timers.push(setTimeout(fn, ms));
+
+  function render() {
+    const row = $('mainRow'), btn = $('mainBtn'), chip = $('chip');
+    row.classList.toggle('hl', ['downloading','ready'].includes(state.k));
+    row.classList.toggle('er', state.k === 'error');
+    $('mainBar').hidden = state.k !== 'downloading';
+    $('mainNext').textContent = state.k === 'ready' ? 'Current: 33.0 · checks paused until restart' : `Current: 33.0 · next check in ${6 - (hour % 6 || 0)} h`;
+    $('clock').textContent = `${clockStr()} · app open`;
+    const titleEl = $('mainTitle');
+    switch (state.k) {
+      case 'idle': titleEl.textContent = 'Check for updates'; $('mainStatus').textContent = state.note || 'Up to date · checked just now'; btn.textContent = 'Check now'; break;
+      case 'checking': titleEl.textContent = 'Check for updates'; $('mainStatus').textContent = 'Checking GitHub…'; btn.textContent = '…'; break;
+      case 'downloading': {
+        titleEl.innerHTML = 'Downloading update <span class="badge">Minor</span>';
+        const mb = (TOTAL * state.p).toFixed(1);
+        $('mainStatus').textContent = `34.0 in the background · ${mb} of ${TOTAL} MB`;
+        $('mainBarFill').style.width = (state.p * 100) + '%'; btn.textContent = 'Cancel'; break; }
+      case 'ready': titleEl.textContent = 'Ready to install'; $('mainStatus').textContent = '34.0 downloaded · restart to finish'; btn.textContent = 'Restart'; break;
+      case 'error': titleEl.textContent = 'Check for updates'; $('mainStatus').textContent = "Couldn’t reach GitHub. Will try again at the next check."; btn.textContent = 'Retry'; break;
+    }
+    // chip
+    const showChip = ['downloading','ready'].includes(state.k);
+    if (showChip && !chip.classList.contains('show')) chip.classList.add('show');
+    if (!showChip) chip.classList.remove('show');
+    $('chipRing').style.display = state.k === 'downloading' ? '' : 'none';
+    $('chipRestart').hidden = state.k !== 'ready';
+    $('chipBar').setAttribute('stroke-dashoffset', 44 - 44 * (state.p || 0));
+    $('chipText').textContent = state.k === 'ready' ? 'Restart to update' : `34.0 · ${Math.round((state.p||0)*100)}%`;
+  }
+
+  function banner(title, sub, act) {
+    $('banners').innerHTML = '';
+    const b = document.createElement('div'); b.className = 'banner';
+    b.innerHTML = `<span class="bic"><svg><use href="#i-restart"/></svg></span><div><div class="bt">${title}</div><div class="bs">${sub}</div></div><div style="display:flex"><button class="tbtn" data-x>Later</button><button class="tbtn" data-r>${act}</button></div>`;
+    b.querySelector('[data-x]').onclick = () => { b.classList.add('out'); setTimeout(() => b.remove(), 350); log('Banner dismissed · chip stays in the toolbar'); };
+    b.querySelector('[data-r]').onclick = () => { b.remove(); openDialog(); };
+    $('banners').append(b);
+  }
+  const openDialog = () => { $('scrim').classList.add('show'); log('Restart dialog opened'); };
+  $('dlgLater').onclick = () => { $('scrim').classList.remove('show'); log('Later · chip stays, no more checks until restart'); };
+  $('dlgRestart').onclick = () => { $('scrim').classList.remove('show'); log('Restarting… app closes, installs 34.0, reopens'); $('banners').innerHTML=''; later(() => { state = { k: 'idle', note: 'Updated to 34.0' }; render(); log('Reopened on 34.0 · "Updated to 34.0 · What’s new" banner'); justUpdated(); }, 900); };
+  $('chip').onclick = () => { if (state.k === 'ready') openDialog(); else log('Chip clicked · opens Settings › Updates'); };
+  $('mainBtn').onclick = () => {
+    if (state.k === 'ready') openDialog();
+    else if (state.k === 'downloading') { clear(); state = { k: 'idle', note: '34.0 available · download canceled' }; render(); log('Download canceled by user'); }
+    else if (state.k === 'idle' || state.k === 'error') check('manual');
+  };
+  function justUpdated() {
+    $('banners').innerHTML = '';
+    const b = document.createElement('div'); b.className = 'banner';
+    b.innerHTML = `<span class="bic"><svg><use href="#i-sys"/></svg></span><div><div class="bt">Updated to 34.0</div><div class="bs">Background download, installed on restart</div></div><button class="tbtn">What’s new</button>`;
+    $('banners').append(b); later(() => { b.classList.add('out'); later(() => b.remove(), 400); }, 3500);
+  }
+
+  function check(src) {
+    if (state.k === 'ready') { log('6 h check skipped · update already waiting'); return; }
+    state = { k: 'checking' }; render();
+    log(src === 'manual' ? 'Check now pressed' : src === 'launch' ? 'Launch check (silent)' : '6-hour check (silent)');
+    later(() => {
+      if (failNext) { failNext = false; state = { k: 'error' }; render(); log('Check failed · shown in Settings only, no banner'); return; }
+      if (hour < 6 && src !== 'manual') { state = { k: 'idle', note: 'Up to date · checked just now' }; render(); log('Up to date (33.0)'); return; }
+      log('Found 34.0 (Minor) · not skipped · starting background download');
+      download();
+    }, 900);
+  }
+  function download() {
+    state = { k: 'downloading', p: 0 }; render();
+    const iv = setInterval(() => {
+      state.p = Math.min(1, state.p + 0.06 + Math.random() * 0.05); render();
+      if (state.p >= 1) { clearInterval(iv); state = { k: 'ready', p: 1 }; render(); log('Download verified · Ready banner shown'); banner('MangaWorld 34.0 is ready', 'Downloaded in the background', 'Restart'); }
+    }, 260);
+    timers.push(iv);
+  }
+  function tick() { if (state.k === 'checking' || state.k === 'downloading') return; hour += 6; render(); check('timer'); }
+
+  function reset() {
+    clear(); hour = 0; failNext = false; state = { k: 'idle', note: 'Up to date · checked just now' };
+    $('log').innerHTML = ''; $('banners').innerHTML = ''; $('scrim').classList.remove('show'); render();
+    log('App launched · background downloads on');
+  }
+  $('tick').onclick = tick;
+  $('fail').onclick = () => { failNext = true; log('Next check will fail'); };
+  $('reset').onclick = reset;
+  $('play').onclick = () => {
+    reset(); later(() => check('launch'), 500);
+    later(() => tick(), 2600);
+  };
+  reset();
+  // resting state worth seeing: show mid-download so the first frame has the chip + bar
+  hour = 6; state = { k: 'downloading', p: 0.42 }; render();
+  log('Snapshot: 6-hour check found 34.0, downloading. Press Play to run from launch.');
+})();
+</script>
