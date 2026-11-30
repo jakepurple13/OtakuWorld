@@ -54,9 +54,8 @@ Play 商店和 GitHub 发布版可以通过 Firebase 发送匿名使用统计和
    * [截图](#截图)
       * [漫画世界](#漫画世界)
       * [动漫世界](#动漫世界)
-      * [动漫世界电视](#动漫世界电视)
       * [小说世界](#小说世界)
-      * [宅文化管理者](#宅文化管理者)
+      * [桌面版](#桌面版)
    * [特征](#特征)
    * [AnimeWorldTV 和宅文化管理者](#animeworldtv-和宅文化管理者)
    * [本地构建](#本地构建)
@@ -71,37 +70,28 @@ Play 商店和 GitHub 发布版可以通过 Firebase 发送匿名使用统计和
   <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="32%"/>
   <img src="/animeworld/src/main/ic_launcher-playstore.png" width="32%"/>
   <img src="/novelworld/src/main/ic_launcher-playstore.png" width="32%"/>
-  <img src="/otakumanager/src/main/ic_launcher-playstore.png" width="32%"/>
 </p>
 
 ### 漫画世界
 <p align="center">
-  <img src="/ss/mw_recent.png" width="32%"/>
-  <img src="/ss/mw_all.png" width="32%"/>
-  <img src="/ss/mw_details.png" width="32%"/>
-  <img src="/ss/mw_notifications.png" width="32%"/>
-  <img src="/ss/mw_top_settings.png" width="32%"/>
-  <img src="/ss/mw_more_settings.png" width="32%"/>
+  <img src="/ss/mw_recent.jpg" width="32%"/>
+  <img src="/ss/mw_details.jpg" width="32%"/>
+  <img src="/ss/mw_reader.jpg" width="32%"/>
+  <img src="/ss/mw_favorites.jpg" width="32%"/>
+  <img src="/ss/mw_notifications.jpg" width="32%"/>
+  <img src="/ss/mw_settings.jpg" width="32%"/>
 </p>
 
 ### 动漫世界
 <p align="center">
-  <img src="/ss/aw_recent.png" width="32%"/>
-  <img src="/ss/aw_all.png" width="32%"/>
-  <img src="/ss/aw_details.png" width="32%"/>
-  <img src="/ss/aw_history.png" width="32%"/>
-  <img src="/ss/aw_top_settings.png" width="32%"/>
-  <img src="/ss/aw_more_settings.png" width="32%"/>
+  <img src="/ss/aw_recent.jpg" width="32%"/>
+  <img src="/ss/aw_details.jpg" width="32%"/>
+  <img src="/ss/aw_history.jpg" width="32%"/>
+  <img src="/ss/aw_favorites.jpg" width="32%"/>
+  <img src="/ss/aw_settings.jpg" width="32%"/>
 </p>
-
-### 动漫世界电视
 <p align="center">
-  <img src="/ss/tv_ss_homescreen.png" width="32%"/>
-  <img src="/ss/tv_ss_details.png" width="32%"/>
-  <img src="/ss/tv_ss_episodes.png" width="32%"/>
-  <img src="/ss/tv_ss_settings.png" width="32%"/>
-  <img src="/ss/tv_ss_search.png" width="32%"/>
-  <img src="/ss/tv_ss_favorites.png" width="32%"/>
+  <img src="/ss/aw_player.jpg" width="80%"/>
 </p>
 
 ### 小说世界
@@ -114,12 +104,19 @@ Play 商店和 GitHub 发布版可以通过 Firebase 发送匿名使用统计和
   <img src="/ss/nw_settings.png" width="32%"/>
 </p>
 
-### 宅文化管理者
-_目前未构建。参见 [AnimeWorldTV 和宅文化管理者](#animeworldtv-和宅文化管理者)。_
+### 桌面版
+漫画世界
 <p align="center">
-  <img src="/ss/otakumanager_ss_1.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_2.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_3.png" width="32%"/>
+  <img src="/ss/mwd_recent.jpg" width="49%"/>
+  <img src="/ss/mwd_details.jpg" width="49%"/>
+  <img src="/ss/mwd_reader.jpg" width="49%"/>
+</p>
+
+动漫世界
+<p align="center">
+  <img src="/ss/awd_recent.jpg" width="49%"/>
+  <img src="/ss/awd_details.jpg" width="49%"/>
+  <img src="/ss/awd_favorites.jpg" width="49%"/>
 </p>
 
 # 特征
@@ -167,7 +164,7 @@ _目前未构建。参见 [AnimeWorldTV 和宅文化管理者](#animeworldtv-和
 ### AnimeWorldTV 和宅文化管理者
 
 AnimeWorldTV、宅文化管理者（Otaku Manager）和 `app` 同步管理器已在 `settings.gradle.kts` 中被注释掉，目前不会构建。
-以下截图和说明仅供参考。
+以下说明仅供参考。
 
 动漫世界电视：
 - 从多个不同的视频网站上播放动漫、电视剧和电影

@@ -65,9 +65,8 @@ See [TELEMETRY.md](TELEMETRY.md) for every event and field.
    * [Screenshots](#screenshots)
       * [MangaWorld](#mangaworld)
       * [AnimeWorld](#animeworld)
-      * [AnimeWorldTV](#animeworldtv)
       * [NovelWorld](#novelworld)
-      * [Otaku Manager](#otaku-manager)
+      * [Desktop](#desktop)
    * [Features](#features)
         * [Shared](#shared-features)
       * [MangaWorld](#mangaworld-1)
@@ -88,37 +87,28 @@ Maintainers: see [docs/RELEASING.md](docs/RELEASING.md) for the release steps an
   <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="32%"/>
   <img src="/animeworld/src/main/ic_launcher-playstore.png" width="32%"/>
   <img src="/novelworld/src/main/ic_launcher-playstore.png" width="32%"/>
-  <img src="/otakumanager/src/main/ic_launcher-playstore.png" width="32%"/>
 </p>
 
 ### MangaWorld
 <p align="center">
-  <img src="/ss/mw_recent.png" width="32%"/>
-  <img src="/ss/mw_all.png" width="32%"/>
-  <img src="/ss/mw_details.png" width="32%"/>
-  <img src="/ss/mw_notifications.png" width="32%"/>
-  <img src="/ss/mw_top_settings.png" width="32%"/>
-  <img src="/ss/mw_more_settings.png" width="32%"/>
+  <img src="/ss/mw_recent.jpg" width="32%"/>
+  <img src="/ss/mw_details.jpg" width="32%"/>
+  <img src="/ss/mw_reader.jpg" width="32%"/>
+  <img src="/ss/mw_favorites.jpg" width="32%"/>
+  <img src="/ss/mw_notifications.jpg" width="32%"/>
+  <img src="/ss/mw_settings.jpg" width="32%"/>
 </p>
 
 ### AnimeWorld
 <p align="center">
-  <img src="/ss/aw_recent.png" width="32%"/>
-  <img src="/ss/aw_all.png" width="32%"/>
-  <img src="/ss/aw_details.png" width="32%"/>
-  <img src="/ss/aw_history.png" width="32%"/>
-  <img src="/ss/aw_top_settings.png" width="32%"/>
-  <img src="/ss/aw_more_settings.png" width="32%"/>
+  <img src="/ss/aw_recent.jpg" width="32%"/>
+  <img src="/ss/aw_details.jpg" width="32%"/>
+  <img src="/ss/aw_history.jpg" width="32%"/>
+  <img src="/ss/aw_favorites.jpg" width="32%"/>
+  <img src="/ss/aw_settings.jpg" width="32%"/>
 </p>
-
-### AnimeWorldTV
 <p align="center">
-  <img src="/ss/tv_ss_homescreen.png" width="32%"/>
-  <img src="/ss/tv_ss_details.png" width="32%"/>
-  <img src="/ss/tv_ss_episodes.png" width="32%"/>
-  <img src="/ss/tv_ss_settings.png" width="32%"/>
-  <img src="/ss/tv_ss_search.png" width="32%"/>
-  <img src="/ss/tv_ss_favorites.png" width="32%"/>
+  <img src="/ss/aw_player.jpg" width="80%"/>
 </p>
 
 ### NovelWorld
@@ -131,12 +121,19 @@ Maintainers: see [docs/RELEASING.md](docs/RELEASING.md) for the release steps an
   <img src="/ss/nw_settings.png" width="32%"/>
 </p>
 
-### Otaku Manager
-_Not currently built. See [AnimeWorldTV and Otaku Manager](#animeworldtv-and-otaku-manager)._
+### Desktop
+MangaWorld
 <p align="center">
-  <img src="/ss/otakumanager_ss_1.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_2.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_3.png" width="32%"/>
+  <img src="/ss/mwd_recent.jpg" width="49%"/>
+  <img src="/ss/mwd_details.jpg" width="49%"/>
+  <img src="/ss/mwd_reader.jpg" width="49%"/>
+</p>
+
+AnimeWorld
+<p align="center">
+  <img src="/ss/awd_recent.jpg" width="49%"/>
+  <img src="/ss/awd_details.jpg" width="49%"/>
+  <img src="/ss/awd_favorites.jpg" width="49%"/>
 </p>
 
 # Features
@@ -201,7 +198,7 @@ _Not currently built. See [AnimeWorldTV and Otaku Manager](#animeworldtv-and-ota
 ### AnimeWorldTV and Otaku Manager
 
 AnimeWorldTV, Otaku Manager, and the `app` sync manager are commented out of `settings.gradle.kts`
-and are not currently built. The screenshots and instructions below are kept for reference.
+and are not currently built. The instructions below are kept for reference.
 
 AnimeWorldTV:
 - Stream Anime/TV/Movies from various different video sites
