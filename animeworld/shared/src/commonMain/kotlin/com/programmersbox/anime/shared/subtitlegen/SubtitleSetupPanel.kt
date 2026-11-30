@@ -225,7 +225,7 @@ private fun InstallGuide(
         }
 
         // Already on the guide, so "How to install" has nowhere else to go.
-        SetupCard { ToolRows(tools, onHowTo = {}) }
+        SetupCard { ToolRows(tools, onHowTo = null) }
 
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -251,15 +251,16 @@ private fun SetupCard(content: @Composable () -> Unit) {
 }
 
 @Composable
-private fun ToolRows(tools: List<ToolStatus>, onHowTo: () -> Unit) {
+private fun ToolRows(tools: List<ToolStatus>, onHowTo: (() -> Unit)?) {
     tools.forEachIndexed { index, status ->
         if (index > 0) HorizontalDivider()
         ToolRow(status, onHowTo)
     }
 }
 
+/** [onHowTo] null hides the "How to install" button. */
 @Composable
-private fun ToolRow(status: ToolStatus, onHowTo: () -> Unit) {
+private fun ToolRow(status: ToolStatus, onHowTo: (() -> Unit)?) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -294,7 +295,7 @@ private fun ToolRow(status: ToolStatus, onHowTo: () -> Unit) {
         }
         when {
             status.state is ToolState.Ready -> Unit
-            status.isManual -> TextButton(onClick = onHowTo) { Text("How to install") }
+            status.isManual -> if (onHowTo != null) TextButton(onClick = onHowTo) { Text("How to install") }
             else -> Text(
                 when (val method = status.method) {
                     is InstallMethod.Download -> method.sizeLabel

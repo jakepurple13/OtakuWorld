@@ -69,6 +69,8 @@ fun GenerateSubtitlesDialog(
 ) {
     var request by remember(model.englishOnly) { mutableStateOf(initial.coerced(model.englishOnly)) }
     var rememberChoices by remember { mutableStateOf(true) }
+    // Tools may have been installed elsewhere (Export, a terminal) since the last lookup.
+    LaunchedEffect(Unit) { onRecheck() }
     // Stays shown once something was missing, so finishing the install shows the ready card instead of vanishing.
     val allReady = setup.all { it.state is ToolState.Ready }
     var wasMissing by remember { mutableStateOf(false) }

@@ -109,6 +109,25 @@ class FfmpegInstallerTest {
     }
 
     @Test
+    fun reinstallsAfterTheFileWasRemoved() {
+        serve(zip)
+        serve(zip)
+        val installer = installer()
+        installer.install()
+        waitFor { installer.state.value !is CliInstall.Installing }
+        val exe = File(installRoot, "7.1.1/ffmpeg")
+        assertEquals(CliInstall.Ready(exe), installer.state.value)
+
+        exe.delete()
+        installer.install()
+        waitFor { installer.state.value !is CliInstall.Installing }
+
+        assertEquals(CliInstall.Ready(exe), installer.state.value)
+        assertTrue(exe.isFile)
+        assertEquals(2, server.requestCount)
+    }
+
+    @Test
     fun deleteReturnsToMissing() {
         File(installRoot, "7.1.1").mkdirs()
         File(installRoot, "7.1.1/ffmpeg").writeText("ffmpeg")

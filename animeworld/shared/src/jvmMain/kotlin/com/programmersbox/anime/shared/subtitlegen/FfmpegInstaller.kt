@@ -69,11 +69,14 @@ class FfmpegInstaller(
 
     private fun installedExe(asset: FfmpegAsset) = File(File(installRoot, asset.version), asset.exeName)
 
-    /** Starts a download unless one is running or ffmpeg is already installed; after a failure this retries. */
+    /**
+     * Starts a download unless one is running or ffmpeg is already installed; after a failure this retries.
+     * A Ready file that was removed from disk counts as missing.
+     */
     fun install() {
         synchronized(lock) {
             val asset = asset ?: return
-            if (job?.isActive == true || _state.value is CliInstall.Ready) return
+            if (job?.isActive == true || (_state.value as? CliInstall.Ready)?.file?.isFile == true) return
             _state.value = CliInstall.Installing(0f)
             job = scope.launch(Dispatchers.IO) { run(asset, currentCoroutineContext()[Job]) }
         }

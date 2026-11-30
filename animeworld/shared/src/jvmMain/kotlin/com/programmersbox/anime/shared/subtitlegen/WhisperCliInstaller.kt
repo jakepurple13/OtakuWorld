@@ -84,7 +84,7 @@ class WhisperCliInstaller(
     suspend fun ensureInstalled(onProgress: (Float) -> Unit): File? {
         when (val s = state.value) {
             CliInstall.NotNeeded -> return null
-            is CliInstall.Ready -> return s.file
+            is CliInstall.Ready -> if (s.file.isFile) return s.file
             else -> Unit
         }
         val job = startInstall()
@@ -102,11 +102,11 @@ class WhisperCliInstaller(
 
     private fun installedExe(asset: WhisperCliAsset) = File(File(installRoot, asset.version), CLI_EXE)
 
-    /** The running install, a new one, or null when there is nothing to install. */
+    /** The running install, a new one, or null when there is nothing to install. A removed Ready file counts as missing. */
     private fun startInstall(): Job? = synchronized(lock) {
         val asset = asset ?: return null
         job?.takeIf { it.isActive }?.let { return it }
-        if (_state.value is CliInstall.Ready) return null
+        if ((_state.value as? CliInstall.Ready)?.file?.isFile == true) return null
         _state.value = CliInstall.Installing(0f)
         scope.launch(Dispatchers.IO) {
             val self = currentCoroutineContext()[Job]
