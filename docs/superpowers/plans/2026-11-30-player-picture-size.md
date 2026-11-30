@@ -91,9 +91,10 @@ private val video = Size(1920f, 1080f)
     assertEquals(Offset.Zero, clampPan(screen, Size(2560f, 1440f), Offset(300f, 40f)))
 }
 @Test fun clampsPanAfterVideoShrinks() {   // Review Focus 2: quality switch / resize
-    val pan = Offset(2000f, 0f)
-    val t = pictureTransform(screen, Size(640f, 360f), PictureSize(zoom = 1.2f), pan)
-    assertTrue(t.left <= 0f && t.left + t.width >= screen.width)
+    // A pan kept from a wider picture: 1.2x Fit of a 16:9 video on 21:9 is 3072x1728, so x has no room to pan.
+    val t = pictureTransform(screen, Size(640f, 360f), PictureSize(zoom = 1.2f), Offset(2000f, 2000f))
+    assertEquals(184f, t.left, 0.5f)                    // (3440 - 3072) / 2, centered
+    assertEquals(0f, t.top, 0.5f)                       // y clamped to the 288 px overflow: top edge shows
 }
 @Test fun zoomSnapsToFitAndFill() {
     val fill = fillZoom(screen, video)                    // 1.34375
