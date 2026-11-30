@@ -9,7 +9,10 @@ object DownloadSidecars {
     private const val INCOMPLETE = ".incomplete"
     private const val MAX_DEPTH = 3
 
-    private val json = Json { ignoreUnknownKeys = true }
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
 
     fun chapterFile(chapterFolder: File): File = File(chapterFolder, CHAPTER_FILE)
 

@@ -279,11 +279,11 @@ class ReadViewModel(
     var firstScroll by mutableStateOf(true)
 
     fun loadPreviousChapter(chapter: (String) -> Unit) {
-        loadChapter(++currentChapter, chapter)
+        loadChapter(currentChapter + 1, chapter)
     }
 
     fun loadNextChapter(chapter: (String) -> Unit) {
-        loadChapter(--currentChapter, chapter)
+        loadChapter(currentChapter - 1, chapter)
     }
 
     /** Cancels every load into the old window so its pages can't land in the new one. */
@@ -304,7 +304,9 @@ class ReadViewModel(
     private fun loadChapter(newChapter: Int, chapter: (String) -> Unit) {
         if (isDownloadedPathsMode) {
             if (newChapter !in downloadedPaths.indices) return
-            downloadedPaths.getOrNull(currentChapter)?.let(::markDownloadedRead)
+            val old = currentChapter
+            // Lower index is newer: only moving forward finishes the chapter being left.
+            if (newChapter < old) downloadedPaths.getOrNull(old)?.let(::markDownloadedRead)
             currentChapter = newChapter
             addToFavorites = addToFavorites.copy(count = addToFavorites.count + 1)
             chapterName(newChapter)?.let(chapter)
@@ -461,7 +463,8 @@ class ReadViewModel(
         }
         viewModelScope.launch {
             list.getOrNull(item.fromChapterListIndex)?.let { item ->
-                if (chapters.fastAny { it.url == item.url }) return@let
+                // A download-marked row has createdAt 0; stamp it once it is really read.
+                if (chapters.fastAny { it.url == item.url && it.createdAt > 0 }) return@let
                 if (!favoritesRepository.isIncognito(item.source.serviceName)) {
                     favoritesRepository.addWatched(ChapterWatched(item.url, item.name, mangaUrl))
                 }

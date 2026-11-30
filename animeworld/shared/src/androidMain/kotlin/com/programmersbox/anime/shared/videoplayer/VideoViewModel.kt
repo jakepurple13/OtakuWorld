@@ -43,6 +43,7 @@ import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.helpfulutils.battery
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.downloads.WatchProgressTracker
 import com.programmersbox.uiviews.utils.BatteryInformation2
 import kotlinx.coroutines.CancellationException
@@ -77,19 +78,26 @@ class VideoViewModel(
     }
     val mimeType = storageHolder.storageModel?.let(::streamMime)
 
+    // Sidecar is read off the main thread; until it resolves the tracker's mark is a no-op.
+    @Volatile
+    private var watchTarget: DownloadSidecar? = null
+
+    init {
+        viewModelScope.launch(Dispatchers.IO) { watchTarget = videoScreen.watchTarget(localFile) }
+    }
+
     // Marks the episode watched once, at 90%. Fed from the main thread only.
-    private val watchTracker = videoScreen.watchTarget(localFile)?.let { target ->
-        WatchProgressTracker {
-            // Own scope: leaving the player clears the ViewModel and must not cancel the write.
-            CoroutineScope(Dispatchers.IO).launch {
-                runCatching { downloadReadMarker.onFinishedReading(target) }
-                    .onFailure { if (it is CancellationException) throw it }
-            }
+    private val watchTracker = WatchProgressTracker {
+        val target = watchTarget ?: return@WatchProgressTracker
+        // Own scope: leaving the player clears the ViewModel and must not cancel the write.
+        CoroutineScope(Dispatchers.IO).launch {
+            runCatching { downloadReadMarker.onFinishedReading(target) }
+                .onFailure { if (it is CancellationException) throw it }
         }
     }
 
     fun onPlaybackProgress(positionMs: Long, durationMs: Long) {
-        watchTracker?.onProgress(positionMs, durationMs)
+        watchTracker.onProgress(positionMs, durationMs)
     }
 
     /** Where the resume position is kept: the episode URL for streams, since the resolved link is often signed and expires. */

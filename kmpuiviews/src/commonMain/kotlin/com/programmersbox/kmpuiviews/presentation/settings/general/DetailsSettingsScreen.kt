@@ -17,6 +17,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.DetailsChapterSwipeBehavior
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.ListSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.categorySetting
@@ -30,6 +31,8 @@ import otakuworld.kmpuiviews.generated.resources.cancel
 @Composable
 fun DetailsSettingsScreen() {
     val handling: NewSettingsHandling = koinInject()
+    val sourceType = koinInject<KmpGenericInfo>().sourceType
+    val showDownload by handling.rememberShowDownload()
 
     SettingsScaffold(
         title = "Details",
@@ -42,7 +45,10 @@ fun DetailsSettingsScreen() {
             item { ShowDownloadSettings(handling = handling) }
         }
 
-        MarkReadOnDownloadSettings(handling = handling)
+        // Novel has no downloads, and the choice only matters while the download button shows.
+        if ((sourceType == "manga" || sourceType == "anime") && showDownload) {
+            MarkReadOnDownloadSettings(handling = handling)
+        }
     }
 }
 

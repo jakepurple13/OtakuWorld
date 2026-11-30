@@ -29,6 +29,13 @@ class DownloadSidecarsTest {
     }
 
     @Test
+    fun `write includes default version field`() {
+        val target = DownloadSidecars.chapterFile(tmp())
+        DownloadSidecars.write(target, sidecar)
+        assertTrue(target.readText().replace(" ", "").contains("\"version\":1"))
+    }
+
+    @Test
     fun `read returns null for corrupt json`() {
         val f = File(tmp(), ".otaku.json").apply { writeText("{nope") }
         assertNull(DownloadSidecars.read(f))
