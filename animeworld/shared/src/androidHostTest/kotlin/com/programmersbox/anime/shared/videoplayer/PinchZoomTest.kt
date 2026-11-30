@@ -72,6 +72,19 @@ class PinchZoomTest {
     }
 
     @Test
+    fun fingersRestingOnStretchKeepStretch() {
+        val zoom = state()
+        zoom.change(PictureSize(PicturePreset.Stretch))
+        // The landing step reports no zoom; a small wobble stays inside the 4% hold.
+        assertFalse(zoom.pinch(center, 1f, Offset.Zero))
+        assertFalse(zoom.pinch(center, 1.02f, Offset.Zero))
+        assertEquals(PictureSize(PicturePreset.Stretch), zoom.size)
+        assertFalse(zoom.pinch(center, 1.03f, Offset.Zero))
+        assertEquals(PicturePreset.Fit, zoom.size.preset)
+        assertEquals(1.0506f, zoom.size.zoom, 0.001f)
+    }
+
+    @Test
     fun zoomIsClampedTo50To300Percent() {
         val zoom = state()
         zoom.pinch(center, 10f, Offset.Zero)
@@ -89,6 +102,18 @@ class PinchZoomTest {
         zoom.endPinch()
         assertEquals(PictureSize.Default, zoom.size)
         assertFalse(zoom.pinching)
+    }
+
+    @Test
+    fun endingAPinchCancelledByAnUnknownVideoSizeClearsPinching() {
+        val zoom = state()
+        zoom.pinch(center, 2f, Offset.Zero)
+        assertTrue(zoom.pinching)
+        // The video size drops to unknown, which disables the gesture and runs its end mid-pinch.
+        zoom.video = Size.Zero
+        zoom.endPinch()
+        assertFalse(zoom.pinching)
+        assertEquals(PictureSize(PicturePreset.Fit, 2f), zoom.size)
     }
 
     @Test

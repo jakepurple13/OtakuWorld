@@ -11,10 +11,14 @@ import androidx.compose.ui.geometry.center
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.drop
+import kotlin.math.abs
 
 private const val MIN_ZOOM = 0.5f
 private const val MAX_ZOOM = 3f
 private const val SAVE_DELAY_MS = 300L
+
+// How far a pinch must move from Fit size before it leaves Stretch, so resting fingers keep it.
+private const val STRETCH_HOLD = 0.04f
 
 /**
  * Picture size and pan for the Android player. Lives in [VideoViewModel], so it survives rotation;
@@ -64,7 +68,8 @@ class PinchZoomState(
 
     /**
      * One pinch step: zooms by [zoomRatio] around [centroid] (container px) and pans by [panDelta].
-     * Returns true when this step snapped onto Fit or Fill, for a haptic tick.
+     * Returns true when this step snapped onto Fit or Fill, for a haptic tick. A step with no zoom
+     * or pan (a finger landing) changes nothing, and Stretch holds until the pinch moves 4% away.
      */
     fun pinch(centroid: Offset, zoomRatio: Float, panDelta: Offset): Boolean {
         if (!known) return false
@@ -73,6 +78,8 @@ class PinchZoomState(
         val oldLevel = fitRelative(size, fill)
         val level = ((rawLevel ?: oldLevel) * zoomRatio).coerceIn(MIN_ZOOM, MAX_ZOOM)
         rawLevel = level
+        if (zoomRatio == 1f && panDelta == Offset.Zero) return false
+        if (size.preset == PicturePreset.Stretch && abs(level - 1f) <= STRETCH_HOLD) return false
         val newSize = zoomTo(size, level, fill)
         val ratio = fitRelative(newSize, fill) / oldLevel
         val anchored = zoomAnchoredPan(clamped(size, pan), centroid - container.center, ratio)

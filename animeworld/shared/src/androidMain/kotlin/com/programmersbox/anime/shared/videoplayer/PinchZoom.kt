@@ -6,6 +6,9 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.calculateCentroid
 import androidx.compose.foundation.gestures.calculatePan
 import androidx.compose.foundation.gestures.calculateZoom
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -46,35 +49,45 @@ internal fun applySurfaceTransform(view: View, values: SurfaceTransformValues) {
 /**
  * Two-finger pinch and pan. Does nothing while one finger is down; once a second finger lands it
  * consumes every change on [PointerEventPass.Initial], so the one-finger detectors below cancel.
- * Ends when fewer than two fingers remain. A step where a finger lands or lifts reports no zoom or
- * pan, so the picture doesn't jump to the new centroid.
+ * Ends when fewer than two fingers remain, or when the gesture is cancelled (disabled or removed
+ * mid-pinch). A step where a finger lands or lifts reports no zoom or pan, so the picture doesn't
+ * jump to the new centroid.
  */
+@Composable
 fun Modifier.pinchZoom(
     enabled: Boolean,
     onGesture: (centroid: Offset, zoomRatio: Float, panDelta: Offset) -> Unit,
     onEnd: () -> Unit,
-): Modifier = if (!enabled) this else pointerInput(onGesture, onEnd) {
-    awaitEachGesture {
-        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
-        var pinching = false
-        while (true) {
-            val event = awaitPointerEvent(PointerEventPass.Initial)
-            val pressed = event.changes.count { it.pressed }
-            if (pressed >= 2) {
-                pinching = true
-                val steady = event.changes.all { it.pressed == it.previousPressed }
-                onGesture(
-                    event.calculateCentroid(useCurrent = true),
-                    if (steady) event.calculateZoom() else 1f,
-                    if (steady) event.calculatePan() else Offset.Zero,
-                )
-                event.changes.forEach { it.consume() }
-            } else if (pinching) {
-                event.changes.forEach { it.consume() }
-                break
+): Modifier {
+    val gesture by rememberUpdatedState(onGesture)
+    val end by rememberUpdatedState(onEnd)
+    return if (!enabled) this else pointerInput(Unit) {
+        awaitEachGesture {
+            awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            var pinching = false
+            try {
+                while (true) {
+                    val event = awaitPointerEvent(PointerEventPass.Initial)
+                    val pressed = event.changes.count { it.pressed }
+                    if (pressed >= 2) {
+                        pinching = true
+                        val steady = event.changes.all { it.pressed == it.previousPressed }
+                        gesture(
+                            event.calculateCentroid(useCurrent = true),
+                            if (steady) event.calculateZoom() else 1f,
+                            if (steady) event.calculatePan() else Offset.Zero,
+                        )
+                        event.changes.forEach { it.consume() }
+                    } else if (pinching) {
+                        event.changes.forEach { it.consume() }
+                        break
+                    }
+                    if (pressed == 0) break
+                }
+            } finally {
+                // Also on cancellation, so the bars never stay hidden behind a pinch that never ended.
+                if (pinching) end()
             }
-            if (pressed == 0) break
         }
-        if (pinching) onEnd()
     }
 }
