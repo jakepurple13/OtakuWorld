@@ -1,12 +1,18 @@
 package com.programmersbox.kmpuiviews.utils.composables.transitions
 
 import androidx.compose.animation.EnterExitState
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Outline
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.hypot
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 
@@ -14,6 +20,16 @@ class ChapterRevealOriginsTest {
 
     @BeforeTest
     fun setUp() = ChapterRevealOrigins.clear()
+
+    // Path outlines can't clip a layer before Android 13, so the reveal must stay a rounded outline
+    @Test
+    fun revealShapeIsRoundedOutline() {
+        val outline = CircleRevealShape(Offset(100f, 200f), 50f)
+            .createOutline(Size(720f, 1560f), LayoutDirection.Ltr, Density(1f))
+        assertIs<Outline.Rounded>(outline)
+        assertEquals(Rect(50f, 150f, 150f, 250f), outline.roundRect.let { Rect(it.left, it.top, it.right, it.bottom) })
+        assertEquals(CornerRadius(50f), outline.roundRect.topLeftCornerRadius)
+    }
 
     @Test
     fun takeReturnsRecordedOnce() {

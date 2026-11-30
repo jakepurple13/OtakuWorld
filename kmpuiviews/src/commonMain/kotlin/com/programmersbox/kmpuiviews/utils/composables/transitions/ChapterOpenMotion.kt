@@ -23,11 +23,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.RoundRect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Outline
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
@@ -137,9 +138,13 @@ fun Modifier.chapterOpenTransition(origin: Offset?, key: NavKey): Modifier {
         }
 }
 
-private class CircleRevealShape(private val center: Offset, private val radius: Float) : Shape {
+/**
+ * A rounded outline, not a path: before Android 13 a path outline can't clip a layer, and the reader was
+ * left blank after the reveal on those devices.
+ */
+internal class CircleRevealShape(private val center: Offset, private val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
-        Outline.Generic(Path().apply { addOval(Rect(center, radius)) })
+        Outline.Rounded(RoundRect(Rect(center, radius), CornerRadius(radius)))
 }
 
 /** The last point a pointer went down on the element, as a fraction of the window size. */
