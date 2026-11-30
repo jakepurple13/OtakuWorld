@@ -22,6 +22,8 @@ import com.programmersbox.favoritesdatabase.DictionaryDatabase
 import com.programmersbox.favoritesdatabase.RecommendationDao
 import com.programmersbox.favoritesdatabase.RecommendationDatabase
 import com.programmersbox.favoritesdatabase.SettingsDatabase
+import com.programmersbox.favoritesdatabase.WorkRunDao
+import com.programmersbox.favoritesdatabase.WorkRunDatabase
 import com.programmersbox.kmpuiviews.databaseBuilder
 import org.koin.core.module.Module
 import org.koin.dsl.module
@@ -37,6 +39,7 @@ val databases: Module = module {
     single<RecommendationDao> { RecommendationDatabase.getInstance(get()).recommendationDao() }
     single<HeatMapDao> { HeatMapDatabase.getInstance(get()).heatMapDao() }
     single<ExceptionDao> { ExceptionDatabase.getInstance(get()).exceptionDao() }
+    single<WorkRunDao> { WorkRunDatabase.getInstance(get()).workRunDao() }
     single<BookmarkDatabase> { BookmarkDatabase.getInstance(get()) }
     single<BookmarkDao> { get<BookmarkDatabase>().bookmarkDao() }
     single<NotesDatabase> { NotesDatabase.getInstance(get()) }
