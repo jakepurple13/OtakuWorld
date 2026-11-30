@@ -4,6 +4,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Width / height for this preset. Free has no ratio. */
 fun CropAspect.ratio(imageSize: IntSize): Float? = when (this) {
@@ -78,6 +79,15 @@ fun dragCropCorner(
     val x0 = if (left) anchorX - w else anchorX
     val y0 = if (top) anchorY - h else anchorY
     return Rect(x0, y0, x0 + w, y0 + h)
+}
+
+/** Whole-pixel rect (rounded origin and size) inside the image, so an export is an exact 1:1 copy. */
+fun Rect.snapToPixels(imageSize: IntSize): Rect {
+    val w = width.roundToInt().coerceIn(1, imageSize.width)
+    val h = height.roundToInt().coerceIn(1, imageSize.height)
+    val x = left.roundToInt().coerceIn(0, imageSize.width - w)
+    val y = top.roundToInt().coerceIn(0, imageSize.height - h)
+    return Rect(x.toFloat(), y.toFloat(), (x + w).toFloat(), (y + h).toFloat())
 }
 
 internal fun Rect.totalDifference(other: Rect): Float =

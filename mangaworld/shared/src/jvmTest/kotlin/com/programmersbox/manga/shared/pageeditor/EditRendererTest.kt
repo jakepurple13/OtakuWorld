@@ -42,6 +42,28 @@ class EditRendererTest {
     private fun stroke(color: Color) = EditOp.Stroke(EditorTool.Pen, color, 10f, sameLine)
 
     @Test
+    fun fractional_crop_exports_exact_source_pixels() = withMeasurer {
+        val checker = ImageBitmap(200, 200).also { bmp ->
+            val c = Canvas(bmp)
+            for (x in 0 until 200) for (y in 0 until 200) {
+                val color = if ((x + y) % 2 == 0) Color.Black else Color.White
+                c.drawRect(x.toFloat(), y.toFloat(), x + 1f, y + 1f, Paint().apply { this.color = color })
+            }
+        }
+        val state = PageEditorState(IntSize(200, 200))
+        state.selectTool(EditorTool.Crop)
+        state.cropDraft = Rect(10.4f, 20.6f, 110.7f, 120.3f)
+        val (ops, crop) = state.prepareExport()
+        assertEquals(Rect(10f, 21f, 110f, 121f), crop)
+        val out = renderEdited(checker, ops, crop, tm, d).toPixelMap()
+        val src = checker.toPixelMap()
+        assertEquals(IntSize(100, 100), IntSize(out.width, out.height))
+        for (x in 0 until 100) for (y in 0 until 100) {
+            assertEquals(src[10 + x, 21 + y], out[x, y], "pixel $x,$y")
+        }
+    }
+
+    @Test
     fun export_size_equals_crop() = withMeasurer {
         val out = renderEdited(white(800, 1200), emptyList(), Rect(0f, 200f, 800f, 1000f), tm, d)
         assertEquals(IntSize(800, 800), IntSize(out.width, out.height))

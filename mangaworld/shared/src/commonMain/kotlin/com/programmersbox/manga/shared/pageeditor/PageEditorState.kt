@@ -65,7 +65,7 @@ class PageEditorState(val imageSize: IntSize) {
     }
 
     fun applyCrop() {
-        val draft = cropDraft ?: return
+        val draft = cropDraft?.snapToPixels(imageSize) ?: return
         if (draft.totalDifference(crop) > 1f) commit(EditOp.Crop(draft))
     }
 
