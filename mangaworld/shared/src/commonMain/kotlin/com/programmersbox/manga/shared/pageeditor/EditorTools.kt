@@ -40,14 +40,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.VerticalSlider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -56,15 +52,18 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
@@ -267,7 +266,6 @@ private val SizeButtonSize = 44.dp
 private val SizePopupGap = 8.dp
 
 /** Round button showing the current size; opens a vertical slider above it (top = biggest). */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun SizeButton(state: PageEditorState) {
     val colors = MaterialTheme.colorScheme
@@ -313,25 +311,23 @@ private fun SizeButton(state: PageEditorState) {
                     exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.6f, transformOrigin = origin) +
                             fadeOut(motion.fastEffectsSpec()),
                 ) {
-                    val sliderState = remember { SliderState(value = state.size, valueRange = 2f..20f) }
-                    sliderState.onValueChange = {
-                        sliderState.value = it
-                        state.size = it
-                    }
                     Surface(
                         shape = RoundedCornerShape(24.dp),
                         color = colors.surfaceContainerHigh,
                         shadowElevation = 6.dp,
                         modifier = Modifier.testTag("size_popup"),
                     ) {
-                        VerticalSlider(
-                            state = sliderState,
-                            // Top is the biggest size.
-                            reverseDirection = true,
+                        // Stable Slider turned a quarter counter-clockwise, so the top is the biggest size.
+                        // (The experimental SliderState/VerticalSlider differ between CMP and androidx at runtime.)
+                        Slider(
+                            value = state.size,
+                            onValueChange = { state.size = it },
+                            valueRange = 2f..20f,
                             modifier = Modifier
                                 .padding(horizontal = 8.dp, vertical = 16.dp)
+                                .testTag("size_slider")
                                 .height(180.dp)
-                                .testTag("size_slider"),
+                                .verticalSlider(),
                         )
                     }
                 }
@@ -339,6 +335,24 @@ private fun SizeButton(state: PageEditorState) {
         }
     }
 }
+
+/** Lays a horizontal slider out in a box with swapped width and height and draws it rotated -90 degrees. */
+private fun Modifier.verticalSlider(): Modifier = this
+    .graphicsLayer {
+        rotationZ = -90f
+        transformOrigin = TransformOrigin(0f, 0f)
+    }
+    .layout { measurable, constraints ->
+        val placeable = measurable.measure(
+            Constraints(
+                minWidth = constraints.minHeight,
+                maxWidth = constraints.maxHeight,
+                minHeight = constraints.minWidth,
+                maxHeight = constraints.maxWidth,
+            )
+        )
+        layout(placeable.height, placeable.width) { placeable.place(-placeable.width, 0) }
+    }
 
 @Composable
 private fun OptionNote(text: String) {
