@@ -14,7 +14,7 @@ object SettingsScreenDisplayNames {
         Screen.SecuritySettings -> "Security"
         Screen.MoreSettings -> "Backup & Restore"
         Screen.AccountInfo -> "Account"
-        Screen.WorkerInfoScreen -> "Worker Info"
+        Screen.WorkerInfoScreen -> "Background work"
         Screen.ExceptionScreen -> "Exceptions"
         Screen.PrereleaseScreen -> "Pre-release Builds"
         Screen.ColorHelper -> "Color Helper"
