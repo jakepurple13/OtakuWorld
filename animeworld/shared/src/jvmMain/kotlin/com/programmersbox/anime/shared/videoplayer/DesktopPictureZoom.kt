@@ -176,7 +176,12 @@ internal class PictureZoomState(
     /** Turning remembering off forgets the show's saved size; turning it on saves the current one. */
     fun setRemember(on: Boolean) {
         rememberSize = on
-        if (!on) scope.launch { videoPlayerPictureSizes.set(videoPlayerPictureSizes.get().withPictureSize(showUrl, null)) }
+        if (!on && showUrl != null) scope.launch { videoPlayerPictureSizes.set(videoPlayerPictureSizes.get().withPictureSize(showUrl, null)) }
+    }
+
+    /** A new episode starts centered; the size and the switch stay. */
+    fun resetPan() {
+        pan = Offset.Zero
     }
 
     internal fun restore(saved: PictureSize) {
@@ -198,14 +203,16 @@ internal class PictureZoomState(
 private fun PictureTransform.toRect() = Rect(left, top, left + width, top + height)
 
 /**
- * The picture size for [player]'s screen: loaded from the show's saved size, then saved 300 ms
- * after each change while "Remember for this show" is on. A new player (episode) starts with no pan.
+ * The picture size for [showUrl]: loaded from the show's saved size, then saved 300 ms after each
+ * change while "Remember for this show" is on. Size and switch live as long as the show does; a new
+ * [source] (the episode's player) only resets the pan.
  */
 @Composable
-internal fun rememberPictureZoom(player: DesktopPlayer, showUrl: String?): PictureZoomState {
+internal fun rememberPictureZoom(source: Any, showUrl: String?): PictureZoomState {
     val scope = rememberCoroutineScope()
     val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Float>()
-    val state = remember(player) { PictureZoomState(showUrl, scope, spec) }
+    val state = remember(showUrl) { PictureZoomState(showUrl, scope, spec) }
+    LaunchedEffect(state, source) { state.resetPan() }
     LaunchedEffect(state) {
         if (state.showUrl == null) return@LaunchedEffect
         state.restore(videoPlayerPictureSizes.get().pictureSizeFor(state.showUrl))

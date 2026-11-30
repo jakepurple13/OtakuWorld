@@ -1,10 +1,19 @@
 package com.programmersbox.anime.shared.videoplayer
 
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.runComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 
 class DesktopPictureZoomTest {
     private val screen = Size(3440f, 1440f)
@@ -52,6 +61,33 @@ class DesktopPictureZoomTest {
         assertEquals(PictureSize(PicturePreset.Fit, 1.44f), keyZoom(1.34375f, ZOOM_KEY_STEP))
         assertEquals(PictureSize(PicturePreset.Fit, 3f), keyZoom(2.95f, ZOOM_KEY_STEP))
         assertEquals(PictureSize(PicturePreset.Fit, 0.5f), keyZoom(0.55f, -ZOOM_KEY_STEP))
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun sourceChangeKeepsSizeAndSwitchButResetsPan() = runComposeUiTest {
+        var source by mutableStateOf<Any>("episode 1")
+        lateinit var zoom: PictureZoomState
+        // A null show URL keeps the store out of the test; the keying is the same.
+        setContent { MaterialTheme { zoom = rememberPictureZoom(source, showUrl = null) } }
+        runOnIdle {
+            zoom.place(screen, video)
+            zoom.change(PictureSize(PicturePreset.Fit, 2f))
+            zoom.setRemember(false)
+            zoom.panBy(Offset(300f, 100f))
+        }
+        runOnIdle { assertEquals(Offset(300f, 100f), zoom.pan) }
+        val before = zoom
+
+        source = "episode 2"
+        waitForIdle()
+
+        runOnIdle {
+            assertSame(before, zoom)
+            assertEquals(PictureSize(PicturePreset.Fit, 2f), zoom.size)
+            assertFalse(zoom.rememberSize)
+            assertEquals(Offset.Zero, zoom.pan)
+        }
     }
 
     @Test
