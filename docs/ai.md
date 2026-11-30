@@ -11,4 +11,5 @@ service.
 If no AI is set up, the AI buttons simply don't appear. You can turn every AI feature off in
 **Settings › Integrations › AI**.
 
-To get a model file, see [Use a small AI model](small-model.md).
+To get a model file, see [AI model files](tools/model-files.md). For Ollama, see
+[Ollama](tools/ollama.md). Each app's [setup page](setup/index.md) lists what its AI features need.

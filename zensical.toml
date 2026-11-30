@@ -32,9 +32,20 @@ nav = [
   ] },
   { "Using the apps" = [
     { "Extensions" = "extensions.md" },
-    { "Desktop add-ons" = "desktop-addons.md" },
     { "On-device AI" = "ai.md" },
-    { "Use a small AI model" = "small-model.md" },
+  ] },
+  { "Set up" = [
+    { "Setup overview" = "setup/index.md" },
+    { "AnimeWorld" = "setup/animeworld.md" },
+    { "MangaWorld" = "setup/mangaworld.md" },
+    { "NovelWorld" = "setup/novelworld.md" },
+    { "OtakuWorld" = "setup/otakuworld.md" },
+  ] },
+  { "Tools" = [
+    { "ffmpeg" = "tools/ffmpeg.md" },
+    { "whisper.cpp" = "tools/whisper.md" },
+    { "Ollama" = "tools/ollama.md" },
+    { "AI model files" = "tools/model-files.md" },
   ] },
   { "Cloud sync" = [
     { "Set up sync" = "sync.md" },
@@ -91,6 +102,7 @@ pymdownx.highlight.anchor_linenums = true
 pymdownx.inlinehilite = {}
 pymdownx.keys = {}
 pymdownx.superfences = {}
+pymdownx.tabbed.alternate_style = true
 # Pulls TELEMETRY.md and CHANGELOG.md in from the repo root (see privacy.md and changelog.md).
 pymdownx.snippets.base_path = ["."]
 pymdownx.snippets.check_paths = true

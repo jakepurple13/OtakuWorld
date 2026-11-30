@@ -23,7 +23,7 @@ the version number, such as `33.1.0`.
 | Anonymous crash reports and usage stats   | ✅ (can turn off) | Never sent        |
 
 Everything else works the same in both, including extensions, downloads, cloud sync, casting, and
-the on-device AI features.
+the on-device AI features. See [Set up extra features](setup/index.md) for what each app can set up.
 
 The two versions install as **separate apps** with separate data. Pick one and stick with it, or
 you'll end up with two copies that don't share favorites.
