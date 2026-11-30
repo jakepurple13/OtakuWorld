@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
@@ -100,6 +101,7 @@ fun ReaderTopBar(
     onRefreshClick: () -> Unit = {},
     onAddToDictionaryClick: () -> Unit = {},
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
+    onEditPageClick: (() -> Unit)? = null,
 ) {
     TopAppBar(
         windowInsets = windowInsets,
@@ -118,6 +120,11 @@ fun ReaderTopBar(
                     isBookmarked = isBookmarked,
                     onBookmarkClick = onBookmarkClick,
                 )
+            }
+            if (onEditPageClick != null) {
+                IconButton(
+                    onClick = onEditPageClick,
+                ) { Icon(Icons.Default.Edit, contentDescription = "Edit page") }
             }
             IconButton(
                 onClick = onRefreshClick,

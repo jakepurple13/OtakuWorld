@@ -29,6 +29,7 @@ internal enum class ReaderKeyAction {
     Fullscreen,
     Settings,
     ShortcutsList,
+    EditPage,
     Escape,
 }
 
@@ -66,6 +67,7 @@ internal fun readerKeyAction(
         Key.H -> ReaderKeyAction.ToggleBars
         Key.F -> ReaderKeyAction.Fullscreen
         Key.Comma -> ReaderKeyAction.Settings
+        Key.E -> ReaderKeyAction.EditPage
         Key.Escape -> ReaderKeyAction.Escape
         else -> null
     }
@@ -90,6 +92,8 @@ internal class ReaderPlatformActions(
     /** Leaves fullscreen; false when it wasn't on. */
     val exitFullscreen: () -> Boolean,
     val openShortcuts: (() -> Unit)?,
+    /** Desktop: pencil in the top bar, `E` and the right-click menu offer Copy image. */
+    val showEditPageButton: Boolean,
 )
 
 @Composable

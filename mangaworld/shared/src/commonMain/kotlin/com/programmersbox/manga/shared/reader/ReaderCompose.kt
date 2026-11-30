@@ -113,6 +113,8 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.graphics.TransformOrigin
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalZoomableApi::class, ExperimentalPageCurlApi::class)
 @ExperimentalMaterial3Api
@@ -171,6 +173,36 @@ private fun ReadViewContent(
 
     val listState = rememberLazyListState()
     val curlState = rememberPageCurlState(initialCurrent = 0)
+    val zoomState = rememberZoomState()
+
+    var pageMenu by remember { mutableStateOf<PageMenuRequest?>(null) }
+    var readerContainerSize by remember { mutableStateOf(IntSize.Zero) }
+
+    // Reads list / pager state, so only call from a press, click or key callback
+    fun readerPageAt(pointerY: Float?) = resolveReaderPage(
+        readerType = readerType,
+        pageItems = viewModel.pageItems,
+        currentChapter = viewModel.currentChapter,
+        listState = listState,
+        pagerState = pagerState,
+        curlState = curlState,
+        pointerY = pointerY,
+        zoomScale = zoomState.scale,
+    )
+
+    fun editCurrentPage() {
+        readerPageAt(null)?.let { viewModel.openPageEdit(PageEditRequest(it, TransformOrigin.Center, PageEditMode.Edit)) }
+    }
+
+    fun onPageMenuAction(menu: PageMenuRequest, mode: PageEditMode) {
+        pageMenu = null
+        val origin = if (readerContainerSize.width > 0 && readerContainerSize.height > 0) {
+            TransformOrigin(menu.anchor.x / readerContainerSize.width, menu.anchor.y / readerContainerSize.height)
+        } else {
+            TransformOrigin.Center
+        }
+        viewModel.openPageEdit(PageEditRequest(menu.page, origin, mode))
+    }
 
     val currentChapterPageOffset by remember {
         derivedStateOf {
@@ -439,6 +471,8 @@ private fun ReadViewContent(
     }
 
     fun onReaderKey(action: ReaderKeyAction): Boolean {
+        // The page editor or a page menu has the keyboard
+        if (pageMenu != null || viewModel.pageEdit != null) return false
         when (action) {
             ReaderKeyAction.NextPage -> stepPage(forward = true)
             ReaderKeyAction.PreviousPage -> stepPage(forward = false)
@@ -470,6 +504,7 @@ private fun ReadViewContent(
             ReaderKeyAction.Fullscreen -> platformActions.toggleFullscreen?.invoke() ?: return false
             ReaderKeyAction.Settings -> settingsPopup = true
             ReaderKeyAction.ShortcutsList -> platformActions.openShortcuts?.invoke() ?: return false
+            ReaderKeyAction.EditPage -> editCurrentPage()
             ReaderKeyAction.Escape -> when {
                 drawerState.isOpen -> scope.launch { drawerState.close() }
                 platformActions.exitFullscreen() -> Unit
@@ -555,6 +590,7 @@ private fun ReadViewContent(
                         onBookmarkClick = viewModel::toggleBookmark,
                         allowBookmark = !viewModel.currentChapterIsDownloaded,
                         windowInsets = if (includeInsets) TopAppBarDefaults.windowInsets else WindowInsets(0.dp),
+                        onEditPageClick = if (platformActions.showEditPageButton) ::editCurrentPage else null,
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -636,7 +672,10 @@ private fun ReadViewContent(
             Box(
                 modifier = Modifier
                     .setBlurKindSource(blurKind)
-                    .onSizeChanged { readerContainerWidth = with(density) { it.width.toDp() } },
+                    .onSizeChanged {
+                        readerContainerWidth = with(density) { it.width.toDp() }
+                        readerContainerSize = it
+                    },
             ) {
                 OtakuPullToRefreshBox(
                     isRefreshing = viewModel.isLoadingPages,
@@ -690,11 +729,18 @@ private fun ReadViewContent(
                         } then if (imageLoaderType == ImageLoaderType.Panpf) {
                             Modifier
                         } else {
-                            Modifier.zoomableWithScroll(
-                                zoomState = rememberZoomState(),
-                                enableOneFingerZoom = false,
-                                onTap = { viewModel.showInfo = !viewModel.showInfo }
-                            )
+                            Modifier
+                                .onSecondaryPress { pos ->
+                                    readerPageAt(pos.y)?.let { pageMenu = PageMenuRequest(it, pos, PageMenuStyle.Menu) }
+                                }
+                                .zoomableWithScroll(
+                                    zoomState = zoomState,
+                                    enableOneFingerZoom = false,
+                                    onTap = { viewModel.showInfo = !viewModel.showInfo },
+                                    onLongPress = { pos ->
+                                        readerPageAt(pos.y)?.let { pageMenu = PageMenuRequest(it, pos, PageMenuStyle.Sheet) }
+                                    },
+                                )
                         }
                     ) { type ->
                         // List <-> Pager keeps the page you're on in place; other switches just fade
@@ -771,6 +817,29 @@ private fun ReadViewContent(
                     }
                     }
 
+                    pageMenu?.let { menu ->
+                        when (menu.style) {
+                            PageMenuStyle.Sheet -> PageActionsSheet(
+                                page = menu.page,
+                                pageCount = remember(menu) {
+                                    viewModel.pageItems.count { it is PageItem.Page && it.chapterListIndex == menu.page.chapterListIndex }
+                                },
+                                title = viewModel.title,
+                                chapterName = remember(menu) { viewModel.chapterName(menu.page.chapterListIndex) },
+                                headers = viewModel.headers,
+                                onAction = { onPageMenuAction(menu, it) },
+                                onDismiss = { pageMenu = null },
+                            )
+
+                            PageMenuStyle.Menu -> PageContextMenu(
+                                anchor = menu.anchor,
+                                desktop = platformActions.showEditPageButton,
+                                onAction = { onPageMenuAction(menu, it) },
+                                onDismiss = { pageMenu = null },
+                            )
+                        }
+                    }
+
                     if (isWidthAdjustable && readerType.supportsWidthAdjust) {
                         ReaderWidthDividers(
                             visible = showItems,
@@ -842,6 +911,22 @@ private fun ReadViewContent(
                         .padding(top = p.calculateTopPadding() + 8.dp)
                 )
             }
+        }
+
+        viewModel.pageEdit?.let { request ->
+            PageEditorHost(
+                request = request,
+                title = viewModel.title,
+                chapterName = remember(request) { viewModel.chapterName(request.page.chapterListIndex) },
+                headers = viewModel.headers,
+                copyToClipboard = platformActions.showEditPageButton,
+                editorState = viewModel.pageEditorState,
+                onEditorStateCreated = { viewModel.pageEditorState = it },
+                onDone = {
+                    viewModel.closePageEdit()
+                    readerFocus.requestFocus()
+                },
+            )
         }
     }
 }
