@@ -38,6 +38,11 @@ expect object ExceptionDatabaseConstructor : RoomDatabaseConstructor<ExceptionDa
 }
 
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
+expect object WorkRunDatabaseConstructor : RoomDatabaseConstructor<WorkRunDatabase> {
+    override fun initialize(): WorkRunDatabase
+}
+
+@Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object DictionaryDatabaseConstructor : RoomDatabaseConstructor<DictionaryDatabase> {
     override fun initialize(): DictionaryDatabase
 }
