@@ -191,7 +191,11 @@ class VideoViewModel(
     var batteryPercent by mutableFloatStateOf(0f)
     val batteryInformation by lazy { BatteryInformation2(context) }
 
+    /** Picture size and pan; kept here so a rotation keeps them. */
+    val pictureZoom = PinchZoomState(storageHolder.showUrl)
+
     init {
+        viewModelScope.launch { pictureZoom.persist() }
         viewModelScope.launch {
             val style = subtitleSettings.style.first()
             defaultSubtitle = defaultSubtitleIndex(
