@@ -270,6 +270,9 @@ class GenericAnime(
                     referer = storage.headers["referer"] ?: storage.source.orEmpty(),
                     seedColor = seedColor,
                     episodeUrl = model.url,
+                    itemUrl = infoModel.url,
+                    episodeName = model.name,
+                    source = runCatching { model.source.serviceName }.getOrNull(),
                 )
             )
         }

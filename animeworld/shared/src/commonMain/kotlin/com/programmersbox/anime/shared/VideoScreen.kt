@@ -13,4 +13,8 @@ data class VideoScreen(
     val seedColor: Int? = null,
     // Episode page URL; streams save their resume position under it, since showPath is often a signed, expiring link
     val episodeUrl: String? = null,
+    // With episodeUrl, what a stream needs to be marked watched; downloads carry theirs in a sidecar instead
+    val itemUrl: String? = null,
+    val episodeName: String? = null,
+    val source: String? = null,
 ) : NavKey

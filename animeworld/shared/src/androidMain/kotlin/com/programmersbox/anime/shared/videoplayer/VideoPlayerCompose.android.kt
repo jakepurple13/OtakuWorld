@@ -1,6 +1,7 @@
 package com.programmersbox.anime.shared.videoplayer
 
 import androidx.compose.runtime.setValue
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.telemetry.CrashReporter
 import kotlin.time.TimeSource
@@ -170,7 +171,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val storageHolder = koinInject<StorageHolder>()
     val subtitleSettings = koinInject<SubtitleSettingsRepository>()
     // Application context: the ViewModel outlives the Activity across the forced rotation.
-    val viewModel: VideoViewModel = viewModel { VideoViewModel(videoScreen, context.applicationContext, storageHolder, subtitleSettings) }
+    val downloadReadMarker = koinInject<DownloadReadMarker>()
+    val viewModel: VideoViewModel = viewModel { VideoViewModel(videoScreen, context.applicationContext, storageHolder, subtitleSettings, downloadReadMarker) }
     val activity = LocalActivity.current
     val navController = LocalNavActions.current
 

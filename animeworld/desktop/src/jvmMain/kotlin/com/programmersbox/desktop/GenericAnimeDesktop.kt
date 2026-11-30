@@ -104,7 +104,11 @@ open class GenericAnimeDesktop(
                 showName = model.name,
                 downloadOrStream = false,
                 referer = storage.headers["referer"] ?: storage.source.orEmpty(),
-                seedColor = seedColor
+                seedColor = seedColor,
+                episodeUrl = model.url,
+                itemUrl = infoModel.url,
+                episodeName = model.name,
+                source = runCatching { model.source.serviceName }.getOrNull(),
             )
         )
     }
