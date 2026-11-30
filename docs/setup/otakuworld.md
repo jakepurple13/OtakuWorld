@@ -39,8 +39,12 @@ See [Extensions](../extensions.md) for every extension type and which app it wor
 Community extension lists are called *repos*.
 
 1. Go to **Extensions** › **⋮** menu › **Custom repos**.
-2. Paste the repo link into **Custom Url** and add it.
+2. Paste the repo link and tap **Add**.
 3. Its extensions appear under **Get extensions**.
+
+!!! note "No Custom repos in the menu?"
+    Repos are for Mihon, Aniyomi, and CloudStream extensions, so **Custom repos** only shows in
+    MangaWorld and AnimeWorld. NovelWorld doesn't have it.
 
 OtakuWorld doesn't host or recommend any third-party repo. Find them through each project's own
 community.
