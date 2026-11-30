@@ -14,5 +14,7 @@ actual fun encodePageImage(image: ImageBitmap, format: PageImageFormat, quality:
             if (Build.VERSION.SDK_INT >= 30) Bitmap.CompressFormat.WEBP_LOSSY
             else @Suppress("DEPRECATION") Bitmap.CompressFormat.WEBP
     }
-    return ByteArrayOutputStream().also { image.asAndroidBitmap().compress(compress, quality, it) }.toByteArray()
+    val out = ByteArrayOutputStream()
+    check(image.asAndroidBitmap().compress(compress, quality, out)) { "Failed to encode page as ${format.label}" }
+    return out.toByteArray()
 }

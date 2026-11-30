@@ -11,5 +11,6 @@ actual fun encodePageImage(image: ImageBitmap, format: PageImageFormat, quality:
         PageImageFormat.Jpeg -> EncodedImageFormat.JPEG
         PageImageFormat.Webp -> EncodedImageFormat.WEBP
     }
-    return Image.makeFromBitmap(image.asSkiaBitmap()).encodeToData(skiaFormat, quality)!!.bytes
+    return Image.makeFromBitmap(image.asSkiaBitmap()).encodeToData(skiaFormat, quality)?.bytes
+        ?: error("Failed to encode page as ${format.label}")
 }
