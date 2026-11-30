@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.di
 
 import android.content.Context
+import androidx.work.WorkManager
 import com.programmersbox.telemetry.events.ExtensionUninstalled
 import com.programmersbox.telemetry.events.ExtensionUpdated
 import com.programmersbox.telemetry.events.ExtensionInstalled
@@ -36,6 +37,8 @@ import com.programmersbox.kmpuiviews.utils.ImageModifier
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import com.programmersbox.kmpuiviews.workers.WorkManagerDailyOverviewScheduler
 import com.programmersbox.kmpuiviews.workers.UpdateNotification
+import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
+import com.programmersbox.kmpuiviews.workers.kmpWorkerDisplays
 import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.LocalModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
@@ -132,6 +135,8 @@ actual fun platformModule(): Module = module {
     single<ModelImports> { PlatformModelImports(get(), get()) }
     singleOf(::ProviderEngine) { bind<SummaryEngine>() }
     single<DailyOverviewScheduler> { WorkManagerDailyOverviewScheduler(get()) }
+    single { WorkRunWatcher(WorkManager.getInstance(get<Context>()), get(), get()) }
     kmpWorkers()
+    kmpWorkerDisplays()
     includes(jsExtensionLoaderModule)
 }

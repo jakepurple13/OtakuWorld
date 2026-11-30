@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.repository
 
+import kotlinx.coroutines.Job
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -53,5 +54,14 @@ class DesktopManualCheckTrackerTest {
         t.tryStart()
         t.finish(true)
         assertEquals("SUCCEEDED", t.state.value.single().state)
+    }
+
+    @Test
+    fun cancelCancelsTheTrackedJob() {
+        val t = DesktopManualCheckTracker()
+        val job = Job()
+        t.track(job)
+        t.cancel()
+        assertTrue(job.isCancelled)
     }
 }

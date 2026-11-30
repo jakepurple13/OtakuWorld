@@ -95,6 +95,7 @@ class SourceUpdateChecker(
         } catch (e: Exception) {
             e.printStackTrace()
             koinCrashReporter().recordException(e)
+            reportRunFailure(e)
             Result.success()
         }
     }

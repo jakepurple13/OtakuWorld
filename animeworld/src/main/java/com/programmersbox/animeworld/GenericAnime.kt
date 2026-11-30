@@ -109,6 +109,9 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.workerDisplay
+import com.programmersbox.anime.shared.downloads.EpisodeDownloadWorker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -165,6 +168,12 @@ val appModule = module {
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
+    workerDisplay(
+        EpisodeDownloadWorker::class.java,
+        "Download episode",
+        "Saves an episode for offline watching.",
+        WorkerIcon.Download,
+    )
 
     navigation<VideoScreen>(metadata = ChapterOpenMotion.readerMetadata()) {
         // Library rows record a tap point; streams arrive from the loading overlay and get depth

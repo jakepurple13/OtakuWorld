@@ -44,6 +44,7 @@ class AppCheckWorker(
             Result.success()
         } catch (e: Exception) {
             koinCrashReporter().recordException(e)
+            reportRunFailure(e)
             Result.success()
         }
     }

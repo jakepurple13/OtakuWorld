@@ -98,6 +98,17 @@ class QuickActionsStateTest {
     )
 
     @Test
+    fun stoppedRunWithoutReportIsIdleNotFailed() = assertEquals(
+        ManualCheckState.Idle, manualCheckState(listOf(work("CANCELLED")), null, true)
+    )
+
+    @Test
+    fun olderCancelledEntryDoesNotHideAFailedRun() = assertEquals(
+        ManualCheckState.Finished(CheckOutcome.CheckFailed),
+        manualCheckState(listOf(work("CANCELLED"), work("FAILED")), null, true)
+    )
+
+    @Test
     fun staleReportIsCheckFailed() = assertEquals(
         ManualCheckState.Finished(CheckOutcome.CheckFailed),
         manualCheckState(emptyList(), report(3), true, requestedAtMillis = 10)

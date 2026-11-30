@@ -1,0 +1,392 @@
+<title>Background Work Combined</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: one large phone on the left, a "where each piece came from" + Compose notes column on the right; stacks on narrow */
+:root{
+  --bg:#f3f4f8; --fg:#1b1c22; --muted:#5d6070; --line:#d9dbe5; --card:#ffffff;
+  --accent:#5b5bd6; --accent-soft:#e6e6fb;
+  --p-bg:#fbf8ff; --p-surf:#efedf6; --p-surf2:#e5e3ee; --p-fg:#1b1b21; --p-muted:#5f5e6b;
+  --p-pri:#5654c8; --p-pri-c:#e2dfff;
+  --ok:#2e8b57; --warn:#b7791f; --err:#c4314b; --run:#5654c8; --idle:#7a7a8c; --on-err:#ffffff;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121318; --fg:#e7e7ee; --muted:#9ea0b2; --line:#2c2e38; --card:#1a1b22; --accent:#a3a3ff; --accent-soft:#2a2a4a;
+  --p-bg:#131318; --p-surf:#1f1f26; --p-surf2:#2a2a33; --p-fg:#e5e1ec; --p-muted:#a9a7b6; --p-pri:#c2c1ff; --p-pri-c:#3d3ca8;
+  --ok:#6fd39b; --warn:#f0b85a; --err:#ff8a9c; --run:#c2c1ff; --idle:#8f8ea0; --on-err:#3a0010; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121318; --fg:#e7e7ee; --muted:#9ea0b2; --line:#2c2e38; --card:#1a1b22; --accent:#a3a3ff; --accent-soft:#2a2a4a;
+  --p-bg:#131318; --p-surf:#1f1f26; --p-surf2:#2a2a33; --p-fg:#e5e1ec; --p-muted:#a9a7b6; --p-pri:#c2c1ff; --p-pri-c:#3d3ca8;
+  --ok:#6fd39b; --warn:#f0b85a; --err:#ff8a9c; --run:#c2c1ff; --idle:#8f8ea0; --on-err:#3a0010; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--body);line-height:1.5;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:32px 64px}
+.wrap{max-width:1100px;margin:0 auto;display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:40px;align-items:start}
+@media (max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}}
+header{grid-column:1/-1}
+header h1{font-family:var(--display);font-size:2rem;margin:0;text-wrap:balance}
+header p{color:var(--muted);max-width:70ch;margin:.4rem 0 0}
+.side{display:flex;flex-direction:column;gap:18px;min-width:0}
+.piece{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:flex;flex-direction:column;gap:6px;font-size:.9rem}
+.piece h3{margin:0;font-family:var(--display);font-size:1.05rem;display:flex;gap:8px;align-items:center}
+.piece h3 b{font-size:.72rem;background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:1px 7px;letter-spacing:.04em}
+.piece p{margin:0;color:var(--muted)}
+.piece code,.q code{font-family:var(--mono);font-size:.78rem;background:var(--bg);border:1px solid var(--line);border-radius:4px;padding:0 4px}
+.q{font-size:.88rem;color:var(--muted)}
+.q h3{font-size:.72rem;text-transform:uppercase;letter-spacing:.08em;margin:0 0 4px;color:var(--muted)}
+.q ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:4px}
+
+.phone{width:100%;max-width:400px;height:800px;border-radius:38px;border:8px solid #2a2b33;background:var(--p-bg);color:var(--p-fg);
+  overflow:hidden;display:flex;flex-direction:column;box-shadow:0 24px 60px -30px rgba(20,20,50,.5);font-size:14px;position:relative;justify-self:center}
+.sb{height:26px;display:flex;justify-content:space-between;padding:4px 22px 0;font-size:11px;color:var(--p-muted);font-variant-numeric:tabular-nums}
+.tb{display:flex;align-items:center;gap:8px;padding:6px 10px 8px}
+.tb .ib{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:17px;color:var(--p-muted)}
+.tb h4{font-weight:500;font-size:20px;margin:0;flex:1}
+.scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:0 12px 24px;display:flex;flex-direction:column;gap:12px;scrollbar-width:thin}
+.scroll>*{flex-shrink:0}
+.label{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;color:var(--p-muted);padding:2px 4px 0;display:flex;justify-content:space-between;align-items:center}
+.tnum{font-variant-numeric:tabular-nums}
+.ico{width:38px;height:38px;border-radius:12px;display:grid;place-items:center;background:var(--p-surf2);flex:none;font-size:16px}
+.chip{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;display:inline-flex;gap:5px;align-items:center;white-space:nowrap}
+.chip.run{background:color-mix(in srgb,var(--run) 18%,transparent);color:var(--run)}
+.chip.enq{background:color-mix(in srgb,var(--idle) 18%,transparent);color:var(--p-muted)}
+.chip.ok{background:color-mix(in srgb,var(--ok) 18%,transparent);color:var(--ok)}
+.chip.fail{background:color-mix(in srgb,var(--err) 18%,transparent);color:var(--err)}
+.chip.blk{background:color-mix(in srgb,var(--warn) 18%,transparent);color:var(--warn)}
+.dot{width:7px;height:7px;border-radius:50%;background:currentColor}
+.chip.run .dot{animation:pulse 1.2s ease-in-out infinite}
+@keyframes pulse{50%{transform:scale(1.7);opacity:.35}}
+.bar{height:6px;border-radius:99px;background:color-mix(in srgb,var(--p-fg) 10%,transparent);overflow:hidden}
+.bar i{display:block;height:100%;border-radius:99px;transition:width .5s cubic-bezier(.2,0,0,1);
+  background:repeating-linear-gradient(90deg,var(--p-pri) 0 10px,color-mix(in srgb,var(--p-pri) 70%,transparent) 10px 20px);background-size:20px 100%;animation:slide .8s linear infinite}
+@keyframes slide{to{background-position:20px 0}}
+.bar.indet i{width:35%;animation:indet 1.4s cubic-bezier(.4,0,.2,1) infinite,slide .8s linear infinite}
+@keyframes indet{from{transform:translateX(-100%)}to{transform:translateX(290%)}}
+
+/* desktop window */
+.desk{grid-column:1/-1;display:flex;flex-direction:column;gap:14px;min-width:0}
+.desk>h2{font-family:var(--display);font-size:1.5rem;margin:12px 0 0}
+.desk>p{margin:0;color:var(--muted);max-width:75ch}
+.win{border-radius:12px;border:1px solid var(--line);background:var(--p-bg);color:var(--p-fg);overflow:hidden;box-shadow:0 24px 60px -30px rgba(20,20,50,.5);font-size:13px;min-width:0}
+.win .bar-t{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--p-surf);border-bottom:1px solid var(--p-surf2)}
+.win .lights{display:flex;gap:6px}.win .lights i{width:11px;height:11px;border-radius:50%;background:var(--p-surf2)}
+.win .tab{background:var(--p-bg);border-radius:8px 8px 0 0;padding:5px 12px;margin-bottom:-9px;font-weight:500}
+.win .body{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:14px;padding:14px;height:560px}
+@media (max-width:820px){.win .body{grid-template-columns:minmax(0,1fr);height:auto}}
+.win .col{display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.win .col>*{flex-shrink:0}
+.drow{display:flex;gap:10px;align-items:center;padding:9px 12px;border-radius:12px;background:var(--p-surf);text-align:left;width:100%}
+.drow.sel{background:var(--p-pri-c)}
+.drow .t{font-weight:600}.drow .d{font-size:12px;color:var(--p-muted)}
+.pane{background:var(--p-surf);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:10px;min-height:0;overflow:auto}
+.pane h5{font-family:var(--display);font-size:18px;margin:0}
+.runs{display:flex;gap:4px;align-items:end;height:36px}
+.runs i{flex:1;border-radius:3px;min-width:6px}
+.rs{padding-top:12px;display:flex;flex-direction:column;gap:4px}
+.rs-h,.rs-f{display:flex;justify-content:space-between;font-size:11px;color:var(--p-muted)}
+.rs-h span:first-child{font-weight:600;text-transform:uppercase;letter-spacing:.06em}
+.rs .runs{height:34px}
+.rb{flex:1;min-width:6px;height:var(--h);border-radius:3px;padding:0;transform-origin:bottom}
+.runs.anim .rb{animation:grow .4s cubic-bezier(.2,0,0,1) both}
+.rb.s{background:var(--ok)}.rb.f{background:var(--err)}.rb.c{background:var(--warn)}
+.rb:last-child{box-shadow:0 0 0 2px var(--p-surf2),0 0 0 3px currentColor;color:var(--p-muted)}
+@keyframes grow{from{transform:scaleY(0)}}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer}
+button:focus-visible{outline:2px solid var(--p-pri);outline-offset:2px;border-radius:8px}
+.btn{font-size:13px;font-weight:600;padding:7px 14px;border-radius:999px}
+.btn.tonal{background:var(--p-pri-c);color:var(--p-fg)}
+.btn.danger{background:var(--err);color:var(--on-err)}
+.btn.text{color:var(--p-pri)}
+.btn.warn{color:var(--err)}
+.collapse{display:grid;grid-template-rows:0fr;transition:grid-template-rows .3s cubic-bezier(.2,0,0,1)}
+.collapse>div{overflow:hidden;min-height:0}
+.collapse.open{grid-template-rows:1fr}
+.gone{animation:gone .45s cubic-bezier(.3,0,.8,.15) forwards}
+@keyframes gone{to{opacity:0;transform:translateX(40px)}}
+.flash{animation:flash 1s ease}
+@keyframes flash{30%{box-shadow:0 0 0 3px var(--p-pri)}}
+.toast{position:absolute;left:12px;right:12px;bottom:14px;background:var(--p-fg);color:var(--p-bg);border-radius:10px;padding:10px 14px;font-size:13px;
+  transform:translateY(120%);opacity:0;transition:.3s cubic-bezier(.2,0,0,1);z-index:2}
+.toast.show{transform:none;opacity:1}
+
+/* hero (A) */
+.hero{background:var(--p-pri-c);border-radius:24px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.hero .top{display:flex;gap:12px;align-items:center}
+.hero .t{font-weight:600;font-size:16px}
+.hero .s{font-size:12px;color:var(--p-muted)}
+.hero .big{font-family:var(--display);font-size:32px;font-weight:700;line-height:1}
+.hero .row{display:flex;justify-content:space-between;align-items:end}
+.hero .acts{display:flex;justify-content:space-between;align-items:center}
+.idle{background:var(--p-surf);border-radius:24px;padding:16px;display:flex;gap:12px;align-items:center;color:var(--p-muted);font-size:13px}
+
+/* timeline (B) */
+.tl{background:var(--p-surf);border-radius:20px;padding:12px 12px 10px;display:flex;flex-direction:column;gap:6px}
+.tl svg{width:100%;height:auto;display:block}
+.tl .lane{cursor:pointer}
+.tl .lane:hover .track{stroke:color-mix(in srgb,var(--p-fg) 18%,transparent)}
+.tl .lg{display:flex;justify-content:space-between;font-size:11px;color:var(--p-muted)}
+
+/* chips (D) */
+.filters{display:flex;gap:6px;overflow-x:auto;padding-bottom:2px;scrollbar-width:none}
+.fchip{font-size:13px;border:1px solid color-mix(in srgb,var(--p-fg) 18%,transparent);border-radius:8px;padding:5px 10px;white-space:nowrap;color:var(--p-muted);display:inline-flex;gap:6px;align-items:center;transition:background .2s,color .2s}
+.fchip b{font-variant-numeric:tabular-nums;font-weight:600}
+.fchip.on{background:var(--p-pri-c);border-color:transparent;color:var(--p-fg);font-weight:600}
+.fchip.on::before{content:"✓";font-size:11px}
+.fchip .sw{width:8px;height:8px;border-radius:50%}
+
+/* cards (C) */
+.card{background:var(--p-surf);border-radius:20px;padding:14px;display:flex;flex-direction:column;transition:background .2s}
+.card.open{background:var(--p-surf2)}
+.card .head{display:flex;gap:12px;align-items:center;text-align:left;width:100%}
+.card .t{font-weight:600}
+.card .d{font-size:12px;color:var(--p-muted)}
+.card .meta{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.card .meta .chip{background:var(--p-bg);color:var(--p-muted);font-weight:500}
+.chev{transition:transform .3s;color:var(--p-muted)}
+.card.open .chev,.hero.open .chev{transform:rotate(180deg)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:12px;padding-top:12px}
+.kv dt{color:var(--p-muted)} .kv dd{margin:0;font-family:var(--mono);font-size:11px;word-break:break-all}
+.cardacts{display:flex;justify-content:flex-end;gap:6px;padding-top:10px;flex-wrap:wrap}
+.confirm{background:color-mix(in srgb,var(--err) 12%,transparent);border-radius:14px;padding:10px 12px;margin-top:10px;font-size:12px;display:flex;flex-direction:column;gap:8px}
+.confirm .r{display:flex;justify-content:flex-end;gap:6px}
+.lanebar{width:4px;align-self:stretch;border-radius:4px;flex:none}
+.empty{text-align:center;color:var(--p-muted);font-size:13px;padding:24px 0}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Background work, combined</h1>
+    <p>A's running-now hero, B's day timeline, D's filter chips and C's full-detail cards on one screen. Everything is live: the check advances, countdowns tick, tap a timeline lane to jump to its card, filter with the chips, expand cards, and try Cancel (the demo restores the row after a few seconds).</p>
+  </header>
+
+  <div class="phone" id="ph"></div>
+
+  <div class="side">
+    <div class="piece"><h3><b>A</b> Running now</h3><p>Top of the screen, only when something runs. Big count, source, elapsed time, wavy progress. "Details" opens the same full info a card has. Stop sits behind ⋮ with a confirm. When nothing runs it shrinks to a one-line "Nothing running · next: …" row.</p><p>Compose: <code>Card</code> + <code>LinearWavyProgressIndicator</code>, count in <code>AnimatedContent</code>, enter/exit via <code>AnimatedVisibility</code>.</p></div>
+    <div class="piece"><h3><b>B</b> Timeline</h3><p>Two hours back, 22 forward. One lane per worker, dots at each future run, running work as a growing bar, red "now" line. Tapping a lane scrolls to its card, opens it and flashes it.</p><p>Compose: <code>Canvas</code> in a card; lane tap with <code>pointerInput</code> → <code>LazyListState.animateScrollToItem</code>. Needs the repeat interval added to <code>WorkerInfoModel</code>.</p></div>
+    <div class="piece"><h3><b>D</b> Filter chips</h3><p>All, Scheduled, Waiting, Done, Failed, each with a count. Failed count turns red when above zero. Running work is never in the list because the hero owns it. "Expand all" next to the chips opens every card at once.</p><p>Compose: <code>FilterChip</code> in a <code>LazyRow</code>, filtering in the VM, rows use <code>animateItem()</code>.</p></div>
+    <div class="piece"><h3><b>C</b> Cards</h3><p>Plain name, purpose, state chip, next/last run on the collapsed card. Expanded: repeat interval, worker class, unique name, id, tags, progress map, then Run now / Copy details / Cancel… with an inline confirm.</p><p>Compose: <code>animateContentSize()</code>, <code>animateColorAsState</code> for the container, <code>AnimatedContent</code> swapping actions for the confirm row.</p></div>
+    <div class="piece"><h3><b>New</b> Every worker</h3><p>Android lists all WorkManager work, not just the seven hand-picked names. Includes chapter/episode downloads, daily overview, full sync, JS extension checks, scheduled reminders, backup/restore. Known classes get a friendly name and icon; unknown ones fall back to the class name.</p><p>Data: <code>workManager.getWorkInfosFlow(WorkQuery.fromStates(WorkInfo.State.entries))</code>; name/icon from a class-tag lookup table.</p></div>
+    <div class="piece"><h3><b>New</b> Run now</h3><p>Starts a separate one-time request of the same worker class, tagged <code>runNow</code>, with its own unique name (<code>&lt;name&gt;_runNow</code>, <code>KEEP</code> policy). The scheduled periodic request is never touched. It shows in the hero with a "Run now" tag, then lands in Done. Try it on Check extensions.</p></div>
+    <div class="piece"><h3><b>New</b> Recent runs</h3><p>Same strip as desktop, at the top of every expanded card and the hero's Details. Green = succeeded, red = failed, amber = stopped (constraints/retry). Tap a bar for when it ran, the result message and how long it took. Bars grow in when the card opens.</p><p>Data: WorkManager keeps no history for periodic work (it stays ENQUEUED between runs), so workers would record each run (start, end, result, message) to a small table, trimmed to the last ~20 per worker. Compose: <code>Row</code> of bars, height via <code>animateFloatAsState</code> with staggered delay.</p></div>
+    <div class="q"><h3>Settled</h3><ul>
+      <li>Timeline is always visible, no collapse.</li>
+      <li>Chip row squish fixed (scroll children no longer shrink).</li>
+    </ul></div>
+  </div>
+
+  <section class="desk">
+    <h2>Desktop</h2>
+    <p>Desktop already has real data to show. <code>DesktopTaskScheduler.getAllTasks()</code> returns a <code>TaskInfo</code> per OS-scheduled task (launchd on macOS, systemd on Linux, Task Scheduler on Windows) with state, last run, next run, run count and last result. In-app runs (manual check, backup, restore through <code>TestTaskRunner</code>) would report through a small in-memory registry so they can show progress. Same pieces as Android, laid out as list + detail: hero and timeline across the top, chips and list on the left, the selected task's full detail on the right.</p>
+    <div class="win" id="dw"></div>
+    <div class="q"><h3>Desktop notes</h3><ul>
+      <li>Fields only desktop has: run count, last result (success, failure message, or which constraints weren't met), and which OS scheduler owns the task. The detail pane shows a recent-runs strip.</li>
+      <li>OS-scheduled runs may execute outside the app process, so live progress likely only exists for in-app runs. Needs checking against how nucleus launches the task.</li>
+      <li>"Run now" on desktop runs the task in-app through the registry; the OS schedule is untouched, same rule as Android.</li>
+      <li>Polling: <code>getAllTasks()</code> isn't a Flow, so the repository polls it every few seconds while the screen is open.</li>
+    </ul></div>
+  </section>
+</div>
+
+<script>
+(() => {
+const H=3600e3, M=60e3, now0=Date.now();
+const base=[
+  {id:"9f2c1a7e-4b1d-4e0a-9a3e-2c7a51d0b6f1",work:"updateFlowChecks",cls:"UpdateFlowWorker",name:"Check favorites for updates",desc:"Looks for new chapters and episodes on your favorites.",icon:"↻",state:"RUNNING",periodic:true,every:3*H,next:now0+3*H,started:now0-4*M,prog:{progress:34,max:120,source:"MangaDex"},tags:["UpdateFlowWorker","updateFlowChecks"],color:"#6b69e0"},
+  {id:"1b7d93e0-55c2-4f27-8e1a-0d4f9c2e7a10",work:"sourceChecks",cls:"SourceUpdateChecker",name:"Check extensions",desc:"Looks for newer versions of installed sources.",icon:"⧉",state:"ENQUEUED",periodic:true,every:24*H,next:now0+2*H+14*M,prog:{},tags:["SourceUpdateChecker","sourceChecks"],color:"#2e9b62"},
+  {id:"c0e4f8aa-1d2b-4c6e-b9f0-7a3d5e1c2b48",work:"appChecks",cls:"AppCheckWorker",name:"Check for app updates",desc:"Looks for a new OtakuWorld release.",icon:"⬆",state:"ENQUEUED",periodic:true,every:24*H,next:now0+9*H+40*M,prog:{},tags:["AppCheckWorker","appChecks"],color:"#c98a1e"},
+  {id:"e81f0b4c-2a9d-4e63-9c7b-5d1a6f3e8c02",work:"appCleanup",cls:"AppCleanupWorker",name:"Clean up cache",desc:"Removes old images and temp files.",icon:"⌫",state:"ENQUEUED",periodic:true,every:24*H,next:now0+17*H+5*M,prog:{},tags:["AppCleanupWorker","appCleanup"],color:"#3d97ba"},
+  {id:"5a6e2d10-8f3c-47b9-a1e5-c2d7f0b94e36",work:"local_to_cloud",cls:"CloudSyncWorker",name:"Back up to cloud",desc:"Pushes favorites and lists to your account.",icon:"☁",state:"BLOCKED",periodic:false,next:now0+30*M,prog:{},tags:["CloudSyncWorker","local_to_cloud"],note:"Waiting for network",color:"#8a5fd4"},
+  {id:"4d1e7c22-90ab-4f3e-a6d1-3b8e2f0c7a19",work:"(none)",cls:"DownloadChapterWorker",name:"Download chapter",desc:"Saves a chapter for offline reading.",icon:"⤓",state:"RUNNING",periodic:false,next:now0,started:now0-40*1000,prog:{progress:7,max:24,source:"One Piece · Ch. 1131"},tags:["DownloadChapterWorker"],color:"#d0662e"},
+  {id:"a3f9b6d4-1c7e-4e82-9d05-6b2c8e1f4a77",work:"dailyOverview",cls:"DailyOverviewWorker",name:"Daily overview",desc:"Builds yesterday's reading and watching summary.",icon:"☀",state:"ENQUEUED",periodic:true,every:24*H,next:now0+5*H+30*M,prog:{},tags:["DailyOverviewWorker"],color:"#b8a01a"},
+  {id:"f0c2a8e6-7b3d-4a19-8e5f-2d6c9b1e0a34",work:"full_sync",cls:"FullSyncWorker",name:"Full account sync",desc:"Reconciles everything with your Supabase account.",icon:"⇄",state:"ENQUEUED",periodic:true,every:24*H,next:now0+12*H+10*M,prog:{},tags:["FullSyncWorker","full_sync"],color:"#7a4fc4"},
+  {id:"6e8b2d40-3f1a-4c7d-b9e2-0a5f7c3d1e86",work:"jsExtensionUpdates",cls:"JsExtensionUpdateWorker",name:"Check JS extensions",desc:"Looks for updates to JavaScript-based sources.",icon:"⌘",state:"ENQUEUED",periodic:true,every:12*H,next:now0+7*H+2*M,prog:{},tags:["JsExtensionUpdateWorker"],color:"#4a8f3c"},
+  {id:"b5d7e9f1-2a4c-4e6b-8d0f-1c3e5a7b9d20",work:"(none)",cls:"NotifySingleWorker",name:"Reminder: Frieren Ep. 29",desc:"A notification you scheduled from Notifications.",icon:"🔔",state:"ENQUEUED",periodic:false,next:now0+4*H+45*M,prog:{},tags:["NotifySingleWorker"],color:"#c2417a"},
+  {id:"d9a1c3e5-6b8d-4f0a-9c2e-4b6d8f0a2c48",work:"backup",cls:"BackupWorker",name:"Backup to file",desc:"Writes your favorites and lists to a file.",icon:"🗎",state:"SUCCEEDED",periodic:false,next:now0-20*H,prog:{},tags:["BackupWorker","backup"],note:"Finished yesterday · 1,284 items",color:"#3d97ba"},
+  {id:"77d0c3b2-6e1f-4a58-b2d9-8f0e4c1a5b93",work:"ManualCheck",cls:"UpdateFlowWorker",name:"Manual update check",desc:"The check you started from Notifications.",icon:"✓",state:"SUCCEEDED",periodic:false,next:now0-52*M,prog:{},tags:["ManualCheck","oneTimeUpdate"],note:"Finished 52m ago · 3 new",color:"#2e9b62"},
+  {id:"2c9e5f71-0b4a-4d3e-8a6c-1f7b2e9d0c54",work:"cloud_to_local",cls:"CloudSyncWorker",name:"Restore from cloud",desc:"Pulls favorites from your account.",icon:"⇩",state:"FAILED",periodic:false,next:now0-3*H,prog:{},tags:["CloudSyncWorker","cloud_to_local"],note:"Failed 3h ago · Not signed in",color:"#d0435c"},
+];
+/* recent-run history per worker class: s=success f=failure c=constraints not met (stopped/retried) */
+const HIST={UpdateFlowWorker:"sssfsssssscss",SourceUpdateChecker:"ssssssssss",AppCheckWorker:"sssssss",AppCleanupWorker:"ssssssss",CloudSyncWorker:"sscfsf",DailyOverviewWorker:"sssfssss",FullSyncWorker:"ssssss",JsExtensionUpdateWorker:"sscsssss",BackupWorker:"ssf s".replace(" ",""),DownloadChapterWorker:"sssssfss"};
+const MSG={f:{UpdateFlowWorker:"Failed · 4 sources timed out",CloudSyncWorker:"Failed · Not signed in",DailyOverviewWorker:"Failed · Model not downloaded",BackupWorker:"Failed · Folder is not writable",DownloadChapterWorker:"Failed · HTTP 503"},c:"Stopped · Waiting for unmetered network"};
+base.forEach(w=>{const h=HIST[w.cls];if(!h)return;const step=w.every||6*H;
+  w.hist=h.split("").map((r,i,a)=>({r,at:(w.periodic?w.next-w.every:w.next)-(a.length-1-i)*step,took:(40+((i*37)%200))*1000}))});
+let data=base.map(w=>({...w,prog:{...w.prog},tags:[...w.tags]}));
+const st={filter:"All",open:new Set(),heroOpen:new Set(),heroMenu:null,confirm:null,flash:null};
+const ph=document.getElementById("ph");
+ph.innerHTML=`<div class="sb tnum"><span id="clk"></span><span>▴ ◔ ▮</span></div>
+<div class="tb"><span class="ib">←</span><h4>Background work</h4><button class="ib" id="prune" aria-label="Clear finished work">🧹</button></div>
+<div class="scroll" id="sc"></div><div class="toast" id="toast"></div>`;
+const sc=ph.querySelector("#sc");
+
+const cc=s=>({RUNNING:"run",ENQUEUED:"enq",SUCCEEDED:"ok",FAILED:"fail",BLOCKED:"blk",CANCELLED:"fail"})[s];
+const ct=s=>({RUNNING:"Running",ENQUEUED:"Scheduled",SUCCEEDED:"Done",FAILED:"Failed",BLOCKED:"Waiting",CANCELLED:"Cancelled"})[s];
+const chip=s=>`<span class="chip ${cc(s)}"><span class="dot"></span>${ct(s)}</span>`;
+const dur=ms=>{ms=Math.max(0,ms);const h=Math.floor(ms/H),m=Math.floor(ms%H/M),s=Math.floor(ms%M/1000);return h?`${h}h ${String(m).padStart(2,"0")}m`:`${m}m ${String(s).padStart(2,"0")}s`};
+const clock=t=>new Date(t).toLocaleTimeString([],{hour:"numeric",minute:"2-digit"});
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const every=w=>w.periodic?`Repeats every ${w.every/H>=24?"day":w.every/H+" hours"}`:"One time";
+const live=w=>["ENQUEUED","RUNNING","BLOCKED"].includes(w.state);
+const filters={All:w=>true,Scheduled:w=>w.state==="ENQUEUED",Waiting:w=>w.state==="BLOCKED",Done:w=>w.state==="SUCCEEDED",Failed:w=>w.state==="FAILED"};
+function toast(m){const t=ph.querySelector("#toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200)}
+
+function grow(id){st.anim=id;clearTimeout(grow._t);grow._t=setTimeout(()=>{st.anim=null},900)}
+function runsStrip(w){if(!w.hist)return "";const ok=w.hist.filter(h=>h.r==="s").length;
+  return `<div class="rs"><div class="rs-h"><span>Recent runs</span><span class="tnum">${ok}/${w.hist.length} succeeded</span></div>
+  <div class="runs ${st.anim===w.id?"anim":""}">${w.hist.map((h,i)=>`<button class="rb ${h.r}" data-a="runinfo" data-i="${i}" aria-label="Run ${i+1}" style="--h:${h.r==="s"?100:h.r==="f"?62:40}%;animation-delay:${i*30}ms"></button>`).join("")}</div>
+  <div class="rs-f"><span>older</span><span>latest</span></div></div>`}
+function details(w){const p=w.prog;return `${runsStrip(w)}<dl class="kv"><dt>Schedule</dt><dd>${every(w)}</dd><dt>${live(w)?"Next run":"Ran"}</dt><dd>${new Date(w.next).toLocaleString()}</dd><dt>Worker</dt><dd>${w.cls}</dd><dt>Unique name</dt><dd>${w.work}</dd><dt>Id</dt><dd>${w.id}</dd><dt>Tags</dt><dd>${w.tags.join(", ")}</dd>${Object.entries(p).map(([k,v])=>`<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`}
+
+function hero(n){
+  const run=data.filter(w=>w.state==="RUNNING"&&!w._hidden);
+  if(!run.length){const nx=data.filter(w=>w.state==="ENQUEUED"&&!w._hidden).sort((a,b)=>a.next-b.next)[0];
+    return `<div class="idle"><span class="ico">☾</span><div>Nothing running${nx?` · next: <b style="color:var(--p-fg)">${nx.name}</b> in ${dur(nx.next-n)}`:""}</div></div>`}
+  return run.map(w=>{const p=w.prog,has=p.max!=null,pct=has?Math.round(p.progress/p.max*100):0,ho=st.heroOpen.has(w.id);
+    return `<div class="hero ${ho?"open":""}" data-id="${w.id}">
+    <div class="top"><span class="ico">${w.icon}</span><div style="flex:1;min-width:0"><div class="t">${w.name}${w.runNow?` <span class="chip enq">Run now</span>`:""}</div><div class="s tnum">${has?esc(p.source)+" · ":""}started ${dur(n-w.started)} ago</div></div><button class="tb ib" data-a="menu" aria-label="Stop options" style="padding:0">⋮</button></div>
+    ${has?`<div class="row"><span class="big tnum">${p.progress}<span style="font-size:16px;color:var(--p-muted)"> / ${p.max}</span></span><span class="s tnum">${pct}%</span></div>
+    <div class="bar"><i style="width:${pct}%"></i></div>`:`<div class="bar indet"><i></i></div>`}
+    <div class="collapse ${st.heroMenu===w.id?"open":""}"><div><div class="confirm"><span>Stop this? ${w.periodic?"Work done so far keeps its results. It runs again at its next scheduled time.":w.runNow?"Your scheduled run is not affected.":"Work done so far is kept."}</span><div class="r"><button class="btn text" data-a="keep">Keep running</button><button class="btn danger" data-a="stop">Stop</button></div></div></div></div>
+    <div class="collapse ${ho?"open":""}"><div><div class="s" style="padding-top:4px">${w.desc}</div>${details(w)}</div></div>
+    <div class="acts"><span class="s">${every(w)}</span><button class="btn text" data-a="hero">Details <span class="chev" style="display:inline-block">▾</span></button></div>
+    </div>`}).join("");
+}
+
+function timeline(n){
+  const lanes=data.filter(w=>!w._hidden&&(live(w)));
+  const W=340,LH=24,top=4,lab=86,Hh=top+lanes.length*LH+18,x0=lab,x1=W-8,start=n-2*H,span=24*H,x=t=>x0+(t-start)/span*(x1-x0);
+  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Scheduled work from 2 hours ago to 22 hours ahead">`;
+  for(let i=0;i<=24;i+=6){const t=start+i*H;s+=`<line x1="${x(t)}" x2="${x(t)}" y1="${top}" y2="${Hh-16}" stroke="color-mix(in srgb,var(--p-fg) 8%,transparent)"/>${i===0?"":`<text x="${x(t)}" y="${Hh-4}" font-size="9" text-anchor="${i===24?"end":"middle"}" fill="var(--p-muted)">${clock(t)}</text>`}`}
+  lanes.forEach((w,i)=>{const y=top+i*LH+LH/2;
+    s+=`<g class="lane" data-lane="${w.id}"><rect x="0" y="${y-LH/2}" width="${W}" height="${LH}" fill="transparent"/>
+      <text x="0" y="${y+3.5}" font-size="10" fill="var(--p-fg)">${w.name.length>15?w.name.slice(0,14)+"…":w.name}</text>
+      <line class="track" x1="${x0}" x2="${x1}" y1="${y}" y2="${y}" stroke="color-mix(in srgb,var(--p-fg) 10%,transparent)" stroke-width="6" stroke-linecap="round"/>`;
+    if(w.state==="RUNNING")s+=`<line x1="${x(w.started)}" x2="${x(n)}" y1="${y}" y2="${y}" stroke="${w.color}" stroke-width="6" stroke-linecap="round"/>`;
+    if(w.state==="BLOCKED")s+=`<line x1="${x(n)}" x2="${x(w.next)}" y1="${y}" y2="${y}" stroke="${w.color}" stroke-width="2" stroke-dasharray="3 3"/>`;
+    let t=w.next;while(t<start+span){if(t>start)s+=`<circle cx="${x(t)}" cy="${y}" r="5" fill="${w.color}" stroke="var(--p-surf)" stroke-width="2"/>`;if(!w.periodic)break;t+=w.every}
+    s+=`</g>`});
+  s+=`<line x1="${x(n)}" x2="${x(n)}" y1="0" y2="${Hh-14}" stroke="var(--err)" stroke-width="1.5"/><text x="${x(n)}" y="${Hh-4}" font-size="9" font-weight="600" text-anchor="middle" fill="var(--err)">now</text></svg>`;
+  return `<div class="tl">${s}<div class="lg"><span>Tap a lane to jump to it</span><span>next 22h</span></div></div>`;
+}
+
+function cards(n){
+  const list=data.filter(w=>!w._hidden&&w.state!=="RUNNING");
+  const counts=Object.fromEntries(Object.entries(filters).map(([k,f])=>[k,list.filter(f).length]));
+  let h=`<div class="label"><span>All work</span><button class="btn text" data-a="all" style="padding:2px 6px;font-size:12px">${st.open.size&&list.every(w=>st.open.has(w.id))?"Collapse all":"Expand all"}</button></div>
+  <div class="filters">${Object.keys(filters).map(k=>`<button class="fchip ${st.filter===k?"on":""}" data-f="${k}">${k} <b style="${k==="Failed"&&counts[k]?"color:var(--err)":""}">${counts[k]}</b></button>`).join("")}</div>`;
+  const shown=list.filter(filters[st.filter]);
+  if(!shown.length)h+=`<div class="empty">No ${st.filter.toLowerCase()} work right now.</div>`;
+  shown.forEach(w=>{const o=st.open.has(w.id),conf=st.confirm===w.id;
+    const when=w.note||`Next run in ${dur(w.next-n)}`;
+    h+=`<div class="card ${o?"open":""} ${st.flash===w.id?"flash":""}" data-id="${w.id}">
+      <button class="head" data-a="toggle" aria-expanded="${o}"><span class="lanebar" style="background:${w.color}"></span><span class="ico">${w.icon}</span><div style="flex:1;min-width:0"><div class="t">${w.name}</div><div class="d tnum">${when}</div></div>${chip(w.state)}<span class="chev">▾</span></button>
+      <div class="collapse ${o?"open":""}"><div>
+        <div class="d" style="padding-top:10px">${w.desc}</div>
+        <div class="meta"><span class="chip">${every(w)}</span><span class="chip">${live(w)?"Next":"Ran"} ${clock(w.next)}</span></div>
+        ${details(w)}
+        ${conf?`<div class="confirm"><span><b>Cancel ${w.name.toLowerCase()}?</b> ${w.periodic?"It won't run again until the app reschedules it on next launch.":"This can't be undone."}</span><div class="r"><button class="btn text" data-a="nope">Keep</button><button class="btn danger" data-a="yes">Cancel work</button></div></div>`
+        :`<div class="cardacts"><button class="btn text" data-a="copy">Copy details</button>${w.state==="ENQUEUED"?`<button class="btn tonal" data-a="run">Run now</button>`:""}${live(w)?`<button class="btn text warn" data-a="ask">Cancel…</button>`:""}</div>`}
+      </div></div></div>`});
+  return h;
+}
+
+function render(){const n=Date.now();ph.querySelector("#clk").textContent=clock(n);
+  const keep=sc.scrollTop;
+  sc.innerHTML=`<div class="label"><span>Running now</span></div>${hero(n)}<div class="label"><span>Today</span></div>${timeline(n)}${cards(n)}`;
+  sc.scrollTop=keep}
+
+/* Run now = a separate OneTimeWorkRequest of the same worker class, tagged "runNow". The scheduled periodic request is untouched. */
+function runNow(srcId){const s=data.find(x=>x.id===srcId);
+  if(data.some(x=>x.runNow===srcId&&x.state==="RUNNING")){toast(s.name+" is already running");return}
+  const id=crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2);
+  const w={...s,id,runNow:srcId,work:s.work+"_runNow",state:"RUNNING",periodic:false,started:Date.now(),next:Date.now(),prog:{},tags:[s.cls,"runNow"],note:null};
+  data.unshift(w);toast(s.name+" started. Your schedule is unchanged.");render();sc.scrollTo({top:0,behavior:"smooth"});
+  setTimeout(()=>{if(w._hidden)return;w.state="SUCCEEDED";w.next=Date.now();w.note="Run now · finished just now";render()},9000)}
+
+function cancel(id,el){const w=data.find(x=>x.id===id);
+  const go=()=>{w._hidden=true;render();toast(`${w.name} cancelled`);
+    if(w.runNow)return;
+    setTimeout(()=>{const b=base.find(x=>x.id===id);Object.assign(w,{...b,prog:{...b.prog},_hidden:false});render()},4500)};
+  if(el){el.classList.add("gone");setTimeout(go,430)}else go()}
+
+sc.addEventListener("click",e=>{
+  const lane=e.target.closest("[data-lane]");
+  if(lane){const id=lane.dataset.lane,w=data.find(x=>x.id===id);
+    if(w.state==="RUNNING"){st.heroOpen.add(id);render();sc.scrollTo({top:0,behavior:"smooth"});return}
+    st.filter="All";st.open.add(id);st.flash=id;render();
+    const c=sc.querySelector(`.card[data-id="${id}"]`);c&&c.scrollIntoView({behavior:"smooth",block:"center"});
+    setTimeout(()=>{st.flash=null},1000);return}
+  const f=e.target.closest("[data-f]");if(f){st.filter=f.dataset.f;render();return}
+  const b=e.target.closest("[data-a]");if(!b)return;const a=b.dataset.a,host=b.closest("[data-id]"),id=host?.dataset.id;
+  if(a==="menu")st.heroMenu=st.heroMenu===id?null:id;
+  if(a==="keep")st.heroMenu=null;
+  if(a==="stop"){st.heroMenu=null;cancel(id,host);return}
+  if(a==="hero")st.heroOpen.has(id)?st.heroOpen.delete(id):(st.heroOpen.add(id),grow(id));
+  if(a==="all"){const list=data.filter(w=>!w._hidden&&w.state!=="RUNNING");const all=list.every(w=>st.open.has(w.id));st.open=all?new Set():new Set(list.map(w=>w.id))}
+  if(a==="toggle"){st.open.has(id)?st.open.delete(id):(st.open.add(id),grow(id));st.confirm=null}
+  if(a==="ask")st.confirm=id; if(a==="nope")st.confirm=null;
+  if(a==="yes"){st.confirm=null;cancel(id,host);return}
+  if(a==="run"){runNow(id);return}
+  if(a==="runinfo"){const w=data.find(x=>x.id===id),h=w.hist[+b.dataset.i];
+    const msg=h.r==="s"?"Succeeded":h.r==="f"?(MSG.f[w.cls]||"Failed"):MSG.c;
+    toast(`${new Date(h.at).toLocaleString([], {weekday:"short",hour:"numeric",minute:"2-digit"})} · ${msg} · took ${dur(h.took)}`);return}
+  if(a==="copy"){const txt=host.querySelector(".kv").innerText;
+    (navigator.clipboard?.writeText(txt)||Promise.reject()).then(()=>toast("Details copied"),()=>toast("Copy blocked in this preview"));return}
+  render()});
+ph.querySelector("#prune").addEventListener("click",()=>toast("Cleared finished work"));
+
+/* ---------- desktop ---------- */
+const dw=document.getElementById("dw");
+const dk=[
+  {id:"manualSync",name:"Check favorites for updates",desc:"Started from the Notifications screen.",icon:"↻",inApp:true,state:"RUNNING",started:now0-90*1000,prog:{progress:61,max:120,source:"MangaPark"},color:"#6b69e0"},
+  {id:"sync",name:"Check favorites for updates",desc:"Looks for new chapters on your favorites.",icon:"↻",os:"launchd",state:"SCHEDULED",every:3*H,next:now0+1*H+12*M,last:now0-1*H-48*M,runs:42,result:"Success",hist:"sssssfssss",color:"#6b69e0"},
+  {id:"sourceChecks",name:"Check extensions",desc:"Looks for newer versions of installed sources.",icon:"⧉",os:"launchd",state:"SCHEDULED",every:24*H,next:now0+6*H+3*M,last:now0-17*H,runs:12,result:"Success",hist:"ssssssssssss",color:"#2e9b62"},
+  {id:"dailyOverview",name:"Daily overview",desc:"Builds yesterday's summary with Ollama.",icon:"☀",os:"launchd",state:"SCHEDULED",every:24*H,next:now0+5*H+30*M,last:now0-18*H,runs:9,result:"Constraints not met: network",hist:"sssscsssc",color:"#b8a01a",waiting:true},
+  {id:"backup",name:"Backup to file",desc:"Writes favorites and lists to a file.",icon:"🗎",inApp:true,state:"INACTIVE",last:now0-26*H,runs:3,result:"Failure: Folder is not writable",hist:"ssf",color:"#3d97ba"},
+  {id:"restore",name:"Restore from file",desc:"Reads favorites and lists from a backup file.",icon:"⇩",inApp:true,state:"INACTIVE",last:now0-6*24*H,runs:1,result:"Success",hist:"s",color:"#2e9b62"},
+];
+const dst={sel:"sync",filter:"All"};
+const dState=t=>t.state==="RUNNING"?"RUNNING":t.state==="SCHEDULED"?(t.waiting?"BLOCKED":"ENQUEUED"):(t.result.startsWith("Failure")?"FAILED":"SUCCEEDED");
+function renderDesk(){const n=Date.now();
+  const run=dk.filter(t=>t.state==="RUNNING"), list=dk.filter(t=>t.state!=="RUNNING");
+  const sched=dk.filter(t=>t.state!=="INACTIVE");
+  const W=900,LH=22,lab=170,Hh=4+sched.length*LH+18,start=n-2*H,span=24*H,x=t=>lab+(t-start)/span*(W-8-lab);
+  let s=`<svg viewBox="0 0 ${W} ${Hh}" role="img" aria-label="Desktop schedule">`;
+  for(let i=6;i<=24;i+=6){const t=start+i*H;s+=`<line x1="${x(t)}" x2="${x(t)}" y1="4" y2="${Hh-16}" stroke="color-mix(in srgb,var(--p-fg) 8%,transparent)"/><text x="${x(t)}" y="${Hh-4}" font-size="10" text-anchor="${i===24?"end":"middle"}" fill="var(--p-muted)">${clock(t)}</text>`}
+  sched.forEach((t,i)=>{const y=4+i*LH+LH/2;
+    s+=`<text x="0" y="${y+4}" font-size="11" fill="var(--p-fg)">${t.name}${t.inApp?" (in-app)":""}</text><line x1="${lab}" x2="${W-8}" y1="${y}" y2="${y}" stroke="color-mix(in srgb,var(--p-fg) 10%,transparent)" stroke-width="6" stroke-linecap="round"/>`;
+    if(t.state==="RUNNING")s+=`<line x1="${x(t.started)}" x2="${x(n)}" y1="${y}" y2="${y}" stroke="${t.color}" stroke-width="6" stroke-linecap="round"/>`;
+    if(t.last&&t.last>start)s+=`<circle cx="${x(t.last)}" cy="${y}" r="4" fill="none" stroke="${t.color}" stroke-width="2"/>`;
+    let k=t.next;while(k&&k<start+span){s+=`<circle cx="${x(k)}" cy="${y}" r="5" fill="${t.color}" stroke="var(--p-surf)" stroke-width="2"/>`;k+=t.every}});
+  s+=`<line x1="${x(n)}" x2="${x(n)}" y1="0" y2="${Hh-14}" stroke="var(--err)" stroke-width="1.5"/><text x="${x(n)}" y="${Hh-4}" font-size="10" font-weight="600" text-anchor="middle" fill="var(--err)">now</text></svg>`;
+  const fl={All:()=>true,Scheduled:t=>dState(t)==="ENQUEUED",Waiting:t=>dState(t)==="BLOCKED",Done:t=>dState(t)==="SUCCEEDED",Failed:t=>dState(t)==="FAILED"};
+  const sel=dk.find(t=>t.id===dst.sel);
+  const heroH=run.map(t=>{const p=t.prog,pct=Math.round(p.progress/p.max*100);return `<div class="hero"><div class="top"><span class="ico">${t.icon}</span><div style="flex:1;min-width:0"><div class="t">${t.name} <span class="chip enq">In-app</span></div><div class="s tnum">${esc(p.source)} · started ${dur(n-t.started)} ago</div></div><span class="big tnum" style="font-size:26px">${p.progress}<span style="font-size:14px;color:var(--p-muted)"> / ${p.max}</span></span></div><div class="bar"><i style="width:${pct}%"></i></div></div>`}).join("");
+  const detail=sel?`<div class="pane"><div style="display:flex;gap:12px;align-items:center"><span class="ico">${sel.icon}</span><div style="flex:1"><h5>${sel.name}</h5><div class="d" style="font-size:12px;color:var(--p-muted)">${sel.desc}</div></div>${chip(dState(sel))}</div>
+    <dl class="kv" style="padding-top:4px"><dt>Task id</dt><dd>${sel.id}</dd><dt>Owner</dt><dd>${sel.os?sel.os+" (OS scheduler)":"In-app runner"}</dd>${sel.every?`<dt>Schedule</dt><dd>Every ${sel.every/H>=24?"day":sel.every/H+" hours"}</dd>`:""}${sel.next?`<dt>Next run</dt><dd>${new Date(sel.next).toLocaleString()} (in ${dur(sel.next-n)})</dd>`:""}<dt>Last run</dt><dd>${new Date(sel.last).toLocaleString()}</dd><dt>Run count</dt><dd>${sel.runs}</dd><dt>Last result</dt><dd style="color:${sel.result.startsWith("Failure")?"var(--err)":sel.result.startsWith("Constraints")?"var(--warn)":"var(--ok)"}">${sel.result}</dd></dl>
+    <div><div class="label" style="padding:4px 0">Recent runs</div><div class="runs">${sel.hist.split("").map(c=>`<i title="${{s:"Success",f:"Failure",c:"Constraints not met"}[c]}" style="height:${c==="s"?100:c==="f"?60:40}%;background:${c==="s"?"var(--ok)":c==="f"?"var(--err)":"var(--warn)"}"></i>`).join("")}</div></div>
+    <div class="cardacts" style="justify-content:flex-start"><button class="btn tonal" data-d="run">Run now</button><button class="btn text" data-d="copy">Copy details</button>${sel.state==="SCHEDULED"?`<button class="btn text warn" data-d="cancel">Unschedule…</button>`:""}</div></div>`:"";
+  dw.innerHTML=`<div class="bar-t"><span class="lights"><i></i><i></i><i></i></span><span class="tab">Background work</span><span style="flex:1"></span><span class="d" style="color:var(--p-muted);font-size:12px">⌘R refresh</span></div>
+  <div style="padding:14px 14px 0;display:flex;flex-direction:column;gap:10px">${heroH}<div class="tl">${s}</div></div>
+  <div class="body"><div class="col"><div class="filters">${Object.keys(fl).map(k=>`<button class="fchip ${dst.filter===k?"on":""}" data-df="${k}">${k} <b>${list.filter(fl[k]).length}</b></button>`).join("")}</div>
+  ${list.filter(fl[dst.filter]).map(t=>`<button class="drow ${t.id===dst.sel?"sel":""}" data-ds="${t.id}"><span class="lanebar" style="background:${t.color}"></span><span class="ico">${t.icon}</span><div style="flex:1;min-width:0"><div class="t">${t.name}</div><div class="d tnum">${t.next?`Next in ${dur(t.next-n)}`:`Last run ${dur(n-t.last)} ago`} · ${t.runs} runs</div></div>${chip(dState(t))}</button>`).join("")}</div>
+  <div class="col">${detail}</div></div>`;
+}
+dw.addEventListener("click",e=>{const f=e.target.closest("[data-df]");if(f){dst.filter=f.dataset.df;renderDesk();return}
+  const r=e.target.closest("[data-ds]");if(r){dst.sel=r.dataset.ds;renderDesk();return}
+  const b=e.target.closest("[data-d]");if(!b)return;const t=dk.find(x=>x.id===dst.sel);
+  if(b.dataset.d==="run")toast("(desktop) "+t.name+" running in-app; OS schedule unchanged");
+  if(b.dataset.d==="copy")toast("(desktop) details copied");
+  if(b.dataset.d==="cancel")toast("(desktop) would ask to confirm, then DesktopTaskScheduler.cancel()")});
+
+render();renderDesk();
+setInterval(()=>{const d=dk[0];d.prog.progress=d.prog.progress>=d.prog.max?1:d.prog.progress+1;renderDesk()},1000);
+setInterval(()=>{const w=data.find(x=>x.cls==="UpdateFlowWorker"&&x.state==="RUNNING"&&x.prog.max);
+  if(w){w.prog.progress=w.prog.progress>=w.prog.max?1:w.prog.progress+1;
+    const srcs=["MangaDex","MangaPark","Comick","Weeb Central","AnimeOnsen"];if(w.prog.progress%9===0)w.prog.source=srcs[(w.prog.progress/9)%srcs.length]}
+  const dl=data.find(x=>x.cls==="DownloadChapterWorker");if(dl&&dl.state==="RUNNING")dl.prog.progress=dl.prog.progress>=dl.prog.max?1:dl.prog.progress+1;
+  if(!st.heroMenu&&!st.confirm&&!st.flash)render()},1000);
+})();
+</script>

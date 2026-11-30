@@ -4,15 +4,18 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
 import androidx.work.ExistingWorkPolicy
+import androidx.work.ListenableWorker
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
-import androidx.work.WorkQuery
 import androidx.work.workDataOf
 import com.programmersbox.datastore.MediaCheckerNetworkType
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplayRegistry
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.toWorkerInfoModel
 import com.programmersbox.kmpuiviews.utils.toLocalDateTime
 import com.programmersbox.kmpuiviews.workers.AppCheckWorker
 import com.programmersbox.kmpuiviews.workers.AppCleanupWorker
@@ -23,6 +26,8 @@ import com.programmersbox.kmpuiviews.workers.OrphanSidecarWorker
 import com.programmersbox.kmpuiviews.workers.RestoreWorker
 import com.programmersbox.kmpuiviews.workers.SourceUpdateChecker
 import com.programmersbox.kmpuiviews.workers.UpdateFlowWorker
+import com.programmersbox.kmpuiviews.workers.allWorkInfosFlow
+import com.programmersbox.kmpuiviews.workers.toSnapshot
 import com.programmersbox.sharedcomponents.backup.ItemResult
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.toAndroidUri
@@ -33,6 +38,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.datetime.TimeZone
 import kotlinx.serialization.decodeFromString
 import kotlinx.serialization.json.Json
 import java.util.UUID
@@ -41,40 +47,18 @@ import java.util.concurrent.TimeUnit
 class BackgroundWorkHandlerImpl(
     context: Context,
     private val settingsHandling: NewSettingsHandling,
+    private val history: WorkRunHistory,
+    private val registry: WorkerDisplayRegistry,
 ) : BackgroundWorkHandler {
 
     private val workManager by lazy { WorkManager.getInstance(context) }
 
     override fun workerInfoFlow(): Flow<List<WorkerInfoModel>> = combine(
-        workManager.getWorkInfosForUniqueWorkFlow("sourceChecks"),
-        workManager.getWorkInfosForUniqueWorkFlow("updateFlowChecks"),
-        workManager.getWorkInfosForUniqueWorkFlow("appChecks"),
-        workManager.getWorkInfosForUniqueWorkFlow("local_to_cloud"),
-        workManager.getWorkInfosForUniqueWorkFlow("cloud_to_local"),
-        workManager.getWorkInfosForUniqueWorkFlow("appCleanup"),
-        workManager.getWorkInfosFlow(WorkQuery.fromTags("ManualCheck", "oneTimeUpdate", "downloadAndInstall"))
-    ) { array ->
-        array
-            .map { workers -> workers.distinctBy { it.id } }
-            .map { list ->
-                list.map { item ->
-                    WorkerInfoModel(
-                        id = item.id.toString(),
-                        progress = item.progress.keyValueMap,
-                        status = item.state.toString(),
-                        nextScheduleTimeMillis = item.nextScheduleTimeMillis.toLocalDateTime(),
-                        isPeriodic = item.periodicityInfo != null,
-                        tags = item
-                            .tags
-                            .map { it.removePrefix("com.programmersbox.") }
-                            .toSet(),
-                        workerName = item
-                            .tags
-                            .find { it.contains("com.programmersbox.") }
-                            ?: "Worker"
-                    )
-                }
-            }.flatten()
+        workManager.allWorkInfosFlow(),
+        history.recentRuns(),
+    ) { infos, runs ->
+        val timeZone = TimeZone.currentSystemDefault()
+        infos.map { it.toSnapshot().toWorkerInfoModel(registry, runs, timeZone) }
     }
 
     override fun localToCloudListener(): Flow<List<WorkInfoKmp>> = workManager
@@ -303,6 +287,21 @@ class BackgroundWorkHandlerImpl(
                     )
                     .build()
             )
+    }
+
+    override fun runNow(workerKey: String): Boolean {
+        if (registry.forKey(workerKey)?.allowRunNow != true) return false
+        val workerClass = runCatching { Class.forName(workerKey).asSubclass(ListenableWorker::class.java) }
+            .getOrNull()
+            ?: return false
+        workManager.enqueueUniqueWork(
+            "runNow_$workerKey",
+            ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequest.Builder(workerClass)
+                .addTag("runNow")
+                .build()
+        )
+        return true
     }
 
     override fun cancel(uuid: String) {

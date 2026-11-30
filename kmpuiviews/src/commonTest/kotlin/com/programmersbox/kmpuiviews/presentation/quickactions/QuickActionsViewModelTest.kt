@@ -14,6 +14,7 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerState
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository
@@ -81,6 +82,8 @@ private class FakeHandler : BackgroundWorkHandler {
     override fun syncCloudToLocal() = Unit
     override fun setupPeriodicCheckers() = Unit
     override fun sourceUpdate() = Unit
+    override fun runNow(workerKey: String): Boolean = false
+
     override fun cancel(uuid: String) = Unit
     override fun startBackup(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>?) = Unit
     override fun startRestore(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>?) = Unit
@@ -198,15 +201,26 @@ private fun report(updated: Int, startedAt: Long = NEW) = UpdateCheckReport(
     itemFailures = emptyList(),
 )
 
-private fun workerModel(status: String = "ENQUEUED") = WorkerInfoModel(
+private fun workerModel(status: String = "ENQUEUED", state: WorkerState = stateOf(status)) = WorkerInfoModel(
     id = "1",
     progress = emptyMap(),
     status = status,
+    state = state,
     nextScheduleTimeMillis = LocalDateTime(2026, 1, 1, 0, 0),
     tags = emptySet(),
     isPeriodic = true,
     workerName = "w",
 )
+
+// Android status strings to the state its mapper gives them
+private fun stateOf(status: String) = when (status) {
+    "RUNNING" -> WorkerState.Running
+    "BLOCKED" -> WorkerState.Waiting
+    "SUCCEEDED" -> WorkerState.Succeeded
+    "FAILED" -> WorkerState.Failed
+    "CANCELLED" -> WorkerState.Cancelled
+    else -> WorkerState.Scheduled
+}
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class QuickActionsViewModelTest {
@@ -562,6 +576,21 @@ class QuickActionsViewModelTest {
         vm.uiState.test {
             runCurrent()
             assertEquals(3, expectMostRecentItem().scheduledCount)
+        }
+    }
+
+    @Test
+    fun desktopTaskStateNamesAreCountedByState() = runTest {
+        // Desktop reports nucleus TaskState names, not WorkManager states
+        fakeHandler.workers.value = listOf(
+            workerModel("SCHEDULED", WorkerState.Scheduled),
+            workerModel("RUNNING", WorkerState.Running),
+            workerModel("INACTIVE", WorkerState.Succeeded),
+        )
+        val vm = vm()
+        vm.uiState.test {
+            runCurrent()
+            assertEquals(2, expectMostRecentItem().scheduledCount)
         }
     }
 

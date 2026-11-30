@@ -50,6 +50,9 @@ fun manualCheckState(
     // A fast run can finish before any active entry is observed; a report written by it still counts.
     val freshReport = report != null && requestedAtMillis != null && report.startedAt >= requestedAtMillis
     if (!sawRunning && !freshReport) return ManualCheckState.Idle
+    // The user stopped it: not a failure, and there is no report to show. Only when every entry is
+    // cancelled, so an older cancelled entry never hides a later run that failed.
+    if (!freshReport && work.isNotEmpty() && work.all { it.state == "CANCELLED" }) return ManualCheckState.Idle
     // Finished work entries from earlier runs are ignored; only a report written by this run counts.
     // A run that ended without writing one failed, and there is no report to view.
     val outcome = when {

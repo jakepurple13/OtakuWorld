@@ -10,6 +10,9 @@ interface WorkRepository {
     val manualCheck: Flow<List<WorkInfoKmp>>
     val allWorkCheck: Flow<List<WorkInfoKmp>>
     fun pruneWork()
+
+    /** False where [pruneWork] does nothing, so callers can hide the action. */
+    val canPruneWork: Boolean get() = true
     fun checkManually()
 
     /**
@@ -35,6 +38,7 @@ interface BackgroundWorkHandler {
     fun setupPeriodicCheckers()
     fun workerInfoFlow(): Flow<List<WorkerInfoModel>>
     fun sourceUpdate()
+    fun runNow(workerKey: String): Boolean
     fun cancel(uuid: String)
     fun startBackup(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>? = null)
     fun startRestore(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>? = null)

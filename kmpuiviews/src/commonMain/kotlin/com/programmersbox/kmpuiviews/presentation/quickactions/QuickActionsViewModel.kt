@@ -12,6 +12,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerState
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -106,8 +107,9 @@ class QuickActionsViewModel(
         QuickActionsUiState(
             checkState = manualCheckState(work, report, saw, requested, ever),
             lastCheckedAt = report?.finishedAt,
-            // Android keeps finished work in the list; only count work that is still scheduled.
-            scheduledCount = workers.count { it.status in activeStates }.takeIf { it > 0 },
+            // Finished work stays in the list; only count work that is still scheduled. By state, not
+            // status: desktop status strings are scheduler task states, not WorkManager ones.
+            scheduledCount = workers.count { it.state in scheduledWorkerStates }.takeIf { it > 0 },
             userRequested = requested != null,
             listCount = lists.takeIf { it > 0 },
             savedNotificationCount = saved.takeIf { it > 0 },
@@ -158,3 +160,5 @@ class QuickActionsViewModel(
         requestedAt.value = null
     }
 }
+
+private val scheduledWorkerStates = setOf(WorkerState.Running, WorkerState.Scheduled, WorkerState.Waiting)

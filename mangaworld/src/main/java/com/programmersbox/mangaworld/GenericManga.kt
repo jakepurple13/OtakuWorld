@@ -13,12 +13,14 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
 import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.kmpuiviews.utils.plus
+import com.programmersbox.kmpuiviews.workers.workerDisplay
 import com.programmersbox.manga.shared.ChapterHolder
 import com.programmersbox.manga.shared.GenericSharedManga
 import com.programmersbox.manga.shared.downloads.DownloadChapterWorker
@@ -62,6 +64,12 @@ val appModule = module {
         }
     }
     workerOf(::DownloadChapterWorker)
+    workerDisplay(
+        DownloadChapterWorker::class.java,
+        "Download chapter",
+        "Saves a chapter for offline reading.",
+        WorkerIcon.Download,
+    )
 
     navigation<Screen.SourcePreferences> { MihonPreferencesScreen(it.serviceName) }
 

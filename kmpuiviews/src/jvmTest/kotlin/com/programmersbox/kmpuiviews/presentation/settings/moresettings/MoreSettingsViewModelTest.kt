@@ -38,6 +38,8 @@ class MoreSettingsViewModelTest {
         override fun setupPeriodicCheckers() {}
         override fun workerInfoFlow(): Flow<List<WorkerInfoModel>> = flowOf(emptyList())
         override fun sourceUpdate() {}
+        override fun runNow(workerKey: String): Boolean = false
+
         override fun cancel(uuid: String) {}
         override fun startBackup(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>?) {
             backupCalledWith = file to selectedKeys

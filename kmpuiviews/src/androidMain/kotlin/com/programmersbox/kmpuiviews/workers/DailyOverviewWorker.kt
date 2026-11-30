@@ -110,6 +110,7 @@ class DailyOverviewWorker(
             throw e
         } catch (e: Exception) {
             koinCrashReporter().recordException(e)
+            reportRunFailure(e)
             Result.success()
         }
     }

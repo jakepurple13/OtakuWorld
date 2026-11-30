@@ -36,6 +36,11 @@ class DataStoreHandling {
         defaultValue = Clock.System.now().toEpochMilliseconds()
     )
 
+    val lastWorkRunPrune = DataStoreHandler(
+        key = longPreferencesKey("lastWorkRunPrune"),
+        defaultValue = 0L
+    )
+
     val lastUpdateCheckReport = DataStoreHandler(
         key = stringPreferencesKey("lastUpdateCheckReport"),
         defaultValue = ""

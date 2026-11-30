@@ -8,6 +8,9 @@ import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.google.firebase.perf.trace
+import com.programmersbox.kmpuiviews.repository.WorkRunHistory
+import kotlinx.coroutines.CancellationException
+import org.koin.core.context.GlobalContext
 import java.util.concurrent.TimeUnit
 
 class AppCleanupWorker(
@@ -30,7 +33,18 @@ class AppCleanupWorker(
                 }
         }
             .also { koinCrashReporter().log("Deleted $count files") }
+            .onFailure { reportRunFailure(it) }
+            .also { pruneRunHistory() }
             .workerReturn()
+    }
+
+    private suspend fun pruneRunHistory() {
+        try {
+            GlobalContext.get().get<WorkRunHistory>().pruneIfDue(System.currentTimeMillis())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+        }
     }
 
     companion object {
