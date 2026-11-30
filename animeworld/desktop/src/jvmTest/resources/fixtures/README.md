@@ -22,3 +22,17 @@ ffmpeg -y -f lavfi -i testsrc=size=320x180:rate=25 -f lavfi -i sine -t 3 -c:v li
   -c:a aac -f hls -hls_time 1 -hls_list_size 0 -hls_segment_filename 'seg%d.ts' index.m3u8
 cat seg0.ts seg1.ts seg2.ts > hls-download.ts
 ```
+
+`hls-quality-switch/` (~120 KB) is an HLS stream that switches quality mid-stream: two 2 s segments at 320x180,
+a discontinuity, then two 2 s segments at 640x360. `DesktopPlayerTest` checks the whole frame shows after the
+switch. With shorter low-quality segments libVLC opens its output at the larger size and the switch isn't exercised.
+Regenerate the segments from that directory with:
+
+```bash
+for n in 0 1; do
+  ffmpeg -y -f lavfi -i testsrc=size=320x180:rate=25 -t 2 -c:v libx264 -pix_fmt yuv420p -g 25 -f mpegts lo$n.ts
+  ffmpeg -y -f lavfi -i testsrc=size=640x360:rate=25 -t 2 -c:v libx264 -pix_fmt yuv420p -g 25 -f mpegts hi$n.ts
+done
+```
+
+`index.m3u8` is written by hand: `lo0.ts`, `lo1.ts`, `#EXT-X-DISCONTINUITY`, `hi0.ts`, `hi1.ts`, each `#EXTINF:2.0`.

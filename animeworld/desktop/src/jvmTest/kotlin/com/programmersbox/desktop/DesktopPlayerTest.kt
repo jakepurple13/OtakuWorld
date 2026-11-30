@@ -208,6 +208,35 @@ class DesktopPlayerTest {
         }
     }
 
+    /**
+     * HLS streams switch quality mid-episode. libVLC keeps reporting the old video size after the switch, so
+     * cropping to it showed only the top-left of the new, larger frame (a 2x jump showed one quadrant).
+     */
+    @Test
+    fun qualitySwitchShowsWholeFrame() {
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    val name = request.url.pathSegments.last()
+                    val bytes = DesktopPlayerTest::class.java.getResource("/fixtures/hls-quality-switch/$name")?.readBytes()
+                        ?: return MockResponse.Builder().code(404).build()
+                    val type = if (name.endsWith(".m3u8")) "application/vnd.apple.mpegurl" else "video/mp2t"
+                    return MockResponse.Builder().code(200).setHeader("Content-Type", type).body(Buffer().write(bytes)).build()
+                }
+            }
+            server.start()
+
+            val player = newPlayer()
+            player.open(PlayerSource.Stream(server.url("/hls/index.m3u8").toString(), emptyMap(), null))
+
+            // libVLC reports 320x180 for the 640x360 part; the decoder's padding rows (up to 368) may show.
+            awaitTrue("whole 640x360 frame after the switch", timeoutMs = 10_000) {
+                player.frame.value.let { it != null && it.width == 640 && it.height in 360..368 }
+            }
+            assertEquals(null, player.state.value.error)
+        }
+    }
+
     @Test
     fun httpErrorIsShown() {
         MockWebServer().use { server ->
