@@ -400,10 +400,8 @@ class DesktopPlayer(
         ) {
             if (closed.get()) return
             // Crop: keep the top-left video-sized region of the padded buffer.
-            val size = videoSize
-            val width = size?.width?.takeIf { it in 1..bufferFormat.width } ?: bufferFormat.width
-            val height = size?.height?.takeIf { it in 1..bufferFormat.height } ?: bufferFormat.height
-            val image = frames.copy(nativeBuffers[0], rowBytes = bufferFormat.width * 4, width = width, height = height)
+            val visible = visibleFrameSize(bufferFormat.width, bufferFormat.height, videoSize)
+            val image = frames.copy(nativeBuffers[0], rowBytes = bufferFormat.width * 4, width = visible.width, height = visible.height)
             sawFrame = true
             _frame.value = image
         }
@@ -423,6 +421,26 @@ class DesktopPlayer(
                 }
             )
         }
+    }
+}
+
+/** Largest decoder padding to crop off, per side (HEVC pads to 64-pixel blocks; H.264 to 16). */
+private const val MAX_DECODER_PADDING = 64
+
+/**
+ * The top-left part of a [bufferWidth]x[bufferHeight] frame to show. Decoders pad the picture (1080 lines to 1088), so
+ * it is cropped to [videoSize] when that is only padding smaller. libVLC keeps reporting the old size after an HLS
+ * stream switches quality, and cropping a 720p frame to a stale 360p size showed only its top-left quadrant, so any
+ * other size shows the whole buffer.
+ */
+internal fun visibleFrameSize(bufferWidth: Int, bufferHeight: Int, videoSize: Dimension?): Dimension {
+    if (videoSize == null || videoSize.width <= 0 || videoSize.height <= 0) return Dimension(bufferWidth, bufferHeight)
+    val padW = bufferWidth - videoSize.width
+    val padH = bufferHeight - videoSize.height
+    return if (padW in 0 until MAX_DECODER_PADDING && padH in 0 until MAX_DECODER_PADDING) {
+        Dimension(videoSize.width, videoSize.height)
+    } else {
+        Dimension(bufferWidth, bufferHeight)
     }
 }
 

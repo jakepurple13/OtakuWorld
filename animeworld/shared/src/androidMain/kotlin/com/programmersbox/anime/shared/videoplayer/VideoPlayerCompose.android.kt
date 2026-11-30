@@ -20,6 +20,7 @@ import android.media.AudioManager
 import android.provider.Settings
 import android.view.LayoutInflater
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
 import androidx.activity.compose.BackHandler
@@ -72,6 +73,11 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.graphicsLayer
@@ -98,6 +104,7 @@ import androidx.media3.common.C
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
@@ -227,7 +234,10 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         }
     }
 
-    val overlayVisibility = viewModel.visibility == VideoPlayerVisibility.Visible || !viewModel.isPlaying || viewModel.subtitleSheetOpen
+    // The bars stay up while the picture-size popover is open and hide while pinching.
+    var pictureSizeOpen by remember { mutableStateOf(false) }
+    val overlayVisibility = (viewModel.visibility == VideoPlayerVisibility.Visible || !viewModel.isPlaying || viewModel.subtitleSheetOpen || pictureSizeOpen) &&
+        !viewModel.pictureZoom.pinching
 
     // Pausing marks the controls visible, so resuming keeps them up for the full delay instead of
     // hiding them at once or not, depending on taps made while paused.
@@ -367,8 +377,17 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                 }
             }
             var draggingProgress: DraggingProgress? by remember { mutableStateOf(null) }
+            val haptics = LocalHapticFeedback.current
             MediaControlGestures(
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .pinchZoom(
+                        enabled = viewModel.pictureZoom.known,
+                        onGesture = { centroid, zoom, pan ->
+                            if (viewModel.pictureZoom.pinch(centroid, zoom, pan)) haptics.performHapticFeedback(HapticFeedbackType.SegmentTick)
+                        },
+                        onEnd = viewModel.pictureZoom::endPinch,
+                    ),
                 visible = true,
                 enabled = true,
                 gesturesEnabled = true,
@@ -402,6 +421,18 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                 ),
                 blur = blur,
                 topActions = {
+                    PictureSizeButton(
+                        size = viewModel.pictureZoom.size,
+                        level = viewModel.pictureZoom.level,
+                        presets = listOf(PicturePreset.Fit, PicturePreset.Fill, PicturePreset.Stretch),
+                        remember = if (viewModel.pictureZoom.showUrl != null) viewModel.pictureZoom.rememberSize else null,
+                        hint = "Pinch the video to zoom. Two fingers move it.",
+                        onSizeChange = viewModel.pictureZoom::change,
+                        onRememberChange = viewModel.pictureZoom::setRemember,
+                        onOpenChange = { pictureSizeOpen = it },
+                    )
+                    // Never leave the bars stuck up if the button goes away while open.
+                    DisposableEffect(Unit) { onDispose { pictureSizeOpen = false } }
                     CastButton(
                         onClick = {
                             // Already connected: send this episode straight to the TV (also the retry path after a failure).
@@ -551,7 +582,12 @@ fun VideoPlayer(
             override fun onTracksChanged(tracks: Tracks) {
                 viewModel.updateTextTracks(tracks)
             }
+
+            override fun onVideoSizeChanged(videoSize: VideoSize) {
+                viewModel.pictureZoom.video = videoSize.toPixels()
+            }
         }
+        viewModel.pictureZoom.video = exoPlayer.videoSize.toPixels()
         exoPlayer.addListener(listener)
         onDispose { exoPlayer.removeListener(listener) }
     }
@@ -575,8 +611,10 @@ fun VideoPlayer(
     }
 
     AndroidView(
-        modifier = modifier,
+        modifier = modifier.onSizeChanged { viewModel.pictureZoom.container = it.toSize() },
         onRelease = { it.player = null },
+        // Reads the zoom state, so it reruns whenever the size, pan, video or view size changes.
+        update = { view -> view.videoSurfaceView?.let { applySurfaceTransform(it, viewModel.pictureZoom.surfaceValues()) } },
         factory = {
             val playerView = if (useTextureView) {
                 LayoutInflater.from(context).inflate(R.layout.video_player_view, null) as PlayerView
@@ -610,6 +648,11 @@ fun VideoPlayer(
                     )
                     styledSubtitleView = subtitles
                 }
+                // Zooming scales the surface past the Fit-sized content frame. A parent's clipChildren clips each
+                // child to its own bounds, so both the content frame and this view must allow overflow; the
+                // AndroidView holder still clips the player to its own bounds.
+                (videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
+                clipChildren = false
             }
         }
     )
@@ -921,6 +964,8 @@ fun GestureBox(
     )
 }
 
+private fun VideoSize.toPixels() = Size(width * pixelWidthHeightRatio, height.toFloat())
+
 private fun setWindowBrightness(activity: Activity, brightness: Float) {
     val lp = activity.window.attributes
     lp.screenBrightness = brightness / 255.0f
@@ -972,6 +1017,8 @@ suspend fun PointerInputScope.detectMediaPlayerGesture(
             detectHorizontalDragGestures(
                 onDragStart = onDragStart,
                 onDragEnd = onDragEnd,
+                // A second finger cancels the drag (pinch zoom consumes it); end it the same way so playback resumes.
+                onDragCancel = onDragEnd,
                 onHorizontalDrag = { change, dragAmount ->
                     onDrag(dragAmount)
                     if (change.positionChange() != Offset.Zero) change.consume()
@@ -983,6 +1030,7 @@ suspend fun PointerInputScope.detectMediaPlayerGesture(
             detectVerticalDragGestures(
                 onDragStart = onVerticalDragStart,
                 onDragEnd = onVerticalDragEnd,
+                onDragCancel = onVerticalDragEnd,
                 onVerticalDrag = { change, dragAmount ->
                     onVerticalDrag(dragAmount, change)
                     if (change.positionChange() != Offset.Zero) change.consume()
