@@ -44,6 +44,9 @@ kotlin {
             implementation(commonLibs.multiplatform.lifecycle.runtime.compose)
 
             implementation(commonLibs.zoomableModifier)
+
+            implementation(commonLibs.filekit.core)
+            implementation(commonLibs.filekit.dialogs.compose)
         }
 
         androidMain.dependencies {
