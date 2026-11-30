@@ -81,6 +81,14 @@ fun UpdateChip(
     }
 }
 
+internal data class ReadyBannerText(val title: String, val subtitle: String)
+
+/** Short title so the version, the one useful detail, never gets cut off. */
+internal fun readyBannerText(appName: String, version: String) = ReadyBannerText(
+    title = "Update ready",
+    subtitle = "$appName $version · downloaded in the background",
+)
+
 /** Sends the Ready banner when a background download finishes. Place once, in the main window. */
 @Composable
 fun BackgroundReadyBanner(updater: DesktopUpdater) {
@@ -88,9 +96,10 @@ fun BackgroundReadyBanner(updater: DesktopUpdater) {
     val appName = koinInject<AppConfig>().appName
     LaunchedEffect(Unit) {
         updater.backgroundReady.collect { version ->
+            val text = readyBannerText(appName, version)
             notifier.success(
-                title = "$appName $version is ready",
-                subtitle = "Downloaded in the background",
+                title = text.title,
+                subtitle = text.subtitle,
                 icon = Icons.Default.RestartAlt,
                 action = "Restart",
                 key = "background-update",

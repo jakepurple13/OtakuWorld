@@ -549,6 +549,17 @@ private fun InternalDesktopUi(
                         val updater = koinInject<DesktopUpdater>()
                         LaunchedEffect(Unit) { updater.checkOnLaunch() }
                         LaunchedEffect(Unit) { updater.startBackgroundChecks() }
+                        // The update dialog lives in the main window; the chip in a torn-out window opens it, so bring
+                        // the main window forward instead of blocking it with a hidden modal.
+                        val showUpdateDialog by updater.showLaunchDialog.collectAsState()
+                        val updateAwtWindow = LocalAwtWindow.current
+                        LaunchedEffect(showUpdateDialog) {
+                            if (showUpdateDialog) {
+                                windowState.isMinimized = false
+                                updateAwtWindow?.toFront()
+                                updateAwtWindow?.requestFocus()
+                            }
+                        }
                         UpdateLaunchDialog(updater)
                         BackgroundReadyBanner(updater)
                         JustUpdatedSnackbar(updater)
