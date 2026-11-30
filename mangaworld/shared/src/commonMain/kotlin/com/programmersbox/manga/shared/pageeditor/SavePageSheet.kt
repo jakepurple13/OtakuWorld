@@ -35,6 +35,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import io.github.vinceglb.filekit.dialogs.compose.rememberFileSaverLauncher
 import io.github.vinceglb.filekit.write
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import kotlin.math.roundToLong
@@ -67,16 +68,22 @@ fun SavePageSheet(
     val scope = rememberCoroutineScope()
     val notifier = koinInject<InAppNotifier>()
     var busy by remember { mutableStateOf(false) }
+    var pendingFormat by remember { mutableStateOf(PageImageFormat.Png) }
 
     val launcher = rememberFileSaverLauncher(FileKitDialogSettings.createDefault()) { file ->
-        scope.launch {
-            busy = true
-            try {
-                handlePickedFile(file, format, encode, saveTo, onSaved)
-            } catch (e: Exception) {
-                notifier.error("Couldn't save page", subtitle = e.message)
-            } finally {
-                busy = false
+        if (file == null) {
+            busy = false
+        } else {
+            scope.launch {
+                try {
+                    handlePickedFile(file, pendingFormat, encode, saveTo, onSaved)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    notifier.error("Couldn't save page", subtitle = e.message)
+                } finally {
+                    busy = false
+                }
             }
         }
     }
@@ -89,20 +96,29 @@ fun SavePageSheet(
             format = format,
             onFormat = { format = it },
             busy = busy,
-            onCancel = onDismiss,
-            onChoose = { launcher.launch(suggestedName = suggestedName, defaultExtension = format.extension) },
+            onCancel = { if (!busy) onDismiss() },
+            onChoose = {
+                if (!busy) {
+                    busy = true
+                    pendingFormat = format
+                    launcher.launch(suggestedName = suggestedName, defaultExtension = format.extension)
+                }
+            },
         )
     }
 
     BoxWithConstraints {
         if (maxWidth >= WideSheetMinWidth) {
-            Dialog(onDismissRequest = onDismiss) {
+            Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
                 Surface(shape = MaterialTheme.shapes.extraLarge, tonalElevation = 6.dp) { content() }
             }
         } else {
             ModalBottomSheet(
-                onDismissRequest = onDismiss,
-                sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+                onDismissRequest = { if (!busy) onDismiss() },
+                sheetState = rememberModalBottomSheetState(
+                    skipPartiallyExpanded = true,
+                    confirmValueChange = { !busy },
+                ),
             ) { content() }
         }
     }

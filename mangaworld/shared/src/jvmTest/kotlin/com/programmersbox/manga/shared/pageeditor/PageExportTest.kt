@@ -15,7 +15,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PageExportTest {
@@ -63,5 +65,43 @@ class PageExportTest {
         )
         assertFalse(saved)
         assertFalse(called)
+    }
+
+    @Test
+    fun picked_file_encodes_saves_then_reports() = runTest {
+        val file = java.io.File.createTempFile("page", ".png")
+        val events = mutableListOf<String>()
+        val saved = handlePickedFile(
+            file = io.github.vinceglb.filekit.PlatformFile(file),
+            format = PageImageFormat.Png,
+            encode = { events += "encode"; byteArrayOf(1) },
+            saveTo = { _, _ -> events += "save" },
+            onSaved = { events += "saved:$it" },
+        )
+        assertTrue(saved)
+        assertEquals(listOf("encode", "save", "saved:${file.name}"), events)
+        file.delete()
+    }
+
+    @Test
+    fun failing_save_propagates_without_onSaved() = runTest {
+        val file = java.io.File.createTempFile("page", ".png")
+        var reported = false
+        assertFailsWith<IllegalStateException> {
+            handlePickedFile(
+                file = io.github.vinceglb.filekit.PlatformFile(file),
+                format = PageImageFormat.Png,
+                encode = { byteArrayOf(1) },
+                saveTo = { _, _ -> error("disk full") },
+                onSaved = { reported = true },
+            )
+        }
+        assertFalse(reported)
+        file.delete()
+    }
+
+    @Test
+    fun size_label_megabytes() {
+        assertEquals("about 1.9 MB", sizeLabel(2_000_000))
     }
 }
