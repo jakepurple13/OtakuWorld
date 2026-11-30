@@ -108,6 +108,7 @@ import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
 import com.programmersbox.kmpuiviews.updates.DataStoreUpdatePrefs
+import com.programmersbox.kmpuiviews.updates.BackgroundReadyBanner
 import com.programmersbox.kmpuiviews.updates.DesktopUpdater
 import com.programmersbox.kmpuiviews.updates.JustUpdatedSnackbar
 import com.programmersbox.kmpuiviews.updates.NucleusUpdaterEngine
@@ -547,7 +548,9 @@ private fun InternalDesktopUi(
                         BrowserWindow(window = mainWindow, controller = tabsController)
                         val updater = koinInject<DesktopUpdater>()
                         LaunchedEffect(Unit) { updater.checkOnLaunch() }
+                        LaunchedEffect(Unit) { updater.startBackgroundChecks() }
                         UpdateLaunchDialog(updater)
+                        BackgroundReadyBanner(updater)
                         JustUpdatedSnackbar(updater)
                     }
                 }

@@ -545,4 +545,19 @@ class DesktopUpdaterTest {
         assertEquals(2, engine.checkCalls)
         job.cancel()
     }
+
+    @Test
+    fun startTwiceRunsOneTimer() = runTest {
+        val engine = FakeUpdaterEngine()
+        val u = timed(engine, FakeUpdatePrefs(background = true))
+        val job = u.startBackgroundChecks()
+        val second = u.startBackgroundChecks()
+        try {
+            advance(6.hours)
+            assertEquals(1, engine.checkCalls)
+        } finally {
+            job.cancel()
+            second.cancel()
+        }
+    }
 }

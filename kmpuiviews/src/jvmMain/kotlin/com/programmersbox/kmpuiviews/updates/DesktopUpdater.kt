@@ -76,8 +76,13 @@ class DesktopUpdater(
     /** Bumped by [checkNow] so the periodic count starts over. */
     private val timerReset = MutableStateFlow(0)
 
-    /** Checks every [checkInterval] while background downloads are on. Runs until the returned job is cancelled. */
-    fun startBackgroundChecks(): Job = scope.launch {
+    private var timerJob: Job? = null
+
+    /**
+     * Checks every [checkInterval] while background downloads are on. Runs until the returned job is cancelled.
+     * Calling again while it runs returns the same job, so a recomposed window can't start a second timer.
+     */
+    fun startBackgroundChecks(): Job = timerJob?.takeIf { it.isActive } ?: scope.launch {
         timerReset.collectLatest {
             while (true) {
                 delay(checkInterval)
@@ -86,7 +91,7 @@ class DesktopUpdater(
                 }
             }
         }
-    }
+    }.also { timerJob = it }
 
     fun checkNow() {
         if (!canCheck()) return
