@@ -107,7 +107,7 @@ class WorkerComponentsTest {
         setWorkerContent {
             WorkerCard(
                 model = scheduled,
-                nowMillis = now,
+                nowMillis = { now },
                 expanded = true,
                 flash = false,
                 onToggle = {},
@@ -134,7 +134,7 @@ class WorkerComponentsTest {
         setWorkerContent {
             WorkerHero(
                 model = running,
-                nowMillis = now,
+                nowMillis = { now },
                 expanded = false,
                 onToggleDetails = {},
                 onStop = { stops++ },
@@ -151,7 +151,7 @@ class WorkerComponentsTest {
     @Test
     fun timelineLaneTapReportsWorker() = runComposeUiTest {
         var tapped: WorkerInfoModel? = null
-        setWorkerContent { WorkerTimeline(lanes = listOf(scheduled), nowMillis = now, onLaneClick = { tapped = it }) }
+        setWorkerContent { WorkerTimeline(lanes = listOf(scheduled), nowMillis = { now }, onLaneClick = { tapped = it }) }
         onNodeWithText("Check extensions").performClick()
         assertEquals(scheduled, tapped)
     }
@@ -163,7 +163,7 @@ class WorkerComponentsTest {
         setWorkerContent(is24Hour = true) {
             WorkerCard(
                 model = scheduled,
-                nowMillis = now,
+                nowMillis = { now },
                 expanded = true,
                 flash = false,
                 onToggle = {},

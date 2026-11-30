@@ -74,7 +74,7 @@ private val HeroShape = RoundedCornerShape(24.dp)
 @Composable
 fun WorkerHero(
     model: WorkerInfoModel,
-    nowMillis: Long,
+    nowMillis: () -> Long,
     expanded: Boolean,
     onToggleDetails: () -> Unit,
     onStop: () -> Unit,
@@ -112,19 +112,7 @@ fun WorkerHero(
                         Text(model.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                         if (model.isRunNow) RunNowTag()
                     }
-                    val subtitle = listOfNotNull(
-                        progress?.label,
-                        model.startedAtMillis?.let {
-                            stringResource(Res.string.worker_started_ago, formatDuration(nowMillis - it))
-                        }
-                    ).joinToString(" · ")
-                    if (subtitle.isNotEmpty()) {
-                        Text(
-                            subtitle,
-                            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                            color = scheme.onSurfaceVariant,
-                        )
-                    }
+                    HeroSubtitle(progress?.label, model.startedAtMillis, nowMillis)
                 }
                 IconButton(onClick = { confirming = !confirming }) {
                     Icon(Icons.Default.MoreVert, contentDescription = stringResource(Res.string.worker_stop_options))
@@ -242,19 +230,30 @@ private fun RunNowTag() {
     )
 }
 
+/** "<source> · started 4m 05s ago"; own restart scope so the 1 s tick only recomposes this line. */
+@Composable
+private fun HeroSubtitle(label: String?, startedAtMillis: Long?, nowMillis: () -> Long) {
+    val subtitle = listOfNotNull(
+        label,
+        startedAtMillis?.let { stringResource(Res.string.worker_started_ago, formatDuration(nowMillis() - it)) }
+    ).joinToString(" · ")
+    if (subtitle.isNotEmpty()) {
+        Text(
+            subtitle,
+            style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
 /** One-line hero when nothing runs: "Nothing running · next: <title> in <countdown>". */
 @Composable
 fun IdleHero(
     nextUp: WorkerInfoModel?,
-    nowMillis: Long,
+    nowMillis: () -> Long,
     modifier: Modifier = Modifier,
 ) {
     val scheme = MaterialTheme.colorScheme
-    val nothing = stringResource(Res.string.worker_nothing_running)
-    val nextAt = nextUp?.nextRunAtMillis
-    val next = if (nextUp != null && nextAt != null) {
-        stringResource(Res.string.worker_next_in, nextUp.title, formatDuration(nextAt - nowMillis))
-    } else null
     Surface(
         shape = HeroShape,
         color = scheme.surfaceContainer,
@@ -272,25 +271,37 @@ fun IdleHero(
             ) {
                 Icon(Icons.Default.Bedtime, contentDescription = null, modifier = Modifier.padding(9.dp))
             }
-            Text(
-                buildAnnotatedString {
-                    append(nothing)
-                    if (next != null && nextUp != null) {
-                        append(" · ")
-                        val titleAt = next.indexOf(nextUp.title)
-                        if (titleAt < 0) {
-                            append(next)
-                        } else {
-                            append(next.substring(0, titleAt))
-                            withStyle(SpanStyle(color = scheme.onSurface, fontWeight = FontWeight.SemiBold)) {
-                                append(nextUp.title)
-                            }
-                            append(next.substring(titleAt + nextUp.title.length))
-                        }
-                    }
-                },
-                style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
-            )
+            IdleText(nextUp, nowMillis)
         }
     }
+}
+
+/** Own restart scope so the 1 s countdown tick only recomposes this text. */
+@Composable
+private fun IdleText(nextUp: WorkerInfoModel?, nowMillis: () -> Long) {
+    val scheme = MaterialTheme.colorScheme
+    val nothing = stringResource(Res.string.worker_nothing_running)
+    val nextAt = nextUp?.nextRunAtMillis
+    val next = if (nextUp != null && nextAt != null) {
+        stringResource(Res.string.worker_next_in, nextUp.title, formatDuration(nextAt - nowMillis()))
+    } else null
+    Text(
+        buildAnnotatedString {
+            append(nothing)
+            if (next != null && nextUp != null) {
+                append(" · ")
+                val titleAt = next.indexOf(nextUp.title)
+                if (titleAt < 0) {
+                    append(next)
+                } else {
+                    append(next.substring(0, titleAt))
+                    withStyle(SpanStyle(color = scheme.onSurface, fontWeight = FontWeight.SemiBold)) {
+                        append(nextUp.title)
+                    }
+                    append(next.substring(titleAt + nextUp.title.length))
+                }
+            }
+        },
+        style = MaterialTheme.typography.bodyMedium.copy(fontFeatureSettings = "tnum"),
+    )
 }

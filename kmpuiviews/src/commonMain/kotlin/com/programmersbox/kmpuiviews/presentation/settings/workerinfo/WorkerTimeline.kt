@@ -65,7 +65,7 @@ private class LaneColors(val accent: Color, val track: Color, val surface: Color
 @Composable
 fun WorkerTimeline(
     lanes: List<WorkerInfoModel>,
-    nowMillis: Long,
+    nowMillis: () -> Long,
     onLaneClick: (WorkerInfoModel) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -125,7 +125,7 @@ fun WorkerTimeline(
                             }
                         }
                 ) {
-                    drawTimeline(lanes, laneColors, nowMillis, textMeasurer, timeFormat, muted, scheme.error, nowLabel)
+                    drawTimeline(lanes, laneColors, nowMillis(), textMeasurer, timeFormat, muted, scheme.error, nowLabel)
                 }
             }
             Row(

@@ -73,6 +73,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.format.DateTimeFormat
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -112,12 +113,50 @@ import kotlin.time.ExperimentalTime
 /** Same breakpoint as the Exceptions screen. */
 private val WORKER_TWO_PANE_WIDTH = 840.dp
 
-/** Phone list: "Running now" label, hero(es) or idle hero, "Today" label, timeline, "All work" row, chips. */
-private fun phoneCardIndex(state: WorkerScreenState, itemIndex: Int): Int =
-    1 + state.running.size.coerceAtLeast(1) + 4 + itemIndex
+/**
+ * Rows above the cards. The lists emit exactly these, so a card's index is `headers.size + its index`
+ * (no empty-filter row when the card exists).
+ */
+private sealed interface HeaderRow {
+    val key: String
+
+    data class Label(val text: StringResource) : HeaderRow {
+        override val key get() = "label-" + text.key
+    }
+
+    data object Idle : HeaderRow {
+        override val key get() = "idle"
+    }
+
+    data class Hero(val model: WorkerInfoModel) : HeaderRow {
+        override val key get() = "hero-" + model.id
+    }
+
+    data object Timeline : HeaderRow {
+        override val key get() = "timeline"
+    }
+
+    data object AllWork : HeaderRow {
+        override val key get() = "all-work"
+    }
+
+    data object Filters : HeaderRow {
+        override val key get() = "filters"
+    }
+}
+
+/** Phone list: "Running now", hero(es) or idle hero, "Today", timeline, "All work" row, chips. */
+private fun phoneHeaders(state: WorkerScreenState): List<HeaderRow> = buildList {
+    add(HeaderRow.Label(Res.string.worker_running_now))
+    if (state.running.isEmpty()) add(HeaderRow.Idle) else state.running.forEach { add(HeaderRow.Hero(it)) }
+    add(HeaderRow.Label(Res.string.worker_today))
+    add(HeaderRow.Timeline)
+    add(HeaderRow.AllWork)
+    add(HeaderRow.Filters)
+}
 
 /** Two-pane list: "All work" label, chips. */
-private fun paneCardIndex(itemIndex: Int): Int = 2 + itemIndex
+private val paneHeaders: List<HeaderRow> = listOf(HeaderRow.Label(Res.string.worker_all_work), HeaderRow.Filters)
 
 @OptIn(ExperimentalTime::class)
 private fun nowMillis(): Long = Clock.System.now().toEpochMilliseconds()
@@ -142,7 +181,9 @@ fun WorkerInfoScreen(
             }
         }
     }
-    val now by ticker.collectAsStateWithLifecycle(nowMillis())
+    // Components read the clock through this lambda, only where time is shown, so a tick doesn't recompose the screen.
+    val nowState = ticker.collectAsStateWithLifecycle(nowMillis())
+    val now = remember(nowState) { { nowState.value } }
     val dateFormat = LocalSystemDateTimeFormat.current
     val clipboard = LocalClipboardManager.current
     val scope = rememberCoroutineScope()
@@ -171,17 +212,6 @@ fun WorkerInfoScreen(
         }
     }
 
-    val onRunNow: (WorkerInfoModel) -> Unit = { model ->
-        val started = viewModel.runNow(model)
-        snack {
-            getString(
-                if (started) Res.string.worker_run_now_started else Res.string.worker_run_now_already,
-                model.title
-            )
-        }
-        // The new run shows up as a hero at the top.
-        if (started) scope.launch { listState.animateScrollToItem(0) }
-    }
     val onCopy: (WorkerInfoModel) -> Unit = { model ->
         scope.launch {
             clipboard.setText(AnnotatedString(detailsText(model, dateFormat)))
@@ -195,6 +225,18 @@ fun WorkerInfoScreen(
         val twoPane = maxWidth >= WORKER_TWO_PANE_WIDTH
         val screenHeight = maxHeight
 
+        val onRunNow: (WorkerInfoModel) -> Unit = { model ->
+            val started = viewModel.runNow(model)
+            snack {
+                getString(
+                    if (started) Res.string.worker_run_now_started else Res.string.worker_run_now_already,
+                    model.title
+                )
+            }
+            // The new run shows up as a hero at the top of the phone list.
+            if (started && !twoPane) scope.launch { listState.animateScrollToItem(0) }
+        }
+
         // Lane tap on queued work: switch to All, wait for the card to be in the list, scroll to it, flash it.
         LaunchedEffect(scrollTarget, twoPane) {
             val target = scrollTarget ?: return@LaunchedEffect
@@ -204,9 +246,9 @@ fun WorkerInfoScreen(
             if (ready != null) {
                 val index = ready.items.indexOfFirst { it.id == target }
                 if (twoPane) {
-                    paneListState.animateScrollToItem(paneCardIndex(index))
+                    paneListState.animateScrollToItem(paneHeaders.size + index)
                 } else {
-                    listState.animateScrollToItem(phoneCardIndex(ready, index))
+                    listState.animateScrollToItem(phoneHeaders(ready).size + index)
                 }
                 flashId = target
             }
@@ -221,6 +263,46 @@ fun WorkerInfoScreen(
                 viewModel.setFilter(WorkerFilter.All)
                 if (twoPane) selectedId = lane.id else expanded = expanded + lane.id
                 scrollTarget = lane.id
+            }
+        }
+
+        val header: @Composable (HeaderRow, Modifier) -> Unit = { row, modifier ->
+            when (row) {
+                is HeaderRow.Label -> SectionLabel(stringResource(row.text), modifier)
+                HeaderRow.Idle -> IdleHero(nextUp = state.nextUp, nowMillis = now, modifier = modifier)
+                is HeaderRow.Hero -> WorkerHero(
+                    model = row.model,
+                    nowMillis = now,
+                    expanded = row.model.id in heroExpanded,
+                    onToggleDetails = { heroExpanded = heroExpanded.toggle(row.model.id) },
+                    onStop = { viewModel.cancel(row.model.id) },
+                    onRunClick = onRunClick,
+                    modifier = modifier
+                )
+                HeaderRow.Timeline -> WorkerTimeline(
+                    lanes = state.lanes,
+                    nowMillis = now,
+                    onLaneClick = onLaneClick,
+                    modifier = modifier
+                )
+                HeaderRow.AllWork -> {
+                    val ids = state.items.map { it.id }
+                    val allOpen = ids.isNotEmpty() && expanded.containsAll(ids)
+                    SectionLabel(text = stringResource(Res.string.worker_all_work), modifier = modifier) {
+                        TextButton(
+                            onClick = { expanded = if (allOpen) expanded - ids.toSet() else expanded + ids },
+                            enabled = ids.isNotEmpty(),
+                        ) {
+                            Text(stringResource(if (allOpen) Res.string.worker_collapse_all else Res.string.worker_expand_all))
+                        }
+                    }
+                }
+                HeaderRow.Filters -> WorkerFilterRow(
+                    selected = state.filter,
+                    counts = state.counts,
+                    onSelect = viewModel::setFilter,
+                    modifier = modifier
+                )
             }
         }
 
@@ -288,6 +370,8 @@ fun WorkerInfoScreen(
                         WorkerTimeline(lanes = state.lanes, nowMillis = now, onLaneClick = onLaneClick)
                     }
                     val selected = state.items.firstOrNull { it.id == selectedId } ?: state.items.firstOrNull()
+                    // Keep the saved selection in step with the fallback when the selected work leaves the list.
+                    LaunchedEffect(selected?.id) { if (selected != null) selectedId = selected.id }
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
                         modifier = Modifier
@@ -302,17 +386,7 @@ fun WorkerInfoScreen(
                                 .weight(1f)
                                 .fillMaxHeight()
                         ) {
-                            item(key = "label-all") {
-                                SectionLabel(stringResource(Res.string.worker_all_work), Modifier.animateItem())
-                            }
-                            item(key = "filters") {
-                                WorkerFilterRow(
-                                    selected = state.filter,
-                                    counts = state.counts,
-                                    onSelect = viewModel::setFilter,
-                                    modifier = Modifier.animateItem()
-                                )
-                            }
+                            items(paneHeaders, key = { it.key }) { row -> header(row, Modifier.animateItem()) }
                             emptyFilterItem(state)
                             items(state.items, key = { it.id }) { model ->
                                 val isSelected = model.id == selected?.id
@@ -357,6 +431,7 @@ fun WorkerInfoScreen(
                                         expanded = true,
                                         flash = false,
                                         onToggle = {},
+                                        showChevron = false,
                                         onCancel = { viewModel.cancel(model.id) },
                                         onRunNow = { onRunNow(model) },
                                         onCopy = { onCopy(model) },
@@ -374,60 +449,7 @@ fun WorkerInfoScreen(
                     contentPadding = padding + PaddingValues(start = 12.dp, end = 12.dp, bottom = 24.dp),
                     modifier = Modifier.fillMaxSize()
                 ) {
-                    item(key = "label-running") {
-                        SectionLabel(stringResource(Res.string.worker_running_now), Modifier.animateItem())
-                    }
-                    if (state.running.isEmpty()) {
-                        item(key = "idle") {
-                            IdleHero(nextUp = state.nextUp, nowMillis = now, modifier = Modifier.animateItem())
-                        }
-                    } else {
-                        items(state.running, key = { "hero-" + it.id }) { model ->
-                            WorkerHero(
-                                model = model,
-                                nowMillis = now,
-                                expanded = model.id in heroExpanded,
-                                onToggleDetails = { heroExpanded = heroExpanded.toggle(model.id) },
-                                onStop = { viewModel.cancel(model.id) },
-                                onRunClick = onRunClick,
-                                modifier = Modifier.animateItem()
-                            )
-                        }
-                    }
-                    item(key = "label-today") {
-                        SectionLabel(stringResource(Res.string.worker_today), Modifier.animateItem())
-                    }
-                    item(key = "timeline") {
-                        WorkerTimeline(
-                            lanes = state.lanes,
-                            nowMillis = now,
-                            onLaneClick = onLaneClick,
-                            modifier = Modifier.animateItem()
-                        )
-                    }
-                    item(key = "label-all") {
-                        val ids = state.items.map { it.id }
-                        val allOpen = ids.isNotEmpty() && expanded.containsAll(ids)
-                        SectionLabel(
-                            text = stringResource(Res.string.worker_all_work),
-                            modifier = Modifier.animateItem()
-                        ) {
-                            TextButton(
-                                onClick = { expanded = if (allOpen) expanded - ids.toSet() else expanded + ids },
-                                enabled = ids.isNotEmpty(),
-                            ) {
-                                Text(stringResource(if (allOpen) Res.string.worker_collapse_all else Res.string.worker_expand_all))
-                            }
-                        }
-                    }
-                    item(key = "filters") {
-                        WorkerFilterRow(
-                            selected = state.filter,
-                            counts = state.counts,
-                            onSelect = viewModel::setFilter,
-                            modifier = Modifier.animateItem()
-                        )
-                    }
+                    items(phoneHeaders(state), key = { it.key }) { row -> header(row, Modifier.animateItem()) }
                     emptyFilterItem(state)
                     items(state.items, key = { it.id }) { model ->
                         WorkerCard(

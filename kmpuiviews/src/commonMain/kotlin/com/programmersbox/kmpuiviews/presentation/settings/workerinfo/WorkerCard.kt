@@ -104,7 +104,7 @@ private val CardShape = RoundedCornerShape(20.dp)
 @Composable
 fun WorkerCard(
     model: WorkerInfoModel,
-    nowMillis: Long,
+    nowMillis: () -> Long,
     expanded: Boolean,
     flash: Boolean,
     onToggle: () -> Unit,
@@ -113,6 +113,7 @@ fun WorkerCard(
     onCopy: () -> Unit,
     onRunClick: (WorkRun) -> Unit,
     modifier: Modifier = Modifier,
+    showChevron: Boolean = true,
 ) {
     val scheme = MaterialTheme.colorScheme
     val container by animateColorAsState(
@@ -160,20 +161,17 @@ fun WorkerCard(
                 WorkerIconBox(model.icon)
                 Column(Modifier.weight(1f)) {
                     Text(model.title, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
-                    Text(
-                        statusLine(model, nowMillis),
-                        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
-                        color = scheme.onSurfaceVariant,
-                        maxLines = 1,
-                    )
+                    StatusLine(model, nowMillis)
                 }
                 StateChip(model.state)
-                Icon(
-                    Icons.Default.KeyboardArrowDown,
-                    contentDescription = null,
-                    tint = scheme.onSurfaceVariant,
-                    modifier = Modifier.rotate(chevron)
-                )
+                if (showChevron) {
+                    Icon(
+                        Icons.Default.KeyboardArrowDown,
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.rotate(chevron)
+                    )
+                }
             }
             if (expanded) {
                 if (model.description.isNotEmpty()) {
@@ -236,6 +234,17 @@ fun WorkerCard(
             }
         }
     }
+}
+
+/** Own restart scope: the 1 s tick only recomposes this line, not the whole card. */
+@Composable
+private fun StatusLine(model: WorkerInfoModel, nowMillis: () -> Long) {
+    Text(
+        statusLine(model, nowMillis()),
+        style = MaterialTheme.typography.bodySmall.copy(fontFeatureSettings = "tnum"),
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        maxLines = 1,
+    )
 }
 
 @Composable
