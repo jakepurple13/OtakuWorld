@@ -11,6 +11,7 @@ import com.programmersbox.kmpuiviews.repository.PrereleaseRepository
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
 import org.koin.core.module.Module
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import com.programmersbox.kmpuiviews.telemetry.TelemetryController
@@ -32,6 +33,7 @@ val repositories = module {
     singleOf(::FavoritesSearchRepository)
     singleOf(::PrereleaseRepository)
     singleOf(::SetupRepository)
+    singleOf(::DownloadReadMarker)
     includes(platformRepositories())
     singleOf(::ListRepository)
     singleOf(::IncognitoRepository)

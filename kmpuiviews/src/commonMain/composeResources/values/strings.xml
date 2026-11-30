@@ -290,6 +290,10 @@
     <string name="for_later">For Later</string>
     <string name="add_to_for_later_list">Add to For Later list</string>
     <string name="show_download_button">Show Download Button</string>
+    <string name="when_downloading">When downloading</string>
+    <string name="download_keep_unread">Keep unread</string>
+    <string name="download_mark_read">Mark as read</string>
+    <string name="download_mark_watched">Mark as watched</string>
     <string name="show_list_detail_pane_for_lists">Show List Detail Pane for Lists</string>
     <string name="delete">Delete</string>
     <string name="catch_up">Catch up</string>

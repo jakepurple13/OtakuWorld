@@ -56,6 +56,8 @@ message Settings {
   string translationTargetLanguage = 46;
   // Epoch millis a target language was last used, keyed by language code.
   map<string, int64> translationLastUsed = 47;
+  // Mark a chapter/episode as read once its download finishes.
+  bool markReadOnDownload = 48;
 }
 
 message GlobalSearchLanguageOverride {
