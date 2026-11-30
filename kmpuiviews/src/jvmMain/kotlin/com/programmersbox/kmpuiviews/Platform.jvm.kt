@@ -246,6 +246,11 @@ class MangaDesktopSettings(
         defaultValue = true
     )
 
+    val downloadUpdatesInBackground = DataStoreHandler(
+        key = booleanPreferencesKey("downloadUpdatesInBackground"),
+        defaultValue = false
+    )
+
     val skippedUpdateVersion = DataStoreHandler(
         key = stringPreferencesKey("skippedUpdateVersion"),
         defaultValue = ""

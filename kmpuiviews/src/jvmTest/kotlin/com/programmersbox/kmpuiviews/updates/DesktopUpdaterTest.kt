@@ -12,8 +12,11 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import java.io.File
@@ -65,8 +68,10 @@ private class FakeUpdaterEngine(
 private class FakeUpdatePrefs(
     var launch: Boolean = true,
     var skipped: String = "",
+    var background: Boolean = false,
 ) : UpdatePrefs {
     override suspend fun checkOnLaunch() = launch
+    override suspend fun downloadInBackground() = background
     override suspend fun skippedVersion() = skipped
     override suspend fun setSkippedVersion(version: String) {
         skipped = version
@@ -352,5 +357,78 @@ class DesktopUpdaterTest {
             DesktopUpdateState.Error("Couldn’t install the update. Use Download from GitHub to install it yourself."),
             u.state.value
         )
+    }
+
+    private fun TestScope.collectReady(u: DesktopUpdater): MutableList<String> {
+        val emitted = mutableListOf<String>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { u.backgroundReady.toList(emitted) }
+        return emitted
+    }
+
+    @Test
+    fun backgroundLaunchDownloadsWithoutDialog() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(background = true))
+        val emitted = collectReady(u)
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertTrue(u.state.value is DesktopUpdateState.Downloading)
+        assertFalse(u.showLaunchDialog.value)
+        engine.progress.emit(DownloadProgress(100, 100, 100.0, File("f.dmg")))
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Ready("34.0.0"), u.state.value)
+        assertFalse(u.showLaunchDialog.value)
+        assertEquals(listOf("34.0.0"), emitted)
+    }
+
+    @Test
+    fun backgroundLaunchSkipsSkippedVersion() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(background = true, skipped = "34.0.0"))
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Available("34.0.0", UpdateLevel.PATCH), u.state.value)
+        assertFalse(u.showLaunchDialog.value)
+    }
+
+    @Test
+    fun backgroundNeedsCheckAutomatically() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(launch = false, background = true))
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(0, engine.checkCalls)
+    }
+
+    @Test
+    fun backgroundOffKeepsLaunchDialog() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine, FakeUpdatePrefs(background = false))
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Available("34.0.0", UpdateLevel.PATCH), u.state.value)
+        assertTrue(u.showLaunchDialog.value)
+    }
+
+    @Test
+    fun manualDownloadDoesNotEmitBackgroundReady() = runTest {
+        val engine = FakeUpdaterEngine(result = available("34.0.0"))
+        val u = updater(engine)
+        val emitted = collectReady(u)
+        u.checkOnLaunch()
+        advanceUntilIdle()
+        u.download()
+        advanceUntilIdle()
+        engine.progress.emit(DownloadProgress(100, 100, 100.0, File("f.dmg")))
+        advanceUntilIdle()
+        assertEquals(DesktopUpdateState.Ready("34.0.0"), u.state.value)
+        assertTrue(emitted.isEmpty())
+    }
+
+    @Test
+    fun showDialogOpensDialog() = runTest {
+        val u = updater(FakeUpdaterEngine())
+        u.showDialog()
+        assertTrue(u.showLaunchDialog.value)
     }
 }
