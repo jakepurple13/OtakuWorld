@@ -22,6 +22,11 @@ import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.subtitlegen.DesktopSubtitleGenerator
+import com.programmersbox.anime.shared.subtitlegen.DesktopSubtitleSetup
+import com.programmersbox.anime.shared.subtitlegen.GuideOs
+import com.programmersbox.anime.shared.subtitlegen.Homebrew
+import com.programmersbox.anime.shared.subtitlegen.findBrew
+import com.programmersbox.anime.shared.subtitlegen.resolveWhisperCli
 import com.programmersbox.desktop.motion.animeMotionCatalog
 import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.anime.shared.subtitlegen.SubtitleGenerator
@@ -201,10 +206,30 @@ fun main(args: Array<String>) {
                 )
             }
             single {
+                val osName = System.getProperty("os.name")
+                val os = when {
+                    osName.startsWith("Mac") -> GuideOs.Mac
+                    osName.startsWith("Windows") -> GuideOs.Windows
+                    else -> GuideOs.Linux
+                }
+                DesktopSubtitleSetup(
+                    scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                    os = os,
+                    brew = if (os == GuideOs.Mac) findBrew()?.let(::Homebrew) else null,
+                    findFfmpeg = { get<VideoExportManager>().ffmpeg() },
+                    ffmpegInstaller = get(),
+                    findWhisper = { resolveWhisperCli(get(), get()) },
+                    whisperInstaller = get(),
+                    model = get<WhisperModelStore>().summary,
+                    downloadModel = { get<WhisperModelStore>().ensureSelected(it) },
+                )
+            }
+            single {
                 DesktopSubtitleGenerator(
                     scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
                     settings = get(),
                     models = get(),
+                    setup = get<DesktopSubtitleSetup>(),
                     ffmpeg = { get<VideoExportManager>().ffmpeg() },
                     installer = get(),
                     onSidecarsChanged = { get<VideoLibrarySource>().rescan() },

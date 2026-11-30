@@ -8,6 +8,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -56,6 +57,12 @@ class DesktopSubtitleGeneratorTest {
         scope = scope,
         settings = settings,
         models = models,
+        setup = object : SubtitleSetup {
+            override val tools = MutableStateFlow(emptyList<ToolStatus>())
+            override val os = GuideOs.Linux
+            override fun installAll() = Unit
+            override fun recheck() = Unit
+        },
         ffmpeg = ffmpeg,
         whisper = whisper,
         isMac = isMac,
