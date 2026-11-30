@@ -25,6 +25,7 @@ import com.programmersbox.anime.shared.subtitlegen.DesktopSubtitleGenerator
 import com.programmersbox.desktop.motion.animeMotionCatalog
 import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.anime.shared.subtitlegen.SubtitleGenerator
+import com.programmersbox.anime.shared.subtitlegen.FfmpegInstaller
 import com.programmersbox.anime.shared.subtitlegen.WhisperCliInstaller
 import com.programmersbox.anime.shared.subtitlegen.WhisperModelStore
 import com.programmersbox.anime.shared.subtitles.JvmSubtitleSettingsRepository
@@ -174,6 +175,14 @@ fun main(args: Array<String>) {
                     settings = get(),
                     trayState = get(),
                     subtitleFallback = get(),
+                    installer = get(),
+                )
+            }
+            single {
+                FfmpegInstaller(
+                    installRoot = File(get<AppDirs>().getUserDataDir(), "ffmpeg"),
+                    client = OkHttpClient.Builder().followSslRedirects(false).build(),
+                    scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
                 )
             }
             single {

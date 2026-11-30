@@ -6,6 +6,8 @@ import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.downloads.isBaseTaken
 import com.programmersbox.anime.shared.downloads.uniqueBaseName
+import com.programmersbox.anime.shared.subtitlegen.CliInstall
+import com.programmersbox.anime.shared.subtitlegen.FfmpegInstaller
 import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -48,6 +50,7 @@ class VideoExportManager(
     private val settings: AnimeDesktopSettings,
     private val trayState: TrayState?,
     private val subtitleFallback: SubtitleFallbackDirs,
+    private val installer: FfmpegInstaller? = null,
 ) {
     private val jobs = mutableMapOf<String, Job>()
     private val _exports = MutableStateFlow<Map<String, VideoExport>>(emptyMap())
@@ -55,14 +58,17 @@ class VideoExportManager(
 
     /**
      * The ffmpeg to run: the configured path when it exists, else Homebrew's keg-only `ffmpeg-full` (the build
-     * with libass, for burning in), else the first one on PATH or a usual install dir.
+     * with libass, for burning in), else the one AnimeWorld downloaded, else the first one on PATH or a usual
+     * install dir.
      */
     suspend fun ffmpeg(): File? = withContext(Dispatchers.IO) {
         val configured = settings.ffmpegPath.get().takeIf { it.isNotBlank() }?.let(::File)
         if (configured != null && configured.canExecute()) return@withContext configured
         val exe = if (System.getProperty("os.name").startsWith("Windows")) "ffmpeg.exe" else "ffmpeg"
-        val dirs = listOf("/opt/homebrew/opt/ffmpeg-full/bin", "/usr/local/opt/ffmpeg-full/bin") +
-            System.getenv("PATH").orEmpty().split(File.pathSeparator) +
+        listOf("/opt/homebrew/opt/ffmpeg-full/bin", "/usr/local/opt/ffmpeg-full/bin")
+            .map { File(it, exe) }.firstOrNull { it.canExecute() }?.let { return@withContext it }
+        (installer?.state?.value as? CliInstall.Ready)?.let { return@withContext it.file }
+        val dirs = System.getenv("PATH").orEmpty().split(File.pathSeparator) +
             listOf("/opt/homebrew/bin", "/usr/local/bin", "/usr/bin")
         dirs.filter { it.isNotBlank() }.map { File(it, exe) }.firstOrNull { it.canExecute() }
     }
