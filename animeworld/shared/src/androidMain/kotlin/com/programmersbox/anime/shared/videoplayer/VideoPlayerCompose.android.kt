@@ -630,8 +630,11 @@ fun VideoPlayer(
                         FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
                     )
                 }
-                // Zooming scales the surface past the Fit-sized content frame; only the player's own bounds clip it.
+                // Zooming scales the surface past the Fit-sized content frame. A parent's clipChildren clips each
+                // child to its own bounds, so both the content frame and this view must allow overflow; the
+                // AndroidView holder still clips the player to its own bounds.
                 (videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
+                clipChildren = false
                 styledSubtitleView = subtitles
             }
         }
