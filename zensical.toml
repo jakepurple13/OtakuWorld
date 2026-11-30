@@ -22,6 +22,7 @@ supabase/
 benchmarking.md
 performance.md
 RELEASING.md
+CI.md
 """
 
 nav = [

@@ -72,9 +72,10 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
 
             else -> result.fold(
                 onSuccess = {
-                    val source = remember(videoScreen) { playerSource(videoScreen, storageHolder) }
+                    // The show is read once per source: another tab taking over StorageHolder must not rekey this one.
+                    val (source, showUrl) = remember(videoScreen) { playerSource(videoScreen, storageHolder) to storageHolder.showUrl }
                     val subtitles = remember(source) { externalSubtitles(source, storageHolder, subtitleFallback) }
-                    PlayerHost(it, videoScreen, source, subtitles, storageHolder.storageModel?.headers.orEmpty())
+                    PlayerHost(it, videoScreen, source, showUrl, subtitles, storageHolder.storageModel?.headers.orEmpty())
                 },
                 onFailure = { PlayerUnavailable("The video player couldn't start: libVLC failed to load (${it.message}).") },
             )
@@ -83,13 +84,21 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
 }
 
 @Composable
-private fun PlayerHost(factory: MediaPlayerFactory, videoScreen: VideoScreen, source: PlayerSource, subtitles: List<KmpSubtitle>, streamHeaders: Map<String, String>) {
+private fun PlayerHost(
+    factory: MediaPlayerFactory,
+    videoScreen: VideoScreen,
+    source: PlayerSource,
+    showUrl: String?,
+    subtitles: List<KmpSubtitle>,
+    streamHeaders: Map<String, String>,
+) {
     val tab = LocalTabId.current
     val player = if (tab == null) rememberScreenPlayer(factory, source) else rememberTabPlayer(tab, factory, source, videoScreen)
     MarkWatchedAtNinetyPercent(player, videoScreen)
     DesktopPlayerScreen(
         player,
         title = videoScreen.showName,
+        showUrl = showUrl,
         externalSubtitles = subtitles,
         referer = videoScreen.referer,
         streamHeaders = streamHeaders,
@@ -156,9 +165,16 @@ private fun externalSubtitles(
     is PlayerSource.Stream -> storageHolder.storageModel?.subtitles.orEmpty()
 }
 
-/** Downloads play from their file; everything else streams the resolved [StorageHolder] video with its headers. */
-private fun playerSource(videoScreen: VideoScreen, storageHolder: StorageHolder): PlayerSource {
-    if (videoScreen.downloadOrStream) return PlayerSource.LocalFile(videoScreen.showPath)
+/**
+ * Downloads play from their file; everything else streams the resolved [StorageHolder] video with its headers.
+ * A download has no show of its own, so it also clears [StorageHolder.showUrl]: it must never save a
+ * picture size under the show last opened from Details.
+ */
+internal fun playerSource(videoScreen: VideoScreen, storageHolder: StorageHolder): PlayerSource {
+    if (videoScreen.downloadOrStream) {
+        storageHolder.showUrl = null
+        return PlayerSource.LocalFile(videoScreen.showPath)
+    }
     val storage = storageHolder.storageModel
     return PlayerSource.Stream(
         url = storage?.link ?: videoScreen.showPath,

@@ -172,7 +172,8 @@ suspend fun resolveWhisperCli(
 ): File? {
     val configured = settings.whisperPath.get().takeIf { it.isNotBlank() }?.let(::File)
     if (configured != null && withContext(Dispatchers.IO) { configured.canExecute() }) return configured
-    (installer?.state?.value as? CliInstall.Ready)?.let { return it.file }
+    // A Ready copy deleted from disk falls through, so locateWhisperCli can download it again.
+    (installer?.state?.value as? CliInstall.Ready)?.file?.takeIf { withContext(Dispatchers.IO) { it.isFile } }?.let { return it }
     return search()
 }
 

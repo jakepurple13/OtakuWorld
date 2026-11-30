@@ -264,6 +264,7 @@ class GenericAnime(
             storageHolder.sourceName = runCatching { model.source.serviceName }.getOrNull()
             storageHolder.showTitle = infoModel.title
             storageHolder.posterUrl = infoModel.imageUrl
+            storageHolder.showUrl = infoModel.url
             navController.navigate(
                 VideoScreen(
                     showPath = storage.link.orEmpty(),

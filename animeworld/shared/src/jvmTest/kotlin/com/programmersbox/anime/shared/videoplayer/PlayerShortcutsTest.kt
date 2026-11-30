@@ -7,8 +7,15 @@ class PlayerShortcutsTest {
     @Test
     fun keysTextMatchesTodaysSheet() {
         assertEquals(
-            listOf("Space / K", "← / →", "J / L", "S", "↑ / ↓ / wheel", "M", "F / double-click", "C", "Shift + C", "[ / ]", "0–9", "H / click", "?", "Esc"),
+            listOf(
+                "Space / K", "← / →", "J / L", "S", "↑ / ↓ / wheel", "M", "F / double-click", "C", "Shift + C", "[ / ]",
+                "Z", "Shift + Z", "+ / -", "Ctrl/⌘ + wheel", "0–9", "H / click", "?", "Esc",
+            ),
             PlayerShortcuts.map { it.keysText },
+        )
+        assertEquals(
+            listOf("Picture size: next preset", "Picture size: reset", "Zoom in / out", "Zoom around the pointer"),
+            PlayerShortcuts.subList(10, 14).map { it.label },
         )
         assertEquals("This sheet", PlayerShortcuts.single { it.keys == listOf("?") }.label)
         assertEquals("Player shortcuts sheet", PlayerShortcuts.single { it.keys == listOf("?") }.listLabel)

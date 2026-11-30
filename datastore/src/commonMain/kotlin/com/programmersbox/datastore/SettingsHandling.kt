@@ -412,6 +412,41 @@ class NewSettingsHandling(
         update = { copy(blurKind = it) },
         defaultValue = BlurKind.Haze
     )
+
+    @Composable
+    fun rememberNativeBlurProgressive() = preferences.rememberPreference(
+        key = { it.nativeBlurProgressive ?: NATIVE_BLUR_PROGRESSIVE_DEFAULT },
+        update = { copy(nativeBlurProgressive = it) },
+        defaultValue = NATIVE_BLUR_PROGRESSIVE_DEFAULT
+    )
+
+    @Composable
+    fun rememberNativeBlurRadius() = preferences.rememberPreference(
+        key = { it.nativeBlurRadius ?: NATIVE_BLUR_RADIUS_DEFAULT },
+        update = { copy(nativeBlurRadius = it) },
+        defaultValue = NATIVE_BLUR_RADIUS_DEFAULT
+    )
+
+    @Composable
+    fun rememberNativeBlurFade() = preferences.rememberPreference(
+        key = { it.nativeBlurFade ?: NATIVE_BLUR_FADE_DEFAULT },
+        update = { copy(nativeBlurFade = it) },
+        defaultValue = NATIVE_BLUR_FADE_DEFAULT
+    )
+
+    @Composable
+    fun rememberNativeBlurTint() = preferences.rememberPreference(
+        key = { it.nativeBlurTint ?: NATIVE_BLUR_TINT_DEFAULT },
+        update = { copy(nativeBlurTint = it) },
+        defaultValue = NATIVE_BLUR_TINT_DEFAULT
+    )
+
+    companion object {
+        const val NATIVE_BLUR_PROGRESSIVE_DEFAULT = true
+        const val NATIVE_BLUR_RADIUS_DEFAULT = 24f
+        const val NATIVE_BLUR_FADE_DEFAULT = 0.5f
+        const val NATIVE_BLUR_TINT_DEFAULT = 0.35f
+    }
 }
 
 @Composable

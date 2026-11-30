@@ -147,14 +147,15 @@ fun main(args: Array<String>) {
             single {
                 val holder = get<StorageHolder>()
                 object : TabHandoff {
-                    override fun capture(): Any? = Triple(holder.storageModel, holder.showTitle, holder.posterUrl)
+                    override fun capture(): Any? = listOf(holder.storageModel, holder.showTitle, holder.posterUrl, holder.showUrl)
 
                     override fun restore(state: Any?) {
                         @Suppress("UNCHECKED_CAST")
-                        val (storage, title, poster) = state as Triple<KmpStorage?, String?, String?>
-                        holder.storageModel = storage
-                        holder.showTitle = title
-                        holder.posterUrl = poster
+                        val (storage, title, poster, showUrl) = state as List<Any?>
+                        holder.storageModel = storage as KmpStorage?
+                        holder.showTitle = title as String?
+                        holder.posterUrl = poster as String?
+                        holder.showUrl = showUrl as String?
                     }
                 }
             } bind TabHandoff::class

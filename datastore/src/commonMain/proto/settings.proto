@@ -56,8 +56,16 @@ message Settings {
   string translationTargetLanguage = 46;
   // Epoch millis a target language was last used, keyed by language code.
   map<string, int64> translationLastUsed = 47;
+  // BlurKind.Native settings. Optional so settings saved before they existed read as unset.
+  optional bool nativeBlurProgressive = 48;
+  // Strongest blur radius in dp.
+  optional float nativeBlurRadius = 49;
+  // How far a progressive blur reaches past the bar, as a fraction of the bar's height.
+  optional float nativeBlurFade = 50;
+  // Alpha of the surface tint drawn over the blur.
+  optional float nativeBlurTint = 51;
   // Mark a chapter/episode as read once its download finishes.
-  bool markReadOnDownload = 48;
+  bool markReadOnDownload = 52;
 }
 
 message GlobalSearchLanguageOverride {
@@ -81,6 +89,7 @@ enum BlurKind {
   Haze = 0;
   LiquidGlass = 1;
   HazeGlass = 2;
+  Native = 3;
 }
 
 enum BlurType {

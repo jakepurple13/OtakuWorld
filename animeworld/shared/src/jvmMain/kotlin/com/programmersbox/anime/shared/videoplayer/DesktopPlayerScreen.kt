@@ -12,7 +12,11 @@ import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -29,6 +33,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -60,7 +65,9 @@ import androidx.compose.ui.awt.ComposeWindow
 import androidx.compose.ui.awt.LocalAwtWindow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
@@ -79,7 +86,11 @@ import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.isCtrlPressed
+import androidx.compose.ui.input.pointer.isMetaPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
@@ -108,7 +119,6 @@ import org.koin.compose.koinInject
 import java.awt.Point
 import java.awt.Toolkit
 import java.awt.image.BufferedImage
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 private const val CONTROLS_HIDE_DELAY_MS = 3_000L
@@ -133,7 +143,8 @@ private val HiddenCursor by lazy {
  * the mouse shows them (they auto-hide after 3 s while playing), a double-click toggles fullscreen,
  * and the keyboard map is
  * listed in [ShortcutSheet]. [externalSubtitles] are fetched with [referer]; embedded subtitle
- * tracks come from [player].
+ * tracks come from [player]. The picture size is remembered for [showUrl]; null (a download) keeps
+ * it for this screen only.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
@@ -141,6 +152,7 @@ fun DesktopPlayerScreen(
     player: DesktopPlayer,
     title: String,
     modifier: Modifier = Modifier,
+    showUrl: String? = null,
     externalSubtitles: List<KmpSubtitle> = emptyList(),
     referer: String? = null,
     streamHeaders: Map<String, String> = emptyMap(),
@@ -176,12 +188,14 @@ fun DesktopPlayerScreen(
     val blur = rememberPlayerBlur(blurOn)
     val feedback = remember { PlayerFeedback() }
     val fullscreen = rememberFullscreen()
+    val zoom = rememberPictureZoom(player, showUrl)
+    var pictureSizeOpen by remember { mutableStateOf(false) }
 
     val barInteraction = remember { MutableInteractionSource() }
     val barHovered by barInteraction.collectIsHoveredAsState()
     var seeking by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
-    val overlayOpen = subtitleSheetOpen || subtitleSettingsOpen || shortcutsOpen
+    val overlayOpen = subtitleSheetOpen || subtitleSettingsOpen || shortcutsOpen || pictureSizeOpen
     val barsShown = controlsVisible || overlayOpen
     // Bumped by anything that should restart the hide timer.
     var activity by remember { mutableIntStateOf(0) }
@@ -263,6 +277,8 @@ fun DesktopPlayerScreen(
         )
     }
 
+    fun showPictureSize() = feedback.hud(Icons.Default.AspectRatio, pictureHudText(zoom.size))
+
     /** Handles a key press; false lets it through (e.g. to a focused text field). */
     fun onKey(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
@@ -277,6 +293,7 @@ fun DesktopPlayerScreen(
         }
         val question = event.utf16CodePoint == '?'.code || (event.key == Key.Slash && event.isShiftPressed)
         if (shortcutsOpen && !question && event.key != Key.Escape) return true
+        val zoomKey = zoomKeyFor(event.key, event.isShiftPressed)
         when {
             question -> shortcutsOpen = !shortcutsOpen
             event.key == Key.Escape -> when {
@@ -300,6 +317,7 @@ fun DesktopPlayerScreen(
             event.key == Key.LeftBracket -> changeRate(state.rate - RATE_STEP)
             event.key == Key.RightBracket -> changeRate(state.rate + RATE_STEP)
             event.key == Key.H -> if (barsShown) controlsVisible = false else showBars()
+            zoomKey != null -> if (zoom.onKey(zoomKey)) showPictureSize()
             digitOf(event.key) != null -> {
                 if (state.durationMs > 0) player.seekTo(state.durationMs * digitOf(event.key)!! / 10)
                 showBars()
@@ -342,8 +360,16 @@ fun DesktopPlayerScreen(
                 focusRequester.requestFocus()
             }
             .onPointerEvent(PointerEventType.Scroll) { event ->
-                val dy = event.changes.firstOrNull()?.scrollDelta?.y ?: 0f
-                if (dy != 0f) changeVolume(if (dy < 0) VOLUME_STEP else -VOLUME_STEP)
+                val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                val dy = change.scrollDelta.y
+                when {
+                    dy == 0f -> Unit
+                    // Ctrl or ⌘ + wheel zooms around the pointer; the plain wheel stays volume.
+                    event.keyboardModifiers.isCtrlPressed || event.keyboardModifiers.isMetaPressed ->
+                        if (zoom.zoomAt(scrollZoomRatio(dy), change.position)) showPictureSize()
+
+                    else -> changeVolume(if (dy < 0) VOLUME_STEP else -VOLUME_STEP)
+                }
             }
             .onPreviewKeyEvent(::onKey)
             .focusRequester(focusRequester)
@@ -351,9 +377,11 @@ fun DesktopPlayerScreen(
     ) {
         VideoFrame(
             player.frame.collectAsState(),
+            zoom,
             Modifier
                 .fillMaxSize()
                 .playerBlurSource(blur, style)
+                .pointerInput(zoom) { detectPicturePan(zoom) }
                 .pointerInput(Unit) {
                     detectTapGestures(
                         onTap = { if (currentBarsShown) controlsVisible = false else showBars() },
@@ -418,6 +446,19 @@ fun DesktopPlayerScreen(
                     onToggleMute = ::toggleMute,
                     onVolumeChange = player::setVolume,
                 )
+                PictureSizeButton(
+                    size = zoom.size,
+                    level = zoom.level(),
+                    presets = PicturePreset.entries,
+                    remember = if (zoom.showUrl != null) zoom.rememberSize else null,
+                    hint = "Drag the picture to move it when it's bigger than the screen.",
+                    // A new preset recenters; a slider move zooms around the center.
+                    onSizeChange = { zoom.change(it, anchor = if (it.preset != zoom.size.preset) null else Offset.Zero) },
+                    onRememberChange = zoom::setRemember,
+                    onOpenChange = { pictureSizeOpen = it },
+                )
+                // The bars stay up while the popover is open; never leave them stuck if the button goes away.
+                DisposableEffect(Unit) { onDispose { pictureSizeOpen = false } }
                 if (fullscreen.available) {
                     IconButton(onClick = fullscreen::toggle) {
                         Icon(
@@ -509,20 +550,35 @@ private fun RowScope.VolumeControl(volume: Int, muted: Boolean, onToggleMute: ()
     )
 }
 
-/** Draws the latest frame letterboxed; reading the frame only in the draw phase keeps frames from recomposing. */
+/**
+ * Draws the latest frame at [zoom]'s picture size, clipped to the player. Reading the frame and the
+ * zoom only in the draw phase keeps frames and zoom changes from recomposing.
+ */
 @Composable
-private fun VideoFrame(frame: State<ImageBitmap?>, modifier: Modifier) {
-    Canvas(modifier) {
+private fun VideoFrame(frame: State<ImageBitmap?>, zoom: PictureZoomState, modifier: Modifier) {
+    Canvas(modifier.clipToBounds()) {
         val image = frame.value ?: return@Canvas
-        val scale = min(size.width / image.width, size.height / image.height)
-        val width = (image.width * scale).roundToInt()
-        val height = (image.height * scale).roundToInt()
+        val rect = zoom.place(size, Size(image.width.toFloat(), image.height.toFloat())) ?: return@Canvas
         drawImage(
             image = image,
-            dstOffset = IntOffset(((size.width - width) / 2).roundToInt(), ((size.height - height) / 2).roundToInt()),
-            dstSize = IntSize(width, height),
+            dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
+            dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
             filterQuality = FilterQuality.Low,
         )
+    }
+}
+
+/** Drags move the picture while it is bigger than the screen; otherwise presses are left alone for taps. */
+private suspend fun PointerInputScope.detectPicturePan(zoom: PictureZoomState) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    if (!zoom.canPan()) return@awaitEachGesture
+    val start = awaitTouchSlopOrCancellation(down.id) { change, over ->
+        change.consume()
+        zoom.panBy(over)
+    } ?: return@awaitEachGesture
+    drag(start.id) { change ->
+        zoom.panBy(change.positionChange())
+        change.consume()
     }
 }
 

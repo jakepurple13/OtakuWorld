@@ -8,6 +8,11 @@ on:
         required: false
         type: boolean
         default: false
+      TASKS:
+        description: 'Gradle test tasks to run (PR checks pass only the affected ones)'
+        required: false
+        type: string
+        default: 'jvmTest testAndroidHostTest'
 
 permissions:
   contents: read
@@ -45,8 +50,8 @@ jobs:
           cache-read-only: ${{ github.ref != 'refs/heads/develop' }}
 
       # iOS simulator tests are skipped: no iOS devices/simulators are used for this project.
-      - name: Run all tests
-        run: ./gradlew jvmTest testAndroidHostTest --continue
+      - name: Run tests
+        run: ./gradlew ${{ inputs.TASKS || 'jvmTest testAndroidHostTest' }} --continue
 
         # ADDED STEP: Publish the test results to the PR/Build Summary (macOS compatible)
       - name: Publish Test Results

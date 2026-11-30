@@ -235,7 +235,8 @@ The build uses Kotlin 2.4.20, Gradle 9.7.1, and Java 21.
 More detail: [Multiplatform Roadmap](Multiplatform%20Roadmap.md) ·
 [Writing a JS/TS extension](docs/js_ts_extension.md) ·
 [Supabase setup](docs/supabase/SETUP.md) ·
-[Releasing](docs/RELEASING.md) (maintainers)
+[Releasing](docs/RELEASING.md) (maintainers) ·
+[CI](docs/CI.md)
 
 ## Desktop support status
 

@@ -52,20 +52,26 @@ fun rememberBlurKindState(
     val blurKindHazeGlassState = rememberBlurKindHazeGlassState(
         dataStore = dataStore,
     )
+    val blurKindNativeState = rememberBlurKindNativeState(
+        dataStore = dataStore,
+        tintColor = backgroundColor
+    )
 
     return remember(
         blurKind,
         showBlur,
         blurKindLiquidState,
         blurKindHazeState,
-        blurKindHazeGlassState
+        blurKindHazeGlassState,
+        blurKindNativeState
     ) {
         BlurKindState(
             blurKind = blurKind,
             showBlur = showBlur,
             hazeState = blurKindHazeState,
             hazeGlassState = blurKindHazeGlassState,
-            liquidState = blurKindLiquidState
+            liquidState = blurKindLiquidState,
+            nativeState = blurKindNativeState
         )
     }
 }
@@ -91,6 +97,7 @@ class BlurKindState(
     val hazeState: BlurKindHazeState,
     val hazeGlassState: BlurKindHazeGlassState,
     val liquidState: BlurKindLiquidState,
+    val nativeState: BlurKindNativeState,
 )
 
 /**
@@ -135,6 +142,8 @@ fun Modifier.setBlurKind(
             blurKindState = blurKindState,
             liquidGlassShape = liquidGlassShape
         )
+
+        BlurKind.Native -> nativeBlur(blurKindState.nativeState)
         /*
         drawBackdrop(
     backdrop = blurKindState.liquidState.backdrop,
@@ -173,6 +182,7 @@ fun Modifier.setBlurKindSource(blurKindState: BlurKindState) = if (blurKindState
         BlurKind.Haze -> hazeSource(blurKindState.hazeState.hazeState)
         BlurKind.HazeGlass -> hazeSource(blurKindState.hazeGlassState.hazeState)
         BlurKind.LiquidGlass -> layerBackdrop(blurKindState.liquidState.backdrop)
+        BlurKind.Native -> nativeBlurSource(blurKindState.nativeState)
     }
 } else this
 
@@ -196,6 +206,7 @@ fun Modifier.floatingActionButtonBlurKind(
     when (blurKindState.blurKind) {
         BlurKind.Haze -> this
         BlurKind.HazeGlass -> this
+        BlurKind.Native -> this
         BlurKind.LiquidGlass -> liquidGlassFABBlur(
             blurKindState = blurKindState,
             customBlurAmount = customBlurAmount,
