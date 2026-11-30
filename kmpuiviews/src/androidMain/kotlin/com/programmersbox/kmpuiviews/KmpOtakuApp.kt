@@ -34,6 +34,7 @@ import com.programmersbox.kmpuiviews.utils.NotificationGroups
 import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import com.programmersbox.kmpuiviews.utils.printLogs
 import com.programmersbox.kmpuiviews.widget.notification.NotificationWidget
+import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
 import com.programmersbox.supabaseintegration.repository.ActivityRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -92,6 +93,8 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
         koinSetup()
 
         get<TelemetryController>().start(GlobalScope)
+
+        get<WorkRunWatcher>().start(GlobalScope)
 
         GlobalScope.launch(Dispatchers.IO) { get<SourceLoader>().blockingLoad() }
 
