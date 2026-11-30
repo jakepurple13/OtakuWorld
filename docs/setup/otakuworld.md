@@ -43,8 +43,8 @@ Community extension lists are called *repos*.
 3. Its extensions appear under **Get extensions**.
 
 !!! note "No Custom repos in the menu?"
-    Repos are for Mihon, Aniyomi, and CloudStream extensions, so **Custom repos** only shows in
-    MangaWorld and AnimeWorld. NovelWorld doesn't have it.
+    Repos are for Mihon, Aniyomi, and CloudStream extensions. **Custom repos** only shows in apps
+    that support those extensions (MangaWorld and AnimeWorld).
 
 OtakuWorld doesn't host or recommend any third-party repo. Find them through each project's own
 community.
