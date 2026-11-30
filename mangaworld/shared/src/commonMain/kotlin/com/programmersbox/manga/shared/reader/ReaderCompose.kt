@@ -176,7 +176,6 @@ private fun ReadViewContent(
     val zoomState = rememberZoomState()
 
     var pageMenu by remember { mutableStateOf<PageMenuRequest?>(null) }
-    var pageEdit by remember { mutableStateOf<PageEditRequest?>(null) }
     var readerContainerSize by remember { mutableStateOf(IntSize.Zero) }
 
     // Reads list / pager state, so only call from a press, click or key callback
@@ -192,7 +191,7 @@ private fun ReadViewContent(
     )
 
     fun editCurrentPage() {
-        readerPageAt(null)?.let { pageEdit = PageEditRequest(it, TransformOrigin.Center, PageEditMode.Edit) }
+        readerPageAt(null)?.let { viewModel.openPageEdit(PageEditRequest(it, TransformOrigin.Center, PageEditMode.Edit)) }
     }
 
     fun onPageMenuAction(menu: PageMenuRequest, mode: PageEditMode) {
@@ -202,7 +201,7 @@ private fun ReadViewContent(
         } else {
             TransformOrigin.Center
         }
-        pageEdit = PageEditRequest(menu.page, origin, mode)
+        viewModel.openPageEdit(PageEditRequest(menu.page, origin, mode))
     }
 
     val currentChapterPageOffset by remember {
@@ -473,7 +472,7 @@ private fun ReadViewContent(
 
     fun onReaderKey(action: ReaderKeyAction): Boolean {
         // The page editor or a page menu has the keyboard
-        if (pageMenu != null || pageEdit != null) return false
+        if (pageMenu != null || viewModel.pageEdit != null) return false
         when (action) {
             ReaderKeyAction.NextPage -> stepPage(forward = true)
             ReaderKeyAction.PreviousPage -> stepPage(forward = false)
@@ -914,15 +913,17 @@ private fun ReadViewContent(
             }
         }
 
-        pageEdit?.let { request ->
+        viewModel.pageEdit?.let { request ->
             PageEditorHost(
                 request = request,
                 title = viewModel.title,
                 chapterName = remember(request) { viewModel.chapterName(request.page.chapterListIndex) },
                 headers = viewModel.headers,
                 copyToClipboard = platformActions.showEditPageButton,
+                editorState = viewModel.pageEditorState,
+                onEditorStateCreated = { viewModel.pageEditorState = it },
                 onDone = {
-                    pageEdit = null
+                    viewModel.closePageEdit()
                     readerFocus.requestFocus()
                 },
             )

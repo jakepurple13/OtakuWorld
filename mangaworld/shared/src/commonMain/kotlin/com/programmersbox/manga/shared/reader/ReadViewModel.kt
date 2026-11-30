@@ -32,6 +32,7 @@ import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.dispatchIo
 import com.programmersbox.manga.shared.ChapterHolder
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
+import com.programmersbox.manga.shared.pageeditor.PageEditorState
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.list
 import io.github.vinceglb.filekit.name
@@ -208,6 +209,21 @@ class ReadViewModel(
     val currentChapterModel by derivedStateOf { list.getOrNull(currentChapter) }
 
     var addToFavorites by mutableStateOf(FavoriteChecker(false, 0))
+
+    // The open page editor and its edits live here so a configuration change keeps them
+    var pageEdit by mutableStateOf<PageEditRequest?>(null)
+        private set
+    var pageEditorState: PageEditorState? = null
+
+    fun openPageEdit(request: PageEditRequest) {
+        pageEditorState = null
+        pageEdit = request
+    }
+
+    fun closePageEdit() {
+        pageEdit = null
+        pageEditorState = null
+    }
 
     data class FavoriteChecker(val hasShown: Boolean, val count: Int, val isFavorite: Boolean = false) {
         val shouldShow: Boolean = !hasShown && count > FAVORITE_CHECK && !isFavorite

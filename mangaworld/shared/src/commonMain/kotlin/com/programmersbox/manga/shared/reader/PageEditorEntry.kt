@@ -70,14 +70,17 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.platform.LocalLocaleList
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.manga.shared.pageeditor.EditOp
 import com.programmersbox.manga.shared.pageeditor.PageEditor
+import com.programmersbox.manga.shared.pageeditor.PageEditorState
 import com.programmersbox.manga.shared.pageeditor.SavePageSheet
 import com.programmersbox.manga.shared.pageeditor.encodePageImage
 import com.programmersbox.manga.shared.pageeditor.pageFileName
@@ -325,6 +328,10 @@ private class PendingSave(val ops: List<EditOp>, val crop: Rect)
 /**
  * Loads [request]'s page, then runs its mode: editor, save sheet, or share/copy. [onDone] runs
  * once the flow ends (closed, saved, shared, or the load failed).
+ *
+ * [editorState] is reused when it matches the loaded page, so a holder that outlives this
+ * composition (the ViewModel) keeps the edits across configuration changes; otherwise a new
+ * state is made and handed to [onEditorStateCreated].
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -336,6 +343,8 @@ internal fun PageEditorHost(
     /** Desktop: share means copy to the clipboard, confirmed with "Copied page N". */
     copyToClipboard: Boolean,
     onDone: () -> Unit,
+    editorState: PageEditorState? = null,
+    onEditorStateCreated: (PageEditorState) -> Unit = {},
     notifier: InAppNotifier = koinInject(),
     load: suspend (String) -> Result<ImageBitmap> = rememberKamelPageLoader(headers),
 ) {
@@ -345,10 +354,12 @@ internal fun PageEditorHost(
     val scope = rememberCoroutineScope()
     val fontFamilyResolver = LocalFontFamilyResolver.current
     val density = LocalDensity.current
+    val localeList = LocalLocaleList.current
     // TextMeasurer's cache isn't thread-safe, and Share and Save renders can overlap: one per render
-    fun newTextMeasurer() = TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr)
+    fun newTextMeasurer() = TextMeasurer(fontFamilyResolver, localeList, density, LayoutDirection.Ltr)
 
     var image by remember(request) { mutableStateOf<ImageBitmap?>(null) }
+    var activeState by remember(request) { mutableStateOf<PageEditorState?>(null) }
     val editorVisible = remember(request) { MutableTransitionState(false) }
     var closing by remember(request) { mutableStateOf(false) }
     var pendingSave by remember(request) { mutableStateOf<PendingSave?>(null) }
@@ -372,6 +383,11 @@ internal fun PageEditorHost(
             notifier.error("Couldn't open page $pageNumber", subtitle = e.message)
             onDone()
             return@LaunchedEffect
+        }
+        if (request.mode == PageEditMode.Edit) {
+            val size = IntSize(loaded.width, loaded.height)
+            activeState = editorState?.takeIf { it.imageSize == size }
+                ?: PageEditorState(size).also(onEditorStateCreated)
         }
         image = loaded
         when (request.mode) {
@@ -427,6 +443,7 @@ internal fun PageEditorHost(
                         enter = scaleIn(initialScale = 0.85f, transformOrigin = request.origin) + fadeIn(),
                         exit = scaleOut(targetScale = 0.85f, transformOrigin = request.origin) + fadeOut(),
                     ) {
+                        val active = activeState ?: return@AnimatedVisibility
                         PageEditor(
                             image = loaded,
                             pageNumber = pageNumber,
@@ -445,6 +462,7 @@ internal fun PageEditorHost(
                             },
                             shareLabel = sharer.shareLabel,
                             onClose = ::closeEditor,
+                            state = active,
                         )
                     }
 
