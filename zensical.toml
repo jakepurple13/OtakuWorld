@@ -39,7 +39,6 @@ nav = [
     { "AnimeWorld" = "setup/animeworld.md" },
     { "MangaWorld" = "setup/mangaworld.md" },
     { "NovelWorld" = "setup/novelworld.md" },
-    { "OtakuWorld" = "setup/otakuworld.md" },
   ] },
   { "Tools" = [
     { "ffmpeg" = "tools/ffmpeg.md" },

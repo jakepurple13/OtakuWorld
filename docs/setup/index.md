@@ -13,7 +13,6 @@ first. Pick your app to see what it can use and how to set each feature up.
 | [MangaWorld](mangaworld.md)         | [Translate titles and descriptions](mangaworld.md#translate-titles-and-descriptions) | Android and desktop | Android: the full build. Desktop: Ollama or your own server |
 | [MangaWorld](mangaworld.md)         | [AI features](mangaworld.md#ai-features)                  | Android and desktop | Gemini Nano, a model file, or Ollama    |
 | [NovelWorld](novelworld.md)         | [Chapter recaps](novelworld.md#chapter-recaps)            | Android and desktop | An AI model                             |
-| [OtakuWorld](otakuworld.md)         | [Install extensions](otakuworld.md#install-extensions)    | Android and desktop | Nothing extra                           |
 
 ## What each tool is for
 
