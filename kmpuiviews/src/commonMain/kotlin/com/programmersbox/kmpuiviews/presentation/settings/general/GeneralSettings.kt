@@ -57,6 +57,7 @@ import com.programmersbox.datastore.MiddleNavigationAction
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.asState
 import com.programmersbox.datastore.rememberFloatingNavigation
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.item
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
@@ -68,7 +69,6 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.settingsDi
 import com.programmersbox.kmpuiviews.presentation.components.visibleName
 import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
-import com.programmersbox.kmpuiviews.KmpGenericInfo
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -76,13 +76,13 @@ import otakuworld.kmpuiviews.generated.resources.cancel
 import otakuworld.kmpuiviews.generated.resources.download_keep_unread
 import otakuworld.kmpuiviews.generated.resources.download_mark_read
 import otakuworld.kmpuiviews.generated.resources.download_mark_watched
-import otakuworld.kmpuiviews.generated.resources.when_downloading
 import otakuworld.kmpuiviews.generated.resources.general_menu_title
 import otakuworld.kmpuiviews.generated.resources.history_save_summary
 import otakuworld.kmpuiviews.generated.resources.history_save_title
 import otakuworld.kmpuiviews.generated.resources.share_chapters
 import otakuworld.kmpuiviews.generated.resources.show_download_button
 import otakuworld.kmpuiviews.generated.resources.show_list_detail_pane_for_lists
+import otakuworld.kmpuiviews.generated.resources.when_downloading
 
 @OptIn(ExperimentalLayoutApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @ExperimentalMaterial3Api

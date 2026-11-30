@@ -37,12 +37,12 @@ fun DetailsSettingsScreen() {
     ) {
         DetailsChapterSwipeBehaviorSettings(handling)
 
-        MarkReadOnDownloadSettings(handling = handling)
-
         CategoryGroup {
             item { ShareChapterSettings(handling = handling) }
             item { ShowDownloadSettings(handling = handling) }
         }
+
+        MarkReadOnDownloadSettings(handling = handling)
     }
 }
 
