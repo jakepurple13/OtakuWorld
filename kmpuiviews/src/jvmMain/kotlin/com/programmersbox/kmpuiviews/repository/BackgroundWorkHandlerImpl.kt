@@ -12,6 +12,7 @@ import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckMode
 import com.programmersbox.telemetry.CrashReporter
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplayRegistry
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandlerImpl.Companion.ManualSyncId
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -37,6 +38,12 @@ import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.delay
+import kotlinx.datetime.TimeZone
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -54,6 +61,10 @@ import kotlin.time.measureTimedValue
 class BackgroundWorkHandlerImpl(
     private val settingsHandling: NewSettingsHandling,
     private val resultsHolder: BackupResultsHolder,
+    private val history: WorkRunHistory,
+    private val registry: WorkerDisplayRegistry,
+    private val tracker: DesktopManualCheckTracker,
+    private val workRepository: WorkRepository,
 ) : BackgroundWorkHandler {
     override fun localToCloudListener(): Flow<List<WorkInfoKmp>> = flowOf(emptyList())
 
@@ -69,6 +80,14 @@ class BackgroundWorkHandlerImpl(
 
     override fun setupPeriodicCheckers() {
         val scheduler = DesktopTaskScheduler
+        // Weekly run history cleanup; desktop has no cleanup worker, so it runs on app start
+        GlobalScope.launch(Dispatchers.IO) {
+            try {
+                history.pruneIfDue(System.currentTimeMillis())
+            } catch (e: Exception) {
+                println("Work run history prune failed: ${e.message}")
+            }
+        }
         // KEEP on launch so opening the app doesn't restart the interval; REPLACE afterwards so
         // interval and network changes made in settings take effect.
         var isFirstEmission = true
@@ -102,16 +121,51 @@ class BackgroundWorkHandlerImpl(
             .launchIn(GlobalScope)
     }
 
-    override fun workerInfoFlow(): Flow<List<WorkerInfoModel>> = flowOf(emptyList())
+    override fun workerInfoFlow(): Flow<List<WorkerInfoModel>> {
+        val osScheduler = desktopOsScheduler()
+        // Re-query every tick: the scheduler's headless process writes the same history DB
+        val polled = flow {
+            while (true) {
+                val tasks = runCatching { DesktopTaskScheduler.getAllTasks() }.getOrDefault(emptyList())
+                val runs = runCatching { history.snapshot() }.getOrDefault(emptyMap())
+                emit(tasks to runs)
+                delay(3.seconds)
+            }
+        }.flowOn(Dispatchers.IO)
+        return combine(
+            polled,
+            tracker.state,
+            settingsHandling.mediaCheckerSettings.asFlow(),
+        ) { (tasks, runs), manual, settings ->
+            desktopWorkerModels(
+                tasks = tasks,
+                manual = manual,
+                history = runs,
+                registry = registry,
+                syncIntervalHours = settings.interval.takeIf { settings.shouldRun },
+                osScheduler = osScheduler,
+                nowMillis = System.currentTimeMillis(),
+                timeZone = TimeZone.currentSystemDefault(),
+            )
+        }
+    }
 
     override fun sourceUpdate() {
 
     }
 
-    override fun runNow(workerKey: String): Boolean = false
+    override fun runNow(workerKey: String): Boolean {
+        if (workerKey != SyncId.value || tracker.isRunning) return false
+        workRepository.checkManually()
+        return true
+    }
 
     override fun cancel(uuid: String) {
-
+        // Only OS-scheduled tasks can be cancelled; in-app runs (manual check, backup) cannot
+        val isScheduled = runCatching { DesktopTaskScheduler.getAllTasks() }
+            .getOrDefault(emptyList())
+            .any { it.taskId.value == uuid }
+        if (isScheduled) DesktopTaskScheduler.cancel(TaskId(uuid))
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
@@ -202,8 +256,14 @@ class SyncCheckWorker : DesktopTask, KoinComponent {
     private val dataStoreHandling: DataStoreHandling by inject()
     private val tracker: DesktopManualCheckTracker by inject()
     private val crashReporter: CrashReporter by inject()
+    private val history: WorkRunHistory by inject()
 
-    override suspend fun doWork(context: TaskContext): TaskResult {
+    override suspend fun doWork(context: TaskContext): TaskResult = history.recordDesktopRun(
+        taskId = context.taskId,
+        now = System::currentTimeMillis,
+    ) { check(context) }
+
+    private suspend fun check(context: TaskContext): TaskResult {
         return try {
             //TODO: Need to implement notifications
             val data = context.inputData<SyncCheckData>()
@@ -274,8 +334,14 @@ class SyncCheckWorker : DesktopTask, KoinComponent {
 class BackupWorker : DesktopTask, KoinComponent {
     private val backup: Backup by inject()
     private val resultsHolder: BackupResultsHolder by inject()
+    private val history: WorkRunHistory by inject()
 
-    override suspend fun doWork(context: TaskContext): TaskResult {
+    override suspend fun doWork(context: TaskContext): TaskResult = history.recordDesktopRun(
+        taskId = context.taskId,
+        now = System::currentTimeMillis,
+    ) { perform(context) }
+
+    private suspend fun perform(context: TaskContext): TaskResult {
         val duration = measureTimedValue {
             runCatching {
                 val data = context.inputData<BackupRestoreData>() ?: return@runCatching
@@ -296,8 +362,14 @@ class BackupWorker : DesktopTask, KoinComponent {
 class RestoreWorker : DesktopTask, KoinComponent {
     private val backup: Backup by inject()
     private val resultsHolder: BackupResultsHolder by inject()
+    private val history: WorkRunHistory by inject()
 
-    override suspend fun doWork(context: TaskContext): TaskResult {
+    override suspend fun doWork(context: TaskContext): TaskResult = history.recordDesktopRun(
+        taskId = context.taskId,
+        now = System::currentTimeMillis,
+    ) { perform(context) }
+
+    private suspend fun perform(context: TaskContext): TaskResult {
         val duration = measureTimedValue {
             runCatching {
                 val data = context.inputData<BackupRestoreData>() ?: return@runCatching

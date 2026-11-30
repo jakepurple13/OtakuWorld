@@ -39,6 +39,9 @@ import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckReportS
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandlerImpl
 import com.programmersbox.kmpuiviews.repository.BackupResultsHolder
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplay
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
+import dev.nucleusframework.scheduler.TaskId
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.ImageModifier
@@ -79,6 +82,31 @@ actual fun platformModule(): Module = module {
     singleOf(::DownloadAndInstaller)
     singleOf(::BackupResultsHolder)
     singleOf(::BackgroundWorkHandlerImpl) { bind<BackgroundWorkHandler>() }
+    desktopWorkerDisplay(
+        BackgroundWorkHandlerImpl.SyncId,
+        "Check favorites for updates",
+        "Looks for new chapters and episodes on your favorites.",
+        WorkerIcon.Update,
+        allowRunNow = true,
+    )
+    desktopWorkerDisplay(
+        BackgroundWorkHandlerImpl.ManualSyncId,
+        "Check favorites for updates",
+        "Looks for new chapters and episodes on your favorites.",
+        WorkerIcon.Update,
+    )
+    desktopWorkerDisplay(
+        BackgroundWorkHandlerImpl.BackupId,
+        "Backup to file",
+        "Writes your favorites and lists to a file.",
+        WorkerIcon.Backup,
+    )
+    desktopWorkerDisplay(
+        BackgroundWorkHandlerImpl.RestoreId,
+        "Restore from file",
+        "Reads favorites and lists from a backup file.",
+        WorkerIcon.Restore,
+    )
     single { DesktopTranslationSettings() }
     single<LanguageDetector> { LibraryLanguageDetector() }
     single { OllamaClient(HttpClient { installOllamaTimeouts() }, get()) }
@@ -149,4 +177,16 @@ actual fun platformModule(): Module = module {
     }
 
     includes(jsExtensionLoaderModule)
+}
+
+/** Adds a [WorkerDisplay] keyed by the nucleus task id, which is also the run history key. */
+private fun Module.desktopWorkerDisplay(
+    taskId: TaskId,
+    title: String,
+    description: String,
+    icon: WorkerIcon,
+    allowRunNow: Boolean = false,
+) {
+    val key = taskId.value
+    single(named(key)) { WorkerDisplay(key, title, description, icon, allowRunNow) }
 }
