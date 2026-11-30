@@ -9,6 +9,9 @@ class StorageHolder {
     var showTitle: String? = null
     var posterUrl: String? = null
 
+    /** URL of the show [storageModel]'s episode belongs to; keys the player's remembered picture size. */
+    var showUrl: String? = null
+
     /** The episode's source service name, for analytics (named through TelemetrySourceNamer when sent). */
     var sourceName: String? = null
 }

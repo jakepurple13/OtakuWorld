@@ -244,6 +244,7 @@ class VideoViewModel(
         storageHolder.storageModel = null
         storageHolder.showTitle = null
         storageHolder.posterUrl = null
+        storageHolder.showUrl = null
     }
 }
 

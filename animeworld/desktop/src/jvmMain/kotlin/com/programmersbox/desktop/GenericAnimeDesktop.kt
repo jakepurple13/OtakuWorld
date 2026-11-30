@@ -97,6 +97,7 @@ open class GenericAnimeDesktop(
         storageHolder.storageModel = storage
         storageHolder.showTitle = infoModel.title
         storageHolder.posterUrl = infoModel.imageUrl
+        storageHolder.showUrl = infoModel.url
         navController.navigate(
             VideoScreen(
                 showPath = storage.link.orEmpty(),

@@ -23,6 +23,14 @@ val videoPlayerStyle = DataStoreHandlerObject(
     mapToKey = { it.name },
 )
 
+/** Picture size and zoom the user chose per show, keyed by show URL; see [withPictureSize]. */
+val videoPlayerPictureSizes = DataStoreHandlerObject(
+    key = stringPreferencesKey("video_player_picture_sizes"),
+    defaultValue = emptyMap<String, PictureSize>(),
+    mapToType = { json -> decodePictureSizes(json) },
+    mapToKey = { encodePictureSizes(it) },
+)
+
 enum class PlayerStyle(val label: String, val description: String) {
     Classic("Classic", "Full-width bars that slide in from the edges."),
     Floating("Floating", "Rounded floating pills and a control dock. Shows the most video."),
