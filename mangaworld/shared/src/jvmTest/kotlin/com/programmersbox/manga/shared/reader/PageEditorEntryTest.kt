@@ -10,6 +10,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.input.key.Key
 import kotlinx.coroutines.awaitCancellation
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -135,5 +138,28 @@ class PageEditorEntryTest {
         onNodeWithTag("reader").performTouchInput { click(center) }
         waitForIdle()
         assertEquals(0, presses)
+    }
+
+    @Test
+    fun escape_while_loading_cancels_once() = runComposeUiTest {
+        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        var done = 0
+        val request = PageEditRequest(PageItem.Page("https://x/p.png", 0, 0), TransformOrigin.Center, PageEditMode.Edit)
+        setContent {
+            PageEditorHost(
+                request = request,
+                title = "T",
+                chapterName = null,
+                headers = emptyMap(),
+                copyToClipboard = false,
+                onDone = { done++ },
+                notifier = notifier,
+                load = { awaitCancellation() },
+            )
+        }
+        waitForIdle()
+        onNodeWithTag("page_loading").performKeyInput { pressKey(Key.Escape) }
+        waitForIdle()
+        assertEquals(1, done)
     }
 }

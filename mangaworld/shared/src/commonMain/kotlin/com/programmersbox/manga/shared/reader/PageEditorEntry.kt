@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -45,7 +46,17 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.backhandler.BackHandler
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -313,7 +324,7 @@ private class PendingSave(val ops: List<EditOp>, val crop: Rect)
  * Loads [request]'s page, then runs its mode: editor, save sheet, or share/copy. [onDone] runs
  * once the flow ends (closed, saved, shared, or the load failed).
  */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@OptIn(ExperimentalMaterial3ExpressiveApi::class, ExperimentalComposeUiApi::class)
 @Composable
 internal fun PageEditorHost(
     request: PageEditRequest,
@@ -383,11 +394,26 @@ internal fun PageEditorHost(
     Box(Modifier.fillMaxSize().consumeAllPointerInput()) {
         val loaded = image
         if (loaded == null) {
+            // Back / Esc cancel; leaving composition cancels the load
+            val loadingFocus = remember { FocusRequester() }
+            LaunchedEffect(Unit) { loadingFocus.requestFocus() }
+            BackHandler { onDone() }
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
+                    .testTag("page_loading")
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.4f)),
+                    .background(Color.Black.copy(alpha = 0.4f))
+                    .focusRequester(loadingFocus)
+                    .focusable()
+                    .onPreviewKeyEvent { event ->
+                        if (event.type == KeyEventType.KeyDown && event.key == Key.Escape) {
+                            onDone()
+                            true
+                        } else {
+                            false
+                        }
+                    },
             ) { CircularWavyProgressIndicator() }
         } else {
             when (request.mode) {
