@@ -381,8 +381,8 @@ private fun BoxScope.TheaterChrome(visible: Boolean, bars: BarParts) {
 private fun Modifier.bar(bars: BarParts, shape: RoundedCornerShape, fallback: Color, hazeTint: Color? = null): Modifier {
     val kind = bars.blur.kind
     val surface = if (kind != null && kind.showBlur) {
-        if (kind.blurKind == BlurKind.Haze) {
-            // Haze draws to its layer bounds, so it needs the clip; the glass kinds draw the shape themselves.
+        if (kind.blurKind == BlurKind.Haze || kind.blurKind == BlurKind.Native) {
+            // Haze and Native draw to their layer bounds, so they need the clip; the glass kinds draw the shape themselves.
             clip(shape)
                 .setBlurKind(kind)
                 .then(hazeTint?.let { Modifier.background(it, shape) } ?: Modifier)

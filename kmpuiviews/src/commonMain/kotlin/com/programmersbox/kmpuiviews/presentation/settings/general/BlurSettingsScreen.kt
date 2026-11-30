@@ -24,6 +24,9 @@ import androidx.compose.material.icons.filled.BlurLinear
 import androidx.compose.material.icons.filled.BlurOff
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Deblur
+import androidx.compose.material.icons.filled.Gradient
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Opacity
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.BottomAppBar
 import androidx.compose.material3.Button
@@ -37,6 +40,9 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SegmentedButton
+import androidx.compose.material3.SegmentedButtonDefaults
+import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.SegmentedListItem
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Switch
@@ -233,6 +239,13 @@ fun BlurSettings(
                                     colors = colors,
                                 )
                             }
+
+                            BlurKind.Native -> {
+                                NativeBlurOptions(
+                                    dataStore = dataStore,
+                                    colors = colors,
+                                )
+                            }
                         }
 
                         Box {
@@ -310,6 +323,111 @@ private fun ColumnScope.HazeOptions(
         onCheckedChange = { useProgressive = it },
         colors = colors,
         shapes = ListItemDefaults.segmentedShapes(2, 4)
+    )
+}
+
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ColumnScope.NativeBlurOptions(
+    dataStore: NewSettingsHandling,
+    colors: ListItemColors,
+) {
+    var progressive by dataStore.rememberNativeBlurProgressive()
+    var radius by dataStore.rememberNativeBlurRadius()
+    var fade by dataStore.rememberNativeBlurFade()
+    var tint by dataStore.rememberNativeBlurTint()
+
+    SegmentedListItem(
+        leadingContent = { Icon(Icons.Default.BlurLinear, null) },
+        content = { Text("Blur Shape") },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    if (progressive) "Strong at the screen edge, clear toward the content"
+                    else "Same blur across the whole bar"
+                )
+                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                    listOf(false to "Uniform", true to "Progressive").forEachIndexed { index, (value, label) ->
+                        SegmentedButton(
+                            selected = progressive == value,
+                            onClick = { progressive = value },
+                            shape = SegmentedButtonDefaults.itemShape(index, 2),
+                            label = { Text(label) }
+                        )
+                    }
+                }
+            }
+        },
+        onClick = {},
+        colors = colors,
+        shapes = ListItemDefaults.segmentedShapes(2, 7)
+    )
+
+    SegmentedListItem(
+        leadingContent = { Icon(Icons.Default.BlurCircular, null) },
+        content = { Text("Blur Radius") },
+        supportingContent = {
+            Column {
+                Text("${radius.roundToInt()} dp at the strongest point")
+                Slider(
+                    value = radius,
+                    onValueChange = { radius = it.roundToInt().toFloat() },
+                    valueRange = 4f..48f,
+                )
+            }
+        },
+        onClick = {},
+        colors = colors,
+        shapes = ListItemDefaults.segmentedShapes(3, 7)
+    )
+
+    AnimatedVisibility(progressive) {
+        SegmentedListItem(
+            leadingContent = { Icon(Icons.Default.Gradient, null) },
+            content = { Text("Fade Length") },
+            supportingContent = {
+                Column {
+                    Text("The blur reaches ${(fade * 100).roundToInt()}% past the bar")
+                    Slider(
+                        value = fade,
+                        onValueChange = { fade = (it * 20).roundToInt() / 20f },
+                        valueRange = 0f..1.5f,
+                    )
+                }
+            },
+            onClick = {},
+            colors = colors,
+            shapes = ListItemDefaults.segmentedShapes(4, 7)
+        )
+    }
+
+    SegmentedListItem(
+        leadingContent = { Icon(Icons.Default.Opacity, null) },
+        content = { Text("Tint") },
+        supportingContent = {
+            Column {
+                Text("${(tint * 100).roundToInt()}% surface color behind the bar text")
+                Slider(
+                    value = tint,
+                    onValueChange = { tint = (it * 20).roundToInt() / 20f },
+                    valueRange = 0f..0.8f,
+                )
+            }
+        },
+        onClick = {},
+        colors = colors,
+        shapes = ListItemDefaults.segmentedShapes(5, 7)
+    )
+
+    SegmentedListItem(
+        leadingContent = { Icon(Icons.Default.Info, null) },
+        content = { Text("Platform support") },
+        supportingContent = {
+            Text("Progressive needs Android 13+, Uniform needs Android 12+. Elsewhere, including desktop, the blur does whatever Compose does natively.")
+        },
+        onClick = {},
+        colors = colors,
+        shapes = ListItemDefaults.segmentedShapes(6, 7)
     )
 }
 
