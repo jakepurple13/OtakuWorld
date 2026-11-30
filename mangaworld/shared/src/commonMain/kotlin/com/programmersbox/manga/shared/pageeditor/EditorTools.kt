@@ -1,5 +1,11 @@
 package com.programmersbox.manga.shared.pageeditor
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -10,6 +16,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -33,19 +40,36 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.VerticalSlider
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupProperties
+import kotlin.math.roundToInt
 
 private val EditorTool.icon: ImageVector
     get() = when (this) {
@@ -131,12 +155,14 @@ internal fun EditorOptions(
     modifier: Modifier = Modifier,
 ) {
     val tool = state.tool
+    // Phones get a Size button with a vertical slider popup; an inline slider runs off a 360.dp strip.
+    val size: @Composable () -> Unit = { if (vertical) SizeSlider(state) else SizeButton(state) }
     val content: @Composable () -> Unit = {
         when (tool) {
             EditorTool.Crop -> CropOptions(state)
             EditorTool.Pen, EditorTool.Marker, EditorTool.Arrow -> {
                 ColorSwatches(state)
-                SizeSlider(state)
+                size()
             }
 
             EditorTool.Text -> {
@@ -151,12 +177,12 @@ internal fun EditorOptions(
                         .onFocusChanged { onTypingChange(it.isFocused) },
                 )
                 ColorSwatches(state)
-                SizeSlider(state)
+                size()
             }
 
             EditorTool.Eraser -> {
                 OptionNote("Erases your marks only, never the page.")
-                SizeSlider(state)
+                size()
             }
 
             EditorTool.Blur -> OptionNote("Drag over a spoiler or a face to pixelate it.")
@@ -232,8 +258,85 @@ private fun SizeSlider(state: PageEditorState) {
             value = state.size,
             onValueChange = { state.size = it },
             valueRange = 2f..20f,
-            modifier = Modifier.width(160.dp).padding(start = 8.dp),
+            modifier = Modifier.width(160.dp).padding(start = 8.dp).testTag("size_slider"),
         )
+    }
+}
+
+private val SizeButtonSize = 44.dp
+private val SizePopupGap = 8.dp
+
+/** Round button showing the current size; opens a vertical slider above it (top = biggest). */
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun SizeButton(state: PageEditorState) {
+    val colors = MaterialTheme.colorScheme
+    val motion = MaterialTheme.motionScheme
+    var open by remember { mutableStateOf(false) }
+    val visible = remember { MutableTransitionState(false) }
+    visible.targetState = open
+    Box {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center,
+            modifier = Modifier
+                .size(SizeButtonSize)
+                .clip(CircleShape)
+                .background(if (open) colors.secondaryContainer else colors.surfaceContainerHighest)
+                .clickable(role = Role.Button) { open = !open }
+                .semantics { contentDescription = "Size" }
+                .testTag("size_button"),
+        ) {
+            // 2..20 maps to a 4..14.dp dot.
+            val dot = 4.dp + 10.dp * ((state.size - 2f) / 18f)
+            Box(Modifier.size(dot).clip(CircleShape).background(colors.onSurface))
+            Text(
+                state.size.roundToInt().toString(),
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.onSurfaceVariant,
+                maxLines = 1,
+            )
+        }
+        if (visible.currentState || visible.targetState) {
+            val lift = with(LocalDensity.current) { (SizeButtonSize + SizePopupGap).roundToPx() }
+            Popup(
+                alignment = Alignment.BottomCenter,
+                offset = IntOffset(0, -lift),
+                onDismissRequest = { open = false },
+                properties = PopupProperties(focusable = true),
+            ) {
+                val origin = TransformOrigin(0.5f, 1f)
+                AnimatedVisibility(
+                    visibleState = visible,
+                    enter = scaleIn(motion.fastSpatialSpec(), initialScale = 0.6f, transformOrigin = origin) +
+                            fadeIn(motion.fastEffectsSpec()),
+                    exit = scaleOut(motion.fastSpatialSpec(), targetScale = 0.6f, transformOrigin = origin) +
+                            fadeOut(motion.fastEffectsSpec()),
+                ) {
+                    val sliderState = remember { SliderState(value = state.size, valueRange = 2f..20f) }
+                    sliderState.onValueChange = {
+                        sliderState.value = it
+                        state.size = it
+                    }
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = colors.surfaceContainerHigh,
+                        shadowElevation = 6.dp,
+                        modifier = Modifier.testTag("size_popup"),
+                    ) {
+                        VerticalSlider(
+                            state = sliderState,
+                            // Top is the biggest size.
+                            reverseDirection = true,
+                            modifier = Modifier
+                                .padding(horizontal = 8.dp, vertical = 16.dp)
+                                .height(180.dp)
+                                .testTag("size_slider"),
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 

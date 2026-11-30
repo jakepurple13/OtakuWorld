@@ -8,17 +8,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.pressKey
@@ -150,6 +153,51 @@ class PageEditorUiTest {
         onNodeWithTag("page_editor").performKeyInput { pressKey(Key.X) }
         assertEquals(EditorTool.Eraser, state.tool)
         onNodeWithTag("tool_Eraser").assertIsSelected()
+    }
+
+    @Test
+    fun compact_size_button_opens_vertical_slider_popup() = runComposeUiTest {
+        val state = PageEditorState(IntSize(200, 300))
+        showEditor(modifier = Modifier.size(360.dp, 740.dp), state = state)
+        val bounds = onNodeWithTag("size_button").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(bounds.left >= 0.dp && bounds.right <= 360.dp, "size_button spans ${bounds.left}..${bounds.right}")
+        onNodeWithTag("size_popup").assertDoesNotExist()
+
+        onNodeWithTag("size_button").performClick()
+        onNodeWithTag("size_popup").assertExists()
+        onNodeWithTag("size_slider").performSemanticsAction(SemanticsActions.SetProgress) { it(12f) }
+        runOnIdle { assertEquals(12f, state.size) }
+        onNodeWithTag("size_button").assertTextContains("12")
+
+        onNodeWithTag("size_button").performClick()
+        onNodeWithTag("size_popup").assertDoesNotExist()
+    }
+
+    @Test
+    fun compact_size_slider_top_is_biggest() = runComposeUiTest {
+        val state = PageEditorState(IntSize(200, 300))
+        showEditor(modifier = Modifier.size(360.dp, 740.dp), state = state)
+        onNodeWithTag("size_button").performClick()
+        onNodeWithTag("size_slider").performTouchInput { swipe(Offset(centerX, centerY), Offset(centerX, 1f)) }
+        runOnIdle { assertTrue(state.size > 15f, "drag to the top gave size ${state.size}") }
+    }
+
+    @Test
+    fun compact_eraser_and_text_use_size_button() = runComposeUiTest {
+        showEditor(modifier = Modifier.size(360.dp, 740.dp))
+        onNodeWithTag("tool_Eraser").performClick()
+        onNodeWithText("Erases your marks only", substring = true).assertExists()
+        onNodeWithTag("size_button").assertExists()
+        onNodeWithTag("tool_Text").performClick()
+        onNodeWithTag("editor_text").assertExists()
+        onNodeWithTag("size_button").assertExists()
+    }
+
+    @Test
+    fun wide_layout_keeps_horizontal_slider() = runComposeUiTest {
+        showEditor(modifier = Modifier.size(1200.dp, 800.dp))
+        onNodeWithTag("size_button").assertDoesNotExist()
+        onNodeWithTag("size_slider").assertIsDisplayed()
     }
 
     @Test
