@@ -1,6 +1,16 @@
 package com.programmersbox.manga.shared.reader
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.performTouchInput
+import kotlinx.coroutines.awaitCancellation
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithTag
@@ -78,5 +88,52 @@ class PageEditorEntryTest {
         assertEquals("404", banner.subtitle)
         onNodeWithTag("editor_canvas").assertDoesNotExist()
         notifier.dismissAll()
+    }
+
+    private fun ComposeUiTest.hostOverCounter(
+        load: suspend (String) -> Result<ImageBitmap>,
+        onPress: () -> Unit,
+    ) {
+        val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        val request = PageEditRequest(PageItem.Page("https://x/p.png", 0, 0), TransformOrigin.Center, PageEditMode.Edit)
+        setContent {
+            Box(Modifier.fillMaxSize()) {
+                Box(Modifier.fillMaxSize().testTag("reader").clickable { onPress() })
+                PageEditorHost(
+                    request = request,
+                    title = "T",
+                    chapterName = null,
+                    headers = emptyMap(),
+                    copyToClipboard = false,
+                    onDone = {},
+                    notifier = notifier,
+                    load = load,
+                )
+            }
+        }
+    }
+
+    @Test
+    fun loading_scrim_blocks_presses_to_reader() = runComposeUiTest {
+        var presses = 0
+        hostOverCounter(load = { awaitCancellation() }, onPress = { presses++ })
+        onNodeWithTag("reader").performTouchInput { click(center) }
+        onNodeWithTag("reader").performTouchInput { click(Offset(2f, 2f)) }
+        waitForIdle()
+        assertEquals(0, presses)
+    }
+
+    @Test
+    fun open_editor_blocks_presses_to_reader() = runComposeUiTest {
+        var presses = 0
+        hostOverCounter(load = { Result.success(ImageBitmap(200, 300)) }, onPress = { presses++ })
+        waitForIdle()
+        onNodeWithTag("editor_canvas").assertExists()
+        // Corners: safe-drawing inset / toolbar gaps, outside the editor's own controls
+        onNodeWithTag("reader").performTouchInput { click(Offset(2f, 2f)) }
+        onNodeWithTag("reader").performTouchInput { click(Offset(width - 2f, height - 2f)) }
+        onNodeWithTag("reader").performTouchInput { click(center) }
+        waitForIdle()
+        assertEquals(0, presses)
     }
 }

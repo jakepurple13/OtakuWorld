@@ -379,84 +379,93 @@ internal fun PageEditorHost(
         editorVisible.targetState = false
     }
 
-    val loaded = image
-    if (loaded == null) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.4f)),
-        ) { CircularWavyProgressIndicator() }
-        return
-    }
+    // Takes every press the scrim or editor leaves, so none reach the reader underneath
+    Box(Modifier.fillMaxSize().consumeAllPointerInput()) {
+        val loaded = image
+        if (loaded == null) {
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.4f)),
+            ) { CircularWavyProgressIndicator() }
+        } else {
+            when (request.mode) {
+                PageEditMode.Edit -> {
+                    AnimatedVisibility(
+                        visibleState = editorVisible,
+                        enter = scaleIn(initialScale = 0.85f, transformOrigin = request.origin) + fadeIn(),
+                        exit = scaleOut(targetScale = 0.85f, transformOrigin = request.origin) + fadeOut(),
+                    ) {
+                        PageEditor(
+                            image = loaded,
+                            pageNumber = pageNumber,
+                            onSave = { state ->
+                                val (ops, crop) = state.prepareExport()
+                                pendingSave = PendingSave(ops, crop)
+                            },
+                            onShare = { state ->
+                                val (ops, crop) = state.prepareExport()
+                                scope.launch {
+                                    val rendered = withContext(Dispatchers.Default) {
+                                        renderEdited(loaded, ops, crop, textMeasurer, density)
+                                    }
+                                    share(rendered, edited = ops.isNotEmpty())
+                                }
+                            },
+                            shareLabel = sharer.shareLabel,
+                            onClose = ::closeEditor,
+                        )
+                    }
 
-    when (request.mode) {
-        PageEditMode.Edit -> {
-            AnimatedVisibility(
-                visibleState = editorVisible,
-                enter = scaleIn(initialScale = 0.85f, transformOrigin = request.origin) + fadeIn(),
-                exit = scaleOut(targetScale = 0.85f, transformOrigin = request.origin) + fadeOut(),
-            ) {
-                PageEditor(
-                    image = loaded,
-                    pageNumber = pageNumber,
-                    onSave = { state ->
-                        val (ops, crop) = state.prepareExport()
-                        pendingSave = PendingSave(ops, crop)
-                    },
-                    onShare = { state ->
-                        val (ops, crop) = state.prepareExport()
-                        scope.launch {
-                            val rendered = withContext(Dispatchers.Default) {
-                                renderEdited(loaded, ops, crop, textMeasurer, density)
+                    pendingSave?.let { save ->
+                        // Full-size render, so the sheet's size labels are the saved file's
+                        val preview by produceState<ImageBitmap?>(null, save) {
+                            value = withContext(Dispatchers.Default) {
+                                renderEdited(loaded, save.ops, save.crop, textMeasurer, density)
                             }
-                            share(rendered, edited = ops.isNotEmpty())
                         }
-                    },
-                    shareLabel = sharer.shareLabel,
-                    onClose = ::closeEditor,
-                )
-            }
-
-            pendingSave?.let { save ->
-                // Full-size render, so the sheet's size labels are the saved file's
-                val preview by produceState<ImageBitmap?>(null, save) {
-                    value = withContext(Dispatchers.Default) {
-                        renderEdited(loaded, save.ops, save.crop, textMeasurer, density)
+                        preview?.let { rendered ->
+                            val edited = save.ops.isNotEmpty()
+                            SavePageSheet(
+                                preview = rendered,
+                                edited = edited,
+                                editCount = save.ops.size,
+                                suggestedName = pageFileName(title, chapterName, page.pageIndex, edited),
+                                encode = { format -> encodePageImage(rendered, format) },
+                                onSaved = { fileName ->
+                                    notifier.success("Saved $fileName")
+                                    pendingSave = null
+                                    closeEditor()
+                                },
+                                onDismiss = { pendingSave = null },
+                            )
+                        }
                     }
                 }
-                preview?.let { rendered ->
-                    val edited = save.ops.isNotEmpty()
-                    SavePageSheet(
-                        preview = rendered,
-                        edited = edited,
-                        editCount = save.ops.size,
-                        suggestedName = pageFileName(title, chapterName, page.pageIndex, edited),
-                        encode = { format -> encodePageImage(rendered, format) },
-                        onSaved = { fileName ->
-                            notifier.success("Saved $fileName")
-                            pendingSave = null
-                            closeEditor()
-                        },
-                        onDismiss = { pendingSave = null },
-                    )
-                }
+
+                PageEditMode.SaveOriginal -> SavePageSheet(
+                    preview = loaded,
+                    edited = false,
+                    editCount = 0,
+                    suggestedName = pageFileName(title, chapterName, page.pageIndex, edited = false),
+                    encode = { format -> encodePageImage(loaded, format) },
+                    onSaved = { fileName ->
+                        notifier.success("Saved $fileName")
+                        onDone()
+                    },
+                    onDismiss = onDone,
+                )
+
+                PageEditMode.ShareOriginal, PageEditMode.CopyOriginal -> Unit
             }
         }
+    }
+}
 
-        PageEditMode.SaveOriginal -> SavePageSheet(
-            preview = loaded,
-            edited = false,
-            editCount = 0,
-            suggestedName = pageFileName(title, chapterName, page.pageIndex, edited = false),
-            encode = { format -> encodePageImage(loaded, format) },
-            onSaved = { fileName ->
-                notifier.success("Saved $fileName")
-                onDone()
-            },
-            onDismiss = onDone,
-        )
-
-        PageEditMode.ShareOriginal, PageEditMode.CopyOriginal -> Unit
+/** Consumes every pointer event after the children had them. */
+private fun Modifier.consumeAllPointerInput(): Modifier = pointerInput(Unit) {
+    awaitPointerEventScope {
+        while (true) awaitPointerEvent().changes.forEach { it.consume() }
     }
 }
