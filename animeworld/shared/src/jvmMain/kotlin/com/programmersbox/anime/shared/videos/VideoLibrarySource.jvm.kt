@@ -187,7 +187,7 @@ actual class VideoLibrarySource(
         dateAddedMs = file.lastModified(),
         isDownload = isDownload,
         folder = folder,
-        subtitleLabels = if (isDownload) OfflineSubtitles.find(file).map { it.lang } else emptyList(),
+        subtitleLabels = OfflineSubtitles.find(file).map { it.lang },
     )
 
     private fun scan(config: ScanConfig): List<SharedVideoContent> {

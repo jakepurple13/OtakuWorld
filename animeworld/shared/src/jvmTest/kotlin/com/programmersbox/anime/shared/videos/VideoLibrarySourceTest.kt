@@ -1,6 +1,16 @@
 package com.programmersbox.anime.shared.videos
 
+import ca.gosyer.appdirs.AppDirs
+import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.downloads.sidecarIndexName
+import com.programmersbox.anime.shared.subtitlegen.TestDesktopSettings
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.nio.file.Files
 import java.util.UUID
 import java.util.prefs.Preferences
@@ -42,6 +52,35 @@ class VideoLibrarySourceTest {
             assertFalse(video.exists())
         } finally {
             dir.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun otherVideoListsItsSidecarLabels() {
+        val root = Files.createTempDirectory("library-labels").toFile()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val testSettings = TestDesktopSettings(root.resolve("store").apply { mkdirs() }, scope)
+        try {
+            val other = root.resolve("other").apply { mkdirs() }
+            other.resolve("Movie.mkv").writeText("v")
+            other.resolve("Movie.0.English.vtt").writeText("w")
+            val settings = testSettings.settings
+            runBlocking {
+                settings.downloadsDirectory.set(root.resolve("downloads").absolutePath)
+                settings.includeOtherFolders.set(true)
+                settings.extraLibraryFolders.set(setOf(other.absolutePath))
+                settings.disabledLibraryFolders.set(AnimeDesktopSettings.DEFAULT_LIBRARY_FOLDERS.toSet())
+            }
+            val source = VideoLibrarySource(settings, AppDirs { appName = "AnimeWorldTest"; appAuthor = "test" })
+
+            val row = runBlocking { withTimeout(30_000) { source.observeVideos().first().single() } }
+
+            assertFalse(row.isDownload)
+            assertEquals(listOf("English"), row.subtitleLabels)
+        } finally {
+            testSettings.close()
+            scope.cancel()
+            root.deleteRecursively()
         }
     }
 
