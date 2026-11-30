@@ -8,6 +8,7 @@ import com.programmersbox.anime.shared.downloads.sidecarName
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.io.IOException
 import java.net.URI
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
@@ -18,14 +19,30 @@ object GeneratedSidecars {
 
     /**
      * Moves [vtt] next to [video] as a new generated track for [language] and returns it. A previously
-     * generated track for the same language is replaced; downloaded tracks are never touched.
+     * generated track for the same language is replaced; downloaded tracks are never touched. When the video's
+     * folder can't be written to, the track goes into [fallbackFolder] instead (created on demand); throws when
+     * neither works.
      */
-    fun add(video: File, vtt: File, language: WhisperLanguage): File {
+    fun add(video: File, vtt: File, language: WhisperLanguage, fallbackFolder: File? = null): File {
         val folder = video.absoluteFile.parentFile
         val base = video.nameWithoutExtension
+        if (fallbackFolder == null) return addIn(folder, base, vtt, language)
+        if (folder.canWrite()) {
+            try {
+                return addIn(folder, base, vtt, language)
+            } catch (e: IOException) {
+                // Retry in the fallback only while the track is still in hand.
+                if (!vtt.isFile) throw e
+            }
+        }
+        fallbackFolder.mkdirs()
+        return addIn(fallbackFolder, base, vtt, language)
+    }
+
+    private fun addIn(folder: File, base: String, vtt: File, language: WhisperLanguage): File {
         val indexFile = File(folder, sidecarIndexName(base))
 
-        val existing = OfflineSubtitles.readIndex(indexFile) ?: OfflineSubtitles.find(video).map {
+        val existing = OfflineSubtitles.readIndex(indexFile) ?: OfflineSubtitles.inFolder(folder, base).map {
             SidecarEntry(file = File(URI(it.url)).name, lang = it.lang, label = it.lang)
         }
         val (replaced, kept) = existing.partition { it.generated && it.lang == language.code }

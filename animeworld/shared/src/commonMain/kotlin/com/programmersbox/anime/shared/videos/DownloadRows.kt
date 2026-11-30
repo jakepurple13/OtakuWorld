@@ -162,7 +162,7 @@ fun VideoRow(
                         expanded = showDropDown,
                         onDismissRequest = { showDropDown = false }
                     ) {
-                        if (onGenerateSubtitles != null && item.isDownload) {
+                        if (onGenerateSubtitles != null) {
                             DropdownMenuItem(
                                 onClick = {
                                     showDropDown = false

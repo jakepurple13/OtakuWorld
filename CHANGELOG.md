@@ -323,6 +323,19 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 
 ### Desktop
 
+#### New Features
+
+- **Generated subtitles for any video, with one-step setup**
+  ([#2745](https://github.com/jakepurple13/OtakuWorld/pull/2745)):
+  - "Generate subtitles…" works on every video in the library, not just downloads. If a video's
+    folder is read-only, the subtitles are kept in AnimeWorld's own folder
+  - A setup checklist installs what's missing (ffmpeg, whisper.cpp, the speech model) with
+    **Install everything**, using Homebrew on Macs that have it
+  - An install guide for macOS, Windows, and Linux when the app can't install something itself
+  - **Settings › Subtitles** shows whether generation is ready and has an ffmpeg location row.
+    Export can download ffmpeg too
+- New **Set up** and **Tools** pages on the help site
+
 #### Bug Fixes
 
 - Local video library works with long folder paths

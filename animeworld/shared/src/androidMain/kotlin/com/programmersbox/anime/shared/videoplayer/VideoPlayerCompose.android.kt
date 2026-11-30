@@ -19,6 +19,7 @@ import android.content.res.Configuration
 import android.media.AudioManager
 import android.provider.Settings
 import android.view.LayoutInflater
+import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
 import android.widget.FrameLayout
@@ -104,6 +105,7 @@ import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.VideoSize
+import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
@@ -125,6 +127,7 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleTrackItem
 import com.programmersbox.anime.shared.subtitles.apply
+import com.programmersbox.anime.shared.subtitles.raisable
 import com.programmersbox.anime.shared.subtitles.toCaptionSpec
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.helpfulutils.audioManager
@@ -594,6 +597,18 @@ fun VideoPlayer(
         val view = styledSubtitleView ?: return@LaunchedEffect
         viewModel.subtitleSettings.style.collect { view.apply(it.toCaptionSpec()) }
     }
+    // PlayerView feeds its own SubtitleView raw cues; ours gets them with bottom lines unset so the raise setting applies.
+    DisposableEffect(styledSubtitleView, exoPlayer) {
+        val view = styledSubtitleView ?: return@DisposableEffect onDispose {}
+        val cueListener = object : Player.Listener {
+            override fun onCues(cueGroup: CueGroup) {
+                view.setCues(cueGroup.cues.map { it.raisable() })
+            }
+        }
+        view.setCues(exoPlayer.currentCues.cues.map { it.raisable() })
+        exoPlayer.addListener(cueListener)
+        onDispose { exoPlayer.removeListener(cueListener) }
+    }
 
     AndroidView(
         modifier = modifier.onSizeChanged { viewModel.pictureZoom.container = it.toSize() },
@@ -620,23 +635,24 @@ fun VideoPlayer(
                 layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
 
                 // The stock layout puts the SubtitleView inside the content frame, which a cropping resize
-                // mode grows past the screen edges, so bottom-anchored cues land off-screen. Pin it to the
-                // view bounds instead; PlayerView keeps feeding cues to the same instance.
-                val subtitles = this.subtitleView
+                // mode grows past the screen edges, so bottom-anchored cues land off-screen. Pin our own
+                // SubtitleView to the view bounds instead and hide the stock one, which PlayerView keeps
+                // feeding raw cues.
                 val overlay = overlayFrameLayout
-                if (subtitles != null && overlay != null) {
-                    (subtitles.parent as? ViewGroup)?.removeView(subtitles)
+                if (overlay != null) {
+                    this.subtitleView?.visibility = View.GONE
+                    val subtitles = SubtitleView(context)
                     overlay.addView(
                         subtitles,
                         FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
                     )
+                    styledSubtitleView = subtitles
                 }
                 // Zooming scales the surface past the Fit-sized content frame. A parent's clipChildren clips each
                 // child to its own bounds, so both the content frame and this view must allow overflow; the
                 // AndroidView holder still clips the player to its own bounds.
                 (videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
                 clipChildren = false
-                styledSubtitleView = subtitles
             }
         }
     )

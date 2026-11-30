@@ -2,6 +2,7 @@ package com.programmersbox.anime.shared.videoexport
 
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.anime.shared.AnimeDesktopSettings
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.datastore.DataStoreSettings
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -24,7 +25,7 @@ class VideoExportManagerTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val manager by lazy {
         DataStoreSettings { File(root, it).absolutePath }
-        VideoExportManager(scope, AnimeDesktopSettings(AppDirs { appName = "ExportTest"; appAuthor = "test" }), trayState = null)
+        VideoExportManager(scope, AnimeDesktopSettings(AppDirs { appName = "ExportTest"; appAuthor = "test" }), trayState = null, subtitleFallback = SubtitleFallbackDirs(File(root, "fallback")))
     }
 
     @AfterTest

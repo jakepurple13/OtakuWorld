@@ -1,85 +1,74 @@
-# 🌐 支持的语言
+[English](README.md) | 中文
 
-[English](README.md)
-- 🇨🇳 中文
-- 🇺🇸 English
-# 御宅族世界
-
- ![Build Status](https://github.com/jakepurple13/OtakuWorld/actions/workflows/build_check.yaml/badge.svg)
- ![Build Status](https://github.com/jakepurple13/OtakuWorld/actions/workflows/nightly_release.yaml/badge.svg)
- ![Build Status](https://github.com/jakepurple13/OtakuWorld/actions/workflows/main_release.yml/badge.svg)
- 
- [Discord 链接](https://discord.gg/MhhHMWqryg) 现在有一个 discord 了！！！由于这是我第一次这样做，所以可能会有一些变动和修改。
-
-Nightly 版本请看[这里](https://github.com/jakepurple13/OtakuWorld/releases/tag/nightly)
-
-我的作品的综合版本
- [MangaWorld](https://github.com/jakepurple13/MangaWorld) and [AnimeWorld](https://github.com/jakepurple13/AnimeWorld)
- 应用程序。这是因为两个应用程序之间有大量的共享元素，所以我将它们合并在一起，这样就有了两个独立的应用程序，但有很多相同的基本逻辑。
-
-MangaWorld、AnimeWorld 和 NovelWorld 可在 Android 和桌面端（Windows、macOS、Linux）上运行。
-
-这些应用本身不包含任何来源。来源是扩展，可以在应用内的“扩展”页面安装。该页面提供目录书架、已安装扩展，以及带安装进度的扩展详情。
-
-## 扩展
-
-- **MangaWorld：** 已安装的 [Mihon](https://mihon.app/)/Tachiyomi 扩展可直接加载，无需桥接应用。在“扩展”中添加 Mihon
-  仓库 URL 后，该仓库的签名密钥会把其扩展标记为可信。应用内浏览和安装同时支持旧版 `index.min.json` 和 Mihon 新的
-  `index_v2` 格式。桌面端也可以安装和使用 Mihon 扩展（不支持 Cloudflare 保护的来源；来源设置仅限 Android）。
-- **AnimeWorld：** [Aniyomi](https://aniyomi.org/) 扩展 APK 和
-  [CloudStream](https://github.com/recloudstream/cloudstream) `.cs3` 插件可直接加载，无需桥接应用。仓库必须先被信任，其扩展才会加载。
-  两者在桌面端也可使用（不支持 Cloudflare 保护的来源；需要 Android 资源或 WebView 的插件以及扩展设置仅限 Android）。
-- **JavaScript/TypeScript 扩展：** 一种沙盒化的扩展格式（QuickJs），在所有应用的 Android 和桌面端上运行。
-  参见 [编写 JS/TS 扩展](docs/js_ts_extension.md)。
-
-## 云同步
-
-云同步使用你自己的 [Supabase](https://supabase.com) 项目。在应用中登录后，可以为每台设备选择要同步的表。
-即使使用同一账号登录，MangaWorld、AnimeWorld 和 NovelWorld 的数据也彼此独立。Supabase 配置可以通过二维码在设备之间共享。
-设置方法见 [docs/supabase/SETUP.md](docs/supabase/SETUP.md)。在按应用区分同步之前创建的项目，需要运行一次
-`docs/supabase/migration_add_app_column.sql`。
-
-Firebase 同步和自定义服务器同步已不再使用。
-
-## 隐私与遥测
-
-Play 商店和 GitHub 发布版可以通过 Firebase 发送匿名使用统计和崩溃报告。标题、链接、搜索内容和笔记永远不会被发送，
-两者都可以在 设置 › 行为 › 隐私与安全 中关闭。`noFirebase` 版本和桌面应用不会发送任何数据。
-所有事件和字段见 [TELEMETRY.md](TELEMETRY.md)（英文）。
-
-## 目 录
-   * [扩展](#扩展)
-   * [云同步](#云同步)
-   * [隐私与遥测](#隐私与遥测)
-   * [截图](#截图)
-      * [漫画世界](#漫画世界)
-      * [动漫世界](#动漫世界)
-      * [动漫世界电视](#动漫世界电视)
-      * [小说世界](#小说世界)
-      * [宅文化管理者](#宅文化管理者)
-   * [特征](#特征)
-   * [AnimeWorldTV 和宅文化管理者](#animeworldtv-和宅文化管理者)
-   * [本地构建](#本地构建)
-   * [桌面应用](#桌面应用)
-   * [问题](#问题)
-   * [拉取请求](#拉取请求)
-
-## [最新版本](https://github.com/jakepurple13/OtakuWorld/releases/latest)
-
-# 截图
 <p align="center">
-  <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="32%"/>
-  <img src="/animeworld/src/main/ic_launcher-playstore.png" width="32%"/>
-  <img src="/novelworld/src/main/ic_launcher-playstore.png" width="32%"/>
-  <img src="/otakumanager/src/main/ic_launcher-playstore.png" width="32%"/>
+  <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="80"/>
+  <img src="/animeworld/src/main/ic_launcher-playstore.png" width="80"/>
+  <img src="/novelworld/src/main/ic_launcher-playstore.png" width="80"/>
 </p>
+
+<h1 align="center">御宅族世界（OtakuWorld）</h1>
+
+<p align="center">
+  <b>看漫画、追动漫、读小说。</b><br/>
+  三款免费应用，支持 Android 和桌面端，收藏、历史和列表集中管理。
+</p>
+
+<p align="center">
+  <img src="https://github.com/jakepurple13/OtakuWorld/actions/workflows/build_check.yaml/badge.svg" alt="Build check"/>
+  <img src="https://github.com/jakepurple13/OtakuWorld/actions/workflows/nightly_release.yaml/badge.svg" alt="Nightly release"/>
+  <img src="https://github.com/jakepurple13/OtakuWorld/actions/workflows/main_release.yml/badge.svg" alt="Main release"/>
+  <a href="https://github.com/jakepurple13/OtakuWorld/releases/latest"><img src="https://img.shields.io/github/v/release/jakepurple13/OtakuWorld" alt="Latest release"/></a>
+</p>
+
+<p align="center">
+  <a href="https://jakepurple13.github.io/OtakuWorld/"><b>📖 帮助网站</b></a> ·
+  <a href="https://github.com/jakepurple13/OtakuWorld/releases/latest"><b>下载最新版</b></a> ·
+  <a href="https://github.com/jakepurple13/OtakuWorld/releases/tag/nightly">Nightly 版本</a> ·
+  <a href="https://discord.gg/MhhHMWqryg">Discord</a>
+</p>
+
+> **第一次来？** 请先看 [OtakuWorld 帮助网站](https://jakepurple13.github.io/OtakuWorld/)（英文）。
+> 其中说明了该下载哪个文件、如何添加扩展，以及如何设置同步。
+
+## 选择你的应用
+
+| | 应用 | 功能 | 平台 |
+|---|---|---|---|
+| <img src="/mangaworld/src/main/ic_launcher-playstore.png" width="40"/> | **MangaWorld（漫画世界）** | 用列表或翻页阅读器看漫画，可下载章节离线阅读。使用 [Mihon](https://mihon.app/)/Tachiyomi 扩展。 | Android、Windows、macOS、Linux |
+| <img src="/animeworld/src/main/ic_launcher-playstore.png" width="40"/> | **AnimeWorld（动漫世界）** | 使用内置播放器播放和下载动漫，支持字幕和 Chromecast 投屏。使用 [Aniyomi](https://aniyomi.org/) 扩展和 [CloudStream](https://github.com/recloudstream/cloudstream) 插件。 | Android、Windows、macOS、Linux |
+| <img src="/novelworld/src/main/ic_launcher-playstore.png" width="40"/> | **NovelWorld（小说世界）** | 在简洁的阅读器中阅读网络小说。 | Android、Windows、macOS、Linux |
+
+这些应用本身不包含任何来源。来源以扩展形式在应用内的 **扩展** 页面添加。参见帮助网站上的
+[扩展](https://jakepurple13.github.io/OtakuWorld/extensions/)。
+
+## 快速开始
+
+1. **下载**：从[最新版本](https://github.com/jakepurple13/OtakuWorld/releases/latest)下载应用。
+   Android 使用 `.apk`；桌面端提供 macOS 的 ZIP、Windows 安装程序和 Linux 的 AppImage。
+   [我该下载哪个文件？](https://jakepurple13.github.io/OtakuWorld/install/)
+2. **添加扩展**：在“扩展”页面添加扩展，才有内容可浏览。
+   [方法](https://jakepurple13.github.io/OtakuWorld/extensions/)
+3. **可选：同步**：使用你自己的免费 Supabase 项目在设备之间同步收藏和历史。
+   [设置同步](https://jakepurple13.github.io/OtakuWorld/sync/)
+
+有问题？请查看 [常见问题](https://jakepurple13.github.io/OtakuWorld/faq/)，或在
+[Discord](https://discord.gg/MhhHMWqryg) 提问。
+
+## 截图
 
 ### 漫画世界
 <p align="center">
   <img src="/ss/mw_recent.png" width="32%"/>
-  <img src="/ss/mw_all.png" width="32%"/>
   <img src="/ss/mw_details.png" width="32%"/>
   <img src="/ss/mw_notifications.png" width="32%"/>
+</p>
+
+<details>
+<summary><b>更多漫画世界、动漫世界和小说世界截图</b></summary>
+
+### 漫画世界
+<p align="center">
+  <img src="/ss/mw_all.png" width="32%"/>
   <img src="/ss/mw_top_settings.png" width="32%"/>
   <img src="/ss/mw_more_settings.png" width="32%"/>
 </p>
@@ -94,16 +83,6 @@ Play 商店和 GitHub 发布版可以通过 Firebase 发送匿名使用统计和
   <img src="/ss/aw_more_settings.png" width="32%"/>
 </p>
 
-### 动漫世界电视
-<p align="center">
-  <img src="/ss/tv_ss_homescreen.png" width="32%"/>
-  <img src="/ss/tv_ss_details.png" width="32%"/>
-  <img src="/ss/tv_ss_episodes.png" width="32%"/>
-  <img src="/ss/tv_ss_settings.png" width="32%"/>
-  <img src="/ss/tv_ss_search.png" width="32%"/>
-  <img src="/ss/tv_ss_favorites.png" width="32%"/>
-</p>
-
 ### 小说世界
 <p align="center">
   <img src="/ss/nw_recent.png" width="32%"/>
@@ -114,15 +93,21 @@ Play 商店和 GitHub 发布版可以通过 Firebase 发送匿名使用统计和
   <img src="/ss/nw_settings.png" width="32%"/>
 </p>
 
-### 宅文化管理者
-_目前未构建。参见 [AnimeWorldTV 和宅文化管理者](#animeworldtv-和宅文化管理者)。_
-<p align="center">
-  <img src="/ss/otakumanager_ss_1.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_2.png" width="32%"/>
-  <img src="/ss/otakumanager_ss_3.png" width="32%"/>
-</p>
+</details>
 
-# 特征
+## 特征
+
+**所有应用通用**
+
+- 收藏的作品有新章节或新剧集时收到通知
+- 收藏、自定义列表、笔记和历史，支持全文搜索
+- 同时搜索所有已安装的来源
+- 设备间同步，以及备份与恢复
+- 每日回顾和简介翻译，可选用设备端 AI
+- 主题、模糊样式和生物识别锁
+
+<details>
+<summary><b>各应用完整功能列表</b></summary>
 
 ### 共享特征
 - 登录后，通过你自己的 Supabase 项目在设备之间同步收藏、历史、列表以及已读章节/已看剧集
@@ -164,7 +149,110 @@ _目前未构建。参见 [AnimeWorldTV 和宅文化管理者](#animeworldtv-和
 ### 小说世界
 - 在 Android 和桌面端的内置阅读器中阅读已安装扩展的小说
 
-### AnimeWorldTV 和宅文化管理者
+</details>
+
+## 隐私
+
+GitHub 发布版可以通过 Firebase 发送匿名使用统计和崩溃报告。标题、链接、搜索内容和笔记永远不会被发送，
+两者都可以在 设置 › 行为 › 隐私与安全 中关闭。`noFirebase` 版本和桌面应用不会发送任何数据。
+所有事件和字段见 [TELEMETRY.md](TELEMETRY.md)（英文）。
+
+---
+
+# 开发者
+
+想修复问题、添加功能或编写来源？从这里开始。
+
+## 本地构建
+
+确保将构建变体更改为 `noFirebase` 变体（默认即是）。除此之外，在进行本地运行或构建时不需要做任何其他更改！
+
+```bash
+./gradlew :mangaworld:assembleNoFirebaseDebug
+./gradlew :animeworld:assembleNoFirebaseDebug
+./gradlew :novelworld:assembleNoFirebaseDebug
+./gradlew test
+```
+
+桌面应用：
+
+```bash
+./gradlew :mangaworld:desktop:run
+./gradlew :animeworld:desktop:run
+./gradlew :novelworld:desktop:run
+```
+
+构建使用 Kotlin 2.4.20、Gradle 9.7.1 和 Java 21。
+
+## 项目结构
+
+| 模块 | 内容 |
+|---|---|
+| `kmpmodels` | 来源插件契约（`KmpApiService`、作品/详情/章节模型） |
+| `kmpuiviews` | 共享的 Compose Multiplatform UI、ViewModel 和导航 |
+| `mihonsupport` | Mihon 扩展运行时和加载器 |
+| `mangaworld`、`animeworld`、`novelworld` | 各个应用，包含 `:shared` 和 `:desktop` 子模块 |
+
+更多信息：[Multiplatform Roadmap](Multiplatform%20Roadmap.md) ·
+[编写 JS/TS 扩展](docs/js_ts_extension.md) ·
+[Supabase 设置](docs/supabase/SETUP.md) ·
+[发布流程](docs/RELEASING.md)（维护者）
+
+## 桌面端支持情况
+
+<details>
+<summary><b>桌面端可用和暂不支持的功能</b></summary>
+
+桌面构建目前未签名。应用启动时会检查更新；可在“设置 › 更新”中选择 Nightly 或 Stable 渠道。
+
+### MangaWorld 桌面版
+
+**可用：** 浏览、搜索、收藏、漫画列表/详情、内置阅读器阅读章节、下载（可在平台设置中配置下载目录）、自定义列表，
+以及来自 Mihon 仓库的 Mihon 扩展（不支持 Cloudflare 保护的来源）。
+
+**暂不支持：** Mihon 来源设置。
+
+### AnimeWorld 桌面版
+
+**可用：** 浏览、搜索、收藏、剧集列表/详情、Aniyomi 扩展和 CloudStream 插件、应用内视频播放器（内置 libVLC，无需安装
+VLC）及键盘快捷键（在播放器中按 `?`）、字幕、渐进式/HLS/DASH 流的剧集下载、在下载页面显示本地视频文件夹、“释放空间”页面，
+以及使用 whisper.cpp 为已下载剧集生成字幕（设置 › 字幕）。
+
+**暂不支持：** Chromecast/投屏、Aniyomi/CloudStream 扩展设置，以及需要 Android 资源或 WebView 的插件。
+
+### NovelWorld 桌面版
+
+**可用：** 浏览、搜索、收藏、内置阅读器阅读章节，以及已安装的扩展。
+
+**暂不支持：** 下载（NovelWorld 目前在所有平台上都不支持下载）。
+
+</details>
+
+## 问题
+
+如果遇到任何问题，请使用以下详细信息创建一个问题请求
+
+- 简短描述
+- 所采取的步骤
+- 设备
+- Android版本
+- 预期行为
+- 实际行为
+- 问题是否严重影响使用
+- 其他可能有助于解决问题的额外信息
+
+## 拉取请求
+
+果你想为应用程序添加新的信息源或者有改进建议时应该采取的步骤
+
+- 创建一个新的分支
+- 进行修改
+- 推送修改并创建新的PR（Pull Request）
+- 将我（@jakepurple13）添加为审查者
+- 这些步骤通常用于开发团队协作，帮助提升应用程序的功能和质量
+
+<details>
+<summary><b>AnimeWorldTV 和宅文化管理者（目前未构建）</b></summary>
 
 AnimeWorldTV、宅文化管理者（Otaku Manager）和 `app` 同步管理器已在 `settings.gradle.kts` 中被注释掉，目前不会构建。
 以下截图和说明仅供参考。
@@ -176,9 +264,24 @@ AnimeWorldTV、宅文化管理者（Otaku Manager）和 `app` 同步管理器已
 - 包含跳过片头（直接跳过90秒）
 - 仅适用于Android TV设备
 
+<p align="center">
+  <img src="/ss/tv_ss_homescreen.png" width="32%"/>
+  <img src="/ss/tv_ss_details.png" width="32%"/>
+  <img src="/ss/tv_ss_episodes.png" width="32%"/>
+  <img src="/ss/tv_ss_settings.png" width="32%"/>
+  <img src="/ss/tv_ss_search.png" width="32%"/>
+  <img src="/ss/tv_ss_favorites.png" width="32%"/>
+</p>
+
 宅文化管理者：
 - 查看所有OtakuWorld应用程序中的所有收藏夹。需要您登录
 - 使用纯粹的Jetpack Compose编写。没有任何视图的XML
+
+<p align="center">
+  <img src="/ss/otakumanager_ss_1.png" width="32%"/>
+  <img src="/ss/otakumanager_ss_2.png" width="32%"/>
+  <img src="/ss/otakumanager_ss_3.png" width="32%"/>
+</p>
 
 #### 安装或更新 AnimeWorldTV 的指南
 1. 下载 animeworldtv-release.apk
@@ -194,79 +297,9 @@ adb install animeworldtv-release.apk
 
 2. 按照 [Android Authority][aa] 的步骤操作
 
-# 本地构建
-确保将构建变体更改为 `noFirebase` 变体（默认即是）。除此之外，在进行本地运行或构建时不需要做任何其他更改！
+</details>
 
-```bash
-./gradlew :mangaworld:assembleNoFirebaseDebug
-./gradlew :animeworld:assembleNoFirebaseDebug
-./gradlew :novelworld:assembleNoFirebaseDebug
-./gradlew test
-```
-
-构建使用 Kotlin 2.4.20、Gradle 9.7.1 和 Java 21。
-
-# 桌面应用
-
-三个应用都有 JVM/桌面 Compose 构建版本。打包版本可在
-[nightly 版本](https://github.com/jakepurple13/OtakuWorld/releases/tag/nightly)和稳定版本中获取：macOS 为 ZIP，
-Windows 为 NSIS 安装程序，Linux 为 AppImage。桌面构建目前未签名。应用启动时会检查更新；可在“设置 › 更新”中选择
-Nightly 或 Stable 渠道。
-
-## MangaWorld 桌面版
-
-```bash
-./gradlew :mangaworld:desktop:run
-```
-
-**可用：** 浏览、搜索、收藏、漫画列表/详情、内置阅读器阅读章节、下载（可在平台设置中配置下载目录）、自定义列表，
-以及来自 Mihon 仓库的 Mihon 扩展（不支持 Cloudflare 保护的来源）。
-
-**暂不支持：** Mihon 来源设置。
-
-## AnimeWorld 桌面版
-
-```bash
-./gradlew :animeworld:desktop:run
-```
-
-**可用：** 浏览、搜索、收藏、剧集列表/详情、Aniyomi 扩展和 CloudStream 插件、应用内视频播放器（内置 libVLC，无需安装
-VLC）及键盘快捷键（在播放器中按 `?`）、字幕、渐进式/HLS/DASH 流的剧集下载、在下载页面显示本地视频文件夹、“释放空间”页面，
-以及使用 whisper.cpp 为已下载剧集生成字幕（设置 › 字幕）。
-
-**暂不支持：** Chromecast/投屏、Aniyomi/CloudStream 扩展设置，以及需要 Android 资源或 WebView 的插件。
-
-## NovelWorld 桌面版
-
-```bash
-./gradlew :novelworld:desktop:run
-```
-
-**可用：** 浏览、搜索、收藏、内置阅读器阅读章节，以及已安装的扩展。
-
-**暂不支持：** 下载（NovelWorld 目前在所有平台上都不支持下载）。
-
-# 问题
-如果遇到任何问题，请使用以下详细信息创建一个问题请求
-
-
-- 简短描述
-- 所采取的步骤
-- 设备
-- Android版本
-- 预期行为
-- 实际行为
-- 问题是否严重影响使用
-- 其他可能有助于解决问题的额外信息
-# 拉取请求
-
-果你想为应用程序添加新的信息源或者有改进建议时应该采取的步骤
-
-- 创建一个新的分支
-- 进行修改
-- 推送修改并创建新的PR（Pull Request）
-- 将我（@jakepurple13）添加为审查者
-- 这些步骤通常用于开发团队协作，帮助提升应用程序的功能和质量
+免责声明：我与 Tachiyomi 应用或任何托管在 GitHub 上的分支无关。
 
 [//]: # (参考链接)
   [aa]: <https://www.androidauthority.com/sideloading-apps-on-android-tv-1189896/>

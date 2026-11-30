@@ -8,12 +8,20 @@ import java.io.File
 object OfflineSubtitles {
     private val extensions = setOf("vtt", "srt", "ass", "ssa")
 
-    /** Sidecars from the `<base>.subtitles.json` index (missing files skipped), else a glob by index. */
-    fun find(video: File): List<KmpSubtitle> {
+    /**
+     * Sidecars next to [video], then those for the same base name in [extraFolder] (where generated tracks go
+     * when the video's folder is read-only). Each folder reads its `<base>.subtitles.json` index (missing files
+     * skipped), else a glob by index.
+     */
+    fun find(video: File, extraFolder: File? = null): List<KmpSubtitle> {
         val folder = video.absoluteFile.parentFile ?: return emptyList()
         val base = video.nameWithoutExtension
-        return fromIndex(folder, base) ?: fromGlob(folder, base)
+        return inFolder(folder, base) + extraFolder?.let { inFolder(it, base) }.orEmpty()
     }
+
+    /** Sidecars for [base] in [folder] only. */
+    internal fun inFolder(folder: File, base: String): List<KmpSubtitle> =
+        fromIndex(folder, base) ?: fromGlob(folder, base)
 
     /** Every file [find] could return for [video], plus its `.subtitles.json` index. */
     fun sidecarFiles(video: File): List<File> {

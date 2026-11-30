@@ -43,5 +43,6 @@ All three share the same layout: **Recent** (new releases), **All** (browse), **
 
 - [Download and install](install.md) the app you want
 - [Add extensions](extensions.md) so the app has something to show
+- [Set up extra features](setup/index.md) such as translation and generated subtitles (optional)
 - [Set up sync](sync.md) to keep your devices in step (optional)
 - Stuck? See [Common problems](faq.md)
