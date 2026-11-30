@@ -20,6 +20,7 @@ import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
+import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.tabs.LocalTabId
@@ -41,6 +42,7 @@ actual fun VideoPlayerUi(videoScreen: VideoScreen) {
 @Composable
 private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val storageHolder = koinInject<StorageHolder>()
+    val subtitleFallback = koinInject<SubtitleFallbackDirs>()
     // The first load scans libVLC's plugins, so keep it off the UI thread.
     // Already loaded when a parked tab returns, so it goes straight back to its player.
     val factory by produceState(VlcRuntime.loadedFactory()) {
@@ -66,7 +68,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             else -> result.fold(
                 onSuccess = {
                     val source = remember(videoScreen) { playerSource(videoScreen, storageHolder) }
-                    val subtitles = remember(source) { externalSubtitles(source, storageHolder) }
+                    val subtitles = remember(source) { externalSubtitles(source, storageHolder, subtitleFallback) }
                     PlayerHost(it, videoScreen, source, subtitles, storageHolder.storageModel?.headers.orEmpty())
                 },
                 onFailure = { PlayerUnavailable("The video player couldn't start: libVLC failed to load (${it.message}).") },
@@ -120,8 +122,12 @@ private fun rememberTabPlayer(tab: TabId, factory: MediaPlayerFactory, source: P
 }
 
 /** A download's sidecar files, else the subtitles the source returned. */
-private fun externalSubtitles(source: PlayerSource, storageHolder: StorageHolder): List<KmpSubtitle> = when (source) {
-    is PlayerSource.LocalFile -> OfflineSubtitles.find(File(source.path))
+private fun externalSubtitles(
+    source: PlayerSource,
+    storageHolder: StorageHolder,
+    subtitleFallback: SubtitleFallbackDirs,
+): List<KmpSubtitle> = when (source) {
+    is PlayerSource.LocalFile -> File(source.path).let { OfflineSubtitles.find(it, subtitleFallback.forVideo(it)) }
     is PlayerSource.Stream -> storageHolder.storageModel?.subtitles.orEmpty()
 }
 

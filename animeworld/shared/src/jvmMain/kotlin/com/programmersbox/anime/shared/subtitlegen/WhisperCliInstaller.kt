@@ -7,7 +7,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -15,10 +14,8 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
-import okhttp3.Request
 import java.io.File
 import java.io.IOException
-import java.security.MessageDigest
 import java.util.zip.ZipInputStream
 
 /** A pinned whisper.cpp release zip. */
@@ -87,7 +84,7 @@ class WhisperCliInstaller(
     suspend fun ensureInstalled(onProgress: (Float) -> Unit): File? {
         when (val s = state.value) {
             CliInstall.NotNeeded -> return null
-            is CliInstall.Ready -> return s.file
+            is CliInstall.Ready -> if (s.file.isFile) return s.file
             else -> Unit
         }
         val job = startInstall()
@@ -105,23 +102,11 @@ class WhisperCliInstaller(
 
     private fun installedExe(asset: WhisperCliAsset) = File(File(installRoot, asset.version), CLI_EXE)
 
-    /**
-     * Replaces [target] with [tmp]. Antivirus scanners (Windows Defender) briefly hold handles on freshly written
-     * .exe/.dll files, which makes the delete or rename fail, so this retries with a growing delay before giving up.
-     */
-    private suspend fun moveIntoPlace(tmp: File, target: File) {
-        repeat(5) { attempt ->
-            if (attempt > 0) delay(200L * attempt)
-            if (target.deleteRecursively() && rename(tmp, target)) return
-        }
-        throw IOException("Couldn't move ${tmp.name} into place")
-    }
-
-    /** The running install, a new one, or null when there is nothing to install. */
+    /** The running install, a new one, or null when there is nothing to install. A removed Ready file counts as missing. */
     private fun startInstall(): Job? = synchronized(lock) {
         val asset = asset ?: return null
         job?.takeIf { it.isActive }?.let { return it }
-        if (_state.value is CliInstall.Ready) return null
+        if ((_state.value as? CliInstall.Ready)?.file?.isFile == true) return null
         _state.value = CliInstall.Installing(0f)
         scope.launch(Dispatchers.IO) {
             val self = currentCoroutineContext()[Job]
@@ -131,14 +116,16 @@ class WhisperCliInstaller(
             var result: CliInstall = CliInstall.Missing
             try {
                 installRoot.mkdirs()
-                val sha256 = download(asset, part)
+                val sha256 = downloadVerified(client, baseUrl + asset.version + "/" + asset.fileName, part) {
+                    _state.value = CliInstall.Installing(it)
+                }
                 if (sha256 != asset.sha256) throw IOException("checksum mismatch")
                 if (!tmp.deleteRecursively()) throw IOException("Couldn't clear ${tmp.name}")
                 tmp.mkdirs()
                 extract(part, tmp)
                 if (!File(tmp, CLI_EXE).isFile) throw IOException("$CLI_EXE missing from ${asset.fileName}")
                 currentCoroutineContext().ensureActive()
-                moveIntoPlace(tmp, target)
+                moveIntoPlace(tmp, target, rename)
                 result = CliInstall.Ready(File(target, CLI_EXE))
             } catch (e: CancellationException) {
                 throw e
@@ -154,43 +141,6 @@ class WhisperCliInstaller(
                 }
             }
         }.also { job = it }
-    }
-
-    /** Streams the zip into [part]; returns its sha256 as lowercase hex. */
-    private suspend fun download(asset: WhisperCliAsset, part: File): String {
-        val digest = MessageDigest.getInstance("SHA-256")
-        val request = Request.Builder().url(baseUrl + asset.version + "/" + asset.fileName).build()
-        client.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) throw IOException("HTTP ${response.code}")
-            val body = response.body
-            val total = body.contentLength()
-            var written = 0L
-            var lastPercent = -1
-            var lastAt = 0L
-            body.byteStream().use { input ->
-                part.outputStream().use { output ->
-                    val buffer = ByteArray(64 * 1024)
-                    while (true) {
-                        currentCoroutineContext().ensureActive()
-                        val read = input.read(buffer)
-                        if (read < 0) break
-                        output.write(buffer, 0, read)
-                        digest.update(buffer, 0, read)
-                        written += read
-                        val fraction = if (total > 0) (written.toFloat() / total).coerceIn(0f, 1f) else 0f
-                        // Throttle: publish when the percent changes or 100 ms passed.
-                        val percent = (fraction * 100).toInt()
-                        val now = System.nanoTime()
-                        if (percent != lastPercent || now - lastAt >= 100_000_000L) {
-                            lastPercent = percent
-                            lastAt = now
-                            _state.value = CliInstall.Installing(fraction)
-                        }
-                    }
-                }
-            }
-        }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Copies `Release/whisper-cli.exe` and the `.dll` files directly under `Release/` flat into [dir]; skips the rest. */
