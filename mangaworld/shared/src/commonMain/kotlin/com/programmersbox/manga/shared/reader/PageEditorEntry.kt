@@ -69,9 +69,11 @@ import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.manga.shared.pageeditor.EditOp
@@ -341,8 +343,10 @@ internal fun PageEditorHost(
     val pageNumber = page.pageIndex + 1
     val sharer = rememberPageImageSharer()
     val scope = rememberCoroutineScope()
-    val textMeasurer = rememberTextMeasurer()
+    val fontFamilyResolver = LocalFontFamilyResolver.current
     val density = LocalDensity.current
+    // TextMeasurer's cache isn't thread-safe, and Share and Save renders can overlap: one per render
+    fun newTextMeasurer() = TextMeasurer(fontFamilyResolver, density, LayoutDirection.Ltr)
 
     var image by remember(request) { mutableStateOf<ImageBitmap?>(null) }
     val editorVisible = remember(request) { MutableTransitionState(false) }
@@ -434,7 +438,7 @@ internal fun PageEditorHost(
                                 val (ops, crop) = state.prepareExport()
                                 scope.launch {
                                     val rendered = withContext(Dispatchers.Default) {
-                                        renderEdited(loaded, ops, crop, textMeasurer, density)
+                                        renderEdited(loaded, ops, crop, newTextMeasurer(), density)
                                     }
                                     share(rendered, edited = ops.isNotEmpty())
                                 }
@@ -448,7 +452,7 @@ internal fun PageEditorHost(
                         // Full-size render, so the sheet's size labels are the saved file's
                         val preview by produceState<ImageBitmap?>(null, save) {
                             value = withContext(Dispatchers.Default) {
-                                renderEdited(loaded, save.ops, save.crop, textMeasurer, density)
+                                renderEdited(loaded, save.ops, save.crop, newTextMeasurer(), density)
                             }
                         }
                         preview?.let { rendered ->
