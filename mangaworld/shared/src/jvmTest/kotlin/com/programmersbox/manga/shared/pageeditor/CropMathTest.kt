@@ -40,6 +40,26 @@ class CropMathTest {
     }
 
     @Test
+    fun ratio_drag_respects_min_side() {
+        val r = dragCropCorner(
+            Rect(100f, 100f, 500f, 500f), CropCorner.BottomRight, Offset(105f, 105f), img, 16f / 9f
+        )
+        assertEquals(80f, r.height, 0.001f)
+        assertEquals(142.22f, r.width, 0.01f)
+    }
+
+    @Test
+    fun ratio_drag_top_left_respects_min_side() {
+        val r = dragCropCorner(
+            Rect(100f, 100f, 500f, 500f), CropCorner.TopLeft, Offset(490f, 490f), img, 16f / 9f
+        )
+        assertEquals(80f, r.height, 0.001f)
+        assertEquals(142.22f, r.width, 0.01f)
+        assertEquals(500f, r.right, 0.001f)
+        assertEquals(500f, r.bottom, 0.001f)
+    }
+
+    @Test
     fun top_left_drag_anchors_bottom_right() {
         val r = dragCropCorner(Rect(100f, 100f, 500f, 500f), CropCorner.TopLeft, Offset(-50f, 200f), img, null)
         assertEquals(Rect(0f, 200f, 500f, 500f), r)

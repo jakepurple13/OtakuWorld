@@ -64,6 +64,16 @@ fun dragCropCorner(
             h = spaceH
             w = h * ratio
         }
+        if (w < minSize || h < minSize) {
+            val up = maxOf(minSize / w, minSize / h)
+            w *= up
+            h *= up
+            if (w > spaceW || h > spaceH) {
+                val down = minOf(spaceW / w, spaceH / h)
+                w *= down
+                h *= down
+            }
+        }
     }
     val x0 = if (left) anchorX - w else anchorX
     val y0 = if (top) anchorY - h else anchorY
