@@ -109,11 +109,19 @@ fun PageEditor(
         onShare(state)
     }
 
-    LaunchedEffect(Unit) { focusRequester.requestFocus() }
+    // Re-take focus whenever the tool changes (the text field may have held it and then left composition),
+    // so the root's key handler keeps receiving shortcuts.
+    LaunchedEffect(state.tool) {
+        if (state.tool != EditorTool.Text) {
+            typing = false
+            focusRequester.requestFocus()
+        }
+    }
     BackHandler(enabled = !showDiscard) { requestClose() }
 
     BoxWithConstraints(
         modifier = modifier
+            .testTag("page_editor")
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.surfaceContainerLowest)
             .focusRequester(focusRequester)

@@ -1,5 +1,7 @@
 package com.programmersbox.manga.shared.pageeditor
 
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
@@ -8,17 +10,27 @@ import androidx.compose.ui.graphics.Paint
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.test.swipe
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class PageEditorUiTest {
@@ -29,10 +41,17 @@ class PageEditorUiTest {
         return image
     }
 
-    private fun ComposeUiTest.showEditor(onClose: () -> Unit = {}) {
+    private fun ComposeUiTest.showEditor(
+        onClose: () -> Unit = {},
+        modifier: Modifier = Modifier,
+        state: PageEditorState? = null,
+    ) {
         val image = whiteImage()
+        val editorState = state ?: PageEditorState(IntSize(image.width, image.height))
         setContent {
             PageEditor(
+                modifier = modifier,
+                state = editorState,
                 image = image,
                 pageNumber = 3,
                 onSave = {},
@@ -99,6 +118,38 @@ class PageEditorUiTest {
         onNodeWithTag("aspect_Square").performClick()
         onNodeWithTag("crop_apply").performClick()
         onNodeWithText("200×200", substring = true).assertExists()
+    }
+
+    @Test
+    fun compact_phone_width_shows_every_tool_and_blur_draws() = runComposeUiTest {
+        showEditor(modifier = Modifier.size(360.dp, 740.dp))
+        val widths = EditorTool.entries.map { tool ->
+            val bounds = onNodeWithTag("tool_${tool.name}").assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(bounds.right <= 360.dp, "tool_${tool.name} ends at ${bounds.right}, past 360.dp")
+            bounds.right - bounds.left
+        }
+        // Every tool gets an equal share; without it the last tool (Blur) is squeezed.
+        widths.forEach { assertTrue(abs(it.value - widths.first().value) <= 1.5f, "unequal tool widths $widths") }
+        assertTrue(widths.first() >= 44.dp, "tools too narrow: $widths")
+        onNodeWithTag("tool_Blur").performClick()
+        onNodeWithTag("editor_canvas").performTouchInput {
+            swipe(Offset(width * 0.3f, height * 0.3f), Offset(width * 0.7f, height * 0.6f))
+        }
+        onNodeWithText("1 edit", substring = true).assertExists()
+    }
+
+    @Test
+    fun shortcuts_work_after_using_text_field() = runComposeUiTest {
+        val state = PageEditorState(IntSize(200, 300))
+        showEditor(state = state)
+        onNodeWithTag("tool_Text").performClick()
+        onNodeWithTag("editor_text").performTextInput("!")
+        // A touch tap on a tool takes no focus on Android (desktop tests run in keyboard input mode, where the
+        // click would focus the tool button), so switch through state to mirror the phone case.
+        runOnIdle { state.selectTool(EditorTool.Pen) }
+        onNodeWithTag("page_editor").performKeyInput { pressKey(Key.X) }
+        assertEquals(EditorTool.Eraser, state.tool)
+        onNodeWithTag("tool_Eraser").assertIsSelected()
     }
 
     @Test

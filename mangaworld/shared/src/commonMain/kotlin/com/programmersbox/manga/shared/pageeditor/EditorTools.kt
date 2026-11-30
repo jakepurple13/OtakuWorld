@@ -65,27 +65,24 @@ internal fun EditorToolBar(
     vertical: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val items: @Composable () -> Unit = {
-        EditorTool.entries.forEach { tool ->
-            ToolButton(
-                tool = tool,
-                selected = state.tool == tool,
-                onClick = { state.selectTool(tool) },
-                modifier = if (vertical) Modifier.width(72.dp) else Modifier,
-            )
-        }
-    }
+    @Composable
+    fun Item(tool: EditorTool, itemModifier: Modifier) = ToolButton(
+        tool = tool,
+        selected = state.tool == tool,
+        onClick = { state.selectTool(tool) },
+        modifier = itemModifier,
+    )
     if (vertical) {
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = modifier.verticalScroll(rememberScrollState()).padding(8.dp),
-        ) { items() }
+        ) { EditorTool.entries.forEach { Item(it, Modifier.width(72.dp)) } }
     } else {
-        Row(
-            horizontalArrangement = Arrangement.SpaceBetween,
-            modifier = modifier.padding(horizontal = 8.dp, vertical = 6.dp),
-        ) { items() }
+        // Equal weights so all seven tools fit on a 360.dp phone.
+        Row(modifier = modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
+            EditorTool.entries.forEach { Item(it, Modifier.weight(1f)) }
+        }
     }
 }
 
@@ -111,7 +108,7 @@ private fun ToolButton(
             modifier = Modifier
                 .clip(CircleShape)
                 .background(if (selected) colors.secondaryContainer else Color.Transparent)
-                .padding(horizontal = 12.dp, vertical = 4.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
         ) {
             Icon(tool.icon, contentDescription = null, tint = tint)
         }
@@ -150,6 +147,7 @@ internal fun EditorOptions(
                     label = { Text("Text") },
                     modifier = Modifier
                         .width(180.dp)
+                        .testTag("editor_text")
                         .onFocusChanged { onTypingChange(it.isFocused) },
                 )
                 ColorSwatches(state)
