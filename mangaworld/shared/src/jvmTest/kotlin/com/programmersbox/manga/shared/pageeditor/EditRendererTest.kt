@@ -6,7 +6,11 @@ import androidx.compose.ui.graphics.Canvas
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.text.TextMeasurer
 import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -84,5 +88,60 @@ class EditRendererTest {
     fun render_tall_image_keeps_full_size() = withMeasurer {
         val out = renderEdited(white(800, 12000), emptyList(), Rect(0f, 0f, 800f, 12000f), tm, d)
         assertEquals(12000, out.height)
+    }
+
+    private fun fill(w: Int, h: Int, color: Color, rect: Rect? = null, base: ImageBitmap? = null): ImageBitmap =
+        (base ?: ImageBitmap(w, h)).also {
+            val r = rect ?: Rect(0f, 0f, w.toFloat(), h.toFloat())
+            Canvas(it).drawRect(r.left, r.top, r.right, r.bottom, Paint().apply { this.color = color })
+        }
+
+    private fun drawInto(
+        image: ImageBitmap, ops: List<EditOp>, src: Rect, w: Int, h: Int, cache: BlurCache? = null,
+    ): PixelMap {
+        val out = ImageBitmap(w, h)
+        CanvasDrawScope().draw(d, LayoutDirection.Ltr, Canvas(out), Size(w.toFloat(), h.toFloat())) {
+            drawEdits(image, ops, src, tm, cache)
+        }
+        return out.toPixelMap()
+    }
+
+    @Test
+    fun preview_scales_larger_src_into_smaller_scope() = withMeasurer {
+        val img = fill(200, 300, Color.White)
+        fill(200, 300, Color.Blue, Rect(100f, 0f, 200f, 300f), img)
+        val out = drawInto(img, emptyList(), Rect(0f, 0f, 200f, 300f), 100, 150)
+        assertEquals(Color.Blue, out[75, 75])
+        assertEquals(Color.White, out[25, 75])
+    }
+
+    @Test
+    fun crop_offset_shows_only_cropped_region() = withMeasurer {
+        val img = fill(200, 200, Color.Blue)
+        fill(200, 200, Color.Red, Rect(50f, 50f, 150f, 150f), img)
+        val out = drawInto(img, emptyList(), Rect(50f, 50f, 150f, 150f), 100, 100)
+        for ((x, y) in listOf(0 to 0, 99 to 0, 0 to 99, 99 to 99, 50 to 50)) assertEquals(Color.Red, out[x, y])
+    }
+
+    @Test
+    fun arrow_and_text_render_their_color() = withMeasurer {
+        val arrow = EditOp.Arrow(Offset(10f, 50f), Offset(90f, 50f), Color.Red, 6f)
+        assertEquals(Color.Red, drawInto(white(100, 100), listOf(arrow), full, 100, 100)[50, 50])
+        val text = EditOp.Text(Offset(10f, 10f), "H", Color.Red, 6f)
+        val px = drawInto(white(100, 100), listOf(text), full, 100, 100)
+        val found = (0 until 100).any { y -> (0 until 100).any { x -> px[x, y].let { it.red > 0.9f && it.green < 0.4f } } }
+        assertTrue(found, "expected a red text pixel")
+    }
+
+    @Test
+    fun blur_cache_reuses_entry() = withMeasurer {
+        val img = white(100, 100)
+        val cache = BlurCache()
+        val ops = listOf(EditOp.Blur(Rect(0f, 0f, 28f, 28f)))
+        drawInto(img, ops, full, 100, 100, cache)
+        val first = cache.getOrCreate(img, Rect(0f, 0f, 28f, 28f)) { null }
+        drawInto(img, ops, full, 100, 100, cache)
+        assertEquals(1, cache.size)
+        assertTrue(first === cache.getOrCreate(img, Rect(0f, 0f, 28f, 28f)) { null })
     }
 }

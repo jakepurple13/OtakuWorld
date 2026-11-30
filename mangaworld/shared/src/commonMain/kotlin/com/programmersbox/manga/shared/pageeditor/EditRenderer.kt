@@ -14,6 +14,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.scale
@@ -23,6 +24,7 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import kotlin.math.atan2
@@ -34,24 +36,55 @@ private const val BlurBlock = 14f
 private const val MarkerAlpha = 0.38f
 private const val ArrowHalfAngle = 0.45f
 
+/**
+ * Caches pixelated (downscaled) copies of blurred regions so on-screen redraws do not reallocate them.
+ * Keyed by image identity + rect; use one cache per displayed image and [clear] when the image changes.
+ */
+class BlurCache {
+    private class Key(val image: ImageBitmap, val rect: Rect) {
+        override fun equals(other: Any?) = other is Key && other.image === image && other.rect == rect
+        override fun hashCode() = 31 * image.hashCode() + rect.hashCode()
+    }
+
+    private val entries = HashMap<Key, ImageBitmap>()
+    val size: Int get() = entries.size
+
+    fun clear() = entries.clear()
+
+    internal fun getOrCreate(image: ImageBitmap, rect: Rect, create: () -> ImageBitmap?): ImageBitmap? {
+        val key = Key(image, rect)
+        entries[key]?.let { return it }
+        return create()?.also { entries[key] = it }
+    }
+}
+
 /** Draws [image] with [ops] (Crop ops ignored) into this scope, mapping image-space [src] onto the scope's full size. */
-fun DrawScope.drawEdits(image: ImageBitmap, ops: List<EditOp>, src: Rect, textMeasurer: TextMeasurer) {
+fun DrawScope.drawEdits(
+    image: ImageBitmap,
+    ops: List<EditOp>,
+    src: Rect,
+    textMeasurer: TextMeasurer,
+    blurCache: BlurCache? = null,
+) {
     val scale = size.width / src.width
-    translate(-src.left * scale, -src.top * scale) {
-        scale(scale, scale, pivot = Offset.Zero) {
-            drawImage(image)
-            ops.forEach { if (it is EditOp.Blur) drawPixelated(image, it.rect) }
-            val bounds = Rect(0f, 0f, image.width.toFloat(), image.height.toFloat())
-            drawContext.canvas.saveLayer(bounds, Paint())
-            ops.forEach { op ->
-                when (op) {
-                    is EditOp.Stroke -> drawStrokeOp(op)
-                    is EditOp.Arrow -> drawArrowOp(op)
-                    is EditOp.Text -> drawTextOp(op, textMeasurer)
-                    is EditOp.Blur, is EditOp.Crop -> Unit
+    clipRect(0f, 0f, size.width, size.height) {
+        translate(-src.left * scale, -src.top * scale) {
+            scale(scale, scale, pivot = Offset.Zero) {
+                drawImage(image)
+                ops.forEach { if (it is EditOp.Blur) drawPixelated(image, it.rect, blurCache) }
+                // The offscreen layer is only needed so the eraser can clear marks without touching the page.
+                val needsLayer = ops.any { it is EditOp.Stroke && it.tool == EditorTool.Eraser }
+                if (needsLayer) drawContext.canvas.saveLayer(src, Paint())
+                ops.forEach { op ->
+                    when (op) {
+                        is EditOp.Stroke -> drawStrokeOp(op)
+                        is EditOp.Arrow -> drawArrowOp(op)
+                        is EditOp.Text -> drawTextOp(op, textMeasurer)
+                        is EditOp.Blur, is EditOp.Crop -> Unit
+                    }
                 }
+                if (needsLayer) drawContext.canvas.restore()
             }
-            drawContext.canvas.restore()
         }
     }
 }
@@ -73,29 +106,34 @@ fun renderEdited(
     return bitmap
 }
 
-private fun DrawScope.drawPixelated(image: ImageBitmap, rect: Rect) {
+private fun DrawScope.drawPixelated(image: ImageBitmap, rect: Rect, cache: BlurCache?) {
     val srcLeft = rect.left.toInt().coerceIn(0, image.width)
     val srcTop = rect.top.toInt().coerceIn(0, image.height)
-    val srcW = (rect.right.toInt().coerceIn(0, image.width) - srcLeft)
-    val srcH = (rect.bottom.toInt().coerceIn(0, image.height) - srcTop)
+    val srcW = rect.right.toInt().coerceIn(0, image.width) - srcLeft
+    val srcH = rect.bottom.toInt().coerceIn(0, image.height) - srcTop
     if (srcW <= 0 || srcH <= 0) return
-    val smallW = max(1, (srcW / BlurBlock).toInt().let { if (it * BlurBlock < srcW) it + 1 else it })
-    val smallH = max(1, (srcH / BlurBlock).toInt().let { if (it * BlurBlock < srcH) it + 1 else it })
-    val small = ImageBitmap(smallW, smallH)
-    CanvasDrawScope().draw(this, layoutDirection, Canvas(small), Size(smallW.toFloat(), smallH.toFloat())) {
-        drawImage(
-            image,
-            srcOffset = androidx.compose.ui.unit.IntOffset(srcLeft, srcTop),
-            srcSize = IntSize(srcW, srcH),
-            dstSize = IntSize(smallW, smallH),
-            filterQuality = FilterQuality.Medium,
-        )
+    val block = BlurBlock.toInt()
+    val smallW = (srcW + block - 1) / block
+    val smallH = (srcH + block - 1) / block
+    val build = {
+        val small = ImageBitmap(smallW, smallH)
+        CanvasDrawScope().draw(this, layoutDirection, Canvas(small), Size(smallW.toFloat(), smallH.toFloat())) {
+            drawImage(
+                image,
+                srcOffset = IntOffset(srcLeft, srcTop),
+                srcSize = IntSize(srcW, srcH),
+                dstSize = IntSize(smallW, smallH),
+                filterQuality = FilterQuality.Medium,
+            )
+        }
+        small
     }
+    val small = if (cache != null) cache.getOrCreate(image, rect, build) ?: return else build()
     clipRect(srcLeft.toFloat(), srcTop.toFloat(), (srcLeft + srcW).toFloat(), (srcTop + srcH).toFloat()) {
         drawImage(
             small,
-            dstOffset = androidx.compose.ui.unit.IntOffset(srcLeft, srcTop),
-            dstSize = IntSize(smallW * BlurBlock.toInt(), smallH * BlurBlock.toInt()),
+            dstOffset = IntOffset(srcLeft, srcTop),
+            dstSize = IntSize(smallW * block, smallH * block),
             filterQuality = FilterQuality.None,
         )
     }
@@ -146,12 +184,8 @@ private fun DrawScope.drawArrowOp(op: EditOp.Arrow) {
 
 private fun DrawScope.drawTextOp(op: EditOp.Text, textMeasurer: TextMeasurer) {
     val style = TextStyle(fontSize = (op.size * 6f).toSp(), fontWeight = FontWeight.Bold)
+    val layout = textMeasurer.measure(op.text, style)
     val outline = if (op.color == Color.White) Color.Black else Color.White
-    drawText(
-        textMeasurer,
-        op.text,
-        op.position,
-        style.copy(color = outline, drawStyle = Stroke(op.size * 1.2f, join = StrokeJoin.Round)),
-    )
-    drawText(textMeasurer, op.text, op.position, style.copy(color = op.color))
+    drawText(layout, outline, op.position, drawStyle = Stroke(op.size * 1.2f, join = StrokeJoin.Round))
+    drawText(layout, op.color, op.position, drawStyle = Fill)
 }
