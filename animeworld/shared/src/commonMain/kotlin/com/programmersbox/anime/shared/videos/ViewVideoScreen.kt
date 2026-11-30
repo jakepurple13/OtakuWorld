@@ -173,12 +173,17 @@ private fun VideoLoad(
     if (generator != null) {
         generateFor?.let { item ->
             val model by generator.model.collectAsStateWithLifecycle()
+            val setupTools by generator.setup.tools.collectAsStateWithLifecycle()
             val initial = remember(item) { generator.lastRequest.value }
             GenerateSubtitlesDialog(
                 title = remember(item) { splitEpisodeTitle(item.videoName.substringBeforeLast('.')) },
                 initial = initial,
                 model = model,
                 isDownload = item.isDownload,
+                setup = setupTools,
+                os = generator.setup.os,
+                onInstallAll = generator.setup::installAll,
+                onRecheck = generator.setup::recheck,
                 onOpenSettings = {
                     generateFor = null
                     navActions.navigate(SubtitleSettingsRoute)

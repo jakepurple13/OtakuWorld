@@ -6,6 +6,8 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material3.AlertDialog
@@ -21,6 +23,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,18 +59,30 @@ fun GenerateSubtitlesDialog(
     model: ModelSummary,
     /** Downloads keep generated tracks with their other subtitles; other videos may fall back to the app folder. */
     isDownload: Boolean,
+    setup: List<ToolStatus>,
+    os: GuideOs,
+    onInstallAll: () -> Unit,
+    onRecheck: () -> Unit,
     onOpenSettings: () -> Unit,
     onGenerate: (GenerationRequest, remember: Boolean) -> Unit,
     onDismiss: () -> Unit,
 ) {
     var request by remember(model.englishOnly) { mutableStateOf(initial.coerced(model.englishOnly)) }
     var rememberChoices by remember { mutableStateOf(true) }
+    // Stays shown once something was missing, so finishing the install shows the ready card instead of vanishing.
+    val allReady = setup.all { it.state is ToolState.Ready }
+    var wasMissing by remember { mutableStateOf(false) }
+    LaunchedEffect(allReady) { if (!allReady) wasMissing = true }
+    val showSetup = !allReady || wasMissing
 
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Generate subtitles") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.verticalScroll(rememberScrollState())
+            ) {
                 Text(
                     listOfNotNull(title.show, title.episode).joinToString(" · "),
                     style = MaterialTheme.typography.bodyMedium,
@@ -172,10 +187,14 @@ fun GenerateSubtitlesDialog(
                     Checkbox(checked = rememberChoices, onCheckedChange = { rememberChoices = it })
                     Text("Use these choices next time", style = MaterialTheme.typography.bodyMedium)
                 }
+
+                if (showSetup) {
+                    SubtitleSetupPanel(tools = setup, os = os, onInstallAll = onInstallAll, onRecheck = onRecheck)
+                }
             }
         },
         confirmButton = {
-            TextButton(onClick = { onGenerate(request, rememberChoices) }) { Text("Generate") }
+            TextButton(onClick = { onGenerate(request, rememberChoices) }, enabled = setup.canGenerate) { Text("Generate") }
         },
         dismissButton = {
             TextButton(onClick = onDismiss) { Text("Cancel") }
