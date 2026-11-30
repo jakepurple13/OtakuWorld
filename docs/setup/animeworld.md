@@ -91,7 +91,7 @@ Export needs [ffmpeg](../tools/ffmpeg.md). If it isn't found, the Export screen 
 
 ## Mark downloads as watched
 
-Open **Settings › Details** and find **When downloading**, below **Show download button**.
+Open **Settings › Behavior › Content & Reading › Details** and find **When downloading**, below **Show Download Button**.
 
 - **Keep unread** (the default) leaves an episode alone when you download it.
 - **Mark as watched** marks an episode watched when its download finishes. A download that fails is never marked. An episode you already watched keeps its watched time.

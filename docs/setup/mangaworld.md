@@ -34,7 +34,7 @@ MangaWorld reads and downloads chapters with nothing extra. These features need 
 
 ## Mark downloads as read
 
-Open **Settings › Details** and find **When downloading**, below **Show download button**.
+Open **Settings › Behavior › Content & Reading › Details** and find **When downloading**, below **Show Download Button**.
 
 - **Keep unread** (the default) leaves a chapter alone when you download it.
 - **Mark as read** marks a chapter read when its download finishes. A download that fails is never marked. A chapter you already read keeps its read time.
