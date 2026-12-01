@@ -126,7 +126,7 @@ On desktop you can also:
 - Press `U` to switch to the next mode. A message on the video shows the mode.
 - Right-click the video and open **Upscaling** in the menu.
 
-Press `?` in the player to see all shortcuts.
+Press `?` in the player to see all shortcuts. The list includes `U` ("Change upscaling").
 
 ### Why it can be greyed out
 
@@ -136,7 +136,7 @@ AnimeWorld checks what your phone or computer can do.
 - On some phones, only Anime4K is unavailable. FSR still works.
 - HDR video plays without upscaling.
 
-Your choice is saved. If you move to a device that can run more, it applies again.
+Your choice is saved. If you later use a device that can run it, your saved choice applies.
 
 ## AI features
 

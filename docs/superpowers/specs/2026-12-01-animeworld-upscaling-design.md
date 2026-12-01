@@ -33,6 +33,7 @@ Descriptions (exact copy):
   `ActivityManager.isLowRamDevice()` or GL ES < 3.1 → `FsrOnly`. Otherwise `Full`.
 - Desktop: `ComposeWindow.renderApi` is `SOFTWARE_FAST` / `SOFTWARE_COMPAT` → `None`, else `Full`.
 - The saved mode is never rewritten; the **effective** mode is coerced: Anime4K on `FsrOnly` → FSR; anything on `None` → Off.
+- HDR video plays without upscaling (the effects run in 8-bit), and the setting keeps its saved value.
 
 Unsupported UI:
 - `None`: setting greyed out and not clickable, shows Off, reason line "This phone can't run upscaling, so it stays off." (desktop: "This computer can't run upscaling, so it stays off."). Quick toggle hidden.
@@ -57,6 +58,7 @@ desktop shaders. No third-party art.
 - **Desktop B**: same button + popover in `DesktopPlayerScreen` `topActions`, before Subtitles; popover footer also shows "Press U to cycle".
 - **Desktop C**: new right-click menu on the video: Pause/Play (Space), Fullscreen (F), Picture size ›, **Upscaling ›** (radio items Off/FSR/Anime4K + hint "Press U to cycle"), Subtitles… (⇧C), Keyboard shortcuts (?).
 - **`U` key (desktop)**: cycles allowed modes in order, wrapping; shows the player HUD "Upscaling · FSR" / "Upscaling off". Shortcut sheet row: "U — Change upscaling".
+- "Upscaling settings ›" opens an in-place panel with only the Upscaling setting, so the episode keeps its playing position (Android panel, desktop dialog).
 - Hidden when support is `None`.
 
 ## Switch animation (wipe)
