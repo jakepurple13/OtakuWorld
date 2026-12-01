@@ -29,8 +29,8 @@ Descriptions (exact copy):
 ## Device support
 
 `UpscalingSupport`: `Full` (all modes), `FsrOnly` (Anime4K disabled), `None`.
-- Android: probed once per process. No OpenGL ES 3.0 or shader compile fails → `None`.
-  `ActivityManager.isLowRamDevice()` or GL ES < 3.1 → `FsrOnly`. Otherwise `Full`.
+- Android: probed once per process, started at app launch. No OpenGL ES 3.0 or an FSR shader compile fails → `None`.
+  An Anime4K shader compile fails, `ActivityManager.isLowRamDevice()` or GL ES < 3.1 → `FsrOnly`. Otherwise `Full`.
 - Desktop: `ComposeWindow.renderApi` is `SOFTWARE_FAST` / `SOFTWARE_COMPAT` → `None`, else `Full`.
 - The saved mode is never rewritten; the **effective** mode is coerced: Anime4K on `FsrOnly` → FSR; anything on `None` → Off.
 - HDR video plays without upscaling (the effects run in 8-bit), and the setting keeps its saved value.
