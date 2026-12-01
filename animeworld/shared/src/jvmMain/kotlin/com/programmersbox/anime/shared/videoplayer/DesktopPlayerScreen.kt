@@ -142,11 +142,13 @@ import com.programmersbox.datastore.asState
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.kmpuiviews.KmpGenericInfo
@@ -227,6 +229,10 @@ fun DesktopPlayerScreen(
     val window = LocalAwtWindow.current as? ComposeWindow
     val upscalingSupport = remember(window) { desktopUpscalingSupport(window?.renderApi) }
     val upscalingWipe = rememberUpscalingWipe(Upscaling.Off)
+    // Compile the SkSL off the main thread now, so the first upscaled frame doesn't hitch in the draw phase.
+    LaunchedEffect(upscalingSupport) {
+        if (upscalingSupport == UpscalingSupport.Full) withContext(Dispatchers.Default) { DesktopUpscaler.warmUp() }
+    }
     // The stored value snaps in; only later changes (the user picking a mode) wipe.
     LaunchedEffect(upscalingSupport) {
         var loaded = false
