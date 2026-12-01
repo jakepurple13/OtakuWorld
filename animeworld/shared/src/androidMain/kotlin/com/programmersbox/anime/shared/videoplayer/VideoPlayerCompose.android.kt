@@ -685,6 +685,11 @@ fun VideoPlayer(
                 navController.popBackStack()
             }
 
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // Leave the player when the episode ends instead of replaying it.
+                if (playbackState == Player.STATE_ENDED) navController.popBackStack()
+            }
+
             override fun onTracksChanged(tracks: Tracks) {
                 viewModel.updateTextTracks(tracks)
                 hdrVideo = tracks.hasHdrVideo()
@@ -868,7 +873,9 @@ fun VideoPlayer(
             // The current player, which a rebuild may have swapped since this effect started.
             val player = viewModel.exoPlayer ?: return@onDispose
             viewModel.onPlaybackProgress(player.currentPosition, player.duration)
-            context.savePosition(viewModel, player.currentPosition)
+            // A finished episode resumes from the start next time, not at its end.
+            val ended = player.playbackState == Player.STATE_ENDED
+            context.savePosition(viewModel, if (ended) 0L else player.currentPosition)
             // A rotation keeps the player in the ViewModel for the recreated screen; it releases it if never reused.
             if (activity?.isChangingConfigurations != true) {
                 player.release()
@@ -914,7 +921,6 @@ private fun buildExoPlayer(
         seekTo(startPositionMs)
         this.playWhenReady = playWhenReady
         videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-        repeatMode = Player.REPEAT_MODE_ONE
         if (carryOver != null) {
             trackSelectionParameters = carryOver.tracks
             playbackParameters = carryOver.speed
