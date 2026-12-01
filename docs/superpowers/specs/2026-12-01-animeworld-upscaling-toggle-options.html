@@ -1,0 +1,405 @@
+<title>Upscaling Quick Toggle</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: header, then a 2-column grid of player mockups (one per option), then the unsupported-device state. */
+:root {
+  --bg: #eef2f1; --fg: #17201f; --muted: #56625f; --line: #cdd8d5; --card: #ffffff; --accent: #00696b;
+  /* player chrome is always dark, like the real player */
+  --p-on: #f1f5f4; --p-dim: rgb(241 245 244 / .72); --p-primary: #4cdada; --p-sheet: #1a2221; --p-sheet-hi: #243030; --p-sec-c: #324b4a; --p-outline: #889392; --p-warn: #ffb870;
+  /* settings screen */
+  --m-surface: #f6fbfa; --m-surface-2: #e9f1ef; --m-on: #161d1c; --m-variant: #3f4948; --m-outline: #6f7978; --m-outline-v: #bec9c7; --m-primary: #006a6a; --m-sec-c: #cce8e6;
+  --frame: #1c2221;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, sans-serif;
+  --f-device: "Roboto Flex", Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1413; --fg: #dde4e2; --muted: #93a19e; --line: #2a3533; --card: #151c1b; --accent: #4fd8d8;
+  --m-surface: #0e1514; --m-surface-2: #1a2221; --m-on: #dde4e2; --m-variant: #bec9c7; --m-outline: #889392; --m-outline-v: #3f4948; --m-primary: #4cdada; --m-sec-c: #324b4a;
+  --frame: #000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1413; --fg: #dde4e2; --muted: #93a19e; --line: #2a3533; --card: #151c1b; --accent: #4fd8d8;
+  --m-surface: #0e1514; --m-surface-2: #1a2221; --m-on: #dde4e2; --m-variant: #bec9c7; --m-outline: #889392; --m-outline-v: #3f4948; --m-primary: #4cdada; --m-sec-c: #324b4a;
+  --frame: #000; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); line-height: 1.5; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 32px 64px; display: grid; gap: 28px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-family: var(--f-display); font-size: 1.9rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--f-display); font-size: 1.15rem; margin: 0; display: flex; gap: 10px; align-items: baseline; }
+h2 .k { font: 600 .8rem var(--f-body); color: var(--accent); letter-spacing: .06em; }
+.lede { color: var(--muted); max-width: 66ch; margin: 6px 0 0; }
+.grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 500px), 1fr)); gap: 24px; }
+.opt { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px; display: grid; gap: 12px; align-content: start; min-width: 0; }
+.opt p { margin: 0; font-size: .92rem; }
+.try { font-size: .82rem; color: var(--accent); font-weight: 600; }
+.pc { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: .86rem; }
+@media (max-width: 520px) { .pc { grid-template-columns: 1fr; } }
+.pc b { display: block; font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.pc ul { margin: 0; padding-left: 16px; display: grid; gap: 3px; }
+.map { font-size: .84rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+code { font-size: .86em; background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+
+/* ---------- landscape phone player ---------- */
+.phone { background: var(--frame); border-radius: 26px; padding: 8px; box-shadow: 0 16px 34px -18px rgb(0 0 0 / .5); }
+.player { position: relative; aspect-ratio: 2.1 / 1; max-width: 100%; border-radius: 19px; overflow: hidden; background: #000; color: var(--p-on); font-family: var(--f-device); user-select: none; -webkit-user-select: none; container-type: inline-size; }
+.player canvas.v { position: absolute; top: 0; height: 100%; left: 50%; transform: translateX(-50%); aspect-ratio: 16 / 9; transition: opacity .28s; }
+.chrome-top { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 6px; padding: 6px 10px 22px; background: linear-gradient(rgb(0 0 0 / .65), transparent); }
+.chrome-top .ttl { flex: 1; min-width: 0; font-size: clamp(11px, 2.6cqi, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.chrome-bot { position: absolute; inset: auto 0 0; padding: 18px 14px 8px; background: linear-gradient(transparent, rgb(0 0 0 / .65)); display: grid; gap: 4px; font-size: clamp(9px, 2cqi, 12px); }
+.seek { height: 4px; border-radius: 2px; background: rgb(255 255 255 / .3); position: relative; }
+.seek::before { content: ""; position: absolute; inset: 0 65% 0 0; background: var(--p-primary); border-radius: 2px; }
+.seek::after { content: ""; position: absolute; left: 35%; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--p-primary); }
+.times { display: flex; justify-content: space-between; color: var(--p-dim); }
+.center { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: flex; gap: clamp(16px, 7cqi, 40px); align-items: center; }
+.center span { display: grid; place-items: center; }
+.center svg { width: clamp(22px, 5.5cqi, 32px); height: auto; fill: var(--p-on); filter: drop-shadow(0 1px 3px rgb(0 0 0 / .5)); }
+.center .pp svg { width: clamp(32px, 8cqi, 46px); }
+.ib { width: clamp(30px, 6.4cqi, 40px); height: clamp(30px, 6.4cqi, 40px); border-radius: 50%; border: 0; background: transparent; color: var(--p-on); display: grid; place-items: center; cursor: pointer; padding: 0; position: relative; transition: background .2s, color .2s; flex: none; }
+.ib:hover { background: rgb(255 255 255 / .12); }
+.ib svg { width: 58%; height: 58%; fill: currentColor; }
+.ib.on { color: var(--p-primary); }
+.ib.on::after { content: ""; position: absolute; top: 18%; right: 18%; width: 6px; height: 6px; border-radius: 50%; background: var(--p-primary); box-shadow: 0 0 0 2px rgb(0 0 0 / .6); }
+button:focus-visible { outline: 2px solid var(--p-primary); outline-offset: 2px; }
+
+/* popover (shared) */
+.pop { position: absolute; top: 44px; right: 10px; width: min(300px, 70%); background: var(--p-sheet); border-radius: 18px; padding: 12px 14px 14px; display: grid; gap: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .5);
+  transform-origin: calc(100% - 22px) -8px; transform: scale(.6); opacity: 0; pointer-events: none; transition: transform .26s cubic-bezier(.2,0,0,1.2), opacity .18s; z-index: 3; }
+.pop.open { transform: none; opacity: 1; pointer-events: auto; }
+.pop .h { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 500; }
+.pop .h small { font-size: 12px; color: var(--p-primary); font-weight: 500; }
+.pop .sub { font-size: 11.5px; color: var(--p-dim); margin-top: -4px; }
+.pop hr { border: 0; border-top: 1px solid rgb(255 255 255 / .12); margin: 2px 0; width: 100%; }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--p-outline); border-radius: 999px; overflow: hidden; }
+.seg button { font: 500 12.5px var(--f-device); color: var(--p-on); background: transparent; border: 0; border-left: 1px solid var(--p-outline); padding: 7px 2px; cursor: pointer; transition: background .22s; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-checked="true"] { background: var(--p-sec-c); }
+.seg button .ck { width: 0; overflow: hidden; display: inline-flex; transition: width .2s; } .seg button .ck svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.seg button[aria-checked="true"] .ck { width: 14px; }
+.slider { height: 4px; border-radius: 2px; background: rgb(255 255 255 / .2); position: relative; margin: 6px 4px; }
+.slider::before { content: ""; position: absolute; inset: 0 70% 0 0; background: var(--p-primary); border-radius: 2px; }
+.slider::after { content: ""; position: absolute; left: 30%; top: -6px; width: 4px; height: 16px; border-radius: 2px; background: var(--p-primary); }
+.line { display: flex; justify-content: space-between; align-items: center; font-size: 12.5px; color: var(--p-dim); }
+.tog { width: 34px; height: 20px; border-radius: 10px; background: var(--p-primary); position: relative; }
+.tog::after { content: ""; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #003737; }
+.link { font-size: 12px; color: var(--p-primary); text-align: right; }
+
+/* chip */
+.chip { display: inline-flex; align-items: center; gap: 5px; height: clamp(26px, 5.6cqi, 32px); padding: 0 11px 0 8px; border-radius: 999px; border: 1px solid rgb(255 255 255 / .35); background: rgb(0 0 0 / .25); color: var(--p-on); font: 500 clamp(11px, 2.3cqi, 13px) var(--f-device); cursor: pointer; transition: background .2s, border-color .2s, color .2s; flex: none; }
+.chip svg { width: 16px; height: 16px; fill: currentColor; }
+.chip.on { background: var(--p-sec-c); border-color: transparent; color: var(--p-on); }
+.chip .lab { display: inline-block; min-width: 4.6em; text-align: left; }
+.chip .lab.roll { animation: roll .3s cubic-bezier(.2,0,0,1); }
+@keyframes roll { from { transform: translateY(70%); opacity: 0; } to { transform: none; opacity: 1; } }
+
+/* HUD */
+.hud { position: absolute; left: 50%; top: 22%; transform: translate(-50%, -8px) scale(.94); background: rgb(20 26 25 / .86); border-radius: 999px; padding: 8px 16px 8px 12px; display: flex; gap: 8px; align-items: center; font-size: clamp(11px, 2.4cqi, 14px); opacity: 0; transition: opacity .2s, transform .25s cubic-bezier(.2,0,0,1); pointer-events: none; white-space: nowrap; z-index: 2; }
+.hud svg { width: 18px; height: 18px; fill: var(--p-primary); }
+.hud.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+/* hold to compare */
+.wipe { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 10px rgb(255 255 255 / .8); opacity: 0; pointer-events: none; z-index: 1; }
+.ring { position: absolute; inset: -3px; border-radius: 50%; pointer-events: none; }
+.ring circle { fill: none; stroke: var(--p-primary); stroke-width: 3; stroke-dasharray: 126; stroke-dashoffset: 126; transform: rotate(-90deg); transform-origin: center; }
+.ib.holding .ring circle { stroke-dashoffset: 0; transition: stroke-dashoffset .35s linear; }
+.orig-tag { position: absolute; left: 12px; bottom: 34%; font-size: 12px; background: rgb(0 0 0 / .6); padding: 3px 10px; border-radius: 999px; opacity: 0; transition: opacity .2s; z-index: 2; }
+.orig-tag.show { opacity: 1; }
+
+/* ---------- unsupported settings ---------- */
+.unsup { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 860px) { .unsup { grid-template-columns: minmax(0, 1fr); } }
+.pphone { background: var(--frame); border-radius: 34px; padding: 9px; max-width: 360px; width: 100%; }
+.screen { background: var(--m-surface); color: var(--m-on); font-family: var(--f-device); border-radius: 26px; overflow: hidden; padding-bottom: 18px; }
+.sec { padding: 16px 20px 6px; font-size: 14px; font-weight: 500; color: var(--m-primary); }
+.ups { padding: 4px 20px 0; display: grid; gap: 12px; }
+.ups.dis > :not(.why) { opacity: .38; filter: grayscale(1); }
+.ptitle { font-size: 16px; } .psub { font-size: 13px; color: var(--m-variant); }
+.sseg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--m-outline); border-radius: 999px; overflow: hidden; }
+.sseg span { font-size: 14px; font-weight: 500; text-align: center; padding: 9px 2px; border-left: 1px solid var(--m-outline); }
+.sseg span:first-child { border-left: 0; background: var(--m-sec-c); }
+.sframe { aspect-ratio: 16 / 9; max-width: 100%; border-radius: 16px; overflow: hidden; position: relative; background: var(--m-surface-2); }
+.sframe canvas { width: 100%; height: 100%; display: block; }
+.why { display: flex; gap: 10px; align-items: start; background: var(--m-surface-2); border-radius: 14px; padding: 12px 14px; font-size: 13.5px; }
+.why svg { width: 20px; height: 20px; fill: var(--m-variant); flex: none; margin-top: 1px; }
+.unsup .txt { display: grid; gap: 10px; font-size: .94rem; }
+.unsup .txt p { margin: 0; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <div>
+    <h1>Upscaling quick toggle</h1>
+    <p class="lede">Four ways to change upscaling without leaving the player. Each mockup is the Classic player on a phone in landscape, and each one works: tap the controls to try it. The full Off / FSR / Anime4K picker stays in Player settings either way.</p>
+  </div>
+
+  <div class="grid">
+    <!-- 1 popover -->
+    <section class="opt" data-opt="pop">
+      <h2><span class="k">OPTION 1</span>Own button with a popover</h2>
+      <div class="phone"><div class="player">
+        <canvas class="v a"></canvas><canvas class="v b"></canvas>
+        <div class="chrome-top">
+          <button class="ib" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+          <span class="ttl">Episode 3 · The Gate at the Edge of Town</span>
+          <button class="ib up" data-act="toggle-pop" aria-label="Upscaling" aria-expanded="false"></button>
+          <button class="ib" aria-label="Subtitles"><svg viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg></button>
+          <button class="ib" aria-label="Picture size"><svg viewBox="0 0 24 24"><path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg></button>
+        </div>
+        <div class="pop">
+          <div class="h">Upscaling <small class="cur"></small></div>
+          <div class="seg" data-seg></div>
+          <div class="sub">Anime4K uses more battery.</div>
+          <div class="link">Upscaling settings ›</div>
+        </div>
+      </div></div>
+      <p class="try">Try it: tap the sparkle icon in the top bar.</p>
+      <p>A new top-bar button, built like the Picture size popover. The icon turns teal with a dot while upscaling is on.</p>
+      <div class="pc"><div><b>Good</b><ul><li>All three modes, one tap away</li><li>Same pattern as Picture size</li></ul></div><div><b>Watch out</b><ul><li>One more icon in a busy top bar</li><li>Two taps to change mode</li></ul></div></div>
+      <div class="map">Compose: <code>IconButton</code> + <code>Popup</code> with <code>AnimatedVisibility(scaleIn(transformOrigin = TransformOrigin(1f, 0f)) + fadeIn())</code>, the same setup <code>PictureSizePopover</code> uses. Desktop: same button in <code>DesktopPlayerScreen</code>'s top bar.</div>
+    </section>
+
+    <!-- 2 cycle chip -->
+    <section class="opt" data-opt="chip">
+      <h2><span class="k">OPTION 2</span>Chip that cycles modes</h2>
+      <div class="phone"><div class="player">
+        <canvas class="v a"></canvas><canvas class="v b"></canvas>
+        <div class="chrome-top">
+          <button class="ib" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+          <span class="ttl">Episode 3 · The Gate at the Edge of Town</span>
+          <button class="chip" data-act="cycle" aria-label="Upscaling, tap to change"><span class="ico"></span><span class="lab"></span></button>
+          <button class="ib" aria-label="Subtitles"><svg viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg></button>
+          <button class="ib" aria-label="Picture size"><svg viewBox="0 0 24 24"><path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg></button>
+        </div>
+        <div class="hud"><span class="ico"></span><span class="t"></span></div>
+      </div></div>
+      <p class="try">Try it: tap the chip. It goes Off, FSR, Anime4K, then back to Off.</p>
+      <p>A labelled chip shows the current mode. Each tap moves to the next one and flashes a HUD message in the middle of the video. On desktop, the <code>U</code> key does the same.</p>
+      <div class="pc"><div><b>Good</b><ul><li>Current mode is always visible</li><li>One tap per change; matches desktop HUD</li></ul></div><div><b>Watch out</b><ul><li>Chip takes more room than an icon</li><li>From FSR, getting back to Off takes two taps</li></ul></div></div>
+      <div class="map">Compose: <code>AssistChip</code> / <code>FilterChip</code> with <code>AnimatedContent(mode) { slideInVertically { it } + fadeIn() togetherWith slideOutVertically { -it } + fadeOut() }</code> for the label. HUD: the desktop player's existing <code>feedback.hud(...)</code>; on Android, a matching <code>AnimatedVisibility</code> pill.</div>
+    </section>
+
+    <!-- 3 in picture size -->
+    <section class="opt" data-opt="ps">
+      <h2><span class="k">OPTION 3</span>Inside the Picture size popover</h2>
+      <div class="phone"><div class="player">
+        <canvas class="v a"></canvas><canvas class="v b"></canvas>
+        <div class="chrome-top">
+          <button class="ib" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+          <span class="ttl">Episode 3 · The Gate at the Edge of Town</span>
+          <button class="ib" aria-label="Subtitles"><svg viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg></button>
+          <button class="ib ps" data-act="toggle-pop" aria-label="Picture" aria-expanded="false"><svg viewBox="0 0 24 24"><path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg></button>
+        </div>
+        <div class="pop">
+          <div class="h">Picture size <small>Fit</small></div>
+          <div class="seg" data-static><button aria-checked="true">Fit</button><button aria-checked="false">Fill</button><button aria-checked="false">Stretch</button><button aria-checked="false">1:1</button></div>
+          <div class="slider"></div>
+          <div class="line">Remember for this show <span class="tog"></span></div>
+          <hr>
+          <div class="h">Upscaling <small class="cur"></small></div>
+          <div class="seg" data-seg></div>
+        </div>
+      </div></div>
+      <p class="try">Try it: tap the Picture size icon, top right.</p>
+      <p>No new button. The existing Picture size popover gets an Upscaling section at the bottom, so everything about how the picture looks lives in one place.</p>
+      <div class="pc"><div><b>Good</b><ul><li>Top bar stays as it is</li><li>Picture settings grouped together</li></ul></div><div><b>Watch out</b><ul><li>Hard to find; nothing on screen says it's there</li><li>Popover gets tall on short landscape screens</li></ul></div></div>
+      <div class="map">Compose: add a <code>HorizontalDivider</code> and a second <code>SingleChoiceSegmentedButtonRow</code> to <code>PictureSizePopover</code>. The top-bar icon could get a small dot while upscaling is on, so it's still visible.</div>
+    </section>
+
+    <!-- 4 toggle + hold -->
+    <section class="opt" data-opt="hold">
+      <h2><span class="k">OPTION 4</span>On/off button, hold to compare</h2>
+      <div class="phone"><div class="player">
+        <canvas class="v a"></canvas><canvas class="v b"></canvas>
+        <span class="wipe"></span><span class="orig-tag">Original</span>
+        <div class="chrome-top">
+          <button class="ib" aria-label="Back"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg></button>
+          <span class="ttl">Episode 3 · The Gate at the Edge of Town</span>
+          <button class="ib up hold" data-act="hold" aria-label="Upscaling on or off. Hold to see the original."><svg class="ring" viewBox="0 0 44 44"><circle cx="22" cy="22" r="20"/></svg></button>
+          <button class="ib" aria-label="Subtitles"><svg viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg></button>
+          <button class="ib" aria-label="Picture size"><svg viewBox="0 0 24 24"><path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg></button>
+        </div>
+        <div class="hud"><span class="ico"></span><span class="t"></span></div>
+      </div></div>
+      <p class="try">Try it: tap the sparkle to turn it on or off. Press and hold it to see the original until you let go.</p>
+      <p>A plain on/off button. On uses the mode picked in settings (Anime4K here). Holding it wipes back to the original picture so you can compare on the real episode.</p>
+      <div class="pc"><div><b>Good</b><ul><li>Simplest control; one tap</li><li>Compare on the real episode, not a sample</li></ul></div><div><b>Watch out</b><ul><li>Can't switch FSR ↔ Anime4K from the player</li><li>Hold is a hidden gesture</li></ul></div></div>
+      <div class="map">Compose: <code>IconToggleButton</code> + <code>pointerInput { detectTapGestures(onPress = { showOriginal = true; tryAwaitRelease(); showOriginal = false }) }</code>. The wipe is <code>animateFloatAsState</code> driving a <code>clipRect</code>. While held the effect is paused, not removed, so the video doesn't rebuffer. Desktop: hold <code>U</code> to compare, tap <code>U</code> to toggle.</div>
+    </section>
+  </div>
+
+  <section class="opt">
+    <h2><span class="k">UNSUPPORTED DEVICE</span>Settings when the phone can't upscale</h2>
+    <div class="unsup">
+      <div class="pphone"><div class="screen">
+        <div class="sec">Picture</div>
+        <div class="ups dis">
+          <div><div class="ptitle">Upscaling</div><div class="psub">Makes low-resolution video look sharper while it plays.</div></div>
+          <div class="sseg" aria-disabled="true"><span>Off</span><span>FSR</span><span>Anime4K</span></div>
+          <div class="sframe"><canvas class="still"></canvas></div>
+          <div class="why"><svg viewBox="0 0 24 24"><path d="M11 7h2v2h-2zm0 4h2v6h-2zm1-9a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm0 18a8 8 0 1 1 0-16 8 8 0 0 1 0 16z"/></svg><span>This phone can't run upscaling, so it stays off.</span></div>
+        </div>
+      </div></div>
+      <div class="txt">
+        <p><b>Recommendation: grey it out instead of hiding it.</b> The setting stays visible but can't be changed, its value is forced to Off, and one line says why. People who heard about the feature can see it exists and why it won't work, instead of assuming the app is out of date.</p>
+        <p>In the player, the quick toggle is hidden on these devices, whichever option you pick. A disabled button in the middle of the video would just be clutter.</p>
+        <p>The app decides once, on first launch: it tries to build the GPU effect, and if that fails it saves "unsupported" and forces Off. If a phone can run FSR but struggles with Anime4K, we could disable only the Anime4K segment. That one is your call.</p>
+      </div>
+    </div>
+  </section>
+</div>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MODES = ['off', 'fsr', 'a4k'], NAME = { off: 'Off', fsr: 'FSR', a4k: 'Anime4K' };
+  const SPARK = '<svg viewBox="0 0 24 24"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM17.5 12l1 2.6 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1zM6 15.5l.8 2 2 .8-2 .8L6 21l-.8-1.9-2-.8 2-.8z"/></svg>';
+  const SPARK_OFF = '<svg viewBox="0 0 24 24"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM17.5 12l1 2.6 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" opacity=".55"/><path d="M3.3 4.7l1.4-1.4 16 16-1.4 1.4z"/></svg>';
+  const CHECK = '<span class="ck"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></span>';
+
+  /* ---------- scene (same sample as the settings preview) ---------- */
+  const U = { w: 192, h: 108 };
+  function scene(ctx, s, crisp) {
+    const ink = crisp ? '#11151f' : '#1b2030', lw = crisp ? 1.1 : 1;
+    ctx.save(); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const sky = ctx.createLinearGradient(0, 0, 0, 80); sky.addColorStop(0, '#79c6f5'); sky.addColorStop(1, '#e4f5ff');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, U.w, U.h);
+    const stroke = (w = lw) => { ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.stroke(); };
+    ctx.fillStyle = '#ffffff';
+    [[38, 20, 15, 6], [56, 15, 11, 6], [150, 24, 18, 7], [168, 19, 9, 5]].forEach(([x, y, rx, ry]) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); stroke(0.7); });
+    [[92, 18], [100, 14], [106, 20]].forEach(([x, y]) => { ctx.beginPath(); ctx.moveTo(x - 3, y - 1.5); ctx.quadraticCurveTo(x - 1.4, y - 1.6, x, y); ctx.quadraticCurveTo(x + 1.4, y - 1.6, x + 3, y - 1.5); stroke(0.6); });
+    ctx.beginPath(); ctx.moveTo(0, 70); ctx.lineTo(30, 44); ctx.lineTo(55, 60); ctx.lineTo(85, 36); ctx.lineTo(118, 62); ctx.lineTo(150, 46); ctx.lineTo(192, 66); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath();
+    ctx.fillStyle = '#8aa6d8'; ctx.fill(); stroke();
+    ctx.beginPath(); ctx.moveTo(85, 36); ctx.lineTo(78, 44); ctx.lineTo(84, 42); ctx.lineTo(90, 45); ctx.lineTo(93, 42); ctx.closePath(); ctx.fillStyle = '#f2f6ff'; ctx.fill(); stroke(0.7);
+    ctx.beginPath(); ctx.moveTo(0, 82); ctx.quadraticCurveTo(90, 66, 192, 76); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath();
+    ctx.fillStyle = '#76c473'; ctx.fill(); stroke();
+    ctx.beginPath(); ctx.moveTo(0, 96); ctx.quadraticCurveTo(100, 86, 192, 94); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath(); ctx.fillStyle = '#5eae5f'; ctx.fill();
+    for (let x = 4; x < 120; x += 7) { const y = 82 - x * 0.12 + Math.sin(x) * 0.6; ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 1.2, y + 0.5); ctx.moveTo(x + 2, y + 4); ctx.lineTo(x + 2.6, y + 1.5); stroke(0.5); }
+    ctx.fillStyle = '#d8433a';
+    const rect = (x, y, w, h) => { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill(); stroke(); };
+    rect(136, 44, 4, 52); rect(164, 44, 4, 52); rect(130, 50, 44, 3.5);
+    ctx.beginPath(); ctx.moveTo(122, 39); ctx.quadraticCurveTo(152, 43, 182, 39); ctx.lineTo(180, 44.5); ctx.quadraticCurveTo(152, 47, 124, 44.5); ctx.closePath(); ctx.fill(); stroke();
+    ctx.fillStyle = '#2a2a33'; ctx.beginPath(); ctx.rect(150, 44.5, 4, 5.5); ctx.fill(); stroke(0.6);
+    ctx.fillStyle = '#7a6250'; rect(55, 28, 2.4, 62); rect(50, 32, 12.5, 1.8);
+    ctx.beginPath(); ctx.moveTo(0, 38); ctx.quadraticCurveTo(28, 42, 51, 33); stroke(0.55);
+    ctx.beginPath(); ctx.moveTo(61.5, 33); ctx.quadraticCurveTo(128, 44, 192, 36); stroke(0.55);
+    ctx.beginPath(); ctx.moveTo(0, 44); ctx.quadraticCurveTo(30, 48, 52, 34); stroke(0.45);
+    ctx.beginPath(); ctx.moveTo(61, 34); ctx.quadraticCurveTo(128, 50, 192, 42); stroke(0.45);
+    ctx.fillStyle = '#8b6c52'; rect(37, 61, 2, 22);
+    ctx.fillStyle = '#fff6e2'; rect(26, 48, 24, 13.5);
+    ctx.fillStyle = ink; ctx.font = '700 8.2px "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('第3話', 38, 55);
+    ctx.restore();
+  }
+  const S = 4, W = U.w * S, H = U.h * S;
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  const lo = document.createElement('canvas'); lo.width = U.w; lo.height = U.h; scene(lo.getContext('2d'), 1, false);
+  const IMG = { off: mk(), fsr: mk(), a4k: mk() };
+  const oc = IMG.off.getContext('2d'); oc.imageSmoothingEnabled = true; oc.drawImage(lo, 0, 0, W, H);
+  { const fc = IMG.fsr.getContext('2d'), d = oc.getImageData(0, 0, W, H).data, out = fc.createImageData(W, H), o = out.data, k = 0.55;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, n = ((y ? y - 1 : y) * W + x) * 4, so = ((y < H - 1 ? y + 1 : y) * W + x) * 4, w = (y * W + (x ? x - 1 : x)) * 4, e = (y * W + (x < W - 1 ? x + 1 : x)) * 4;
+      for (let c = 0; c < 3; c++) { const v = d[i + c] + k * (4 * d[i + c] - d[n + c] - d[so + c] - d[w + c] - d[e + c]); o[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+      o[i + 3] = 255; }
+    fc.putImageData(out, 0, 0); }
+  scene(IMG.a4k.getContext('2d'), S, true);
+
+  /* ---------- video with crossfade ---------- */
+  function makeVideo(root, initial) {
+    const a = root.querySelector('canvas.v.a'), b = root.querySelector('canvas.v.b');
+    [a, b].forEach(c => { c.width = W; c.height = H; });
+    a.getContext('2d').drawImage(IMG[initial], 0, 0); b.style.opacity = 0;
+    let shown = initial;
+    return {
+      show(m) { if (m === shown) return; shown = m; b.getContext('2d').drawImage(IMG[m], 0, 0); b.style.opacity = 1;
+        setTimeout(() => { a.getContext('2d').drawImage(IMG[m], 0, 0); b.style.transition = 'none'; b.style.opacity = 0; void b.offsetWidth; b.style.transition = ''; }, reduce ? 0 : 300); },
+      a, b,
+    };
+  }
+  function segInto(el, mode, onPick) {
+    el.innerHTML = MODES.map(m => `<button role="radio" data-m="${m}" aria-checked="${m === mode}">${CHECK}${NAME[m]}</button>`).join('');
+    el.querySelectorAll('button').forEach(btn => btn.onclick = (e) => { e.stopPropagation(); onPick(btn.dataset.m); });
+  }
+  function hud(root, mode) {
+    const h = root.querySelector('.hud'); if (!h) return;
+    h.querySelector('.ico').innerHTML = mode === 'off' ? SPARK_OFF : SPARK;
+    h.querySelector('.t').textContent = mode === 'off' ? 'Upscaling off' : `Upscaling · ${NAME[mode]}`;
+    h.classList.add('show'); clearTimeout(h._t); h._t = setTimeout(() => h.classList.remove('show'), 1300);
+  }
+
+  /* ---------- option 1 & 3: popovers ---------- */
+  document.querySelectorAll('[data-opt="pop"], [data-opt="ps"]').forEach(opt => {
+    let mode = 'fsr';
+    const player = opt.querySelector('.player'), vid = makeVideo(player, mode), pop = opt.querySelector('.pop'), btn = opt.querySelector('[data-act="toggle-pop"]');
+    const seg = opt.querySelector('[data-seg]'), cur = opt.querySelector('.cur');
+    const paint = () => {
+      if (btn.classList.contains('up')) { btn.innerHTML = mode === 'off' ? SPARK_OFF : SPARK; btn.classList.toggle('on', mode !== 'off'); }
+      else btn.classList.toggle('on', mode !== 'off');
+      cur.textContent = NAME[mode]; segInto(seg, mode, pick);
+    };
+    const pick = (m) => { mode = m; vid.show(m); paint(); };
+    btn.onclick = (e) => { e.stopPropagation(); const o = !pop.classList.contains('open'); pop.classList.toggle('open', o); btn.setAttribute('aria-expanded', String(o)); };
+    pop.onclick = (e) => e.stopPropagation();
+    player.addEventListener('click', () => { pop.classList.remove('open'); btn.setAttribute('aria-expanded', 'false'); });
+    opt.querySelectorAll('[data-static] button').forEach(b => b.onclick = (e) => { e.stopPropagation(); opt.querySelectorAll('[data-static] button').forEach(x => x.setAttribute('aria-checked', String(x === b))); });
+    paint();
+    if (opt.dataset.opt === 'pop') { pop.classList.add('open'); btn.setAttribute('aria-expanded', 'true'); }
+  });
+
+  /* ---------- option 2: cycle chip ---------- */
+  { const opt = document.querySelector('[data-opt="chip"]'), player = opt.querySelector('.player');
+    let mode = 'fsr'; const vid = makeVideo(player, mode), chip = opt.querySelector('.chip'), lab = chip.querySelector('.lab');
+    const paint = (anim) => {
+      chip.querySelector('.ico').innerHTML = mode === 'off' ? SPARK_OFF : SPARK; chip.classList.toggle('on', mode !== 'off');
+      lab.textContent = NAME[mode]; if (anim) { lab.classList.remove('roll'); void lab.offsetWidth; lab.classList.add('roll'); }
+    };
+    chip.onclick = () => { mode = MODES[(MODES.indexOf(mode) + 1) % 3]; vid.show(mode); paint(true); hud(player, mode); };
+    paint(false); }
+
+  /* ---------- option 4: toggle + hold ---------- */
+  { const opt = document.querySelector('[data-opt="hold"]'), player = opt.querySelector('.player');
+    const chosen = 'a4k'; let on = true, holding = false, holdTimer = 0, wipeAnim = 0;
+    const vid = makeVideo(player, chosen), btn = opt.querySelector('[data-act="hold"]'), wipe = opt.querySelector('.wipe'), tag = opt.querySelector('.orig-tag');
+    const ring = btn.querySelector('.ring');
+    const paint = () => { btn.innerHTML = (on ? SPARK : SPARK_OFF); btn.appendChild(ring); btn.classList.toggle('on', on); };
+    // wipe: overlay canvas b shows "off" image clipped from the left edge
+    const setWipe = (p) => {
+      const vr = vid.a.getBoundingClientRect(), pr = player.getBoundingClientRect();
+      vid.b.style.clipPath = `inset(0 ${100 - p * 100}% 0 0)`;
+      wipe.style.left = `${vr.left - pr.left + vr.width * p}px`; wipe.style.opacity = p > 0 && p < 1 ? 1 : 0;
+    };
+    const animateWipe = (from, to, done) => {
+      cancelAnimationFrame(wipeAnim); const t0 = performance.now(), dur = reduce ? 1 : 380;
+      const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); setWipe(from + (to - from) * e); if (k < 1) wipeAnim = requestAnimationFrame(step); else done && done(); };
+      wipeAnim = requestAnimationFrame(step);
+    };
+    const startHold = () => {
+      holding = true; btn.classList.add('holding'); vid.b.style.transition = 'none';
+      vid.b.getContext('2d').drawImage(IMG.off, 0, 0); vid.b.style.opacity = 1; setWipe(0);
+      animateWipe(0, 1); tag.classList.add('show');
+    };
+    const endHold = () => {
+      btn.classList.remove('holding'); tag.classList.remove('show');
+      animateWipe(1, 0, () => { vid.b.style.opacity = 0; vid.b.style.clipPath = ''; vid.b.style.transition = ''; holding = false; });
+    };
+    btn.addEventListener('pointerdown', (e) => {
+      if (!on) return; btn.setPointerCapture(e.pointerId);
+      holdTimer = setTimeout(startHold, 350);
+    });
+    const release = () => {
+      if (holdTimer) { clearTimeout(holdTimer); holdTimer = 0; }
+      if (holding) { endHold(); return true; } return false;
+    };
+    btn.addEventListener('pointerup', () => { if (!release()) toggle(); });
+    btn.addEventListener('pointercancel', release);
+    btn.addEventListener('click', (e) => e.preventDefault());
+    btn.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+    function toggle() { if (holding) return; on = !on; vid.show(on ? chosen : 'off'); paint(); hud(player, on ? chosen : 'off'); }
+    paint(); }
+
+  /* ---------- unsupported still ---------- */
+  { const c = document.querySelector('canvas.still'); c.width = W; c.height = H; c.getContext('2d').drawImage(IMG.off, 0, 0); }
+})();
+</script>

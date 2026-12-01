@@ -1,0 +1,368 @@
+<title>AnimeWorld Upscaling Setting</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: preview page (header, variant switch) over a stage holding a phone and a desktop window, Compose mapping below. */
+:root {
+  --bg: #eef2f1; --fg: #17201f; --muted: #56625f; --line: #cdd8d5; --card: #ffffff; --accent: #00696b;
+  /* device screen (Material 3, teal seed) */
+  --m-surface: #f6fbfa; --m-surface-2: #e9f1ef; --m-on: #161d1c; --m-variant: #3f4948; --m-outline: #6f7978;
+  --m-outline-v: #bec9c7; --m-primary: #006a6a; --m-on-primary: #ffffff; --m-sec-c: #cce8e6; --m-on-sec-c: #051f1f;
+  --m-warn: #8a5100;
+  --frame: #1c2221;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, sans-serif;
+  --f-device: "Roboto Flex", Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1413; --fg: #dde4e2; --muted: #93a19e; --line: #2a3533; --card: #151c1b; --accent: #4fd8d8;
+  --m-surface: #0e1514; --m-surface-2: #1a2221; --m-on: #dde4e2; --m-variant: #bec9c7; --m-outline: #889392;
+  --m-outline-v: #3f4948; --m-primary: #4cdada; --m-on-primary: #003737; --m-sec-c: #324b4a; --m-on-sec-c: #cce8e6;
+  --m-warn: #ffb870; --frame: #000000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1413; --fg: #dde4e2; --muted: #93a19e; --line: #2a3533; --card: #151c1b; --accent: #4fd8d8;
+  --m-surface: #0e1514; --m-surface-2: #1a2221; --m-on: #dde4e2; --m-variant: #bec9c7; --m-outline: #889392;
+  --m-outline-v: #3f4948; --m-primary: #4cdada; --m-on-primary: #003737; --m-sec-c: #324b4a; --m-on-sec-c: #cce8e6;
+  --m-warn: #ffb870; --frame: #000000; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); line-height: 1.5; }
+.wrap { max-width: 1180px; margin: 0 auto; padding-block: 32px 64px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px));
+  display: grid; gap: 28px; }
+h1 { font-family: var(--f-display); font-size: 1.9rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--f-display); font-size: 1.2rem; margin: 0; }
+.lede { color: var(--muted); max-width: 64ch; margin: 6px 0 0; }
+.top { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; justify-content: space-between; }
+.vswitch { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; padding: 3px; background: var(--card); }
+.vswitch button { font: 500 0.9rem var(--f-body); border: 0; background: none; color: var(--muted); padding: 7px 14px; border-radius: 999px; cursor: pointer; transition: background .2s, color .2s; }
+.vswitch button[aria-pressed="true"] { background: var(--accent); color: var(--bg); }
+.vswitch button:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+.stage { display: grid; grid-template-columns: minmax(0, 360px) minmax(0, 1fr); gap: 28px; align-items: start; }
+@media (max-width: 920px) { .stage { grid-template-columns: minmax(0, 1fr); justify-items: center; } .desk { width: 100%; } }
+.cap { font-size: .78rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); margin: 0 0 8px; font-weight: 600; }
+
+/* ---------- phone ---------- */
+.phone { width: 100%; max-width: 360px; background: var(--frame); border-radius: 38px; padding: 10px; box-shadow: 0 18px 40px -20px rgb(0 0 0 / .45); }
+.screen { background: var(--m-surface); color: var(--m-on); font-family: var(--f-device); border-radius: 30px; overflow: hidden; }
+.status { display: flex; justify-content: space-between; padding: 10px 22px 4px; font-size: 12px; font-weight: 500; }
+.appbar { display: flex; align-items: center; gap: 14px; padding: 8px 12px 10px; font-size: 20px; }
+.appbar svg { width: 24px; height: 24px; fill: currentColor; }
+.row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 20px; }
+.row .t { font-size: 16px; } .row .s { font-size: 13px; color: var(--m-variant); }
+.sw { width: 52px; height: 32px; border-radius: 16px; background: var(--m-primary); position: relative; flex: none; }
+.sw::after { content: ""; position: absolute; right: 4px; top: 4px; width: 24px; height: 24px; border-radius: 50%; background: var(--m-on-primary); }
+.sec { padding: 14px 20px 2px; font-size: 14px; font-weight: 500; color: var(--m-primary); }
+.ups { padding: 6px 20px 22px; display: grid; gap: 12px; }
+
+/* ---------- desktop ---------- */
+.desk { background: var(--m-surface); color: var(--m-on); font-family: var(--f-device); border-radius: 14px; overflow: hidden; border: 1px solid var(--m-outline-v); box-shadow: 0 18px 40px -22px rgb(0 0 0 / .45); }
+.chrome { display: flex; align-items: center; gap: 8px; padding: 10px 14px; background: var(--m-surface-2); font-size: 13px; color: var(--m-variant); }
+.dots { display: flex; gap: 7px; margin-right: 8px; } .dots i { width: 12px; height: 12px; border-radius: 50%; background: var(--m-outline-v); display: block; }
+.dbody { display: grid; grid-template-columns: 190px minmax(0, 1fr); min-height: 520px; }
+@media (max-width: 640px) { .dbody { grid-template-columns: minmax(0, 1fr); } .side { display: none; } }
+.side { background: var(--m-surface-2); padding: 12px 10px; display: grid; align-content: start; gap: 2px; font-size: 14px; }
+.side span { padding: 9px 14px; border-radius: 999px; color: var(--m-variant); }
+.side span.on { background: var(--m-sec-c); color: var(--m-on-sec-c); font-weight: 500; }
+.dmain { padding: 22px 28px 28px; display: grid; gap: 4px; align-content: start; min-width: 0; }
+.dmain h3 { font: 500 22px var(--f-device); margin: 0 0 8px; }
+.dmain .row { padding: 10px 0; border-bottom: 1px solid var(--m-outline-v); }
+.dmain .ups { padding: 14px 0 0; }
+.chip { font-size: 13px; border: 1px solid var(--m-outline); border-radius: 8px; padding: 5px 10px; color: var(--m-variant); }
+
+/* ---------- upscaling block (shared) ---------- */
+.ptitle { font-size: 16px; } .psub { font-size: 13px; color: var(--m-variant); margin-top: 2px; }
+.seg { display: grid; grid-template-columns: repeat(3, 1fr); border: 1px solid var(--m-outline); border-radius: 999px; overflow: hidden; }
+.seg button { font: 500 14px var(--f-device); color: var(--m-on); background: transparent; border: 0; border-left: 1px solid var(--m-outline); padding: 9px 4px; display: flex; align-items: center; justify-content: center; gap: 6px; cursor: pointer; transition: background .25s; }
+.seg button:first-child { border-left: 0; }
+.seg button .ck { width: 0; overflow: hidden; display: inline-flex; transition: width .22s cubic-bezier(.2,0,0,1); }
+.seg button .ck svg { width: 18px; height: 18px; fill: currentColor; flex: none; }
+.seg button[aria-checked="true"] { background: var(--m-sec-c); color: var(--m-on-sec-c); }
+.seg button[aria-checked="true"] .ck { width: 18px; }
+
+.compare { position: relative; border-radius: 16px; overflow: hidden; aspect-ratio: 16 / 9; max-width: 100%; touch-action: pan-y; cursor: ew-resize; user-select: none; background: var(--m-surface-2); }
+.compare canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.compare .tag { position: absolute; top: 8px; font-size: 11px; font-weight: 600; padding: 3px 8px; border-radius: 999px; background: rgb(0 0 0 / .55); color: #fff; pointer-events: none; transition: opacity .25s; }
+.compare .tl { left: 8px; } .compare .tr { right: 8px; }
+.handle { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / .25); pointer-events: none; transition: opacity .25s; }
+.handle::after { content: ""; position: absolute; top: 50%; left: 50%; width: 30px; height: 30px; margin: -15px 0 0 -15px; border-radius: 50%; background: #fff; box-shadow: 0 1px 4px rgb(0 0 0 / .35);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M9 7l-5 5 5 5M15 7l5 5-5 5' fill='none' stroke='%23333' stroke-width='2'/%3E%3C/svg%3E"); background-size: 18px; background-position: center; background-repeat: no-repeat; }
+.compare.off .handle, .compare.off .tr { opacity: 0; }
+.cmeta { font-size: 12px; color: var(--m-variant); display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+
+.info { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 4px 12px; align-items: center; background: var(--m-surface-2); border-radius: 14px; padding: 12px 14px; }
+.info.in { animation: swapIn .32s cubic-bezier(.2,0,0,1); }
+@keyframes swapIn { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+.pips { display: flex; gap: 4px; } .pips i { width: 14px; height: 6px; border-radius: 3px; background: var(--m-outline-v); display: block; transition: background .3s; }
+.pips i.f { background: var(--m-primary); } .pips.hot i.f { background: var(--m-warn); }
+.info .lbl { font-size: 12px; color: var(--m-variant); }
+.info .d { grid-column: 1 / -1; font-size: 14px; }
+.info .w { grid-column: 1 / -1; font-size: 13px; color: var(--m-warn); }
+
+/* variant B cards */
+.cards { display: grid; gap: 10px; }
+.desk .cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 640px) { .desk .cards { grid-template-columns: minmax(0, 1fr); } }
+.mcard { display: grid; grid-template-columns: auto minmax(0, 1fr) 104px; gap: 10px; align-items: center; text-align: left; font: inherit; color: inherit; background: var(--m-surface); border: 1px solid var(--m-outline-v); border-radius: 16px; padding: 10px; cursor: pointer; transition: border-color .25s, background .25s, box-shadow .25s; }
+.desk .mcard { grid-template-columns: auto minmax(0, 1fr); align-content: start; }
+.desk .mcard canvas { grid-column: 1 / -1; grid-row: 1; width: 100%; height: auto; }
+.mcard[aria-checked="true"] { border-color: var(--m-primary); background: var(--m-surface-2); box-shadow: inset 0 0 0 1px var(--m-primary); }
+.mcard canvas { width: 104px; height: 69px; border-radius: 10px; display: block; image-rendering: pixelated; }
+.radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--m-variant); position: relative; transition: border-color .2s; }
+.radio::after { content: ""; position: absolute; inset: 3px; border-radius: 50%; background: var(--m-primary); transform: scale(0); transition: transform .22s cubic-bezier(.2,0,0,1.4); }
+.mcard[aria-checked="true"] .radio { border-color: var(--m-primary); } .mcard[aria-checked="true"] .radio::after { transform: scale(1); }
+.mcard .n { font-size: 15px; font-weight: 500; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.mcard .x { font-size: 12.5px; color: var(--m-variant); line-height: 1.35; }
+.zoomnote { font-size: 12px; color: var(--m-variant); }
+
+/* ---------- notes ---------- */
+.notes { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 340px), 1fr)); gap: 20px; }
+.ncard { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px 20px; min-width: 0; }
+.ncard ul { margin: 10px 0 0; padding-left: 18px; display: grid; gap: 8px; font-size: .92rem; }
+.ncard code { font-size: .84em; background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; }
+.ncard p { font-size: .92rem; color: var(--muted); margin: 8px 0 0; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <div class="top">
+    <div>
+      <h1>Upscaling setting</h1>
+      <p class="lede">One player setting with three modes: Off, FSR and Anime4K. It sits under Player settings on Android and desktop, with a live preview so people can see the difference before they pick. Try both layouts, and drag the divider on the preview.</p>
+    </div>
+    <div class="vswitch" role="group" aria-label="Layout">
+      <button id="vA" aria-pressed="true">A · Segmented + slider</button>
+      <button id="vB" aria-pressed="false">B · Mode cards</button>
+    </div>
+  </div>
+
+  <div class="stage">
+    <div style="width:100%;max-width:360px">
+      <p class="cap">Android</p>
+      <div class="phone">
+        <div class="screen">
+          <div class="status"><span>9:41</span><span>5G ▮▮▮ 82%</span></div>
+          <div class="appbar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>Player</div>
+          <div class="row"><div><div class="t">Player style</div><div class="s">Classic</div></div></div>
+          <div class="row"><div><div class="t">Blur player bars</div><div class="s">Blur bars over the video</div></div><span class="sw" aria-hidden="true"></span></div>
+          <div class="sec">Picture</div>
+          <div class="ups" data-host="phone"></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="desk-col" style="width:100%;min-width:0">
+      <p class="cap">Desktop</p>
+      <div class="desk">
+        <div class="chrome"><span class="dots"><i></i><i></i><i></i></span>AnimeWorld Settings</div>
+        <div class="dbody">
+          <nav class="side"><span>General</span><span>Appearance</span><span class="on">Player</span><span>Subtitles</span><span>Downloads</span><span>Motion</span><span>AI</span></nav>
+          <div class="dmain">
+            <h3>Player</h3>
+            <div class="row"><div><div class="t">Player style</div><div class="s">How the player's bars look</div></div><span class="chip">Classic ▾</span></div>
+            <div class="row"><div><div class="t">Blur player bars</div><div class="s">Blur bars over the video</div></div><span class="sw" aria-hidden="true"></span></div>
+            <div class="ups" data-host="desk"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="notes">
+    <div class="ncard">
+      <h2>How it maps to Compose</h2>
+      <ul>
+        <li>Setting: <code>DataStoreHandlerObject</code> keyed <code>video_player_upscaling</code> with an <code>Upscaling</code> enum (Off, Fsr, Anime4k), next to <code>videoPlayerStyle</code>.</li>
+        <li>A, mode picker: <code>SingleChoiceSegmentedButtonRow</code> + <code>SegmentedButton</code>. The check icon slides in by default.</li>
+        <li>A, preview: <code>Box</code> with two images, the top one clipped by <code>Modifier.drawWithContent { clipRect(left = split * size.width) { … } }</code>. Drag with <code>pointerInput { detectHorizontalDragGestures }</code>.</li>
+        <li>A, sweep when you pick a mode: <code>Animatable(0f).animateTo(0.5f, spring(dampingRatio = 0.8f))</code>. Off hides the divider with <code>animateFloatAsState</code> on alpha.</li>
+        <li>Cost and description swap: <code>AnimatedContent(mode) { fadeIn() + slideInVertically { it / 6 } togetherWith fadeOut() }</code>. Cost bars use <code>animateColorAsState</code>.</li>
+        <li>B, cards: <code>Modifier.selectableGroup()</code> on the column, <code>Modifier.selectable(role = Role.RadioButton)</code> per card, border from <code>animateColorAsState</code>. Zoomed crops draw with <code>FilterQuality.None</code>.</li>
+        <li>Desktop B lays the cards out in a 3-column <code>Row</code> once the pane is wide enough.</li>
+      </ul>
+    </div>
+    <div class="ncard">
+      <h2>About the preview image</h2>
+      <p>The frames above are drawn in the browser. Off is a low-resolution frame scaled up 3× with bilinear filtering. FSR is that frame with an edge-sharpening pass. Anime4K is a simulation of what it aims for: clean, sharp line art. Real results depend on the source video.</p>
+      <p>In the app, the preview can either ship three pre-rendered images (works on every Android version), or run the real shader on one bundled frame. Running it live needs <code>RuntimeShader</code> (Android 13+) on phones, or Skia <code>RuntimeEffect</code> on desktop.</p>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  const MODES = [
+    { id: 'off', name: 'Off', cost: 0, desc: 'Plays video at its own resolution. No extra GPU work.' },
+    { id: 'fsr', name: 'FSR', cost: 1, desc: 'Light. Sharpens edges after scaling. Works on any video.' },
+    { id: 'a4k', name: 'Anime4K', cost: 3, desc: 'Heavy. Rebuilds line art for anime. Best for 720p and lower.', warnPhone: 'Uses more battery and can drop frames on older phones.' },
+  ];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let variant = 'A', mode = 'fsr';
+  let lastStore = null;
+  try { lastStore = JSON.parse(localStorage.getItem('ups-preview') || 'null'); } catch (e) {}
+  if (lastStore) { variant = lastStore.v || variant; mode = lastStore.m || mode; }
+  const save = () => { try { localStorage.setItem('ups-preview', JSON.stringify({ v: variant, m: mode })); } catch (e) {} };
+
+  /* ---------- scene, in 192x108 units ---------- */
+  const U = { w: 192, h: 108 };
+  function scene(ctx, s, crisp) {
+    const ink = crisp ? '#11151f' : '#1b2030', lw = crisp ? 1.1 : 1;
+    ctx.save(); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const sky = ctx.createLinearGradient(0, 0, 0, 80); sky.addColorStop(0, '#79c6f5'); sky.addColorStop(1, '#e4f5ff');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, U.w, U.h);
+    const stroke = (w = lw) => { ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.stroke(); };
+    // clouds
+    ctx.fillStyle = '#ffffff';
+    [[38, 20, 15, 6], [56, 15, 11, 6], [150, 24, 18, 7], [168, 19, 9, 5]].forEach(([x, y, rx, ry]) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); stroke(0.7); });
+    // birds
+    [[92, 18], [100, 14], [106, 20]].forEach(([x, y]) => { ctx.beginPath(); ctx.moveTo(x - 3, y - 1.5); ctx.quadraticCurveTo(x - 1.4, y - 1.6, x, y); ctx.quadraticCurveTo(x + 1.4, y - 1.6, x + 3, y - 1.5); stroke(0.6); });
+    // mountains
+    ctx.beginPath(); ctx.moveTo(0, 70); ctx.lineTo(30, 44); ctx.lineTo(55, 60); ctx.lineTo(85, 36); ctx.lineTo(118, 62); ctx.lineTo(150, 46); ctx.lineTo(192, 66); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath();
+    ctx.fillStyle = '#8aa6d8'; ctx.fill(); stroke();
+    ctx.beginPath(); ctx.moveTo(85, 36); ctx.lineTo(78, 44); ctx.lineTo(84, 42); ctx.lineTo(90, 45); ctx.lineTo(93, 42); ctx.closePath(); ctx.fillStyle = '#f2f6ff'; ctx.fill(); stroke(0.7);
+    // hill
+    ctx.beginPath(); ctx.moveTo(0, 82); ctx.quadraticCurveTo(90, 66, 192, 76); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath();
+    ctx.fillStyle = '#76c473'; ctx.fill(); stroke();
+    ctx.beginPath(); ctx.moveTo(0, 96); ctx.quadraticCurveTo(100, 86, 192, 94); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath(); ctx.fillStyle = '#5eae5f'; ctx.fill();
+    for (let x = 4; x < 120; x += 7) { const y = 82 - x * 0.12 + Math.sin(x) * 0.6; ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 1.2, y + 0.5); ctx.moveTo(x + 2, y + 4); ctx.lineTo(x + 2.6, y + 1.5); stroke(0.5); }
+    // torii
+    ctx.fillStyle = '#d8433a';
+    const rect = (x, y, w, h) => { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill(); stroke(); };
+    rect(136, 44, 4, 52); rect(164, 44, 4, 52);
+    rect(130, 50, 44, 3.5);
+    ctx.beginPath(); ctx.moveTo(122, 39); ctx.quadraticCurveTo(152, 43, 182, 39); ctx.lineTo(180, 44.5); ctx.quadraticCurveTo(152, 47, 124, 44.5); ctx.closePath(); ctx.fill(); stroke();
+    ctx.fillStyle = '#2a2a33'; ctx.beginPath(); ctx.rect(150, 44.5, 4, 5.5); ctx.fill(); stroke(0.6);
+    // pole + power lines
+    ctx.fillStyle = '#7a6250'; rect(55, 28, 2.4, 62); rect(50, 32, 12.5, 1.8);
+    ctx.beginPath(); ctx.moveTo(0, 38); ctx.quadraticCurveTo(28, 42, 51, 33); stroke(0.55);
+    ctx.beginPath(); ctx.moveTo(61.5, 33); ctx.quadraticCurveTo(128, 44, 192, 36); stroke(0.55);
+    ctx.beginPath(); ctx.moveTo(0, 44); ctx.quadraticCurveTo(30, 48, 52, 34); stroke(0.45);
+    ctx.beginPath(); ctx.moveTo(61, 34); ctx.quadraticCurveTo(128, 50, 192, 42); stroke(0.45);
+    // sign
+    ctx.fillStyle = '#8b6c52'; rect(37, 61, 2, 22);
+    ctx.fillStyle = '#fff6e2'; rect(26, 48, 24, 13.5);
+    ctx.fillStyle = ink; ctx.font = '700 8.2px "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('第3話', 38, 55);
+    ctx.restore();
+  }
+
+  const cache = {};
+  function renderSet(s) {
+    if (cache[s]) return cache[s];
+    const W = U.w * s, H = U.h * s;
+    const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+    // Off: low-res source, bilinear upscale
+    const lo = document.createElement('canvas'); lo.width = U.w; lo.height = U.h; scene(lo.getContext('2d'), 1, false);
+    const off = mk(); const oc = off.getContext('2d'); oc.imageSmoothingEnabled = true; oc.imageSmoothingQuality = 'low'; oc.drawImage(lo, 0, 0, W, H);
+    // FSR: sharpen pass on the upscaled frame (RCAS-like cross kernel)
+    const fsr = mk(); const fc = fsr.getContext('2d');
+    const src = oc.getImageData(0, 0, W, H), d = src.data, out = fc.createImageData(W, H), o = out.data, k = 0.55;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, n = ((y > 0 ? y - 1 : y) * W + x) * 4, so = ((y < H - 1 ? y + 1 : y) * W + x) * 4,
+        w = (y * W + (x > 0 ? x - 1 : x)) * 4, e = (y * W + (x < W - 1 ? x + 1 : x)) * 4;
+      for (let c = 0; c < 3; c++) { const v = d[i + c] + k * (4 * d[i + c] - d[n + c] - d[so + c] - d[w + c] - d[e + c]); o[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+      o[i + 3] = 255;
+    }
+    fc.putImageData(out, 0, 0);
+    // Anime4K (simulated): crisp line art at full resolution
+    const a4k = mk(); scene(a4k.getContext('2d'), s, true);
+    return (cache[s] = { off, fsr, a4k, W, H });
+  }
+
+  const CHECK = '<span class="ck"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></span>';
+  const pips = (m) => `<span class="pips ${m.cost >= 3 ? 'hot' : ''}" aria-hidden="true">${[1, 2, 3].map(i => `<i class="${i <= m.cost ? 'f' : ''}"></i>`).join('')}</span>`;
+  const costLabel = (m) => ['No GPU cost', 'Light GPU cost', '', 'Heavy GPU cost'][m.cost];
+  const hosts = [...document.querySelectorAll('.ups')];
+  const state = new Map(); // host -> {split, anim}
+
+  function infoHTML(m, host) {
+    return `${pips(m)}<span class="lbl">${costLabel(m)}</span><span class="d">${m.desc}</span>${m.warnPhone && host === 'phone' ? `<span class="w">${m.warnPhone}</span>` : ''}`;
+  }
+
+  function buildA(el) {
+    const host = el.dataset.host, s = host === 'desk' ? 5 : 3;
+    el.innerHTML = `
+      <div><div class="ptitle">Upscaling</div><div class="psub">Makes low-resolution video look sharper while it plays.</div></div>
+      <div class="seg" role="radiogroup" aria-label="Upscaling">${MODES.map(m => `<button role="radio" data-m="${m.id}" aria-checked="${m.id === mode}">${CHECK}${m.name}</button>`).join('')}</div>
+      <div class="compare" aria-label="Preview. Drag to compare.">
+        <canvas class="base" width="${U.w * s}" height="${U.h * s}"></canvas>
+        <canvas class="over" width="${U.w * s}" height="${U.h * s}"></canvas>
+        <span class="tag tl">Original</span><span class="tag tr"></span><span class="handle"></span>
+      </div>
+      <div class="cmeta"><span>Sample frame, 360p shown at 3×</span><span>Drag to compare</span></div>
+      <div class="info"></div>`;
+    const set = renderSet(s);
+    el.querySelector('.base').getContext('2d').drawImage(set.off, 0, 0);
+    el.querySelectorAll('.seg button').forEach(b => b.onclick = () => setMode(b.dataset.m));
+    const cmp = el.querySelector('.compare');
+    const st = { split: 0.5, anim: 0 }; state.set(el, st);
+    const move = (ev) => { const r = cmp.getBoundingClientRect(); st.split = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width)); cancelAnimationFrame(st.anim); paintSplit(el); };
+    cmp.addEventListener('pointerdown', (ev) => { if (mode === 'off') return; cmp.setPointerCapture(ev.pointerId); move(ev); });
+    cmp.addEventListener('pointermove', (ev) => { if (cmp.hasPointerCapture(ev.pointerId)) move(ev); });
+    updateA(el, false);
+  }
+  function paintSplit(el) {
+    const st = state.get(el);
+    el.querySelector('.over').style.clipPath = `inset(0 0 0 ${st.split * 100}%)`;
+    el.querySelector('.handle').style.left = `${st.split * 100}%`;
+  }
+  function updateA(el, animate) {
+    const host = el.dataset.host, s = host === 'desk' ? 5 : 3, m = MODES.find(x => x.id === mode), set = renderSet(s);
+    el.querySelectorAll('.seg button').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === mode)));
+    const cmp = el.querySelector('.compare'), over = el.querySelector('.over'), st = state.get(el);
+    cmp.classList.toggle('off', mode === 'off');
+    el.querySelector('.tl').textContent = mode === 'off' ? 'Original · upscaling off' : 'Original';
+    if (mode !== 'off') {
+      const oc = over.getContext('2d'); oc.clearRect(0, 0, set.W, set.H); oc.drawImage(set[mode], 0, 0);
+      el.querySelector('.tr').textContent = m.name;
+      over.style.opacity = 1;
+      if (animate && !reduce) {
+        cancelAnimationFrame(st.anim);
+        const from = 0.02, to = 0.5, t0 = performance.now(), dur = 650;
+        const step = (t) => { const p = Math.min(1, (t - t0) / dur); const e = 1 - Math.pow(1 - p, 3) * Math.cos(p * 2.2); st.split = from + (to - from) * e; paintSplit(el); if (p < 1) st.anim = requestAnimationFrame(step); };
+        st.anim = requestAnimationFrame(step);
+      } else { st.split = 0.5; paintSplit(el); }
+    } else { over.style.opacity = 0; }
+    swapInfo(el.querySelector('.info'), infoHTML(m, host), animate);
+  }
+  function swapInfo(box, html, animate) {
+    box.innerHTML = html;
+    if (animate) { box.classList.remove('in'); void box.offsetWidth; box.classList.add('in'); }
+  }
+
+  // crop region around the sign and power lines, in units
+  const CROP = { x: 20, y: 38, w: 36, h: 24 };
+  function buildB(el) {
+    const host = el.dataset.host, set = renderSet(3);
+    el.innerHTML = `
+      <div><div class="ptitle">Upscaling</div><div class="psub">Makes low-resolution video look sharper while it plays.</div></div>
+      <div class="cards" role="radiogroup" aria-label="Upscaling">${MODES.map(m => `
+        <button class="mcard" role="radio" data-m="${m.id}" aria-checked="${m.id === mode}">
+          <span class="radio" aria-hidden="true"></span>
+          <span><span class="n">${m.name} ${pips(m)}</span><span class="x">${m.desc}${m.warnPhone && host === 'phone' ? ' ' + m.warnPhone : ''}</span></span>
+          <canvas width="216" height="144" aria-hidden="true"></canvas>
+        </button>`).join('')}</div>
+      <div class="zoomnote">Each card shows the same part of a sample frame, zoomed in.</div>`;
+    el.querySelectorAll('.mcard').forEach(b => {
+      const c = b.querySelector('canvas').getContext('2d'); c.imageSmoothingEnabled = false;
+      c.drawImage(set[b.dataset.m], CROP.x * 3, CROP.y * 3, CROP.w * 3, CROP.h * 3, 0, 0, 216, 144);
+      b.onclick = () => setMode(b.dataset.m);
+    });
+  }
+  function updateB(el) { el.querySelectorAll('.mcard').forEach(b => b.setAttribute('aria-checked', String(b.dataset.m === mode))); }
+
+  function build() { hosts.forEach(el => variant === 'A' ? buildA(el) : buildB(el)); }
+  function setMode(m) { if (m === mode) return; mode = m; save(); hosts.forEach(el => variant === 'A' ? updateA(el, true) : updateB(el)); }
+  function setVariant(v) {
+    variant = v; save();
+    document.getElementById('vA').setAttribute('aria-pressed', String(v === 'A'));
+    document.getElementById('vB').setAttribute('aria-pressed', String(v === 'B'));
+    build();
+  }
+  document.getElementById('vA').onclick = () => setVariant('A');
+  document.getElementById('vB').onclick = () => setVariant('B');
+  setVariant(variant);
+})();
+</script>

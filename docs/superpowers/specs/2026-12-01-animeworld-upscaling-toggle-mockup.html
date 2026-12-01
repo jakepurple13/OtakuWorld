@@ -1,0 +1,359 @@
+<title>Upscaling Toggle Desktop</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&family=Space+Grotesk:wght@500;600&display=swap">
+<style>
+/* Layout: header + demo switch, the chosen Android combo, then desktop options stacked full width (desktop players need room). */
+:root {
+  --bg: #eef2f1; --fg: #17201f; --muted: #56625f; --line: #cdd8d5; --card: #ffffff; --accent: #00696b;
+  --p-on: #f1f5f4; --p-dim: rgb(241 245 244 / .7); --p-primary: #4cdada; --p-sheet: #1a2221; --p-sec-c: #324b4a; --p-outline: #889392;
+  --win: #e3e9e7; --win-fg: #3f4948; --frame: #1c2221;
+  --f-display: "Space Grotesk", "Segoe UI", system-ui, sans-serif;
+  --f-body: "Inter", system-ui, -apple-system, sans-serif;
+  --f-device: "Roboto Flex", Roboto, system-ui, sans-serif;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0e1413; --fg: #dde4e2; --muted: #93a19e; --line: #2a3533; --card: #151c1b; --accent: #4fd8d8;
+  --win: #1f2726; --win-fg: #bec9c7; --frame: #000; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0e1413; --fg: #dde4e2; --muted: #93a19e; --line: #2a3533; --card: #151c1b; --accent: #4fd8d8;
+  --win: #1f2726; --win-fg: #bec9c7; --frame: #000; color-scheme: dark }
+
+body { background: var(--bg); color: var(--fg); font-family: var(--f-body); line-height: 1.5; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-block: 32px 64px; display: grid; gap: 26px;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+h1 { font-family: var(--f-display); font-size: 1.9rem; line-height: 1.15; margin: 0; text-wrap: balance; }
+h2 { font-family: var(--f-display); font-size: 1.15rem; margin: 0; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+h2 .k { font: 600 .8rem var(--f-body); color: var(--accent); letter-spacing: .06em; }
+.lede { color: var(--muted); max-width: 68ch; margin: 6px 0 0; }
+.demo { display: inline-flex; align-items: center; gap: 10px; margin-top: 14px; font-size: .92rem; background: var(--card); border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px 6px 8px; cursor: pointer; }
+.demo input { width: 18px; height: 18px; accent-color: var(--accent); margin: 0; }
+.opt { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 18px; display: grid; gap: 12px; min-width: 0; }
+.opt p { margin: 0; font-size: .93rem; max-width: 80ch; }
+.try { font-size: .84rem; color: var(--accent); font-weight: 600; }
+.pc { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; font-size: .87rem; }
+@media (max-width: 560px) { .pc { grid-template-columns: 1fr; } }
+.pc b { display: block; font-size: .72rem; letter-spacing: .07em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.pc ul { margin: 0; padding-left: 16px; display: grid; gap: 3px; }
+.map { font-size: .85rem; color: var(--muted); border-top: 1px solid var(--line); padding-top: 10px; }
+code, kbd { font-size: .86em; background: color-mix(in srgb, var(--accent) 12%, transparent); padding: 1px 5px; border-radius: 4px; overflow-wrap: anywhere; font-family: ui-monospace, Menlo, monospace; }
+.combo { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 20px; align-items: center; }
+@media (max-width: 820px) { .combo { grid-template-columns: minmax(0, 1fr); } }
+
+/* frames */
+.phone { background: var(--frame); border-radius: 24px; padding: 7px; }
+.window { border-radius: 12px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 18px 40px -22px rgb(0 0 0 / .5); background: #000; }
+.titlebar { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: var(--win); color: var(--win-fg); font: 500 12.5px var(--f-device); }
+.titlebar i { width: 11px; height: 11px; border-radius: 50%; background: color-mix(in srgb, var(--win-fg) 35%, transparent); display: block; }
+.titlebar span { margin-left: 8px; }
+
+/* player */
+.player { position: relative; max-width: 100%; overflow: hidden; background: #000; color: var(--p-on); font-family: var(--f-device); user-select: none; -webkit-user-select: none; container-type: inline-size; outline: none; }
+.phone .player { aspect-ratio: 2.1 / 1; border-radius: 18px; }
+.window .player { aspect-ratio: 16 / 9; }
+.player:focus-visible { box-shadow: inset 0 0 0 2px var(--p-primary); }
+.player canvas.v { position: absolute; top: 0; height: 100%; left: 50%; transform: translateX(-50%); aspect-ratio: 16 / 9; max-width: none; }
+.wipe { position: absolute; top: 0; bottom: 0; width: 2px; background: #fff; box-shadow: 0 0 12px rgb(255 255 255 / .85); opacity: 0; pointer-events: none; }
+.top { position: absolute; inset: 0 0 auto; display: flex; align-items: center; gap: 4px; padding: 6px 10px 26px; background: linear-gradient(rgb(0 0 0 / .65), transparent); }
+.top .ttl { flex: 1; min-width: 0; font-size: clamp(11px, 2.2cqi, 15px); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 4px; }
+.bot { position: absolute; inset: auto 0 0; padding: 26px 12px 6px; background: linear-gradient(transparent, rgb(0 0 0 / .7)); display: grid; gap: 2px; }
+.seek { height: 4px; border-radius: 2px; background: rgb(255 255 255 / .28); position: relative; margin: 0 6px 4px; }
+.seek::before { content: ""; position: absolute; inset: 0 64% 0 0; background: var(--p-primary); border-radius: 2px; }
+.seek::after { content: ""; position: absolute; left: 36%; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--p-primary); }
+.brow { display: flex; align-items: center; gap: 2px; font-size: clamp(10px, 1.7cqi, 13px); }
+.brow .time { color: var(--p-dim); margin: 0 8px; white-space: nowrap; }
+.brow .sp { flex: 1; }
+.speed { font-weight: 600; padding: 0 8px; }
+.vol { width: clamp(30px, 8cqi, 70px); height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--p-on) 70%, rgb(255 255 255 / .3) 70%); margin-right: 6px; }
+@container (max-width: 520px) { .vol, .speed, .brow .time { display: none; } }
+.ib { width: clamp(28px, 5cqi, 38px); height: clamp(28px, 5cqi, 38px); border-radius: 50%; border: 0; background: transparent; color: var(--p-on); display: grid; place-items: center; cursor: pointer; padding: 0; position: relative; transition: background .2s, color .2s; flex: none; }
+.ib:hover { background: rgb(255 255 255 / .12); }
+.ib svg { width: 60%; height: 60%; fill: currentColor; }
+.ib.on { color: var(--p-primary); }
+.ib.on::after { content: ""; position: absolute; top: 16%; right: 16%; width: 6px; height: 6px; border-radius: 50%; background: var(--p-primary); box-shadow: 0 0 0 2px rgb(0 0 0 / .6); }
+button:focus-visible { outline: 2px solid var(--p-primary); outline-offset: 2px; }
+
+/* popover */
+.pop { position: absolute; width: min(300px, 64%); background: var(--p-sheet); border-radius: 18px; padding: 12px 14px 12px; display: grid; gap: 10px; box-shadow: 0 10px 30px rgb(0 0 0 / .5);
+  transform: scale(.6); opacity: 0; pointer-events: none; transition: transform .26s cubic-bezier(.2,0,0,1.2), opacity .18s; z-index: 3; }
+.pop.down { top: 46px; transform-origin: calc(100% - 24px) -8px; }
+.pop.up { bottom: 54px; transform-origin: calc(100% - 24px) calc(100% + 8px); }
+.pop.open { transform: none; opacity: 1; pointer-events: auto; }
+.pop .h { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; font-weight: 500; }
+.pop .h small { font-size: 12px; color: var(--p-primary); }
+.pop .note { font-size: 11.5px; color: var(--p-dim); margin-top: -2px; }
+.pop .foot { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--p-dim); }
+.pop .foot a { color: var(--p-primary); text-decoration: none; }
+.pk { font: 600 10.5px ui-monospace, Menlo, monospace; border: 1px solid var(--p-outline); border-radius: 4px; padding: 0 5px; color: var(--p-on); }
+.seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border: 1px solid var(--p-outline); border-radius: 999px; overflow: hidden; }
+.seg button { font: 500 12.5px var(--f-device); color: var(--p-on); background: transparent; border: 0; border-left: 1px solid var(--p-outline); padding: 7px 2px; cursor: pointer; transition: background .22s, opacity .2s; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.seg button:first-child { border-left: 0; }
+.seg button[aria-checked="true"] { background: var(--p-sec-c); }
+.seg button:disabled { opacity: .35; cursor: not-allowed; }
+.seg button .ck { width: 0; overflow: hidden; display: inline-flex; transition: width .2s; } .seg button .ck svg { width: 14px; height: 14px; fill: currentColor; flex: none; }
+.seg button[aria-checked="true"] .ck { width: 14px; }
+
+/* HUD (matches desktop PlayerHud) */
+.hud { position: absolute; left: 50%; top: 20%; transform: translate(-50%, -8px) scale(.94); background: rgb(20 26 25 / .86); border-radius: 999px; padding: 8px 16px 8px 12px; display: flex; gap: 8px; align-items: center; font-size: clamp(11px, 2cqi, 14px); opacity: 0; transition: opacity .2s, transform .25s cubic-bezier(.2,0,0,1); pointer-events: none; white-space: nowrap; z-index: 2; }
+.hud svg { width: 18px; height: 18px; fill: var(--p-primary); }
+.hud.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
+
+/* context menu */
+.menu { position: absolute; z-index: 4; display: flex; align-items: flex-start; gap: 4px; opacity: 0; transform: scale(.92); transform-origin: top left; pointer-events: none; transition: opacity .15s, transform .18s cubic-bezier(.2,0,0,1); }
+.menu.open { opacity: 1; transform: none; pointer-events: auto; }
+.mlist { background: var(--p-sheet); border-radius: 10px; padding: 6px 0; min-width: 186px; box-shadow: 0 10px 28px rgb(0 0 0 / .55); font-size: 13px; }
+.mi { display: flex; align-items: center; gap: 10px; padding: 7px 14px; cursor: default; color: var(--p-on); background: none; border: 0; width: 100%; font: inherit; text-align: left; }
+.mi:hover, .mi.hot { background: rgb(255 255 255 / .08); }
+.mi .kk { margin-left: auto; color: var(--p-dim); font: 500 11px ui-monospace, Menlo, monospace; }
+.mi .dot { width: 14px; display: inline-flex; justify-content: center; color: var(--p-primary); }
+.mi:disabled { opacity: .38; }
+.mi .sub { margin-left: auto; color: var(--p-dim); }
+.msep { height: 1px; background: rgb(255 255 255 / .1); margin: 5px 0; }
+.mhint { padding: 6px 14px 2px; font-size: 11px; color: var(--p-dim); }
+
+.sheetmini { display: grid; grid-template-columns: auto 1fr; gap: 6px 14px; font-size: .86rem; background: color-mix(in srgb, var(--accent) 6%, var(--card)); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; max-width: 420px; }
+.sheetmini .hd { grid-column: 1 / -1; font-weight: 600; font-size: .8rem; color: var(--muted); letter-spacing: .05em; text-transform: uppercase; }
+.sheetmini .new { color: var(--accent); font-weight: 600; }
+
+@media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition: none !important; animation: none !important; } }
+</style>
+
+<div class="wrap">
+  <div>
+    <h1>Upscaling toggle on desktop</h1>
+    <p class="lede">Chosen: B (top bar) plus C (right-click menu). All options use the popover and a wipe that moves toward the picked option. Click a player, then press <kbd>U</kbd> to try the shortcut. Going from Anime4K back to Off with <kbd>U</kbd> wipes leftward.</p>
+    <label class="demo"><input type="checkbox" id="noA4k"> Pretend this computer can't run Anime4K</label>
+  </div>
+
+  <section class="opt">
+    <h2><span class="k">ANDROID, AS CHOSEN</span>Sparkle button, popover, wipe</h2>
+    <div class="combo">
+      <div class="phone" data-player="phone"></div>
+      <div style="display:grid;gap:10px">
+        <p>Tap the sparkle and pick a mode. The new picture wipes in toward the option you picked, over about 400 ms. Moving right (Off → FSR → Anime4K) wipes left to right. Moving left (Anime4K → FSR → Off) wipes right to left. The popover stays open so you can keep comparing. Tap the video to close it.</p>
+        <p>With Anime4K unsupported, its button is greyed out and the popover says why.</p>
+        <div class="map">Compose: <code>Animatable</code> wipe from 0 to 1 with <code>tween(400, easing = EaseOutCubic)</code>. The old frame stays under it, and <code>drawWithContent { clipRect(right = progress * size.width) }</code> shows the new one. On a phone, the real video can't be drawn twice, so the wipe is a brief preview layer. See the note at the bottom.</div>
+      </div>
+    </div>
+  </section>
+
+  <section class="opt">
+    <h2><span class="k">OPTION A</span>Bottom bar, next to Picture size</h2>
+    <div class="window"><div class="titlebar"><i></i><i></i><i></i><span>AnimeWorld</span></div><div data-player="deskA"></div></div>
+    <p class="try">Try it: click the sparkle in the bottom-right group, or press U to cycle.</p>
+    <p>The button sits with the other picture controls: Volume, <b>Upscaling</b>, Picture size, Fullscreen. The popover opens upward, like Picture size does today. <kbd>U</kbd> cycles Off, FSR, Anime4K, and shows the player's normal HUD message.</p>
+    <div class="pc"><div><b>Good</b><ul><li>Grouped with Picture size, its closest relative</li><li>Bottom bar has room; top bar stays short</li></ul></div><div><b>Watch out</b><ul><li>Different spot from Android, where it sits in the top bar</li></ul></div></div>
+    <div class="map">Compose: a new <code>UpscalingButton</code> in <code>bottomActions</code> of <code>PlayerChrome</code>, before <code>PictureSizeButton</code>, built on the same popover. It keeps the bars up while open (<code>onOpenChange</code>, like <code>pictureSizeOpen</code>). Shortcut: <code>event.key == Key.U -&gt; cycleUpscaling()</code> in the key handler. <code>U</code> isn't used yet.</div>
+  </section>
+
+  <section class="opt">
+    <h2><span class="k">OPTION B</span>Top bar, same as Android</h2>
+    <div class="window"><div class="titlebar"><i></i><i></i><i></i><span>AnimeWorld</span></div><div data-player="deskB"></div></div>
+    <p class="try">Try it: click the sparkle in the top bar, or press U to cycle.</p>
+    <p>The button goes into <code>topActions</code> next to Subtitles and Keyboard shortcuts, in the same place as on Android. The popover drops down.</p>
+    <div class="pc"><div><b>Good</b><ul><li>Same spot on phone and desktop</li><li>One shared <code>topActions</code> composable</li></ul></div><div><b>Watch out</b><ul><li>Away from Picture size, which lives in the bottom bar</li></ul></div></div>
+    <div class="map">Compose: the shared <code>UpscalingButton</code> in <code>topActions</code> on both platforms. Popover anchored below, <code>TransformOrigin(1f, 0f)</code>.</div>
+  </section>
+
+  <section class="opt">
+    <h2><span class="k">OPTION C</span>Right-click menu (adds to A or B)</h2>
+    <div class="window"><div class="titlebar"><i></i><i></i><i></i><span>AnimeWorld</span></div><div data-player="deskC"></div></div>
+    <p class="try">Try it: right-click the video (or long-press on a touch screen), then pick a mode.</p>
+    <p>A desktop-only extra. Right-clicking the video opens a menu with an Upscaling submenu, next to the other player actions. It doesn't replace the button. It's for people who reach for right-click first.</p>
+    <div class="pc"><div><b>Good</b><ul><li>Feels native on desktop</li><li>Room for other actions later</li></ul></div><div><b>Watch out</b><ul><li>The player has no right-click menu yet, so this adds one</li><li>Hidden; has to sit alongside a visible button</li></ul></div></div>
+    <div class="map">Compose: <code>ContextMenuArea</code> doesn't support submenus, so this would be a <code>DropdownMenu</code> at the pointer from <code>onPointerEvent(PointerEventType.Press)</code> with <code>buttons.isSecondaryPressed</code>, plus a nested <code>DropdownMenu</code> for Upscaling.</div>
+  </section>
+
+  <section class="opt">
+    <h2><span class="k">ANY OPTION</span>Keyboard shortcuts sheet</h2>
+    <div class="sheetmini">
+      <span class="hd">Video player</span>
+      <span><kbd>C</kbd></span><span>Captions on or off</span>
+      <span><kbd>⇧ C</kbd></span><span>Subtitle settings</span>
+      <span><kbd>U</kbd></span><span class="new">Change upscaling (Off, FSR, Anime4K)</span>
+      <span><kbd>H</kbd></span><span>Hide controls</span>
+    </div>
+    <p>The new row goes into <code>PlayerShortcuts</code>, so it shows up in the <kbd>?</kbd> sheet. When Anime4K isn't supported, <kbd>U</kbd> switches between Off and FSR only.</p>
+    <p style="color:var(--muted);font-size:.88rem">About the wipe on Android: Media3 can't show one video with and without an effect at the same moment. The app would grab the current frame before the switch and wipe the live video in over that still. Desktop already has each frame as a bitmap, so it can wipe between the real old and new frames.</p>
+  </section>
+</div>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const MODES = ['off', 'fsr', 'a4k'], NAME = { off: 'Off', fsr: 'FSR', a4k: 'Anime4K' };
+  const I = {
+    spark: '<svg viewBox="0 0 24 24"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM17.5 12l1 2.6 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1zM6 15.5l.8 2 2 .8-2 .8L6 21l-.8-1.9-2-.8 2-.8z"/></svg>',
+    sparkOff: '<svg viewBox="0 0 24 24"><path d="M10 2.5l1.6 4.4 4.4 1.6-4.4 1.6L10 14.5l-1.6-4.4L4 8.5l4.4-1.6zM17.5 12l1 2.6 2.5 1-2.5 1-1 2.5-1-2.5-2.5-1 2.5-1z" opacity=".55"/><path d="M3.3 4.7l1.4-1.4 16 16-1.4 1.4z"/></svg>',
+    back: '<svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>',
+    cc: '<svg viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-8 7H9.5v-.5h-2v3h2V13H11v1a1 1 0 0 1-1 1H7a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1zm7 0h-1.5v-.5h-2v3h2V13H18v1a1 1 0 0 1-1 1h-3a1 1 0 0 1-1-1v-4a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v1z"/></svg>',
+    kb: '<svg viewBox="0 0 24 24"><path d="M20 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2zm-9 3h2v2h-2V8zm0 3h2v2h-2v-2zM8 8h2v2H8V8zm0 3h2v2H8v-2zm-1 2H5v-2h2v2zm0-3H5V8h2v2zm9 7H8v-2h8v2zm0-4h-2v-2h2v2zm0-3h-2V8h2v2zm3 3h-2v-2h2v2zm0-3h-2V8h2v2z"/></svg>',
+    ps: '<svg viewBox="0 0 24 24"><path d="M19 12h-2v3h-3v2h5v-5zM7 9h3V7H5v5h2V9zm14-6H3a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h18a2 2 0 0 0 2-2V5a2 2 0 0 0-2-2zm0 16H3V5h18v14z"/></svg>',
+    fs: '<svg viewBox="0 0 24 24"><path d="M7 14H5v5h5v-2H7v-3zm-2-4h2V7h3V5H5v5zm12 7h-3v2h5v-5h-2v3zM14 5v2h3v3h2V5h-5z"/></svg>',
+    rw: '<svg viewBox="0 0 24 24"><path d="M11 18V6l-8.5 6 8.5 6zm.5-6 8.5 6V6l-8.5 6z"/></svg>',
+    play: '<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>',
+    ff: '<svg viewBox="0 0 24 24"><path d="M4 18l8.5-6L4 6v12zm9-12v12l8.5-6L13 6z"/></svg>',
+    volIcon: '<svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3A4.5 4.5 0 0 0 14 8v8a4.5 4.5 0 0 0 2.5-4z"/></svg>',
+    check: '<span class="ck"><svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg></span>',
+  };
+  let noA4k = false;
+
+  /* ---------- sample scene ---------- */
+  const U = { w: 192, h: 108 };
+  function scene(ctx, s, crisp) {
+    const ink = crisp ? '#11151f' : '#1b2030', lw = crisp ? 1.1 : 1;
+    ctx.save(); ctx.scale(s, s); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+    const sky = ctx.createLinearGradient(0, 0, 0, 80); sky.addColorStop(0, '#79c6f5'); sky.addColorStop(1, '#e4f5ff');
+    ctx.fillStyle = sky; ctx.fillRect(0, 0, U.w, U.h);
+    const stroke = (w = lw) => { ctx.strokeStyle = ink; ctx.lineWidth = w; ctx.stroke(); };
+    ctx.fillStyle = '#ffffff';
+    [[38, 20, 15, 6], [56, 15, 11, 6], [150, 24, 18, 7], [168, 19, 9, 5]].forEach(([x, y, rx, ry]) => { ctx.beginPath(); ctx.ellipse(x, y, rx, ry, 0, 0, 7); ctx.fill(); stroke(0.7); });
+    [[92, 18], [100, 14], [106, 20]].forEach(([x, y]) => { ctx.beginPath(); ctx.moveTo(x - 3, y - 1.5); ctx.quadraticCurveTo(x - 1.4, y - 1.6, x, y); ctx.quadraticCurveTo(x + 1.4, y - 1.6, x + 3, y - 1.5); stroke(0.6); });
+    ctx.beginPath(); ctx.moveTo(0, 70); ctx.lineTo(30, 44); ctx.lineTo(55, 60); ctx.lineTo(85, 36); ctx.lineTo(118, 62); ctx.lineTo(150, 46); ctx.lineTo(192, 66); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath();
+    ctx.fillStyle = '#8aa6d8'; ctx.fill(); stroke();
+    ctx.beginPath(); ctx.moveTo(85, 36); ctx.lineTo(78, 44); ctx.lineTo(84, 42); ctx.lineTo(90, 45); ctx.lineTo(93, 42); ctx.closePath(); ctx.fillStyle = '#f2f6ff'; ctx.fill(); stroke(0.7);
+    ctx.beginPath(); ctx.moveTo(0, 82); ctx.quadraticCurveTo(90, 66, 192, 76); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath();
+    ctx.fillStyle = '#76c473'; ctx.fill(); stroke();
+    ctx.beginPath(); ctx.moveTo(0, 96); ctx.quadraticCurveTo(100, 86, 192, 94); ctx.lineTo(192, 108); ctx.lineTo(0, 108); ctx.closePath(); ctx.fillStyle = '#5eae5f'; ctx.fill();
+    for (let x = 4; x < 120; x += 7) { const y = 82 - x * 0.12 + Math.sin(x) * 0.6; ctx.beginPath(); ctx.moveTo(x, y + 4); ctx.lineTo(x + 1.2, y + 0.5); ctx.moveTo(x + 2, y + 4); ctx.lineTo(x + 2.6, y + 1.5); stroke(0.5); }
+    ctx.fillStyle = '#d8433a';
+    const rect = (x, y, w, h) => { ctx.beginPath(); ctx.rect(x, y, w, h); ctx.fill(); stroke(); };
+    rect(136, 44, 4, 52); rect(164, 44, 4, 52); rect(130, 50, 44, 3.5);
+    ctx.beginPath(); ctx.moveTo(122, 39); ctx.quadraticCurveTo(152, 43, 182, 39); ctx.lineTo(180, 44.5); ctx.quadraticCurveTo(152, 47, 124, 44.5); ctx.closePath(); ctx.fill(); stroke();
+    ctx.fillStyle = '#2a2a33'; ctx.beginPath(); ctx.rect(150, 44.5, 4, 5.5); ctx.fill(); stroke(0.6);
+    ctx.fillStyle = '#7a6250'; rect(55, 28, 2.4, 62); rect(50, 32, 12.5, 1.8);
+    ctx.beginPath(); ctx.moveTo(0, 38); ctx.quadraticCurveTo(28, 42, 51, 33); stroke(0.55);
+    ctx.beginPath(); ctx.moveTo(61.5, 33); ctx.quadraticCurveTo(128, 44, 192, 36); stroke(0.55);
+    ctx.beginPath(); ctx.moveTo(0, 44); ctx.quadraticCurveTo(30, 48, 52, 34); stroke(0.45);
+    ctx.beginPath(); ctx.moveTo(61, 34); ctx.quadraticCurveTo(128, 50, 192, 42); stroke(0.45);
+    ctx.fillStyle = '#8b6c52'; rect(37, 61, 2, 22);
+    ctx.fillStyle = '#fff6e2'; rect(26, 48, 24, 13.5);
+    ctx.fillStyle = ink; ctx.font = '700 8.2px "Hiragino Sans","Noto Sans JP","Yu Gothic",sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText('第3話', 38, 55);
+    ctx.restore();
+  }
+  const S = 5, W = U.w * S, H = U.h * S;
+  const mk = () => { const c = document.createElement('canvas'); c.width = W; c.height = H; return c; };
+  const lo = document.createElement('canvas'); lo.width = U.w; lo.height = U.h; scene(lo.getContext('2d'), 1, false);
+  const IMG = { off: mk(), fsr: mk(), a4k: mk() };
+  const oc = IMG.off.getContext('2d'); oc.imageSmoothingEnabled = true; oc.drawImage(lo, 0, 0, W, H);
+  { const fc = IMG.fsr.getContext('2d'), d = oc.getImageData(0, 0, W, H).data, out = fc.createImageData(W, H), o = out.data, k = 0.55;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const i = (y * W + x) * 4, n = ((y ? y - 1 : y) * W + x) * 4, so = ((y < H - 1 ? y + 1 : y) * W + x) * 4, w = (y * W + (x ? x - 1 : x)) * 4, e = (y * W + (x < W - 1 ? x + 1 : x)) * 4;
+      for (let c = 0; c < 3; c++) { const v = d[i + c] + k * (4 * d[i + c] - d[n + c] - d[so + c] - d[w + c] - d[e + c]); o[i + c] = v < 0 ? 0 : v > 255 ? 255 : v; }
+      o[i + 3] = 255; }
+    fc.putImageData(out, 0, 0); }
+  scene(IMG.a4k.getContext('2d'), S, true);
+
+  /* ---------- player factory ---------- */
+  const players = [];
+  function build(host, kind) {
+    const btn = '<button class="ib up" data-act="pop" aria-label="Upscaling" aria-expanded="false"></button>';
+    const popDir = kind === 'deskA' ? 'up' : 'down';
+    const topRight = kind === 'phone' ? `${btn}<button class="ib" aria-label="Subtitles">${I.cc}</button><button class="ib" aria-label="Picture size">${I.ps}</button>`
+      : kind === 'deskB' ? `${btn}<button class="ib" aria-label="Subtitles">${I.cc}</button><button class="ib" aria-label="Keyboard shortcuts">${I.kb}</button>`
+      : `<button class="ib" aria-label="Subtitles">${I.cc}</button><button class="ib" aria-label="Keyboard shortcuts">${I.kb}</button>`;
+    const bottom = kind === 'phone' ? '<div class="brow"><span class="time">8:12</span><span class="sp"></span><span class="time">23:40</span></div>'
+      : `<div class="brow"><button class="ib" aria-label="Rewind">${I.rw}</button><button class="ib" aria-label="Pause">${I.play}</button><button class="ib" aria-label="Fast forward">${I.ff}</button><span class="time">8:12 / 23:40</span><span class="sp"></span><span class="speed">1x</span><button class="ib" aria-label="Mute">${I.volIcon}</button><span class="vol"></span>${kind === 'deskA' ? btn : ''}<button class="ib" aria-label="Picture size">${I.ps}</button><button class="ib" aria-label="Fullscreen">${I.fs}</button></div>`;
+    host.innerHTML = `<div class="player" tabindex="0" aria-label="Video player mockup">
+      <canvas class="v a"></canvas><canvas class="v b"></canvas><span class="wipe"></span>
+      <div class="top"><button class="ib" aria-label="Back">${I.back}</button><span class="ttl">Episode 3 · The Gate at the Edge of Town</span>${topRight}</div>
+      <div class="bot"><div class="seek"></div>${bottom}</div>
+      ${kind === 'deskC' ? '' : `<div class="pop ${popDir}" role="dialog" aria-label="Upscaling">
+        <div class="h">Upscaling <small class="cur"></small></div>
+        <div class="seg" role="radiogroup"></div>
+        <div class="note"></div>
+        <div class="foot"><span>${kind === 'phone' ? '' : 'Press <span class="pk">U</span> to cycle'}</span><a href="#" onclick="return false">Upscaling settings ›</a></div>
+      </div>`}
+      ${kind === 'deskC' ? `<div class="menu"><div class="mlist main">
+          <button class="mi"><span class="dot"></span>Pause<span class="kk">Space</span></button>
+          <button class="mi"><span class="dot"></span>Fullscreen<span class="kk">F</span></button>
+          <div class="msep"></div>
+          <button class="mi"><span class="dot"></span>Picture size<span class="sub">›</span></button>
+          <button class="mi hot"><span class="dot"></span>Upscaling<span class="sub">›</span></button>
+          <button class="mi"><span class="dot"></span>Subtitles…<span class="kk">⇧C</span></button>
+          <div class="msep"></div>
+          <button class="mi"><span class="dot"></span>Keyboard shortcuts<span class="kk">?</span></button>
+        </div><div class="mlist subm"></div></div>` : ''}
+      <div class="hud"><span class="ico"></span><span class="t"></span></div>
+    </div>`;
+    const p = { kind, mode: 'fsr', el: host.querySelector('.player'), anim: 0 };
+    const [a, b] = p.el.querySelectorAll('canvas.v');
+    [a, b].forEach(c => { c.width = W; c.height = H; });
+    a.getContext('2d').drawImage(IMG[p.mode], 0, 0); b.style.opacity = 0;
+    p.a = a; p.b = b; p.wipe = p.el.querySelector('.wipe'); p.pop = p.el.querySelector('.pop'); p.menu = p.el.querySelector('.menu');
+    p.btn = p.el.querySelector('[data-act="pop"]');
+    if (p.btn) p.btn.onclick = (e) => { e.stopPropagation(); setPop(p, !p.pop.classList.contains('open')); };
+    if (p.pop) p.pop.onclick = (e) => e.stopPropagation();
+    p.el.addEventListener('click', () => { if (p.pop) setPop(p, false); if (p.menu) p.menu.classList.remove('open'); p.el.focus({ preventScroll: true }); });
+    p.el.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { if (p.pop) setPop(p, false); if (p.menu) p.menu.classList.remove('open'); }
+      if ((e.key === 'u' || e.key === 'U') && kind !== 'phone') { e.preventDefault(); const list = allowed(); pick(p, list[(list.indexOf(p.mode) + 1) % list.length], true); }
+    });
+    if (p.menu) {
+      const openMenu = (x, y) => {
+        const r = p.el.getBoundingClientRect(); let lx = x - r.left, ly = y - r.top;
+        lx = Math.min(lx, r.width - 400); ly = Math.min(ly, r.height - 230);
+        p.menu.style.left = Math.max(8, lx) + 'px'; p.menu.style.top = Math.max(8, ly) + 'px'; p.menu.classList.add('open');
+      };
+      p.el.addEventListener('contextmenu', (e) => { e.preventDefault(); openMenu(e.clientX, e.clientY); });
+      let lp = 0;
+      p.el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') lp = setTimeout(() => openMenu(e.clientX, e.clientY), 450); });
+      ['pointerup', 'pointercancel', 'pointermove'].forEach(t => p.el.addEventListener(t, () => clearTimeout(lp)));
+      p.menu.addEventListener('click', (e) => e.stopPropagation());
+    }
+    players.push(p); paint(p);
+    if (kind === 'phone' || kind === 'deskA') setPop(p, true);
+    if (kind === 'deskC') setTimeout(() => { const r = p.el.getBoundingClientRect(); p.menu.style.left = '22%'; p.menu.style.top = '24%'; p.menu.classList.add('open'); }, 50);
+  }
+  const allowed = () => noA4k ? ['off', 'fsr'] : MODES;
+  function setPop(p, open) { if (!p.pop) return; p.pop.classList.toggle('open', open); p.btn.setAttribute('aria-expanded', String(open)); }
+  function paint(p) {
+    if (p.btn) { p.btn.innerHTML = p.mode === 'off' ? I.sparkOff : I.spark; p.btn.classList.toggle('on', p.mode !== 'off'); }
+    if (p.pop) {
+      p.pop.querySelector('.cur').textContent = NAME[p.mode];
+      const seg = p.pop.querySelector('.seg');
+      seg.innerHTML = MODES.map(m => `<button role="radio" data-m="${m}" aria-checked="${m === p.mode}" ${m === 'a4k' && noA4k ? 'disabled' : ''}>${I.check}${NAME[m]}</button>`).join('');
+      seg.querySelectorAll('button').forEach(b => b.onclick = (e) => { e.stopPropagation(); pick(p, b.dataset.m, false); });
+      p.pop.querySelector('.note').textContent = noA4k ? (p.kind === 'phone' ? "This phone can't run Anime4K." : "This computer can't run Anime4K.") : (p.kind === 'phone' ? 'Anime4K uses more battery.' : 'Anime4K needs a stronger GPU.');
+    }
+    if (p.menu) {
+      const sub = p.menu.querySelector('.subm');
+      sub.innerHTML = MODES.map(m => `<button class="mi" data-m="${m}" ${m === 'a4k' && noA4k ? 'disabled' : ''}><span class="dot">${m === p.mode ? '●' : ''}</span>${NAME[m]}</button>`).join('') +
+        `<div class="msep"></div><div class="mhint">Press U to cycle</div>`;
+      sub.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { pick(p, b.dataset.m, false); setTimeout(() => p.menu.classList.remove('open'), 160); });
+    }
+  }
+  function hud(p) {
+    const h = p.el.querySelector('.hud');
+    h.querySelector('.ico').innerHTML = p.mode === 'off' ? I.sparkOff : I.spark;
+    h.querySelector('.t').textContent = p.mode === 'off' ? 'Upscaling off' : `Upscaling · ${NAME[p.mode]}`;
+    h.classList.add('show'); clearTimeout(h._t); h._t = setTimeout(() => h.classList.remove('show'), 1300);
+  }
+  function pick(p, m, fromKey) {
+    if (m === p.mode) return;
+    // wipe travels toward the picked option: later in the list = rightward, earlier = leftward
+    const dir = MODES.indexOf(m) > MODES.indexOf(p.mode) ? 1 : -1;
+    p.mode = m; paint(p); if (fromKey || p.kind === 'deskC') hud(p);
+    const { a, b, wipe } = p; cancelAnimationFrame(p.anim);
+    a.getContext('2d').drawImage(b.style.opacity === '1' ? b : a, 0, 0); // finish any wipe in progress
+    b.getContext('2d').drawImage(IMG[m], 0, 0); b.style.opacity = 1;
+    const setW = (k) => {
+      b.style.clipPath = dir > 0 ? `inset(0 ${100 - k * 100}% 0 0)` : `inset(0 0 0 ${100 - k * 100}%)`;
+      const vr = a.getBoundingClientRect(), pr = p.el.getBoundingClientRect();
+      const x = dir > 0 ? k : 1 - k;
+      wipe.style.left = `${vr.left - pr.left + vr.width * x}px`; wipe.style.opacity = k > 0 && k < 1 ? 1 : 0;
+    };
+    const t0 = performance.now(), dur = reduce ? 1 : 420;
+    const step = (t) => { const k = Math.min(1, (t - t0) / dur), e = 1 - Math.pow(1 - k, 3); setW(e);
+      if (k < 1) p.anim = requestAnimationFrame(step); else { a.getContext('2d').drawImage(IMG[m], 0, 0); b.style.opacity = 0; b.style.clipPath = ''; } };
+    setW(0); p.anim = requestAnimationFrame(step);
+  }
+
+  document.querySelectorAll('[data-player]').forEach(h => build(h, h.dataset.player));
+  document.getElementById('noA4k').addEventListener('change', (e) => {
+    noA4k = e.target.checked;
+    players.forEach(p => { if (noA4k && p.mode === 'a4k') pick(p, 'fsr', false); paint(p); });
+  });
+})();
+</script>
