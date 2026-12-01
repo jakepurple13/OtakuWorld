@@ -92,6 +92,7 @@ import androidx.compose.ui.unit.IntRect
 import com.programmersbox.anime.shared.videoplayer.upscaling.DesktopUpscaler
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingWipe
 import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
@@ -242,6 +243,8 @@ fun DesktopPlayerScreen(
     var menuOpen by remember { mutableStateOf(false) }
     var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
     var playerSettingsOpen by remember { mutableStateOf(false) }
+    // A right-click press must not count as a tap on the video (it would hide the bars when the menu closes).
+    val secondaryPress = remember { booleanArrayOf(false) }
     var savedUpscaling by videoPlayerUpscaling.asState()
     val density = LocalDensity.current
 
@@ -423,6 +426,7 @@ fun DesktopPlayerScreen(
                 focusRequester.requestFocus()
             }
             .onPointerEvent(PointerEventType.Press) { event ->
+                secondaryPress[0] = event.buttons.isSecondaryPressed
                 if (event.buttons.isSecondaryPressed) {
                     event.changes.firstOrNull()?.position?.let { menuOffset = with(density) { DpOffset(it.x.toDp(), it.y.toDp()) } }
                     menuOpen = true
@@ -454,8 +458,8 @@ fun DesktopPlayerScreen(
                 .pointerInput(zoom) { detectPicturePan(zoom) }
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onTap = { if (currentBarsShown) controlsVisible = false else showBars() },
-                        onDoubleTap = { fullscreen.toggle() },
+                        onTap = { if (!secondaryPress[0]) { if (currentBarsShown) controlsVisible = false else showBars() } },
+                        onDoubleTap = { if (!secondaryPress[0]) fullscreen.toggle() },
                     )
                 }
         )
@@ -589,7 +593,8 @@ fun DesktopPlayerScreen(
             onShortcuts = { shortcutsOpen = true },
         )
 
-        // Shown over the player instead of navigating, like the subtitle settings below.
+        // Shown over the player instead of navigating, like the subtitle settings below. Only the upscaling block: the full
+        // player settings has rows that navigate away and would lose the position.
         if (playerSettingsOpen) {
             DisposableEffect(player) {
                 val resume = player.pauseForOverlay()
@@ -607,7 +612,8 @@ fun DesktopPlayerScreen(
                         .fillMaxHeight(0.9f),
                 ) {
                     Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        DesktopPlayerSettings()
+                        Text("Upscaling", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 12.dp))
+                        UpscalingSetting(upscalingSupport, isPhone = false)
                     }
                 }
             }

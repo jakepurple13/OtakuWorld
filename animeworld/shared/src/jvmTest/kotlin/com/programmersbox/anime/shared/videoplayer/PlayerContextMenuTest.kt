@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -45,6 +46,13 @@ class PlayerContextMenuTest {
         onNodeWithText("Upscaling").performClick()
         onNodeWithText("Anime4K").performClick()
         assertEquals(Upscaling.Anime4k, picked)
+    }
+
+    @Test
+    fun anime4kDisabledWhenFsrOnly() = runComposeUiTest {
+        show(UpscalingSupport.FsrOnly)
+        onNodeWithText("Upscaling").performClick()
+        onNodeWithText("Anime4K").assertIsNotEnabled()
     }
 
     @Test

@@ -24,6 +24,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val PICK_CLOSE_DELAY_MS = 160L
+private val MenuWidth = 220.dp
+// Top padding plus three 48 dp rows puts the submenu level with the Upscaling row.
+private val UpscalingRowY = 8.dp + 48.dp * 3
 
 /** Right-click menu for the player; "Upscaling ›" opens a radio submenu and is hidden when [support] is None. */
 @Composable
@@ -54,19 +57,23 @@ internal fun PlayerContextMenu(
         close()
     }
 
-    DropdownMenu(expanded = expanded, onDismissRequest = ::close, offset = offset) {
+    DropdownMenu(expanded = expanded, onDismissRequest = ::close, offset = offset, modifier = Modifier.width(MenuWidth)) {
         MenuRow(if (playing) "Pause" else "Play", "Space") { act(onPlayPause) }
         MenuRow("Fullscreen", "F") { act(onFullscreen) }
         MenuRow("Picture size", "Z") { act(onPictureSize) }
         if (support != UpscalingSupport.None) {
             MenuRow("Upscaling", "›") { submenuOpen = true }
         }
-        MenuRow("Subtitles", "Shift + C") { act(onSubtitles) }
+        MenuRow("Subtitles…", "Shift + C") { act(onSubtitles) }
         MenuRow("Keyboard shortcuts", "?") { act(onShortcuts) }
     }
 
     if (expanded && submenuOpen && support != UpscalingSupport.None) {
-        DropdownMenu(expanded = true, onDismissRequest = ::close, offset = offset) {
+        DropdownMenu(
+            expanded = true,
+            onDismissRequest = ::close,
+            offset = DpOffset(offset.x + MenuWidth, offset.y + UpscalingRowY),
+        ) {
             Upscaling.entries.forEach { mode ->
                 DropdownMenuItem(
                     text = { Text(mode.label) },
