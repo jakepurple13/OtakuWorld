@@ -7,7 +7,9 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -26,7 +28,8 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SuggestionChip
+import androidx.compose.material3.Surface
+import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -36,6 +39,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.rotate
@@ -157,11 +161,11 @@ internal fun StorageGateHero(
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                                 itemVerticalAlignment = Alignment.CenterVertically,
                             ) {
-                                SuggestionChip(onClick = {}, label = { Text("Permissions", maxLines = 1) })
+                                StepLabel("Permissions")
                                 Text("›")
-                                SuggestionChip(onClick = {}, label = { Text(copy.settingsGroup, maxLines = 1) })
+                                StepLabel(copy.settingsGroup)
                                 Text("›")
-                                SuggestionChip(onClick = {}, label = { Text("Allow", maxLines = 1) })
+                                StepLabel("Allow")
                             }
                         }
                     }
@@ -183,6 +187,30 @@ internal fun StorageGateHero(
                         .padding(18.dp),
                 ) { Text(primaryLabel) }
             }
+        }
+    }
+}
+
+/** Looks like a suggestion chip, but it is a plain label, so screen readers don't announce a button. */
+@Composable
+private fun StepLabel(text: String) {
+    Surface(
+        shape = SuggestionChipDefaults.shape,
+        color = Color.Transparent,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+    ) {
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier
+                .heightIn(min = SuggestionChipDefaults.Height)
+                .padding(SuggestionChipDefaults.ContentPadding),
+        ) {
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+            )
         }
     }
 }

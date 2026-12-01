@@ -16,6 +16,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
@@ -65,6 +66,10 @@ class StorageGateHeroTest {
         onNodeWithText("Permissions").assertExists()
         onNodeWithText("Photos and videos").assertExists()
         onNodeWithText("Allow").assertExists()
+        // Steps are labels, not buttons, so TalkBack does not announce them as actions.
+        listOf("Permissions", "Photos and videos", "Allow").forEach {
+            onNodeWithText(it).assertHasNoClickAction()
+        }
     }
 
     @Test
