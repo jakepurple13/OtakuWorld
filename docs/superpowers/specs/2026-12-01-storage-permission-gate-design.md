@@ -46,13 +46,16 @@ straight through.
 
 ## Permissions
 
-| Kind | Android 14+ (API 34) | Android 13 (API 33) | Android 12 and older |
-|---|---|---|---|
-| Video (AnimeWorld) | request `READ_MEDIA_VIDEO` + `READ_MEDIA_VISUAL_USER_SELECTED`; full = `READ_MEDIA_VIDEO`; partial = `READ_MEDIA_VISUAL_USER_SELECTED` | `READ_MEDIA_VIDEO` | `READ_EXTERNAL_STORAGE` |
-| Images (MangaWorld) | same with `READ_MEDIA_IMAGES` | `READ_MEDIA_IMAGES` | `READ_EXTERNAL_STORAGE` |
+| Kind | Android 14+ (API 34) | Android 13 (API 33) | Android 11–12 (API 30–32) | Android 9–10 (API 28–29) |
+|---|---|---|---|---|
+| Video (AnimeWorld) | request `READ_MEDIA_VIDEO` + `READ_MEDIA_VISUAL_USER_SELECTED`; full = `READ_MEDIA_VIDEO`; partial = `READ_MEDIA_VISUAL_USER_SELECTED` | `READ_MEDIA_VIDEO` | `READ_EXTERNAL_STORAGE` | request `READ_EXTERNAL_STORAGE` + `WRITE_EXTERNAL_STORAGE`; full = `READ_EXTERNAL_STORAGE` |
+| Images (MangaWorld) | same with `READ_MEDIA_IMAGES` | `READ_MEDIA_IMAGES` | `READ_EXTERNAL_STORAGE` | same as Video |
 
-`WRITE_EXTERNAL_STORAGE` is no longer requested by the gate (it grants nothing extra for reading,
-and on API 30+ it can come back denied, which would keep the gate locked). Manifests:
+`WRITE_EXTERNAL_STORAGE` is requested only on API 29 and older. Both apps set
+`requestLegacyExternalStorage`, and there downloads are written and deleted through plain `File`
+APIs, which need WRITE. It is never part of `full`, so a WRITE denial does not keep the gate
+locked. On API 30+ it grants nothing extra for reading and can come back denied, so the gate does
+not request it there. Manifests:
 AnimeWorld adds `READ_MEDIA_VISUAL_USER_SELECTED`. MangaWorld replaces `READ_MEDIA_VIDEO` with
 `READ_MEDIA_IMAGES` and adds `READ_MEDIA_VISUAL_USER_SELECTED`. Confirm on the Samsung that
 MangaWorld chapters list with `READ_MEDIA_IMAGES` only.

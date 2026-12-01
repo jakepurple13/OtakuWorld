@@ -73,6 +73,16 @@ class StorageAccessTest {
     )
 
     @Test
+    fun legacy29() = assertEquals(
+        StoragePermissionSet(
+            listOf("android.permission.READ_EXTERNAL_STORAGE", "android.permission.WRITE_EXTERNAL_STORAGE"),
+            listOf("android.permission.READ_EXTERNAL_STORAGE"),
+            null
+        ),
+        storagePermissionSet(MediaKind.Images, 29)
+    )
+
+    @Test
     fun groupLabels() {
         assertEquals("Photos and videos", settingsGroupLabel(33))
         assertEquals("Files and media", settingsGroupLabel(32))
