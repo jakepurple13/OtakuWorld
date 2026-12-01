@@ -250,8 +250,10 @@ private fun StorageGateScope.VideoLoad(
                 contentPadding = p,
                 modifier = Modifier.fillMaxSize()
             ) {
-                item(key = "selected_only_banner") {
-                    SelectedOnlyBanner(Modifier.animateItem().padding(horizontal = 16.dp, vertical = 4.dp))
+                if (selectedOnly) {
+                    item(key = "selected_only_banner") {
+                        SelectedOnlyBanner(Modifier.animateItem().padding(horizontal = 16.dp, vertical = 4.dp))
+                    }
                 }
 
                 item(key = "thumbnail_notice") { ThumbnailProgressNotice(Modifier.animateItem()) }

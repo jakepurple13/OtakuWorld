@@ -150,8 +150,11 @@ private fun StorageGateScope.DownloadViewer(
                     .fillMaxSize()
                     .padding(4.dp)
             ) {
-                item(key = "selected_only_banner") {
-                    SelectedOnlyBanner(Modifier.animateItem())
+                // Only when shown, so the list's spacing adds no empty gap at the top.
+                if (selectedOnly) {
+                    item(key = "selected_only_banner") {
+                        SelectedOnlyBanner(Modifier.animateItem())
+                    }
                 }
 
                 if (inProgressDownloads.isNotEmpty()) {
@@ -265,7 +268,7 @@ private fun StorageGateScope.EmptyState(p1: PaddingValues) {
             .fillMaxSize()
     ) {
         Column {
-            SelectedOnlyBanner()
+            SelectedOnlyBanner(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
             Surface(
                 shape = MaterialTheme.shapes.medium,
                 tonalElevation = 4.dp,
