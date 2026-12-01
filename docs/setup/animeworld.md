@@ -8,6 +8,7 @@ AnimeWorld plays and downloads episodes with nothing extra. These features need 
 |----------------------------------------------|---------------------|---------------------------------------------------------------------------------------------|
 | [Generate subtitles](#generate-subtitles)    | Desktop             | [ffmpeg](../tools/ffmpeg.md), [whisper.cpp](../tools/whisper.md), and a speech model (the app downloads it) |
 | [Export videos](#export-videos)              | Desktop             | [ffmpeg](../tools/ffmpeg.md)                                                                |
+| [Upscaling](#upscaling)                      | Android and desktop | A phone or computer that can run it (the app checks)                                        |
 | [AI features](#ai-features)                  | Android and desktop | An AI model                                                                                 |
 
 ## Generate subtitles
@@ -101,6 +102,41 @@ AnimeWorld marks an episode watched once 90% of it has played, whether you strea
 Sources you use in incognito are never marked.
 
 Downloads made before this update aren't marked. They don't have the small `.otaku.json` file that links a download to its episode. AnimeWorld removes that file with the download and cleans up any leftovers on its own (weekly on Android, at launch on desktop).
+
+## Upscaling
+
+Upscaling makes low-resolution video look sharper while it plays. It is off by default.
+
+Open **Settings › Behavior › Content & Reading › Player › Upscaling**. On desktop, it is in the Player group of the Play settings. Pick one mode:
+
+- **Off** plays video at its own resolution. No extra GPU work.
+- **FSR** is light. It sharpens edges after scaling and works on any video.
+- **Anime4K** is heavy. It rebuilds line art for anime and works best on 720p video and lower.
+
+The setting has a sample picture with a divider. Drag the divider to compare the original with the upscaled look.
+
+Anime4K uses more battery on phones and can drop frames on older ones. If playback stutters, switch to FSR or Off.
+
+### Change it while you watch
+
+Tap the sparkle button in the top bar of the player. A small panel lists the three modes. Pick one and the new picture wipes in. On a phone, if the episode started with upscaling Off, turning it on restarts the player at the same spot instead: the video rebuffers for a moment, with no wipe. Tap **Upscaling settings** to open the full setting without leaving the video. Your place in the episode is kept.
+
+On desktop you can also:
+
+- Press `U` to switch to the next mode. A message on the video shows the mode.
+- Right-click the video and open **Upscaling** in the menu.
+
+Press `?` in the player to see all shortcuts. The list includes `U` ("Change upscaling").
+
+### Why it can be greyed out
+
+AnimeWorld checks what your phone or computer can do.
+
+- If it can't run upscaling, the setting is greyed out and stays Off. The sparkle button is hidden.
+- On some phones, only Anime4K is unavailable. FSR still works.
+- HDR video plays without upscaling.
+
+Your choice is saved. If you later use a device that can run it, your saved choice applies.
 
 ## AI features
 

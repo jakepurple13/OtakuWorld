@@ -10,6 +10,7 @@ import androidx.core.content.FileProvider
 import com.mikepenz.iconics.IconicsDrawable
 import com.mikepenz.iconics.typeface.library.googlematerial.GoogleMaterial
 import com.mikepenz.iconics.utils.icon
+import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.uiviews.OtakuApp
 import org.koin.core.module.Module
@@ -17,6 +18,12 @@ import org.koin.dsl.module
 
 class AnimeApp : OtakuApp() {
     override val buildModules: Module = module { includes(appModule) }
+
+    override fun onCreate() {
+        super.onCreate()
+        // Probe the GPU in the background now, so opening the first video doesn't wait on EGL.
+        AndroidUpscalingSupport.start(this)
+    }
 
     override fun createFirebaseIds(): FirebaseIds = FirebaseIds(
         documentId = "favoriteShows",

@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.runtime.produceState
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.core.content.ContextCompat
@@ -93,6 +94,9 @@ import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.anime.shared.videoplayer.PlayerPreviewDefaults
 import com.programmersbox.anime.shared.videoplayer.PlayerStyleSheetSetting
 import com.programmersbox.anime.shared.videoplayer.videoPlayerBlur
+import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
 import com.programmersbox.anime.shared.videos.SharedVideoContent
 import com.programmersbox.anime.shared.videos.VideoLibrarySource
 import com.programmersbox.anime.shared.videos.FreeUpSpaceRoute
@@ -501,9 +505,13 @@ class GenericAnime(
             val ignoreSsl = animeDataStoreHandling.ignoreSsl
             val ignoreSslState by ignoreSsl.asState()
             var playerBlur by videoPlayerBlur.asState()
+            val context = LocalContext.current
+            val upscalingSupport by produceState<UpscalingSupport?>(null) { value = AndroidUpscalingSupport.get(context) }
 
             CategoryGroup {
                 item { PlayerStyleSheetSetting(PlayerPreviewDefaults.Android) }
+
+                item { UpscalingSetting(upscalingSupport, isPhone = true) }
 
                 item {
                     val navController = LocalNavActions.current

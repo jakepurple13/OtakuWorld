@@ -144,6 +144,9 @@ class VideoViewModel(
 
     var exoPlayer: ExoPlayer? by mutableStateOf(null)
 
+    /** Whether [exoPlayer] was built with the upscaling effects pipeline; kept with it across a rotation. */
+    var exoPlayerHasUpscalingPipeline = false
+
     /** What is playing now, at the current position, with the selected subtitle carried over. Main thread only. */
     fun castRequest(): CastRequest {
         val selected = textTracks.firstOrNull { it.selected }?.group?.getTrackFormat(0)?.let { format ->

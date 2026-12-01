@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -72,6 +75,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.IntRect
+import com.programmersbox.anime.shared.videoplayer.upscaling.DesktopUpscaler
+import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingWipe
+import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
+import com.programmersbox.anime.shared.videoplayer.upscaling.drawWipeLine
+import com.programmersbox.anime.shared.videoplayer.upscaling.desktopUpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.effective
+import com.programmersbox.anime.shared.videoplayer.upscaling.next
+import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWipe
+import com.programmersbox.anime.shared.videoplayer.upscaling.wipeSplit
+import org.jetbrains.skia.Image as SkiaImage
+import org.jetbrains.skia.Paint as SkiaPaint
+import org.jetbrains.skia.Rect as SkiaRect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -89,6 +121,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -109,9 +142,13 @@ import com.programmersbox.datastore.asState
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.kmpuiviews.KmpGenericInfo
@@ -189,13 +226,40 @@ fun DesktopPlayerScreen(
     val feedback = remember { PlayerFeedback() }
     val fullscreen = rememberFullscreen()
     val zoom = rememberPictureZoom(player, showUrl)
+    val window = LocalAwtWindow.current as? ComposeWindow
+    val upscalingSupport = remember(window) { desktopUpscalingSupport(window?.renderApi) }
+    val upscalingWipe = rememberUpscalingWipe(Upscaling.Off)
+    // Compile the SkSL off the main thread now, so the first upscaled frame doesn't hitch in the draw phase.
+    LaunchedEffect(upscalingSupport) {
+        if (upscalingSupport == UpscalingSupport.Full) withContext(Dispatchers.Default) { DesktopUpscaler.warmUp() }
+    }
+    // The stored value snaps in; only later changes (the user picking a mode) wipe.
+    LaunchedEffect(upscalingSupport) {
+        var loaded = false
+        videoPlayerUpscaling.asFlow()
+            .map { it.effective(upscalingSupport) }
+            .distinctUntilChanged()
+            .collect { mode ->
+                if (loaded) upscalingWipe.switchTo(mode) else upscalingWipe.snapTo(mode)
+                loaded = true
+            }
+    }
     var pictureSizeOpen by remember { mutableStateOf(false) }
+    var upscalingOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    var playerSettingsOpen by remember { mutableStateOf(false) }
+    // A right-click press must not count as a tap on the video (it would hide the bars when the menu closes).
+    val secondaryPress = remember { booleanArrayOf(false) }
+    var savedUpscaling by videoPlayerUpscaling.asState()
+    val density = LocalDensity.current
 
     val barInteraction = remember { MutableInteractionSource() }
     val barHovered by barInteraction.collectIsHoveredAsState()
     var seeking by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
-    val overlayOpen = subtitleSheetOpen || subtitleSettingsOpen || shortcutsOpen || pictureSizeOpen
+    val overlayOpen = subtitleSheetOpen || subtitleSettingsOpen || shortcutsOpen || pictureSizeOpen ||
+        upscalingOpen || menuOpen || playerSettingsOpen
     val barsShown = controlsVisible || overlayOpen
     // Bumped by anything that should restart the hide timer.
     var activity by remember { mutableIntStateOf(0) }
@@ -279,13 +343,18 @@ fun DesktopPlayerScreen(
 
     fun showPictureSize() = feedback.hud(Icons.Default.AspectRatio, pictureHudText(zoom.size))
 
+    fun setUpscaling(mode: Upscaling) {
+        savedUpscaling = mode
+        feedback.hud(Icons.Default.AutoAwesome, if (mode == Upscaling.Off) "Upscaling off" else "Upscaling · ${mode.label}")
+    }
+
     /** Handles a key press; false lets it through (e.g. to a focused text field). */
     fun onKey(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
         // App shortcuts such as Cmd+K or Shift+Cmd+F aren't player keys.
         if (event.hasAppModifier()) return false
         // The subtitle settings dialog and sheet get their own keys; Esc closes the sheet.
-        if (subtitleSettingsOpen) return false
+        if (subtitleSettingsOpen || playerSettingsOpen) return false
         if (subtitleSheetOpen) {
             if (event.key != Key.Escape) return false
             subtitleSheetOpen = false
@@ -314,6 +383,9 @@ fun DesktopPlayerScreen(
             event.key == Key.F -> fullscreen.toggle()
             event.key == Key.C && event.isShiftPressed -> subtitleSheetOpen = true
             event.key == Key.C -> toggleCaptions()
+            event.key == Key.U && upscalingSupport != UpscalingSupport.None ->
+                setUpscaling(savedUpscaling.effective(upscalingSupport).next(upscalingSupport))
+
             event.key == Key.LeftBracket -> changeRate(state.rate - RATE_STEP)
             event.key == Key.RightBracket -> changeRate(state.rate + RATE_STEP)
             event.key == Key.H -> if (barsShown) controlsVisible = false else showBars()
@@ -359,6 +431,13 @@ fun DesktopPlayerScreen(
                 event.changes.firstOrNull()?.let { lastPointer = it.position }
                 focusRequester.requestFocus()
             }
+            .onPointerEvent(PointerEventType.Press) { event ->
+                secondaryPress[0] = event.buttons.isSecondaryPressed
+                if (event.buttons.isSecondaryPressed) {
+                    event.changes.firstOrNull()?.position?.let { menuOffset = with(density) { DpOffset(it.x.toDp(), it.y.toDp()) } }
+                    menuOpen = true
+                }
+            }
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 val change = event.changes.firstOrNull() ?: return@onPointerEvent
                 val dy = change.scrollDelta.y
@@ -378,14 +457,15 @@ fun DesktopPlayerScreen(
         VideoFrame(
             player.frame.collectAsState(),
             zoom,
+            upscalingWipe,
             Modifier
                 .fillMaxSize()
                 .playerBlurSource(blur, style)
                 .pointerInput(zoom) { detectPicturePan(zoom) }
                 .pointerInput(Unit) {
                     detectTapGestures(
-                        onTap = { if (currentBarsShown) controlsVisible = false else showBars() },
-                        onDoubleTap = { fullscreen.toggle() },
+                        onTap = { if (!secondaryPress[0]) { if (currentBarsShown) controlsVisible = false else showBars() } },
+                        onDoubleTap = { if (!secondaryPress[0]) fullscreen.toggle() },
                     )
                 }
         )
@@ -434,6 +514,17 @@ fun DesktopPlayerScreen(
             blur = blur,
             barInteraction = barInteraction,
             topActions = {
+                UpscalingButton(
+                    mode = savedUpscaling.effective(upscalingSupport),
+                    support = upscalingSupport,
+                    isPhone = false,
+                    onModeChange = ::setUpscaling,
+                    onOpenSettings = { playerSettingsOpen = true },
+                    onOpenChange = { upscalingOpen = it },
+                    popoverBelow = true,
+                )
+                // The bars stay up while the popover is open; never leave them stuck if the button goes away.
+                DisposableEffect(Unit) { onDispose { upscalingOpen = false } }
                 IconButton(onClick = { subtitleSheetOpen = true }) {
                     Icon(if (subtitles.selected != null) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff, "Subtitles")
                 }
@@ -493,6 +584,48 @@ fun DesktopPlayerScreen(
 
         ShortcutSheet(visible = shortcutsOpen, onDismiss = { shortcutsOpen = false })
 
+        PlayerContextMenu(
+            expanded = menuOpen,
+            offset = menuOffset,
+            playing = state.playing,
+            upscaling = savedUpscaling.effective(upscalingSupport),
+            support = upscalingSupport,
+            onDismiss = { menuOpen = false },
+            onPlayPause = ::playPause,
+            onFullscreen = fullscreen::toggle,
+            onPictureSize = { if (zoom.onKey(ZoomKey.Cycle)) showPictureSize() },
+            onUpscaling = ::setUpscaling,
+            onSubtitles = { subtitleSheetOpen = true },
+            onShortcuts = { shortcutsOpen = true },
+        )
+
+        // Shown over the player instead of navigating, like the subtitle settings below. Only the upscaling block: the full
+        // player settings has rows that navigate away and would lose the position.
+        if (playerSettingsOpen) {
+            DisposableEffect(player) {
+                val resume = player.pauseForOverlay()
+                onDispose { resume() }
+            }
+            Dialog(
+                onDismissRequest = { playerSettingsOpen = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth(0.9f)
+                        .fillMaxHeight(0.9f),
+                ) {
+                    // UpscalingSetting pads itself like a settings row.
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 4.dp)) {
+                        Text("Upscaling", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
+                        UpscalingSetting(upscalingSupport, isPhone = false)
+                    }
+                }
+            }
+        }
+
         // Shown over the player instead of navigating: leaving this entry would close the player and lose the position.
         if (subtitleSettingsOpen) {
             DisposableEffect(player) {
@@ -551,20 +684,95 @@ private fun RowScope.VolumeControl(volume: Int, muted: Boolean, onToggleMute: ()
 }
 
 /**
- * Draws the latest frame at [zoom]'s picture size, clipped to the player. Reading the frame and the
- * zoom only in the draw phase keeps frames and zoom changes from recomposing.
+ * Draws the latest frame at [zoom]'s picture size, clipped to the player, upscaled with [wipe]'s
+ * mode. While a wipe runs, each side of the divider shows its own mode. Reading the frame, the zoom
+ * and the wipe progress only in the draw phase keeps frames, zoom changes and the wipe from
+ * recomposing.
  */
 @Composable
-private fun VideoFrame(frame: State<ImageBitmap?>, zoom: PictureZoomState, modifier: Modifier) {
+private fun VideoFrame(frame: State<ImageBitmap?>, zoom: PictureZoomState, wipe: UpscalingWipe, modifier: Modifier) {
+    val shownLayer = rememberGraphicsLayer()
+    val previousLayer = rememberGraphicsLayer()
+    val filters = remember { UpscaleFilters() }
     Canvas(modifier.clipToBounds()) {
         val image = frame.value ?: return@Canvas
         val rect = zoom.place(size, Size(image.width.toFloat(), image.height.toFloat())) ?: return@Canvas
-        drawImage(
-            image = image,
-            dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
-            dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
-            filterQuality = FilterQuality.Low,
+        val dst = IntRect(
+            IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
+            IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
         )
+        val previous = wipe.previous
+        if (previous == null) {
+            drawUpscaled(shownLayer, wipe.shown, image, dst, filters)
+            return@Canvas
+        }
+        // Each layer gets the whole frame and is clipped afterwards, so the filters see real neighbours at the divider.
+        val split = wipeSplit(wipe.progress, wipe.direction)
+        val w = size.width
+        clipRect(left = split.newStart * w, right = split.newEnd * w) {
+            drawUpscaled(shownLayer, wipe.shown, image, dst, filters)
+        }
+        val (oldStart, oldEnd) = if (wipe.direction == WipeDirection.Forward) split.newEnd to 1f else 0f to split.newStart
+        clipRect(left = oldStart * w, right = oldEnd * w) {
+            drawUpscaled(previousLayer, previous, image, dst, filters)
+        }
+        drawWipeLine(split.lineX * w)
+    }
+}
+
+/**
+ * Draws [image] into [dst] with [mode]. Upscaled modes are recorded into [layer] so its post filter
+ * runs over the scaled pixels. DrawScope sizes are already in device pixels and the layer records
+ * at identity scale, so the shaders' one-unit neighbour offsets land on single pixels.
+ */
+private fun DrawScope.drawUpscaled(
+    layer: GraphicsLayer,
+    mode: Upscaling,
+    image: ImageBitmap,
+    dst: IntRect,
+    filters: UpscaleFilters,
+) {
+    if (mode == Upscaling.Off) {
+        drawImage(image, dstOffset = dst.topLeft, dstSize = dst.size, filterQuality = FilterQuality.Low)
+        return
+    }
+    layer.renderEffect = filters.get(mode, dst.width.toFloat() / image.width)
+    layer.record {
+        val skiaDst = SkiaRect.makeLTRB(dst.left.toFloat(), dst.top.toFloat(), dst.right.toFloat(), dst.bottom.toFloat())
+        // Only FSR has a base shader; building the Skia image copies the whole frame, so skip it otherwise.
+        val base = if (mode == Upscaling.Fsr) {
+            SkiaImage.makeFromBitmap(image.asSkiaBitmap()).use { DesktopUpscaler.baseShader(mode, it, skiaDst) }
+        } else {
+            null
+        }
+        if (base == null) {
+            drawImage(image, dstOffset = dst.topLeft, dstSize = dst.size, filterQuality = FilterQuality.Low)
+        } else {
+            base.use { shader ->
+                SkiaPaint().use { paint ->
+                    paint.shader = shader
+                    drawIntoCanvas { it.nativeCanvas.drawRect(skiaDst, paint) }
+                }
+            }
+        }
+    }
+    drawLayer(layer)
+}
+
+
+/**
+ * Post filters as render effects, kept per mode so frames reuse one effect. The scale is rounded
+ * to 0.01 so a resize only rebuilds once it changes the filter noticeably.
+ */
+private class UpscaleFilters {
+    private val cache = HashMap<Upscaling, Pair<Int, RenderEffect?>>()
+
+    fun get(mode: Upscaling, scale: Float): RenderEffect? {
+        val key = (scale * 100).roundToInt()
+        cache[mode]?.let { (cachedKey, effect) -> if (cachedKey == key) return effect }
+        val effect = DesktopUpscaler.postFilter(mode, key / 100f)?.asComposeRenderEffect()
+        cache[mode] = key to effect
+        return effect
     }
 }
 
