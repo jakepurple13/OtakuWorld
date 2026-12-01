@@ -178,6 +178,8 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.ColorInfo
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.RedrawableRenderersFactory
+import com.programmersbox.anime.shared.videoplayer.upscaling.redrawIfPaused
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
@@ -630,6 +632,8 @@ fun VideoPlayer(
     val exoPlayer = remember {
         // Kept in the ViewModel across the forced rotation, so the stream is only prepared once.
         viewModel.exoPlayer ?: ExoPlayer.Builder(context)
+            // Lets a paused player redraw its last frame when the upscaling mode changes.
+            .apply { if (upscalingSupport != UpscalingSupport.None) setRenderersFactory(RedrawableRenderersFactory(context)) }
             .setHandleAudioBecomingNoisy(true)
             .setAudioAttributes(
                 AudioAttributes.Builder()
@@ -642,7 +646,7 @@ fun VideoPlayer(
             .apply {
                 // Effects can only be changed during playback if some were set before prepare().
                 if (upscalingSupport != UpscalingSupport.None) {
-                    upscalingApplier.apply(this, initialUpscaling, windowSize, hdr = false)
+                    upscalingApplier.apply(this, initialUpscaling, windowSize, hdr = false, redrawIfPaused = false)
                 }
                 setMediaSource(source)
                 prepare()
@@ -738,8 +742,10 @@ fun VideoPlayer(
                 // Cover the surface before the new effects can draw a frame on it.
                 upscalingOverlay.show(frame)
                 try {
-                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
-                    upscalingWipe.switchTo(mode) { exoPlayer.awaitNextVideoFrame() }
+                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo, redrawIfPaused = false)
+                    // Paused, no new frame would ever come: redraw the last one with the new effects. The
+                    // redraw is asked for only once the frame listener is set, so its frame can't slip past.
+                    upscalingWipe.switchTo(mode) { exoPlayer.awaitNextVideoFrame(onListening = exoPlayer::redrawIfPaused) }
                 } finally {
                     upscalingOverlay.hide()
                 }
@@ -847,11 +853,13 @@ fun VideoPlayer(
 private class UpscalingApplier {
     private var applied: Pair<Upscaling, IntSize>? = null
 
-    fun apply(player: ExoPlayer, mode: Upscaling, screen: IntSize, hdr: Boolean) {
+    /** [redrawIfPaused] shows the change on a paused player's last frame; false when the caller redraws itself. */
+    fun apply(player: ExoPlayer, mode: Upscaling, screen: IntSize, hdr: Boolean, redrawIfPaused: Boolean = true) {
         val key = (if (hdr) Upscaling.Off else mode) to screen
         if (key == applied) return
         applied = key
         player.setVideoEffects(upscalingEffects(key.first, screen.width, screen.height))
+        if (redrawIfPaused) player.redrawIfPaused()
     }
 }
 
@@ -916,9 +924,11 @@ private fun Tracks.hasHdrVideo(): Boolean = groups.any { group ->
  * a mid-playback setVideoEffects doesn't reset the first-frame state, so it wouldn't fire. The
  * metadata listener is called on the playback thread for every frame, so this is a one-shot that
  * hops to the main thread and clears itself. Nothing else sets a metadata listener on this player.
+ * [onListening] runs right after the listener is set; player calls reach the playback thread in
+ * order, so a frame it causes (e.g. a redraw) is seen.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
-private suspend fun ExoPlayer.awaitNextVideoFrame() = suspendCancellableCoroutine { continuation ->
+private suspend fun ExoPlayer.awaitNextVideoFrame(onListening: () -> Unit = {}) = suspendCancellableCoroutine { continuation ->
     val main = Handler(Looper.getMainLooper())
     val fired = AtomicBoolean(false)
     val listener = object : VideoFrameMetadataListener {
@@ -932,6 +942,7 @@ private suspend fun ExoPlayer.awaitNextVideoFrame() = suspendCancellableCoroutin
         }
     }
     setVideoFrameMetadataListener(listener)
+    onListening()
     continuation.invokeOnCancellation { main.post { clearVideoFrameMetadataListener(listener) } }
 }
 
