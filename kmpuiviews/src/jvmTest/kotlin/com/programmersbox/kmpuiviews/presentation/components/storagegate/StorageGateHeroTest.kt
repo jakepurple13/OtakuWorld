@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Modifier
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import androidx.compose.ui.unit.Dp
 
 @OptIn(ExperimentalTestApi::class)
@@ -126,6 +128,22 @@ class StorageGateHeroTest {
     @Test
     fun buttonIsNotPaddedTwiceWhenContentPaddingHasInset() {
         assertClearsOnce(gapBelowButton(PaddingValues(bottom = 48.dp), consume = true))
+    }
+
+    @Test
+    fun buttonNeverCoversBodyOnShortScreens() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(360.dp, 300.dp)) {
+                    StorageGateHero(StorageAccess.Ask, copy, false, {}, {}, navigationInsets = WindowInsets(0))
+                }
+            }
+        }
+        val body = onNodeWithText(copy.ask).getBoundsInRoot()
+        val button = onNodeWithText("Allow access").getBoundsInRoot()
+        val overlaps = body.left < button.right && button.left < body.right &&
+            body.top < button.bottom && button.top < body.bottom
+        assertFalse(overlaps, "button $button covers body $body")
     }
 
     @Test

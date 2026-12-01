@@ -21,7 +21,9 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SuggestionChip
@@ -112,71 +114,75 @@ internal fun StorageGateHero(
             else -> "Allow access"
         }
         val slidePx = with(LocalDensity.current) { 8.dp.roundToPx() }
-        Column(
-            horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 18.dp)
-                .padding(top = 24.dp),
-        ) {
-            Box(
+        // The copy scrolls above the button, so the button never covers it on short screens.
+        Column(modifier = Modifier.fillMaxSize()) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
+                    .weight(1f)
                     .fillMaxWidth()
-                    .height(170.dp)
-                    .onGloballyPositioned { onStackPositioned(it.boundsInRoot()) }
-            )
-            AnimatedVisibility(
-                visible = !unlocking,
-                exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { slidePx },
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 18.dp)
+                    .padding(top = 24.dp),
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.padding(top = 16.dp),
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(170.dp)
+                        .onGloballyPositioned { onStackPositioned(it.boundsInRoot()) }
+                )
+                AnimatedVisibility(
+                    visible = !unlocking,
+                    exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { slidePx },
                 ) {
-                    Text(
-                        copy.headline,
-                        style = MaterialTheme.typography.titleLarge,
-                        textAlign = TextAlign.Center,
-                    )
-                    Text(
-                        body,
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.Center,
-                    )
-                    if (access == StorageAccess.Blocked) {
-                        FlowRow(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                            itemVerticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            SuggestionChip(onClick = {}, label = { Text("Permissions", maxLines = 1) })
-                            Text("›")
-                            SuggestionChip(onClick = {}, label = { Text(copy.settingsGroup, maxLines = 1) })
-                            Text("›")
-                            SuggestionChip(onClick = {}, label = { Text("Allow", maxLines = 1) })
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.padding(top = 16.dp),
+                    ) {
+                        Text(
+                            copy.headline,
+                            style = MaterialTheme.typography.titleLarge,
+                            textAlign = TextAlign.Center,
+                        )
+                        Text(
+                            body,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                        if (access == StorageAccess.Blocked) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                                itemVerticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                SuggestionChip(onClick = {}, label = { Text("Permissions", maxLines = 1) })
+                                Text("›")
+                                SuggestionChip(onClick = {}, label = { Text(copy.settingsGroup, maxLines = 1) })
+                                Text("›")
+                                SuggestionChip(onClick = {}, label = { Text("Allow", maxLines = 1) })
+                            }
                         }
                     }
                 }
             }
-        }
-        AnimatedVisibility(
-            visible = !unlocking,
-            exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { slidePx },
-            // Only the part of the inset the parent padding has not consumed.
-            modifier = Modifier
-                .align(Alignment.BottomCenter)
-                .windowInsetsPadding(
-                    navigationInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
-                ),
-        ) {
-            Button(
-                onClick = onPrimary,
+            AnimatedVisibility(
+                visible = !unlocking,
+                exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { slidePx },
+                // Only the part of the inset the parent padding has not consumed.
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(18.dp),
-            ) { Text(primaryLabel) }
+                    .windowInsetsPadding(
+                        navigationInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                    ),
+            ) {
+                Button(
+                    onClick = onPrimary,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(18.dp),
+                ) { Text(primaryLabel) }
+            }
         }
     }
 }
