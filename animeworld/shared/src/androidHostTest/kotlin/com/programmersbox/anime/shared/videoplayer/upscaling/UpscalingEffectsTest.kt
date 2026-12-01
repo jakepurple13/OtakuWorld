@@ -36,4 +36,10 @@ class UpscalingEffectsTest {
         assertEquals(UpscalingSupport.None, upscalingSupportFor("OpenGL ES 2.0", lowRam = false))
         assertEquals(UpscalingSupport.None, upscalingSupportFor(null, lowRam = false))
     }
+
+    @Test
+    fun anime4kCompileFailureKeepsFsr() {
+        assertEquals(UpscalingSupport.FsrOnly, upscalingSupportFor("OpenGL ES 3.2", lowRam = false, anime4kCompiled = false))
+        assertEquals(UpscalingSupport.None, upscalingSupportFor("OpenGL ES 2.0", lowRam = false, anime4kCompiled = false))
+    }
 }

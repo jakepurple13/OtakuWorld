@@ -16,7 +16,8 @@ import kotlinx.coroutines.async
 
 /**
  * Which upscaling modes this device can run, probed once per process: an ES 3 context must
- * compile every shader, Anime4K also needs ES 3.1 and a device that is not low on RAM.
+ * compile the FSR shaders; Anime4K also needs its own shaders to compile, ES 3.1 and a device
+ * that is not low on RAM.
  */
 object AndroidUpscalingSupport {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -34,7 +35,8 @@ object AndroidUpscalingSupport {
 
     private fun probe(context: Context): UpscalingSupport = try {
         val lowRam = context.getSystemService(ActivityManager::class.java)?.isLowRamDevice ?: true
-        upscalingSupportFor(compileShadersAndReadGlVersion(), lowRam)
+        val shaders = compileShadersAndReadGlVersion()
+        upscalingSupportFor(shaders.glVersion, lowRam, shaders.anime4kCompiled)
     } catch (_: Throwable) {
         // Any EGL, GL or linkage failure means the device can't be trusted with the effects.
         UpscalingSupport.None
@@ -43,24 +45,32 @@ object AndroidUpscalingSupport {
 
 private val GL_VERSION_REGEX = Regex("""OpenGL ES (\d+)\.(\d+)""")
 
-/** Support for a device reporting [glVersion] (GL_VERSION, `null` when the probe failed). */
-internal fun upscalingSupportFor(glVersion: String?, lowRam: Boolean): UpscalingSupport {
+/**
+ * Support for a device reporting [glVersion] (GL_VERSION, `null` when the probe failed) whose
+ * FSR shaders compiled; [anime4kCompiled] says whether the Anime4K ones did too.
+ */
+internal fun upscalingSupportFor(glVersion: String?, lowRam: Boolean, anime4kCompiled: Boolean = true): UpscalingSupport {
     val match = glVersion?.let { GL_VERSION_REGEX.find(it) } ?: return UpscalingSupport.None
     val major = match.groupValues[1].toInt()
     val minor = match.groupValues[2].toInt()
     return when {
         major < 3 -> UpscalingSupport.None
-        lowRam || (major == 3 && minor < 1) -> UpscalingSupport.FsrOnly
+        !anime4kCompiled || lowRam || (major == 3 && minor < 1) -> UpscalingSupport.FsrOnly
         else -> UpscalingSupport.Full
     }
 }
 
+private class ShaderProbe(val glVersion: String?, val anime4kCompiled: Boolean)
+
+private val FSR_PASSES = setOf(UpscalePass.Easu, UpscalePass.Rcas)
+
 /**
  * Makes a 1x1 pbuffer ES 3 context, compiles every upscaling shader in it and returns
- * GL_VERSION. Throws when any step fails.
+ * GL_VERSION. Throws when any step up to and including the FSR shaders fails; an Anime4K shader
+ * failing only clears [ShaderProbe.anime4kCompiled], so FSR stays available.
  */
 @androidx.annotation.OptIn(UnstableApi::class)
-private fun compileShadersAndReadGlVersion(): String? {
+private fun compileShadersAndReadGlVersion(): ShaderProbe {
     val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
     check(display != EGL14.EGL_NO_DISPLAY) { "No EGL display" }
     val version = IntArray(2)
@@ -99,8 +109,12 @@ private fun compileShadersAndReadGlVersion(): String? {
     try {
         check(surface != EGL14.EGL_NO_SURFACE) { "No pbuffer surface" }
         check(EGL14.eglMakeCurrent(display, surface, surface, context)) { "eglMakeCurrent failed" }
-        UpscalePass.entries.forEach { GlProgram(UPSCALE_VERTEX_GLSL, it.fragmentShader).delete() }
-        return GLES20.glGetString(GLES20.GL_VERSION)
+        val (fsr, anime4k) = UpscalePass.entries.partition { it in FSR_PASSES }
+        fsr.forEach { GlProgram(UPSCALE_VERTEX_GLSL, it.fragmentShader).delete() }
+        val anime4kCompiled = runCatching {
+            anime4k.forEach { GlProgram(UPSCALE_VERTEX_GLSL, it.fragmentShader).delete() }
+        }.isSuccess
+        return ShaderProbe(GLES20.glGetString(GLES20.GL_VERSION), anime4kCompiled)
     } finally {
         EGL14.eglMakeCurrent(display, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
         if (surface != EGL14.EGL_NO_SURFACE) EGL14.eglDestroySurface(display, surface)
