@@ -4,6 +4,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertHeightIsEqualTo
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
@@ -53,6 +54,14 @@ class PlayerContextMenuTest {
         show(UpscalingSupport.FsrOnly)
         onNodeWithText("Upscaling").performClick()
         onNodeWithText("Anime4K").assertIsNotEnabled()
+    }
+
+    @Test
+    fun rowsStayOneLineHigh() = runComposeUiTest {
+        show(UpscalingSupport.Full)
+        // The submenu offset assumes 48 dp rows; a wrapped shortcut would break the alignment.
+        listOf("Pause", "Fullscreen", "Picture size", "Upscaling", "Subtitles…", "Keyboard shortcuts")
+            .forEach { onNodeWithText(it).assertHeightIsEqualTo(48.dp) }
     }
 
     @Test

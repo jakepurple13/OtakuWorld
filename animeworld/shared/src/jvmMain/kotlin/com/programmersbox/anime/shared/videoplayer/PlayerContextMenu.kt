@@ -24,7 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val PICK_CLOSE_DELAY_MS = 160L
-private val MenuWidth = 220.dp
+private val MenuWidth = 260.dp
 // Top padding plus three 48 dp rows puts the submenu level with the Upscaling row.
 private val UpscalingRowY = 8.dp + 48.dp * 3
 
@@ -104,7 +104,7 @@ private fun MenuRow(label: String, trailing: String, onClick: () -> Unit) {
         text = {
             Row {
                 Text(label, modifier = Modifier.width(140.dp))
-                Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, softWrap = false)
             }
         },
         onClick = onClick,
