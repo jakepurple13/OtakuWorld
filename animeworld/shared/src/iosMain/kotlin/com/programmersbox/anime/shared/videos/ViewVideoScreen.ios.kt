@@ -1,7 +1,11 @@
 package com.programmersbox.anime.shared.videos
 
 @androidx.compose.runtime.Composable
-internal actual fun VideoPermissionGate(content: @androidx.compose.runtime.Composable (() -> Unit)) {
+internal actual fun VideoPermissionGate(
+    topBar: @androidx.compose.runtime.Composable () -> Unit,
+    content: @androidx.compose.runtime.Composable com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateScope.() -> Unit,
+) {
+    with(com.programmersbox.kmpuiviews.presentation.components.storagegate.NoStorageGate) { content() }
 }
 
 @androidx.compose.runtime.Composable

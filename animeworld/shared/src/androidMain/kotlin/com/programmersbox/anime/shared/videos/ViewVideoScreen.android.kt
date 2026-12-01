@@ -1,7 +1,5 @@
 package com.programmersbox.anime.shared.videos
 
-import android.Manifest
-import android.os.Build
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
@@ -17,20 +15,31 @@ import androidx.compose.ui.unit.dp
 import com.bumptech.glide.integration.compose.ExperimentalGlideComposeApi
 import com.bumptech.glide.integration.compose.GlideImage
 import com.programmersbox.kmpuiviews.utils.ComposableUtils
-import com.programmersbox.kmpuiviews.utils.PermissionRequest
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.FrameStyle
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.MediaKind
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageAccessGate
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateCopy
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateScope
 import androidx.core.net.toUri
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.subtitlegen.SubtitleGenerator
 
 @Composable
-internal actual fun VideoPermissionGate(content: @Composable () -> Unit) {
-    PermissionRequest(
-        if (Build.VERSION.SDK_INT >= 33)
-            listOf(Manifest.permission.READ_MEDIA_VIDEO)
-        else listOf(
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            Manifest.permission.READ_EXTERNAL_STORAGE,
+internal actual fun VideoPermissionGate(
+    topBar: @Composable () -> Unit,
+    content: @Composable StorageGateScope.() -> Unit,
+) {
+    StorageAccessGate(
+        kind = MediaKind.Video,
+        copy = StorageGateCopy(
+            headline = "See your downloaded episodes",
+            ask = "AnimeWorld lists the episodes saved on this phone. To find them, it needs access to videos. Nothing leaves your device.",
+            denied = "Without access, this list stays empty. You can allow it any time.",
+            blocked = "Access is turned off for AnimeWorld. Turn it on in Settings:",
+            selectedOnly = "Showing selected videos only. Some may be hidden.",
         ),
+        frameStyle = FrameStyle.Wide,
+        topBar = topBar,
         content = content,
     )
 }

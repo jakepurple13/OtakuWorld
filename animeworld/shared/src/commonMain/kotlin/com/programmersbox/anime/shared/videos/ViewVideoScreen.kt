@@ -69,6 +69,8 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuHazeScaffold
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.SelectedOnlyBanner
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateScope
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.transitions.ChapterRevealOrigins
 import com.programmersbox.kmpuiviews.utils.composables.transitions.rememberRevealTapState
@@ -87,7 +89,10 @@ data object VideoViewerRoute : NavKey
  * scans a configured downloads folder).
  */
 @Composable
-internal expect fun VideoPermissionGate(content: @Composable () -> Unit)
+internal expect fun VideoPermissionGate(
+    topBar: @Composable () -> Unit,
+    content: @Composable StorageGateScope.() -> Unit,
+)
 
 /**
  * Renders a thumbnail for the video at [path]. Android extracts a real video frame; other
@@ -115,7 +120,9 @@ fun ViewVideoScreen(
     castButton: @Composable () -> Unit = {},
     deleteDialog: @Composable (SharedVideoContent, (Boolean) -> Unit) -> Unit = { _, _ -> },
 ) {
-    VideoPermissionGate {
+    VideoPermissionGate(
+        topBar = { TopAppBar(navigationIcon = { BackButton() }, title = { Text("Downloads") }) },
+    ) {
         VideoLoad(
             isCastActive = isCastActive,
             onCastLoad = onCastLoad,
@@ -129,7 +136,7 @@ fun ViewVideoScreen(
 @ExperimentalMaterial3Api
 @ExperimentalAnimationApi
 @Composable
-private fun VideoLoad(
+private fun StorageGateScope.VideoLoad(
     isCastActive: () -> Boolean,
     onCastLoad: (SharedVideoContent) -> Unit,
     castButton: @Composable () -> Unit,
@@ -238,10 +245,15 @@ private fun VideoLoad(
                 else -> allOther.filter { it.folder == filter }
             }
             val otherExpanded = otherExpandedChoice ?: folders.isNotEmpty()
+            val handoff = (downloaded + if (otherExpanded) other else emptyList()).take(3).map { it.path }
             LazyColumn(
                 contentPadding = p,
                 modifier = Modifier.fillMaxSize()
             ) {
+                item(key = "selected_only_banner") {
+                    SelectedOnlyBanner(Modifier.animateItem().padding(horizontal = 16.dp, vertical = 4.dp))
+                }
+
                 item(key = "thumbnail_notice") { ThumbnailProgressNotice(Modifier.animateItem()) }
 
                 if (folders.isNotEmpty()) {
@@ -303,7 +315,8 @@ private fun VideoLoad(
                         generation = generations[it.path],
                         generator = generator,
                         onGenerateSubtitles = { generateFor = it },
-                        modifier = Modifier.animateItem()
+                        modifier = Modifier.animateItem(),
+                        thumbnailModifier = handoff.indexOf(it.path).takeIf { i -> i >= 0 }?.let { i -> Modifier.gateFrame(i) } ?: Modifier
                     )
                 }
 
@@ -361,7 +374,8 @@ private fun VideoLoad(
                                         generation = generations[it.path],
                                         generator = generator,
                                         onGenerateSubtitles = { generateFor = it },
-                                        modifier = Modifier.animateItem()
+                                        modifier = Modifier.animateItem(),
+                                        thumbnailModifier = handoff.indexOf(it.path).takeIf { i -> i >= 0 }?.let { i -> Modifier.gateFrame(i) } ?: Modifier
                                     )
                                 }
                             }
@@ -406,46 +420,45 @@ private fun FolderHeader(
 }
 
 @Composable
-private fun EmptyState(paddingValues: PaddingValues) {
-    Box(
-        modifier = Modifier
-            .padding(paddingValues)
-            .fillMaxSize()
-    ) {
-        Surface(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp),
-            tonalElevation = 4.dp,
-            shape = RoundedCornerShape(4.dp)
-        ) {
-            Column(modifier = Modifier) {
-                Text(
-                    text = "Get Started",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
+private fun StorageGateScope.EmptyState(paddingValues: PaddingValues) {
+    Column(Modifier.padding(paddingValues).fillMaxSize()) {
+        SelectedOnlyBanner(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
 
-                Text(
-                    text = "Download a Video",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
+        Box(Modifier.fillMaxSize()) {
+            Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp),
+                tonalElevation = 4.dp,
+                shape = RoundedCornerShape(4.dp)
+            ) {
+                Column(modifier = Modifier) {
+                    Text(
+                        text = "Get Started",
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
 
-                val navController = LocalNavActions.current
+                    Text(
+                        text = "Download a Video",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
 
-                Button(
-                    onClick = { navController.popBackStack(Screen.RecentScreen, false) },
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 4.dp)
-                ) { Text(text = "GO DOWNLOAD") }
+                    val navController = LocalNavActions.current
+
+                    Button(
+                        onClick = { navController.popBackStack(Screen.RecentScreen, false) },
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 4.dp)
+                    ) { Text(text = "GO DOWNLOAD") }
+                }
             }
+
+            OtherVideosPrompt(Modifier.padding(top = 120.dp))
         }
-
-        OtherVideosPrompt(Modifier.padding(top = 120.dp))
     }
-
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -460,6 +473,7 @@ private fun VideoContentView(
     generator: SubtitleGenerator?,
     onGenerateSubtitles: () -> Unit,
     modifier: Modifier = Modifier,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val deleteVideos = rememberVideoDeleter()
 
@@ -530,6 +544,7 @@ private fun VideoContentView(
                     (generation as? GenerationStatus.Failed)?.let { generator?.enqueue(item.path, it.request, false) }
                 },
                 onDismissGeneration = { generator?.dismiss(item.path) },
+                thumbnailModifier = thumbnailModifier,
             )
         },
         modifier = modifier.trackRevealTap(revealTap)
