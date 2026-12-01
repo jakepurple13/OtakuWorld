@@ -67,7 +67,9 @@ fun StorageAccessGate(
     LaunchedEffect(access.isOpen) { if (access.isOpen) onAccessOpen() }
 
     val showNavBar = koinInject<ChangingSettingsRepository>().showNavBar
-    DisposableEffect(Unit) { onDispose { showNavBar.tryEmit(true) } }
+    // Only touch the bar when this gate hid it, so a granted screen never overrides another screen's choice.
+    var hiddenByGate by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) { onDispose { if (hiddenByGate) showNavBar.tryEmit(true) } }
 
     StorageGate(
         access = access,
@@ -88,7 +90,15 @@ fun StorageAccessGate(
         modifier = modifier,
         contentPadding = contentPadding,
         topBar = topBar,
-        onLockedChange = { showNavBar.tryEmit(!it) },
+        onLockedChange = { locked ->
+            if (locked) {
+                hiddenByGate = true
+                showNavBar.tryEmit(false)
+            } else if (hiddenByGate) {
+                hiddenByGate = false
+                showNavBar.tryEmit(true)
+            }
+        },
         content = content,
     )
 }
