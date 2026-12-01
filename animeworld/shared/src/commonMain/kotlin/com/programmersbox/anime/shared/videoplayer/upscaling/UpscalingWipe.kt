@@ -39,8 +39,7 @@ class UpscalingWipe(initial: Upscaling) {
      */
     suspend fun switchTo(mode: Upscaling, awaitFirstFrame: suspend () -> Unit = {}) = mutex.mutate {
         if (mode == shown) {
-            previous = null
-            animation.snapTo(1f)
+            snapNow(mode)
             return@mutate
         }
         direction = wipeDirection(shown, mode)
@@ -53,6 +52,15 @@ class UpscalingWipe(initial: Upscaling) {
         } finally {
             previous = null
         }
+    }
+
+    /** Shows [mode] at once, with no wipe; a wipe already running is cut short. For values not picked by the user, e.g. the stored setting loading. */
+    suspend fun snapTo(mode: Upscaling) = mutex.mutate { snapNow(mode) }
+
+    private suspend fun snapNow(mode: Upscaling) {
+        previous = null
+        shown = mode
+        animation.snapTo(1f)
     }
 }
 

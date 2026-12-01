@@ -133,7 +133,9 @@ import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 import com.programmersbox.anime.shared.GenericSharedAnime
@@ -212,11 +214,20 @@ fun DesktopPlayerScreen(
     val feedback = remember { PlayerFeedback() }
     val fullscreen = rememberFullscreen()
     val zoom = rememberPictureZoom(player, showUrl)
-    val savedUpscaling by videoPlayerUpscaling.asState()
     val window = LocalAwtWindow.current as? ComposeWindow
     val upscalingSupport = remember(window) { desktopUpscalingSupport(window?.renderApi) }
-    val upscalingWipe = rememberUpscalingWipe(savedUpscaling.effective(upscalingSupport))
-    LaunchedEffect(savedUpscaling, upscalingSupport) { upscalingWipe.switchTo(savedUpscaling.effective(upscalingSupport)) }
+    val upscalingWipe = rememberUpscalingWipe(Upscaling.Off)
+    // The stored value snaps in; only later changes (the user picking a mode) wipe.
+    LaunchedEffect(upscalingSupport) {
+        var loaded = false
+        videoPlayerUpscaling.asFlow()
+            .map { it.effective(upscalingSupport) }
+            .distinctUntilChanged()
+            .collect { mode ->
+                if (loaded) upscalingWipe.switchTo(mode) else upscalingWipe.snapTo(mode)
+                loaded = true
+            }
+    }
     var pictureSizeOpen by remember { mutableStateOf(false) }
 
     val barInteraction = remember { MutableInteractionSource() }
@@ -635,16 +646,19 @@ private fun DrawScope.drawUpscaled(
     layer.renderEffect = filters.get(mode, dst.width.toFloat() / image.width)
     layer.record {
         val skiaDst = SkiaRect.makeLTRB(dst.left.toFloat(), dst.top.toFloat(), dst.right.toFloat(), dst.bottom.toFloat())
-        SkiaImage.makeFromBitmap(image.asSkiaBitmap()).use { skiaImage ->
-            val base = DesktopUpscaler.baseShader(mode, skiaImage, skiaDst)
-            if (base == null) {
-                drawImage(image, dstOffset = dst.topLeft, dstSize = dst.size, filterQuality = FilterQuality.Low)
-            } else {
-                base.use { shader ->
-                    SkiaPaint().use { paint ->
-                        paint.shader = shader
-                        drawIntoCanvas { it.nativeCanvas.drawRect(skiaDst, paint) }
-                    }
+        // Only FSR has a base shader; building the Skia image copies the whole frame, so skip it otherwise.
+        val base = if (mode == Upscaling.Fsr) {
+            SkiaImage.makeFromBitmap(image.asSkiaBitmap()).use { DesktopUpscaler.baseShader(mode, it, skiaDst) }
+        } else {
+            null
+        }
+        if (base == null) {
+            drawImage(image, dstOffset = dst.topLeft, dstSize = dst.size, filterQuality = FilterQuality.Low)
+        } else {
+            base.use { shader ->
+                SkiaPaint().use { paint ->
+                    paint.shader = shader
+                    drawIntoCanvas { it.nativeCanvas.drawRect(skiaDst, paint) }
                 }
             }
         }

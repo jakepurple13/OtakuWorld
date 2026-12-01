@@ -75,4 +75,31 @@ class UpscalingWipeTest {
         val limit = UPSCALE_FIRST_FRAME_TIMEOUT_MS + UPSCALE_WIPE_MS + 2 * FRAME_MS
         assertTrue(currentTime - start <= limit, "took ${currentTime - start} ms")
     }
+
+    @Test
+    fun snapToShowsModeWithoutWipe() = runTest {
+        val wipe = UpscalingWipe(Upscaling.Off)
+        wipe.snapTo(Upscaling.Anime4k)
+        assertEquals(Upscaling.Anime4k, wipe.shown)
+        assertNull(wipe.previous)
+        assertEquals(1f, wipe.progress)
+    }
+
+    @Test
+    fun snapToMidWipeEndsIt() = runTest {
+        val wipe = UpscalingWipe(Upscaling.Off)
+        val clock = TestFrameClock(testScheduler)
+        launch(clock) { wipe.switchTo(Upscaling.Anime4k) }
+        advanceTimeBy(100)
+        launch(clock) { wipe.snapTo(Upscaling.Fsr) }
+        runCurrent()
+        assertEquals(Upscaling.Fsr, wipe.shown)
+        assertNull(wipe.previous)
+        assertEquals(1f, wipe.progress)
+
+        advanceUntilIdle()
+        assertEquals(Upscaling.Fsr, wipe.shown)
+        assertNull(wipe.previous)
+        assertEquals(1f, wipe.progress)
+    }
 }
