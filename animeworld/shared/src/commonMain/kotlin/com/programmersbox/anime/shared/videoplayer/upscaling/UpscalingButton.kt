@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -213,13 +212,7 @@ internal fun UpscalingPanel(
                         enabled = option.isAllowed(support),
                         shape = SegmentedButtonDefaults.itemShape(index, Upscaling.entries.size),
                         icon = {
-                            SegmentedButtonDefaults.Icon(active = mode == option) {
-                                Icon(
-                                    Icons.Default.Check,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(SegmentedButtonDefaults.IconSize),
-                                )
-                            }
+                            SegmentedButtonDefaults.Icon(active = mode == option)
                         },
                     ) { Text(option.label) }
                 }
