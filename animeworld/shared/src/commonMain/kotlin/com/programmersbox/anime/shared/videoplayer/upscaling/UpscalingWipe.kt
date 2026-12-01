@@ -10,6 +10,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -66,3 +72,22 @@ class UpscalingWipe(initial: Upscaling) {
 
 @Composable
 fun rememberUpscalingWipe(initial: Upscaling): UpscalingWipe = remember { UpscalingWipe(initial) }
+
+
+/** The wipe divider at [x]: a 2 dp white line with a soft glow either side. */
+fun DrawScope.drawWipeLine(x: Float) {
+    val glow = 8.dp.toPx()
+    drawRect(
+        brush = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            0.5f to Color.White.copy(alpha = 0.6f),
+            1f to Color.Transparent,
+            startX = x - glow,
+            endX = x + glow,
+        ),
+        topLeft = Offset(x - glow, 0f),
+        size = Size(glow * 2, size.height),
+    )
+    val line = 2.dp.toPx()
+    drawRect(Color.White, topLeft = Offset(x - line / 2, 0f), size = Size(line, size.height))
+}

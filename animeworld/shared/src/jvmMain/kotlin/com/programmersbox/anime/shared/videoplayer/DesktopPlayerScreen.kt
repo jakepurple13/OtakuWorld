@@ -75,7 +75,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.RenderEffect
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asSkiaBitmap
@@ -96,6 +95,7 @@ import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingWipe
 import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
+import com.programmersbox.anime.shared.videoplayer.upscaling.drawWipeLine
 import com.programmersbox.anime.shared.videoplayer.upscaling.desktopUpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.effective
 import com.programmersbox.anime.shared.videoplayer.upscaling.next
@@ -753,23 +753,6 @@ private fun DrawScope.drawUpscaled(
     drawLayer(layer)
 }
 
-/** The wipe divider: a 2 dp white line with a soft glow either side. */
-private fun DrawScope.drawWipeLine(x: Float) {
-    val glow = 8.dp.toPx()
-    drawRect(
-        brush = Brush.horizontalGradient(
-            0f to Color.Transparent,
-            0.5f to Color.White.copy(alpha = 0.6f),
-            1f to Color.Transparent,
-            startX = x - glow,
-            endX = x + glow,
-        ),
-        topLeft = Offset(x - glow, 0f),
-        size = Size(glow * 2, size.height),
-    )
-    val line = 2.dp.toPx()
-    drawRect(Color.White, topLeft = Offset(x - line / 2, 0f), size = Size(line, size.height))
-}
 
 /**
  * Post filters as render effects, kept per mode so frames reuse one effect. The scale is rounded

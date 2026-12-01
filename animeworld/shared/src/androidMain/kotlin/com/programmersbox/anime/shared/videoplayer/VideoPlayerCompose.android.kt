@@ -172,7 +172,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.IntSize
@@ -185,6 +184,7 @@ import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
+import com.programmersbox.anime.shared.videoplayer.upscaling.drawWipeLine
 import com.programmersbox.anime.shared.videoplayer.upscaling.WipeSplit
 import com.programmersbox.anime.shared.videoplayer.upscaling.effective
 import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWipe
@@ -946,22 +946,6 @@ private suspend fun ExoPlayer.awaitNextVideoFrame(onListening: () -> Unit = {}) 
     continuation.invokeOnCancellation { main.post { clearVideoFrameMetadataListener(listener) } }
 }
 
-private fun DrawScope.drawWipeLine(x: Float) {
-    val glow = 8.dp.toPx()
-    drawRect(
-        brush = Brush.horizontalGradient(
-            0f to Color.Transparent,
-            0.5f to Color.White.copy(alpha = 0.6f),
-            1f to Color.Transparent,
-            startX = x - glow,
-            endX = x + glow,
-        ),
-        topLeft = Offset(x - glow, 0f),
-        size = Size(glow * 2, size.height),
-    )
-    val line = 2.dp.toPx()
-    drawRect(Color.White, topLeft = Offset(x - line / 2, 0f), size = Size(line, size.height))
-}
 
 @Composable
 private fun BatteryIndicator(viewModel: VideoViewModel) {
