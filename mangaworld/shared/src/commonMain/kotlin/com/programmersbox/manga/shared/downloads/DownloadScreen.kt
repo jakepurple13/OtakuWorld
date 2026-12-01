@@ -76,6 +76,7 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.stateSwapTransition
 import com.programmersbox.manga.shared.ChapterHolder
 import com.programmersbox.manga.shared.reader.ReadViewModel
+import com.programmersbox.manga.shared.reader.sanitizePath
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -320,7 +321,7 @@ private fun ChapterItem(
                 val firstPage = file.value.values.firstOrNull()?.firstOrNull()
                 if (firstPage != null) {
                     KamelImage(
-                        resource = { asyncPainterResource(firstPage.assetFileStringUri) },
+                        resource = { asyncPainterResource(sanitizePath(firstPage.data)) },
                         contentDescription = null,
                         contentScale = ContentScale.Crop,
                         modifier = Modifier

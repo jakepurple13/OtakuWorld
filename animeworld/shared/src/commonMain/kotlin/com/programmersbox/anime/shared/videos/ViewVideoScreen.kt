@@ -149,7 +149,7 @@ private fun StorageGateScope.VideoLoad(
 
     val navActions = LocalNavActions.current
 
-    val items by remember(videoLibrarySource) { videoLibrarySource.observeVideos() }.collectAsStateWithLifecycle(emptyList())
+    val items by remember(videoLibrarySource, selectedOnly) { videoLibrarySource.observeVideos() }.collectAsStateWithLifecycle(emptyList())
     val queue by remember(downloadQueueSource) { downloadQueueSource.observe() }.collectAsStateWithLifecycle(emptyList())
 
     // null until the header is tapped: folder-grouped other videos (desktop) start open, the phone's start closed.
