@@ -25,12 +25,18 @@ object AndroidUpscalingSupport {
     @Volatile
     private var probe: Deferred<UpscalingSupport>? = null
 
-    suspend fun get(context: Context): UpscalingSupport {
+    /** Starts the probe in the background without waiting, e.g. at app start; [get] then reuses it. */
+    fun start(context: Context) {
+        deferred(context)
+    }
+
+    suspend fun get(context: Context): UpscalingSupport = deferred(context).await()
+
+    private fun deferred(context: Context): Deferred<UpscalingSupport> {
         val appContext = context.applicationContext ?: context
-        val deferred = probe ?: synchronized(this) {
+        return probe ?: synchronized(this) {
             probe ?: scope.async { probe(appContext) }.also { probe = it }
         }
-        return deferred.await()
     }
 
     private fun probe(context: Context): UpscalingSupport = try {
