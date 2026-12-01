@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
@@ -34,6 +36,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.VolumeOff
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
 import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.ClosedCaption
 import androidx.compose.material.icons.filled.ClosedCaptionOff
 import androidx.compose.material.icons.filled.ErrorOutline
@@ -83,13 +86,18 @@ import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntRect
 import com.programmersbox.anime.shared.videoplayer.upscaling.DesktopUpscaler
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingWipe
 import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
 import com.programmersbox.anime.shared.videoplayer.upscaling.desktopUpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.effective
+import com.programmersbox.anime.shared.videoplayer.upscaling.next
 import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWipe
 import com.programmersbox.anime.shared.videoplayer.upscaling.wipeSplit
 import org.jetbrains.skia.Image as SkiaImage
@@ -112,6 +120,7 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.isCtrlPressed
 import androidx.compose.ui.input.pointer.isMetaPressed
+import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.positionChange
 import androidx.compose.ui.input.pointer.pointerHoverIcon
@@ -229,12 +238,19 @@ fun DesktopPlayerScreen(
             }
     }
     var pictureSizeOpen by remember { mutableStateOf(false) }
+    var upscalingOpen by remember { mutableStateOf(false) }
+    var menuOpen by remember { mutableStateOf(false) }
+    var menuOffset by remember { mutableStateOf(DpOffset.Zero) }
+    var playerSettingsOpen by remember { mutableStateOf(false) }
+    var savedUpscaling by videoPlayerUpscaling.asState()
+    val density = LocalDensity.current
 
     val barInteraction = remember { MutableInteractionSource() }
     val barHovered by barInteraction.collectIsHoveredAsState()
     var seeking by remember { mutableStateOf(false) }
     var controlsVisible by remember { mutableStateOf(true) }
-    val overlayOpen = subtitleSheetOpen || subtitleSettingsOpen || shortcutsOpen || pictureSizeOpen
+    val overlayOpen = subtitleSheetOpen || subtitleSettingsOpen || shortcutsOpen || pictureSizeOpen ||
+        upscalingOpen || menuOpen || playerSettingsOpen
     val barsShown = controlsVisible || overlayOpen
     // Bumped by anything that should restart the hide timer.
     var activity by remember { mutableIntStateOf(0) }
@@ -318,13 +334,18 @@ fun DesktopPlayerScreen(
 
     fun showPictureSize() = feedback.hud(Icons.Default.AspectRatio, pictureHudText(zoom.size))
 
+    fun setUpscaling(mode: Upscaling) {
+        savedUpscaling = mode
+        feedback.hud(Icons.Default.AutoAwesome, if (mode == Upscaling.Off) "Upscaling off" else "Upscaling · ${mode.label}")
+    }
+
     /** Handles a key press; false lets it through (e.g. to a focused text field). */
     fun onKey(event: KeyEvent): Boolean {
         if (event.type != KeyEventType.KeyDown) return false
         // App shortcuts such as Cmd+K or Shift+Cmd+F aren't player keys.
         if (event.hasAppModifier()) return false
         // The subtitle settings dialog and sheet get their own keys; Esc closes the sheet.
-        if (subtitleSettingsOpen) return false
+        if (subtitleSettingsOpen || playerSettingsOpen) return false
         if (subtitleSheetOpen) {
             if (event.key != Key.Escape) return false
             subtitleSheetOpen = false
@@ -353,6 +374,9 @@ fun DesktopPlayerScreen(
             event.key == Key.F -> fullscreen.toggle()
             event.key == Key.C && event.isShiftPressed -> subtitleSheetOpen = true
             event.key == Key.C -> toggleCaptions()
+            event.key == Key.U && upscalingSupport != UpscalingSupport.None ->
+                setUpscaling(savedUpscaling.effective(upscalingSupport).next(upscalingSupport))
+
             event.key == Key.LeftBracket -> changeRate(state.rate - RATE_STEP)
             event.key == Key.RightBracket -> changeRate(state.rate + RATE_STEP)
             event.key == Key.H -> if (barsShown) controlsVisible = false else showBars()
@@ -397,6 +421,12 @@ fun DesktopPlayerScreen(
             .onPointerEvent(PointerEventType.Press, PointerEventPass.Initial) { event ->
                 event.changes.firstOrNull()?.let { lastPointer = it.position }
                 focusRequester.requestFocus()
+            }
+            .onPointerEvent(PointerEventType.Press) { event ->
+                if (event.buttons.isSecondaryPressed) {
+                    event.changes.firstOrNull()?.position?.let { menuOffset = with(density) { DpOffset(it.x.toDp(), it.y.toDp()) } }
+                    menuOpen = true
+                }
             }
             .onPointerEvent(PointerEventType.Scroll) { event ->
                 val change = event.changes.firstOrNull() ?: return@onPointerEvent
@@ -474,6 +504,17 @@ fun DesktopPlayerScreen(
             blur = blur,
             barInteraction = barInteraction,
             topActions = {
+                UpscalingButton(
+                    mode = savedUpscaling.effective(upscalingSupport),
+                    support = upscalingSupport,
+                    isPhone = false,
+                    onModeChange = ::setUpscaling,
+                    onOpenSettings = { playerSettingsOpen = true },
+                    onOpenChange = { upscalingOpen = it },
+                    popoverBelow = true,
+                )
+                // The bars stay up while the popover is open; never leave them stuck if the button goes away.
+                DisposableEffect(Unit) { onDispose { upscalingOpen = false } }
                 IconButton(onClick = { subtitleSheetOpen = true }) {
                     Icon(if (subtitles.selected != null) Icons.Default.ClosedCaption else Icons.Default.ClosedCaptionOff, "Subtitles")
                 }
@@ -532,6 +573,45 @@ fun DesktopPlayerScreen(
         }
 
         ShortcutSheet(visible = shortcutsOpen, onDismiss = { shortcutsOpen = false })
+
+        PlayerContextMenu(
+            expanded = menuOpen,
+            offset = menuOffset,
+            playing = state.playing,
+            upscaling = savedUpscaling.effective(upscalingSupport),
+            support = upscalingSupport,
+            onDismiss = { menuOpen = false },
+            onPlayPause = ::playPause,
+            onFullscreen = fullscreen::toggle,
+            onPictureSize = { if (zoom.onKey(ZoomKey.Cycle)) showPictureSize() },
+            onUpscaling = ::setUpscaling,
+            onSubtitles = { subtitleSheetOpen = true },
+            onShortcuts = { shortcutsOpen = true },
+        )
+
+        // Shown over the player instead of navigating, like the subtitle settings below.
+        if (playerSettingsOpen) {
+            DisposableEffect(player) {
+                val resume = player.pauseForOverlay()
+                onDispose { resume() }
+            }
+            Dialog(
+                onDismissRequest = { playerSettingsOpen = false },
+                properties = DialogProperties(usePlatformDefaultWidth = false),
+            ) {
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth(0.9f)
+                        .fillMaxHeight(0.9f),
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        DesktopPlayerSettings()
+                    }
+                }
+            }
+        }
 
         // Shown over the player instead of navigating: leaving this entry would close the player and lose the position.
         if (subtitleSettingsOpen) {

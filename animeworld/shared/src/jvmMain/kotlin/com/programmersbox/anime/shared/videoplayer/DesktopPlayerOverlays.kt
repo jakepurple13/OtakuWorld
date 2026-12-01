@@ -201,6 +201,7 @@ internal val PlayerShortcuts = listOf(
     ShortcutEntry(listOf("F", "double-click"), "Fullscreen"),
     ShortcutEntry(listOf("C"), "Captions on / off"),
     ShortcutEntry(listOf("Shift", "C"), "Subtitle sheet", separator = " + "),
+    ShortcutEntry(listOf("U"), "Change upscaling"),
     ShortcutEntry(listOf("[", "]"), "Speed"),
     ShortcutEntry(listOf("Z"), "Picture size: next preset"),
     ShortcutEntry(listOf("Shift", "Z"), "Picture size: reset", separator = " + "),
