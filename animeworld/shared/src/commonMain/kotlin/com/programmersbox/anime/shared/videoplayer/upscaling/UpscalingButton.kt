@@ -114,7 +114,7 @@ fun UpscalingButton(
             Box(contentAlignment = Alignment.Center) {
                 Icon(
                     Icons.Default.AutoAwesome,
-                    contentDescription = "Upscaling",
+                    contentDescription = "Upscaling: ${mode.label}",
                     modifier = if (on) Modifier else Modifier.alpha(0.55f),
                 )
                 if (on) {

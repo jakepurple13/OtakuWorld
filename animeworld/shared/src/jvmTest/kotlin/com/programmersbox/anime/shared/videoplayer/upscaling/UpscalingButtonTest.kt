@@ -30,7 +30,17 @@ class UpscalingButtonTest {
                 UpscalingButton(Upscaling.Off, UpscalingSupport.None, false, {}, {}, {})
             }
         }
-        onAllNodes(hasContentDescription("Upscaling")).assertCountEquals(0)
+        onAllNodes(hasContentDescription("Upscaling", substring = true)).assertCountEquals(0)
+    }
+
+    @Test
+    fun descriptionNamesMode() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                UpscalingButton(Upscaling.Fsr, UpscalingSupport.Full, false, {}, {}, {})
+            }
+        }
+        onNodeWithContentDescription("Upscaling: FSR").assertExists()
     }
 
     @Test
@@ -40,7 +50,7 @@ class UpscalingButtonTest {
                 UpscalingButton(Upscaling.Off, UpscalingSupport.FsrOnly, false, {}, {}, {})
             }
         }
-        onNodeWithContentDescription("Upscaling").performClick()
+        onNodeWithContentDescription("Upscaling: Off").performClick()
         onNodeWithText("Anime4K").assertIsNotEnabled()
         onNodeWithText("This computer can't run Anime4K.").assertExists()
     }
@@ -53,7 +63,7 @@ class UpscalingButtonTest {
                 UpscalingButton(Upscaling.Off, UpscalingSupport.Full, false, { picked = it }, {}, {})
             }
         }
-        onNodeWithContentDescription("Upscaling").performClick()
+        onNodeWithContentDescription("Upscaling: Off").performClick()
         onNodeWithText("FSR").performClick()
         assertEquals(Upscaling.Fsr, picked)
     }
@@ -70,7 +80,7 @@ class UpscalingButtonTest {
                 }
             }
         }
-        onNodeWithContentDescription("Upscaling").performClick()
+        onNodeWithContentDescription("Upscaling: Off").performClick()
         assertEquals(listOf(true), events)
         onAllNodes(isRoot())[0].performMouseInput { click(topLeft + androidx.compose.ui.geometry.Offset(2f, 2f)) }
         waitForIdle()
