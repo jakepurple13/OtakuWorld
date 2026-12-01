@@ -9,7 +9,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -78,6 +84,7 @@ enum class FrameStyle(
     ),
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun StorageGateHero(
     access: StorageAccess,
@@ -86,6 +93,7 @@ internal fun StorageGateHero(
     onPrimary: () -> Unit,
     onStackPositioned: (Rect) -> Unit,
     modifier: Modifier = Modifier,
+    navigationInsets: WindowInsets = WindowInsets.navigationBars,
 ) {
     Box(
         modifier = modifier
@@ -138,15 +146,16 @@ internal fun StorageGateHero(
                         textAlign = TextAlign.Center,
                     )
                     if (access == StorageAccess.Blocked) {
-                        Row(
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                            itemVerticalAlignment = Alignment.CenterVertically,
                         ) {
-                            SuggestionChip(onClick = {}, label = { Text("Permissions") })
+                            SuggestionChip(onClick = {}, label = { Text("Permissions", maxLines = 1) })
                             Text("›")
-                            SuggestionChip(onClick = {}, label = { Text(copy.settingsGroup) })
+                            SuggestionChip(onClick = {}, label = { Text(copy.settingsGroup, maxLines = 1) })
                             Text("›")
-                            SuggestionChip(onClick = {}, label = { Text("Allow") })
+                            SuggestionChip(onClick = {}, label = { Text("Allow", maxLines = 1) })
                         }
                     }
                 }
@@ -155,7 +164,12 @@ internal fun StorageGateHero(
         AnimatedVisibility(
             visible = !unlocking,
             exit = fadeOut(tween(250)) + slideOutVertically(tween(250)) { slidePx },
-            modifier = Modifier.align(Alignment.BottomCenter),
+            // Only the part of the inset the parent padding has not consumed.
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .windowInsetsPadding(
+                    navigationInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                ),
         ) {
             Button(
                 onClick = onPrimary,

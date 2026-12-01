@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -288,7 +289,7 @@ fun StorageGate(
                 unlocking = unlocking,
                 onPrimary = onPrimary,
                 onStackPositioned = { stack = it },
-                modifier = mod.padding(heroPadding),
+                modifier = mod.padding(heroPadding).consumeWindowInsets(heroPadding),
             )
         }
         if (topBar != null) {
