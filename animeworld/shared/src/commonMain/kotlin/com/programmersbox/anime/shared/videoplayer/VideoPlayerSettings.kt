@@ -2,6 +2,7 @@ package com.programmersbox.anime.shared.videoplayer
 
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.datastore.DataStoreHandler
 import com.programmersbox.datastore.DataStoreHandlerObject
 
@@ -20,6 +21,14 @@ val videoPlayerStyle = DataStoreHandlerObject(
     key = stringPreferencesKey("video_player_style"),
     defaultValue = PlayerStyle.Classic,
     mapToType = { name -> PlayerStyle.entries.firstOrNull { it.name == name } },
+    mapToKey = { it.name },
+)
+
+/** Which video upscaling the player applies; see [Upscaling]. */
+val videoPlayerUpscaling = DataStoreHandlerObject(
+    key = stringPreferencesKey("video_player_upscaling"),
+    defaultValue = Upscaling.Off,
+    mapToType = { name -> Upscaling.entries.firstOrNull { it.name == name } },
     mapToKey = { it.name },
 )
 
