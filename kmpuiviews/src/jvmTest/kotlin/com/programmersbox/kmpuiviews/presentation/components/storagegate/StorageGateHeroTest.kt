@@ -152,6 +152,25 @@ class StorageGateHeroTest {
     }
 
     @Test
+    fun copyClearsSideNavigationBarInLandscape() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(800.dp, 360.dp).testTag("root")) {
+                    StorageGateHero(StorageAccess.Ask, copy, false, {}, {}, navigationInsets = WindowInsets(right = 48.dp))
+                }
+            }
+        }
+        val root = onNodeWithTag("root").getBoundsInRoot()
+        val headline = onNodeWithText(copy.headline).getBoundsInRoot()
+        val button = onNodeWithText("Allow access").getBoundsInRoot()
+        assert(headline.right <= root.right - 48.dp) { "headline under side bar: $headline" }
+        assert(button.right <= root.right - 48.dp) { "button under side bar: $button" }
+        // Centred in the space left of the bar.
+        val mid = (root.right - 48.dp) / 2
+        assert(((headline.left + headline.right) / 2 - mid).value in -1f..1f) { "headline not centred: $headline" }
+    }
+
+    @Test
     fun blockedStepsWrapInsteadOfSqueezingOnNarrowScreens() = runComposeUiTest {
         setContent {
             MaterialTheme {

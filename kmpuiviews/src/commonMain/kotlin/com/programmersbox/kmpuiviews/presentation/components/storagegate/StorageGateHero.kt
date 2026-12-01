@@ -119,7 +119,12 @@ internal fun StorageGateHero(
         }
         val slidePx = with(LocalDensity.current) { 8.dp.roundToPx() }
         // The copy scrolls above the button, so the button never covers it on short screens.
-        Column(modifier = Modifier.fillMaxSize()) {
+        // Side navigation bars (landscape) pad the copy as well as the button.
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .windowInsetsPadding(navigationInsets.only(WindowInsetsSides.Horizontal))
+        ) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 modifier = Modifier
@@ -177,7 +182,7 @@ internal fun StorageGateHero(
                 // Only the part of the inset the parent padding has not consumed.
                 modifier = Modifier
                     .windowInsetsPadding(
-                        navigationInsets.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal)
+                        navigationInsets.only(WindowInsetsSides.Bottom)
                     ),
             ) {
                 Button(
