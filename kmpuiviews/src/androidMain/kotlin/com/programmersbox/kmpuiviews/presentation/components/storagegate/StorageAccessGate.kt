@@ -13,7 +13,6 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -64,7 +63,7 @@ fun StorageAccessGate(
         onPauseOrDispose { }
     }
 
-    LaunchedEffect(access.isOpen) { if (access.isOpen) onAccessOpen() }
+    AccessOpenEffect(access, onAccessOpen)
 
     val showNavBar = koinInject<ChangingSettingsRepository>().showNavBar
     // Only touch the bar when this gate hid it, so a granted screen never overrides another screen's choice.

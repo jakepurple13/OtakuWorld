@@ -193,6 +193,21 @@ class StorageGateTest {
         onNodeWithText("Allow all").performClick()
         assertEquals(1, requests)
     }
+
+    @Test
+    fun accessOpenFiresOnEveryOpenAccess() = runComposeUiTest {
+        var opens = 0
+        val access = mutableStateOf(StorageAccess.Ask)
+        setContent { AccessOpenEffect(access.value) { opens++ } }
+        waitForIdle()
+        assertEquals(0, opens)
+        access.value = StorageAccess.Partial
+        waitForIdle()
+        assertEquals(1, opens)
+        access.value = StorageAccess.Granted
+        waitForIdle()
+        assertEquals(2, opens)
+    }
 }
 
 @Composable

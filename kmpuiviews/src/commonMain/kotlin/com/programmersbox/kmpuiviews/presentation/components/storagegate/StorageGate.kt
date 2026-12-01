@@ -94,6 +94,14 @@ fun StorageGateScope.SelectedOnlyBanner(modifier: Modifier = Modifier) {
     }
 }
 
+/** Calls [onAccessOpen] each time [access] becomes [StorageAccess.Partial] or [StorageAccess.Granted]. */
+@Composable
+internal fun AccessOpenEffect(access: StorageAccess, onAccessOpen: () -> Unit) {
+    val currentOnAccessOpen by rememberUpdatedState(onAccessOpen)
+    // Keyed on access itself, so Partial to Granted fires again.
+    LaunchedEffect(access) { if (access.isOpen) currentOnAccessOpen() }
+}
+
 internal enum class GatePhase { Hidden, Locked, Unlocking, Open }
 
 internal fun nextGatePhase(current: GatePhase, access: StorageAccess): GatePhase = when {
