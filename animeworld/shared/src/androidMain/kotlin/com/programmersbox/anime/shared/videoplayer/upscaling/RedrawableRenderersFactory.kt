@@ -3,6 +3,7 @@ package com.programmersbox.anime.shared.videoplayer.upscaling
 import android.content.Context
 import android.os.Handler
 import androidx.annotation.OptIn
+import androidx.media3.common.Player
 import androidx.media3.common.VideoFrameProcessor
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.DefaultRenderersFactory
@@ -68,11 +69,14 @@ private class RedrawableVideoRenderer(builder: Builder) : MediaCodecVideoRendere
 }
 
 /**
- * While paused, redraws the last frame with the effects just set; playing, the next decoded frame
- * shows them anyway. Only valid on a player built with [RedrawableRenderersFactory]. The redrawn
- * frame also reaches the player's VideoFrameMetadataListener, like a decoded one.
+ * While paused on a ready frame, redraws it through the same effect chain, e.g. after the chain's
+ * mode changed. It replays Media3's cached frame, so it only works while the effect list is
+ * unchanged: a new list registers a new input stream, which clears that cache. Playing, the next
+ * decoded frame shows the change anyway; buffering is skipped too, since a redraw flushes frames
+ * queued for rendering. Only valid on a player built with [RedrawableRenderersFactory]. The
+ * redrawn frame also reaches the player's VideoFrameMetadataListener, like a decoded one.
  */
 @OptIn(UnstableApi::class)
 internal fun ExoPlayer.redrawIfPaused() {
-    if (!isPlaying) setVideoEffects(VideoFrameProcessor.REDRAW)
+    if (playbackState == Player.STATE_READY && !playWhenReady) setVideoEffects(VideoFrameProcessor.REDRAW)
 }

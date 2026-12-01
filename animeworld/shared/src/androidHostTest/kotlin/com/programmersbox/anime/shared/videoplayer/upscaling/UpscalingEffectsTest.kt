@@ -2,14 +2,29 @@ package com.programmersbox.anime.shared.videoplayer.upscaling
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 class UpscalingEffectsTest {
     @Test
-    fun effectCounts() {
-        assertTrue(upscalingEffects(Upscaling.Off, 2400, 1080).isEmpty())
-        assertEquals(2, upscalingEffects(Upscaling.Fsr, 2400, 1080).size)
-        assertEquals(5, upscalingEffects(Upscaling.Anime4k, 2400, 1080).size)
+    fun oneStableEffectForEveryMode() {
+        // One effect whose mode is read per frame, so a switch never swaps the effect list.
+        assertEquals(1, upscalingEffects(UpscalingModeHolder(Upscaling.Off), 2400, 1080).size)
+    }
+
+    @Test
+    fun passesPerMode() {
+        assertEquals(listOf(UpscalePass.Scale), upscalePasses(Upscaling.Off))
+        assertEquals(listOf(UpscalePass.Easu, UpscalePass.Rcas), upscalePasses(Upscaling.Fsr))
+        assertEquals(5, upscalePasses(Upscaling.Anime4k).size)
+        assertEquals(UpscalePass.Scale, upscalePasses(Upscaling.Anime4k).first())
+    }
+
+    @Test
+    fun everyModeEndsAtTheSameSize() {
+        // The chain's output size is fixed in configure, so a mode switch must not change it.
+        Upscaling.entries.forEach { mode ->
+            val size = upscalePasses(mode).fold(640 to 360) { (w, h), pass -> passOutputSize(pass, w, h, 2400, 1080) }
+            assertEquals(1280 to 720, size, "$mode")
+        }
     }
 
     @Test

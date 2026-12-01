@@ -178,6 +178,7 @@ import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.ColorInfo
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.RedrawableRenderersFactory
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingModeHolder
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSwitch
 import com.programmersbox.anime.shared.videoplayer.upscaling.needsPipeline
 import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingSwitch
@@ -634,6 +635,9 @@ fun VideoPlayer(
     val errorStorage = koinInject<StorageHolder>()
     val windowSize = LocalWindowInfo.current.containerSize
     val upscalingApplier = remember { UpscalingApplier() }
+    // This screen's listeners on the current player, dropped before a rebuild releases it: a release
+    // that times out reports an error, which would show "Playback failed" and close the player.
+    val playerListeners = remember { mutableListOf<Player.Listener>() }
 
     /**
      * Builds the player and makes it the ViewModel's. It gets the effects pipeline only when [mode]
@@ -657,6 +661,7 @@ fun VideoPlayer(
         val position = old.currentPosition
         val playWhenReady = old.playWhenReady
         val carryOver = PlayerCarryOver(old.trackSelectionParameters, old.playbackParameters)
+        playerListeners.forEach(old::removeListener)
         // Released first, so the old decoder is freed before the new one starts.
         old.release()
         newPlayer(mode, position, playWhenReady, carryOver)
@@ -691,7 +696,11 @@ fun VideoPlayer(
         }
         viewModel.pictureZoom.video = exoPlayer.videoSize.toPixels()
         exoPlayer.addListener(listener)
-        onDispose { exoPlayer.removeListener(listener) }
+        playerListeners += listener
+        onDispose {
+            playerListeners -= listener
+            exoPlayer.removeListener(listener)
+        }
     }
 
     var styledSubtitleView by remember { mutableStateOf<SubtitleView?>(null) }
@@ -709,7 +718,11 @@ fun VideoPlayer(
         }
         view.setCues(exoPlayer.currentCues.cues.map { it.raisable() })
         exoPlayer.addListener(cueListener)
-        onDispose { exoPlayer.removeListener(cueListener) }
+        playerListeners += cueListener
+        onDispose {
+            playerListeners -= cueListener
+            exoPlayer.removeListener(cueListener)
+        }
     }
 
     val upscalingWipe = rememberUpscalingWipe(initialUpscaling)
@@ -726,6 +739,8 @@ fun VideoPlayer(
             .distinctUntilChanged()
             // A pick mid-wipe cancels the running wipe, which ends it at once.
             .collectLatest { mode ->
+                // After a rebuild this effect still holds the released player until it restarts on the new one.
+                if (viewModel.exoPlayer !== exoPlayer) return@collectLatest
                 val first = !loaded
                 loaded = true
                 when (upscalingSwitch(hasPipeline, mode, upscalingSupport, hdrVideo)) {
@@ -757,8 +772,9 @@ fun VideoPlayer(
                 upscalingOverlay.show(frame)
                 try {
                     upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo, redrawIfPaused = false)
-                    // Paused, no new frame would ever come: redraw the last one with the new effects. The
-                    // redraw is asked for only once the frame listener is set, so its frame can't slip past.
+                    // Paused, no new frame would ever come: redraw the last one through the chain, now in the
+                    // new mode. The redraw is asked for only once the frame listener is set, so its frame
+                    // can't slip past.
                     upscalingWipe.switchTo(mode) { exoPlayer.awaitNextVideoFrame(onListening = exoPlayer::redrawIfPaused) }
                 } finally {
                     upscalingOverlay.hide()
@@ -917,20 +933,30 @@ private fun buildExoPlayer(
     }
 
 /**
- * Sets the player's upscaling effects, skipping calls that would change nothing. HDR video gets
- * none: the effects work in 8-bit RGBA and would clip it.
+ * Sets the player's upscaling. The effect list (one chain for the screen size) is installed once
+ * per player, screen size and HDR state; a mode change only flips the chain's mode, so the list
+ * stays the same and a paused frame can be redrawn. HDR video gets no effects at all: the chain
+ * works in 8-bit RGBA and would clip it.
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 private class UpscalingApplier {
-    private var applied: Pair<Upscaling, IntSize>? = null
+    private val mode = UpscalingModeHolder(Upscaling.Off)
+    private var installed: Triple<ExoPlayer, IntSize, Boolean>? = null
 
-    /** [redrawIfPaused] shows the change on a paused player's last frame; false when the caller redraws itself. */
+    /**
+     * [redrawIfPaused] shows a mode flip on a paused player's frame; false when the caller redraws
+     * itself. A newly installed list is not redrawn: it cleared the frame cache a redraw replays.
+     */
     fun apply(player: ExoPlayer, mode: Upscaling, screen: IntSize, hdr: Boolean, redrawIfPaused: Boolean = true) {
-        val key = (if (hdr) Upscaling.Off else mode) to screen
-        if (key == applied) return
-        applied = key
-        player.setVideoEffects(upscalingEffects(key.first, screen.width, screen.height))
-        if (redrawIfPaused) player.redrawIfPaused()
+        val flipped = this.mode.mode != mode
+        this.mode.mode = mode
+        val key = Triple(player, screen, hdr)
+        if (key != installed) {
+            installed = key
+            player.setVideoEffects(if (hdr) emptyList() else upscalingEffects(this.mode, screen.width, screen.height))
+            return
+        }
+        if (flipped && !hdr && redrawIfPaused) player.redrawIfPaused()
     }
 }
 
