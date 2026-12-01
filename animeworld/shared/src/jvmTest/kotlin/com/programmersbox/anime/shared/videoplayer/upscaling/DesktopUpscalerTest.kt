@@ -45,6 +45,25 @@ class DesktopUpscalerTest {
         assertEquals(darkestColumn(a), darkestColumn(b), absoluteTolerance = 2f)
     }
 
+    @Test
+    fun easuFollowsLetterboxedDst() {
+        val src = blackLineOnWhite(64, 36)
+        val unboxed = darkestColumn(DesktopUpscaler.render(Upscaling.Fsr, src, 192, 108))
+        // Same 192x108 picture drawn at (40, 20) inside a bigger, letterboxed surface.
+        val surface = Surface.makeRasterN32Premul(272, 148)
+        surface.canvas.clear(Color.WHITE)
+        val dst = Rect.makeXYWH(40f, 20f, 192f, 108f)
+        Paint().use { paint ->
+            paint.shader = DesktopUpscaler.baseShader(Upscaling.Fsr, src, dst)
+            surface.canvas.drawRect(dst, paint)
+        }
+        val boxed = surface.makeImageSnapshot()
+        val y = 20 + 54
+        val bitmap = pixels(boxed)
+        val darkest = (0 until boxed.width).minBy { luma(bitmap.getColor(it, y)) }
+        assertEquals(unboxed + 40f, darkest.toFloat(), absoluteTolerance = 1f)
+    }
+
     private fun solid(w: Int, h: Int, color: Int): Image {
         val surface = Surface.makeRasterN32Premul(w, h)
         surface.canvas.clear(color)

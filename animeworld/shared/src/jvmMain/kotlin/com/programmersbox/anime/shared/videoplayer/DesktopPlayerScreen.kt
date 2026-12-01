@@ -72,6 +72,29 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.RenderEffect
+import androidx.compose.ui.graphics.asComposeRenderEffect
+import androidx.compose.ui.graphics.asSkiaBitmap
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.layer.GraphicsLayer
+import androidx.compose.ui.graphics.layer.drawLayer
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.rememberGraphicsLayer
+import androidx.compose.ui.unit.IntRect
+import com.programmersbox.anime.shared.videoplayer.upscaling.DesktopUpscaler
+import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingWipe
+import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
+import com.programmersbox.anime.shared.videoplayer.upscaling.desktopUpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.effective
+import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWipe
+import com.programmersbox.anime.shared.videoplayer.upscaling.wipeSplit
+import org.jetbrains.skia.Image as SkiaImage
+import org.jetbrains.skia.Paint as SkiaPaint
+import org.jetbrains.skia.Rect as SkiaRect
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -189,6 +212,11 @@ fun DesktopPlayerScreen(
     val feedback = remember { PlayerFeedback() }
     val fullscreen = rememberFullscreen()
     val zoom = rememberPictureZoom(player, showUrl)
+    val savedUpscaling by videoPlayerUpscaling.asState()
+    val window = LocalAwtWindow.current as? ComposeWindow
+    val upscalingSupport = remember(window) { desktopUpscalingSupport(window?.renderApi) }
+    val upscalingWipe = rememberUpscalingWipe(savedUpscaling.effective(upscalingSupport))
+    LaunchedEffect(savedUpscaling, upscalingSupport) { upscalingWipe.switchTo(savedUpscaling.effective(upscalingSupport)) }
     var pictureSizeOpen by remember { mutableStateOf(false) }
 
     val barInteraction = remember { MutableInteractionSource() }
@@ -378,6 +406,7 @@ fun DesktopPlayerScreen(
         VideoFrame(
             player.frame.collectAsState(),
             zoom,
+            upscalingWipe,
             Modifier
                 .fillMaxSize()
                 .playerBlurSource(blur, style)
@@ -551,20 +580,109 @@ private fun RowScope.VolumeControl(volume: Int, muted: Boolean, onToggleMute: ()
 }
 
 /**
- * Draws the latest frame at [zoom]'s picture size, clipped to the player. Reading the frame and the
- * zoom only in the draw phase keeps frames and zoom changes from recomposing.
+ * Draws the latest frame at [zoom]'s picture size, clipped to the player, upscaled with [wipe]'s
+ * mode. While a wipe runs, each side of the divider shows its own mode. Reading the frame, the zoom
+ * and the wipe progress only in the draw phase keeps frames, zoom changes and the wipe from
+ * recomposing.
  */
 @Composable
-private fun VideoFrame(frame: State<ImageBitmap?>, zoom: PictureZoomState, modifier: Modifier) {
+private fun VideoFrame(frame: State<ImageBitmap?>, zoom: PictureZoomState, wipe: UpscalingWipe, modifier: Modifier) {
+    val shownLayer = rememberGraphicsLayer()
+    val previousLayer = rememberGraphicsLayer()
+    val filters = remember { UpscaleFilters() }
     Canvas(modifier.clipToBounds()) {
         val image = frame.value ?: return@Canvas
         val rect = zoom.place(size, Size(image.width.toFloat(), image.height.toFloat())) ?: return@Canvas
-        drawImage(
-            image = image,
-            dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
-            dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
-            filterQuality = FilterQuality.Low,
+        val dst = IntRect(
+            IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
+            IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
         )
+        val previous = wipe.previous
+        if (previous == null) {
+            drawUpscaled(shownLayer, wipe.shown, image, dst, filters)
+            return@Canvas
+        }
+        // Each layer gets the whole frame and is clipped afterwards, so the filters see real neighbours at the divider.
+        val split = wipeSplit(wipe.progress, wipe.direction)
+        val w = size.width
+        clipRect(left = split.newStart * w, right = split.newEnd * w) {
+            drawUpscaled(shownLayer, wipe.shown, image, dst, filters)
+        }
+        val (oldStart, oldEnd) = if (wipe.direction == WipeDirection.Forward) split.newEnd to 1f else 0f to split.newStart
+        clipRect(left = oldStart * w, right = oldEnd * w) {
+            drawUpscaled(previousLayer, previous, image, dst, filters)
+        }
+        drawWipeLine(split.lineX * w)
+    }
+}
+
+/**
+ * Draws [image] into [dst] with [mode]. Upscaled modes are recorded into [layer] so its post filter
+ * runs over the scaled pixels. DrawScope sizes are already in device pixels and the layer records
+ * at identity scale, so the shaders' one-unit neighbour offsets land on single pixels.
+ */
+private fun DrawScope.drawUpscaled(
+    layer: GraphicsLayer,
+    mode: Upscaling,
+    image: ImageBitmap,
+    dst: IntRect,
+    filters: UpscaleFilters,
+) {
+    if (mode == Upscaling.Off) {
+        drawImage(image, dstOffset = dst.topLeft, dstSize = dst.size, filterQuality = FilterQuality.Low)
+        return
+    }
+    layer.renderEffect = filters.get(mode, dst.width.toFloat() / image.width)
+    layer.record {
+        val skiaDst = SkiaRect.makeLTRB(dst.left.toFloat(), dst.top.toFloat(), dst.right.toFloat(), dst.bottom.toFloat())
+        SkiaImage.makeFromBitmap(image.asSkiaBitmap()).use { skiaImage ->
+            val base = DesktopUpscaler.baseShader(mode, skiaImage, skiaDst)
+            if (base == null) {
+                drawImage(image, dstOffset = dst.topLeft, dstSize = dst.size, filterQuality = FilterQuality.Low)
+            } else {
+                base.use { shader ->
+                    SkiaPaint().use { paint ->
+                        paint.shader = shader
+                        drawIntoCanvas { it.nativeCanvas.drawRect(skiaDst, paint) }
+                    }
+                }
+            }
+        }
+    }
+    drawLayer(layer)
+}
+
+/** The wipe divider: a 2 dp white line with a soft glow either side. */
+private fun DrawScope.drawWipeLine(x: Float) {
+    val glow = 8.dp.toPx()
+    drawRect(
+        brush = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            0.5f to Color.White.copy(alpha = 0.6f),
+            1f to Color.Transparent,
+            startX = x - glow,
+            endX = x + glow,
+        ),
+        topLeft = Offset(x - glow, 0f),
+        size = Size(glow * 2, size.height),
+    )
+    val line = 2.dp.toPx()
+    drawRect(Color.White, topLeft = Offset(x - line / 2, 0f), size = Size(line, size.height))
+}
+
+/**
+ * Post filters as render effects, kept per mode so frames reuse one effect. The scale is rounded
+ * to 0.01 so a resize only rebuilds once it changes the filter noticeably.
+ */
+private class UpscaleFilters {
+    private val cache = HashMap<Upscaling, Pair<Int, RenderEffect?>>()
+
+    fun get(mode: Upscaling, scale: Float): RenderEffect? {
+        val key = (scale * 100).roundToInt()
+        cache[mode]?.let { (cachedKey, effect) -> if (cachedKey == key) return effect }
+        val effect = DesktopUpscaler.postFilter(mode, key / 100f)?.asComposeRenderEffect()
+        cache[mode] = key to effect
+        return effect
     }
 }
 

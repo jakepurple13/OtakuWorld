@@ -41,11 +41,14 @@ object DesktopUpscaler {
         if (mode != Upscaling.Fsr) return null
         val scaleX = image.width / dst.width
         val scaleY = image.height / dst.height
-        return RuntimeShaderBuilder(easu).run {
-            child("image", image.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, nearest))
-            uniform("con0", scaleX, scaleY, 0.5f * scaleX - 0.5f, 0.5f * scaleY - 0.5f)
-            uniform("dstOrigin", dst.left, dst.top)
-            makeShader()
+        // Skia ref-counts the child and builder, so closing them here only drops this side's refs.
+        return image.makeShader(FilterTileMode.CLAMP, FilterTileMode.CLAMP, nearest).use { child ->
+            RuntimeShaderBuilder(easu).use { builder ->
+                builder.child("image", child)
+                builder.uniform("con0", scaleX, scaleY, 0.5f * scaleX - 0.5f, 0.5f * scaleY - 0.5f)
+                builder.uniform("dstOrigin", dst.left, dst.top)
+                builder.makeShader()
+            }
         }
     }
 
