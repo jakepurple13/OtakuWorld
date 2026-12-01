@@ -554,7 +554,6 @@ fun VideoPlayer(
                 seekTo(context.loadPosition(viewModel))
                 playWhenReady = true
                 videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-                repeatMode = Player.REPEAT_MODE_ONE
                 viewModel.defaultSubtitle?.let { viewModel.subtitles[it].lang }?.let { lang ->
                     trackSelectionParameters = trackSelectionParameters.buildUpon()
                         .setPreferredTextLanguage(lang)
@@ -579,6 +578,11 @@ fun VideoPlayer(
                 }
                 notifier.error("Playback failed", error.message)
                 navController.popBackStack()
+            }
+
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                // Leave the player when the episode ends instead of replaying it.
+                if (playbackState == Player.STATE_ENDED) navController.popBackStack()
             }
 
             override fun onTracksChanged(tracks: Tracks) {
@@ -661,7 +665,9 @@ fun VideoPlayer(
     DisposableEffect(Unit) {
         onDispose {
             viewModel.onPlaybackProgress(exoPlayer.currentPosition, exoPlayer.duration)
-            context.savePosition(viewModel, exoPlayer.currentPosition)
+            // A finished episode resumes from the start next time, not at its end.
+            val ended = exoPlayer.playbackState == Player.STATE_ENDED
+            context.savePosition(viewModel, if (ended) 0L else exoPlayer.currentPosition)
             // A rotation keeps the player in the ViewModel for the recreated screen; it releases it if never reused.
             if (activity?.isChangingConfigurations != true) {
                 exoPlayer.release()
