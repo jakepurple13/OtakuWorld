@@ -178,6 +178,11 @@ import androidx.compose.ui.unit.IntSize
 import androidx.media3.common.ColorInfo
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.anime.shared.videoplayer.upscaling.RedrawableRenderersFactory
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSwitch
+import com.programmersbox.anime.shared.videoplayer.upscaling.needsPipeline
+import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingSwitch
+import androidx.media3.common.PlaybackParameters
+import androidx.media3.common.TrackSelectionParameters
 import com.programmersbox.anime.shared.videoplayer.upscaling.redrawIfPaused
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
@@ -575,7 +580,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
 @Composable
 private fun BufferingOverlay(exoPlayer: ExoPlayer, posterUrl: String?, onFirstFrame: () -> Unit = {}) {
     var buffering by remember(exoPlayer) { mutableStateOf(exoPlayer.playbackState == Player.STATE_BUFFERING) }
-    var firstFrame by remember(exoPlayer) { mutableStateOf(false) }
+    // Not keyed on the player: after an upscaling rebuild only the rebuffer shows, not the poster again.
+    var firstFrame by remember { mutableStateOf(false) }
     var percent by remember(exoPlayer) { mutableStateOf(0) }
 
     DisposableEffect(exoPlayer) {
@@ -629,43 +635,36 @@ fun VideoPlayer(
     val windowSize = LocalWindowInfo.current.containerSize
     val upscalingApplier = remember { UpscalingApplier() }
 
-    val exoPlayer = remember {
-        // Kept in the ViewModel across the forced rotation, so the stream is only prepared once.
-        viewModel.exoPlayer ?: ExoPlayer.Builder(context)
-            // Lets a paused player redraw its last frame when the upscaling mode changes.
-            .apply { if (upscalingSupport != UpscalingSupport.None) setRenderersFactory(RedrawableRenderersFactory(context)) }
-            .setHandleAudioBecomingNoisy(true)
-            .setAudioAttributes(
-                AudioAttributes.Builder()
-                    .setUsage(C.USAGE_MEDIA)
-                    .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
-                    .build(),
-                /* handleAudioFocus = */ true
-            )
-            .build()
-            .apply {
-                // Effects can only be changed during playback if some were set before prepare().
-                if (upscalingSupport != UpscalingSupport.None) {
-                    upscalingApplier.apply(this, initialUpscaling, windowSize, hdr = false, redrawIfPaused = false)
-                }
-                setMediaSource(source)
-                prepare()
-                seekTo(context.loadPosition(viewModel))
-                playWhenReady = true
-                videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
-                repeatMode = Player.REPEAT_MODE_ONE
-                viewModel.defaultSubtitle?.let { viewModel.subtitles[it].lang }?.let { lang ->
-                    trackSelectionParameters = trackSelectionParameters.buildUpon()
-                        .setPreferredTextLanguage(lang)
-                        .build()
-                }
-                if (viewModel.initialSubtitleStyle?.autoEnable == false) {
-                    trackSelectionParameters = trackSelectionParameters.buildUpon()
-                        .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
-                        .build()
-                }
-            }
-            .also { viewModel.exoPlayer = it }
+    /**
+     * Builds the player and makes it the ViewModel's. It gets the effects pipeline only when [mode]
+     * needs it, so a player started with upscaling Off plays the normal way and costs nothing.
+     */
+    fun newPlayer(mode: Upscaling, startPositionMs: Long, playWhenReady: Boolean, carryOver: PlayerCarryOver?): ExoPlayer {
+        val pipeline = needsPipeline(mode, upscalingSupport, hdr = false)
+        val setEffects: ((ExoPlayer) -> Unit)? = if (pipeline) {
+            { upscalingApplier.apply(it, mode, windowSize, hdr = false, redrawIfPaused = false) }
+        } else {
+            null
+        }
+        return buildExoPlayer(context, viewModel, source, startPositionMs, playWhenReady, carryOver, setEffects).also {
+            viewModel.exoPlayer = it
+            viewModel.exoPlayerHasUpscalingPipeline = pipeline
+        }
+    }
+
+    /** Swaps a player without the pipeline for one with it, at the same spot: Media3 can't add effects mid-playback. */
+    fun rebuildWithPipeline(old: ExoPlayer, mode: Upscaling) {
+        val position = old.currentPosition
+        val playWhenReady = old.playWhenReady
+        val carryOver = PlayerCarryOver(old.trackSelectionParameters, old.playbackParameters)
+        // Released first, so the old decoder is freed before the new one starts.
+        old.release()
+        newPlayer(mode, position, playWhenReady, carryOver)
+    }
+
+    // Kept in the ViewModel across the forced rotation, so the stream is only prepared once; a rebuild replaces it.
+    val exoPlayer = viewModel.exoPlayer ?: remember {
+        newPlayer(initialUpscaling, context.loadPosition(viewModel), playWhenReady = true, carryOver = null)
     }
 
     var hdrVideo by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks.hasHdrVideo()) }
@@ -717,17 +716,32 @@ fun VideoPlayer(
     val upscalingOverlay = remember { UpscalingOverlay() }
     // A new window size or HDR state reapplies the effects with no wipe; so does the first value
     // (the stored setting). Only a later pick snapshots the frame and wipes to the new mode.
+    // A player started Off has no pipeline: turning upscaling on rebuilds it (a brief rebuffer, no wipe).
     LaunchedEffect(exoPlayer, upscalingSupport, windowSize, hdrVideo) {
-        // Without effects set before prepare() the player has no effects pipeline to change.
         if (upscalingSupport == UpscalingSupport.None) return@LaunchedEffect
+        val hasPipeline = viewModel.exoPlayerHasUpscalingPipeline
         var loaded = false
         videoPlayerUpscaling.asFlow()
             .map { it.effective(upscalingSupport) }
             .distinctUntilChanged()
             // A pick mid-wipe cancels the running wipe, which ends it at once.
             .collectLatest { mode ->
-                if (!loaded) {
-                    loaded = true
+                val first = !loaded
+                loaded = true
+                when (upscalingSwitch(hasPipeline, mode, upscalingSupport, hdrVideo)) {
+                    UpscalingSwitch.Snap -> {
+                        upscalingWipe.snapTo(mode)
+                        return@collectLatest
+                    }
+                    UpscalingSwitch.Rebuild -> {
+                        upscalingWipe.snapTo(mode)
+                        // The new player restarts this effect (it is keyed on the player), which then applies live.
+                        rebuildWithPipeline(exoPlayer, mode)
+                        return@collectLatest
+                    }
+                    UpscalingSwitch.Live -> Unit
+                }
+                if (first) {
                     upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
                     upscalingWipe.snapTo(mode)
                     return@collectLatest
@@ -763,6 +777,8 @@ fun VideoPlayer(
             onRelease = { it.player = null },
             // Reads the zoom state, so it reruns whenever the size, pan, video or view size changes.
             update = { view ->
+                // Set here, not in the factory, so a rebuilt player is attached too.
+                view.player = viewModel.exoPlayer
                 val values = viewModel.pictureZoom.surfaceValues()
                 view.videoSurfaceView?.let { applySurfaceTransform(it, values) }
                 // The snapshot sits on the surface, so it follows pinch zoom too.
@@ -784,7 +800,6 @@ fun VideoPlayer(
                     resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
                     keepScreenOn = true
 
-                    player = exoPlayer
                     layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
 
                     // The stock layout puts the SubtitleView inside the content frame, which a cropping resize
@@ -834,16 +849,72 @@ fun VideoPlayer(
     }
     DisposableEffect(Unit) {
         onDispose {
-            viewModel.onPlaybackProgress(exoPlayer.currentPosition, exoPlayer.duration)
-            context.savePosition(viewModel, exoPlayer.currentPosition)
+            // The current player, which a rebuild may have swapped since this effect started.
+            val player = viewModel.exoPlayer ?: return@onDispose
+            viewModel.onPlaybackProgress(player.currentPosition, player.duration)
+            context.savePosition(viewModel, player.currentPosition)
             // A rotation keeps the player in the ViewModel for the recreated screen; it releases it if never reused.
             if (activity?.isChangingConfigurations != true) {
-                exoPlayer.release()
+                player.release()
                 viewModel.exoPlayer = null
             }
         }
     }
 }
+
+/** What a rebuilt player keeps from the one it replaces: track picks (subtitles, audio) and speed. */
+private class PlayerCarryOver(val tracks: TrackSelectionParameters, val speed: PlaybackParameters)
+
+/**
+ * Builds and prepares the player for [source] at [startPositionMs]. [setEffects] runs before
+ * prepare(), the only time Media3 gives a player an effects pipeline, and also brings in the
+ * redrawable renderers so a paused frame shows later changes. Null builds the stock player.
+ * Without [carryOver] the episode's subtitle defaults apply.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun buildExoPlayer(
+    context: Context,
+    viewModel: VideoViewModel,
+    source: MediaSource,
+    startPositionMs: Long,
+    playWhenReady: Boolean,
+    carryOver: PlayerCarryOver?,
+    setEffects: ((ExoPlayer) -> Unit)?,
+): ExoPlayer = ExoPlayer.Builder(context)
+    .apply { if (setEffects != null) setRenderersFactory(RedrawableRenderersFactory(context)) }
+    .setHandleAudioBecomingNoisy(true)
+    .setAudioAttributes(
+        AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build(),
+        /* handleAudioFocus = */ true
+    )
+    .build()
+    .apply {
+        setEffects?.invoke(this)
+        setMediaSource(source)
+        prepare()
+        seekTo(startPositionMs)
+        this.playWhenReady = playWhenReady
+        videoScalingMode = C.VIDEO_SCALING_MODE_SCALE_TO_FIT_WITH_CROPPING
+        repeatMode = Player.REPEAT_MODE_ONE
+        if (carryOver != null) {
+            trackSelectionParameters = carryOver.tracks
+            playbackParameters = carryOver.speed
+            return@apply
+        }
+        viewModel.defaultSubtitle?.let { viewModel.subtitles[it].lang }?.let { lang ->
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setPreferredTextLanguage(lang)
+                .build()
+        }
+        if (viewModel.initialSubtitleStyle?.autoEnable == false) {
+            trackSelectionParameters = trackSelectionParameters.buildUpon()
+                .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+                .build()
+        }
+    }
 
 /**
  * Sets the player's upscaling effects, skipping calls that would change nothing. HDR video gets

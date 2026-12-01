@@ -119,7 +119,7 @@ Anime4K uses more battery on phones and can drop frames on older ones. If playba
 
 ### Change it while you watch
 
-Tap the sparkle button in the top bar of the player. A small panel lists the three modes. Pick one and the new picture wipes in. Tap **Upscaling settings** to open the full setting without leaving the video. Your place in the episode is kept.
+Tap the sparkle button in the top bar of the player. A small panel lists the three modes. Pick one and the new picture wipes in. On a phone, if the episode started with upscaling Off, turning it on restarts the player at the same spot instead: the video rebuffers for a moment, with no wipe. Tap **Upscaling settings** to open the full setting without leaving the video. Your place in the episode is kept.
 
 On desktop you can also:
 

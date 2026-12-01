@@ -68,7 +68,8 @@ On every mode change from the player, the new picture wipes over the old one in 
 left to right; to an earlier one (incl. U wrap Anime4K → Off) wipes right to left. A new pick mid-wipe snaps the
 current wipe to its end first.
 - Desktop: draws the real previous-mode and new-mode frames, clipped.
-- Android: snapshot the current frame, apply the new effects, then wipe the snapshot away once the first new frame renders (fallback 500 ms).
+- Android: snapshot the current frame, apply the new effects, then wipe the snapshot away once the first new frame renders (fallback 500 ms). Paused, the last frame is redrawn with the new effects (`VideoFrameProcessor.REDRAW`).
+- Android pipeline: only a player that starts with an effective FSR/Anime4K mode gets effects before `prepare()` and the redrawable renderer; one that starts Off plays the normal way at no cost. Turning upscaling on from such a player rebuilds it at the same position, track picks and play state (brief rebuffer, no wipe). Once built with the pipeline, every switch (including to Off) is live with the wipe.
 
 ## Out of scope
 
