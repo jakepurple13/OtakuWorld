@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.components.storagegate
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
@@ -8,10 +9,13 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -19,6 +23,7 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class StorageGateTest {
@@ -101,6 +106,26 @@ class StorageGateTest {
         mainClock.advanceTimeBy(2500)
         assertNoFrames()
         onNodeWithTag("content").assertIsDisplayed()
+    }
+
+    @Test
+    fun lateTargetShowsAfterItsFrameFades() = runComposeUiTest {
+        val late = mutableStateOf(false)
+        val access = setGate(StorageAccess.Ask) {
+            Column(Modifier.testTag("content")) {
+                if (late.value) {
+                    Box(Modifier.testTag("late").size(40.dp).gateFrame(0).background(Color.Red))
+                }
+            }
+        }
+        mainClock.advanceTimeByFrame()
+        access.value = StorageAccess.Granted
+        // Past the 1200 ms target wait: frame 0 is fading because it had no target.
+        mainClock.advanceTimeBy(1250)
+        late.value = true
+        mainClock.advanceTimeBy(200)
+        val pixel = onNodeWithTag("late").captureToImage().toPixelMap()[20, 20]
+        assertTrue(pixel.red > pixel.green + 0.3f, "late thumbnail still hidden: $pixel")
     }
 
     @Test

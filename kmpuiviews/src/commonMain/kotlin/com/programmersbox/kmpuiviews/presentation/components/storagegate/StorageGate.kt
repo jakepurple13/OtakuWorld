@@ -40,14 +40,15 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.toSize
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
@@ -130,9 +131,13 @@ private class GateScopeImpl(
 ) : StorageGateScope {
     override fun requestFullAccess() = onRequestFullAccess()
 
-    override fun Modifier.gateFrame(index: Int): Modifier = this
-        .onGloballyPositioned { targets[index] = it.boundsInRoot() }
-        .graphicsLayer { alpha = if (hidden.getOrElse(index) { false }) 0f else 1f }
+    override fun Modifier.gateFrame(index: Int): Modifier {
+        if (index !in 0 until FRAME_COUNT) return this
+        // Unclipped bounds, so a partly clipped thumbnail still reports its full size.
+        return this
+            .onGloballyPositioned { targets[index] = Rect(it.positionInRoot(), it.size.toSize()) }
+            .graphicsLayer { alpha = if (hidden[index]) 0f else 1f }
+    }
 }
 
 /** Rest bounds of frame [index] in the gate's local space. */
@@ -219,6 +224,8 @@ fun StorageGate(
                         val target = found[i]
                         launch {
                             if (target == null || stackRect == null) {
+                                // A thumbnail that reports later shows normally.
+                                hidden[i] = false
                                 launch { anim.scales[i].animateTo(0.8f, tween(300)) }
                                 anim.alphas[i].animateTo(0f, tween(300))
                             } else {
@@ -241,7 +248,7 @@ fun StorageGate(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .onGloballyPositioned { origin = it.boundsInRoot().topLeft }
+            .onGloballyPositioned { origin = it.positionInRoot() }
     ) {
         if (showContent) {
             Box(
