@@ -87,6 +87,10 @@ actual class DownloadedMediaHandler(
         }
     }
 
+    actual fun refresh() {
+        refresh.tryEmit(Unit)
+    }
+
     actual fun clear() {
         unregister()
         scope.cancel()

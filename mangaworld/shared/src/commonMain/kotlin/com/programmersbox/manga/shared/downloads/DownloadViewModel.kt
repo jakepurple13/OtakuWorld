@@ -73,6 +73,10 @@ class DownloadViewModel(
         downloadedMediaHandler.init("")
     }
 
+    fun refresh() {
+        downloadedMediaHandler.refresh()
+    }
+
     fun cancelDownload(chapterUrl: String) {
         mangaDownloadManager.cancelDownload(chapterUrl)
     }

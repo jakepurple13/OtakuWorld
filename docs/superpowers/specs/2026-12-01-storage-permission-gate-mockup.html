@@ -1,0 +1,513 @@
+<title>Storage Permission Screens</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: proposal sections, each = state controls + two live phone mocks (AnimeWorld / MangaWorld) + Compose notes column */
+:root{
+  --bg:#f5f5f8; --panel:#ffffff; --fg:#1b1b22; --muted:#5d5d6c; --line:#dedde6; --accent:#5b4bd6;
+  --bezel:#22222a;
+  --s-bg:#fbfaff; --s-surf:#efedf6; --s-surf2:#e5e2ef; --s-fg:#1c1b20; --s-muted:#63616c; --s-sk:#d9d6e2; --scrim:rgba(10,10,20,.42);
+  --bad:#b3261e; --good:#1f7a4d;
+  --display:"Space Grotesk",system-ui,sans-serif; --body:"Inter",system-ui,sans-serif;
+  --droid:"Roboto Flex","Roboto",system-ui,sans-serif; --mono:"JetBrains Mono",ui-monospace,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#111116; --panel:#1a1a21; --fg:#ececf2; --muted:#a3a2b3; --line:#2e2d38; --accent:#a99cff;
+  --bezel:#000;
+  --s-bg:#141318; --s-surf:#211f27; --s-surf2:#2b2932; --s-fg:#e6e1ea; --s-muted:#aaa6b4; --s-sk:#34313c; --scrim:rgba(0,0,0,.6);
+  --bad:#f2b8b5; --good:#7fd6a6; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#111116; --panel:#1a1a21; --fg:#ececf2; --muted:#a3a2b3; --line:#2e2d38; --accent:#a99cff;
+  --bezel:#000;
+  --s-bg:#141318; --s-surf:#211f27; --s-surf2:#2b2932; --s-fg:#e6e1ea; --s-muted:#aaa6b4; --s-sk:#34313c; --scrim:rgba(0,0,0,.6);
+  --bad:#f2b8b5; --good:#7fd6a6; color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:15px/1.55 var(--body);margin:0}
+.wrap{max-width:1180px;margin:0 auto;padding-block:40px 80px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0;letter-spacing:-.01em}
+h1{font-size:2.2rem;line-height:1.1}
+h2{font-size:1.5rem}
+h3{font-size:1rem}
+p{margin:0}
+.lede{color:var(--muted);max-width:64ch;margin-top:10px}
+.eyebrow{font:600 .72rem/1 var(--body);letter-spacing:.09em;text-transform:uppercase;color:var(--accent)}
+code{font-family:var(--mono);font-size:.84em;background:color-mix(in srgb,var(--accent) 10%,transparent);padding:1px 5px;border-radius:5px}
+section{margin-top:48px;padding-top:32px;border-top:1px solid var(--line)}
+.sec-head{display:flex;flex-direction:column;gap:6px;margin-bottom:18px}
+.sec-head p{color:var(--muted);max-width:70ch}
+
+.stage{display:grid;grid-template-columns:auto minmax(0,1fr);gap:28px;align-items:start}
+@media (max-width:900px){.stage{grid-template-columns:minmax(0,1fr)}}
+.phones{display:flex;gap:22px;flex-wrap:wrap;justify-content:center}
+.ph-col{display:flex;flex-direction:column;align-items:center;gap:8px}
+.ph-label{font:500 .8rem var(--body);color:var(--muted)}
+
+.controls{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:16px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;overflow:hidden;background:var(--panel)}
+.seg button{font:500 .82rem var(--body);color:var(--fg);background:none;border:0;padding:7px 14px;cursor:pointer;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--accent)}
+.play{font:600 .82rem var(--body);background:var(--accent);color:var(--panel);border:0;border-radius:999px;padding:8px 16px;cursor:pointer}
+button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.hint{font-size:.8rem;color:var(--muted)}
+
+.notes{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:20px;display:flex;flex-direction:column;gap:14px;min-width:0}
+.notes h3{font-size:.95rem}
+.notes ul{margin:0;padding-left:18px;display:flex;flex-direction:column;gap:6px;color:var(--muted);font-size:.9rem}
+.notes li b{color:var(--fg);font-weight:600}
+.verdict{display:flex;gap:8px;flex-wrap:wrap}
+.tag{font:500 .75rem var(--body);padding:3px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.tag.pro{color:var(--good);border-color:color-mix(in srgb,var(--good) 40%,transparent)}
+.tag.con{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,transparent)}
+
+.issues{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:10px;counter-reset:i}
+.issues li{display:grid;grid-template-columns:26px minmax(0,1fr);gap:10px;font-size:.92rem;color:var(--muted)}
+.issues li::before{counter-increment:i;content:counter(i);font:600 .75rem var(--mono);color:var(--bad);border:1px solid color-mix(in srgb,var(--bad) 40%,transparent);border-radius:50%;width:24px;height:24px;display:grid;place-items:center}
+.issues b{color:var(--fg);font-weight:600}
+pre{font:12.5px/1.55 var(--mono);background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px;overflow-x:auto;margin:0}
+
+/* ---------- phone ---------- */
+.phone{--a:#7b5cf0;width:262px;height:540px;border-radius:36px;border:8px solid var(--bezel);background:var(--s-bg);color:var(--s-fg);position:relative;overflow:hidden;font-family:var(--droid);flex:none;box-shadow:0 18px 40px -22px rgba(20,10,60,.5)}
+.phone.manga{--a:#1f8f80}
+.phone{--ac:color-mix(in srgb,var(--a) 18%,var(--s-bg));--on-ac:color-mix(in srgb,var(--a) 75%,var(--s-fg))}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column}
+.sb{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 18px;font-size:11px;font-weight:500;flex:none}
+.sb i{display:inline-flex;gap:4px}
+.sb i::before,.sb i::after{content:"";width:12px;height:8px;border-radius:2px;background:var(--s-fg);opacity:.75}
+.ab{height:48px;display:flex;align-items:center;gap:12px;padding:0 10px;flex:none}
+.ab b{font-size:17px;font-weight:500;flex:1}
+.ab svg{width:20px;height:20px;fill:var(--s-fg)}
+.ab .ib{width:34px;height:34px;display:grid;place-items:center;border-radius:50%}
+.content{position:relative;flex:1;min-height:0;overflow:hidden}
+.list{display:flex;flex-direction:column;gap:4px;padding:4px 10px}
+.row{display:flex;gap:10px;align-items:center;padding:7px 8px;border-radius:14px;background:var(--s-surf)}
+.thumb{flex:none;border-radius:8px;background:linear-gradient(135deg,hsl(var(--h) 65% 58%),hsl(calc(var(--h) + 40) 60% 38%))}
+.anime .thumb{width:66px;height:38px}
+.manga .thumb{width:36px;height:50px;border-radius:5px}
+.meta{display:flex;flex-direction:column;min-width:0;gap:2px}
+.meta b{font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.meta span{font-size:11px;color:var(--s-muted)}
+.sk .thumb{background:var(--s-sk)}
+.sk .meta b,.sk .meta span{color:transparent;background:var(--s-sk);border-radius:4px;width:110px;height:10px}
+.sk .meta span{width:70px;height:8px}
+.btn{font:500 13px var(--droid);border:0;border-radius:999px;padding:10px 18px;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.btn.p{background:var(--a);color:#fff}
+.btn.t{background:none;color:var(--on-ac)}
+.btn.tonal{background:var(--ac);color:var(--on-ac)}
+.btn svg{width:16px;height:16px;fill:currentColor}
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:4px;font-size:11px;color:var(--s-muted)}
+.steps span{background:var(--s-surf2);color:var(--s-fg);border-radius:6px;padding:2px 7px}
+.icon-c{width:44px;height:44px;border-radius:50%;background:var(--ac);display:grid;place-items:center}
+.icon-c svg{width:22px;height:22px;fill:var(--on-ac)}
+
+/* system dialog + settings overlays */
+.sys{position:absolute;inset:0;background:var(--scrim);display:flex;align-items:center;justify-content:center;padding:16px;z-index:5;animation:fade .2s ease}
+.sys .dlg{background:var(--s-surf);border-radius:26px;padding:20px 16px 12px;display:flex;flex-direction:column;align-items:center;gap:12px;text-align:center;animation:pop .25s cubic-bezier(.2,.9,.3,1.2)}
+.sys .dlg p{font-size:14px;line-height:1.35}
+.sys .opts{display:flex;flex-direction:column;gap:6px;width:100%}
+.sys .opts button{font:500 13px var(--droid);border:0;border-radius:999px;padding:10px;background:var(--s-surf2);color:var(--s-fg);cursor:pointer}
+.sys .opts button.y{background:var(--a);color:#fff}
+.set{position:absolute;inset:0;background:var(--s-bg);z-index:6;display:flex;flex-direction:column;animation:slidein .28s cubic-bezier(.2,.8,.2,1)}
+.set .ab b{font-size:15px}
+.set .grp{margin:6px 12px;background:var(--s-surf);border-radius:18px;padding:6px}
+.set label{display:flex;align-items:center;gap:10px;padding:10px;font-size:13px;cursor:pointer}
+.set input{accent-color:var(--a)}
+.set .cap{font-size:11px;color:var(--s-muted);padding:8px 22px}
+.set.out{animation:slideout .25s ease forwards}
+@keyframes fade{from{opacity:0}}
+@keyframes pop{from{transform:scale(.9);opacity:0}}
+@keyframes slidein{from{transform:translateX(100%)}}
+@keyframes slideout{to{transform:translateX(100%)}}
+@keyframes rowin{from{opacity:0;transform:translateY(14px)}}
+@keyframes rowdrop{from{opacity:0;transform:translateY(-18px)}}
+
+/* ---- Today ---- */
+.today .old{position:absolute;inset:26px 0 0;display:grid;place-items:center;padding:4px}
+.today .oc{background:var(--s-surf);border-radius:4px;width:100%;text-align:center;padding:4px 4px 6px;display:flex;flex-direction:column;align-items:center;gap:2px;box-shadow:0 1px 3px rgba(0,0,0,.2)}
+.today .oc b{font-size:19px;font-weight:400}
+.today .oc span{font-size:12px}
+.today .oc .btn{margin-top:4px;padding:8px 20px;background:#6750a4}
+
+/* ---- A: Locked shelf ---- */
+.pA .sk-list{filter:blur(1.5px);opacity:.6;transition:filter .4s,opacity .4s}
+.pA .real{position:absolute;inset:0}
+.pA .real .row{opacity:0}
+.pA .gate{position:absolute;inset:0;display:flex;align-items:flex-end;padding:12px;background:linear-gradient(to bottom,transparent,var(--s-bg) 42%);transition:transform .4s cubic-bezier(.3,0,.2,1),opacity .3s}
+.pA .card{background:var(--s-surf);border-radius:26px;padding:20px 18px 16px;display:flex;flex-direction:column;gap:10px;width:100%}
+.pA .card h4{margin:0;font:500 18px var(--droid)}
+.pA .card p{font-size:12.5px;color:var(--s-muted);line-height:1.45}
+.pA .acts{display:flex;justify-content:flex-end;gap:6px;margin-top:4px}
+.pA .acts .btn.p{transition:width .3s,padding .3s,border-radius .3s;overflow:hidden;white-space:nowrap}
+.pA .acts .btn.p.ok{width:40px!important;padding:10px 0}
+.pA.granting .sk-list{opacity:0;filter:none}
+.pA.granting .gate{transform:translateY(60px);opacity:0}
+.phone[data-state="granted"].pA .gate{display:none}
+.phone[data-state="granted"].pA .sk-list{display:none}
+.pA.granting .real .row,.phone[data-state="granted"].pA .real .row{animation:rowin .45s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*70ms + 120ms);opacity:1}
+.phone[data-state="granted"].pA:not(.granting) .real .row{animation:none}
+
+/* ---- B: Inline banner ---- */
+.pB .banner{margin:4px 10px 6px;background:var(--ac);color:var(--on-ac);border-radius:20px;padding:14px;display:flex;flex-direction:column;gap:10px;overflow:hidden;transition:background .3s,color .3s,max-height .4s cubic-bezier(.3,0,.2,1),padding .4s,margin .4s,opacity .3s;max-height:260px}
+.pB .bhead{display:flex;gap:10px;align-items:flex-start}
+.pB .bhead svg{width:22px;height:22px;fill:currentColor;flex:none;margin-top:1px}
+.pB .banner b{font-size:14px;font-weight:500;color:var(--s-fg)}
+.pB .banner p{font-size:12px;color:var(--s-muted);line-height:1.4;margin-top:2px}
+.pB .bacts{display:flex;justify-content:flex-end;gap:4px}
+.pB .empty{display:flex;flex-direction:column;align-items:center;gap:10px;padding-top:56px;color:var(--s-muted);font-size:12px;text-align:center;transition:opacity .25s}
+.pB .empty .ghost{display:flex;gap:6px;opacity:.6}
+.pB .empty .ghost i{background:var(--s-sk);border-radius:6px}
+.anime.pB .empty .ghost i{width:52px;height:30px}
+.manga.pB .empty .ghost i{width:28px;height:40px}
+.pB .real{display:none}
+.pB .banner.ok{background:var(--a);color:#fff}
+.pB .banner.ok b,.pB .banner.ok p{color:#fff}
+.pB .banner.gone{max-height:0;padding-block:0;margin-block:0;opacity:0}
+.pB.granting .empty{opacity:0}
+.phone[data-state="granted"].pB .banner,.phone[data-state="granted"].pB .empty{display:none}
+.pB.show-real .real,.phone[data-state="granted"].pB .real{display:flex}
+.pB.show-real .real .row{animation:rowdrop .4s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc(var(--i)*55ms)}
+
+/* ---- C: Unlock moment ---- */
+.pC .hero{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;padding:8px 18px 18px;gap:12px}
+.pC .stack{position:relative;width:100%;height:170px;margin-top:6px}
+.pC .fr{position:absolute;left:50%;top:50%;background:linear-gradient(135deg,hsl(var(--h) 65% 58%),hsl(calc(var(--h) + 40) 60% 38%));box-shadow:0 8px 18px -8px rgba(0,0,0,.45);border-radius:10px}
+.anime.pC .fr{width:132px;height:74px}
+.manga.pC .fr{width:84px;height:118px;border-radius:6px}
+.pC .lock{position:absolute;left:50%;top:50%;width:54px;height:54px;margin:-27px 0 0 -27px;border-radius:50%;background:var(--s-bg);display:grid;place-items:center;box-shadow:0 4px 14px rgba(0,0,0,.25);z-index:3;transition:transform .35s cubic-bezier(.5,-0.4,.7,1),opacity .3s}
+.pC .lock svg{width:28px;height:28px;overflow:visible}
+.pC .lock .shackle{fill:none;stroke:var(--a);stroke-width:2.6;transition:transform .35s cubic-bezier(.3,1.6,.5,1);transform-origin:17px 11px}
+.pC .lock .body{fill:var(--a)}
+.pC .lock.open .shackle{transform:translateY(-3.5px) rotate(28deg)}
+.pC .lock.gone{transform:scale(0);opacity:0}
+.pC .txt{text-align:center;display:flex;flex-direction:column;gap:8px;transition:opacity .25s,transform .25s}
+.pC .txt h4{margin:0;font:500 19px/1.2 var(--droid)}
+.pC .txt p{font-size:12.5px;color:var(--s-muted);line-height:1.45}
+.pC .txt .steps{justify-content:center}
+.pC .bot{margin-top:auto;width:100%;display:flex;flex-direction:column;gap:4px;transition:opacity .25s}
+.pC .bot .btn{width:100%}
+.pC.granting .txt,.pC.granting .bot{opacity:0;transform:translateY(8px)}
+.pC .real{position:absolute;inset:0;visibility:hidden}
+.pC .real .row{opacity:0}
+.pC.show-real .real{visibility:visible}
+.pC.show-real .real .row{transition:opacity .3s;opacity:1}
+.pC.show-real .real .row .meta{animation:rowin .4s both;animation-delay:calc(var(--i)*50ms)}
+.phone[data-state="granted"].pC .hero{display:none}
+.phone[data-state="granted"].pC .real{visibility:visible}
+.phone[data-state="granted"].pC .real .row{opacity:1}
+
+/* C: Android 14 selected-only access */
+.pC .pbar{display:none;align-items:center;gap:8px;background:var(--ac);border-radius:14px;padding:6px 6px 6px 12px;font-size:11.5px;color:var(--s-fg);margin-bottom:2px}
+.pC .pbar span{flex:1;line-height:1.3}
+.pC .pbar .btn{padding:7px 12px;font-size:12px}
+.phone[data-state="partial"].pC .pbar,.pC.to-partial .pbar{display:flex}
+.phone[data-state="partial"].pC .real .row:nth-child(n+4),.pC.to-partial .real .row:nth-child(n+4){display:none}
+.phone[data-state="partial"].pC .hero{display:none}
+.phone[data-state="partial"].pC .real{visibility:visible}
+.phone[data-state="partial"].pC .real .row{opacity:1}
+.pC.to-partial .pbar{animation:rowin .4s both}
+.pC.more .real .row:nth-child(n+4){animation:rowin .4s cubic-bezier(.2,.8,.2,1) both;animation-delay:calc((var(--i) - 2)*60ms)}
+
+@media (prefers-reduced-motion:reduce){
+  .phone *,.phone{animation-duration:1ms!important;transition-duration:1ms!important;animation-delay:0ms!important}
+}
+</style>
+
+<div class="wrap">
+  <header>
+    <div class="eyebrow">AnimeWorld · MangaWorld · Android</div>
+    <h1>Storage permission screens</h1>
+    <p class="lede">Three directions for the screen people see when AnimeWorld's Videos screen or MangaWorld's Downloads screen can't read storage. Each mock is live: tap the button inside the phone to see the system prompt, deny it to reach the next state, or press <b>Play grant</b> to watch the transition into the unlocked list.</p>
+  </header>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow">Today</div>
+      <h2>What ships now</h2>
+      <p>Both screens use <code>PermissionRequest</code> and <code>NeedsPermissions</code> from <code>kmpuiviews/…/utils/PermissionUtils.kt</code>.</p>
+    </div>
+    <div class="stage">
+      <div class="phones" id="today"></div>
+      <div class="notes">
+        <h3>Problems in the current version</h3>
+        <ol class="issues">
+          <li><span><b>Generic copy.</b> "Please enable permissions / Permissions are required to work" doesn't say what is needed or why.</span></li>
+          <li><span><b>The button says "Enabled"</b> and always opens App info, even when the system prompt could still be shown again.</span></li>
+          <li><span><b>The whole screen is replaced.</b> The top bar and back arrow disappear, so the screen looks broken.</span></li>
+          <li><span><b>The system prompt fires on every recomposition.</b> <code>SideEffect { storage.launch(…) }</code> runs after each recompose, not once.</span></li>
+          <li><span><b>It flashes before the list appears.</b> <code>hasStoragePermission</code> starts <code>false</code>, so the card shows briefly even when access was already granted.</span></li>
+          <li><span><b>It doesn't update after Settings.</b> Coming back from App info with access granted leaves the card on screen. Nothing checks again on resume.</span></li>
+          <li><span><b>MangaWorld asks for the wrong permission.</b> On Android 13+ it requests <code>READ_MEDIA_VIDEO</code>, but chapter pages are images read through MediaStore, so it should ask for <code>READ_MEDIA_IMAGES</code>. This needs to be checked on a device.</span></li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <section data-prop="A">
+    <div class="sec-head">
+      <div class="eyebrow">Proposal A</div>
+      <h2>Locked shelf</h2>
+      <p>The real screen stays in place, with its top bar and a blurred skeleton of the list behind it. A bottom card explains the request in the app's own terms. When access is granted, the button turns into a check, the card drops away, and the rows come in one after another where the skeleton was.</p>
+    </div>
+    <div class="controls"></div>
+    <div class="stage">
+      <div class="phones"></div>
+      <div class="notes">
+        <h3>Compose mapping</h3>
+        <ul>
+          <li><b>Skeleton</b>: the same row composable with a placeholder modifier, plus <code>Modifier.blur(…)</code> through the existing <code>BlurKind</code> setting.</li>
+          <li><b>Button to check</b>: <code>AnimatedContent</code> on the label, with the width set by <code>animateDpAsState</code>.</li>
+          <li><b>Card exit</b>: <code>AnimatedVisibility(exit = slideOutVertically { it / 2 } + fadeOut())</code>.</li>
+          <li><b>Rows</b>: <code>Crossfade</code> from skeleton to list, with each item's entrance delayed by its index, and <code>Modifier.animateItem()</code> on every item.</li>
+        </ul>
+        <div class="verdict"><span class="tag pro">Shows what's being unlocked</span><span class="tag pro">Card sits within thumb reach</span><span class="tag con">Blur is costly before API 31</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-prop="B">
+    <div class="sec-head">
+      <div class="eyebrow">Proposal B</div>
+      <h2>Inline banner</h2>
+      <p>This is the lightest option. The screen keeps its normal layout, and a tonal banner at the top of the list asks for access. The list area shows a quiet empty state underneath. When access is granted, the banner turns the accent color with a check, collapses, and the rows drop in below it.</p>
+    </div>
+    <div class="controls"></div>
+    <div class="stage">
+      <div class="phones"></div>
+      <div class="notes">
+        <h3>Compose mapping</h3>
+        <ul>
+          <li><b>Banner</b>: the first <code>item</code> in the existing <code>LazyColumn</code>, with its color set by <code>animateColorAsState</code>.</li>
+          <li><b>Collapse</b>: <code>AnimatedVisibility(exit = shrinkVertically() + fadeOut())</code>, removed after the check has shown for 600 ms.</li>
+          <li><b>Rows</b>: <code>Modifier.animateItem(fadeInSpec, placementSpec)</code>, so the list slides up into the banner's space for free.</li>
+          <li>The banner pattern can be reused for other partial states, such as Android 14's "Selected videos only".</li>
+        </ul>
+        <div class="verdict"><span class="tag pro">Smallest change</span><span class="tag pro">Reusable for limited access</span><span class="tag con">Least guidance when blocked</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section data-prop="C">
+    <div class="sec-head">
+      <div class="eyebrow">Proposal C</div>
+      <h2>Unlock moment</h2>
+      <p>A full empty state with a stack of episode frames (or chapter pages) and a padlock badge on top. The button sits at the bottom, within thumb reach. When access is granted, the shackle pops open, the badge shrinks away, and each frame flies into the thumbnail spot of a real row.</p>
+    </div>
+    <div class="controls"></div>
+    <div class="stage">
+      <div class="phones"></div>
+      <div class="notes">
+        <h3>Compose mapping</h3>
+        <ul>
+          <li><b>Padlock</b>: an <code>AnimatedImageVector</code> with a shackle path rotation, or <code>graphicsLayer { rotationZ }</code> on a separate shackle vector.</li>
+          <li><b>Frames to thumbnails</b>: <code>SharedTransitionLayout</code> with <code>Modifier.sharedBounds(rememberSharedContentState("thumb-$i"))</code> on each stack card and the matching row thumbnail.</li>
+          <li><b>Frames</b>: these could be the first three real items' thumbnails, which can be loaded right after access is granted while the lock animation hides the delay.</li>
+          <li><b>Text and button</b>: <code>fadeOut() + slideOutVertically()</code> before the shared bounds start.</li>
+          <li><b>Selected only</b> (Android 14+, <code>READ_MEDIA_VISUAL_USER_SELECTED</code>): unlock as usual, but frames without a matching row fade out. A slim tonal bar on top of the list offers <b>Allow all</b>, which asks again; new rows then animate in with <code>animateItem()</code>. Try it with "Select videos" in the system prompt.</li>
+        </ul>
+        <div class="verdict"><span class="tag pro">Most memorable</span><span class="tag pro">Matches chapter-open motion</span><span class="tag con">Most code to build</span></div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="sec-head">
+      <div class="eyebrow">Any direction</div>
+      <h2>Behavior fixes the new UI needs</h2>
+      <p>The visuals only work if the state is correct. Every proposal shares one state model that fixes problems 4 to 6 above.</p>
+    </div>
+    <pre><code>sealed interface StorageAccess {
+    data object Checking : StorageAccess  // render nothing (no flash)
+    data object Ask : StorageAccess       // never asked → system prompt
+    data object Denied : StorageAccess    // shouldShowRequestPermissionRationale == true → prompt again
+    data object Blocked : StorageAccess   // denied twice → only App info works
+    data object Granted : StorageAccess
+}
+
+// Start from checkSelfPermission, not false.
+// Launch the request once from LaunchedEffect / a button, never from SideEffect.
+// LifecycleResumeEffect { recheck() } so returning from App info updates the screen.
+// Only animate Ask/Denied/Blocked → Granted. If access was already granted, show the list directly.</code></pre>
+  </section>
+</div>
+
+<script>
+const ICON = {
+  back:'<svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>',
+  more:'<svg viewBox="0 0 24 24"><circle cx="12" cy="5" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="19" r="2"/></svg>',
+  video:'<svg viewBox="0 0 24 24"><path d="M4 6h12a2 2 0 0 1 2 2v1.5l4-2.5v10l-4-2.5V16a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2z"/></svg>',
+  book:'<svg viewBox="0 0 24 24"><path d="M6 3h11a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zm1 3v4h8V6z"/></svg>',
+  check:'<svg viewBox="0 0 24 24"><path d="M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4z"/></svg>',
+  gear:'<svg viewBox="0 0 24 24"><path d="M19.4 13a7.5 7.5 0 0 0 0-2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-1.7-1L15 3.5h-4L10.7 6a7 7 0 0 0-1.7 1l-2.4-1-2 3.4L6.6 11a7.5 7.5 0 0 0 0 2l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 1.7 1l.3 2.5h4l.3-2.5a7 7 0 0 0 1.7-1l2.4 1 2-3.4zM13 15.5a3.5 3.5 0 1 1 0-7 3.5 3.5 0 0 1 0 7z" transform="translate(-1 0)"/></svg>',
+  lock:'<svg viewBox="0 0 34 34"><path class="shackle" d="M11 15v-4a6 6 0 0 1 12 0v4"/><rect class="body" x="7" y="14" width="20" height="15" rx="4"/></svg>'
+};
+const APPS = {
+  anime:{name:'AnimeWorld',screen:'Videos',kind:'videos',icon:ICON.video,perm:'Photos and videos',
+    head:'See your downloaded episodes',
+    ask:'AnimeWorld lists the episodes saved on this phone. To find them, it needs access to videos. Nothing leaves your device.',
+    denied:'Without access, this list stays empty. You can allow it any time.',
+    blocked:'Access is turned off for AnimeWorld. Turn it on in Settings:',
+    sys:'Allow <b>AnimeWorld</b> to access videos on this device?',
+    items:[['Frieren','Ep 12 · 23:40 · 412 MB',262],['Dandadan','Ep 3 · 24:10 · 388 MB',12],['Kaiju No. 8','Ep 7 · 23:52 · 401 MB',190],['Spy x Family','Ep 25 · 23:40 · 395 MB',330],['Mushishi','Ep 4 · 24:00 · 350 MB',95],['Mob Psycho 100','Ep 9 · 23:41 · 377 MB',45]]},
+  manga:{name:'MangaWorld',screen:'Downloads',kind:'chapters',icon:ICON.book,perm:'Photos and videos',
+    head:'See your downloaded chapters',
+    ask:'MangaWorld reads the chapter pages saved in Downloads. To find them, it needs access to photos. Nothing leaves your device.',
+    denied:'Without access, your downloaded chapters stay hidden. You can allow it any time.',
+    blocked:'Access is turned off for MangaWorld. Turn it on in Settings:',
+    sys:'Allow <b>MangaWorld</b> to access photos on this device?',
+    items:[['Chainsaw Man','Ch. 142 · 19 pages',350],['Blue Period','Ch. 61 · 32 pages',200],['Dungeon Meshi','Ch. 97 · 28 pages',30],['Vinland Saga','Ch. 210 · 22 pages',150],['Sakamoto Days','Ch. 188 · 19 pages',280],['Witch Hat Atelier','Ch. 74 · 34 pages',310]]}
+};
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const wait = ms => new Promise(r => setTimeout(r, reduce ? 0 : ms));
+const sb = () => '<div class="sb"><span>9:41</span><i></i></div>';
+const ab = (t) => `<div class="ab"><span class="ib">${ICON.back}</span><b>${t}</b><span class="ib">${ICON.more}</span></div>`;
+const rows = (app, sk) => app.items.map(([t,s,h],i)=>`<div class="row" style="--i:${i}"><div class="thumb" style="--h:${h}"></div><div class="meta"><b>${t}</b><span>${s}</span></div></div>`).join('');
+const steps = app => `<div class="steps" data-for="blocked"><span>Permissions</span>›<span>${app.perm}</span>›<span>Allow</span></div>`;
+const prim = `
+  <button class="btn p" data-act="ask" data-for="ask">Allow access</button>
+  <button class="btn p" data-act="ask" data-for="denied">Try again</button>
+  <button class="btn p" data-act="settings" data-for="blocked">Open Settings</button>`;
+const copy = app => `<p data-for="ask">${app.ask}</p><p data-for="denied">${app.denied}</p><p data-for="blocked">${app.blocked}</p>`;
+
+const SCREENS = {
+  A: app => `${sb()}${ab(app.screen)}<div class="content">
+      <div class="list sk sk-list">${rows(app)}</div>
+      <div class="list real">${rows(app)}</div>
+      <div class="gate"><div class="card">
+        <div class="icon-c">${app.icon}</div>
+        <h4>${app.head}</h4>${copy(app)}${steps(app)}
+        <div class="acts"><button class="btn t" data-for="ask denied">Not now</button>${prim}</div>
+      </div></div></div>`,
+  B: app => `${sb()}${ab(app.screen)}<div class="content">
+      <div class="banner"><div class="bhead">${app.icon}<div>
+          <b class="bt">Allow access to show ${app.kind}</b>
+          <div class="bc">${copy(app)}${steps(app)}</div></div></div>
+        <div class="bacts">${prim}</div></div>
+      <div class="empty"><div class="ghost"><i></i><i></i><i></i></div>Downloaded ${app.kind} show up here.</div>
+      <div class="list real">${rows(app)}</div></div>`,
+  C: app => `${sb()}${ab(app.screen)}<div class="content">
+      <div class="list real"><div class="pbar"><span>Showing selected ${app.kind} only. Some may be hidden.</span><button class="btn tonal" data-act="ask">Allow all</button></div>${rows(app)}</div>
+      <div class="hero">
+        <div class="stack">${app.items.slice(0,3).map(([,, h],i)=>`<div class="fr" data-i="${i}" style="--h:${h}"></div>`).join('')}<div class="lock">${ICON.lock}</div></div>
+        <div class="txt"><h4>${app.head}</h4>${copy(app)}${steps(app)}</div>
+        <div class="bot">${prim}</div>
+      </div></div>`
+};
+const FAN = {anime:[[-46,-22,-9],[46,-4,7],[0,18,-1]], manga:[[-52,-4,-12],[52,-4,12],[0,4,0]]};
+
+function mount(host, prop, key){
+  const app = APPS[key];
+  const col = document.createElement('div'); col.className='ph-col';
+  const ph = document.createElement('div'); ph.className = `phone ${key} p${prop}`;
+  col.append(ph); const lab = document.createElement('div'); lab.className='ph-label'; lab.textContent=`${app.name} · ${app.screen}`; col.append(lab);
+  host.append(col);
+  let busy = false;
+  const ctl = {
+    set(state){
+      busy=false; ph.className=`phone ${key} p${prop}`; ph.dataset.state=state;
+      ph.innerHTML=`<div class="scr">${SCREENS[prop](app)}</div>`;
+      ph.querySelectorAll('[data-for]').forEach(el=>el.hidden=!el.dataset.for.split(' ').includes(state));
+      if(prop==='C') placeFan();
+    },
+    async grant(target='granted'){
+      if(busy) return; busy=true;
+      if(prop==='C' && ph.dataset.state==='partial'){
+        ph.classList.add('more'); ph.dataset.state='granted'; await wait(700);
+        ph.classList.remove('more'); busy=false; return;
+      }
+      if(target==='partial') ph.classList.add('to-partial');
+      if(prop==='A') await grantA(); else if(prop==='B') await grantB(); else await grantC(target==='partial'?2:3);
+      ph.classList.remove('granting','show-real','to-partial'); ph.dataset.state=target; busy=false;
+    }
+  };
+  function placeFan(){
+    ph.querySelectorAll('.fr').forEach((f,i)=>{const [x,y,r]=FAN[key][i]; f.style.transform=`translate(-50%,-50%) translate(${x}px,${y}px) rotate(${r}deg)`; f.style.zIndex=i;});
+  }
+  async function grantA(){
+    const vis=[...ph.querySelectorAll('.acts .btn.p')].find(e=>!e.hidden);
+    if(vis){vis.style.width=vis.offsetWidth+'px'; vis.offsetWidth; vis.classList.add('ok'); vis.innerHTML=ICON.check;}
+    await wait(550); ph.classList.add('granting'); await wait(900);
+  }
+  async function grantB(){
+    const bn=ph.querySelector('.banner');
+    bn.classList.add('ok'); ph.querySelector('.bt').textContent='Access allowed';
+    ph.querySelector('.bc').innerHTML=`<p>Loading your ${app.kind}…</p>`;
+    ph.querySelector('.bacts').innerHTML=`<span style="display:inline-flex;width:22px;height:22px">${ICON.check.replace('<svg','<svg style="fill:#fff"')}</span>`;
+    ph.classList.add('granting'); await wait(700);
+    bn.classList.add('gone'); ph.classList.add('show-real');
+    await wait(750);
+  }
+  async function grantC(n){
+    ph.classList.add('granting');
+    const lock=ph.querySelector('.lock'); lock.classList.add('open'); await wait(420);
+    lock.classList.add('gone'); await wait(220);
+    const thumbs=[...ph.querySelectorAll('.real .thumb')].slice(0,3);
+    const frs=[...ph.querySelectorAll('.fr')];
+    const anims=frs.map((f,i)=>{
+      if(i>=n) return f.animate([{opacity:1},{opacity:0,transform:getComputedStyle(f).transform+' scale(.8)'}],{duration:reduce?1:300,fill:'forwards'});
+      const fr=f.getBoundingClientRect(), t=thumbs[i].getBoundingClientRect();
+      const [x,y,r]=FAN[key][i];
+      const dx=(t.left+t.width/2)-(fr.left+fr.width/2), dy=(t.top+t.height/2)-(fr.top+fr.height/2);
+      const sx=t.width/f.offsetWidth, sy=t.height/f.offsetHeight;
+      return f.animate([
+        {transform:`translate(-50%,-50%) translate(${x}px,${y}px) rotate(${r}deg) scale(1,1)`},
+        {transform:`translate(-50%,-50%) translate(${x+dx}px,${y+dy}px) rotate(0deg) scale(${sx},${sy})`}
+      ],{duration:reduce?1:620,delay:reduce?0:i*70,easing:'cubic-bezier(.3,0,.1,1)',fill:'forwards'});
+    });
+    await Promise.all(anims.map(a=>a.finished));
+    ph.classList.add('show-real'); await wait(30);
+    frs.forEach(f=>f.style.opacity=0);
+    await wait(500);
+  }
+  ph.addEventListener('click', e=>{
+    const b=e.target.closest('[data-act]'); if(!b||busy) return;
+    if(b.dataset.act==='ask') showSys(); else showSettings();
+  });
+  function showSys(){
+    const o=document.createElement('div'); o.className='sys';
+    o.innerHTML=`<div class="dlg"><div class="icon-c">${app.icon}</div><p>${app.sys}</p><div class="opts"><button class="y" data-r="allow">Allow all</button>${prop==='C'&&ph.dataset.state!=='partial'?`<button data-r="partial">Select ${key==='anime'?'videos':'photos'}</button>`:''}<button data-r="deny">Don't allow</button></div></div>`;
+    ph.append(o);
+    o.addEventListener('click',ev=>{const r=ev.target.closest('[data-r]'); if(!r) return; o.remove();
+      if(r.dataset.r==='allow') ctl.grant();
+      else if(r.dataset.r==='partial') ctl.grant('partial');
+      else if(ph.dataset.state!=='partial') ctl.set(ph.dataset.state==='ask'?'denied':'blocked');
+      sync();});
+  }
+  function showSettings(){
+    const o=document.createElement('div'); o.className='set';
+    o.innerHTML=`${sb()}${ab(app.perm+' permission')}<div class="cap">${app.name}</div><div class="grp">
+      <label><input type="radio" name="p-${prop}-${key}" value="y"> Allow all</label>
+      <label><input type="radio" name="p-${prop}-${key}" value="n" checked> Don't allow</label></div>
+      <div class="cap">Choose Allow all, then the screen returns to ${app.name} on its own.</div>`;
+    ph.append(o);
+    o.querySelector('input[value=y]').addEventListener('change',async()=>{await wait(350); o.classList.add('out'); await wait(260); o.remove(); ctl.grant(); sync();});
+    o.querySelector('.ab .ib').addEventListener('click',async()=>{o.classList.add('out'); await wait(260); o.remove();});
+  }
+  let sync=()=>{};
+  ctl.onSync=f=>sync=f;
+  return ctl;
+}
+
+document.querySelectorAll('[data-prop]').forEach(sec=>{
+  const prop=sec.dataset.prop, host=sec.querySelector('.phones'), bar=sec.querySelector('.controls');
+  const ctls=['anime','manga'].map(k=>mount(host,prop,k));
+  const states=[['ask','First ask'],['denied','Denied once'],['blocked','Blocked'],...(prop==='C'?[['partial','Selected only']]:[]),['granted','Granted']];
+  bar.innerHTML=`<div class="seg" role="group" aria-label="State">${states.map(([s,l])=>`<button type="button" data-s="${s}">${l}</button>`).join('')}</div><button type="button" class="play">Play grant</button><span class="hint">or tap the button inside a phone</span>`;
+  const mark=s=>bar.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s===s));
+  bar.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>{ctls.forEach(c=>c.set(b.dataset.s)); mark(b.dataset.s);});
+  bar.querySelector('.play').onclick=async()=>{
+    ctls.forEach(c=>c.set('ask')); mark('ask'); await wait(500);
+    await Promise.all(ctls.map(c=>c.grant())); mark('granted');
+  };
+  ctls.forEach(c=>c.onSync(()=>mark(null)));
+  ctls.forEach(c=>c.set('ask')); mark('ask');
+});
+
+// Today mock
+const t=document.getElementById('today');
+['anime','manga'].forEach(k=>{
+  const col=document.createElement('div'); col.className='ph-col';
+  col.innerHTML=`<div class="phone ${k} today"><div class="scr">${sb()}<div class="old"><div class="oc"><b>Please enable permissions</b><span>Permissions are required to work</span><button class="btn p" tabindex="-1">Enabled</button></div></div></div></div><div class="ph-label">${APPS[k].name} · ${APPS[k].screen}</div>`;
+  t.append(col);
+});
+</script>

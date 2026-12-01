@@ -24,6 +24,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.subtitlegen.SubtitleGenerator
 import com.programmersbox.anime.shared.videoexport.VideoExportRoute
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.NoStorageGate
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.jetbrains.skia.Image as SkiaImage
@@ -31,10 +33,13 @@ import org.koin.compose.koinInject
 import java.io.File
 
 @Composable
-internal actual fun VideoPermissionGate(content: @Composable () -> Unit) {
+internal actual fun VideoPermissionGate(
+    topBar: @Composable () -> Unit,
+    content: @Composable StorageGateScope.() -> Unit,
+) {
     // No runtime permissions are needed on desktop - the video library is just a scan of
     // user-configured folders.
-    content()
+    NoStorageGate.content()
 }
 
 /** Where a desktop thumbnail is: libVLC grabs can take a while, so loading is shown. */

@@ -109,9 +109,11 @@ fun VideoRow(
     onCancelGeneration: () -> Unit = {},
     onRetryGeneration: () -> Unit = {},
     onDismissGeneration: () -> Unit = {},
+    thumbnailModifier: Modifier = Modifier,
 ) {
     VideoRowContent(
         item = item,
+        thumbnailModifier = thumbnailModifier,
         modifier = modifier
             .background(MaterialTheme.colorScheme.surface)
             .clickable(onClick = onClick),
@@ -210,6 +212,7 @@ internal fun VideoRowContent(
     item: SharedVideoContent,
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    thumbnailModifier: Modifier = Modifier,
     leading: @Composable RowScope.() -> Unit = {},
     below: @Composable ColumnScope.() -> Unit = {},
     trailing: @Composable RowScope.() -> Unit = {},
@@ -225,7 +228,12 @@ internal fun VideoRowContent(
 
         // Selected rows shrink their thumbnail a little, so the selection reads even without color.
         val thumbnailScale by animateFloatAsState(if (selected) 0.9f else 1f, label = "thumbnailScale")
-        LibraryThumbnail(item, Modifier.graphicsLayer { scaleX = thumbnailScale; scaleY = thumbnailScale })
+        LibraryThumbnail(
+            item,
+            Modifier
+                .graphicsLayer { scaleX = thumbnailScale; scaleY = thumbnailScale }
+                .then(thumbnailModifier)
+        )
 
         Column(
             verticalArrangement = Arrangement.spacedBy(2.dp),

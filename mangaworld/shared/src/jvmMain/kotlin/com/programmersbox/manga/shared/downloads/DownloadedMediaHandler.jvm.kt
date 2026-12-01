@@ -2,6 +2,7 @@ package com.programmersbox.manga.shared.downloads
 
 import com.programmersbox.kmpuiviews.ExtensionWatcher
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
+import com.programmersbox.manga.shared.reader.sanitizePath
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
@@ -43,7 +44,7 @@ actual class DownloadedMediaHandler(
                                         DownloadedChapters(
                                             name = title,
                                             data = it.absolutePath,
-                                            assetFileStringUri = "",
+                                            assetFileStringUri = sanitizePath(it.absolutePath),
                                             id = it.absolutePath,
                                             folder = file.absolutePath,
                                             folderName = file.name,
@@ -66,5 +67,8 @@ actual class DownloadedMediaHandler(
     }
 
     actual fun clear() {
+    }
+
+    actual fun refresh() {
     }
 }
