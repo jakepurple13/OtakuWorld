@@ -119,6 +119,14 @@ Hand-off targets are the first three rows in render order:
 - AnimeWorld: `(downloaded + (other if the Other section is expanded)).take(3)`
 - MangaWorld: `fileEntries.take(3)`
 
+## In-app navigation bar
+
+Added 2026-12-01 at the user's request. The app's in-app navigation bar (bottom, floating, or rail)
+is hidden while the locked screen shows. During the unlock it slides back in when the frames start
+flying, as the list fades in. If access is revoked while the list is open, the bar hides again. The
+gate only restores the bar when it hid the bar itself, either on unlock or when the screen is left
+while locked. A screen that already has access never touches the bar.
+
 ## List changes
 
 - AnimeWorld: the `LibraryThumbnail` (112×63dp) of the first three rows takes the gate's frame
