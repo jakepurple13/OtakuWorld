@@ -611,8 +611,9 @@ fun DesktopPlayerScreen(
                         .fillMaxWidth(0.9f)
                         .fillMaxHeight(0.9f),
                 ) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        Text("Upscaling", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 12.dp))
+                    // UpscalingSetting pads itself like a settings row.
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 4.dp)) {
+                        Text("Upscaling", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
                         UpscalingSetting(upscalingSupport, isPhone = false)
                     }
                 }

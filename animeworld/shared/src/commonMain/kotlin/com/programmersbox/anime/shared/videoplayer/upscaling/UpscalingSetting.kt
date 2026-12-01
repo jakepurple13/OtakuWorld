@@ -86,7 +86,8 @@ fun UpscalingSetting(
         support = support,
         isPhone = isPhone,
         onModeChange = { mode = it },
-        modifier = modifier,
+        // Same inner padding as the neighbouring settings rows (ListItem).
+        modifier = modifier.padding(horizontal = 16.dp, vertical = 12.dp),
     )
 }
 

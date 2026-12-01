@@ -155,6 +155,13 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSession
 import android.graphics.Bitmap
 import android.graphics.Rect
+import android.graphics.drawable.BitmapDrawable
+import android.media.MediaFormat
+import android.os.Handler
+import android.os.Looper
+import androidx.media3.common.Format
+import androidx.media3.exoplayer.video.VideoFrameMetadataListener
+import java.util.concurrent.atomic.AtomicBoolean
 import android.widget.ImageView
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -536,14 +543,14 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         // Shown over the player instead of navigating: leaving this entry would close the player and lose the position.
         AnimatedVisibility(upscalingSettingsOpen, enter = fadeIn(), exit = fadeOut()) {
             BackHandler { upscalingSettingsOpen = false }
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.5f))
-                    .pointerInput(Unit) { detectTapGestures { upscalingSettingsOpen = false } },
-            ) {
-                // Surface swallows touches, so only taps on the scrim dismiss.
+            Box(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+                // The scrim is a sibling behind the panel, so taps inside the panel never reach it.
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.5f))
+                        .pointerInput(Unit) { detectTapGestures { upscalingSettingsOpen = false } }
+                )
                 Surface(
                     shape = MaterialTheme.shapes.extraLarge,
                     modifier = Modifier
@@ -551,8 +558,9 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                         .fillMaxWidth(0.9f)
                         .fillMaxHeight(0.9f),
                 ) {
-                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
-                        Text("Upscaling", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 12.dp))
+                    // UpscalingSetting pads itself like a settings row.
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(top = 16.dp, bottom = 4.dp)) {
+                        Text("Upscaling", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(horizontal = 16.dp))
                         UpscalingSetting(upscalingSupport, isPhone = true)
                     }
                 }
@@ -722,14 +730,16 @@ fun VideoPlayer(
                 }
                 // HDR video gets no effects, so there is nothing to wipe between.
                 val frame = if (hdrVideo) null else upscalingOverlay.surface?.let { snapshotVideo(it) }
-                upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
                 if (frame == null) {
+                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
                     upscalingWipe.snapTo(mode)
                     return@collectLatest
                 }
+                // Cover the surface before the new effects can draw a frame on it.
                 upscalingOverlay.show(frame)
                 try {
-                    upscalingWipe.switchTo(mode) { exoPlayer.awaitRenderedFirstFrame() }
+                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
+                    upscalingWipe.switchTo(mode) { exoPlayer.awaitNextVideoFrame() }
                 } finally {
                     upscalingOverlay.hide()
                 }
@@ -869,8 +879,11 @@ private class UpscalingOverlay {
 
     fun hide() {
         snapshot?.apply {
+            val frame = (drawable as? BitmapDrawable)?.bitmap
             visibility = View.GONE
             setImageDrawable(null)
+            // A view-sized ARGB frame is several MB; free it now rather than waiting for GC.
+            frame?.recycle()
         }
     }
 
@@ -898,16 +911,28 @@ private fun Tracks.hasHdrVideo(): Boolean = groups.any { group ->
         (0 until group.length).any { group.isTrackSelected(it) && ColorInfo.isTransferHdr(group.getTrackFormat(it).colorInfo) }
 }
 
-/** Suspends until the player next reports a rendered first frame. */
-private suspend fun Player.awaitRenderedFirstFrame() = suspendCancellableCoroutine { continuation ->
-    val listener = object : Player.Listener {
-        override fun onRenderedFirstFrame() {
-            removeListener(this)
-            if (continuation.isActive) continuation.resume(Unit)
+/**
+ * Suspends until the next video frame is about to be rendered. onRenderedFirstFrame is not used:
+ * a mid-playback setVideoEffects doesn't reset the first-frame state, so it wouldn't fire. The
+ * metadata listener is called on the playback thread for every frame, so this is a one-shot that
+ * hops to the main thread and clears itself. Nothing else sets a metadata listener on this player.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private suspend fun ExoPlayer.awaitNextVideoFrame() = suspendCancellableCoroutine { continuation ->
+    val main = Handler(Looper.getMainLooper())
+    val fired = AtomicBoolean(false)
+    val listener = object : VideoFrameMetadataListener {
+        override fun onVideoFrameAboutToBeRendered(presentationTimeUs: Long, releaseTimeNs: Long, format: Format, mediaFormat: MediaFormat?) {
+            if (!fired.compareAndSet(false, true)) return
+            val self = this
+            main.post {
+                clearVideoFrameMetadataListener(self)
+                if (continuation.isActive) continuation.resume(Unit)
+            }
         }
     }
-    addListener(listener)
-    continuation.invokeOnCancellation { removeListener(listener) }
+    setVideoFrameMetadataListener(listener)
+    continuation.invokeOnCancellation { main.post { clearVideoFrameMetadataListener(listener) } }
 }
 
 private fun DrawScope.drawWipeLine(x: Float) {
