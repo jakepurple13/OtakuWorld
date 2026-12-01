@@ -24,6 +24,9 @@ import androidx.compose.ui.test.TouchInjectionScope
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -220,6 +223,23 @@ class StorageGateTest {
         onNodeWithTag("content").performClick()
         mainClock.advanceTimeByFrame()
         assertEquals(1, clicks)
+    }
+
+    @Test
+    fun lockedCopyStillScrollsOnShortScreens() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                Box(Modifier.size(360.dp, 300.dp)) {
+                    StorageGate(StorageAccess.Ask, copy, FrameStyle.Wide, {}, {}) { FrameTargets() }
+                }
+            }
+        }
+        val before = onNodeWithText(copy.headline).getBoundsInRoot().top
+        // From the middle of the stack slot to the top: well past touch slop, inside the scroll area.
+        onRoot().performTouchInput { swipeUp(startY = centerY, endY = top + 1f) }
+        waitForIdle()
+        val after = onNodeWithText(copy.headline).getBoundsInRoot().top
+        assertTrue(after < before, "copy did not scroll: $before -> $after")
     }
 
     @Test

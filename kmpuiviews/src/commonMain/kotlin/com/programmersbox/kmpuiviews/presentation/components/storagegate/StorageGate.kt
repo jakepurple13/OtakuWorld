@@ -298,10 +298,11 @@ fun StorageGate(
         val unlocking = phase == GatePhase.Unlocking
         val heroModifier = Modifier
             .graphicsLayer { alpha = anim.heroAlpha.value }
-            // Swallow touches the hero's own controls leave, so the fading-in list underneath gets none.
+            // A pointer node makes the hero the hit target, so the fading-in list underneath gets no touches.
+            // It must not consume: the copy's scroll would see consumed moves and cancel its drag.
             .pointerInput(Unit) {
                 awaitPointerEventScope {
-                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                    while (true) awaitPointerEvent()
                 }
             }
         val hero = @Composable { heroPadding: PaddingValues, mod: Modifier ->
