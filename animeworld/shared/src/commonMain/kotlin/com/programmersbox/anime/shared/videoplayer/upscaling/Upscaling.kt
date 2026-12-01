@@ -53,8 +53,12 @@ fun wipeSplit(progress: Float, direction: WipeDirection): WipeSplit = when (dire
     WipeDirection.Backward -> WipeSplit(1f - progress, 1f, 1f - progress)
 }
 
-/** Size to upscale to: the source fit into the view, at most 2x the source and never below it. */
+/**
+ * Size to upscale to: the source fit into the view, at most 2x the source and never below it.
+ * An unknown (non-positive) source or view size returns the source size unchanged.
+ */
 fun upscaleTarget(srcW: Int, srcH: Int, viewW: Int, viewH: Int): Pair<Int, Int> {
+    if (srcW <= 0 || srcH <= 0 || viewW <= 0 || viewH <= 0) return srcW to srcH
     val scale = min(viewW.toFloat() / srcW, viewH.toFloat() / srcH).coerceIn(1f, 2f)
     return max(srcW, (srcW * scale).roundToInt()) to max(srcH, (srcH * scale).roundToInt())
 }

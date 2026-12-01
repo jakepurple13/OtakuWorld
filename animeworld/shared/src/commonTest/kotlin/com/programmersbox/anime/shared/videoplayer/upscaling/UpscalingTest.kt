@@ -56,4 +56,12 @@ class UpscalingTest {
     fun targetNeverShrinksSource() {
         assertEquals(1920 to 1080, upscaleTarget(1920, 1080, 1600, 720))
     }
+
+    @Test
+    fun targetHandlesZeroSize() {
+        assertEquals(0 to 0, upscaleTarget(0, 0, 2400, 1080))
+        assertEquals(1280 to 720, upscaleTarget(1280, 720, 0, 0))
+        assertEquals(0 to 0, upscaleTarget(0, 0, 0, 0))
+        assertEquals(0 to 360, upscaleTarget(0, 360, 2400, 1080))
+    }
 }
