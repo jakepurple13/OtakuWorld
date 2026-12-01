@@ -1,7 +1,10 @@
 package com.programmersbox.anime.shared.videoplayer
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -14,6 +17,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
@@ -24,11 +28,12 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val PICK_CLOSE_DELAY_MS = 160L
-private val MenuWidth = 260.dp
-// Top padding plus three 48 dp rows puts the submenu level with the Upscaling row.
-private val UpscalingRowY = 8.dp + 48.dp * 3
 
-/** Right-click menu for the player; "Upscaling ›" opens a radio submenu and is hidden when [support] is None. */
+/**
+ * Right-click menu for the player; "Upscaling ›" opens a radio submenu and is hidden when [support] is None.
+ * [offset] is the click point inside the parent. The menu hangs off a zero-size box at that point, so it
+ * opens at the cursor and flips at the window edges like any dropdown.
+ */
 @Composable
 internal fun PlayerContextMenu(
     expanded: Boolean,
@@ -57,45 +62,50 @@ internal fun PlayerContextMenu(
         close()
     }
 
-    DropdownMenu(expanded = expanded, onDismissRequest = ::close, offset = offset, modifier = Modifier.width(MenuWidth)) {
-        MenuRow(if (playing) "Pause" else "Play", "Space") { act(onPlayPause) }
-        MenuRow("Fullscreen", "F") { act(onFullscreen) }
-        MenuRow("Picture size", "Z") { act(onPictureSize) }
-        if (support != UpscalingSupport.None) {
-            MenuRow("Upscaling", "›") { submenuOpen = true }
-        }
-        MenuRow("Subtitles…", "Shift + C") { act(onSubtitles) }
-        MenuRow("Keyboard shortcuts", "?") { act(onShortcuts) }
-    }
-
-    if (expanded && submenuOpen && support != UpscalingSupport.None) {
-        DropdownMenu(
-            expanded = true,
-            onDismissRequest = ::close,
-            offset = DpOffset(offset.x + MenuWidth, offset.y + UpscalingRowY),
-        ) {
-            Upscaling.entries.forEach { mode ->
-                DropdownMenuItem(
-                    text = { Text(mode.label) },
-                    leadingIcon = { RadioButton(selected = mode == upscaling, onClick = null) },
-                    enabled = mode.isAllowed(support),
-                    onClick = {
-                        onUpscaling(mode)
-                        scope.launch {
-                            delay(PICK_CLOSE_DELAY_MS)
-                            close()
+    Box(Modifier.offset(offset.x, offset.y).size(0.dp)) {
+        DropdownMenu(expanded = expanded, onDismissRequest = ::close, offset = DpOffset.Zero) {
+            MenuRow(if (playing) "Pause" else "Play", "Space") { act(onPlayPause) }
+            MenuRow("Fullscreen", "F") { act(onFullscreen) }
+            MenuRow("Picture size", "Z") { act(onPictureSize) }
+            if (support != UpscalingSupport.None) {
+                Box {
+                    MenuRow("Upscaling", "›") { submenuOpen = true }
+                    // Hangs off the row's top trailing corner, so the submenu flies out beside the row.
+                    Box(Modifier.align(Alignment.TopEnd).size(0.dp)) {
+                        DropdownMenu(expanded = submenuOpen, onDismissRequest = ::close, offset = DpOffset.Zero) {
+                            UpscalingItems(upscaling, support) { mode ->
+                                onUpscaling(mode)
+                                scope.launch {
+                                    delay(PICK_CLOSE_DELAY_MS)
+                                    close()
+                                }
+                            }
                         }
-                    },
-                )
+                    }
+                }
             }
-            Text(
-                "Press U to cycle",
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.width(180.dp).padding(horizontal = 16.dp, vertical = 8.dp),
-            )
+            MenuRow("Subtitles…", "Shift + C") { act(onSubtitles) }
+            MenuRow("Keyboard shortcuts", "?") { act(onShortcuts) }
         }
     }
+}
+
+@Composable
+private fun UpscalingItems(upscaling: Upscaling, support: UpscalingSupport, onPick: (Upscaling) -> Unit) {
+    Upscaling.entries.forEach { mode ->
+        DropdownMenuItem(
+            text = { Text(mode.label) },
+            leadingIcon = { RadioButton(selected = mode == upscaling, onClick = null) },
+            enabled = mode.isAllowed(support),
+            onClick = { onPick(mode) },
+        )
+    }
+    Text(
+        "Press U to cycle",
+        style = MaterialTheme.typography.labelSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.width(180.dp).padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 @Composable
