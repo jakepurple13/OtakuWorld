@@ -1,8 +1,10 @@
 package com.programmersbox.kmpuiviews.presentation.components.storagegate
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
@@ -18,7 +20,11 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.TouchInjectionScope
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import kotlin.test.Test
@@ -39,6 +45,7 @@ class StorageGateTest {
 
     private fun ComposeUiTest.setGate(
         start: StorageAccess,
+        onPrimary: () -> Unit = {},
         onRequestFullAccess: () -> Unit = {},
         onLockedChange: (Boolean) -> Unit = {},
         content: @Composable StorageGateScope.() -> Unit = { FrameTargets() },
@@ -51,7 +58,7 @@ class StorageGateTest {
                     access = access.value,
                     copy = copy,
                     frameStyle = FrameStyle.Wide,
-                    onPrimary = {},
+                    onPrimary = onPrimary,
                     onRequestFullAccess = onRequestFullAccess,
                     onLockedChange = onLockedChange,
                     content = content,
@@ -192,6 +199,37 @@ class StorageGateTest {
         onNodeWithText(copy.selectedOnly).assertIsDisplayed()
         onNodeWithText("Allow all").performClick()
         assertEquals(1, requests)
+    }
+
+    @Test
+    fun heroBlocksTouchesToContentWhileUnlocking() = runComposeUiTest {
+        var clicks = 0
+        val access = setGate(StorageAccess.Ask) {
+            Box(Modifier.testTag("content").fillMaxSize().clickable { clicks++ })
+        }
+        mainClock.advanceTimeByFrame()
+        access.value = StorageAccess.Granted
+        // Tap the centre and the button's margins, not just the hero's scroll area.
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag("storage-gate-frame-0").assertExists()
+        listOf<TouchInjectionScope.() -> Offset>({ center }, { bottomLeft + Offset(4f, -4f) }, { bottomCenter + Offset(0f, -4f) })
+            .forEach { at -> onNodeWithTag("content").performTouchInput { click(at()) } }
+        mainClock.advanceTimeByFrame()
+        assertEquals(0, clicks)
+        mainClock.advanceTimeBy(2500)
+        onNodeWithTag("content").performClick()
+        mainClock.advanceTimeByFrame()
+        assertEquals(1, clicks)
+    }
+
+    @Test
+    fun heroButtonStillClicksWhileLocked() = runComposeUiTest {
+        var clicks = 0
+        setGate(StorageAccess.Ask, onPrimary = { clicks++ })
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("Allow access").performClick()
+        mainClock.advanceTimeByFrame()
+        assertEquals(1, clicks)
     }
 
     @Test

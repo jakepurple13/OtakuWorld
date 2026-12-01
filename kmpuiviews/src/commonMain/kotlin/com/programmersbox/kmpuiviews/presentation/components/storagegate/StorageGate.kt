@@ -41,6 +41,7 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -137,6 +138,7 @@ private class GateScopeImpl(
     private val onRequestFullAccess: () -> Unit,
     private val targets: SnapshotStateMap<Int, Rect>,
     private val hidden: SnapshotStateList<Boolean>,
+    private val recordTargets: () -> Boolean,
 ) : StorageGateScope {
     override fun requestFullAccess() = onRequestFullAccess()
 
@@ -144,7 +146,10 @@ private class GateScopeImpl(
         if (index !in 0 until FRAME_COUNT) return this
         // Unclipped bounds, so a partly clipped thumbnail still reports its full size.
         return this
-            .onGloballyPositioned { targets[index] = Rect(it.positionInRoot(), it.size.toSize()) }
+            .onGloballyPositioned {
+                // Only the unlock needs bounds; skip the write on every scroll frame after it.
+                if (recordTargets()) targets[index] = Rect(it.positionInRoot(), it.size.toSize())
+            }
             .graphicsLayer { alpha = if (hidden[index]) 0f else 1f }
     }
 }
@@ -201,6 +206,7 @@ fun StorageGate(
 
     val showContent = phase == GatePhase.Unlocking || phase == GatePhase.Open
     val currentRequest by rememberUpdatedState(onRequestFullAccess)
+    val currentPhase by rememberUpdatedState(phase)
     val scope = remember(access == StorageAccess.Partial, copy.selectedOnly) {
         GateScopeImpl(
             selectedOnly = access == StorageAccess.Partial,
@@ -208,6 +214,7 @@ fun StorageGate(
             onRequestFullAccess = { currentRequest() },
             targets = targets,
             hidden = hidden,
+            recordTargets = { currentPhase == GatePhase.Locked || currentPhase == GatePhase.Unlocking },
         )
     }
 
@@ -289,7 +296,14 @@ fun StorageGate(
         if (phase != GatePhase.Locked && phase != GatePhase.Unlocking) return@Box
 
         val unlocking = phase == GatePhase.Unlocking
-        val heroModifier = Modifier.graphicsLayer { alpha = anim.heroAlpha.value }
+        val heroModifier = Modifier
+            .graphicsLayer { alpha = anim.heroAlpha.value }
+            // Swallow touches the hero's own controls leave, so the fading-in list underneath gets none.
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) awaitPointerEvent().changes.forEach { it.consume() }
+                }
+            }
         val hero = @Composable { heroPadding: PaddingValues, mod: Modifier ->
             StorageGateHero(
                 access = lastLocked,
