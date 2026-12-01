@@ -21,6 +21,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.Cancel
@@ -54,7 +55,14 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.foundation.shape.RoundedCornerShape
+import io.kamel.image.KamelImage
+import io.kamel.image.asyncPainterResource
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.SelectedOnlyBanner
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateScope
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.nestedscroll.nestedScroll
@@ -92,20 +100,24 @@ fun DownloadScreen(
             )
         }
     ) { p1 ->
-        PermissionRequester {
+        PermissionRequester(p1, onAccessOpen = viewModel::refresh) {
             DownloadViewer(viewModel, p1)
         }
     }
 }
 
 @Composable
-expect fun PermissionRequester(content: @Composable () -> Unit)
+expect fun PermissionRequester(
+    contentPadding: PaddingValues,
+    onAccessOpen: () -> Unit,
+    content: @Composable StorageGateScope.() -> Unit,
+)
 
 @ExperimentalMaterial3Api
 @ExperimentalFoundationApi
 @ExperimentalAnimationApi
 @Composable
-private fun DownloadViewer(
+private fun StorageGateScope.DownloadViewer(
     viewModel: DownloadViewModel,
     p1: PaddingValues,
 ) {
@@ -137,6 +149,10 @@ private fun DownloadViewer(
                     .fillMaxSize()
                     .padding(4.dp)
             ) {
+                item(key = "selected_only_banner") {
+                    SelectedOnlyBanner(Modifier.animateItem())
+                }
+
                 if (inProgressDownloads.isNotEmpty()) {
                     item(key = "active-header") {
                         Text(
@@ -167,13 +183,14 @@ private fun DownloadViewer(
                             )
                         }
                     }
-                    items(
+                    itemsIndexed(
                         items = fileEntries,
-                        key = { it.key },
-                    ) { file ->
+                        key = { _, it -> it.key },
+                    ) { index, file ->
                         ChapterItem(
                             file = file,
                             onDeleted = viewModel::delete,
+                            thumbnailModifier = if (index < 3) Modifier.gateFrame(index) else Modifier,
                             modifier = Modifier.animateItem(),
                         )
                     }
@@ -239,40 +256,43 @@ private fun ActiveDownloadItem(
 }
 
 @Composable
-private fun EmptyState(p1: PaddingValues) {
+private fun StorageGateScope.EmptyState(p1: PaddingValues) {
     val navController = LocalNavActions.current
     Box(
         modifier = Modifier
             .padding(p1)
             .fillMaxSize()
     ) {
-        Surface(
-            shape = MaterialTheme.shapes.medium,
-            tonalElevation = 4.dp,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(4.dp)
-        ) {
-            Column(modifier = Modifier) {
+        Column {
+            SelectedOnlyBanner()
+            Surface(
+                shape = MaterialTheme.shapes.medium,
+                tonalElevation = 4.dp,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(4.dp)
+            ) {
+                Column(modifier = Modifier) {
 
-                Text(
-                    text = "Get Started",
-                    style = MaterialTheme.typography.headlineSmall,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
+                    Text(
+                        text = "Get Started",
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
 
-                Text(
-                    text = "Download a Manga",
-                    style = MaterialTheme.typography.bodyLarge,
-                    modifier = Modifier.align(Alignment.CenterHorizontally)
-                )
+                    Text(
+                        text = "Download a Manga",
+                        style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.align(Alignment.CenterHorizontally)
+                    )
 
-                Button(
-                    onClick = { navController.popBackStack(Screen.RecentScreen, false) },
-                    modifier = Modifier
-                        .align(Alignment.CenterHorizontally)
-                        .padding(bottom = 4.dp)
-                ) { Text(text = "Go Download!") }
+                    Button(
+                        onClick = { navController.popBackStack(Screen.RecentScreen, false) },
+                        modifier = Modifier
+                            .align(Alignment.CenterHorizontally)
+                            .padding(bottom = 4.dp)
+                    ) { Text(text = "Go Download!") }
+                }
             }
         }
     }
@@ -284,6 +304,7 @@ private fun ChapterItem(
     file: Map.Entry<String, Map<String, List<DownloadedChapters>>>,
     onDeleted: (DownloadedChapters) -> Unit,
     modifier: Modifier = Modifier,
+    thumbnailModifier: Modifier = Modifier,
 ) {
     val chapterHolder: ChapterHolder = koinInject()
     var expanded by remember { mutableStateOf(false) }
@@ -295,6 +316,20 @@ private fun ChapterItem(
         ListItem(
             content = { Text(file.value.values.firstOrNull()?.firstOrNull()?.folderName.orEmpty()) },
             supportingContent = { Text("Chapters Count ${file.value.size}") },
+            leadingContent = {
+                val firstPage = file.value.values.firstOrNull()?.firstOrNull()
+                if (firstPage != null) {
+                    KamelImage(
+                        resource = { asyncPainterResource(firstPage.assetFileStringUri) },
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .size(width = 36.dp, height = 50.dp)
+                            .clip(RoundedCornerShape(5.dp))
+                            .then(thumbnailModifier)
+                    )
+                }
+            },
             trailingContent = {
                 Icon(
                     Icons.Default.ArrowDropDown,

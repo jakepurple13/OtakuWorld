@@ -15,4 +15,7 @@ actual class DownloadedMediaHandler {
 
     actual fun clear() {
     }
+
+    actual fun refresh() {
+    }
 }

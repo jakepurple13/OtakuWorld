@@ -1,18 +1,31 @@
 package com.programmersbox.manga.shared.downloads
 
-import android.Manifest
-import android.os.Build
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
-import com.programmersbox.kmpuiviews.utils.PermissionRequest
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.FrameStyle
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.MediaKind
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageAccessGate
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateCopy
+import com.programmersbox.kmpuiviews.presentation.components.storagegate.StorageGateScope
 
 @Composable
-actual fun PermissionRequester(content: @Composable (() -> Unit)) {
-    PermissionRequest(
-        if (Build.VERSION.SDK_INT >= 33)
-            listOf(Manifest.permission.READ_MEDIA_VIDEO)
-        else listOf(
-            Manifest.permission.WRITE_EXTERNAL_STORAGE,
-            Manifest.permission.READ_EXTERNAL_STORAGE,
-        )
-    ) { content() }
+actual fun PermissionRequester(
+    contentPadding: PaddingValues,
+    onAccessOpen: () -> Unit,
+    content: @Composable StorageGateScope.() -> Unit,
+) {
+    StorageAccessGate(
+        kind = MediaKind.Images,
+        copy = StorageGateCopy(
+            headline = "See your downloaded chapters",
+            ask = "MangaWorld reads the chapter pages saved in Downloads. To find them, it needs access to photos. Nothing leaves your device.",
+            denied = "Without access, your downloaded chapters stay hidden. You can allow it any time.",
+            blocked = "Access is turned off for MangaWorld. Turn it on in Settings:",
+            selectedOnly = "Showing selected photos only. Some chapters may be hidden.",
+        ),
+        frameStyle = FrameStyle.Page,
+        contentPadding = contentPadding,
+        onAccessOpen = onAccessOpen,
+        content = content,
+    )
 }

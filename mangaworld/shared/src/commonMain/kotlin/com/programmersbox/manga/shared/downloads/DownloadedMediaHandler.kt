@@ -7,6 +7,7 @@ expect class DownloadedMediaHandler {
     fun listenToUpdates(): Flow<List<DownloadedChapters>>
     fun delete(downloadedChapters: DownloadedChapters)
     fun clear()
+    fun refresh()
 }
 
 data class DownloadedChapters(
