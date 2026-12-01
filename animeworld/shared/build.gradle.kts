@@ -106,3 +106,8 @@ kotlin {
         }
     }
 }
+
+// Lets `-Dupscaling.generate=true` reach the test JVM (see UpscalingSamplesTest).
+tasks.named<Test>("jvmTest") {
+    systemProperty("upscaling.generate", providers.systemProperty("upscaling.generate").getOrElse("false"))
+}
