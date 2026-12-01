@@ -163,8 +163,17 @@ fun StorageGate(
     modifier: Modifier = Modifier,
     contentPadding: PaddingValues = PaddingValues(),
     topBar: (@Composable () -> Unit)? = null,
+    onLockedChange: (Boolean) -> Unit = {},
     content: @Composable StorageGateScope.() -> Unit,
 ) {
+    val currentLockedChange by rememberUpdatedState(onLockedChange)
+    var lastReportedLocked by remember { mutableStateOf<Boolean?>(null) }
+    fun reportLocked(locked: Boolean) {
+        if (lastReportedLocked == locked) return
+        lastReportedLocked = locked
+        currentLockedChange(locked)
+    }
+
     var settledPhase by remember { mutableStateOf(nextGatePhase(GatePhase.Hidden, access)) }
     val phase = nextGatePhase(settledPhase, access)
     var lastLocked by remember { mutableStateOf(if (access.isLocked) access else StorageAccess.Ask) }
@@ -197,10 +206,20 @@ fun StorageGate(
         if (!showContent) targets.clear()
     }
 
+    // Unlocking reports false itself, when the list starts to show.
+    LaunchedEffect(phase) {
+        when (phase) {
+            GatePhase.Locked -> reportLocked(true)
+            GatePhase.Open -> reportLocked(false)
+            GatePhase.Hidden, GatePhase.Unlocking -> Unit
+        }
+    }
+
     if (phase == GatePhase.Unlocking) {
         LaunchedEffect(anim) {
             val reducedMotion = coroutineContext[MotionDurationScale]?.scaleFactor == 0f
-            if (!reducedMotion) try {
+            if (reducedMotion) reportLocked(false)
+            else try {
                 hidden.indices.forEach { hidden[it] = true }
                 coroutineScope {
                     launch { anim.badgeOpen.animateTo(1f, tween(350, easing = OvershootEasing)) }
@@ -218,6 +237,7 @@ fun StorageGate(
                         if (stackRect != null) anim.rects[i].snapTo(density.restRect(stackRect, origin, frameStyle, i))
                     }
                     anim.flying = true
+                    reportLocked(false)
                     launch { anim.contentAlpha.animateTo(1f, tween(300)) }
                     launch { anim.heroAlpha.animateTo(0f, tween(300)) }
                     repeat(FRAME_COUNT) { i ->

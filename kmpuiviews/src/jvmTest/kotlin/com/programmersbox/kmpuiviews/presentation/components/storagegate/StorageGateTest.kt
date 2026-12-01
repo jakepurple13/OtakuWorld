@@ -40,6 +40,7 @@ class StorageGateTest {
     private fun ComposeUiTest.setGate(
         start: StorageAccess,
         onRequestFullAccess: () -> Unit = {},
+        onLockedChange: (Boolean) -> Unit = {},
         content: @Composable StorageGateScope.() -> Unit = { FrameTargets() },
     ): MutableState<StorageAccess> {
         val access = mutableStateOf(start)
@@ -52,6 +53,7 @@ class StorageGateTest {
                     frameStyle = FrameStyle.Wide,
                     onPrimary = {},
                     onRequestFullAccess = onRequestFullAccess,
+                    onLockedChange = onLockedChange,
                     content = content,
                 )
             }
@@ -137,6 +139,46 @@ class StorageGateTest {
         mainClock.advanceTimeByFrame()
         onNodeWithText(copy.headline).assertExists()
         onNodeWithTag("content").assertDoesNotExist()
+    }
+
+    @Test
+    fun lockedReportsLockedTrue() = runComposeUiTest {
+        val calls = mutableListOf<Boolean>()
+        setGate(StorageAccess.Ask, onLockedChange = { calls += it })
+        mainClock.advanceTimeByFrame()
+        assertEquals(listOf(true), calls)
+    }
+
+    @Test
+    fun unlockReportsFalseWhenListStarts() = runComposeUiTest {
+        val calls = mutableListOf<Boolean>()
+        val access = setGate(StorageAccess.Ask, onLockedChange = { calls += it })
+        mainClock.advanceTimeByFrame()
+        access.value = StorageAccess.Granted
+        mainClock.advanceTimeBy(300)
+        assertEquals(listOf(true), calls)
+        mainClock.advanceTimeBy(2500)
+        assertEquals(listOf(true, false), calls)
+    }
+
+    @Test
+    fun directOpenReportsFalseOnly() = runComposeUiTest {
+        val calls = mutableListOf<Boolean>()
+        val access = setGate(StorageAccess.Checking, onLockedChange = { calls += it })
+        access.value = StorageAccess.Granted
+        mainClock.advanceTimeByFrame()
+        assertEquals(listOf(false), calls)
+    }
+
+    @Test
+    fun revokeReportsTrueAgain() = runComposeUiTest {
+        val calls = mutableListOf<Boolean>()
+        val access = setGate(StorageAccess.Checking, onLockedChange = { calls += it })
+        access.value = StorageAccess.Granted
+        mainClock.advanceTimeByFrame()
+        access.value = StorageAccess.Ask
+        mainClock.advanceTimeByFrame()
+        assertEquals(listOf(false, true), calls)
     }
 
     @Test

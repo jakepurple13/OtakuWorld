@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -22,6 +23,8 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
+import org.koin.compose.koinInject
 
 @Composable
 fun StorageAccessGate(
@@ -63,6 +66,9 @@ fun StorageAccessGate(
 
     LaunchedEffect(access.isOpen) { if (access.isOpen) onAccessOpen() }
 
+    val showNavBar = koinInject<ChangingSettingsRepository>().showNavBar
+    DisposableEffect(Unit) { onDispose { showNavBar.tryEmit(true) } }
+
     StorageGate(
         access = access,
         copy = copy.copy(settingsGroup = settingsGroupLabel(Build.VERSION.SDK_INT)),
@@ -82,6 +88,7 @@ fun StorageAccessGate(
         modifier = modifier,
         contentPadding = contentPadding,
         topBar = topBar,
+        onLockedChange = { showNavBar.tryEmit(!it) },
         content = content,
     )
 }
