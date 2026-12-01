@@ -318,7 +318,8 @@ private fun ChapterItem(
             content = { Text(file.value.values.firstOrNull()?.firstOrNull()?.folderName.orEmpty()) },
             supportingContent = { Text("Chapters Count ${file.value.size}") },
             leadingContent = {
-                val firstPage = file.value.values.firstOrNull()?.firstOrNull()
+                // Chapters are sorted newest first, so the earliest is last; pages are zero-padded, so the smallest name is page 1.
+                val firstPage = file.value.values.lastOrNull()?.minByOrNull { it.name }
                 if (firstPage != null) {
                     KamelImage(
                         resource = { asyncPainterResource(sanitizePath(firstPage.data)) },
