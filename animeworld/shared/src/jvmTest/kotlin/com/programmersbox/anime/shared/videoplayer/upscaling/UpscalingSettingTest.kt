@@ -9,21 +9,38 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import kotlin.test.Test
+import kotlin.test.assertFalse
 
 @OptIn(ExperimentalTestApi::class)
 class UpscalingSettingTest {
     @Test
     fun noneShowsReasonAndOff() = runComposeUiTest {
+        var changed = false
         setContent {
             MaterialTheme {
-                UpscalingSettingContent(Upscaling.Anime4k, UpscalingSupport.None, false, onModeChange = {})
+                UpscalingSettingContent(Upscaling.Anime4k, UpscalingSupport.None, false, onModeChange = { changed = true })
             }
         }
         onNodeWithText("This computer can't run upscaling, so it stays off.").assertExists()
         onNodeWithText("Off").assertIsSelected()
         onNodeWithText("FSR").assertIsNotEnabled()
+        onNodeWithText("Off").assertIsNotEnabled()
+        onNodeWithText("Off").performClick()
+        assertFalse(changed)
+    }
+
+    @Test
+    fun fsrOnlyCoercesSavedAnime4k() = runComposeUiTest {
+        setContent {
+            MaterialTheme {
+                UpscalingSettingContent(Upscaling.Anime4k, UpscalingSupport.FsrOnly, false, onModeChange = {})
+            }
+        }
+        onNodeWithText("FSR").assertIsSelected()
+        onNodeWithText("Light GPU cost").assertExists()
     }
 
     @Test

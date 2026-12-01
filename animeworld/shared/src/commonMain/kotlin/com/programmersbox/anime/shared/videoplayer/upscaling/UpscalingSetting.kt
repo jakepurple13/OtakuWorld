@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -99,7 +100,7 @@ internal fun UpscalingSettingContent(
 ) {
     val unsupported = support == UpscalingSupport.None
     // The saved value is never rewritten; an unsupported device just shows Off.
-    val shown = if (unsupported) Upscaling.Off else mode
+    val shown = if (support == null) mode else mode.effective(support)
 
     Column(
         modifier = modifier.alpha(if (unsupported) 0.38f else 1f),
@@ -119,7 +120,7 @@ internal fun UpscalingSettingContent(
                 SegmentedButton(
                     selected = option == shown,
                     onClick = { onModeChange(option) },
-                    enabled = support != null && option.isAllowed(support),
+                    enabled = support != null && !unsupported && option.isAllowed(support),
                     shape = SegmentedButtonDefaults.itemShape(index, Upscaling.entries.size),
                     label = { Text(option.label) },
                 )
@@ -179,7 +180,7 @@ private fun CompareBox(mode: Upscaling, grayscale: Boolean) {
     LaunchedEffect(mode) {
         if (started && mode != Upscaling.Off) {
             split.snapTo(0.02f)
-            split.animateTo(0.5f, tween(650))
+            split.animateTo(0.5f, spring(dampingRatio = 0.8f))
         }
         started = true
     }
