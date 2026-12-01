@@ -153,6 +153,39 @@ import java.util.concurrent.TimeUnit
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSession
+import android.graphics.Bitmap
+import android.graphics.Rect
+import android.widget.ImageView
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.drawscope.DrawScope
+import androidx.compose.ui.platform.LocalWindowInfo
+import androidx.compose.ui.unit.IntSize
+import androidx.media3.common.ColorInfo
+import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingButton
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
+import com.programmersbox.anime.shared.videoplayer.upscaling.WipeSplit
+import com.programmersbox.anime.shared.videoplayer.upscaling.effective
+import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWipe
+import com.programmersbox.anime.shared.videoplayer.upscaling.snapshotVideo
+import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingEffects
+import com.programmersbox.anime.shared.videoplayer.upscaling.wipeSplit
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -236,9 +269,12 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         }
     }
 
-    // The bars stay up while the picture-size popover is open and hide while pinching.
+    // The bars stay up while the picture-size or upscaling popover is open and hide while pinching.
     var pictureSizeOpen by remember { mutableStateOf(false) }
-    val overlayVisibility = (viewModel.visibility == VideoPlayerVisibility.Visible || !viewModel.isPlaying || viewModel.subtitleSheetOpen || pictureSizeOpen) &&
+    var upscalingOpen by remember { mutableStateOf(false) }
+    var upscalingSettingsOpen by remember { mutableStateOf(false) }
+    val overlayVisibility = (viewModel.visibility == VideoPlayerVisibility.Visible || !viewModel.isPlaying || viewModel.subtitleSheetOpen || pictureSizeOpen ||
+        upscalingOpen || upscalingSettingsOpen) &&
         !viewModel.pictureZoom.pinching
 
     // Pausing marks the controls visible, so resuming keeps them up for the full delay instead of
@@ -266,6 +302,10 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val useBlur by remember { videoPlayerBlur.asFlow() }.collectAsStateWithLifecycle(null)
     // Null until DataStore emits; the media source is built once, so it waits for this too.
     val ignoreSslEnabled by remember { context.ignoreSsl }.collectAsStateWithLifecycle(null)
+    // Null until known; the player waits for both, since its first effects are set before prepare().
+    val upscalingSupport by produceState<UpscalingSupport?>(null) { value = AndroidUpscalingSupport.get(context) }
+    val savedUpscaling by remember { videoPlayerUpscaling.asFlow() }.collectAsStateWithLifecycle(null)
+    val upscalingScope = rememberCoroutineScope()
     val blur = rememberPlayerBlur(useBlur == true)
     val playerStyle by videoPlayerStyle.asState()
     val analytics = koinInject<Analytics>()
@@ -323,8 +363,10 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         Box {
             val useTextureView = useBlur
             val ignoreSsl = ignoreSslEnabled
+            val support = upscalingSupport
+            val upscaling = savedUpscaling
             // The subtitle style picks the default track the media source is built with.
-            if (useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null) {
+            if (useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null && support != null && upscaling != null) {
                 VideoPlayer(
                     source = remember {
                         if (viewModel.downloadOrStream) {
@@ -361,6 +403,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     },
                     viewModel = viewModel,
                     useTextureView = useTextureView,
+                    upscalingSupport = support,
+                    initialUpscaling = upscaling.effective(support),
                     modifier = Modifier.playerBlurSource(blur, playerStyle)
                 )
             }
@@ -423,6 +467,16 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                 ),
                 blur = blur,
                 topActions = {
+                    UpscalingButton(
+                        mode = (savedUpscaling ?: Upscaling.Off).effective(upscalingSupport ?: UpscalingSupport.None),
+                        support = upscalingSupport ?: UpscalingSupport.None,
+                        isPhone = true,
+                        onModeChange = { mode -> upscalingScope.launch { videoPlayerUpscaling.set(mode) } },
+                        onOpenSettings = { upscalingSettingsOpen = true },
+                        onOpenChange = { upscalingOpen = it },
+                    )
+                    // Never leave the bars stuck up if the button goes away while open.
+                    DisposableEffect(Unit) { onDispose { upscalingOpen = false } }
                     PictureSizeButton(
                         size = viewModel.pictureZoom.size,
                         level = viewModel.pictureZoom.level,
@@ -479,6 +533,31 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                 onDismiss = { viewModel.subtitleSheetOpen = false },
             )
         }
+        // Shown over the player instead of navigating: leaving this entry would close the player and lose the position.
+        AnimatedVisibility(upscalingSettingsOpen, enter = fadeIn(), exit = fadeOut()) {
+            BackHandler { upscalingSettingsOpen = false }
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.5f))
+                    .pointerInput(Unit) { detectTapGestures { upscalingSettingsOpen = false } },
+            ) {
+                // Surface swallows touches, so only taps on the scrim dismiss.
+                Surface(
+                    shape = MaterialTheme.shapes.extraLarge,
+                    modifier = Modifier
+                        .widthIn(max = 640.dp)
+                        .fillMaxWidth(0.9f)
+                        .fillMaxHeight(0.9f),
+                ) {
+                    Column(Modifier.verticalScroll(rememberScrollState()).padding(16.dp)) {
+                        Text("Upscaling", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(bottom = 12.dp))
+                        UpscalingSetting(upscalingSupport, isPhone = true)
+                    }
+                }
+            }
+        }
     }
 }
 
@@ -527,6 +606,8 @@ fun VideoPlayer(
     viewModel: VideoViewModel,
     source: MediaSource,
     useTextureView: Boolean,
+    upscalingSupport: UpscalingSupport,
+    initialUpscaling: Upscaling,
     modifier: Modifier = Modifier,
 ) {
     val navController = LocalNavActions.current
@@ -535,6 +616,8 @@ fun VideoPlayer(
     val notifier = koinInject<InAppNotifier>()
     val errorAnalytics = koinInject<Analytics>()
     val errorStorage = koinInject<StorageHolder>()
+    val windowSize = LocalWindowInfo.current.containerSize
+    val upscalingApplier = remember { UpscalingApplier() }
 
     val exoPlayer = remember {
         // Kept in the ViewModel across the forced rotation, so the stream is only prepared once.
@@ -549,6 +632,10 @@ fun VideoPlayer(
             )
             .build()
             .apply {
+                // Effects can only be changed during playback if some were set before prepare().
+                if (upscalingSupport != UpscalingSupport.None) {
+                    upscalingApplier.apply(this, initialUpscaling, windowSize, hdr = false)
+                }
                 setMediaSource(source)
                 prepare()
                 seekTo(context.loadPosition(viewModel))
@@ -569,6 +656,7 @@ fun VideoPlayer(
             .also { viewModel.exoPlayer = it }
     }
 
+    var hdrVideo by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks.hasHdrVideo()) }
     DisposableEffect(exoPlayer) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
@@ -583,6 +671,7 @@ fun VideoPlayer(
 
             override fun onTracksChanged(tracks: Tracks) {
                 viewModel.updateTextTracks(tracks)
+                hdrVideo = tracks.hasHdrVideo()
             }
 
             override fun onVideoSizeChanged(videoSize: VideoSize) {
@@ -612,52 +701,121 @@ fun VideoPlayer(
         onDispose { exoPlayer.removeListener(cueListener) }
     }
 
-    AndroidView(
-        modifier = modifier.onSizeChanged { viewModel.pictureZoom.container = it.toSize() },
-        onRelease = { it.player = null },
-        // Reads the zoom state, so it reruns whenever the size, pan, video or view size changes.
-        update = { view -> view.videoSurfaceView?.let { applySurfaceTransform(it, viewModel.pictureZoom.surfaceValues()) } },
-        factory = {
-            val playerView = if (useTextureView) {
-                LayoutInflater.from(context).inflate(R.layout.video_player_view, null) as PlayerView
-            } else {
-                PlayerView(context)
-            }
-            playerView.apply {
-                hideController()
-                useController = false
-                setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-
-                // FIT keeps the whole frame visible. ZOOM filled the screen by cropping, which kicked in
-                // once the video size was known and looked like the player zooming in after a moment.
-                resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
-                keepScreenOn = true
-
-                player = exoPlayer
-                layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-
-                // The stock layout puts the SubtitleView inside the content frame, which a cropping resize
-                // mode grows past the screen edges, so bottom-anchored cues land off-screen. Pin our own
-                // SubtitleView to the view bounds instead and hide the stock one, which PlayerView keeps
-                // feeding raw cues.
-                val overlay = overlayFrameLayout
-                if (overlay != null) {
-                    this.subtitleView?.visibility = View.GONE
-                    val subtitles = SubtitleView(context)
-                    overlay.addView(
-                        subtitles,
-                        FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
-                    )
-                    styledSubtitleView = subtitles
+    val upscalingWipe = rememberUpscalingWipe(initialUpscaling)
+    val upscalingOverlay = remember { UpscalingOverlay() }
+    // A new window size or HDR state reapplies the effects with no wipe; so does the first value
+    // (the stored setting). Only a later pick snapshots the frame and wipes to the new mode.
+    LaunchedEffect(exoPlayer, upscalingSupport, windowSize, hdrVideo) {
+        // Without effects set before prepare() the player has no effects pipeline to change.
+        if (upscalingSupport == UpscalingSupport.None) return@LaunchedEffect
+        var loaded = false
+        videoPlayerUpscaling.asFlow()
+            .map { it.effective(upscalingSupport) }
+            .distinctUntilChanged()
+            // A pick mid-wipe cancels the running wipe, which ends it at once.
+            .collectLatest { mode ->
+                if (!loaded) {
+                    loaded = true
+                    upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
+                    upscalingWipe.snapTo(mode)
+                    return@collectLatest
                 }
-                // Zooming scales the surface past the Fit-sized content frame. A parent's clipChildren clips each
-                // child to its own bounds, so both the content frame and this view must allow overflow; the
-                // AndroidView holder still clips the player to its own bounds.
-                (videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
-                clipChildren = false
+                // HDR video gets no effects, so there is nothing to wipe between.
+                val frame = if (hdrVideo) null else upscalingOverlay.surface?.let { snapshotVideo(it) }
+                upscalingApplier.apply(exoPlayer, mode, windowSize, hdrVideo)
+                if (frame == null) {
+                    upscalingWipe.snapTo(mode)
+                    return@collectLatest
+                }
+                upscalingOverlay.show(frame)
+                try {
+                    upscalingWipe.switchTo(mode) { exoPlayer.awaitRenderedFirstFrame() }
+                } finally {
+                    upscalingOverlay.hide()
+                }
             }
+    }
+    // The snapshot keeps the old side of the divider.
+    LaunchedEffect(upscalingWipe) {
+        snapshotFlow { wipeSplit(upscalingWipe.progress, upscalingWipe.direction) }
+            .collect { upscalingOverlay.clipToOldSide(it, upscalingWipe.direction) }
+    }
+
+    Box(modifier.onSizeChanged { viewModel.pictureZoom.container = it.toSize() }) {
+        AndroidView(
+            modifier = Modifier.fillMaxSize(),
+            onRelease = { it.player = null },
+            // Reads the zoom state, so it reruns whenever the size, pan, video or view size changes.
+            update = { view ->
+                val values = viewModel.pictureZoom.surfaceValues()
+                view.videoSurfaceView?.let { applySurfaceTransform(it, values) }
+                // The snapshot sits on the surface, so it follows pinch zoom too.
+                upscalingOverlay.snapshot?.let { applySurfaceTransform(it, values) }
+            },
+            factory = {
+                val playerView = if (useTextureView) {
+                    LayoutInflater.from(context).inflate(R.layout.video_player_view, null) as PlayerView
+                } else {
+                    PlayerView(context)
+                }
+                playerView.apply {
+                    hideController()
+                    useController = false
+                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+
+                    // FIT keeps the whole frame visible. ZOOM filled the screen by cropping, which kicked in
+                    // once the video size was known and looked like the player zooming in after a moment.
+                    resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+                    keepScreenOn = true
+
+                    player = exoPlayer
+                    layoutParams = FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+
+                    // The stock layout puts the SubtitleView inside the content frame, which a cropping resize
+                    // mode grows past the screen edges, so bottom-anchored cues land off-screen. Pin our own
+                    // SubtitleView to the view bounds instead and hide the stock one, which PlayerView keeps
+                    // feeding raw cues.
+                    val overlay = overlayFrameLayout
+                    if (overlay != null) {
+                        this.subtitleView?.visibility = View.GONE
+                        val subtitles = SubtitleView(context)
+                        overlay.addView(
+                            subtitles,
+                            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                        )
+                        styledSubtitleView = subtitles
+                    }
+                    // Zooming scales the surface past the Fit-sized content frame. A parent's clipChildren clips each
+                    // child to its own bounds, so both the content frame and this view must allow overflow; the
+                    // AndroidView holder still clips the player to its own bounds.
+                    (videoSurfaceView?.parent as? ViewGroup)?.clipChildren = false
+                    clipChildren = false
+
+                    // The upscaling wipe's snapshot goes right above the surface, inside the same content frame.
+                    val surface = videoSurfaceView
+                    val surfaceParent = surface?.parent as? ViewGroup
+                    if (surface != null && surfaceParent != null) {
+                        val snapshot = ImageView(context).apply {
+                            scaleType = ImageView.ScaleType.FIT_XY
+                            visibility = View.GONE
+                        }
+                        surfaceParent.addView(
+                            snapshot,
+                            surfaceParent.indexOfChild(surface) + 1,
+                            FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT)
+                        )
+                        upscalingOverlay.attach(this, surface, snapshot)
+                    }
+                }
+            }
+        )
+        Canvas(Modifier.matchParentSize()) {
+            if (upscalingWipe.previous == null) return@Canvas
+            val split = wipeSplit(upscalingWipe.progress, upscalingWipe.direction)
+            val x = upscalingOverlay.lineX(split.lineX) ?: return@Canvas
+            drawWipeLine(x)
         }
-    )
+    }
     DisposableEffect(Unit) {
         onDispose {
             viewModel.onPlaybackProgress(exoPlayer.currentPosition, exoPlayer.duration)
@@ -669,6 +827,104 @@ fun VideoPlayer(
             }
         }
     }
+}
+
+/**
+ * Sets the player's upscaling effects, skipping calls that would change nothing. HDR video gets
+ * none: the effects work in 8-bit RGBA and would clip it.
+ */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private class UpscalingApplier {
+    private var applied: Pair<Upscaling, IntSize>? = null
+
+    fun apply(player: ExoPlayer, mode: Upscaling, screen: IntSize, hdr: Boolean) {
+        val key = (if (hdr) Upscaling.Off else mode) to screen
+        if (key == applied) return
+        applied = key
+        player.setVideoEffects(upscalingEffects(key.first, screen.width, screen.height))
+    }
+}
+
+/** The views the upscaling wipe uses: the video surface and the snapshot shown right above it while wiping. */
+private class UpscalingOverlay {
+    private var playerView: View? = null
+    var surface: View? = null
+        private set
+    var snapshot: ImageView? = null
+        private set
+
+    fun attach(playerView: View, surface: View, snapshot: ImageView) {
+        this.playerView = playerView
+        this.surface = surface
+        this.snapshot = snapshot
+    }
+
+    fun show(frame: Bitmap) {
+        snapshot?.apply {
+            setImageBitmap(frame)
+            clipBounds = Rect(0, 0, width, height)
+            visibility = View.VISIBLE
+        }
+    }
+
+    fun hide() {
+        snapshot?.apply {
+            visibility = View.GONE
+            setImageDrawable(null)
+        }
+    }
+
+    /** Clips the snapshot, in its own width, to the side the new mode hasn't reached yet. */
+    fun clipToOldSide(split: WipeSplit, direction: WipeDirection) {
+        val view = snapshot ?: return
+        val (start, end) = if (direction == WipeDirection.Forward) split.newEnd to 1f else 0f to split.newStart
+        view.clipBounds = Rect((start * view.width).roundToInt(), 0, (end * view.width).roundToInt(), view.height)
+    }
+
+    /** Where [fraction] of the (zoomed) surface's width is, in the player view's pixels; null before attach. */
+    fun lineX(fraction: Float): Float? {
+        val player = playerView ?: return null
+        val surface = surface ?: return null
+        // getLocationInWindow includes the surface's scale and translation.
+        val surfaceLocation = IntArray(2).also(surface::getLocationInWindow)
+        val playerLocation = IntArray(2).also(player::getLocationInWindow)
+        return surfaceLocation[0] - playerLocation[0] + fraction * surface.width * surface.scaleX
+    }
+}
+
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+private fun Tracks.hasHdrVideo(): Boolean = groups.any { group ->
+    group.type == C.TRACK_TYPE_VIDEO &&
+        (0 until group.length).any { group.isTrackSelected(it) && ColorInfo.isTransferHdr(group.getTrackFormat(it).colorInfo) }
+}
+
+/** Suspends until the player next reports a rendered first frame. */
+private suspend fun Player.awaitRenderedFirstFrame() = suspendCancellableCoroutine { continuation ->
+    val listener = object : Player.Listener {
+        override fun onRenderedFirstFrame() {
+            removeListener(this)
+            if (continuation.isActive) continuation.resume(Unit)
+        }
+    }
+    addListener(listener)
+    continuation.invokeOnCancellation { removeListener(listener) }
+}
+
+private fun DrawScope.drawWipeLine(x: Float) {
+    val glow = 8.dp.toPx()
+    drawRect(
+        brush = Brush.horizontalGradient(
+            0f to Color.Transparent,
+            0.5f to Color.White.copy(alpha = 0.6f),
+            1f to Color.Transparent,
+            startX = x - glow,
+            endX = x + glow,
+        ),
+        topLeft = Offset(x - glow, 0f),
+        size = Size(glow * 2, size.height),
+    )
+    val line = 2.dp.toPx()
+    drawRect(Color.White, topLeft = Offset(x - line / 2, 0f), size = Size(line, size.height))
 }
 
 @Composable
