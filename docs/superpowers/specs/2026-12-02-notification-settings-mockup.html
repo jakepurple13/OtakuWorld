@@ -1,0 +1,444 @@
+<title>Notification Settings A+B</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&family=Space+Grotesk:wght@500;700&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: page header + toolbar, then a wrapping row of phone frames, each with notes underneath. M3 tonal tokens from a teal seed. */
+:root {
+  --page: #eef2f1; --page-fg: #18201f; --page-muted: #56625f; --page-line: #cdd6d3;
+  --surface: #f5fbf9; --surface-c: #e9efed; --surface-ch: #dee5e3; --on-surface: #171d1c; --on-surface-v: #3f4947;
+  --primary: #006a63; --on-primary: #ffffff; --primary-c: #9df2e8; --on-primary-c: #00201d;
+  --secondary-c: #cce8e4; --on-secondary-c: #051f1d;
+  --tertiary-c: #d0e4ff; --on-tertiary-c: #001d35;
+  --error: #ba1a1a; --error-c: #ffdad6; --on-error-c: #410002;
+  --outline: #6f7977; --outline-v: #bec9c6;
+  --frame: #1b1f1e;
+  --display: "Space Grotesk", "Helvetica Neue", Arial, sans-serif;
+  --ui: "Roboto Flex", Roboto, system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  --slow: 1;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --page: #0e1413; --page-fg: #dde4e2; --page-muted: #9aa6a3; --page-line: #2c3533;
+  --surface: #0e1514; --surface-c: #1a2120; --surface-ch: #252b2a; --on-surface: #dde4e2; --on-surface-v: #bec9c6;
+  --primary: #80d5cc; --on-primary: #003733; --primary-c: #00504a; --on-primary-c: #9df2e8;
+  --secondary-c: #324b48; --on-secondary-c: #cce8e4;
+  --tertiary-c: #1f4a73; --on-tertiary-c: #d0e4ff;
+  --error: #ffb4ab; --error-c: #93000a; --on-error-c: #ffdad6;
+  --outline: #889390; --outline-v: #3f4947; --frame: #000;
+  color-scheme: dark } }
+:root[data-theme="dark"] {
+  --page: #0e1413; --page-fg: #dde4e2; --page-muted: #9aa6a3; --page-line: #2c3533;
+  --surface: #0e1514; --surface-c: #1a2120; --surface-ch: #252b2a; --on-surface: #dde4e2; --on-surface-v: #bec9c6;
+  --primary: #80d5cc; --on-primary: #003733; --primary-c: #00504a; --on-primary-c: #9df2e8;
+  --secondary-c: #324b48; --on-secondary-c: #cce8e4;
+  --tertiary-c: #1f4a73; --on-tertiary-c: #d0e4ff;
+  --error: #ffb4ab; --error-c: #93000a; --on-error-c: #ffdad6;
+  --outline: #889390; --outline-v: #3f4947; --frame: #000;
+  color-scheme: dark }
+
+* { box-sizing: border-box }
+body { background: var(--page); color: var(--page-fg); font-family: var(--ui); font-size: 15px; line-height: 1.5;
+  padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 32px 64px }
+.wrap { max-width: 1480px; margin: 0 auto; display: flex; flex-direction: column; gap: 28px }
+header h1 { font-family: var(--display); font-size: clamp(28px, 4vw, 40px); margin: 0; letter-spacing: -0.02em; text-wrap: balance }
+header p { margin: 6px 0 0; color: var(--page-muted); max-width: 70ch }
+.toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center }
+.tbtn { font: 500 13px var(--ui); border: 1px solid var(--page-line); background: transparent; color: var(--page-fg); padding: 7px 14px; border-radius: 999px; cursor: pointer }
+.tbtn[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: var(--primary) }
+.tbtn:focus-visible, button:focus-visible, [role=switch]:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px }
+
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 40px 28px }
+.prop { display: flex; flex-direction: column; gap: 14px; min-width: 0 }
+.prop h2 { font-family: var(--display); font-size: 22px; margin: 0; display: flex; gap: 10px; align-items: baseline }
+.prop h2 .tag { font: 500 12px var(--mono); color: var(--page-muted); letter-spacing: .04em }
+.prop > p { margin: 0; color: var(--page-muted); font-size: 14px }
+.notes { font-size: 13px; color: var(--page-muted); display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none }
+.notes li { display: grid; grid-template-columns: 1fr auto; gap: 8px; border-top: 1px solid var(--page-line); padding-top: 6px }
+.notes code { font: 12px var(--mono); color: var(--page-fg); text-align: right }
+.pros { font-size: 13px; margin: 0; color: var(--page-fg) }
+.pros b { font-weight: 600 }
+
+/* ---------- phone ---------- */
+.phone { width: 100%; max-width: 360px; aspect-ratio: 360 / 760; margin: 0 auto; background: var(--frame); border-radius: 44px; padding: 10px; box-shadow: 0 20px 50px -20px rgb(0 0 0 / .45) }
+.screen { position: relative; width: 100%; height: 100%; border-radius: 34px; overflow: hidden; background: var(--surface); color: var(--on-surface); display: flex; flex-direction: column; font-size: 14px }
+.status { height: 30px; flex: none; display: flex; justify-content: space-between; align-items: center; padding: 0 22px; font: 500 12px var(--ui); color: var(--on-surface) }
+.appbar { flex: none; display: flex; align-items: center; gap: 10px; padding: 6px 8px 10px 8px }
+.appbar .back { width: 40px; height: 40px; display: grid; place-items: center; border-radius: 50%; color: var(--on-surface) }
+.appbar h3 { margin: 0; font: 500 21px var(--ui) }
+.scroll { flex: 1; overflow-y: auto; padding: 0 12px 24px; display: flex; flex-direction: column; gap: 12px; scrollbar-width: none }
+.scroll::-webkit-scrollbar { display: none }
+svg.i { width: 22px; height: 22px; fill: currentColor; flex: none }
+
+/* shared M3 pieces */
+.group { background: var(--surface-c); border-radius: 24px; overflow: hidden }
+.label { font: 600 12px var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--primary); padding: 6px 8px 0 }
+.row { display: flex; align-items: center; gap: 14px; padding: 13px 16px; min-height: 56px; cursor: default }
+.row + .row { border-top: 1px solid var(--surface) }
+.row .t { flex: 1; min-width: 0 }
+.row .t b { display: block; font-weight: 500; font-size: 15px }
+.row .t span { display: block; color: var(--on-surface-v); font-size: 13px; line-height: 1.35 }
+.row.click { cursor: pointer }
+.row.click:hover { background: color-mix(in srgb, var(--on-surface) 6%, transparent) }
+.row .ico { color: var(--on-surface-v) }
+
+[role=switch] { flex: none; width: 52px; height: 32px; border-radius: 16px; border: 2px solid var(--outline); background: var(--surface-ch); position: relative; cursor: pointer; padding: 0;
+  transition: background calc(200ms * var(--slow)), border-color calc(200ms * var(--slow)) }
+[role=switch]::after { content: ""; position: absolute; top: 50%; left: 6px; width: 16px; height: 16px; border-radius: 50%; background: var(--outline); transform: translateY(-50%);
+  transition: all calc(300ms * var(--slow)) cubic-bezier(.34,1.56,.64,1) }
+[role=switch][aria-checked="true"] { background: var(--primary); border-color: var(--primary) }
+[role=switch][aria-checked="true"]::after { left: 22px; width: 24px; height: 24px; background: var(--on-primary) }
+
+.btn { font: 500 14px var(--ui); border: none; border-radius: 999px; padding: 10px 20px; cursor: pointer; display: inline-flex; gap: 8px; align-items: center; justify-content: center; white-space: nowrap }
+.btn.filled { background: var(--primary); color: var(--on-primary) }
+.btn.tonal { background: var(--secondary-c); color: var(--on-secondary-c) }
+.btn.text { background: transparent; color: var(--primary); padding: 10px 12px }
+.btn.err { background: transparent; color: var(--error); padding: 10px 12px }
+.btn svg.i { width: 18px; height: 18px }
+.btn:disabled { opacity: .45; cursor: default }
+
+.chips { display: flex; flex-wrap: wrap; gap: 8px }
+.chip { font: 500 13px var(--ui); border: 1px solid var(--outline-v); background: transparent; color: var(--on-surface-v); border-radius: 8px; padding: 6px 12px; cursor: pointer; display: inline-flex; gap: 6px; align-items: center;
+  transition: background calc(180ms * var(--slow)), color calc(180ms * var(--slow)), border-color calc(180ms * var(--slow)) }
+.chip[aria-pressed="true"] { background: var(--secondary-c); color: var(--on-secondary-c); border-color: transparent }
+.chip svg.i { width: 16px; height: 16px }
+.chip .ck { width: 0; overflow: hidden; transition: width calc(200ms * var(--slow)) }
+.chip[aria-pressed="true"] .ck { width: 16px }
+
+.seg { display: flex; border: 1px solid var(--outline); border-radius: 999px; overflow: hidden }
+.seg button { flex: 1; font: 500 13px var(--ui); background: transparent; color: var(--on-surface); border: none; padding: 8px 4px; cursor: pointer; display: flex; gap: 4px; justify-content: center; align-items: center;
+  transition: background calc(200ms * var(--slow)) }
+.seg button + button { border-left: 1px solid var(--outline) }
+.seg button[aria-pressed="true"] { background: var(--secondary-c); color: var(--on-secondary-c) }
+
+.badge { font: 600 11px var(--ui); padding: 2px 8px; border-radius: 999px; background: var(--error-c); color: var(--on-error-c); white-space: nowrap }
+.badge.ok { background: var(--secondary-c); color: var(--on-secondary-c) }
+
+/* expand/collapse: AnimatedVisibility(expandVertically + fadeIn) */
+.collapse { display: grid; grid-template-rows: 1fr; opacity: 1;
+  transition: grid-template-rows calc(380ms * var(--slow)) cubic-bezier(.2,0,0,1), opacity calc(250ms * var(--slow)) }
+.collapse > div { overflow: hidden; min-height: 0; display: flex; flex-direction: column; gap: 12px }
+.collapse.off { grid-template-rows: 0fr; opacity: 0 }
+
+/* progress */
+.wavy { height: 10px; width: 100%; position: relative; overflow: hidden }
+.wavy svg { position: absolute; inset: 0; width: 100%; height: 10px }
+.bar { height: 4px; border-radius: 2px; background: var(--surface-ch); overflow: hidden }
+.bar i { display: block; height: 100%; background: var(--primary); border-radius: 2px; width: 0; transition: width calc(300ms * var(--slow)) }
+.num { font-variant-numeric: tabular-nums }
+
+/* snackbar */
+.snack { position: absolute; left: 12px; right: 12px; bottom: 16px; background: var(--on-surface); color: var(--surface); border-radius: 12px; padding: 12px 16px; font-size: 14px; display: flex; justify-content: space-between; align-items: center;
+  transform: translateY(140%); transition: transform calc(350ms * var(--slow)) cubic-bezier(.2,0,0,1); z-index: 5 }
+.snack.show { transform: none }
+.snack b { color: var(--primary-c); font-weight: 500 }
+
+/* sheet / dialog */
+.scrim { position: absolute; inset: 0; background: rgb(0 0 0 / .4); opacity: 0; pointer-events: none; transition: opacity calc(250ms * var(--slow)); z-index: 6 }
+.scrim.show { opacity: 1; pointer-events: auto }
+.sheet { position: absolute; left: 0; right: 0; bottom: 0; background: var(--surface-c); border-radius: 28px 28px 0 0; padding: 10px 20px 24px; z-index: 7;
+  transform: translateY(105%); transition: transform calc(420ms * var(--slow)) cubic-bezier(.34,1.2,.64,1); display: flex; flex-direction: column; gap: 14px }
+.sheet.show { transform: none }
+.sheet .handle { width: 32px; height: 4px; border-radius: 2px; background: var(--outline); margin: 0 auto 6px }
+.sheet h4 { margin: 0; font: 500 20px var(--ui) }
+.sheet p { margin: 0; color: var(--on-surface-v); font-size: 14px }
+.sheet .acts { display: flex; justify-content: flex-end; gap: 8px }
+
+/* ---------- A: status hero ---------- */
+.hero { background: var(--primary-c); color: var(--on-primary-c); border-radius: 28px; padding: 18px; display: flex; flex-direction: column; gap: 12px;
+  transition: background calc(400ms * var(--slow)), color calc(400ms * var(--slow)) }
+.hero.off { background: var(--surface-ch); color: var(--on-surface-v) }
+.hero .top { display: flex; align-items: center; gap: 12px }
+.hero .bell { width: 48px; height: 48px; border-radius: 16px; background: color-mix(in srgb, currentColor 14%, transparent); display: grid; place-items: center }
+.hero .bell svg { width: 26px; height: 26px }
+.hero.on .bell svg { animation: ring calc(900ms * var(--slow)) ease-in-out 1 }
+@keyframes ring { 0%,100%{transform:rotate(0)} 15%{transform:rotate(18deg)} 30%{transform:rotate(-14deg)} 45%{transform:rotate(9deg)} 60%{transform:rotate(-5deg)} 75%{transform:rotate(2deg)} }
+.hero .big { font: 600 24px var(--ui); line-height: 1.15 }
+.hero .small { font-size: 13px; opacity: .85 }
+.hero .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 6px; background: color-mix(in srgb, var(--surface) 55%, transparent); border-radius: 16px; padding: 10px 6px; text-align: center }
+.hero .stats b { display: block; font: 600 18px var(--ui) }
+.hero .stats span { font-size: 11px; opacity: .8 }
+.hero .acts { display: flex; gap: 8px }
+.hero .acts .btn { flex: 1 }
+.hero.off .btn.filled { background: var(--primary); color: var(--on-primary) }
+.roll { display: inline-block; overflow: hidden; height: 1.2em; vertical-align: bottom }
+.roll span { display: block; animation: rollin calc(350ms * var(--slow)) cubic-bezier(.2,0,0,1) }
+@keyframes rollin { from { transform: translateY(100%); opacity: 0 } }
+.cardpad { padding: 14px 16px; display: flex; flex-direction: column; gap: 10px }
+.cardpad .h { display: flex; justify-content: space-between; align-items: baseline }
+.cardpad .h b { font-weight: 500; font-size: 15px }
+.cardpad .h span { font-size: 13px; color: var(--on-surface-v) }
+input[type=range] { width: 100%; accent-color: var(--primary) }
+
+/* ---------- B: timeline ---------- */
+.dial { position: relative; aspect-ratio: 1; width: 100%; max-width: 250px; margin: 4px auto 0 }
+.dial svg { width: 100%; height: 100% }
+.dial .center { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; pointer-events: none }
+.dial .center b { display: block; font: 600 30px var(--ui); line-height: 1 }
+.dial .center span { font-size: 12px; color: var(--on-surface-v) }
+.tick { transition: opacity calc(300ms * var(--slow)), transform calc(450ms * var(--slow)) cubic-bezier(.34,1.56,.64,1); transform-box: fill-box; transform-origin: center }
+.tick.enter { opacity: 0; transform: scale(0) }
+.stepper { display: flex; align-items: center; justify-content: center; gap: 16px }
+.stepper button { width: 44px; height: 44px; border-radius: 50%; border: none; background: var(--secondary-c); color: var(--on-secondary-c); font: 500 22px var(--ui); cursor: pointer }
+.stepper .v { font: 500 15px var(--ui); min-width: 110px; text-align: center }
+.cond { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 8px }
+.cond button { border: none; border-radius: 18px; background: var(--surface-ch); color: var(--on-surface-v); padding: 12px 6px; display: flex; flex-direction: column; align-items: center; gap: 4px; font: 500 12px var(--ui); cursor: pointer;
+  transition: background calc(250ms * var(--slow)), color calc(250ms * var(--slow)), border-radius calc(300ms * var(--slow)) }
+.cond button[aria-pressed="true"] { background: var(--tertiary-c); color: var(--on-tertiary-c); border-radius: 26px }
+.cond button span { font-weight: 400; font-size: 11px; opacity: .8 }
+.feed { display: flex; flex-direction: column }
+.feed .ev { display: grid; grid-template-columns: 18px 1fr auto; gap: 10px; padding: 8px 16px; align-items: start; font-size: 13px }
+.feed .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--primary); margin-top: 5px; position: relative }
+.feed .ev:not(:last-child) .dot::after { content: ""; position: absolute; left: 4px; top: 12px; width: 2px; height: 30px; background: var(--outline-v) }
+.feed .dot.e { background: var(--error) }
+.feed .dot.n { background: var(--outline) }
+.feed .ev time { color: var(--on-surface-v); font-size: 12px }
+.feed .ev b { font-weight: 500 }
+.feed .ev.new { animation: slidein calc(400ms * var(--slow)) cubic-bezier(.2,0,0,1) }
+@keyframes slidein { from { opacity: 0; transform: translateY(-10px) } }
+
+.layout { display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); gap: 40px; align-items: start }
+@media (max-width: 820px) { .layout { grid-template-columns: minmax(0, 1fr) } }
+.side { display: flex; flex-direction: column; gap: 24px; min-width: 0 }
+.side h2 { font-family: var(--display); font-size: 20px; margin: 0 0 8px }
+.from { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; font-size: 14px }
+.from li { display: grid; grid-template-columns: 34px 1fr; gap: 10px; align-items: baseline }
+.from .src { font: 600 12px var(--mono); text-align: center; border-radius: 6px; padding: 1px 0; background: var(--primary-c); color: var(--on-primary-c) }
+.from .src.b { background: var(--tertiary-c); color: var(--on-tertiary-c) }
+.from .src.x { background: var(--surface-ch); color: var(--on-surface-v) }
+.play { display: flex; flex-wrap: wrap; gap: 8px }
+.dialwrap { padding: 12px 12px 16px; display: flex; flex-direction: column; gap: 12px }
+@media (prefers-reduced-motion: reduce) { :root { --slow: 0.01 } .hero.on .bell svg, .feed .ev.new, .roll span { animation: none } }
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Notification settings · A + B</h1>
+    <p>Hero card from A on top. Dial, condition tiles, activity log, restore and reset from B below. The main switch and Check now live only in the hero, so B's copies are gone. Everything is live.</p>
+  </header>
+  <div class="toolbar" role="group" aria-label="Preview controls">
+    <button class="tbtn" id="slowBtn" aria-pressed="false">Slow motion (5×)</button>
+    <button class="tbtn" id="themeBtn">Toggle light / dark</button>
+  </div>
+
+  <div class="layout">
+    <section class="prop" id="M">
+      <div class="phone"><div class="screen">
+        <div class="status"><span>9:41</span><span>▲ ▮</span></div>
+        <div class="appbar"><span class="back"><svg class="i" viewBox="0 0 24 24"><path d="M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20z"/></svg></span><h3>Notifications</h3></div>
+        <div class="scroll">
+
+          <div class="hero on" data-hero>
+            <div class="top">
+              <div class="bell" data-bell><svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 22c1.1 0 2-.9 2-2h-4a2 2 0 0 0 2 2zm6-6v-5c0-3.07-1.64-5.640-4.5-6.32V4a1.5 1.5 0 0 0-3 0v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/></svg></div>
+              <div style="flex:1;min-width:0">
+                <div class="big" data-headline><span class="roll"><span>Checking every 6 h</span></span></div>
+                <div class="small" data-sub>Next check at 3:12 PM</div>
+              </div>
+              <button role="switch" aria-checked="true" aria-label="Check for updates" data-master></button>
+            </div>
+            <div data-run hidden>
+              <div class="small" style="margin-bottom:6px" data-runtext>Checking 3 of 12 sources…</div>
+              <div class="bar"><i data-runbar></i></div>
+            </div>
+            <div class="stats" data-stats style="grid-template-columns:1fr 1fr">
+              <div><b class="num">23</b><span>new last check</span></div>
+              <div><b class="num">2</b><span>source errors</span></div>
+            </div>
+            <div class="acts">
+              <button class="btn filled" data-check><svg class="i" viewBox="0 0 24 24"><path d="M17.65 6.35A7.96 7.96 0 0 0 12 4a8 8 0 1 0 7.73 10h-2.08A6 6 0 1 1 12 6c1.66 0 3.14.69 4.22 1.78L13 11h7V4l-2.35 2.35z"/></svg>Check now</button>
+              <button class="btn tonal" data-errbtn>View errors <span class="badge">2</span></button>
+            </div>
+          </div>
+
+          <div class="collapse" data-body><div>
+            <div class="label">Schedule</div>
+            <div class="group dialwrap">
+              <div class="dial">
+                <svg viewBox="0 0 200 200">
+                  <circle cx="100" cy="100" r="80" fill="none" stroke="var(--outline-v)" stroke-width="10"/>
+                  <path data-arc fill="none" stroke="var(--primary)" stroke-width="10" stroke-linecap="round"/>
+                  <g data-ticks></g>
+                  <g data-hours font-size="9" fill="var(--on-surface-v)" text-anchor="middle" font-family="Roboto Flex, sans-serif"></g>
+                </svg>
+                <div class="center"><div><b class="num" data-count>4</b><span data-centersub>checks a day</span></div></div>
+              </div>
+              <div class="stepper">
+                <button data-minus aria-label="Check more often">−</button>
+                <div class="v">every <b class="num" data-every>6</b> hours</div>
+                <button data-plus aria-label="Check less often">+</button>
+              </div>
+            </div>
+            <div class="cond">
+              <button aria-pressed="true" data-net><svg class="i" viewBox="0 0 24 24"><path d="M1 9l2 2c4.97-4.97 13.03-4.97 18 0l2-2C16.93 2.93 7.08 2.93 1 9zm8 8 3 3 3-3a4.24 4.24 0 0 0-6 0zm-4-4 2 2a7.07 7.07 0 0 1 10 0l2-2C15.14 9.14 8.87 9.14 5 13z"/></svg>Network<span data-netlabel>Any</span></button>
+              <button aria-pressed="false" data-cond="Required|Not needed"><svg class="i" viewBox="0 0 24 24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.330v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4zM11 20v-5.5H9L13 7v5.5h2L11 20z"/></svg>Charging<span>Not needed</span></button>
+              <button aria-pressed="true" data-cond="Not low|Any level"><svg class="i" viewBox="0 0 24 24"><path d="M15.67 4H14V2h-4v2H8.33C7.6 4 7 4.6 7 5.33v15.33C7 21.4 7.6 22 8.33 22h7.33c.74 0 1.34-.6 1.34-1.33V5.33C17 4.6 16.4 4 15.67 4zM15 18H9V6h6v12z"/></svg>Battery<span>Not low</span></button>
+            </div>
+          </div></div>
+
+          <div class="label">Activity</div>
+          <div class="group">
+            <div class="feed" data-feed style="padding-top:8px">
+              <div class="ev"><span class="dot"></span><div><b>23 new chapters</b><br><span style="color:var(--on-surface-v)">12 sources · 2 failed</span></div><time>9:12</time></div>
+              <div class="ev"><span class="dot e"></span><div><b>MangaDex timed out</b><br><span style="color:var(--primary)">See errors</span></div><time>9:12</time></div>
+              <div class="ev"><span class="dot n"></span><div><b>Next check</b><br><span style="color:var(--on-surface-v)">Enqueued · any network</span></div><time data-nexttime>15:12</time></div>
+            </div>
+          </div>
+
+          <div class="group">
+            <div class="row"><div class="t"><b>Restore after restart</b><span>Repost saved notifications after reboot</span></div><button role="switch" aria-checked="true" aria-label="Restore after restart"></button></div>
+            <div class="row click" data-clear><div class="t"><b>Reset update queue</b><span>Cancel stuck checks and schedule again</span></div></div>
+          </div>
+        </div>
+        <div class="snack" data-snack><span data-snacktext>Update queue reset</span></div>
+      </div></div>
+    </section>
+
+    <aside class="side">
+      <div>
+        <h2>What came from where</h2>
+        <ul class="from">
+          <li><span class="src">A</span><span>Hero card: main switch, headline, next check, new + error counts, Check now, View errors</span></li>
+          <li><span class="src b">B</span><span>24-hour dial with a dot per check and a − / + stepper</span></li>
+          <li><span class="src b">B</span><span>Network, Charging, Battery tiles</span></li>
+          <li><span class="src b">B</span><span>Activity log (its Check now moved to the hero)</span></li>
+          <li><span class="src b">B</span><span>Restore after restart, Reset update queue</span></li>
+          <li><span class="src x">–</span><span>B's switch in the top bar: dropped, the hero has it</span></li>
+          <li><span class="src x">–</span><span>Delete saved notifications: dropped, along with the "saved" count</span></li>
+        </ul>
+      </div>
+      <div>
+        <h2>Try it</h2>
+        <div class="play">
+          <button class="tbtn" data-try="check">Run a check</button>
+          <button class="tbtn" data-try="toggle">Turn checks off / on</button>
+          <button class="tbtn" data-try="plus">Interval +</button>
+          <button class="tbtn" data-try="minus">Interval −</button>
+        </div>
+      </div>
+      <div>
+        <h2>Motion</h2>
+        <ul class="notes">
+          <li>Hero color on ↔ off, bell wiggle on turn-on <code>animateColorAsState · Animatable rotation</code></li>
+          <li>Headline and stat numbers roll <code>AnimatedContent(slideInVertically)</code></li>
+          <li>Schedule section collapses when off <code>AnimatedVisibility(expandVertically + fadeIn)</code></li>
+          <li>Dots pop in staggered on interval change <code>animateFloatAsState + spring, delay per index</code></li>
+          <li>Arc sweeps on the dial while checking <code>Canvas drawArc · Animatable</code></li>
+          <li>Hero progress <code>LinearWavyProgressIndicator</code></li>
+          <li>Tile shape morph when on <code>animateDpAsState(corner)</code></li>
+          <li>New log entry slides in <code>animateItem()</code></li>
+        </ul>
+      </div>
+    </aside>
+  </div>
+</div>
+
+<script>
+(() => {
+  const root = document.documentElement;
+  const slowBtn = document.getElementById('slowBtn');
+  slowBtn.addEventListener('click', () => {
+    const on = slowBtn.getAttribute('aria-pressed') !== 'true';
+    slowBtn.setAttribute('aria-pressed', on);
+    root.style.setProperty('--slow', on ? 5 : 1);
+  });
+  document.getElementById('themeBtn').addEventListener('click', () => {
+    const dark = root.dataset.theme ? root.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+    root.dataset.theme = dark ? 'light' : 'dark';
+  });
+  const slow = () => parseFloat(getComputedStyle(root).getPropertyValue('--slow')) || 1;
+  const p = document.getElementById('M');
+  const $ = s => p.querySelector(s);
+
+  p.querySelectorAll('[role=switch]:not([data-master])').forEach(s => s.addEventListener('click', () =>
+    s.setAttribute('aria-checked', s.getAttribute('aria-checked') !== 'true')));
+  p.querySelectorAll('[data-cond]').forEach(c => {
+    const [yes, no] = c.dataset.cond.split('|');
+    c.addEventListener('click', () => { const on = c.getAttribute('aria-pressed') !== 'true'; c.setAttribute('aria-pressed', on); c.querySelector('span').textContent = on ? yes : no; });
+  });
+  const nets = ['Any', 'Wi‑Fi', 'Mobile']; let ni = 0;
+
+  const snack = $('[data-snack]');
+  let snackT;
+  const toast = t => { $('[data-snacktext]').textContent = t; snack.classList.add('show'); clearTimeout(snackT); snackT = setTimeout(() => snack.classList.remove('show'), 2400 * slow()); };
+  $('[data-clear]').addEventListener('click', () => toast('Update queue reset'));
+
+  const opts = [1, 2, 3, 4, 6, 8, 12, 24]; let idx = 4, on = true;
+  const now = 9.2;
+  const parts = h => { h = ((h % 24) + 24) % 24; const H = Math.floor(h); return [H, Math.round((h - H) * 60)]; };
+  const fmt = h => { const [H, M] = parts(h); return `${(H % 12) || 12}:${String(M).padStart(2, '0')} ${H >= 12 ? 'PM' : 'AM'}`; };
+  const fmt24 = h => { const [H, M] = parts(h); return `${H}:${String(M).padStart(2, '0')}`; };
+  const hero = $('[data-hero]'), master = $('[data-master]'), head = $('[data-headline]'), sub = $('[data-sub]');
+  function setHead() {
+    const every = opts[idx];
+    head.innerHTML = on ? `<span class="roll"><span>Checking every ${every} h</span></span>` : '<span class="roll"><span>Update checks off</span></span>';
+    sub.textContent = on ? `Next check at ${fmt(now + every)}${nets[ni] === 'Any' ? '' : ' · ' + nets[ni] + ' only'}` : 'You won’t get new-chapter notifications';
+    $('[data-nexttime]').textContent = on ? fmt24(now + every) : '—';
+  }
+  $('[data-net]').addEventListener('click', () => { ni = (ni + 1) % 3; $('[data-netlabel]').textContent = nets[ni]; setHead(); });
+
+  const ticks = $('[data-ticks]'), hoursG = $('[data-hours]'), arc = $('[data-arc]');
+  const pt = (h, r) => { const a = (h / 24) * 2 * Math.PI - Math.PI / 2; return [100 + r * Math.cos(a), 100 + r * Math.sin(a)]; };
+  [0, 6, 12, 18].forEach(h => { const [x, y] = pt(h, 58); const t = document.createElementNS('http://www.w3.org/2000/svg', 'text'); t.setAttribute('x', x); t.setAttribute('y', y + 3); t.textContent = h === 0 ? '24' : h; hoursG.appendChild(t); });
+  function draw() {
+    const every = opts[idx], n = Math.floor(24 / every);
+    $('[data-every]').textContent = every;
+    $('[data-count]').innerHTML = `<span class="roll"><span>${n}</span></span>`;
+    $('[data-centersub]').textContent = n === 1 ? 'check a day' : 'checks a day';
+    ticks.innerHTML = '';
+    for (let k = 0; k * every < 24; k++) {
+      const [x, y] = pt((now + k * every) % 24, 80);
+      const c = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+      c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', k === 0 ? 8 : 6);
+      c.setAttribute('fill', k === 0 ? 'var(--primary)' : 'var(--surface-c)'); c.setAttribute('stroke', 'var(--primary)'); c.setAttribute('stroke-width', 3);
+      c.classList.add('tick', 'enter'); c.style.transitionDelay = (k * 40 * slow()) + 'ms';
+      ticks.appendChild(c); requestAnimationFrame(() => requestAnimationFrame(() => c.classList.remove('enter')));
+    }
+    setHead();
+  }
+  function setArc(frac) {
+    if (frac <= 0) { arc.setAttribute('d', ''); return; }
+    const s = pt(now, 80), e = pt(now + frac * 24 * 0.999, 80);
+    arc.setAttribute('d', `M${s[0]} ${s[1]} A80 80 0 ${frac > .5 ? 1 : 0} 1 ${e[0]} ${e[1]}`);
+  }
+  draw();
+  $('[data-minus]').addEventListener('click', () => { if (idx > 0) { idx--; draw(); } });
+  $('[data-plus]').addEventListener('click', () => { if (idx < opts.length - 1) { idx++; draw(); } });
+
+  master.addEventListener('click', () => {
+    on = master.getAttribute('aria-checked') !== 'true';
+    master.setAttribute('aria-checked', on);
+    hero.classList.toggle('on', on); hero.classList.toggle('off', !on);
+    $('[data-body]').classList.toggle('off', !on);
+    const bell = $('[data-bell] svg'); bell.style.animation = 'none'; bell.offsetWidth; bell.style.animation = '';
+    setHead();
+  });
+
+  const btn = $('[data-check]'), run = $('[data-run]'), bar = $('[data-runbar]'), rt = $('[data-runtext]'), stats = $('[data-stats]'), feed = $('[data-feed]');
+  btn.addEventListener('click', () => {
+    if (btn.disabled) return;
+    btn.disabled = true; run.hidden = false; stats.style.opacity = .5;
+    let i = 0; const n = 12;
+    const step = () => {
+      i++; bar.style.width = (i / n * 100) + '%'; rt.textContent = `Checking ${i} of ${n} sources…`;
+      setArc(i / n * (opts[idx] / 24));
+      if (i < n) return setTimeout(step, 260 * slow());
+      setTimeout(() => {
+        run.hidden = true; bar.style.width = 0; btn.disabled = false; stats.style.opacity = 1; setArc(0);
+        const b = stats.querySelectorAll('b');
+        b[0].innerHTML = '<span class="roll"><span>5</span></span>'; b[1].innerHTML = '<span class="roll"><span>0</span></span>';
+        $('[data-errbtn]').innerHTML = 'View errors <span class="badge ok">0</span>';
+        const ev = document.createElement('div'); ev.className = 'ev new';
+        ev.innerHTML = '<span class="dot"></span><div><b>5 new chapters</b><br><span style="color:var(--on-surface-v)">12 sources · all ok</span></div><time>9:41</time>';
+        feed.prepend(ev); if (feed.children.length > 4) feed.children[feed.children.length - 2].remove();
+        toast('5 new chapters');
+      }, 300 * slow());
+    };
+    step();
+  });
+
+  document.querySelectorAll('[data-try]').forEach(b => b.addEventListener('click', () => {
+    ({ check: () => btn.click(), toggle: () => master.click(), plus: () => $('[data-plus]').click(), minus: () => $('[data-minus]').click() })[b.dataset.try]();
+  }));
+})();
+</script>
