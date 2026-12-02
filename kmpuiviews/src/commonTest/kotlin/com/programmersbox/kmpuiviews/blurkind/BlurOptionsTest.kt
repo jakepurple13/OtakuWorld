@@ -38,6 +38,7 @@ class BlurOptionsTest {
         assertEquals(0f, i.noise)
         assertFalse(i.isEdited)
         assertTrue(i.copy(tint = 0.5f).isEdited)
+        assertFalse(i.copy(tint = i.tint + 0.001f).isEdited)
     }
 
     @Test

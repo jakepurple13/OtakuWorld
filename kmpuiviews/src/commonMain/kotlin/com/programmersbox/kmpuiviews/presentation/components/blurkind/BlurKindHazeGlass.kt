@@ -10,6 +10,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -94,6 +95,8 @@ fun rememberBlurKindHazeGlassState(
     ) {
         BlurKindHazeGlassState(
             hazeState = hazeState,
+            continuousCorners = handle.continuousCorners,
+            quality = handle.quality,
             hazeStyle = m3.then {
                 optics {
                     copy(
@@ -112,6 +115,12 @@ fun rememberBlurKindHazeGlassState(
                 chromaMultiplier(handle.chromaMultiplier.coerceIn(0f..2f))
                 specularExponent(handle.specularExponent)
                 fresnelExponent(handle.fresnelExponent)
+                rimHighlight(handle.rimIntensity, handle.rimWidth.dp, handle.rimSides)
+                edgeOutline(
+                    Color.Black.copy(alpha = handle.outlineStrength),
+                    handle.outlineWidth.dp,
+                    handle.outlineTopBottom,
+                )
             }.then {
                 hovered {
                     animate(DefaultGlassHoverAnimationSpec, DefaultGlassReleaseAnimationSpec) {
@@ -158,4 +167,6 @@ internal val DefaultGlassReleaseAnimationSpec: FiniteAnimationSpec<Float> = spri
 class BlurKindHazeGlassState(
     val hazeState: HazeState,
     val hazeStyle: GlassStyle,
+    val continuousCorners: Boolean = true,
+    val quality: BlurQuality = BlurQuality.Performance,
 )

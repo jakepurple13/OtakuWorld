@@ -5,6 +5,7 @@ import com.programmersbox.datastore.DataStoreHandlerObject
 import dev.chrisbanes.haze.HazePerformanceMode
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
+import kotlin.math.abs
 
 @Serializable
 enum class BlurQuality { Performance, Balanced, Quality }
@@ -42,7 +43,9 @@ data class HazeBlurOptionsInfo(
     val isEdited: Boolean
         get() {
             val material = HazeMaterialCatalog.byId(materialId)
-            return blurRadius != material.blurRadius || tint != material.tint || noise != material.noise
+            return abs(blurRadius - material.blurRadius) > TOLERANCE ||
+                abs(tint - material.tint) > TOLERANCE ||
+                abs(noise - material.noise) > TOLERANCE
         }
 }
 

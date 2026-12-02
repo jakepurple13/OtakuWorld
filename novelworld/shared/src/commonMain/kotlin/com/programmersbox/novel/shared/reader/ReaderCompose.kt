@@ -232,7 +232,7 @@ private fun NovelReadViewContent(
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKindState,
                         ) {
-                            progressive(HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f))
+                            progressive(blurKindState.hazeState.progressive(strongAtTop = true))
                             alpha(1f)
                         }
                     )

@@ -294,11 +294,7 @@ fun FavoriteScreen(
             }
         },
         blurTopBar = showBlur,
-        topBarBlur = {
-            progressive(
-                HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)
-            )
-        }
+        topBarBlur = { progressive(it.progressive(strongAtTop = true)) }
     ) { p ->
         val layoutDirection = LocalLayoutDirection.current
         val contentPadding = PaddingValues(

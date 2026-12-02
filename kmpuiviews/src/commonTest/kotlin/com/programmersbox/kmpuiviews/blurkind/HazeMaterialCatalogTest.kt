@@ -23,6 +23,13 @@ class HazeMaterialCatalogTest {
     }
 
     @Test
+    fun anchorMaterialsMatchSpec() {
+        HazeMaterialCatalog.byId("M3").let { assertEquals(Triple(20f, 0f, 0.15f), Triple(it.blurRadius, it.tint, it.noise)) }
+        HazeMaterialCatalog.byId("Fluent.Acrylic").let { assertEquals(Triple(60f, 0.85f, 0.02f), Triple(it.blurRadius, it.tint, it.noise)) }
+        HazeMaterialCatalog.byId("Fluent.Mica").let { assertEquals(Triple(240f, 0.92f, 0f), Triple(it.blurRadius, it.tint, it.noise)) }
+    }
+
+    @Test
     fun everyDefaultIdBelongsToItsFamily() {
         HazeMaterialCatalog.families.forEach { f ->
             assertEquals(f.id, HazeMaterialCatalog.familyOf(f.defaultId).id)
