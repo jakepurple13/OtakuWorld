@@ -16,7 +16,7 @@ Same entry points (Nav3 settings entry, `NotificationSettingsActivity`). Android
    - Bell icon in a rounded square. It wiggles once when checks turn on.
    - Headline: "Checking every N h" (on) / "Update checks off" (off). While a check runs:
      "Checking now". The text rolls vertically when it changes.
-   - Subline: "Next check at <time>" (on, time known), "Waiting for the next check" (on, time
+   - Subline: "Next check at <time>" (time only, no date) (on, time known), "Waiting for the next check" (on, time
      unknown), "You won't get update notifications" (off). While a check runs: the source
      label of the running work plus "<progress> of <max>" when known.
    - Main switch (the old "Check for periodic updates"). Turning it off keeps today's
@@ -97,7 +97,7 @@ wins when both. Progress and max come from that item.
 | `ns_check_now` | Check now |
 | `ns_view_errors` | View errors |
 | `ns_schedule` | Schedule |
-| `ns_every_hours` | every %1$d hours |
+| `ns_every_hours` (plural) | every %1$d hour / every %1$d hours |
 | `ns_checks_per_day` (plural) | check a day / checks a day |
 | `ns_check_more_often` | Check more often |
 | `ns_check_less_often` | Check less often |

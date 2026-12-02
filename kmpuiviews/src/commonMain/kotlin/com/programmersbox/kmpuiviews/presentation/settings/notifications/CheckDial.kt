@@ -145,7 +145,7 @@ fun CheckDial(
                 Icon(Icons.Default.Remove, stringResource(Res.string.ns_check_more_often))
             }
             Text(
-                stringResource(Res.string.ns_every_hours, intervalHours.toInt()),
+                pluralStringResource(Res.plurals.ns_every_hours, intervalHours.toInt(), intervalHours.toInt()),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.widthIn(min = 110.dp),
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center,

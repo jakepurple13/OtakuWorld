@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.DateTimeFormatHandler
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.utils.DateTimeFormatItem
+import com.programmersbox.kmpuiviews.utils.TimeFormatItem
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -52,6 +53,10 @@ class NotificationSettingsViewModel(
 
     val dateTimeFormatter by lazy {
         DateTimeFormatItem(dateTimeFormatHandler.is24HourTime())
+    }
+
+    val timeFormatter by lazy {
+        TimeFormatItem(dateTimeFormatHandler.is24HourTime())
     }
 
     private val minuteTicker = flow {

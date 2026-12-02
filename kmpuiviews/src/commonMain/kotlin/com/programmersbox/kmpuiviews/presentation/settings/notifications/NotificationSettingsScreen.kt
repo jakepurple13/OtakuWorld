@@ -89,7 +89,7 @@ fun NotificationSettings(
     ) {
         NotificationHeroCard(
             state = state,
-            dateFormat = viewModel.dateTimeFormatter,
+            dateFormat = viewModel.timeFormatter,
             onToggle = { if (it) viewModel.updateShouldCheck(true) else confirmStop = true },
             onCheckNow = viewModel::checkManually,
             onViewErrors = { navActions.navigate(Screen.UpdateCheckErrors) },

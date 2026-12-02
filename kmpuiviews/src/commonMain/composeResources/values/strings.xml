@@ -478,7 +478,10 @@
     <string name="ns_check_now">Check now</string>
     <string name="ns_view_errors">View errors</string>
     <string name="ns_schedule">Schedule</string>
-    <string name="ns_every_hours">every %1$d hours</string>
+    <plurals name="ns_every_hours">
+        <item quantity="one">every %1$d hour</item>
+        <item quantity="other">every %1$d hours</item>
+    </plurals>
     <plurals name="ns_checks_per_day">
         <item quantity="one">check a day</item>
         <item quantity="other">checks a day</item>
