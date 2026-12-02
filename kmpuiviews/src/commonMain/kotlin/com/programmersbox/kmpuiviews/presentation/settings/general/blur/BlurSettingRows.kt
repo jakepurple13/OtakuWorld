@@ -164,11 +164,12 @@ fun <T> BlurSegmentedRow(
     help: String? = null,
     warning: String? = null,
     badge: String? = null,
+    shapes: ListItemShapes? = null,
 ) {
     SegmentedListItem(
         onClick = {},
         colors = rowColors(),
-        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        shapes = shapes ?: ListItemDefaults.segmentedShapes(0, 1),
         modifier = modifier,
         supportingContent = help?.let { { Text(it) } },
         content = {
@@ -222,12 +223,13 @@ fun BlurSwitchRow(
     default: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    shapes: ListItemShapes? = null,
 ) {
     SegmentedListItem(
         checked = checked,
         onCheckedChange = onCheckedChange,
         colors = rowColors(),
-        shapes = ListItemDefaults.segmentedShapes(0, 1),
+        shapes = shapes ?: ListItemDefaults.segmentedShapes(0, 1),
         modifier = modifier,
         trailingContent = {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -299,5 +301,48 @@ fun BlurGroupHeader(title: String, badge: String? = null) {
             color = MaterialTheme.colorScheme.primary
         )
         if (badge != null) Badge { Text(badge) }
+    }
+}
+
+@Composable
+fun BlurNote(text: String) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 10.dp)
+            .background(MaterialTheme.colorScheme.surfaceContainer, MaterialTheme.shapes.large)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Icon(
+            Icons.Default.Info,
+            null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(18.dp)
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+/** Value labels for slider rows. Inputs are never negative. */
+internal object BlurFormat {
+    fun dp(value: Float) = "${value.roundToInt()} dp"
+    fun dp1(value: Float) = "${oneDecimal(value)} dp"
+    fun percent(value: Float) = "${(value * 100).roundToInt()}%"
+    fun whole(value: Float) = value.roundToInt().toString()
+    fun times(value: Float) = "${twoDecimals(value)}×"
+
+    fun oneDecimal(value: Float): String {
+        val tenths = (value * 10).roundToInt()
+        return "${tenths / 10}.${tenths % 10}"
+    }
+
+    fun twoDecimals(value: Float): String {
+        val hundredths = (value * 100).roundToInt()
+        return "${hundredths / 100}.${(hundredths % 100).toString().padStart(2, '0')}"
     }
 }
