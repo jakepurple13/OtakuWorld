@@ -5,41 +5,42 @@ import androidx.lifecycle.ViewModelStore
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.MediaCheckerNetworkType
 import com.programmersbox.datastore.NewSettingsHandling
-import com.programmersbox.favoritesdatabase.ItemDatabase
-import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpuiviews.DateTimeFormatHandler
 import com.programmersbox.kmpuiviews.domain.updatecheck.FailureKind
 import com.programmersbox.kmpuiviews.domain.updatecheck.ItemFailure
+import com.programmersbox.kmpuiviews.domain.updatecheck.SourceFailure
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
-import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
-import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.datetime.LocalDateTime
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class FakeWorkRepository(private val retryAccepted: Boolean = true) : WorkRepository {
-    override val manualCheck: Flow<List<WorkInfoKmp>> = flowOf(emptyList())
-    override val allWorkCheck: Flow<List<WorkInfoKmp>> = flowOf(emptyList())
+    val manualFlow = MutableStateFlow<List<WorkInfoKmp>>(emptyList())
+    val periodicFlow = MutableStateFlow<List<WorkInfoKmp>>(emptyList())
+    override val manualCheck: Flow<List<WorkInfoKmp>> = manualFlow
+    override val allWorkCheck: Flow<List<WorkInfoKmp>> = periodicFlow
     override fun pruneWork() {}
     override fun checkManually() {}
 
@@ -55,13 +56,13 @@ class FakeWorkRepository(private val retryAccepted: Boolean = true) : WorkReposi
 class NotificationSettingsViewModelTest {
 
     private val viewModelStore = ViewModelStore()
-    private lateinit var database: ItemDatabase
     private lateinit var dataStoreHandling: DataStoreHandling
     private lateinit var settingsHandling: NewSettingsHandling
+    private val workRepository = FakeWorkRepository()
 
-    // The ViewModel observes ItemDao's Room-generated Flow and DataStore-backed flows, which
-    // emit on real (non-test-controlled) dispatchers. A test-dispatcher virtual-clock advance
-    // doesn't drive those emissions, so wait for it with real time instead.
+    // The ViewModel observes DataStore-backed flows, which emit on real (non-test-controlled)
+    // dispatchers. A test-dispatcher virtual-clock advance doesn't drive those emissions, so wait
+    // for it with real time instead.
     private suspend fun awaitCondition(condition: suspend () -> Boolean) {
         withContext(Dispatchers.Default.limitedParallelism(1)) {
             withTimeout(5_000) {
@@ -70,29 +71,22 @@ class NotificationSettingsViewModelTest {
         }
     }
 
-    private fun notification(id: Int, url: String = "https://example.com/$id") = NotificationItem(
-        id = id,
-        url = url,
-        summaryText = "Summary",
-        notiTitle = "Title",
-        imageUrl = "https://example.com/$id.jpg",
-        source = "ExampleService",
-        contentTitle = "Content Title",
-    )
-
     private fun viewModel(report: UpdateCheckReport? = null) = NotificationSettingsViewModel(
-        dao = database.itemDao(),
         dataStoreHandling = dataStoreHandling,
         settingsHandling = settingsHandling,
         dateTimeFormatHandler = DateTimeFormatHandler(),
-        workRepository = FakeWorkRepository(),
-        notificationRepository = NotificationRepository(database.itemDao()),
+        workRepository = workRepository,
         updateCheckReportStore = FakeUpdateCheckReportStore(report),
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
-    private fun report(itemFailures: Int) = UpdateCheckReport(
-        startedAt = 0, finishedAt = 0, favoriteCount = 42, checkedCount = 42, updatedCount = 0,
-        sourceFailures = emptyList(),
+    /** [NotificationSettingsViewModel.state] only runs while collected. */
+    private fun TestScope.collectState(vm: NotificationSettingsViewModel) {
+        backgroundScope.launch(Dispatchers.Default) { vm.state.collect {} }
+    }
+
+    private fun report(itemFailures: Int, failingSources: List<String> = emptyList()) = UpdateCheckReport(
+        startedAt = 0, finishedAt = 0, favoriteCount = 42, checkedCount = 42, updatedCount = 3,
+        sourceFailures = failingSources.map { SourceFailure(it, FailureKind.TimedOut, null, "") },
         itemFailures = List(itemFailures) {
             ItemFailure("u$it", "t$it", "", "S", FailureKind.TimedOut, null, "", false)
         },
@@ -102,7 +96,6 @@ class NotificationSettingsViewModelTest {
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Default)
-        database = createTestItemDatabase()
         dataStoreHandling = createTestDataStoreHandling()
         settingsHandling = createTestNewSettingsHandling()
     }
@@ -112,52 +105,31 @@ class NotificationSettingsViewModelTest {
     fun tearDown() {
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
-        database.close()
     }
 
-    @Test fun `starts with no saved notifications`() = runTest {
+    @Test fun `default media checker settings are loaded into state`() = runTest {
         val vm = viewModel()
+        collectState(vm)
 
-        awaitCondition { vm.time.isNotEmpty() }
+        awaitCondition { vm.state.value.checksOn }
 
-        assertEquals(0, vm.savedNotifications)
+        assertEquals(1L, vm.state.value.intervalHours)
+        assertEquals(MediaCheckerNetworkType.Connected, vm.state.value.networkType)
     }
 
-    @Test fun `saved notification count reflects dao contents after collection`() = runTest {
-        val dao = database.itemDao()
-        dao.insertNotification(notification(1))
-        dao.insertNotification(notification(2))
-
+    @Test fun `updateShouldCheck persists and updates checksOn`() = runTest {
         val vm = viewModel()
-        awaitCondition { vm.savedNotifications == 2 }
-
-        assertEquals(2, vm.savedNotifications)
-    }
-
-    @Test fun `default media checker settings are loaded into canCheck and updateHourCheck`() = runTest {
-        val vm = viewModel()
-
-        // canCheck/updateHourCheck come from the media checker settings flow, not the one that fills `time`.
-        awaitCondition { vm.canCheck && vm.updateHourCheck == 1L }
-
-        assertTrue(vm.canCheck)
-        assertEquals(1L, vm.updateHourCheck)
-    }
-
-    @Test fun `updateShouldCheck persists and updates canCheck`() = runTest {
-        val vm = viewModel()
-        awaitCondition { vm.time.isNotEmpty() }
+        collectState(vm)
+        awaitCondition { vm.state.value.checksOn }
 
         vm.updateShouldCheck(false)
-        awaitCondition { !vm.canCheck }
+        awaitCondition { !vm.state.value.checksOn }
 
-        assertFalse(vm.canCheck)
         assertFalse(settingsHandling.mediaCheckerSettings.get().shouldRun)
     }
 
     @Test fun `restartUpdateChecks turns checks off then leaves them on`() = runTest {
         val vm = viewModel()
-        awaitCondition { vm.canCheck }
         val seen = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
         val watcher = launch(Dispatchers.Default) {
             settingsHandling.mediaCheckerSettings.asFlow().collect { seen += it.shouldRun }
@@ -171,30 +143,26 @@ class NotificationSettingsViewModelTest {
         assertTrue(settingsHandling.mediaCheckerSettings.get().shouldRun)
     }
 
-    @Test fun `updateHourCheck persists and updates updateHourCheck`() = runTest {
+    @Test fun `stepInterval up persists next step`() = runTest {
         val vm = viewModel()
-        awaitCondition { vm.time.isNotEmpty() }
 
-        vm.updateHourCheck(5L)
-        awaitCondition { vm.updateHourCheck == 5L }
+        vm.stepInterval(up = true)
+        awaitCondition { settingsHandling.mediaCheckerSettings.get().interval == 2L }
 
-        assertEquals(5L, vm.updateHourCheck)
-        assertEquals(5L, settingsHandling.mediaCheckerSettings.get().interval)
+        assertEquals(2L, settingsHandling.mediaCheckerSettings.get().interval)
     }
 
-    @Test fun `updateNetworkType persists to settings`() = runTest {
+    @Test fun `cycleNetwork persists next network type`() = runTest {
         val vm = viewModel()
-        awaitCondition { vm.time.isNotEmpty() }
 
-        vm.updateNetworkType(MediaCheckerNetworkType.Metered)
-        awaitCondition { settingsHandling.mediaCheckerSettings.get().networkType == MediaCheckerNetworkType.Metered }
+        vm.cycleNetwork()
+        awaitCondition { settingsHandling.mediaCheckerSettings.get().networkType == MediaCheckerNetworkType.Unmetered }
 
-        assertEquals(MediaCheckerNetworkType.Metered, settingsHandling.mediaCheckerSettings.get().networkType)
+        assertEquals(MediaCheckerNetworkType.Unmetered, settingsHandling.mediaCheckerSettings.get().networkType)
     }
 
     @Test fun `updateRequiresCharging persists to settings`() = runTest {
         val vm = viewModel()
-        awaitCondition { vm.time.isNotEmpty() }
 
         vm.updateRequiresCharging(true)
         awaitCondition { settingsHandling.mediaCheckerSettings.get().requiresCharging }
@@ -204,21 +172,11 @@ class NotificationSettingsViewModelTest {
 
     @Test fun `updateRequiresBatteryNotLow persists to settings`() = runTest {
         val vm = viewModel()
-        awaitCondition { vm.time.isNotEmpty() }
 
         vm.updateRequiresBatteryNotLow(true)
         awaitCondition { settingsHandling.mediaCheckerSettings.get().requiresBatteryNotLow }
 
         assertTrue(settingsHandling.mediaCheckerSettings.get().requiresBatteryNotLow)
-    }
-
-    @Test fun `time reflects update checking start and end from data store`() = runTest {
-        val vm = viewModel()
-
-        awaitCondition { vm.time.isNotEmpty() }
-
-        assertTrue(vm.time.contains("Start:"))
-        assertTrue(vm.time.contains("End:"))
     }
 
     @Test fun `notifyOnBoot exposes the settings handler value`() = runTest {
@@ -231,28 +189,38 @@ class NotificationSettingsViewModelTest {
         sub.cancel()
     }
 
-    @Test fun `update check errors summary uses finished text count`() = runTest {
-        val vm = viewModel(report(itemFailures = 3))
+    @Test fun `state without report has null stats`() = runTest {
+        val vm = viewModel(null)
+        collectState(vm)
 
-        awaitCondition { vm.updateCheckErrorsSummary.isNotEmpty() }
+        awaitCondition { vm.state.value.activity.isNotEmpty() }
 
-        assertEquals("3 couldn't be checked. Tap to see why.", vm.updateCheckErrorsSummary)
+        val state = vm.state.value
+        assertNull(state.newCount)
+        assertNull(state.failedSources)
+        assertFalse(state.hasReport)
+        assertEquals(ActivityEntry.NoReport, state.activity.first())
     }
 
-    @Test fun `update check errors summary without failures or report`() = runTest {
-        val clean = viewModel(report(itemFailures = 0))
-        val none = viewModel(null)
+    @Test fun `state reflects report counts`() = runTest {
+        val vm = viewModel(report(itemFailures = 1, failingSources = listOf("A")))
+        collectState(vm)
 
-        awaitCondition { clean.updateCheckErrorsSummary.isNotEmpty() && none.updateCheckErrorsSummary.isNotEmpty() }
+        awaitCondition { vm.state.value.hasReport }
 
-        assertEquals("No errors in the last check", clean.updateCheckErrorsSummary)
-        assertEquals("No update check yet", none.updateCheckErrorsSummary)
+        assertEquals(3, vm.state.value.newCount)
+        assertEquals(2, vm.state.value.failedSources)
     }
 
-    @Test fun `cancelGroup does not throw`() = runTest {
+    @Test fun `running manual check shows progress`() = runTest {
         val vm = viewModel()
-        awaitCondition { vm.time.isNotEmpty() }
+        collectState(vm)
 
-        vm.cancelGroup()
+        workRepository.manualFlow.value = listOf(
+            WorkInfoKmp("RUNNING", "MangaDex", 3, 12, LocalDateTime(2026, 12, 2, 9, 0))
+        )
+        awaitCondition { vm.state.value.running != null }
+
+        assertEquals(CheckProgress("MangaDex", 3, 12), vm.state.value.running)
     }
 }
