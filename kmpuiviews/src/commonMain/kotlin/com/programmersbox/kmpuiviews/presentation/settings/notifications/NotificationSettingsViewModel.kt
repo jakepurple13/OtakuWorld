@@ -1,55 +1,53 @@
 package com.programmersbox.kmpuiviews.presentation.settings.notifications
 
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.MediaCheckerNetworkType
+import com.programmersbox.datastore.MediaCheckerSettings
 import com.programmersbox.datastore.NewSettingsHandling
-import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpuiviews.DateTimeFormatHandler
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
-import com.programmersbox.kmpuiviews.domain.updatecheck.finishedText
-import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.utils.DateTimeFormatItem
-import com.programmersbox.kmpuiviews.utils.dispatchIo
-import com.programmersbox.kmpuiviews.utils.toLocalDateTime
+import com.programmersbox.kmpuiviews.utils.TimeFormatItem
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
-import org.jetbrains.compose.resources.getString
-import otakuworld.kmpuiviews.generated.resources.Res
-import otakuworld.kmpuiviews.generated.resources.uc_no_errors
-import otakuworld.kmpuiviews.generated.resources.uc_no_report
+import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.TimeZone
+import kotlin.time.Clock
+
+data class NotificationSettingsState(
+    val checksOn: Boolean = false,
+    val intervalHours: Long = 1,
+    val networkType: MediaCheckerNetworkType = MediaCheckerNetworkType.Connected,
+    val requiresCharging: Boolean = false,
+    val requiresBatteryNotLow: Boolean = false,
+    val nextCheck: LocalDateTime? = null,
+    val running: CheckProgress? = null,
+    /** Null when there is no report yet. */
+    val newCount: Int? = null,
+    /** Null when there is no report yet. */
+    val failedSources: Int? = null,
+    val hasReport: Boolean = false,
+    val activity: List<ActivityEntry> = emptyList(),
+)
 
 class NotificationSettingsViewModel(
-    dao: ItemDao,
     dataStoreHandling: DataStoreHandling,
     settingsHandling: NewSettingsHandling,
     dateTimeFormatHandler: DateTimeFormatHandler,
     workRepository: WorkRepository,
-    private val notificationRepository: NotificationRepository,
     updateCheckReportStore: UpdateCheckReportStore,
 ) : ViewModel(), WorkRepository by workRepository {
-
-    var savedNotifications by mutableIntStateOf(0)
-        private set
-
-    var canCheck by mutableStateOf(false)
-    var updateHourCheck by mutableLongStateOf(0L)
-
-    var time by mutableStateOf("")
-
-    var updateCheckErrorsSummary by mutableStateOf("")
-        private set
 
     val notifyOnBoot = settingsHandling.notifyOnReboot
 
@@ -59,99 +57,67 @@ class NotificationSettingsViewModel(
         DateTimeFormatItem(dateTimeFormatHandler.is24HourTime())
     }
 
-    init {
-        dao.getAllNotificationCount()
-            .dispatchIo()
-            .onEach { savedNotifications = it }
-            .launchIn(viewModelScope)
-
-        mediaCheckerSettings
-            .asFlow()
-            .onEach {
-                canCheck = it.shouldRun
-                updateHourCheck = it.interval
-            }
-            .launchIn(viewModelScope)
-
-        combine(
-            dataStoreHandling
-                .updateCheckingStart
-                .asFlow()
-                .map { "Start: ${dateTimeFormatter.format(it.toLocalDateTime())}" },
-            dataStoreHandling
-                .updateCheckingEnd
-                .asFlow()
-                .map { "End: ${dateTimeFormatter.format(it.toLocalDateTime())}" }
-        ) { s, e -> s to e }
-            .map { "${it.first}\n${it.second}" }
-            .onEach { time = it }
-            .launchIn(viewModelScope)
-
-        updateCheckReportStore
-            .report
-            .map { report ->
-                when (report) {
-                    null -> getString(Res.string.uc_no_report)
-                    else -> report.finishedText() ?: getString(Res.string.uc_no_errors)
-                }
-            }
-            .onEach { updateCheckErrorsSummary = it }
-            .launchIn(viewModelScope)
+    val timeFormatter by lazy {
+        TimeFormatItem(dateTimeFormatHandler.is24HourTime())
     }
 
-    fun updateShouldCheck(value: Boolean) {
-        viewModelScope.launch {
-            mediaCheckerSettings
-                .get()
-                .copy(shouldRun = value)
-                .let { mediaCheckerSettings.set(it) }
+    private val minuteTicker = flow {
+        while (true) {
+            emit(Clock.System.now())
+            delay(60_000)
         }
     }
 
+    /** Null until settings load, so the screen never animates from a placeholder "off" state. */
+    val state: StateFlow<NotificationSettingsState?> = combine(
+        mediaCheckerSettings.asFlow(),
+        combine(
+            // Desktop's allWorkCheck never emits; start both empty so state isn't held back.
+            workRepository.manualCheck.onStart { emit(emptyList()) },
+            workRepository.allWorkCheck.onStart { emit(emptyList()) },
+            ::Pair,
+        ),
+        dataStoreHandling.updateCheckingStart.asFlow(),
+        updateCheckReportStore.report,
+        minuteTicker,
+    ) { settings, (manual, periodic), lastStart, report, now ->
+        val next = nextCheckAt(periodic, lastStart, settings.interval, now, TimeZone.currentSystemDefault())
+        NotificationSettingsState(
+            checksOn = settings.shouldRun,
+            intervalHours = settings.interval,
+            networkType = settings.networkType,
+            requiresCharging = settings.requiresCharging,
+            requiresBatteryNotLow = settings.requiresBatteryNotLow,
+            nextCheck = next,
+            running = runningProgress(manual, periodic),
+            newCount = report?.updatedCount,
+            failedSources = report?.failedSourceCount(),
+            hasReport = report != null,
+            activity = activityEntries(report, next, settings.shouldRun),
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private fun updateSettings(change: (MediaCheckerSettings) -> MediaCheckerSettings) {
+        viewModelScope.launch { mediaCheckerSettings.set(change(mediaCheckerSettings.get())) }
+    }
+
+    fun updateShouldCheck(value: Boolean) = updateSettings { it.copy(shouldRun = value) }
+
     /** Turns periodic checks off then back on so the periodic work gets enqueued again. */
-    fun restartUpdateChecks() {
+    /** Does nothing while checks are off, so Reset never turns them back on. */
+    fun restartUpdateChecks(): Job =
         viewModelScope.launch {
+            if (!mediaCheckerSettings.get().shouldRun) return@launch
             mediaCheckerSettings.set(mediaCheckerSettings.get().copy(shouldRun = false))
             mediaCheckerSettings.asFlow().first { !it.shouldRun }
             mediaCheckerSettings.set(mediaCheckerSettings.get().copy(shouldRun = true))
         }
-    }
 
-    fun updateHourCheck(value: Long) {
-        viewModelScope.launch {
-            mediaCheckerSettings
-                .get()
-                .copy(interval = value)
-                .let { mediaCheckerSettings.set(it) }
-        }
-    }
+    fun stepInterval(up: Boolean) = updateSettings { it.copy(interval = com.programmersbox.kmpuiviews.presentation.settings.notifications.stepInterval(it.interval, up)) }
 
-    fun updateNetworkType(value: MediaCheckerNetworkType) {
-        viewModelScope.launch {
-            mediaCheckerSettings
-                .get()
-                .copy(networkType = value)
-                .let { mediaCheckerSettings.set(it) }
-        }
-    }
+    fun cycleNetwork() = updateSettings { it.copy(networkType = it.networkType.nextInCycle()) }
 
-    fun updateRequiresCharging(value: Boolean) {
-        viewModelScope.launch {
-            mediaCheckerSettings
-                .get()
-                .copy(requiresCharging = value)
-                .let { mediaCheckerSettings.set(it) }
-        }
-    }
+    fun updateRequiresCharging(value: Boolean) = updateSettings { it.copy(requiresCharging = value) }
 
-    fun updateRequiresBatteryNotLow(value: Boolean) {
-        viewModelScope.launch {
-            mediaCheckerSettings
-                .get()
-                .copy(requiresBatteryNotLow = value)
-                .let { mediaCheckerSettings.set(it) }
-        }
-    }
-
-    fun cancelGroup() = notificationRepository.cancelGroup()
+    fun updateRequiresBatteryNotLow(value: Boolean) = updateSettings { it.copy(requiresBatteryNotLow = value) }
 }

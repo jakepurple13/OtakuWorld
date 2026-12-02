@@ -40,6 +40,10 @@ internal fun DateTimeFormatItem(isUsing24HourTime: Boolean) = LocalDateTime.Form
     time(if (isUsing24HourTime) Format24 else Format12)
 }
 
+internal fun TimeFormatItem(isUsing24HourTime: Boolean) = LocalDateTime.Format {
+    time(if (isUsing24HourTime) Format24 else Format12)
+}
+
 internal fun DateTimeFormatScreensaverItem(isUsing24HourTime: Boolean) = LocalDateTime.Format {
     time(if (isUsing24HourTime) Format24 else Format12)
     chars("\n")

@@ -84,8 +84,6 @@
     <string name="about">About</string>
     <string name="more_info_category">More Info</string>
     <string name="account_category_title">Account</string>
-    <string name="last_update_check_time">Last Time Updates Were Checked</string>
-    <string name="check_for_periodic_updates">Check for Updates Periodically</string>
     <string name="view_libraries_used">Libraries Used</string>
     <string name="view_menu_category_title">View</string>
     <string name="general_menu_title">General</string>
@@ -121,10 +119,7 @@
         <item>dark</item>
     </string-array>
 
-    <string name="deleted_notifications">Deleted %1$d rows</string>
     <string name="pending_saved_notifications">Pending Saved Notifications: %1$d</string>
-    <string name="delete_saved_notifications_title">Delete Saved Notifications</string>
-    <string name="delete_notifications_summary">You should do this every once in a while to make sure the saved database is cleared and up to date.</string>
     <string name="view_notifications_title">View Notifications</string>
     <string name="notifications_category_title">Notifications</string>
     <string name="showMore">Show More</string>
@@ -156,8 +151,6 @@
     <string name="global_search_by_name">Global Search by Name</string>
     <string name="are_you_sure_delete_notifications">Are you sure you want to delete all notifications?</string>
     <string name="are_you_sure_stop_checking">Are you sure you want to not check for updates on this device?</string>
-    <string name="clear_update_queue">Clear Update Queue</string>
-    <string name="clear_update_queue_summary">Clear queue if the update checker seems to not run consistently.</string>
     <string name="cleared">Cleared</string>
     <string name="mark_read">Mark Read</string>
     <string name="please_enable_permissions">Please Enable Permissions</string>
@@ -473,6 +466,46 @@
     <string name="uc_share">Share</string>
     <string name="uc_no_errors">No errors in the last check</string>
     <string name="uc_no_report">No update check yet</string>
+    <string name="ns_headline_on">Checking every %1$d h</string>
+    <string name="ns_headline_off">Update checks off</string>
+    <string name="ns_headline_running">Checking now</string>
+    <string name="ns_next_at">Next check at %1$s</string>
+    <string name="ns_next_unknown">Waiting for the next check</string>
+    <string name="ns_off_sub">You won't get update notifications</string>
+    <string name="ns_running_progress">%1$s · %2$d of %3$d</string>
+    <string name="ns_stat_new">new last check</string>
+    <string name="ns_stat_failed">sources failed</string>
+    <string name="ns_check_now">Check now</string>
+    <string name="ns_view_errors">View errors</string>
+    <string name="ns_schedule">Schedule</string>
+    <plurals name="ns_every_hours">
+        <item quantity="one">every %1$d hour</item>
+        <item quantity="other">every %1$d hours</item>
+    </plurals>
+    <plurals name="ns_checks_per_day">
+        <item quantity="one">check a day</item>
+        <item quantity="other">checks a day</item>
+    </plurals>
+    <string name="ns_check_more_often">Check more often</string>
+    <string name="ns_check_less_often">Check less often</string>
+    <string name="ns_network">Network</string>
+    <string name="ns_network_any">Any</string>
+    <string name="ns_network_wifi">Wi‑Fi</string>
+    <string name="ns_network_mobile">Mobile</string>
+    <string name="ns_charging">Charging</string>
+    <string name="ns_charging_on">Required</string>
+    <string name="ns_charging_off">Not needed</string>
+    <string name="ns_battery">Battery</string>
+    <string name="ns_battery_on">Not low</string>
+    <string name="ns_battery_off">Any level</string>
+    <string name="ns_activity">Activity</string>
+    <string name="ns_activity_checked">%1$d checked · %2$d failed</string>
+    <string name="ns_activity_stopped">Stopped early</string>
+    <string name="ns_activity_next">Next check</string>
+    <string name="ns_restore_title">Restore after restart</string>
+    <string name="ns_restore_summary">Repost saved notifications after a reboot or app update</string>
+    <string name="ns_reset_title">Reset update queue</string>
+    <string name="ns_reset_summary">Cancel stuck checks and schedule again</string>
     <string name="uc_source_banner_title">Couldn't load %1$s's recent updates</string>
     <string name="uc_source_banner_body">None of its favorites were checked.</string>
     <string name="uc_explain_common">Common error</string>
