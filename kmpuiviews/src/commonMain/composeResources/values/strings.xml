@@ -84,8 +84,6 @@
     <string name="about">About</string>
     <string name="more_info_category">More Info</string>
     <string name="account_category_title">Account</string>
-    <string name="last_update_check_time">Last Time Updates Were Checked</string>
-    <string name="check_for_periodic_updates">Check for Updates Periodically</string>
     <string name="view_libraries_used">Libraries Used</string>
     <string name="view_menu_category_title">View</string>
     <string name="general_menu_title">General</string>
@@ -121,10 +119,7 @@
         <item>dark</item>
     </string-array>
 
-    <string name="deleted_notifications">Deleted %1$d rows</string>
     <string name="pending_saved_notifications">Pending Saved Notifications: %1$d</string>
-    <string name="delete_saved_notifications_title">Delete Saved Notifications</string>
-    <string name="delete_notifications_summary">You should do this every once in a while to make sure the saved database is cleared and up to date.</string>
     <string name="view_notifications_title">View Notifications</string>
     <string name="notifications_category_title">Notifications</string>
     <string name="showMore">Show More</string>
@@ -156,8 +151,6 @@
     <string name="global_search_by_name">Global Search by Name</string>
     <string name="are_you_sure_delete_notifications">Are you sure you want to delete all notifications?</string>
     <string name="are_you_sure_stop_checking">Are you sure you want to not check for updates on this device?</string>
-    <string name="clear_update_queue">Clear Update Queue</string>
-    <string name="clear_update_queue_summary">Clear queue if the update checker seems to not run consistently.</string>
     <string name="cleared">Cleared</string>
     <string name="mark_read">Mark Read</string>
     <string name="please_enable_permissions">Please Enable Permissions</string>
