@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
@@ -14,7 +15,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontFamily
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.HazeMaterial
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.HazeMaterialCatalog
@@ -49,7 +49,16 @@ fun HazeMaterialPicker(
                     selected = f.id == family.id,
                     onClick = { if (f.id != family.id) onSelect(f.defaultId) },
                     shape = SegmentedButtonDefaults.itemShape(index, families.size),
-                ) { Text(f.name, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                    icon = {},
+                    contentPadding = PaddingValues(horizontal = 2.dp),
+                ) {
+                    Text(
+                        f.name,
+                        style = MaterialTheme.typography.labelMedium,
+                        maxLines = 1,
+                        softWrap = false,
+                    )
+                }
             }
         }
         AnimatedVisibility(family.materials.size > 1) {

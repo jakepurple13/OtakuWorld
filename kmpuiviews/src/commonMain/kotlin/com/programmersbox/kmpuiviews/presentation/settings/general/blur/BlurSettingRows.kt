@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.offset
@@ -183,7 +184,21 @@ fun <T> BlurSegmentedRow(
                             selected = option == selected,
                             onClick = { onSelect(option) },
                             shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        ) { Text(text) }
+                            // 3 options leave no room for the check at 360 dp
+                            icon = if (options.size > 2) {
+                                {}
+                            } else {
+                                { SegmentedButtonDefaults.Icon(option == selected) }
+                            },
+                            contentPadding = PaddingValues(horizontal = 6.dp),
+                        ) {
+                            Text(
+                                text,
+                                style = MaterialTheme.typography.labelMedium,
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
                     }
                 }
                 AnimatedVisibility(warning != null) {
