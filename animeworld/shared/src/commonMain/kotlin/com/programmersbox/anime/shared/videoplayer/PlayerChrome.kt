@@ -66,6 +66,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.BlurKind
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.BlurKindState
+import com.programmersbox.kmpuiviews.presentation.components.blurkind.progressiveFor
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.toHazeMode
@@ -406,7 +407,7 @@ private fun Modifier.edge(bars: BarParts, fromTop: Boolean, scrim: Color, style:
             input = HazeInput.Sources(bars.blur.edgeHaze),
             style = (hazeState?.hazeStyle ?: style).then {
                 progressive(
-                    if (hazeState != null) hazeState.progressive(strongAtTop = fromTop)
+                    if (hazeState != null) progressiveFor(hazeState.options, strongAtTop = fromTop)
                     else HazeProgressive.verticalGradient(
                         startIntensity = if (fromTop) 1f else 0f,
                         endIntensity = if (fromTop) 0f else 1f,

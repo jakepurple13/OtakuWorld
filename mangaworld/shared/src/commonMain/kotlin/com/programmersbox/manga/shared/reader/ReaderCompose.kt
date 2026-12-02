@@ -595,7 +595,7 @@ private fun ReadViewContent(
                             blurKindState = blurKind,
                             hazeScope = {
                                 progressive(blurKind.hazeState.progressive(strongAtTop = true))
-                                alpha(scrollAlpha)
+                                alpha(scrollAlpha * blurKind.hazeState.options.opacity)
                             }
                         )
                     )

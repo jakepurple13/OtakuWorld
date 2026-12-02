@@ -32,7 +32,7 @@ internal fun fadeStops(curve: FadeCurve, length: Float, steps: Int = 8): List<Pa
 }
 
 /** Gradient shader for a progressive blur: strong at the top edge when [strongAtTop], else at the bottom. */
-internal fun progressiveFor(options: HazeBlurOptionsInfo, strongAtTop: Boolean): HazeProgressive {
+fun progressiveFor(options: HazeBlurOptionsInfo, strongAtTop: Boolean): HazeProgressive {
     val stops = fadeStops(options.fadeCurve, options.fadeLength)
         .let { s -> if (strongAtTop) s else s.map { (p, i) -> (1f - p) to i }.reversed() }
     val positions = stops.map { it.first }

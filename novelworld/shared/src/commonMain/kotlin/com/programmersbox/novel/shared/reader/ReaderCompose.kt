@@ -233,7 +233,7 @@ private fun NovelReadViewContent(
                             blurKindState = blurKindState,
                         ) {
                             progressive(blurKindState.hazeState.progressive(strongAtTop = true))
-                            alpha(1f)
+                            alpha(blurKindState.hazeState.options.opacity)
                         }
                     )
                 }

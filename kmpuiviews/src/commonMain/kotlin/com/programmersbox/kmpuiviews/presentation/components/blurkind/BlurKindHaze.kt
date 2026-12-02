@@ -18,6 +18,16 @@ import kotlin.math.abs
 /** Slider round-trips drift, so "matches the material" is compared with this tolerance. */
 internal const val TOLERANCE = 0.005f
 
+/** Which settings differ from the material's own values and so must be applied over its style. */
+internal data class HazeOverrides(val radius: Boolean, val noise: Boolean, val tint: Boolean, val opacity: Boolean)
+
+internal fun hazeOverrides(options: HazeBlurOptionsInfo, material: HazeMaterial) = HazeOverrides(
+    radius = abs(options.blurRadius - material.blurRadius) > TOLERANCE,
+    noise = abs(options.noise - material.noise) > TOLERANCE,
+    tint = abs(options.tint - material.tint) > TOLERANCE,
+    opacity = options.opacity < 1f - TOLERANCE,
+)
+
 @Composable
 fun rememberBlurKindHazeState(
     dataStore: NewSettingsHandling = koinInject(),
@@ -31,12 +41,13 @@ fun rememberBlurKindHazeState(
     val tint = tintColor(material.tintSource)
     val hazeState = rememberHazeState()
 
+    val overrides = hazeOverrides(options, material)
     val hazeStyle = remember(base, options, material, tint) {
         base.then {
-            blurRadius(options.blurRadius.dp)
-            noiseFactor(options.noise)
-            alpha(options.opacity)
-            if (abs(options.tint - material.tint) > TOLERANCE) {
+            if (overrides.radius) blurRadius(options.blurRadius.dp)
+            if (overrides.noise) noiseFactor(options.noise)
+            if (overrides.opacity) alpha(options.opacity)
+            if (overrides.tint) {
                 colorEffects(listOf(HazeColorEffect.tint(tint.copy(alpha = options.tint))))
             }
         }
