@@ -5,6 +5,11 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
+import com.programmersbox.kmpmodels.KmpStorage
+import kotlinx.coroutines.runBlocking
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -120,5 +125,35 @@ class EpisodeLoadHostTest {
         assertFalse(closed)
         mainClock.advanceTimeBy(400)
         assertTrue(closed)
+    }
+
+    private object OneSource : KmpApiService {
+        override val baseUrl = "http://test"
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel) = listOf(KmpStorage(link = "http://v/1", source = "src"))
+    }
+
+    @Test
+    fun hostDropsOverlayWhenDiveNeverEnds() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val loader = EpisodeLoader()
+        // A dive far longer than the failsafe stands in for one that never reports its end.
+        setContent { EpisodeLoadHost(loader, diveMs = 60_000) }
+        runBlocking {
+            loader.load(
+                EpisodeAction.Play,
+                KmpChapterModel("Ep 1", "u", "", "u", OneSource),
+                KmpInfoModel("Show", "", "u", "", emptyList(), emptyList(), emptyList(), OneSource),
+                onResolved = {},
+            )
+        }
+        mainClock.advanceTimeByFrame()
+        onNodeWithText("Ep 1").assertExists()
+
+        loader.finishHandoff()
+        mainClock.advanceTimeBy(COVER_DIVE_MS.toLong())
+        onNodeWithText("Ep 1").assertExists()
+
+        mainClock.advanceTimeBy(DIVE_FAILSAFE_MARGIN_MS + 100L)
+        onNodeWithText("Ep 1").assertDoesNotExist()
     }
 }

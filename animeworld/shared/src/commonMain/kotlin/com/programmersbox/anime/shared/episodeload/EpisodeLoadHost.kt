@@ -83,11 +83,16 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.programmersbox.anime.shared.videochoice.VideoChoiceScreen
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 
 /** Renders [loader]'s state: a full-screen overlay for Play, and the source sheet for both actions. */
 @Composable
-fun EpisodeLoadHost(loader: EpisodeLoader) {
+fun EpisodeLoadHost(loader: EpisodeLoader) = EpisodeLoadHost(loader, COVER_DIVE_MS)
+
+/** [diveMs] is the cover dive's length; tests stretch it past the failsafe to stand in for a dive that never ends. */
+@Composable
+internal fun EpisodeLoadHost(loader: EpisodeLoader, diveMs: Int) {
     val state = loader.state
 
     // After a finished hand-off the overlay stays for the cover dive into the player. Decided in the same
@@ -100,6 +105,14 @@ fun EpisodeLoadHost(loader: EpisodeLoader) {
     if (state != null && diving != null) SideEffect { diving = null }
     val shown = state ?: newDive ?: diving
     val closing = state == null
+    // The dive's own animation normally ends it. If that never happens, the invisible overlay would keep the whole
+    // app from taking input, so drop it anyway. Runs here, outside the Dialog, so it can't stall with the dive.
+    LaunchedEffect(diving) {
+        if (diving != null) {
+            delay((COVER_DIVE_MS + DIVE_FAILSAFE_MARGIN_MS).toLong())
+            diving = null
+        }
+    }
 
     // A Dialog (own window) so the overlay draws above the whole app, not under HomeNav's content.
     if (shown != null && shown.action == EpisodeAction.Play) {
@@ -111,7 +124,7 @@ fun EpisodeLoadHost(loader: EpisodeLoader) {
             ),
         ) {
             // The overlay is opaque, so the window's own dim and enter animation would only show as a separate state.
-            PlainOverlayWindow()
+            PlainOverlayWindow(passThrough = closing)
             // The player's rotation recreates the activity mid hand-off; the new overlay must cover it at once, not animate again.
             val contentEnter = remember {
                 MutableTransitionState(shown.step == EpisodeLoadStep.OpeningPlayer).apply { targetState = true }
@@ -130,6 +143,7 @@ fun EpisodeLoadHost(loader: EpisodeLoader) {
                 contentEnter = contentEnter,
                 closing = closing,
                 onClosed = { diving = null },
+                diveMs = diveMs,
                 onDecision = loader::decide,
             )
         }
@@ -151,6 +165,10 @@ fun EpisodeLoadHost(loader: EpisodeLoader) {
 private val Muted = Color.White.copy(alpha = 0.6f)
 
 internal const val COVER_DIVE_MS = 620
+
+/** Extra time past [COVER_DIVE_MS] before the host drops a dive that never reported its end. */
+internal const val DIVE_FAILSAFE_MARGIN_MS = 500
+
 private val Emphasized = CubicBezierEasing(0.2f, 0f, 0f, 1f)
 
 private class DiveTracker {
@@ -179,6 +197,7 @@ internal fun EpisodeLoadingOverlay(
     contentEnter: MutableTransitionState<Boolean> = remember { MutableTransitionState(true) },
     closing: Boolean = false,
     onClosed: () -> Unit = {},
+    diveMs: Int = COVER_DIVE_MS,
     onDecision: (EpisodeLoadDecision) -> Unit,
 ) {
     if (state.action != EpisodeAction.Play) return
@@ -188,7 +207,7 @@ internal fun EpisodeLoadingOverlay(
     val dive = remember { Animatable(0f) }
     LaunchedEffect(closing) {
         if (closing) {
-            dive.animateTo(1f, tween(COVER_DIVE_MS, easing = LinearEasing))
+            dive.animateTo(1f, tween(diveMs, easing = LinearEasing))
             onClosed()
         }
     }
