@@ -17,6 +17,7 @@ import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
 import dev.chrisbanes.haze.blur.HazeBlurStyleScope
 import dev.chrisbanes.haze.blur.hazeBlur
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import dev.chrisbanes.haze.glass.GlassTransformPivot
 import dev.chrisbanes.haze.glass.GlassTransformTarget
 import dev.chrisbanes.haze.glass.hazeGlass
@@ -130,7 +131,10 @@ fun Modifier.setBlurKind(
         BlurKind.HazeGlass -> hazeGlass(
             input = HazeInput.Sources(blurKindState.hazeGlassState.hazeState),
             style = blurKindState.hazeGlassState.hazeStyle.then {
-                shape(liquidGlassShape() as RoundedCornerShape)
+                when (val glass = glassShape(liquidGlassShape(), continuous = true)) {
+                    is ContinuousRoundedCornerShape -> shape(glass)
+                    else -> shape(glass as RoundedCornerShape)
+                }
             },
             interactionTransformTarget = GlassTransformTarget.MaterialAndContent,
             interactionTransformPivot = GlassTransformPivot.Pointer,

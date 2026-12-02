@@ -3,17 +3,21 @@ package com.programmersbox.kmpuiviews.presentation.components.blurkind
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.datastore.DataStoreHandlerObject
 import com.programmersbox.datastore.NewSettingsHandling
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import dev.chrisbanes.haze.glass.GlassDefaults
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
@@ -47,6 +51,18 @@ data class HazeOptionsInfo(
     val specularExponent: Float = GlassDefaults.specularExponent,
     val fresnelExponent: Float = GlassDefaults.fresnelExponent,
 )
+
+internal fun glassShape(shape: Shape, continuous: Boolean): CornerBasedShape = when {
+    shape is RoundedCornerShape && continuous -> ContinuousRoundedCornerShape(
+        topStart = shape.topStart,
+        topEnd = shape.topEnd,
+        bottomEnd = shape.bottomEnd,
+        bottomStart = shape.bottomStart,
+    )
+
+    shape is RoundedCornerShape -> shape
+    else -> GlassDefaults.continuousShape
+}
 
 @Composable
 fun rememberBlurKindHazeGlassState(
