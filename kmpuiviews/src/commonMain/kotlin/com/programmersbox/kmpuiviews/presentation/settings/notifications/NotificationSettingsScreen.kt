@@ -64,7 +64,7 @@ fun NotificationSettings(
     val notifier = koinInject<InAppNotifier>()
     val navActions = LocalNavActions.current
     val scope = rememberCoroutineScope()
-    val state by viewModel.state.collectAsStateWithLifecycle()
+    val loaded by viewModel.state.collectAsStateWithLifecycle()
     var confirmStop by remember { mutableStateOf(false) }
 
     if (confirmStop) {
@@ -87,6 +87,8 @@ fun NotificationSettings(
         title = stringResource(Res.string.notification_settings),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
+        // Nothing until settings load, so nothing animates from a placeholder state.
+        val state = loaded ?: return@SettingsScaffold
         NotificationHeroCard(
             state = state,
             dateFormat = viewModel.timeFormatter,
@@ -158,7 +160,7 @@ fun NotificationSettings(
                 )
             }
 
-            if (viewModel.canPruneWork) {
+            if (viewModel.canPruneWork && state.checksOn) {
                 item {
                     PreferenceSetting(
                         settingTitle = { Text(stringResource(Res.string.ns_reset_title)) },

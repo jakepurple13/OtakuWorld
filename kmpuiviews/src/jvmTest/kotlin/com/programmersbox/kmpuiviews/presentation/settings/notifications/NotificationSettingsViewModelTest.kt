@@ -20,6 +20,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.resetMain
@@ -71,7 +72,10 @@ class NotificationSettingsViewModelTest {
         }
     }
 
-    private fun viewModel(report: UpdateCheckReport? = null) = NotificationSettingsViewModel(
+    private fun viewModel(
+        report: UpdateCheckReport? = null,
+        workRepository: WorkRepository = this.workRepository,
+    ) = NotificationSettingsViewModel(
         dataStoreHandling = dataStoreHandling,
         settingsHandling = settingsHandling,
         dateTimeFormatHandler = DateTimeFormatHandler(),
@@ -111,19 +115,19 @@ class NotificationSettingsViewModelTest {
         val vm = viewModel()
         collectState(vm)
 
-        awaitCondition { vm.state.value.checksOn }
+        awaitCondition { vm.state.value?.checksOn == true }
 
-        assertEquals(1L, vm.state.value.intervalHours)
-        assertEquals(MediaCheckerNetworkType.Connected, vm.state.value.networkType)
+        assertEquals(1L, vm.state.value!!.intervalHours)
+        assertEquals(MediaCheckerNetworkType.Connected, vm.state.value!!.networkType)
     }
 
     @Test fun `updateShouldCheck persists and updates checksOn`() = runTest {
         val vm = viewModel()
         collectState(vm)
-        awaitCondition { vm.state.value.checksOn }
+        awaitCondition { vm.state.value?.checksOn == true }
 
         vm.updateShouldCheck(false)
-        awaitCondition { !vm.state.value.checksOn }
+        awaitCondition { vm.state.value?.checksOn == false }
 
         assertFalse(settingsHandling.mediaCheckerSettings.get().shouldRun)
     }
@@ -193,9 +197,9 @@ class NotificationSettingsViewModelTest {
         val vm = viewModel(null)
         collectState(vm)
 
-        awaitCondition { vm.state.value.activity.isNotEmpty() }
+        awaitCondition { vm.state.value?.activity?.isNotEmpty() == true }
 
-        val state = vm.state.value
+        val state = vm.state.value!!
         assertNull(state.newCount)
         assertNull(state.failedSources)
         assertFalse(state.hasReport)
@@ -206,10 +210,10 @@ class NotificationSettingsViewModelTest {
         val vm = viewModel(report(itemFailures = 1, failingSources = listOf("A")))
         collectState(vm)
 
-        awaitCondition { vm.state.value.hasReport }
+        awaitCondition { vm.state.value?.hasReport == true }
 
-        assertEquals(3, vm.state.value.newCount)
-        assertEquals(2, vm.state.value.failedSources)
+        assertEquals(3, vm.state.value!!.newCount)
+        assertEquals(2, vm.state.value!!.failedSources)
     }
 
     @Test fun `running manual check shows progress`() = runTest {
@@ -219,8 +223,42 @@ class NotificationSettingsViewModelTest {
         workRepository.manualFlow.value = listOf(
             WorkInfoKmp("RUNNING", "MangaDex", 3, 12, LocalDateTime(2026, 12, 2, 9, 0))
         )
-        awaitCondition { vm.state.value.running != null }
+        awaitCondition { vm.state.value?.running != null }
 
-        assertEquals(CheckProgress("MangaDex", 3, 12), vm.state.value.running)
+        assertEquals(CheckProgress("MangaDex", 3, 12), vm.state.value!!.running)
+    }
+
+    // Desktop's WorkRepository never emits allWorkCheck (emptyFlow), which must not hold state back.
+    @Test fun `state loads when work flows never emit`() = runTest {
+        val silent = object : WorkRepository {
+            override val manualCheck: Flow<List<WorkInfoKmp>> = emptyFlow()
+            override val allWorkCheck: Flow<List<WorkInfoKmp>> = emptyFlow()
+            override fun pruneWork() {}
+            override fun checkManually() {}
+            override fun retryFailedUpdates(): Boolean = true
+        }
+        val vm = viewModel(workRepository = silent)
+        collectState(vm)
+
+        awaitCondition { vm.state.value?.checksOn == true }
+
+        assertEquals(1L, vm.state.value?.intervalHours)
+    }
+
+    // The screen must not render (and animate from) a fake "off" state before settings load.
+    @Test fun `state is null before it loads`() = runTest {
+        val vm = viewModel()
+
+        assertNull(vm.state.value)
+    }
+
+    @Test fun `restartUpdateChecks leaves checks off when they are off`() = runTest {
+        val vm = viewModel()
+        settingsHandling.mediaCheckerSettings.set(settingsHandling.mediaCheckerSettings.get().copy(shouldRun = false))
+
+        vm.restartUpdateChecks().join()
+
+        assertFalse(settingsHandling.mediaCheckerSettings.get().shouldRun)
     }
 }
+
