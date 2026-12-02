@@ -1,0 +1,523 @@
+<title>Blur Settings A Preview</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400..800&family=Roboto+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: page header + "what's hard today", proposal tabs, then phone mockup (left) beside design notes (right). */
+:root{
+  --bg:#f3f5f4; --fg:#18201f; --muted:#56625f; --line:#d5dddb; --card:#ffffff; --accent:#0f6b63; --accent-on:#ffffff; --warn:#9a4a00;
+  --frame:#1b2120;
+  --s-bg:#f6faf9; --s-cont:#e6eeec; --s-cont-hi:#dbe5e3; --s-on:#161d1c; --s-mute:#4f5b59; --s-pri:#0f6b63; --s-pri-c:#a6efe4; --s-on-pri-c:#00201d; --s-surf-rgb:246 250 249;
+  --f-body:"Roboto Flex",system-ui,-apple-system,"Segoe UI",sans-serif; --f-mono:"Roboto Mono",ui-monospace,Menlo,monospace;
+  --t:1;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#0e1312; --fg:#e1e8e6; --muted:#9aa8a5; --line:#2a3432; --card:#161c1b; --accent:#7fd8cc; --accent-on:#00201d; --warn:#ffb77a;
+  --frame:#000000;
+  --s-bg:#0e1514; --s-cont:#1a2221; --s-cont-hi:#242d2c; --s-on:#dde5e3; --s-mute:#a3b0ad; --s-pri:#84d6ca; --s-pri-c:#005048; --s-on-pri-c:#a6efe4; --s-surf-rgb:14 21 20;
+  color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0e1312; --fg:#e1e8e6; --muted:#9aa8a5; --line:#2a3432; --card:#161c1b; --accent:#7fd8cc; --accent-on:#00201d; --warn:#ffb77a;
+  --frame:#000000;
+  --s-bg:#0e1514; --s-cont:#1a2221; --s-cont-hi:#242d2c; --s-on:#dde5e3; --s-mute:#a3b0ad; --s-pri:#84d6ca; --s-pri-c:#005048; --s-on-pri-c:#a6efe4; --s-surf-rgb:14 21 20;
+  color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font-family:var(--f-body);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:32px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+h1{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 8px;font-weight:720;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:22px;margin:0 0 6px;font-weight:680;text-wrap:balance}
+h3{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:22px 0 8px;font-weight:650}
+p{margin:0 0 10px;max-width:68ch}
+.lede{color:var(--muted);font-size:16px}
+code{font-family:var(--f-mono);font-size:.86em}
+.issues{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;margin:20px 0 28px;padding:0;list-style:none}
+.issues li{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 16px;min-width:0}
+.issues b{display:block;margin-bottom:2px}
+.issues small{color:var(--muted);display:block;font-size:13px}
+.issues li.bug{border-color:color-mix(in srgb,var(--warn) 45%,var(--line))}
+.issues li.bug b{color:var(--warn)}
+.toolbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;margin-bottom:18px;position:sticky;top:env(safe-area-inset-top,0px);background:var(--bg);padding-block:10px;z-index:20}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:21;background:var(--bg)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tabs button{font:inherit;font-weight:600;border:1px solid var(--line);background:var(--card);color:var(--fg);padding:8px 14px;border-radius:999px;cursor:pointer;transition:background calc(var(--t)*200ms),color calc(var(--t)*200ms)}
+.tabs button[aria-selected="true"]{background:var(--accent);color:var(--accent-on);border-color:var(--accent)}
+.tabs button span{font-family:var(--f-mono);opacity:.7;margin-right:6px}
+.slow{display:flex;gap:8px;align-items:center;font-size:14px;color:var(--muted);cursor:pointer}
+button:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.prop{display:grid;grid-template-columns:minmax(0,370px) minmax(0,1fr);gap:40px;align-items:start}
+@media (max-width:860px){.prop{grid-template-columns:minmax(0,1fr)}.phone{margin:0 auto}}
+.notes{min-width:0}
+.notes ul{padding-left:18px;margin:0 0 8px}
+.notes li{margin-bottom:6px;max-width:66ch}
+.kinds-tbl{display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px 14px;font-size:14px;margin:0}
+.kinds-tbl dt{font-weight:650}
+.kinds-tbl dd{margin:0;color:var(--muted)}
+.motion{list-style:none;padding:0!important;display:grid;gap:8px}
+.motion li{display:grid;grid-template-columns:minmax(0,1fr);gap:2px;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin:0!important}
+.motion code{color:var(--accent)}
+.motion small{color:var(--muted)}
+.trade{border-left:3px solid var(--line);padding-left:12px;color:var(--muted)}
+
+/* ---------- phone ---------- */
+.phone{width:min(370px,100%);height:760px;border:9px solid var(--frame);border-radius:40px;overflow:hidden;background:var(--s-bg);color:var(--s-on);position:relative;box-shadow:0 20px 50px rgb(0 0 0 / .18)}
+.screen{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
+.screen::-webkit-scrollbar{display:none}
+.sbar{height:28px;display:flex;align-items:center;justify-content:space-between;padding:0 20px;font-size:12px;font-weight:600;color:var(--s-on);font-family:var(--f-mono)}
+.appbar{display:flex;align-items:center;gap:6px;padding:4px 8px 8px}
+.appbar b{font-size:22px;font-weight:560;margin-left:4px}
+.ib{width:40px;height:40px;border-radius:50%;border:0;background:transparent;color:inherit;display:grid;place-items:center;cursor:pointer;flex:none}
+.ib:hover{background:color-mix(in srgb,var(--s-on) 8%,transparent)}
+.ib svg{width:22px;height:22px}
+.pad{padding:0 14px}
+.sw{appearance:none;-webkit-appearance:none;width:52px;height:32px;border-radius:16px;background:var(--s-cont-hi);border:2px solid var(--s-mute);position:relative;cursor:pointer;flex:none;transition:background calc(var(--t)*200ms),border-color calc(var(--t)*200ms);margin:0}
+.sw::after{content:"";position:absolute;top:50%;left:6px;width:16px;height:16px;border-radius:50%;background:var(--s-mute);transform:translateY(-50%);transition:all calc(var(--t)*260ms) cubic-bezier(.3,1.4,.5,1)}
+.sw:checked{background:var(--s-pri);border-color:var(--s-pri)}
+.sw:checked::after{left:24px;width:24px;height:24px;background:var(--s-bg)}
+.hero{display:flex;align-items:center;gap:14px;background:var(--s-pri-c);color:var(--s-on-pri-c);border-radius:24px;padding:14px 16px;cursor:pointer}
+.hero b{display:block;font-size:17px}
+.hero small{display:block;opacity:.8;font-size:12.5px;line-height:1.35}
+.hero span:nth-child(2){flex:1;min-width:0}
+.hero-ic{width:40px;height:40px;border-radius:50%;background:color-mix(in srgb,var(--s-on-pri-c) 12%,transparent);display:grid;place-items:center;flex:none}
+.hero-ic svg{width:22px;height:22px}
+.lbl{font-size:12px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--s-mute);margin:18px 4px 8px;display:flex;justify-content:space-between;align-items:center}
+.txtbtn{font:inherit;font-size:13px;font-weight:600;text-transform:none;letter-spacing:0;color:var(--s-pri);background:none;border:0;padding:6px 8px;border-radius:999px;cursor:pointer}
+.txtbtn:disabled{opacity:.4;cursor:default}
+
+/* settings list (segmented list look) */
+.list{display:flex;flex-direction:column;gap:2px}
+.list>.ctl{background:var(--s-cont);border-radius:6px;padding:12px 14px}
+.list>.ctl:first-child{border-top-left-radius:20px;border-top-right-radius:20px}
+.list>.ctl:last-child{border-bottom-left-radius:20px;border-bottom-right-radius:20px}
+.gname{font-size:11.5px;font-weight:650;letter-spacing:.06em;text-transform:uppercase;color:var(--s-mute);margin:14px 6px 6px}
+.ctl-h{display:flex;align-items:center;gap:8px;min-height:28px}
+.ctl-l{flex:1;font-weight:540;font-size:14.5px}
+.ctl output{font-family:var(--f-mono);font-size:13px;color:var(--s-pri);font-variant-numeric:tabular-nums}
+.ctl-help{font-size:12.5px;color:var(--s-mute);line-height:1.35;margin-top:2px}
+.rst{width:28px;height:28px;border-radius:50%;border:0;background:color-mix(in srgb,var(--s-pri) 14%,transparent);color:var(--s-pri);display:grid;place-items:center;cursor:pointer;animation:pop calc(var(--t)*240ms) cubic-bezier(.3,1.5,.5,1)}
+.rst svg{width:16px;height:16px}
+@keyframes pop{from{transform:scale(.3);opacity:0}}
+.trk{position:relative;padding-top:2px}
+.trk input{width:100%;accent-color:var(--s-pri);margin:4px 0 0;height:22px;cursor:pointer}
+.trk::after{content:"";position:absolute;left:calc(9px + (100% - 18px) * var(--d));bottom:-3px;width:4px;height:4px;border-radius:50%;background:var(--s-mute);transform:translateX(-50%)}
+.tog{display:flex;align-items:center;gap:8px;cursor:pointer}
+.seg{display:flex;border:1px solid var(--s-mute);border-radius:999px;overflow:hidden;margin-top:6px}
+.seg button{flex:1;font:inherit;font-size:13.5px;font-weight:600;padding:8px 6px;border:0;background:transparent;color:var(--s-on);cursor:pointer;transition:background calc(var(--t)*220ms)}
+.seg button+button{border-left:1px solid var(--s-mute)}
+.seg button[aria-checked="true"]{background:var(--s-pri-c);color:var(--s-on-pri-c)}
+.seg button[aria-checked="true"]::before{content:"✓ "}
+.note{display:flex;gap:10px;font-size:12.5px;color:var(--s-mute);background:var(--s-cont);border-radius:16px;padding:12px 14px;margin-top:10px;line-height:1.4}
+.more{width:100%;font:inherit;font-weight:600;font-size:14px;color:var(--s-pri);background:transparent;border:1px dashed color-mix(in srgb,var(--s-pri) 50%,transparent);border-radius:16px;padding:12px;margin-top:10px;cursor:pointer;display:flex;justify-content:center;gap:6px;align-items:center}
+.more svg{width:18px;height:18px;transition:transform calc(var(--t)*250ms)}
+.more[aria-expanded="true"] svg{transform:rotate(180deg)}
+.enter{animation:enter calc(var(--t)*360ms) cubic-bezier(.2,0,0,1)}
+@keyframes enter{from{opacity:0;transform:translateY(14px)}}
+.expand{animation:expand calc(var(--t)*320ms) cubic-bezier(.2,0,0,1);overflow:hidden}
+@keyframes expand{from{opacity:0;max-height:0}to{max-height:1400px}}
+
+/* ---------- stage (live preview) ---------- */
+.stage{position:relative;overflow:hidden;background:var(--s-bg);isolation:isolate}
+.feed{position:absolute;left:0;right:0;top:0;display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding:7px;animation:feed calc(var(--t)*30s) linear infinite}
+@keyframes feed{to{transform:translateY(-50%)}}
+@media (prefers-reduced-motion:reduce){.feed{animation:none}}
+.cv{aspect-ratio:2/3;border-radius:9px;position:relative;overflow:hidden;background:linear-gradient(155deg,hsl(var(--h) 75% 58%),hsl(calc(var(--h) + 50) 65% 30%));color:#fff}
+.cv::before{content:"";position:absolute;inset:0;background:repeating-linear-gradient(-35deg,rgb(255 255 255 / .22) 0 3px,transparent 3px 11px)}
+.cv i{position:absolute;right:6px;top:2px;font-style:normal;font-size:34px;font-weight:800;opacity:.85}
+.cv span{position:absolute;left:6px;right:6px;bottom:5px;font-size:10px;font-weight:700;line-height:1.15;text-shadow:0 1px 2px rgb(0 0 0 / .5)}
+.bar{position:absolute;left:0;right:0;display:flex;align-items:center;z-index:2;color:var(--s-on);transition:left calc(var(--t)*380ms) cubic-bezier(.2,0,0,1),right calc(var(--t)*380ms) cubic-bezier(.2,0,0,1),top calc(var(--t)*380ms) cubic-bezier(.2,0,0,1),bottom calc(var(--t)*380ms) cubic-bezier(.2,0,0,1),border-radius calc(var(--t)*380ms) cubic-bezier(.2,0,0,1),height calc(var(--t)*380ms)}
+.bar.top{top:0;height:46px;padding:0 14px;font-weight:650;font-size:16px;gap:8px}
+.bar.bot{bottom:0;height:58px;justify-content:space-around;font-size:10.5px;font-weight:600}
+.bar.bot span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.bar.bot span::before{content:"";width:22px;height:22px;border-radius:7px;border:2px solid currentColor;opacity:.85}
+.bar.bot span:first-child::before{background:var(--s-pri-c);border-color:var(--s-pri-c)}
+.fx,.gl{position:absolute;inset:0;border-radius:inherit;pointer-events:none}
+.fx{z-index:-1;backdrop-filter:blur(var(--b,0px)) saturate(var(--sat,1));-webkit-backdrop-filter:blur(var(--b,0px)) saturate(var(--sat,1));background:rgb(var(--s-surf-rgb) / var(--tint,.92));transition:backdrop-filter calc(var(--t)*300ms),-webkit-backdrop-filter calc(var(--t)*300ms),background calc(var(--t)*300ms),top calc(var(--t)*300ms),bottom calc(var(--t)*300ms)}
+.gl{z-index:-1;box-shadow:var(--gls,none);background:var(--glb,none);transition:box-shadow calc(var(--t)*300ms)}
+.bar.top .fx{bottom:calc(-1 * var(--ext,0px))}
+.bar.bot .fx{top:calc(-1 * var(--ext,0px))}
+.stage.prog .bar.top .fx{-webkit-mask-image:linear-gradient(to bottom,#000 35%,transparent);mask-image:linear-gradient(to bottom,#000 35%,transparent)}
+.stage.prog .bar.bot .fx{-webkit-mask-image:linear-gradient(to top,#000 35%,transparent);mask-image:linear-gradient(to top,#000 35%,transparent)}
+.stage.glass .bar.top{left:10px;right:10px;top:8px;height:40px;border-radius:20px}
+.stage.glass .bar.bot{left:14px;right:14px;bottom:10px;height:54px;border-radius:27px}
+.stage.mini .feed{gap:4px;padding:4px}
+.stage.mini .cv{border-radius:5px}
+.stage.mini .cv span{display:none}
+.stage.mini .cv i{font-size:18px}
+.stage.mini .bar.top{height:26px;font-size:11px;padding:0 8px}
+.stage.mini .bar.bot{height:30px;font-size:0}
+.stage.mini .bar.bot span::before{width:12px;height:12px;border-radius:4px;border-width:1.5px}
+.stage.mini.glass .bar.top{left:5px;right:5px;top:5px;height:22px;border-radius:11px}
+.stage.mini.glass .bar.bot{left:7px;right:7px;bottom:6px;height:28px;border-radius:14px}
+.tag{position:absolute;right:10px;top:54px;z-index:3;font-family:var(--f-mono);font-size:10.5px;padding:3px 8px;border-radius:999px;background:rgb(0 0 0 / .55);color:#fff;transition:opacity calc(var(--t)*200ms)}
+.stage.mini .tag{display:none}
+
+/* ---------- swatch (static effect sample) ---------- */
+.swatch{width:100%;aspect-ratio:16/10;border-radius:12px;position:relative;overflow:hidden;display:block;background:repeating-linear-gradient(-35deg,hsl(12 80% 60%) 0 6px,hsl(200 70% 45%) 6px 12px,hsl(48 90% 55%) 12px 18px)}
+.swatch::after{content:"";position:absolute;left:10%;right:10%;bottom:12%;height:38%;border-radius:8px;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);background:rgb(var(--s-surf-rgb) / .35)}
+.sw-Haze::after{left:0;right:0;bottom:0;height:48%;border-radius:0;backdrop-filter:blur(7px);background:rgb(var(--s-surf-rgb) / .55);-webkit-mask-image:linear-gradient(to top,#000 40%,transparent);mask-image:linear-gradient(to top,#000 40%,transparent)}
+.sw-Native::after{left:0;right:0;bottom:0;height:42%;border-radius:0;backdrop-filter:blur(9px);background:rgb(var(--s-surf-rgb) / .35)}
+.sw-HazeGlass::after{border-radius:999px;backdrop-filter:blur(4px) saturate(1.5);background:rgb(255 255 255 / .1);box-shadow:inset 0 1px 2px rgb(255 255 255 / .7),inset 0 0 8px rgb(255 255 255 / .35),0 4px 10px rgb(0 0 0 / .35)}
+.sw-LiquidGlass::after{border-radius:999px;backdrop-filter:blur(2px);background:radial-gradient(120% 140% at 50% 0%,rgb(255 255 255 / .3),transparent 60%);box-shadow:inset 0 0 10px rgb(255 255 255 / .55),inset 2px 0 2px rgb(255 40 90 / .5),inset -2px 0 2px rgb(40 160 255 / .5),0 6px 14px rgb(0 0 0 / .4)}
+.sw-Off::after{left:0;right:0;bottom:0;height:42%;border-radius:0;backdrop-filter:none;background:rgb(var(--s-surf-rgb) / .97)}
+
+/* ---------- A ---------- */
+.a-stage{position:sticky;top:0;z-index:5;padding:10px 14px 6px;background:var(--s-bg)}
+.a-stage .stage{height:230px;border-radius:22px}
+.carousel{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:2px 2px 6px;scrollbar-width:none}
+.carousel::-webkit-scrollbar{display:none}
+.kcard{flex:0 0 140px;scroll-snap-align:start;text-align:left;font:inherit;color:inherit;background:var(--s-cont);border:2px solid transparent;border-radius:20px;padding:8px 8px 10px;cursor:pointer;display:flex;flex-direction:column;gap:6px;transition:background calc(var(--t)*250ms),border-color calc(var(--t)*250ms),border-radius calc(var(--t)*300ms)}
+.kcard b{font-size:14.5px;display:flex;justify-content:space-between;align-items:center}
+.kcard small{font-size:12px;color:var(--s-mute);line-height:1.3}
+.kcard[aria-pressed="true"]{background:var(--s-pri-c);color:var(--s-on-pri-c);border-color:var(--s-pri);border-radius:28px}
+.kcard[aria-pressed="true"] small{color:inherit;opacity:.8}
+.kcard .chk{width:18px;height:18px;border-radius:50%;background:var(--s-pri);color:var(--s-bg);display:grid;place-items:center;font-size:11px;transform:scale(0);transition:transform calc(var(--t)*260ms) cubic-bezier(.3,1.5,.5,1)}
+.kcard[aria-pressed="true"] .chk{transform:scale(1)}
+.offmsg{background:var(--s-cont);border-radius:20px;padding:16px;font-size:13.5px;color:var(--s-mute);margin-top:12px}
+
+/* ---------- A preview additions ---------- */
+.prop{grid-template-columns:minmax(0,370px) minmax(0,1fr)}
+.phone .scr{position:absolute;inset:0;overflow-y:auto;overflow-x:hidden;scrollbar-width:none;background:var(--s-bg);transition:transform calc(var(--t)*420ms) cubic-bezier(.2,0,0,1),opacity calc(var(--t)*420ms)}
+.phone .scr::-webkit-scrollbar{display:none}
+.phone.in .scr.list{transform:translateX(-22%);opacity:.6}
+.phone .scr.blur{transform:translateX(100%)}
+.phone.in .scr.blur{transform:none}
+.srow{display:flex;align-items:center;gap:14px;background:var(--s-cont);border-radius:6px;padding:14px 16px;font:inherit;color:inherit;border:0;width:100%;text-align:left;cursor:pointer}
+.srow:first-child{border-radius:20px 20px 6px 6px}.srow:last-child{border-radius:6px 6px 20px 20px}
+.srow i{width:24px;height:24px;border-radius:8px;background:color-mix(in srgb,var(--s-pri) 25%,transparent);flex:none}
+.srow small{display:block;color:var(--s-mute);font-size:12px}
+.srow.hl{outline:2px solid var(--s-pri);outline-offset:-2px}
+.slist{display:flex;flex-direction:column;gap:2px;padding:0 14px}
+.appnav{position:absolute;left:18px;right:18px;bottom:16px;height:62px;border-radius:31px;background:var(--s-cont-hi);display:flex;justify-content:space-around;align-items:center;z-index:30;box-shadow:0 8px 22px rgb(0 0 0 / .22);font-size:11px;font-weight:600;color:var(--s-on);transition:transform calc(var(--t)*300ms) cubic-bezier(.3,0,.8,.15),opacity calc(var(--t)*300ms)}
+.appnav span{display:flex;flex-direction:column;align-items:center;gap:3px}
+.appnav span::before{content:"";width:24px;height:24px;border-radius:8px;border:2px solid currentColor;opacity:.8}
+.appnav span.on::before{background:var(--s-pri);border-color:var(--s-pri)}
+.phone.in .appnav{transform:translateY(120%);opacity:0}
+.phone:not(.in) .appnav{transition-timing-function:cubic-bezier(.2,0,0,1);transition-delay:calc(var(--t)*120ms)}
+.new{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;padding:2px 7px;border-radius:999px;background:var(--s-pri);color:var(--s-bg);margin-left:6px;vertical-align:2px}
+.notes .new{background:var(--accent);color:var(--accent-on)}
+.warnline{font-size:12px;color:var(--warn);margin-top:4px;line-height:1.35}
+.stage.glass .bar.top,.stage.glass .bar.bot{border-radius:18px}
+.stage.cont .bar{corner-shape:squircle}
+.gl{opacity:var(--glop,1);background-size:120px 120px}
+.fx{opacity:var(--fxop,1);background:color-mix(in srgb,var(--tc,rgb(var(--s-surf-rgb))) calc(var(--tint,.92) * 100%),transparent)}
+:root{--s-gray-rgb:166 166 166}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--s-gray-rgb:52 52 52}}
+:root[data-theme="dark"]{--s-gray-rgb:52 52 52}
+.seg.fam button{font-size:12.5px;padding:8px 2px}
+.seg.fam button[aria-checked="true"]::before{content:""}
+.expand{animation:none}
+.a-stage .stage{border-radius:28px;clip-path:inset(0 round 28px);-webkit-mask-image:-webkit-radial-gradient(white,black);transform:translateZ(0)}
+.api-line code{font-size:11.5px;color:var(--s-pri)}
+.stage.prog.ease .bar.top .fx{-webkit-mask-image:linear-gradient(to bottom,#000 20%,rgb(0 0 0 / .85) 45%,rgb(0 0 0 / .4) 70%,transparent);mask-image:linear-gradient(to bottom,#000 20%,rgb(0 0 0 / .85) 45%,rgb(0 0 0 / .4) 70%,transparent)}
+.stage.prog.ease .bar.bot .fx{-webkit-mask-image:linear-gradient(to top,#000 20%,rgb(0 0 0 / .85) 45%,rgb(0 0 0 / .4) 70%,transparent);mask-image:linear-gradient(to top,#000 20%,rgb(0 0 0 / .85) 45%,rgb(0 0 0 / .4) 70%,transparent)}
+.mchips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+.mchips button{font:inherit;font-size:13px;font-weight:600;color:var(--s-on);background:transparent;border:1px solid var(--s-mute);border-radius:10px;padding:6px 10px;cursor:pointer;display:flex;gap:6px;align-items:center;transition:background calc(var(--t)*220ms),border-radius calc(var(--t)*260ms)}
+.mchips button[aria-checked="true"]{background:var(--s-pri-c);color:var(--s-on-pri-c);border-color:transparent;border-radius:16px}
+.mdot{width:14px;height:14px;border-radius:50%;border:1px solid var(--s-mute);background:linear-gradient(color-mix(in srgb,var(--c,rgb(var(--s-surf-rgb))) calc(var(--a) * 100%),transparent),color-mix(in srgb,var(--c,rgb(var(--s-surf-rgb))) calc(var(--a) * 100%),transparent)),repeating-linear-gradient(-35deg,hsl(12 80% 60%) 0 3px,hsl(200 70% 45%) 3px 6px)}
+.replay{font:inherit;font-weight:600;font-size:13.5px;border:1px solid var(--line);background:var(--card);color:var(--fg);border-radius:999px;padding:7px 14px;cursor:pointer}
+.api{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr);gap:0;border:1px solid var(--line);border-radius:12px;overflow:hidden;font-size:13.5px;background:var(--card)}
+.api>div{padding:8px 12px;border-top:1px solid var(--line);min-width:0}
+.api>div:nth-child(-n+2){border-top:0;font-weight:650;background:color-mix(in srgb,var(--accent) 8%,var(--card))}
+.api code{color:var(--accent);word-break:break-word}
+</style>
+
+<div class="wrap">
+  <header>
+    <h1>Blur settings · A, screen preview</h1>
+    <p class="lede">Proposal A with two additions: the Haze 2.2.0 Glass options, and the app's floating nav bar sliding away while you are on this screen. Tap <b>Blur</b> in the phone to enter, the back arrow to leave.</p>
+  </header>
+  <div class="toolbar">
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button type="button" class="replay" id="replay">Replay enter / exit</button>
+      <button type="button" class="replay" data-jump="Haze">Jump to Haze</button>
+      <button type="button" class="replay" data-jump="HazeGlass">Jump to Haze Glass</button>
+    </div>
+    <label class="slow" for="slowmo"><input type="checkbox" id="slowmo"> Slow motion (3×)</label>
+  </div>
+
+  <section class="prop">
+    <div class="phone" id="phone">
+      <div class="scr list">
+        <div class="sbar"><span>9:41</span><span>▮▮▮ ◔</span></div>
+        <div class="appbar"><b>Settings</b></div>
+        <div class="slist">
+          <button type="button" class="srow"><i></i><span>General<small>Theme, layout</small></span></button>
+          <button type="button" class="srow hl" data-enter><i></i><span>Blur<small id="blur-sub">Native · 24 dp</small></span></button>
+          <button type="button" class="srow"><i></i><span>Notifications<small>Update checks</small></span></button>
+          <button type="button" class="srow"><i></i><span>Downloads<small>Storage, read marking</small></span></button>
+          <button type="button" class="srow"><i></i><span>About<small>Version, licenses</small></span></button>
+        </div>
+      </div>
+      <div class="scr blur" id="blurscr">
+        <div class="sbar"><span>9:41</span><span>▮▮▮ ◔</span></div>
+        <div class="appbar"><button class="ib" type="button" data-exit aria-label="Back"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 12H5M12 19l-7-7 7-7"/></svg></button><b>Blur</b></div>
+        <div class="pad"><label class="hero" for="a-show"><span class="hero-ic"><svg viewBox="0 0 24 24" fill="currentColor"><circle cx="6" cy="6" r="1.5"/><circle cx="12" cy="6" r="2"/><circle cx="18" cy="6" r="1.5"/><circle cx="6" cy="12" r="2"/><circle cx="12" cy="12" r="3"/><circle cx="18" cy="12" r="2"/><circle cx="6" cy="18" r="1.5"/><circle cx="12" cy="18" r="2"/><circle cx="18" cy="18" r="1.5"/></svg></span><span><b>Show blur</b><small>Bars and sheets let the page show through</small></span><input type="checkbox" class="sw" id="a-show" data-show></label></div>
+        <div class="a-stage"></div>
+        <div class="pad" id="a-slot" style="padding-bottom:28px"></div>
+      </div>
+      <div class="appnav" aria-hidden="true"><span>Recent</span><span>All</span><span>Favorites</span><span class="on">Settings</span></div>
+    </div>
+
+    <div class="notes">
+      <h2>Screen flow</h2>
+      <p>On entry the app's floating nav bar slides down and fades as the Blur screen pushes in. It comes back on exit, starting a beat after the pop so it doesn't collide with the outgoing screen. The preview's own bottom bar is then the only nav bar on screen, so you're not judging blur next to a second, unblurred bar.</p>
+      <ul>
+        <li>Compose: the shared <code>HideNavBarWhileOnScreen()</code> (<code>BarUtils.kt</code>) hides it on RESUMED, which is after the push finishes. To slide out <i>with</i> the push, use the STARTED variant that <code>DailyOverviewScreen</code> already has (<code>HideNavBarFromTransitionStart</code>). I'd move that one into <code>BarUtils.kt</code> and use it here.</li>
+        <li>The bar's own <code>AnimatedVisibility</code> in <code>HomeNav.kt</code> does the slide; nothing new to animate.</li>
+      </ul>
+
+      <h3>Haze (frosted) options</h3>
+      <p>Today the app hands Haze <code>HazeBlurStyle.Material3()</code> and only exposes Progressive. The style scope has much more:</p>
+      <div class="api">
+        <div>Setting</div><div>Haze API</div>
+        <div>Material family: Material 3</div><div><code>HazeBlurStyle.Material3()</code>, today's look</div>
+        <div>Haze: Ultra thin, Thin, Regular, Thick, Ultra thick</div><div><code>HazeMaterials.*</code>: 24 dp blur, surface tint 35/60/73/83/92% light, 55/65/80/90/97% dark</div>
+        <div>Cupertino: Ultra thin, Thin, Regular, Thick</div><div><code>CupertinoMaterials.*</code>: 24 dp blur, gray tint 44/70/82/97% plus a ColorDodge (light) or Overlay (dark) pass</div>
+        <div>Fluent: Acrylic, Acrylic base, Thin acrylic, Accent acrylic, Accent base, Mica, Mica alt</div><div><code>FluentMaterials.*</code>: Acrylic 60 dp blur with 2% noise; Mica 240 dp, no noise. Accent ones tint with <code>primaryContainer</code>. Fluent picks light/dark from the surface on its own.</div>
+        <div>Blur radius 0–60 dp</div><div><code>blurRadius(dp)</code>, default 20 dp</div>
+        <div>Tint 0–100%</div><div><code>colorEffects(listOf(HazeColorEffect.tint(surface.copy(alpha))))</code></div>
+        <div>Noise 0–50%</div><div><code>noiseFactor</code>, default 15%</div>
+        <div>Opacity</div><div><code>alpha</code></div>
+        <div>Fade length, Fade curve</div><div><code>HazeProgressive.verticalGradient(easing, startY, endY, …)</code>: Linear or <code>EaseOut</code></div>
+      </div>
+      <p style="margin-top:10px">Picking a family selects its usual style (Regular, or Acrylic for Fluent); the chips under it pick the rest. A material fills Blur radius, Tint and Noise; move any of them and the material line says "Edited in More options". Blur radius runs to 240 dp so Mica fits.</p>
+      <p>The preview fakes Cupertino's ColorDodge/Overlay pass and Fluent's luminosity layer with a plain tint, so those two families look flatter here than on device.</p>
+      <p>Storage: the existing <code>BlurType</code> proto enum (Regular, Thin, Thick, UltraThin) is saved but never read. I'd replace it with a material id string (e.g. <code>Cupertino.Thin</code>) rather than grow the enum to 17 entries.</p>
+
+      <h3>Haze 2.2.0 in this screen</h3>
+      <div class="api">
+        <div>Setting</div><div>Haze API</div>
+        <div>Corners: Continuous / Circular</div><div><code>ContinuousRoundedCornerShape</code> in <code>GlassStyle.shape</code>; 2.2 default is continuous 16 dp</div>
+        <div>Rim highlight: strength, width, side edges</div><div><code>rimHighlight(intensity, width, sides)</code></div>
+        <div>Edge outline: strength, width, top &amp; bottom</div><div><code>edgeOutline(color, width, topAndBottomStrength)</code>, color = black at strength</div>
+        <div>Quality: Performance / Balanced / Quality</div><div><code>HazePerformanceMode</code>, hardcoded to <code>Performance</code> today for Haze and Haze Glass</div>
+        <div>Android 12 note</div><div>2.2 glass fallback now blurs on API 31/32 and adds a scrim; no setting</div>
+      </div>
+      <p style="margin-top:10px">Defaults follow 2.2's Regular light style: rim 0.7 × 1 dp, sides 0; outline 58% × 0.7 dp, top &amp; bottom 42%. Dark Regular uses rim 0.25 and top &amp; bottom 10%. If you want dark mode to keep Haze's own values, these defaults can read "Auto" until you move them.</p>
+      <p>Quality matters for the new corners: in 2.2, <code>Performance</code> renders continuous corners as circular. The preview does the same, and the Corners row warns when that's the case.</p>
+      <p>Not included: the press-to-grow interaction <code>scale</code> (up to 1.2). Our bars aren't pressable glass, so there's nothing to show it on. Say if you want it for glass buttons elsewhere.</p>
+
+      <h3>Each kind</h3>
+      <dl class="kinds-tbl">
+        <dt>Native</dt><dd>Shape, Blur radius, Fade length (Progressive only), Tint, platform note. Unchanged from A.</dd>
+        <dt>Haze</dt><dd>Up front: <b>Material</b> (family + style), Blur shape, <b>Quality</b>. <i>More options</i>: <b>Blur radius</b>, <b>Tint</b>, <b>Noise</b>, <b>Opacity</b>, and <b>Fade length</b> + <b>Fade curve</b> when Progressive. All new except Blur shape.</dd>
+        <dt>Haze Glass</dt><dd>Basics: Blur radius, Refraction, Depth, Color fringe, <b>Corners</b> <span class="new">2.2</span>, <b>Quality</b> <span class="new">new</span>. More (14): Blur, Refraction, Light, Color, <b>Rim highlight</b> <span class="new">2.2</span>, <b>Edge outline</b> <span class="new">2.2</span>.</dd>
+        <dt>Liquid Glass</dt><dd>Blur, Lens height, Lens strength, Depth and Color fringe switches. Unchanged.</dd>
+      </dl>
+
+      <h3>Motion</h3>
+      <ul class="motion">
+        <li><b>Enter / exit</b><small>Screen pushes from the right; nav bar slides down and fades; on pop it returns after ~120 ms.</small><code>Nav3 transitionSpec · AnimatedVisibility(slideOutVertically + fadeOut)</code></li>
+        <li><b>Pick a card</b><small>Card fills, corners round further, check pops; settings below slide up.</small><code>animateColorAsState · animateDpAsState(corner) · AnimatedContent(kind)</code></li>
+        <li><b>Preview reacts</b><small>Bars morph to floating glass; blur, rim and outline ease between values.</small><code>animateDpAsState / animateFloatAsState(MotionScheme.defaultSpatialSpec())</code></li>
+        <li><b>Corner style</b><small>Circular ↔ continuous eases instead of snapping.</small><code>Interpolatable.lerp on ContinuousRoundedCornerShape (2.2)</code></li>
+        <li><b>More options</b><small>Opens: the options slide down out from under the button, pushing the rest of the page down. Closes: they slide back up under it. No fade. Chevron turns.</small><code>AnimatedVisibility(enter = slideInVertically { -it } + expandVertically(Alignment.Top), exit = slideOutVertically { -it } + shrinkVertically(Alignment.Top)) · animateFloatAsState(rotation)</code></li>
+        <li><b>Fade length / reset</b><small>Row expands in under Progressive; reset scales in once a value leaves its default.</small><code>AnimatedVisibility(expandVertically) · scaleIn(spring)</code></li>
+      </ul>
+
+      <h3>Build notes</h3>
+      <ul>
+        <li>Bump <code>haze</code> 2.1.0 → 2.2.0 in <code>gradle/common.versions.toml</code>.</li>
+        <li><code>BlurKindModifier.kt</code> casts the glass shape <code>as RoundedCornerShape</code>; it has to accept <code>ContinuousRoundedCornerShape</code> too.</li>
+        <li>New datastore fields: Haze radius, tint, noise, opacity, fade length, fade curve; corner style, rim ×3, outline ×3; quality for Haze and Haze Glass. Haze material as an id string in place of the unread <code>blurType</code> field.</li>
+        <li>Fix Highlight sharpness (specular exponent) range so its default of 24 fits.</li>
+        <li>Preview clipped to <code>MaterialTheme.shapes.extraLarge</code> (28 dp). Clip the blur source and the bars together (<code>Modifier.clip</code> on the parent), or the blurred bars can draw past the corners.</li>
+      </ul>
+    </div>
+  </section>
+</div>
+
+<script>
+const ICON={reset:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></svg>',chev:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg>'};
+const F={dp:v=>Math.round(v)+' dp',dp1:v=>(+v).toFixed(1)+' dp',pct:v=>Math.round(v*100)+'%',pi:v=>Math.round(v)+'%',n:v=>String(Math.round(v)),n1:v=>(+v).toFixed(1),x:v=>(+v).toFixed(2)+'×',n2:v=>(+v).toFixed(2),onoff:v=>v?'On':'Off',shape:v=>v?'Progressive':'Uniform',id:v=>v};
+const SHAPE={k:'progressive',t:'seg',label:'Blur shape',opts:[[false,'Uniform'],[true,'Progressive']],def:false,fmt:F.shape,help:v=>v?'Strong at the screen edge, clear toward the content':'Same blur across the whole bar'};
+const QUALITY={k:'quality',t:'seg',label:'Quality',isNew:'new',opts:[['Performance','Performance'],['Balanced','Balanced'],['Quality','Quality']],def:'Performance',fmt:F.id,help:v=>({Performance:'Cheapest. Fine detail behind the bar blurs a little differently.',Balanced:'Middle ground. Needed for continuous corners.',Quality:'Full platform blur. Costs the most battery.'})[v]};
+const FAMILIES=[
+  {id:'M3',name:'Material 3',pick:'M3',blurb:'Plain blur with no tint. Today\'s look.',items:[{id:'M3',name:'Material 3',radius:20,tint:0,noise:15,tc:'surf',api:'HazeBlurStyle.Material3()'}]},
+  {id:'Haze',name:'Haze',pick:'Haze.Regular',blurb:'Surface tint over a 24 dp blur.',items:[['UltraThin','Ultra thin',35],['Thin','Thin',60],['Regular','Regular',73],['Thick','Thick',83],['UltraThick','Ultra thick',92]].map(([i,n,t])=>({id:'Haze.'+i,name:n,radius:24,tint:t,noise:15,tc:'surf',api:`HazeMaterials.${i[0].toLowerCase()+i.slice(1)}()`}))},
+  {id:'Cupertino',name:'Cupertino',pick:'Cupertino.Regular',blurb:'iOS materials: gray tint with a color-dodge pass that brightens what\'s behind.',items:[['UltraThin','Ultra thin',44],['Thin','Thin',70],['Regular','Regular',82],['Thick','Thick',97]].map(([i,n,t])=>({id:'Cupertino.'+i,name:n,radius:24,tint:t,noise:15,tc:'gray',api:`CupertinoMaterials.${i[0].toLowerCase()+i.slice(1)}()`}))},
+  {id:'Fluent',name:'Fluent',pick:'Fluent.Acrylic',blurb:'Windows materials. Acrylic is a wide 60 dp blur with light grain; Mica is near-opaque.',items:[
+    {id:'Fluent.Acrylic',name:'Acrylic',radius:60,tint:85,noise:2,tc:'surf',api:'FluentMaterials.acrylicDefault()'},
+    {id:'Fluent.AcrylicBase',name:'Acrylic base',radius:60,tint:90,noise:2,tc:'surf',api:'FluentMaterials.acrylicBase()'},
+    {id:'Fluent.ThinAcrylic',name:'Thin acrylic',radius:60,tint:44,noise:2,tc:'gray',api:'FluentMaterials.thinAcrylic()'},
+    {id:'Fluent.AccentAcrylic',name:'Accent acrylic',radius:60,tint:90,noise:2,tc:'pri',api:'FluentMaterials.accentAcrylicDefault()'},
+    {id:'Fluent.AccentAcrylicBase',name:'Accent base',radius:60,tint:80,noise:2,tc:'pri',api:'FluentMaterials.accentAcrylicBase()'},
+    {id:'Fluent.Mica',name:'Mica',radius:240,tint:92,noise:0,tc:'surf',api:'FluentMaterials.mica()'},
+    {id:'Fluent.MicaAlt',name:'Mica alt',radius:240,tint:96,noise:0,tc:'surf',api:'FluentMaterials.micaAlt()'}]}];
+const ALLMATS=FAMILIES.flatMap(f=>f.items.map(m=>({...m,fam:f})));
+const matById=id=>ALLMATS.find(m=>m.id===id);
+const TC={surf:'rgb(var(--s-surf-rgb))',gray:'rgb(var(--s-gray-rgb))',pri:'var(--s-pri-c)'};
+const KINDS={
+  Native:{name:'Native',blurb:'The system blur. Lightest on battery.',groups:[
+    {id:'shape',name:'Shape',ctrls:[SHAPE,{k:'fade',label:'Fade length',min:0,max:150,step:5,def:50,fmt:F.pi,when:v=>v.progressive,help:'How far the blur reaches past the bar'}]},
+    {id:'strength',name:'Strength',ctrls:[{k:'radius',label:'Blur radius',min:4,max:48,step:1,def:24,fmt:F.dp,help:'At the strongest point'}]},
+    {id:'tint',name:'Tint',ctrls:[{k:'tint',label:'Tint',min:0,max:80,step:5,def:35,fmt:F.pi,help:'Surface color behind the bar text'}]}],
+    note:'Progressive needs Android 13+, Uniform needs Android 12+. Desktop shows no blur yet.'},
+  Haze:{name:'Haze',blurb:'Frosted blur drawn by the app. Same look everywhere.',advanced:true,groups:[
+    {id:'material',name:'Material',ctrls:[{k:'material',t:'material',label:'Material',isNew:'new',basic:true,def:'M3',fmt:v=>matById(v).name,help:v=>{const m=matById(v),hv=S.v.Haze;const edited=hv&&(hv.hazeRadius!==m.radius||hv.hazeTint!==m.tint||hv.noise!==m.noise);return (v==='M3'?m.fam.blurb:`${m.radius} dp blur, ${m.tint}% tint${m.noise!==15?`, ${m.noise}% noise`:''}.`)+(edited?' Edited in More options.':'')}}]},
+    {id:'strength',name:'Blur',ctrls:[{k:'hazeRadius',label:'Blur radius',isNew:'new',min:0,max:240,step:2,def:20,fmt:F.dp},{k:'hazeTint',label:'Tint',isNew:'new',min:0,max:100,step:1,def:0,fmt:F.pi,help:'Material color laid over the blur'},{k:'noise',label:'Noise',isNew:'new',min:0,max:50,step:1,def:15,fmt:F.pi,help:'Fine grain that makes it read as frosted'},{k:'opacity',label:'Opacity',isNew:'new',min:10,max:100,step:5,def:100,fmt:F.pi,help:'Fades the whole effect'}]},
+    {id:'shape',name:'Shape',ctrls:[{...SHAPE,basic:true},{k:'hazeFade',label:'Fade length',isNew:'new',min:0,max:150,step:5,def:50,fmt:F.pi,when:v=>v.progressive,help:'How far the blur reaches past the bar'},{k:'curve',t:'seg',label:'Fade curve',isNew:'new',opts:[['Linear','Linear'],['Ease','Ease']],def:'Ease',fmt:F.id,when:v=>v.progressive,help:v=>v==='Ease'?'Eases out, so the edge of the blur is hard to spot':'Even fade from strong to clear'}]},
+    {id:'q',name:'Quality',ctrls:[{...QUALITY,basic:true}]}]},
+  HazeGlass:{name:'Haze Glass',blurb:'Frosted glass with light and refraction at the edges.',advanced:true,groups:[
+    {id:'blur',name:'Blur',ctrls:[{k:'blurRadius',label:'Blur radius',min:0,max:100,step:1,def:14,fmt:F.dp,basic:true},{k:'edgeSoftness',label:'Edge softness',min:0,max:50,step:1,def:1,fmt:F.dp}]},
+    {id:'refr',name:'Refraction',ctrls:[{k:'refractionStrength',label:'Refraction',min:0,max:1,step:.05,def:.7,fmt:F.pct,basic:true,help:'How much the edges bend what is behind'},{k:'refractionHeightFraction',label:'Edge band',min:0,max:1,step:.05,def:.25,fmt:F.pct,help:'Share of the bar height that bends'},{k:'refractionDisplacement',label:'Displacement',min:0,max:50,step:1,def:15,fmt:F.dp}]},
+    {id:'depth',name:'Depth',ctrls:[{k:'depth',label:'Depth',min:0,max:1,step:.05,def:1,fmt:F.pct,basic:true,help:'Shadow and thickness'}]},
+    {id:'light',name:'Light',ctrls:[{k:'specularIntensity',label:'Highlight',min:0,max:2,step:.02,def:.48,fmt:F.n2},{k:'specularExponent',label:'Highlight sharpness',min:1,max:64,step:1,def:24,fmt:F.n},{k:'ambientResponse',label:'Ambient light',min:0,max:1,step:.05,def:.15,fmt:F.pct},{k:'fresnelExponent',label:'Edge glow falloff',min:.1,max:10,step:.1,def:3,fmt:F.n1}]},
+    {id:'color',name:'Color',ctrls:[{k:'chromaticAberrationStrength',label:'Color fringe',min:0,max:1,step:.05,def:0,fmt:F.pct,basic:true},{k:'chromaMultiplier',label:'Saturation',min:0,max:2,step:.05,def:1.5,fmt:F.x}]},
+    {id:'shape',name:'Shape',ctrls:[{k:'continuous',t:'seg',label:'Corners',isNew:'2.2',basic:true,opts:[[true,'Continuous'],[false,'Circular']],def:true,fmt:v=>v?'Continuous':'Circular',help:v=>v?'Smooth iOS-style curve into the straight edge':'Plain round corners'},{...QUALITY,basic:true}]},
+    {id:'rim',name:'Rim highlight',isNew:'2.2',ctrls:[{k:'rimIntensity',label:'Rim strength',min:0,max:1,step:.05,def:.7,fmt:F.pct,help:'Thin light band inside the top and bottom edges'},{k:'rimWidth',label:'Rim width',min:0,max:4,step:.5,def:1,fmt:F.dp1},{k:'rimSides',label:'Side edges',min:0,max:1,step:.05,def:0,fmt:F.pct,help:'How much the left and right edges light up'}]},
+    {id:'outline',name:'Edge outline',isNew:'2.2',ctrls:[{k:'outlineStrength',label:'Outline strength',min:0,max:1,step:.02,def:.58,fmt:F.pct,help:'Dark line just outside the glass, separating it from the page'},{k:'outlineWidth',label:'Outline width',min:0,max:3,step:.1,def:.7,fmt:F.dp1},{k:'outlineTopBottom',label:'Top & bottom',min:0,max:1,step:.02,def:.42,fmt:F.pct,help:'Strength on top and bottom, relative to the sides'}]}],
+    note:'Haze 2.2 blurs glass on Android 12 too, with a light scrim where it can\'t.'},
+  LiquidGlass:{name:'Liquid Glass',blurb:'Thick lens glass that bends what is behind it.',groups:[
+    {id:'blur',name:'Blur',ctrls:[{k:'blurAmount',label:'Blur',min:0,max:10,step:1,def:1,fmt:F.n}]},
+    {id:'lens',name:'Lens',ctrls:[{k:'refractionHeight',label:'Lens height',min:1,max:100,step:1,def:12,fmt:F.dp,help:'How far in from the edge the glass bends'},{k:'refractionAmount',label:'Lens strength',min:1,max:100,step:1,def:32,fmt:F.dp}]},
+    {id:'fx',name:'Effects',ctrls:[{k:'depthEffect',t:'bool',label:'Depth',def:true,fmt:F.onoff},{k:'chromaticAberration',t:'bool',label:'Color fringe',def:true,fmt:F.onoff}]}]}
+};
+const ORDER=['Native','Haze','HazeGlass','LiquidGlass'];
+const ctrlsOf=k=>KINDS[k].groups.flatMap(g=>g.ctrls);
+const findC=(k,key)=>ctrlsOf(k).find(c=>c.k===key);
+const defaults=k=>Object.fromEntries(ctrlsOf(k).map(c=>[c.k,c.def]));
+const S={show:true,kind:'Native',v:Object.fromEntries(ORDER.map(k=>[k,defaults(k)]))};
+const isDef=k=>ctrlsOf(k).every(c=>S.v[k][c.k]===c.def);
+const vis=(k,c)=>!c.when||c.when(S.v[k]);
+const parse=(s)=>s==='true'?true:s==='false'?false:s;
+
+function ctrlHTML(k,c){
+  const v=S.v[k][c.k],id=`a-${k}-${c.k}`,label=c.label+(c.isNew?`<span class="new">${c.isNew}</span>`:'');
+  const rst=`<button type="button" class="rst" data-reset="${k}.${c.k}" aria-label="Reset ${c.label}" ${v===c.def?'hidden':''}>${ICON.reset}</button>`;
+  const help=typeof c.help==='function'?c.help(v):c.help;
+  let warn='';
+  if(k==='HazeGlass'&&c.k==='continuous'&&v&&S.v.HazeGlass.quality==='Performance')warn='<div class="warnline">Performance quality draws these as circular. Pick Balanced or Quality to see them.</div>';
+  const helpH=(help?`<div class="ctl-help">${help}</div>`:'')+warn;
+  if(c.t==='seg')return `<div class="ctl"><div class="ctl-h"><span class="ctl-l">${label}</span>${rst}</div><div class="seg" role="radiogroup" aria-label="${c.label}">${c.opts.map(([ov,ol])=>`<button type="button" role="radio" aria-checked="${ov===v}" data-seg="${k}.${c.k}" data-val="${ov}">${ol}</button>`).join('')}</div>${helpH}</div>`;
+  if(c.t==='material'){const cur=matById(v),fam=cur.fam;
+    return `<div class="ctl"><div class="ctl-h"><span class="ctl-l">${label}</span>${rst}</div>
+      <div class="seg fam" role="radiogroup" aria-label="Material family">${FAMILIES.map(f=>`<button type="button" role="radio" aria-checked="${f===fam}" data-fam="${f.id}">${f.name}</button>`).join('')}</div>
+      ${fam.items.length>1?`<div class="mchips enter" role="radiogroup" aria-label="${fam.name} materials">${fam.items.map(m=>`<button type="button" role="radio" aria-checked="${m.id===v}" data-chip="${m.id}"><span class="mdot" style="--a:${m.tint/100};--c:${TC[m.tc]}"></span>${m.name}</button>`).join('')}</div>`:''}
+      ${helpH}<div class="ctl-help api-line"><code>${cur.api}</code></div></div>`}
+  if(c.t==='bool')return `<label class="ctl tog" for="${id}"><span class="ctl-l">${label}</span>${rst}<input type="checkbox" class="sw" id="${id}" data-kind="${k}" data-key="${c.k}" ${v?'checked':''}></label>`;
+  const d=(c.def-c.min)/(c.max-c.min);
+  return `<div class="ctl"><div class="ctl-h"><label class="ctl-l" for="${id}">${label}</label><output data-out="${k}.${c.k}">${c.fmt(v)}</output>${rst}</div><div class="trk" style="--d:${d}"><input type="range" id="${id}" data-kind="${k}" data-key="${c.k}" min="${c.min}" max="${c.max}" step="${c.step}" value="${v}"></div>${helpH}</div>`;
+}
+function listHTML(k,mode){
+  const K=KINDS[k];
+  return K.groups.map(g=>{
+    const cs=g.ctrls.filter(c=>vis(k,c)&&(!K.advanced||(mode==='basic'?c.basic:mode==='rest'?!c.basic:true)));
+    if(!cs.length)return '';
+    return (mode==='rest'?`<div class="gname">${g.name}${g.isNew?`<span class="new">${g.isNew}</span>`:''}</div>`:'')+`<div class="list">${cs.map(c=>ctrlHTML(k,c)).join('')}</div>`;
+  }).join(mode==='rest'?'':'<div style="height:2px"></div>');
+}
+
+const TITLES=['Starfall Courier','Moth & Lantern','Iron Petal','Neon Shrine','Paper Ronin','Tidal Archive','Ghost Arcade','Ember Café','Sky Whale','Quiet Blade','Lunar Post','Kite Rebels','Salt Garden','Clockwork Fox','Velvet Static'];
+const covers=(()=>{const one=TITLES.map((t,i)=>`<div class="cv" style="--h:${(i*47)%360}"><i>${t[0]}</i><span>${t}</span></div>`).join('');return one+one})();
+const stage={el:null,cmp:false};
+const NOISE=`url("data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="120"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix values="0 0 0 0 .5 0 0 0 0 .5 0 0 0 0 .5 0 0 0 .55 0"/></filter><rect width="120" height="120" filter="url(#n)"/></svg>')}")`;
+function setMaterial(id){const m=matById(id);Object.assign(S.v.Haze,{material:id,hazeRadius:m.radius,hazeTint:m.tint,noise:m.noise})}
+function makeStage(host){
+  const el=document.createElement('div');el.className='stage';
+  el.innerHTML=`<div class="feed">${covers}</div><div class="bar top"><div class="fx"></div><div class="gl"></div>Recent</div><div class="bar bot"><div class="fx"></div><div class="gl"></div><span>Recent</span><span>All</span><span>Favorites</span><span>Settings</span></div><div class="tag"></div>`;
+  host.appendChild(el);stage.el=el;
+}
+function applyStage(){
+  const k=S.kind,v=S.v[k],off=!S.show;
+  let b=0,tint=.94,ext=0,prog=false,glass=false,cont=false,sat=1,gls='none',glb='none',glop=1,fxop=1,tc=TC.surf,tag='Off';
+  if(!off){
+    if(k==='Haze'){b=Math.min(80,v.hazeRadius*.7);tint=v.hazeTint/100;tc=TC[matById(v.material).tc];prog=v.progressive;ext=prog?v.hazeFade/100*58:0;
+      glb=NOISE;glop=Math.min(1,v.noise/25);fxop=v.opacity/100;
+      const mm=matById(v.material);tag=`Haze · ${mm.fam.id==='M3'?'Material 3':mm.fam.name+' '+mm.name} · ${v.hazeRadius} dp · ${v.quality}`}
+    if(k==='Native'){b=v.radius*.7;tint=v.tint/100;prog=v.progressive;ext=prog?v.fade/100*58:0;tag=`Native · ${v.radius} dp${prog?' · fade '+v.fade+'%':''}`}
+    if(k==='HazeGlass'){glass=true;cont=v.continuous&&v.quality!=='Performance';b=v.blurRadius*.55;tint=.1;sat=v.chromaMultiplier;
+      const spec=Math.min(1,v.specularIntensity/1.1),sharp=Math.max(.5,7-v.specularExponent/10),band=4+v.refractionHeightFraction*26,ca=v.chromaticAberrationStrength;
+      const rw=v.rimWidth,ri=v.rimIntensity,ow=v.outlineWidth*1.4,oa=v.outlineStrength,otb=v.outlineTopBottom;
+      gls=[
+        `inset 0 ${rw}px 0 0 rgb(255 255 255 / ${ri})`,`inset 0 -${rw}px 0 0 rgb(255 255 255 / ${ri*.8})`,
+        `inset ${rw}px 0 0 0 rgb(255 255 255 / ${ri*v.rimSides})`,`inset -${rw}px 0 0 0 rgb(255 255 255 / ${ri*v.rimSides})`,
+        `inset 0 1px ${sharp}px rgb(255 255 255 / ${spec*.6})`,`inset 0 ${-v.refractionDisplacement/8}px ${band}px rgb(255 255 255 / ${v.refractionStrength*.3})`,
+        `inset ${2+ca*3}px 0 3px rgb(255 40 90 / ${ca*.8})`,`inset ${-2-ca*3}px 0 3px rgb(40 160 255 / ${ca*.8})`,
+        `${ow}px 0 0 0 rgb(0 0 0 / ${oa})`,`-${ow}px 0 0 0 rgb(0 0 0 / ${oa})`,`0 ${ow}px 0 0 rgb(0 0 0 / ${oa*otb})`,`0 -${ow}px 0 0 rgb(0 0 0 / ${oa*otb})`,
+        `0 ${7*v.depth}px ${20*v.depth}px rgb(0 0 0 / ${.38*v.depth})`].join(',');
+      glb=`linear-gradient(180deg,rgb(255 255 255 / ${spec*.2}),transparent ${30+v.fresnelExponent*4}%)`;
+      tag=`Haze Glass · ${v.blurRadius} dp · ${cont?'continuous':'circular'} · ${v.quality}`}
+    if(k==='LiquidGlass'){glass=true;b=1+v.blurAmount*2.2;tint=.06;const band=v.refractionHeight/2.5,amt=v.refractionAmount/100;
+      gls=[`inset 0 0 ${band}px rgb(255 255 255 / ${.15+amt*.55})`,`inset 0 2px 1px rgb(255 255 255 / .55)`,v.chromaticAberration?`inset 3px 0 3px rgb(255 40 90 / .55),inset -3px 0 3px rgb(40 160 255 / .55)`:'inset 0 0 0 transparent',v.depthEffect?`0 10px 24px rgb(0 0 0 / .42)`:'0 0 0 transparent'].join(',');
+      glb=`radial-gradient(120% 140% at 50% 0%,rgb(255 255 255 / ${.1+amt*.2}),transparent 60%)`;tag=`Liquid Glass · blur ${v.blurAmount}`}
+  }
+  const e=stage.el;e.classList.toggle('prog',prog);e.classList.toggle('glass',glass);e.classList.toggle('cont',cont);e.classList.toggle('ease',prog&&k==='Haze'&&v.curve==='Ease');
+  for(const[n,val]of Object.entries({'--b':b+'px','--tint':tint,'--ext':ext+'px','--sat':sat,'--gls':gls,'--glb':glb,'--glop':glop,'--fxop':fxop,'--tc':tc}))e.style.setProperty(n,val);
+  e.querySelector('.tag').textContent=tag;
+  const sub=document.getElementById('blur-sub');if(sub)sub.textContent=off?'Off':tag.split(' · ').slice(0,2).join(' · ');
+}
+
+const A={expanded:false,last:null,slot:document.getElementById('a-slot'),show:document.getElementById('a-show')};
+A.update=function(){
+  this.show.checked=S.show;const key=S.show+S.kind;
+  if(!S.show){this.slot.innerHTML='<div class="offmsg enter">Blur is off. Bars use a solid surface color. Turn it on to choose a look.</div>'}
+  else{
+    const k=S.kind,K=KINDS[k],rest=ctrlsOf(k).filter(c=>!c.basic).length;
+    const car=this.slot.querySelector('.carousel'),sl=car?car.scrollLeft:null;
+    this.slot.innerHTML=`<div class="lbl">Look</div><div class="carousel">${ORDER.map(o=>`<button type="button" class="kcard" data-pick="${o}" aria-pressed="${o===k}"><span class="swatch sw-${o}"></span><b>${KINDS[o].name}<span class="chk">✓</span></b><small>${KINDS[o].blurb}</small></button>`).join('')}</div>
+      <div class="kset"><div class="lbl">${K.name} settings<button type="button" class="txtbtn" data-reset-all="${k}">Reset all</button></div>
+      ${listHTML(k,K.advanced?'basic':'all')}
+      ${K.advanced?`<button type="button" class="more" data-expand aria-expanded="${A.expanded}">${A.expanded?'Fewer':'More'} options (${rest}) ${ICON.chev}</button>${A.expanded?`<div class="expand"><div class="exin">${listHTML(k,'rest')}</div></div>`:''}`:''}
+      ${K.note?`<div class="note"><span>ⓘ</span><span>${K.note}</span></div>`:''}</div>`;
+    const nc=this.slot.querySelector('.carousel');
+    if(sl!=null&&this.last===key)nc.scrollLeft=sl;else nc.querySelector('[aria-pressed="true"]')?.scrollIntoView({block:'nearest',inline:'nearest'});
+  }
+  if(this.last!==key)(S.show?this.slot.querySelector('.kset'):this.slot.firstElementChild)?.classList.add('enter');
+  this.last=key;
+};
+function rerender(){A.update();sync()}
+function sync(active){
+  document.querySelectorAll('input[type=range][data-key]').forEach(i=>{if(i!==active){const v=S.v[i.dataset.kind][i.dataset.key];if(+i.value!==v)i.value=v}});
+  document.querySelectorAll('[data-out]').forEach(o=>{const[k,key]=o.dataset.out.split('.');o.textContent=findC(k,key).fmt(S.v[k][key])});
+  document.querySelectorAll('[data-reset]').forEach(b=>{const[k,key]=b.dataset.reset.split('.');const off=S.v[k][key]===findC(k,key).def;if(b.hidden!==off)b.hidden=off});
+  document.querySelectorAll('[data-reset-all]').forEach(b=>b.disabled=isDef(b.dataset.resetAll));
+  applyStage();
+}
+const tMul=()=>+getComputedStyle(document.documentElement).getPropertyValue('--t')||1;
+let moreBusy=false;
+function toggleMore(){
+  if(moreBusy)return;
+  const slot=A.slot;
+  if(!A.expanded){
+    A.expanded=true;rerender();
+    const btn=slot.querySelector('.more'),box=slot.querySelector('.expand');
+    btn.querySelector('svg').animate([{transform:'rotate(0deg)'},{transform:'rotate(180deg)'}],{duration:300*tMul(),easing:'cubic-bezier(.2,0,0,1)'});
+    const h=box.scrollHeight,opt={duration:380*tMul(),easing:'cubic-bezier(.2,0,0,1)'};
+    box.animate([{height:'0px'},{height:h+'px'}],opt);
+    box.firstElementChild.animate([{transform:`translateY(${-h}px)`},{transform:'none'}],opt);
+  }else{
+    const btn=slot.querySelector('.more'),box=slot.querySelector('.expand');
+    btn.setAttribute('aria-expanded','false');
+    btn.firstChild.textContent=btn.firstChild.textContent.replace('Fewer','More');
+    moreBusy=true;
+    const h=box.offsetHeight,opt={duration:320*tMul(),easing:'cubic-bezier(.3,0,.8,.15)',fill:'forwards'};
+    box.firstElementChild.animate([{transform:'none'},{transform:`translateY(${-h}px)`}],opt);
+    const a=box.animate([{height:h+'px'},{height:'0px'}],opt);
+    a.onfinish=()=>{moreBusy=false;A.expanded=false;rerender()};
+  }
+}
+const phoneEl=document.getElementById('phone');
+const enter=()=>{document.getElementById('blurscr').scrollTop=0;phoneEl.classList.add('in')};
+const exit=()=>phoneEl.classList.remove('in');
+document.addEventListener('input',e=>{const t=e.target;if(t.type==='range'&&t.dataset.key){S.v[t.dataset.kind][t.dataset.key]=+t.value;sync(t);
+  if(t.dataset.kind==='Haze'&&['hazeRadius','hazeTint','noise'].includes(t.dataset.key)){const h=document.querySelector('[data-fam]')?.closest('.ctl')?.querySelector('.ctl-help:not(.api-line)');if(h)h.textContent=findC('Haze','material').help(S.v.Haze.material)}}});
+document.addEventListener('change',e=>{const t=e.target;
+  if(t.id==='slowmo'){document.documentElement.style.setProperty('--t',t.checked?3:1);return}
+  if(t.dataset.show!==undefined){S.show=t.checked;rerender();return}
+  if(t.type==='checkbox'&&t.dataset.key){S.v[t.dataset.kind][t.dataset.key]=t.checked;rerender()}});
+document.addEventListener('click',e=>{
+  const el=e.target.closest('[data-fam],[data-chip],[data-seg],[data-reset],[data-reset-all],[data-pick],[data-expand],[data-enter],[data-exit],[data-jump],#replay');if(!el)return;const d=el.dataset;
+  if(el.id==='replay'){if(phoneEl.classList.contains('in')){exit();setTimeout(enter,900*(+getComputedStyle(document.documentElement).getPropertyValue('--t')||1))}else{enter();setTimeout(exit,1600*(+getComputedStyle(document.documentElement).getPropertyValue('--t')||1))}return}
+  if(d.enter!==undefined){enter();return}
+  if(d.exit!==undefined){exit();return}
+  if(d.jump){S.show=true;S.kind=d.jump;A.expanded=d.jump==='HazeGlass';rerender();enter();return}
+  if(d.fam){const f=FAMILIES.find(x=>x.id===d.fam);if(matById(S.v.Haze.material).fam!==f){setMaterial(f.pick);rerender()}return}
+  if(d.chip){setMaterial(d.chip);rerender();return}
+  if(d.seg){const[k,key]=d.seg.split('.');S.v[k][key]=parse(d.val);rerender();return}
+  if(d.reset){const[k,key]=d.reset.split('.');if(k==='Haze'&&key==='material')setMaterial('M3');else S.v[k][key]=findC(k,key).def;rerender();return}
+  if(d.resetAll){S.v[d.resetAll]=defaults(d.resetAll);rerender();return}
+  if(d.pick){S.kind=d.pick;S.show=true;rerender();return}
+  if(d.expand!==undefined){toggleMore();return}
+});
+makeStage(document.querySelector('.a-stage'));rerender();
+setTimeout(enter,700);
+</script>
