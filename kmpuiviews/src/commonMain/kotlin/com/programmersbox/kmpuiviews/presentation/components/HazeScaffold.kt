@@ -25,6 +25,7 @@ import androidx.compose.ui.layout.SubcomposeLayout
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
+import com.programmersbox.kmpuiviews.presentation.components.blurkind.BlurKindHazeState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.BlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
@@ -53,8 +54,8 @@ fun HazeScaffold(
     contentWindowInsets: WindowInsets = ScaffoldDefaults.contentWindowInsets,
     blurTopBar: Boolean = false,
     blurBottomBar: Boolean = false,
-    topBarBlur: (HazeBlurStyleScope.() -> Unit)? = null,
-    bottomBarBlur: (HazeBlurStyleScope.() -> Unit)? = null,
+    topBarBlur: (HazeBlurStyleScope.(BlurKindHazeState) -> Unit)? = null,
+    bottomBarBlur: (HazeBlurStyleScope.(BlurKindHazeState) -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     NestedScaffold(
@@ -66,7 +67,7 @@ fun HazeScaffold(
                 Box(
                     modifier = Modifier.setBlurKind(
                         blurKindState = blurKindState,
-                        hazeScope = topBarBlur ?: {}
+                        hazeScope = { topBarBlur?.invoke(this, blurKindState.hazeState) }
                     ),
                 ) { topBar() }
             } else {
@@ -80,7 +81,7 @@ fun HazeScaffold(
                 Box(
                     modifier = Modifier.setBlurKind(
                         blurKindState = blurKindState,
-                        hazeScope = bottomBarBlur ?: {}
+                        hazeScope = { bottomBarBlur?.invoke(this, blurKindState.hazeState) }
                     ),
                 ) { bottomBar() }
             } else {

@@ -3,17 +3,22 @@ package com.programmersbox.kmpuiviews.presentation.components.blurkind
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.shape.CornerBasedShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.unit.dp
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.datastore.DataStoreHandlerObject
 import com.programmersbox.datastore.NewSettingsHandling
 import dev.chrisbanes.haze.HazeState
+import dev.chrisbanes.haze.glass.ContinuousRoundedCornerShape
 import dev.chrisbanes.haze.glass.GlassDefaults
 import dev.chrisbanes.haze.glass.GlassStyle
 import dev.chrisbanes.haze.glass.OpticalSizeValue
@@ -46,7 +51,28 @@ data class HazeOptionsInfo(
     val chromaMultiplier: Float = GlassDefaults.chromaMultiplier,
     val specularExponent: Float = GlassDefaults.specularExponent,
     val fresnelExponent: Float = GlassDefaults.fresnelExponent,
+
+    val continuousCorners: Boolean = true,
+    val quality: BlurQuality = BlurQuality.Performance,
+    val rimIntensity: Float = 0.7f,
+    val rimWidth: Float = 1f,
+    val rimSides: Float = 0f,
+    val outlineStrength: Float = 0.58f,
+    val outlineWidth: Float = 0.7f,
+    val outlineTopBottom: Float = 0.42f,
 )
+
+internal fun glassShape(shape: Shape, continuous: Boolean): CornerBasedShape = when {
+    shape is RoundedCornerShape && continuous -> ContinuousRoundedCornerShape(
+        topStart = shape.topStart,
+        topEnd = shape.topEnd,
+        bottomEnd = shape.bottomEnd,
+        bottomStart = shape.bottomStart,
+    )
+
+    shape is RoundedCornerShape -> shape
+    else -> GlassDefaults.continuousShape
+}
 
 @Composable
 fun rememberBlurKindHazeGlassState(
@@ -69,6 +95,8 @@ fun rememberBlurKindHazeGlassState(
     ) {
         BlurKindHazeGlassState(
             hazeState = hazeState,
+            continuousCorners = handle.continuousCorners,
+            quality = handle.quality,
             hazeStyle = m3.then {
                 optics {
                     copy(
@@ -87,6 +115,12 @@ fun rememberBlurKindHazeGlassState(
                 chromaMultiplier(handle.chromaMultiplier.coerceIn(0f..2f))
                 specularExponent(handle.specularExponent)
                 fresnelExponent(handle.fresnelExponent)
+                rimHighlight(handle.rimIntensity, handle.rimWidth.dp, handle.rimSides)
+                edgeOutline(
+                    Color.Black.copy(alpha = handle.outlineStrength),
+                    handle.outlineWidth.dp,
+                    handle.outlineTopBottom,
+                )
             }.then {
                 hovered {
                     animate(DefaultGlassHoverAnimationSpec, DefaultGlassReleaseAnimationSpec) {
@@ -133,4 +167,6 @@ internal val DefaultGlassReleaseAnimationSpec: FiniteAnimationSpec<Float> = spri
 class BlurKindHazeGlassState(
     val hazeState: HazeState,
     val hazeStyle: GlassStyle,
+    val continuousCorners: Boolean = true,
+    val quality: BlurQuality = BlurQuality.Performance,
 )

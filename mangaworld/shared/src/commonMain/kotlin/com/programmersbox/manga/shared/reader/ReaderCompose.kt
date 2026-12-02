@@ -594,13 +594,8 @@ private fun ReadViewContent(
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
-                                progressive(
-                                    HazeProgressive.verticalGradient(
-                                        startIntensity = 1f,
-                                        endIntensity = 0f,
-                                    )
-                                )
-                                alpha(scrollAlpha)
+                                progressive(blurKind.hazeState.progressive(strongAtTop = true))
+                                alpha(scrollAlpha * blurKind.hazeState.options.opacity)
                             }
                         )
                     )

@@ -11,6 +11,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.presentation.components.blurkind.BlurKindHazeState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.BlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
@@ -31,8 +32,8 @@ fun OtakuHazeScaffold(
     contentColor: Color = contentColorFor(containerColor),
     blurTopBar: Boolean = false,
     blurBottomBar: Boolean = false,
-    topBarBlur: (HazeBlurStyleScope.() -> Unit)? = null,
-    bottomBarBlur: (HazeBlurStyleScope.() -> Unit)? = null,
+    topBarBlur: (HazeBlurStyleScope.(BlurKindHazeState) -> Unit)? = null,
+    bottomBarBlur: (HazeBlurStyleScope.(BlurKindHazeState) -> Unit)? = null,
     content: @Composable (PaddingValues) -> Unit,
 ) {
     HazeScaffold(

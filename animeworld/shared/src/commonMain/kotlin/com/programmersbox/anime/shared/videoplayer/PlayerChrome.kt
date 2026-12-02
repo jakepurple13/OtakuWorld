@@ -66,8 +66,10 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.BlurKind
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.BlurKindState
+import com.programmersbox.kmpuiviews.presentation.components.blurkind.progressiveFor
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
+import com.programmersbox.kmpuiviews.presentation.components.blurkind.toHazeMode
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKindSource
 import dev.chrisbanes.haze.HazeInput
 import dev.chrisbanes.haze.HazePerformanceMode
@@ -399,18 +401,20 @@ private fun Modifier.bar(bars: BarParts, shape: RoundedCornerShape, fallback: Co
 
 /** Theater's edges: a progressive Haze blur when blur is on, over a scrim that keeps text readable. */
 private fun Modifier.edge(bars: BarParts, fromTop: Boolean, scrim: Color, style: HazeBlurStyle): Modifier {
+    val hazeState = bars.blur.kind?.hazeState
     val blurred = if (bars.blur.enabled) {
         hazeBlur(
             input = HazeInput.Sources(bars.blur.edgeHaze),
-            style = style.then {
+            style = (hazeState?.hazeStyle ?: style).then {
                 progressive(
-                    HazeProgressive.verticalGradient(
+                    if (hazeState != null) progressiveFor(hazeState.options, strongAtTop = fromTop)
+                    else HazeProgressive.verticalGradient(
                         startIntensity = if (fromTop) 1f else 0f,
                         endIntensity = if (fromTop) 0f else 1f,
                     )
                 )
             },
-            performanceMode = HazePerformanceMode.Performance,
+            performanceMode = hazeState?.options?.quality?.toHazeMode() ?: HazePerformanceMode.Performance,
         )
     } else {
         this

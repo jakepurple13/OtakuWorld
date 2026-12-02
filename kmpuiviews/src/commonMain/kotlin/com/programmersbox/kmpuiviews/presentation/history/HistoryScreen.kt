@@ -395,11 +395,7 @@ fun HistoryUi(
             }
         },
         blurTopBar = true,
-        topBarBlur = {
-            progressive(
-                HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)
-            )
-        }
+        topBarBlur = { progressive(it.progressive(strongAtTop = true)) }
     ) { p ->
         val now = Clock.System.now()
         val timeZone = TimeZone.currentSystemDefault()

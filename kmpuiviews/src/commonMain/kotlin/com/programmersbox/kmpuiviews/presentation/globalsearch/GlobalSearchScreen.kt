@@ -226,9 +226,7 @@ fun GlobalSearchScreen(
                 modifier = Modifier.setBlurKind(
                     blurKindState = blurKindState,
                     hazeScope = {
-                        progressive(
-                            HazeProgressive.verticalGradient(startIntensity = 1f, endIntensity = 0f)
-                        )
+                        progressive(blurKindState.hazeState.progressive(strongAtTop = true))
                     }
                 )
             ) {
