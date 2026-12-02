@@ -50,6 +50,15 @@ data class HazeOptionsInfo(
     val chromaMultiplier: Float = GlassDefaults.chromaMultiplier,
     val specularExponent: Float = GlassDefaults.specularExponent,
     val fresnelExponent: Float = GlassDefaults.fresnelExponent,
+
+    val continuousCorners: Boolean = true,
+    val quality: BlurQuality = BlurQuality.Performance,
+    val rimIntensity: Float = 0.7f,
+    val rimWidth: Float = 1f,
+    val rimSides: Float = 0f,
+    val outlineStrength: Float = 0.58f,
+    val outlineWidth: Float = 0.7f,
+    val outlineTopBottom: Float = 0.42f,
 )
 
 internal fun glassShape(shape: Shape, continuous: Boolean): CornerBasedShape = when {
