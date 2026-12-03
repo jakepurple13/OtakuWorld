@@ -152,6 +152,7 @@ class TabWorkspaceBridgeTest {
         settle()
         val target = workspace.tearOff(b.key(), Rect(0f, 0f, 800f, 600f), 1f)!!
         settle()
+        val source = first.id
         val events = mutableListOf<TabEvent>()
         controller.addListener { it?.let(events::add) }
 
@@ -160,7 +161,7 @@ class TabWorkspaceBridgeTest {
 
         val window = bridge.windowFor(target)!!
         assertSame(window, controller.windowOf(a))
-        assertTrue(TabEvent.Moved(a, first.id, window.id) in events)
+        assertTrue(TabEvent.Moved(a, source, window.id) in events)
         assertEquals(a, window.activeId.value)
         assertHomeFirstEverywhere()
     }
@@ -230,19 +231,41 @@ class TabWorkspaceBridgeTest {
     @Test
     fun closingHomeInAHomeOnlyWindowAmongOthersKeepsTheWindow() = runComposeUiTest {
         start()
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        val home = homeId
+        val a = controller.open(title("A"), TabOpenMode.Foreground, home)
         settle()
-        val torn = workspace.tearOff(a.key(), Rect(0f, 0f, 800f, 600f), 1f)!!
+        // A torn-off Home makes a Home-only window; the first window gets a fresh Home.
+        val torn = workspace.tearOff(home.key(), Rect(0f, 0f, 800f, 600f), 1f)!!
         settle()
-        // The first window is left with only its Home.
-        assertEquals(listOf(homeId.key()), groupOf(first.id).ids)
+        val homeOnly = bridge.windowFor(torn)!!.id
+        assertEquals(listOf(home.key()), groupOf(homeOnly).ids)
 
-        workspace.close(homeId.key())
+        workspace.close(home.key())
         settle()
 
         assertEquals(2, controller.windows.size)
-        assertEquals(listOf(homeId.key()), groupOf(first.id).ids)
-        assertSame(controller.windowOf(a), bridge.windowFor(torn))
+        assertEquals(listOf(home.key()), groupOf(homeOnly).ids)
+        assertTrue(controller.windowOf(a).tabs.first().pinned)
+        assertHomeFirstEverywhere()
+    }
+
+    @Test
+    fun tearingOffTheLastNonHomeTabClosesTheHomeOnlySourceWindowWhenOthersExist() = runComposeUiTest {
+        start()
+        val home = homeId
+        val a = controller.open(title("A"), TabOpenMode.Foreground, home)
+        settle()
+
+        // A tear-off always makes another window, so the source is never the sole window here.
+        val torn = workspace.tearOff(a.key(), Rect(0f, 0f, 800f, 600f), 1f)!!
+        settle()
+
+        val window = controller.windows.single()
+        assertSame(window, bridge.windowFor(torn))
+        assertEquals(a, window.tabs[1].id)
+        assertNull(workspace.tab(home.key()))
+        assertEquals(listOf(torn), workspace.groups.toList())
+        assertTrue(controller.recentlyClosed.isEmpty())
         assertHomeFirstEverywhere()
     }
 

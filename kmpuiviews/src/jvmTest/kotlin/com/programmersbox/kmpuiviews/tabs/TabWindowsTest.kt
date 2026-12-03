@@ -142,7 +142,9 @@ class TabWindowsTest {
 
     @Test
     fun closingTornWindowRecordsItsTabs() {
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        // Keeps the first window open: a window left with only its Home closes.
+        val keep = controller.open(title("K"), TabOpenMode.Foreground, homeId)
+        val a = controller.open(title("A"), TabOpenMode.Foreground, keep)
         val b = controller.open(title("B"), TabOpenMode.Foreground, a)
         val c = controller.open(title("C"), TabOpenMode.Foreground, b)
         val torn = controller.tearOut(a, bounds)
@@ -194,7 +196,9 @@ class TabWindowsTest {
 
     @Test
     fun crossWindowActivationRaisesItsWindowButBackgroundCloseDoesNot() {
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        // Keeps the first window open: a window left with only its Home closes.
+        val keep = controller.open(title("K"), TabOpenMode.Foreground, homeId)
+        val a = controller.open(title("A"), TabOpenMode.Foreground, keep)
         val b = controller.open(title("B"), TabOpenMode.Foreground, a)
         val torn = controller.tearOut(a, bounds)
         controller.move(b, torn, 1)
@@ -226,7 +230,9 @@ class TabWindowsTest {
 
     @Test
     fun closedWindowForgetsItsUiState() {
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        // Keeps the first window open: a window left with only its Home closes.
+        val keep = controller.open(title("K"), TabOpenMode.Foreground, homeId)
+        val a = controller.open(title("A"), TabOpenMode.Foreground, keep)
         val torn = controller.tearOut(a, bounds)
         controller.ui.contentHasFocus[torn] = true
         controller.motion.contentBounds[torn] = Rect(0f, 0f, 10f, 10f)

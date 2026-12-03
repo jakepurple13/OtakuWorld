@@ -234,8 +234,12 @@ class TabsController(
         // Content still on screen (a crossfade frame) keeps its store until it leaves composition.
         if ((contentCount[tab] ?: 0) > 0) closing[tab] = state else clearStore(state)
         emit(TabEvent.Closed(tab, window.id))
-        // Browser-style: a window left with only its Home closes with it, unless it is the last window.
-        if (!state.pinned && window in windows && windows.size > 1 && window.tabs.all { it.pinned }) dropWindow(window)
+        if (!state.pinned) closeIfOnlyHome(window)
+    }
+
+    /** Browser-style: a window left with only its Home closes, unless it is the last window. */
+    private fun closeIfOnlyHome(window: BrowserWindowState) {
+        if (window in windows && windows.size > 1 && window.tabs.all { it.pinned }) dropWindow(window)
     }
 
     /**
@@ -408,6 +412,7 @@ class TabsController(
         target.tabs.add(index.coerceIn(target.tabs.count { it.pinned }, target.tabs.size), state)
         activate(tab)
         emit(TabEvent.Moved(tab, source.id, target.id))
+        closeIfOnlyHome(source)
     }
 
     /** Moves [tab] into a new window at [bounds]. The only tab of a window just moves that window there. */
@@ -435,6 +440,7 @@ class TabsController(
         detach(state, source)
         val window = newWindow(state, bounds)
         emit(TabEvent.Moved(state.id, source.id, window.id))
+        if (!state.pinned) closeIfOnlyHome(source)
         return window.id
     }
 
