@@ -63,6 +63,10 @@ fun restoredLayout(controller: TabsController, groupOf: (WindowId) -> String): T
     }
 )
 
+/** These bounds, or the default spot when they are off-screen (a screen since unplugged). */
+private fun WindowBounds.onScreenOrDefault(onScreen: (WindowBounds) -> Boolean): WindowBounds =
+    takeIf(onScreen) ?: TabsController.DefaultWindowBounds
+
 /** The bounds [saved] was last seen at: its group's in [layout] when there is one, else its own. */
 private fun WindowSession.lastBounds(layout: SavedTabLayout?): WindowBounds? =
     layout?.groups?.firstOrNull { it.id == group }?.bounds ?: bounds
@@ -79,7 +83,7 @@ fun TabsController.startSession(
     onScreen: (WindowBounds) -> Boolean = ::isOnScreen,
 ) {
     val first = windows.first()
-    session?.windows?.firstOrNull()?.lastBounds(session.layout)?.let { first.bounds.value = it }
+    session?.windows?.firstOrNull()?.lastBounds(session.layout)?.let { first.bounds.value = it.onScreenOrDefault(onScreen) }
     if (!onboardingDone) return
     when (onLaunch) {
         OnLaunch.Restore -> session?.let { restore(it, decode, onScreen) }
@@ -128,13 +132,11 @@ fun TabsController.restore(
         val tabs = window.tabs.filterNotNull()
         val bounds = window.saved.lastBounds(session.layout)
         val target = if (i == 0) {
-            // The first window: off-screen bounds are checked when its window opens.
-            bounds?.let { first.bounds.value = it }
+            bounds?.let { first.bounds.value = it.onScreenOrDefault(onScreen) }
             tabs.forEach { first.tabs.add(it) }
             first
         } else {
-            // Off-screen (a screen since unplugged) opens at the default spot.
-            val window = restoredWindow(tabs.firstOrNull(), bounds?.takeIf(onScreen) ?: TabsController.DefaultWindowBounds)
+            val window = restoredWindow(tabs.firstOrNull(), bounds?.onScreenOrDefault(onScreen) ?: TabsController.DefaultWindowBounds)
             tabs.drop(1).forEach { window.tabs.add(it) }
             window
         }

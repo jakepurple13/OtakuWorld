@@ -17,14 +17,12 @@ enum class QuitSource(val label: String) {
  * one quits, and an OS quit quits. "Ask before quitting" counts the tabs of every window; cancelling keeps them all.
  *
  * @param isQuitting true while a system quit is asking every window to close (`NucleusApplicationScope.isQuitting`).
- * @param onCancel answers a held OS quit with "cancel" when the user stays.
  */
 class QuitFlow(
     private val controller: TabsController,
     private val quit: QuitController,
     private val confirmEnabled: () -> Boolean,
     private val isQuitting: () -> Boolean,
-    private val onCancel: () -> Unit = {},
     private val log: (String) -> Unit = {},
 ) {
     /** True while the confirm-quit dialog is up. */
@@ -48,6 +46,8 @@ class QuitFlow(
     fun requestQuit(source: QuitSource) {
         log("Quit requested from ${source.label}")
         when {
+            // Already quitting: a second OS quit (⌘Q pressed again, two OS entrances) must not cut the motion short.
+            source == QuitSource.OsQuit && quit.state != QuitController.State.Idle -> Unit
             asking -> askAgain++
             quit.state == QuitController.State.Idle && shouldConfirmQuit(controller.tabCount, confirmEnabled()) -> asking = true
             else -> startQuit()
@@ -60,9 +60,11 @@ class QuitFlow(
     /** A window's close: its title-bar close, ⌘⇧W, or × on a lone Home. */
     fun onWindowCloseRequest(window: WindowId) {
         when {
+            // Mid quit motion: closing a window now would drop its tabs from the quit's save.
+            quit.state != QuitController.State.Idle -> Unit
             // A system quit asks every window in turn: one quit for all of them, so none closes on its own (its tabs
             // would leave the confirm's count and the saved session).
-            isQuitting() -> if (!asking && quit.state == QuitController.State.Idle) requestQuit(QuitSource.OsQuit)
+            isQuitting() -> if (!asking) requestQuit(QuitSource.OsQuit)
             controller.windows.size > 1 -> controller.closeWindow(window)
             else -> requestQuit(QuitSource.WindowClose)
         }
@@ -77,7 +79,6 @@ class QuitFlow(
     /** The confirm dialog's Cancel: every window and tab stays. */
     fun cancel() {
         asking = false
-        onCancel()
     }
 
     private fun startQuit() {

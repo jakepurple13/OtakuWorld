@@ -64,8 +64,6 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
-import com.programmersbox.kmpuiviews.motion.AppQuitHandler
-import com.programmersbox.kmpuiviews.motion.PendingQuitReply
 import com.programmersbox.kmpuiviews.motion.QuitController
 import com.programmersbox.kmpuiviews.motion.REDUCED_MOTION_REFRESH_MILLIS
 import com.programmersbox.kmpuiviews.motion.QuitHost
@@ -215,17 +213,15 @@ fun desktopSetup(
     if (BackgroundWorkHandlerImpl.setupSyncCheckers(args)) return
     NativeSplash.start()
     val desktopViewModelStoreOwner = DesktopViewModelStoreOwner()
-    val quitReply = PendingQuitReply()
     // nucleusApplication() returns only after the composition is disposed (exitProcessOnExit = false), so every
-    // onDispose teardown has run before the held OS quit is answered (answering it exits the JVM on macOS).
-    quitReply.releaseAfter {
+    // onDispose teardown has queued its writes before the process exits.
+    run {
         nucleusApplication(args, enableSingleInstance = false, exitProcessOnExit = false) {
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides desktopViewModelStoreOwner
             ) {
                 BaseDesktopUi(
                     title = name,
-                    quitReply = quitReply,
                     moduleBlock = {
                         modules(
                             module {
@@ -246,7 +242,7 @@ fun desktopSetup(
             }
         }
         // Dispose has queued the Notes panel's last write and the tab session's last save; give them a moment before
-        // the quit is answered
+        // the process exits
         runBlocking { withTimeoutOrNull(1_000) { PendingWrites.App.awaitAll() } }
     }
     exitProcess(0)
@@ -294,13 +290,11 @@ fun baseDesktopSetup(
 @Composable
 fun NucleusApplicationScope.BaseDesktopUi(
     title: String,
-    quitReply: PendingQuitReply,
     moduleBlock: KoinApplication.() -> Unit,
 ) {
     InternalDesktopUi(
         tray = { Tray(icon = painterLogo(), tooltip = title, menuContent = null) },
         exitApplication = ::exitApplication,
-        quitReply = quitReply,
         moduleBlock = moduleBlock
     )
 }
@@ -310,8 +304,6 @@ fun NucleusApplicationScope.BaseDesktopUi(
 private fun NucleusApplicationScope.InternalDesktopUi(
     tray: @Composable () -> Unit,
     exitApplication: () -> Unit,
-    // Held OS quit; the caller answers it with PendingQuitReply.releaseAfter once the app loop has ended.
-    quitReply: PendingQuitReply,
     moduleBlock: KoinApplication.() -> Unit,
 ) {
     KoinApplication(
@@ -502,15 +494,11 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                     quit = quit,
                     confirmEnabled = { confirmQuit.value },
                     isQuitting = { appScope.isQuitting },
-                    // An OS quit (⌘Q, Dock) waits for an answer; without one macOS refuses later quits.
-                    onCancel = quitReply::cancel,
                     // Permanent: tells a real quit request apart from the process being killed (which logs nothing).
                     log = quitLog::info,
                 )
                 quit to flow
             }
-            // A request arriving after exit is a no-op; its held answer is still sent once the app loop ends.
-            AppQuitHandler(quitReply) { quitFlow.requestQuit(QuitSource.OsQuit) }
             // How ⌘Q, Dock Quit and logout reach the quit flow under Tao: see SystemQuitWindow.
             SystemQuitWindow(onSystemQuit = quitFlow::onSystemQuit)
             val quitInWindow = (quitController.state as? QuitController.State.Playing)

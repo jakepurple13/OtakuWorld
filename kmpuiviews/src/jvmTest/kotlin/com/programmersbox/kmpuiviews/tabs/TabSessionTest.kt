@@ -735,4 +735,26 @@ class TabSessionTest {
         runCurrent()
         assertEquals(WindowBounds(300.dp, 200.dp, 900.dp, 700.dp), store.load()?.windows?.first()?.bounds)
     }
+
+    @Test
+    fun `restore puts an off-screen first window at the default spot`() {
+        val offScreen = WindowBounds(5000.dp, 4000.dp, 900.dp, 700.dp)
+        val session = TabSession(
+            windows = listOf(WindowSession(bounds = offScreen, activeIndex = 1, tabs = listOf(home(), page("A")))),
+        )
+
+        val restored = newController()
+        restored.startSession(OnLaunch.Restore, onboardingDone = true, session = session, decode = store::decode, onScreen = { it != offScreen })
+        assertEquals(TabsController.DefaultWindowBounds, restored.main.bounds.value)
+        // What the workspace is told to place it at.
+        assertEquals(
+            DpOffset(TabsController.DefaultWindowBounds.x, TabsController.DefaultWindowBounds.y),
+            restoredLayout(restored, groupOf = { it.key() }).groups.single().position,
+        )
+
+        // "When the app opens: Home" still brings back the first window's bounds, checked the same way.
+        val home = newController()
+        home.startSession(OnLaunch.Home, onboardingDone = true, session = session, decode = store::decode, onScreen = { it != offScreen })
+        assertEquals(TabsController.DefaultWindowBounds, home.main.bounds.value)
+    }
 }

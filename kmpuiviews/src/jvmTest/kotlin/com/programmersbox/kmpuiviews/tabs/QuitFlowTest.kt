@@ -19,7 +19,6 @@ class QuitFlowTest {
         prefs = TabPrefsSnapshot(clickOpensNewTab = false),
     )
     private var exits = 0
-    private var cancels = 0
     private var quitting = false
     private val quit = QuitController({ QuitPlan(FadeOutMotion, QuitHost.Overlay) }, { null }, { exits++ })
     private val flow = QuitFlow(
@@ -27,7 +26,6 @@ class QuitFlowTest {
         quit = quit,
         confirmEnabled = { true },
         isQuitting = { quitting },
-        onCancel = { cancels++ },
     )
 
     private fun title(name: String) = Screen.DetailsScreen.Details(
@@ -83,7 +81,6 @@ class QuitFlowTest {
         flow.cancel()
 
         assertFalse(flow.asking)
-        assertEquals(1, cancels)
         assertEquals(QuitController.State.Idle, quit.state)
         assertEquals(before, controller.windows.map { window -> window.id to window.tabs.map { it.id } })
         assertTrue(controller.recentlyClosed.isEmpty())
@@ -173,5 +170,32 @@ class QuitFlowTest {
 
         assertIs<QuitController.State.Playing>(quit.state)
         assertEquals(1, controller.windows.size)
+    }
+
+    @Test
+    fun `second OS quit while the quit motion plays does not exit early`() {
+        flow.onSystemQuit()
+        assertIs<QuitController.State.Playing>(quit.state)
+
+        flow.onSystemQuit()
+        flow.requestQuit(QuitSource.OsQuit)
+
+        assertIs<QuitController.State.Playing>(quit.state)
+        assertEquals(0, exits)
+    }
+
+    @Test
+    fun `closing a window during the quit motion keeps its tabs for the save`() {
+        val second = secondWindow()
+        val before = controller.windows.map { window -> window.id to window.tabs.map { it.id } }
+        flow.onSystemQuit()
+        flow.confirm()
+        assertIs<QuitController.State.Playing>(quit.state)
+
+        flow.onWindowCloseRequest(second)
+
+        assertEquals(before, controller.windows.map { window -> window.id to window.tabs.map { it.id } })
+        assertTrue(controller.recentlyClosed.isEmpty())
+        assertEquals(0, exits)
     }
 }
