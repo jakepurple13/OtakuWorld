@@ -1,7 +1,6 @@
 package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.motion.MotionSettingsRoute
@@ -130,12 +129,6 @@ fun navKeyJson(serializers: List<NavKeySerializers>): Json = Json {
 
 /** A key is restorable when every module allows it. */
 fun List<NavKeySerializers>.restorable(): (NavKey) -> Boolean = { key -> all { it.restorable(key) } }
-
-/** The main window's size before it was ever saved; Compose's own default window size. */
-val DefaultMainWindowSize = DpSize(800.dp, 600.dp)
-
-fun initialWindowSize(bounds: WindowBounds?): DpSize =
-    bounds?.let { DpSize(it.width, it.height) } ?: DefaultMainWindowSize
 
 /**
  * Reads and writes [file]. A write goes to a temp file that is then renamed over it, so a crash can't corrupt it.

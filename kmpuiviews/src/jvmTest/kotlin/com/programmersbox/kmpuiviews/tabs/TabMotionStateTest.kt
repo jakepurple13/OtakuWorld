@@ -73,29 +73,12 @@ class TabMotionStateTest {
     }
 
     @Test
-    fun flashEventsCount() {
-        val motion = TabMotionState(scale = 1f)
-        motion.record(TabEvent.Flash(tab))
-        assertEquals(1, motion.flashes[tab])
-        motion.record(TabEvent.Flash(tab))
-        assertEquals(2, motion.flashes[tab])
-    }
-
-    @Test
     fun takeGrowTakesOnlyOnce() {
         val motion = TabMotionState(scale = 1f)
         motion.record(opened(TabOpenMode.Foreground))
         assertNotNull(motion.takeGrow(tab))
         assertNull(motion.takeGrow(tab))
         assertFalse(motion.hasGrow(tab))
-    }
-
-    @Test
-    fun markSeenIsTrueOnlyTheFirstTime() {
-        val motion = TabMotionState(scale = 1f)
-        assertTrue(motion.markSeen(tab))
-        assertFalse(motion.markSeen(tab))
-        assertTrue(motion.markSeen(TabId(8)))
     }
 
     @Test

@@ -490,8 +490,8 @@ internal fun activeTabOf(window: BrowserWindowState): TabState? =
     window.tabs.firstOrNull { it.id == window.activeId.value } ?: window.tabs.firstOrNull()
 
 /**
- * Asks before quitting with several tabs open. [onQuit] quits; [onCancel] stays (and answers a held OS quit with
- * "cancel"). "Don't ask again" turns the setting off when quitting.
+ * Asks before quitting with several tabs open. [onQuit] quits; [onCancel] stays. "Don't ask again" turns the setting
+ * off when quitting.
  */
 @Composable
 internal fun ConfirmQuitDialog(tabCount: Int, onQuit: (dontAskAgain: Boolean) -> Unit, onCancel: () -> Unit) {

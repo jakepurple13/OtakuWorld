@@ -12,12 +12,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -85,24 +83,15 @@ class TabMotionState(
     val slotBounds = HashMap<TabId, Rect>()
     internal val grows: SnapshotStateList<GrowGhost> = mutableStateListOf()
     internal val flying = mutableStateSetOf<TabId>()
-    internal val flashes: SnapshotStateMap<TabId, Int> = mutableStateMapOf()
-    private val seen = HashSet<TabId>()
 
     /** Each window's content area in window coordinates, set by the window. */
     val contentBounds = HashMap<WindowId, Rect>()
-
-    /** True the first time [id] is seen: the strip animates only tabs it has not shown before. */
-    fun markSeen(id: TabId): Boolean = seen.add(id)
 
     fun ms(motion: TabMotion) = tabMotionMs(motion, scale, level)
 
     fun easing(motion: TabMotion) = tabMotionEasing(motion, level)
 
     fun <T> fade(motion: TabMotion) = tween<T>(ms(motion), easing = easing(motion))
-
-    fun flash(tab: TabId) {
-        flashes[tab] = (flashes[tab] ?: 0) + 1
-    }
 
     /** Whether [tab] has a grow that no content has taken yet. */
     internal fun hasGrow(tab: TabId): Boolean = grows.any { it.tab == tab && !it.taken }
@@ -118,7 +107,6 @@ class TabMotionState(
                 event.mode == TabOpenMode.Background -> flying.add(event.tab)
             }
 
-            is TabEvent.Flash -> flash(event.tab)
             else -> Unit
         }
     }
@@ -171,8 +159,6 @@ fun TabMotionLayer(
                     val url = imageOf(event.tab)
                     if (event.origin == null || url == null || motion.reduced) {
                         motion.flying.remove(event.tab)
-                        delay(motion.ms(TabMotion.SlotOpen).toLong())
-                        motion.flash(event.tab)
                     } else {
                         flights.add(FlyGhost(event.tab, event.origin, url))
                     }
@@ -220,7 +206,6 @@ fun TabMotionLayer(
                     ghost.t.animateTo(1f, tween(motion.ms(TabMotion.Background), easing = LinearEasing))
                     motion.flying.remove(ghost.tab)
                     flights.remove(ghost)
-                    motion.flash(ghost.tab)
                 }
                 val easing = motion.easing(TabMotion.Background)
                 Cover(

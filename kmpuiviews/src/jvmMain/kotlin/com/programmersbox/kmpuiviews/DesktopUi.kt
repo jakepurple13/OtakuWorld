@@ -204,36 +204,34 @@ fun desktopSetup(
     val desktopViewModelStoreOwner = DesktopViewModelStoreOwner()
     // nucleusApplication() returns only after the composition is disposed (exitProcessOnExit = false), so every
     // onDispose teardown has queued its writes before the process exits.
-    run {
-        nucleusApplication(args, enableSingleInstance = false, exitProcessOnExit = false) {
-            CompositionLocalProvider(
-                LocalViewModelStoreOwner provides desktopViewModelStoreOwner
-            ) {
-                BaseDesktopUi(
-                    title = name,
-                    moduleBlock = {
-                        modules(
-                            module {
-                                single { appConfig() }
-                                single<UpdatePrefs> { DataStoreUpdatePrefs(get()) }
-                                single<UpdaterEngine> { NucleusUpdaterEngine(channel = name.lowercase()) }
-                                single { DesktopUpdater(get(), get(), CoroutineScope(Dispatchers.IO + SupervisorJob())) }
-                                single { jvmAppLogo() }
-                                navigation<MotionSettingsRoute> { MotionSettingsScreen() }
-                                navigation<TabsSettingsRoute> { TabsSettingsPage() }
-                                navigation<NewTabRoute> { NewTabPage() }
-                                genericInfo(this).bindsPlatformGenericInfo()
-                                moduleBlock()
-                            }
-                        )
-                    }
-                )
-            }
+    nucleusApplication(args, enableSingleInstance = false, exitProcessOnExit = false) {
+        CompositionLocalProvider(
+            LocalViewModelStoreOwner provides desktopViewModelStoreOwner
+        ) {
+            BaseDesktopUi(
+                title = name,
+                moduleBlock = {
+                    modules(
+                        module {
+                            single { appConfig() }
+                            single<UpdatePrefs> { DataStoreUpdatePrefs(get()) }
+                            single<UpdaterEngine> { NucleusUpdaterEngine(channel = name.lowercase()) }
+                            single { DesktopUpdater(get(), get(), CoroutineScope(Dispatchers.IO + SupervisorJob())) }
+                            single { jvmAppLogo() }
+                            navigation<MotionSettingsRoute> { MotionSettingsScreen() }
+                            navigation<TabsSettingsRoute> { TabsSettingsPage() }
+                            navigation<NewTabRoute> { NewTabPage() }
+                            genericInfo(this).bindsPlatformGenericInfo()
+                            moduleBlock()
+                        }
+                    )
+                }
+            )
         }
-        // Dispose has queued the Notes panel's last write and the tab session's last save; give them a moment before
-        // the process exits
-        runBlocking { withTimeoutOrNull(1_000) { PendingWrites.App.awaitAll() } }
     }
+    // Dispose has queued the Notes panel's last write and the tab session's last save; give them a moment before
+    // the process exits
+    runBlocking { withTimeoutOrNull(1_000) { PendingWrites.App.awaitAll() } }
     exitProcess(0)
 }
 
@@ -474,8 +472,7 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                         }
                     },
                     launch = { launchRun },
-                    // The held OS quit is answered by the caller after the app loop ends, never here: answering exits the
-                    // JVM, and exitApplication() only schedules the disposal.
+                    // Only schedules the disposal: desktopSetup exits the process once nucleusApplication() returns.
                     exit = exitApplication,
                 )
                 flow = QuitFlow(
@@ -598,9 +595,6 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                 surfaceColor = chromeColors.surface,
             )
 
-            // Tray must come after Window: the Skiko graphics implementation is registered
-            // when the window's ComposeContainer is created, and Tray converts its icon
-            // painter to an AWT image as soon as it enters composition.
             tray()
         }
     )
@@ -647,9 +641,6 @@ fun InternalBaseDesktopUi(
                 content = content,
             )
 
-            // Tray must come after Window: the Skiko graphics implementation is registered
-            // when the window's ComposeContainer is created, and Tray converts its icon
-            // painter to an AWT image as soon as it enters composition.
             tray()
         }
     )

@@ -487,8 +487,6 @@ class TabSessionTest {
         after.startSession(OnLaunch.Restore, onboardingDone = true, session = session, decode = store::decode)
 
         assertNull(after.main.bounds.value)
-        assertEquals(DefaultMainWindowSize, initialWindowSize(after.main.bounds.value))
-        assertEquals(DpSize(900.dp, 700.dp), initialWindowSize(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp)))
         assertEquals(TabsController.DefaultWindowBounds, after.windows[1].bounds.value)
     }
 

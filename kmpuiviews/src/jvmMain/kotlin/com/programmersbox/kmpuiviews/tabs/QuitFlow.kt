@@ -62,8 +62,9 @@ class QuitFlow(
         when {
             // Mid quit motion: closing a window now would drop its tabs from the quit's save.
             quit.state != QuitController.State.Idle -> Unit
-            // A system quit asks every window in turn: one quit for all of them, so none closes on its own (its tabs
-            // would leave the confirm's count and the saved session).
+            // Defensive: Nucleus 3.0.1 sends a system quit to the SystemQuitWindow, not to a window's close. Should one
+            // ever arrive here, it is the one OS quit, so no window closes on its own (its tabs would leave the
+            // confirm's count and the saved session).
             isQuitting() -> if (!asking) requestQuit(QuitSource.OsQuit)
             controller.windows.size > 1 -> controller.closeWindow(window)
             else -> requestQuit(QuitSource.WindowClose)
