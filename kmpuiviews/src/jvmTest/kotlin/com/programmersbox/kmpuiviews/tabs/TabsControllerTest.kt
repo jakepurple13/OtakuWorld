@@ -52,7 +52,6 @@ class TabsControllerTest {
     @Test
     fun homeIsPinnedAndCannotClose() = eventsTest { events ->
         assertEquals(1, controller.windows.size)
-        assertTrue(main.isMain)
         val homeTab = main.tabs.single()
         assertTrue(homeTab.pinned)
         assertEquals(Screen.RecentScreen, homeTab.current)
@@ -460,28 +459,34 @@ class TabsControllerTest {
         val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
         val b = controller.open(title("B"), TabOpenMode.Background, homeId)
         val w2 = controller.tearOut(b, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
+        val first = main.id
+        val firstHome = homeId
         events.clear()
 
         controller.move(a, w2, 0)
 
         val second = controller.windows.first { it.id == w2 }
-        assertEquals(listOf(a, b), second.tabs.map { it.id })
+        // Never before its Home.
+        assertEquals(listOf(second.tabs[0].id, a, b), second.tabs.map { it.id })
         assertEquals(a, second.activeId.value)
         assertEquals(w2, controller.focusedWindow)
-        assertEquals(listOf(homeId), main.tabs.map { it.id })
-        assertEquals(homeId, main.activeId.value)
-        assertEquals(listOf<TabEvent>(TabEvent.Moved(a, main.id, w2)), events)
+        // The first window was left with only its Home, so it closed.
+        assertEquals(listOf(w2), controller.windows.map { it.id })
+        assertEquals(listOf(TabEvent.Moved(a, first, w2), TabEvent.Closed(firstHome, first)), events)
     }
 
     @Test
     fun mergingATornTabBackLeavesItsWindowEmptyAndSafeToDraw() = eventsTest { _ ->
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        // Keeps the first window open: a window left with only its Home closes.
+        val keep = controller.open(title("K"), TabOpenMode.Foreground, homeId)
+        val a = controller.open(title("A"), TabOpenMode.Foreground, keep)
         val w2 = controller.tearOut(a, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
         // The torn window's own composition still holds this state until the app composition drops the window.
         val torn = controller.windows.first { it.id == w2 }
 
         controller.move(a, main.id, 1)
 
+        // Left with only its Home, it closed, Home and all.
         assertTrue(controller.windows.none { it.id == w2 })
         assertEquals(emptyList(), torn.tabs.toList())
         assertNull(activeTabOf(torn))
@@ -489,22 +494,43 @@ class TabsControllerTest {
     }
 
     @Test
-    fun tearOutCreatesWindowWithoutHome() = eventsTest { events ->
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+    fun tearOutCreatesWindowWithItsOwnHome() = eventsTest { events ->
+        // Keeps the first window open: a window left with only its Home closes.
+        val keep = controller.open(title("K"), TabOpenMode.Foreground, homeId)
+        val a = controller.open(title("A"), TabOpenMode.Foreground, keep)
         val bounds = WindowBounds(10.dp, 20.dp, 800.dp, 600.dp)
         events.clear()
 
         val w2 = controller.tearOut(a, bounds)
 
         val second = controller.windows.first { it.id == w2 }
-        assertFalse(second.isMain)
-        assertEquals(listOf(a), second.tabs.map { it.id })
+        assertTrue(second !== main)
+        assertTrue(second.tabs[0].pinned)
+        assertEquals(listOf(second.tabs[0].id, a), second.tabs.map { it.id })
         assertEquals(a, second.activeId.value)
         assertEquals(bounds, second.bounds.value)
         assertEquals(w2, controller.focusedWindow)
-        assertEquals(listOf(homeId), main.tabs.map { it.id })
-        assertEquals(homeId, main.activeId.value)
+        assertEquals(listOf(homeId, keep), main.tabs.map { it.id })
+        assertEquals(keep, main.activeId.value)
         assertEquals(listOf<TabEvent>(TabEvent.Moved(a, main.id, w2)), events)
+    }
+
+    @Test
+    fun tearingOutTheLastNonHomeTabClosesTheHomeOnlySourceWindow() = eventsTest { events ->
+        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        val first = main.id
+        val firstHome = homeId
+        events.clear()
+
+        // A tear-out always makes another window, so the sole-window exception never applies here.
+        val w2 = controller.tearOut(a, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
+
+        assertEquals(listOf(w2), controller.windows.map { it.id })
+        assertEquals(listOf(true, false), controller.windows.single().tabs.map { it.pinned })
+        assertEquals(w2, controller.focusedWindow)
+        assertEquals(listOf(TabEvent.Moved(a, first, w2), TabEvent.Closed(firstHome, first)), events)
+        // Its Home is not recorded.
+        assertTrue(controller.recentlyClosed.isEmpty())
     }
 
     @Test
@@ -513,8 +539,9 @@ class TabsControllerTest {
 
         assertEquals(2, controller.windows.size)
         val second = controller.windowOf(a)
-        assertFalse(second.isMain)
-        assertEquals(listOf(a), second.tabs.map { it.id })
+        assertTrue(second !== main)
+        assertTrue(second.tabs[0].pinned)
+        assertEquals(listOf(second.tabs[0].id, a), second.tabs.map { it.id })
         assertEquals(a, second.activeId.value)
         assertEquals(second.id, controller.focusedWindow)
         assertEquals(listOf(homeId), main.tabs.map { it.id })
@@ -524,22 +551,28 @@ class TabsControllerTest {
 
     @Test
     fun closingLastTabOfTornWindowClosesWindow() = eventsTest { events ->
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        // Keeps the first window open: a window left with only its Home closes.
+        val keep = controller.open(title("K"), TabOpenMode.Foreground, homeId)
+        val a = controller.open(title("A"), TabOpenMode.Foreground, keep)
         val w2 = controller.tearOut(a, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
+        val home2 = controller.windows.first { it.id == w2 }.tabs.first().id
         events.clear()
 
         controller.close(a)
 
         assertEquals(listOf(main.id), controller.windows.map { it.id })
         assertEquals(main.id, controller.focusedWindow)
-        assertEquals(listOf(homeId), main.tabs.map { it.id })
-        assertEquals(homeId, main.activeId.value)
-        assertEquals(listOf<TabEvent>(TabEvent.Closed(a, w2)), events)
+        assertEquals(listOf(homeId, keep), main.tabs.map { it.id })
+        assertEquals(keep, main.activeId.value)
+        // The window's Home goes with it.
+        assertEquals(listOf<TabEvent>(TabEvent.Closed(a, w2), TabEvent.Closed(home2, w2)), events)
     }
 
     @Test
     fun mainWindowCannotLoseHome() = eventsTest { events ->
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        // Keeps the first window open: a window left with only its Home closes.
+        val keep = controller.open(title("K"), TabOpenMode.Foreground, homeId)
+        val a = controller.open(title("A"), TabOpenMode.Foreground, keep)
         val w2 = controller.tearOut(a, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
         events.clear()
 
@@ -548,9 +581,9 @@ class TabsControllerTest {
         controller.close(homeId)
 
         assertEquals(listOf(main.id, w2), controller.windows.map { it.id })
-        assertEquals(listOf(homeId), main.tabs.map { it.id })
-        assertEquals(homeId, main.activeId.value)
-        assertEquals(listOf(a), controller.windowOf(a).tabs.map { it.id })
+        assertEquals(listOf(homeId, keep), main.tabs.map { it.id })
+        assertEquals(keep, main.activeId.value)
+        assertEquals(listOf(true, false), controller.windowOf(a).tabs.map { it.pinned })
         assertEquals(a, controller.windowOf(a).activeId.value)
         assertEquals(emptyList(), events)
     }
@@ -624,13 +657,14 @@ class TabsControllerTest {
         controller.close(a)
         assertEquals(homeId, main.activeId.value)
 
-        // Nothing to the left: falls back to the right.
+        // Every window starts with its Home, so a torn window's first tab falls back to it.
         val w2 = controller.tearOut(c, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
         val d = controller.open(title("D"), TabOpenMode.Foreground, c)
         controller.move(d, w2, 0)
-        assertEquals(listOf(d, c), controller.windowOf(c).tabs.map { it.id })
+        val home2 = controller.windowOf(c).tabs.first().id
+        assertEquals(listOf(home2, d, c), controller.windowOf(c).tabs.map { it.id })
         controller.close(d)
-        assertEquals(c, controller.windowOf(c).activeId.value)
+        assertEquals(home2, controller.windowOf(c).activeId.value)
     }
 
     @Test
@@ -800,56 +834,20 @@ class TabsControllerTest {
     }
 
     @Test
-    fun dropOnOwnStripReorders() = eventsTest { events ->
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
-        val b = controller.open(title("B"), TabOpenMode.Foreground, a)
-        val c = controller.open(title("C"), TabOpenMode.Foreground, b)
-        controller.activate(a)
-        events.clear()
-
-        // Insertion index 4 is after C (the slots count A's own).
-        controller.drop(a, DropTarget.Reorder(main.id, 4))
-        assertEquals(listOf(homeId, b, c, a), main.tabs.map { it.id })
-        controller.drop(c, DropTarget.Reorder(main.id, 1))
-        assertEquals(listOf(homeId, c, b, a), main.tabs.map { it.id })
-
-        assertEquals(1, controller.windows.size)
-        assertEquals(c, main.activeId.value)
-        assertEquals(emptyList(), events)
-    }
-
-    @Test
-    fun dropIndexNeverBeforeHome() = eventsTest {
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
-        val b = controller.open(title("B"), TabOpenMode.Foreground, a)
-        val w2 = controller.tearOut(b, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
-
-        controller.drop(a, DropTarget.Reorder(main.id, 0))
-        assertEquals(listOf(homeId, a), main.tabs.map { it.id })
-
-        controller.drop(b, DropTarget.MoveTo(main.id, 0))
-        assertEquals(listOf(homeId, b, a), main.tabs.map { it.id })
-        assertEquals(listOf(main.id), controller.windows.map { it.id })
-        assertFalse(w2 in controller.windows.map { it.id })
-
-        // Home itself never moves.
-        controller.drop(homeId, DropTarget.Reorder(main.id, 3))
-        assertEquals(listOf(homeId, b, a), main.tabs.map { it.id })
-    }
-
-    @Test
     fun tearOutFromSingleTabWindowJustMovesWindow() = eventsTest { events ->
-        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
-        val w2 = controller.tearOut(a, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
+        controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        // Every window has its Home, so only a Home-only window has a single tab: a torn-out Home's.
+        val home2 = homeId
+        val w2 = controller.tearOutHome(home2, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
         controller.focus(main.id)
         events.clear()
 
         val moved = WindowBounds(400.dp, 300.dp, 800.dp, 600.dp)
-        assertEquals(w2, controller.tearOut(a, moved))
+        assertEquals(w2, controller.tearOutHome(home2, moved))
 
         assertEquals(listOf(main.id, w2), controller.windows.map { it.id })
         val second = controller.windows.first { it.id == w2 }
-        assertEquals(listOf(a), second.tabs.map { it.id })
+        assertEquals(listOf(home2), second.tabs.map { it.id })
         assertEquals(moved, second.bounds.value)
         assertEquals(w2, controller.focusedWindow)
         assertEquals(emptyList(), events)

@@ -13,8 +13,8 @@ import androidx.compose.material.icons.filled.DesktopMac
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.runtime.Composable
-import androidx.compose.ui.window.Notification
-import androidx.compose.ui.window.TrayState
+import com.programmersbox.sharedcomponents.notify.DesktopNotifier
+import com.programmersbox.sharedcomponents.notify.DesktopNotificationType
 import androidx.navigation3.runtime.EntryProviderScope
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.GenericSharedAnime
@@ -53,7 +53,7 @@ open class GenericAnimeDesktop(
     appConfig: AppConfig,
     private val episodeDownloads: EpisodeDownloadQueue,
     private val storageHolder: StorageHolder,
-    private val trayState: TrayState,
+    private val notifier: DesktopNotifier,
 ) : GenericSharedAnime(appConfig = appConfig), PlatformGenericInfo {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -72,13 +72,7 @@ open class GenericAnimeDesktop(
     protected open fun notifyUser(title: String, message: String, isError: Boolean) {
         scope.launch {
             withContext(Dispatchers.Main) {
-                trayState.sendNotification(
-                    Notification(
-                        title = title,
-                        message = message,
-                        type = if (isError) Notification.Type.Error else Notification.Type.Info
-                    )
-                )
+                notifier.notify(title, message, if (isError) DesktopNotificationType.Error else DesktopNotificationType.Info)
             }
         }
     }

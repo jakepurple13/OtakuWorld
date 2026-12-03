@@ -89,14 +89,6 @@ tasks.withType<org.jetbrains.compose.reload.gradle.ComposeHotRun>().configureEac
 nucleus.application {
     mainClass = DESKTOP_MAIN_CLASS
 
-    jvmArgs("--add-opens", "java.desktop/sun.awt=ALL-UNNAMED")
-    jvmArgs("--add-opens", "java.desktop/java.awt.peer=ALL-UNNAMED")
-
-    if (System.getProperty("os.name").contains("Mac")) {
-        jvmArgs("--add-opens", "java.desktop/sun.lwawt=ALL-UNNAMED")
-        jvmArgs("--add-opens", "java.desktop/sun.lwawt.macosx=ALL-UNNAMED")
-    }
-
     nativeDistributions {
         cleanupNativeLibs = true
         targetFormats(
@@ -117,10 +109,8 @@ nucleus.application {
         // jdk.zipfs: dex2jar writes converted extension jars through a zip FileSystem.
         modules("jdk.unsupported", "jdk.zipfs")
 
-        // libVLC lands in appResources/<os>-<arch>/vlc (see vlc.gradle.kts) and splash.png in
-        // appResources/common (see registerDesktopSplash()).
+        // libVLC lands in appResources/<os>-<arch>/vlc (see vlc.gradle.kts).
         appResourcesRootDir.set(layout.buildDirectory.dir("appResources"))
-        splashImage = DESKTOP_SPLASH_IMAGE
 
         windows {
             packageVersion = desktopVersion.numeric

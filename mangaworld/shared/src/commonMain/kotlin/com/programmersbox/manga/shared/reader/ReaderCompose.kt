@@ -725,6 +725,7 @@ private fun ReadViewContent(
                             Modifier
                         } else {
                             Modifier
+                                .trackpadZoom(zoomState)
                                 .onSecondaryPress { pos ->
                                     readerPageAt(pos.y)?.let { pageMenu = PageMenuRequest(it, pos, PageMenuStyle.Menu) }
                                 }

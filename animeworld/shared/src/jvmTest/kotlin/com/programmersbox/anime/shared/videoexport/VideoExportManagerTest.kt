@@ -25,7 +25,7 @@ class VideoExportManagerTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val manager by lazy {
         DataStoreSettings { File(root, it).absolutePath }
-        VideoExportManager(scope, AnimeDesktopSettings(AppDirs { appName = "ExportTest"; appAuthor = "test" }), trayState = null, subtitleFallback = SubtitleFallbackDirs(File(root, "fallback")))
+        VideoExportManager(scope, AnimeDesktopSettings(AppDirs { appName = "ExportTest"; appAuthor = "test" }), notifier = null, subtitleFallback = SubtitleFallbackDirs(File(root, "fallback")))
     }
 
     @AfterTest

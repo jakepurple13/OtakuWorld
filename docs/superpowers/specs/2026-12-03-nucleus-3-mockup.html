@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Nucleus 3 desktop mockups</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE: product review sheet, calm and exact; the mock windows are the point.
+   IDEA: a desktop screenshot board, today's app beside the Nucleus version, then a map of share spots.
+   PICTURE: two macOS-style OtakuWorld windows with live tab strips; hover card + tear-off play on loop/button.
+   COLOUR and TYPE: deep green ground for the first band, white below, lime-white highlight, coral for losses. Inter Tight + Inter.
+   LAYOUT: tabs board first, gain/lose ledger, then share spot grid with a live share popover. */
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#0d1412);--ink:light-dark(#14201c,#e3ece8);--mut:light-dark(#53625d,#9db0a9);--line:light-dark(#d9e2de,#26332f);
+--hero:#00463c;--heroInk:#eef7f2;--lime:#e6f5c8;--coral:#ff6f59;--ok:light-dark(#1d7a4f,#7fd6a6);
+--win:light-dark(#f4f7f6,#1a2220);--bar:light-dark(#e4ebe8,#232d2a);--chip:light-dark(#ffffff,#2c3835);--chipOn:light-dark(#cfeee3,#174b40);--acc:light-dark(#006a5a,#7fe0c8)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0 0 .4em}
+h1{font-size:clamp(32px,4.4vw,48px)}h2{font-size:clamp(24px,3vw,34px)}h3{font-size:18px}
+.band{padding:clamp(28px,4vw,64px) max(5vw,16px)}.in{max-width:1240px;margin:0 auto}
+.hero{background:var(--hero);color:var(--heroInk)}.hero p{color:#cfe3da;max-width:70ch}
+.nav{display:flex;flex-wrap:wrap;gap:8px;margin:14px 0 26px}.nav a{color:var(--lime);font-size:14px;border:1px solid #2f6a5d;border-radius:99px;padding:8px 14px;text-decoration:none}
+.board{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:22px}
+@media(max-width:900px){.board{grid-template-columns:minmax(0,1fr)}}
+.lbl{font-size:14px;font-weight:600;color:var(--lime);margin-bottom:8px;display:flex;gap:8px;align-items:center}
+.lbl small{font-weight:400;color:#a9c8bc}
+.win{background:var(--win);color:var(--ink);border-radius:12px;overflow:hidden;box-shadow:0 24px 50px -20px #0009;position:relative}
+.tb{display:flex;align-items:center;gap:8px;background:var(--bar);padding:8px 10px;min-height:42px}
+.dots{display:flex;gap:6px;flex:none}.dots i{width:12px;height:12px;border-radius:50%;background:#ff5f57}.dots i+i{background:#febc2e}.dots i+i+i{background:#28c840}
+.ttl{font-size:13px;color:var(--mut);margin:0 auto}
+.strip{display:flex;gap:4px;align-items:center;flex:1;overflow:hidden}
+.tab{display:flex;align-items:center;gap:7px;background:var(--chip);border-radius:9px;padding:5px 8px;font-size:13px;white-space:nowrap;max-width:170px;flex:0 1 auto;cursor:default;position:relative}
+.tab.on{background:var(--chipOn);font-weight:600}.tab .cv{width:16px;height:20px;border-radius:3px;flex:none}
+.tab .x{opacity:.55;font-size:12px}.tab.pin{padding:5px 9px}.tab.sleep{opacity:.5}
+.tab span{overflow:hidden;text-overflow:ellipsis}
+.eq{display:inline-flex;gap:2px;align-items:flex-end;height:10px}.eq b{width:2px;background:var(--acc);animation:eq 1s infinite ease-in-out}.eq b:nth-child(2){animation-delay:.2s}.eq b:nth-child(3){animation-delay:.4s}
+@keyframes eq{0%,100%{height:3px}50%{height:10px}}
+.plus{font-size:18px;color:var(--mut);padding:0 6px}
+.tool{display:flex;align-items:center;gap:10px;padding:8px 12px;border-bottom:1px solid var(--line);font-size:13px;color:var(--mut)}
+.pill{flex:1;background:var(--chip);border-radius:99px;padding:5px 12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.body{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;padding:14px;min-height:200px}
+.card{border-radius:8px;aspect-ratio:3/4}.cap{font-size:12px;color:var(--mut)}
+.c1{background:linear-gradient(160deg,#ff9a7a,#b33b52)}.c2{background:linear-gradient(160deg,#7ab8ff,#3446a8)}.c3{background:linear-gradient(160deg,#ffe07a,#c7732a)}.c4{background:linear-gradient(160deg,#9de8c4,#2d7a62)}.c5{background:linear-gradient(160deg,#d6a8ff,#6a3aa8)}
+.hov{position:absolute;top:44px;left:150px;width:220px;background:var(--chip);border-radius:12px;box-shadow:0 18px 40px -10px #0008;padding:10px;opacity:0;transform:translateY(-6px) scale(.97);transition:opacity .22s,transform .22s;pointer-events:none;z-index:3}
+.hov.show{opacity:1;transform:none}.hov .th{height:110px;border-radius:8px;background:linear-gradient(135deg,#ff9a7a 0 30%,var(--bar) 30%);margin-bottom:8px;position:relative}
+.hov .th:after{content:"";position:absolute;left:38%;top:14px;right:10px;height:8px;border-radius:4px;background:var(--line);box-shadow:0 16px 0 var(--line),0 32px 0 var(--line),0 48px 0 var(--line)}
+.hov b{display:block;font-size:13px}.hov small{color:var(--mut);font-size:12px}
+.ghost{position:absolute;z-index:4;opacity:0;pointer-events:none}
+.mini{position:absolute;z-index:2;width:46%;right:-4%;bottom:-18%;opacity:0;transform:scale(.6);transform-origin:top left}
+.ctrl{display:flex;gap:10px;flex-wrap:wrap;margin-top:14px}
+button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:99px;border:1px solid #2f6a5d;background:var(--lime);color:#00463c;cursor:pointer}
+button.alt{background:transparent;color:var(--lime)}button:focus-visible,a:focus-visible{outline:3px solid var(--coral);outline-offset:2px}
+.note{font-size:14px;color:#cfe3da;margin-top:10px}
+.ledger{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px}@media(max-width:800px){.ledger{grid-template-columns:minmax(0,1fr)}}
+.ledger ul{list-style:none;padding:0;margin:0}.ledger li{padding:12px 0;border-top:1px solid var(--line)}
+.ledger li b{display:block}.ledger li span{color:var(--mut);font-size:15px}
+.g h3{color:var(--ok)}.l h3{color:var(--coral)}
+.tag{display:inline-block;font-size:12px;font-weight:600;border-radius:99px;padding:1px 8px;margin-left:6px;vertical-align:2px}
+.t-must{background:#d7f3e3;color:#0b5132}.t-nice{background:#e6f5c8;color:#3d5a0c}.t-skip{background:#ffe1db;color:#8a2414}.t-risk{background:#ffe1db;color:#8a2414}
+.spots{display:grid;grid-template-columns:repeat(auto-fill,minmax(270px,1fr));gap:16px}
+.spot{border:1px solid var(--line);border-radius:14px;padding:16px;display:flex;flex-direction:column;gap:8px;position:relative}
+.spot .scr{background:var(--win);border-radius:10px;height:118px;position:relative;overflow:visible;padding:10px;font-size:12px;color:var(--mut)}
+.spot p{margin:0;font-size:15px}.spot .now{color:var(--mut);font-size:14px}
+.sbtn{position:absolute;display:flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:50%;background:var(--chipOn);color:var(--acc);cursor:pointer;border:0;min-height:0;padding:0}
+.sheet{position:absolute;z-index:5;width:210px;background:var(--chip);color:var(--ink);border-radius:12px;box-shadow:0 18px 40px -8px #0009;padding:8px;opacity:0;transform:translateY(-4px) scale(.96);transform-origin:top center;transition:.18s;pointer-events:none}
+.sheet.show{opacity:1;transform:none;pointer-events:auto}
+.sheet .row{display:flex;gap:10px;align-items:center;padding:6px 8px;border-radius:8px;font-size:13px}.sheet .row:hover{background:var(--bar)}
+.sheet .ic{width:22px;height:22px;border-radius:6px;flex:none}
+.sheet hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.ln{height:7px;border-radius:4px;background:var(--line);margin:6px 0}
+.pcover{width:46px;height:62px;border-radius:5px;float:left;margin-right:10px}
+@media (prefers-reduced-motion:reduce){*,*:before,*:after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<section class="band hero" id="tabs">
+<div class="in">
+<h1>Nucleus 3 on desktop: tabs move into the title bar</h1>
+<p>Plan order agreed: migrate to 3.0.1 with the tab swap folded in, then startup, then share, then authentication. These windows show MangaWorld desktop today and with Nucleus <code>TabWindows</code>, using our own chips in its strip.</p>
+<div class="nav"><a href="#tabs">Tabs mockup</a><a href="#ledger">Gain and lose</a><a href="#share">Share spots</a><a href="#auth">Authentication</a></div>
+
+<div class="board">
+ <div>
+  <div class="lbl">Today <small>custom strip under the title bar, own tear-out windows</small></div>
+  <div class="win">
+   <div class="tb"><div class="dots"><i></i><i></i><i></i></div><div class="ttl">MangaWorld</div></div>
+   <div class="tb" style="background:var(--win);border-bottom:1px solid var(--line)">
+    <div class="strip">
+     <div class="tab pin on">⌂ Home</div>
+     <div class="tab"><i class="cv c1"></i><span>Frieren</span><span class="x">✕</span></div>
+     <div class="tab"><i class="cv c2"></i><span>Blue Period</span><span class="x">✕</span></div>
+     <div class="tab sleep"><i class="cv c3"></i><span>Dandadan</span><span class="x">✕</span></div>
+     <span class="plus">+</span>
+    </div>
+   </div>
+   <div class="tool">‹ › ⟳ <span class="pill">Home › Recent › MangaDex</span></div>
+   <div class="body"><div><div class="card c1"></div><div class="cap">Frieren</div></div><div><div class="card c2"></div><div class="cap">Blue Period</div></div><div><div class="card c3"></div><div class="cap">Dandadan</div></div><div><div class="card c4"></div><div class="cap">Kaiju No. 8</div></div></div>
+  </div>
+ </div>
+ <div>
+  <div class="lbl">With Nucleus TabWindows <small>strip in the title bar, hover card, native tear-off</small></div>
+  <div class="win" id="nwin">
+   <div class="tb">
+    <div class="dots"><i></i><i></i><i></i></div>
+    <div class="strip" id="nstrip">
+     <div class="tab pin on">⌂</div>
+     <div class="tab" id="tFrieren"><i class="cv c1"></i><span>Frieren</span><span class="x">✕</span></div>
+     <div class="tab" id="tBlue"><i class="cv c2"></i><span>Blue Period</span><span class="eq"><b></b><b></b><b></b></span></div>
+     <div class="tab sleep"><i class="cv c3"></i><span>Dandadan</span><span class="x">✕</span></div>
+     <span class="plus">+</span>
+    </div>
+   </div>
+   <div class="tool">‹ › ⟳ <span class="pill">Home › Recent › MangaDex</span></div>
+   <div class="body"><div><div class="card c1"></div><div class="cap">Frieren</div></div><div><div class="card c2"></div><div class="cap">Blue Period</div></div><div><div class="card c3"></div><div class="cap">Dandadan</div></div><div><div class="card c4"></div><div class="cap">Kaiju No. 8</div></div></div>
+   <div class="hov" id="hov"><div class="th"></div><b>Frieren: Beyond Journey's End</b><small>MangaDex · Chapter 141</small></div>
+   <div class="ghost" id="ghost"><div class="tab on" style="box-shadow:0 10px 24px -6px #0008"><i class="cv c2"></i><span>Blue Period</span></div></div>
+   <div class="mini win" id="mini"><div class="tb"><div class="dots"><i></i><i></i><i></i></div><div class="strip"><div class="tab on"><i class="cv c2"></i><span>Blue Period</span></div></div></div><div style="padding:10px;display:flex;gap:8px"><div class="card c2" style="width:40%"></div><div style="flex:1"><div class="ln"></div><div class="ln"></div><div class="ln" style="width:60%"></div></div></div></div>
+  </div>
+  <div class="ctrl"><button id="bHover">Show hover preview</button><button class="alt" id="bTear">Play tear-off</button></div>
+  <p class="note">Hover card waits 650 ms by default. Tear-off: the dragged tab becomes a ghost, then Nucleus opens a real window for it; dropping on another strip merges.</p>
+ </div>
+</div>
+</div>
+</section>
+
+<section class="band" id="ledger">
+<div class="in">
+<h2>Switching to Nucleus tabs: what we gain and lose</h2>
+<p style="color:var(--mut);max-width:70ch">Our per-tab logic stays: history, closed tabs, sleep, ViewModel stores, mini player, notes, new-tab page, settings. Only the strip, drag, tear-out and window layer is replaced (about 1,000 lines across <code>TabDrag</code>, <code>TearOut</code>, <code>TabWindows</code>, <code>BrowserWindow</code>, <code>DesktopTabWindows</code>).</p>
+<div class="ledger">
+ <div class="g"><h3>Gain</h3><ul>
+  <li><b>Strip lives in the title bar</b><span>Frees one 40 px row on every window, like Chrome and Safari.</span></li>
+  <li><b>Hover preview cards and thumbnails</b><span><code>TabHoverPreview</code> + <code>captureThumbnail</code>. Video frames from the player won't appear in captures if they draw through <code>NativeView</code>; ours draw as an ImageBitmap, so they should.</span></li>
+  <li><b>Real cross-window drag</b><span>Ghost follows the cursor across windows and screens; drop onto another window's strip to merge.</span></li>
+  <li><b>Layout snapshot</b><span><code>snapshot()</code>/<code>restore()</code> keeps groups and window positions; we keep our own history restore beside it.</span></li>
+  <li><b>Less code to own</b><span>Drag math, drop targets, tear-out windows and placement become upstream's problem, including Wayland.</span></li>
+ </ul></div>
+ <div class="l"><h3>Lose or at risk</h3><ul>
+  <li><b>Side tabs setting <span class="tag t-risk">risk</span></b><span>Nucleus puts the strip in the title bar only. Keeping <code>TabPosition.Side</code> means a custom vertical strip outside <code>TabWindows</code>' drag helpers, or dropping the setting.</span></li>
+  <li><b>Our tear-out motion <span class="tag t-risk">risk</span></b><span>Grow/Lift tear-out styles and the overlay animation go; Nucleus draws its own ghost. Cover-flies-into-tab can stay in <code>tabLeading</code>.</span></li>
+  <li><b>"Drag tabs out into windows" off switch</b><span>Needs checking: no documented way to keep reorder but block tear-off.</span></li>
+  <li><b>Experimental API</b><span>Tabs need <code>@ExperimentalNucleusApi</code>; pre-release renames already happened once in 3.0.</span></li>
+  <li><b>Wayland</b><span>No drag ghost there; cross-workspace drops ignored.</span></li>
+ </ul></div>
+</div>
+</div>
+</section>
+
+<section class="band" id="share" style="border-top:1px solid var(--line)">
+<div class="in">
+<h2>Where the share sheet could go</h2>
+<p style="color:var(--mut);max-width:70ch">Today desktop has no share: links and images go to the clipboard with a tray toast, and the Details share button only shows a QR code. Most spots already call <code>QrCodeRepository.shareUrl</code>/<code>shareImage</code>, so routing those two to <code>ShareSheet</code> covers several at once. Press a share button to see the sheet.</p>
+<div class="spots" id="spots"></div>
+</div>
+</section>
+
+<section class="band" id="auth" style="border-top:1px solid var(--line)">
+<div class="in">
+<h2>Authentication: replace ksafe with Nucleus</h2>
+<div class="ledger">
+ <div class="g"><h3>Why Nucleus wins</h3><ul>
+  <li><b>Linux actually asks</b><span>ksafe returns success with no prompt on Linux, so locked lists open freely. Nucleus uses polkit.</span></li>
+  <li><b>Prompt tied to our window on Windows</b><span><code>NucleusWindow.authenticate</code> parents Hello to the window.</span></li>
+  <li><b>Typed errors and cancellation</b><span><code>UserCanceled</code> vs <code>Lockout</code> vs <code>NotEnrolled</code>; ksafe gives a Boolean on a background thread.</span></li>
+  <li><b>Per-item lock toggle can show on desktop</b><span><code>hasBiometric()</code> is hard-coded false on JVM today; <code>availability()</code> can drive it.</span></li>
+ </ul></div>
+ <div class="l"><h3>Costs</h3><ul>
+  <li><b>Linux needs a polkit policy</b><span>Gradle plugin installs it for deb/rpm only. AppImage and Flatpak can't, so there the call fails.</span></li>
+  <li><b>No biometrics-only on Windows/Linux</b><span>Password/PIN fallback always offered; same as our current DeviceOwner use.</span></li>
+  <li><b>Hello can linger after cancel</b><span>Dialog may stay up to 15 s.</span></li>
+ </ul></div>
+</div>
+</div>
+</section>
+
+<script>
+{
+const spots=[
+ {t:"Details top bar",tag:"must",now:"Share icon opens a QR code only.",p:"Share icon opens the native sheet with title + URL; QR code moves into the sheet's extra row.",scr:'<div class="pcover c1"></div><b style="color:var(--ink)">Frieren</b><div class="ln" style="width:50%"></div><div class="ln" style="width:40%"></div>',btn:[86,12],extra:"QR code"},
+ {t:"Chapter row (Share chapters on)",tag:"must",now:"Copies the chapter URL, tray toast.",p:"Same path via shareUrl, so it just starts working once shareUrl uses ShareSheet.",scr:'<div class="ln"></div><div style="display:flex;justify-content:space-between;color:var(--ink)">Chapter 141 <span>⋯</span></div><div class="ln"></div><div class="ln"></div>',btn:[82,30]},
+ {t:"Tab right-click menu",tag:"nice",now:"Not offered.",p:"New \"Share link\" item for the tab's current title or chapter, next to Duplicate and Close.",scr:'<div style="display:flex;gap:4px"><div class="tab on"><i class="cv c2"></i><span>Blue Period</span></div></div><div style="margin-top:8px;width:60%;background:var(--chip);border-radius:8px;padding:6px 8px;color:var(--ink)">Duplicate<br>Share link…<br>Close</div>',btn:[78,58]},
+ {t:"Page editor (MangaWorld)",tag:"must",now:"Copies the edited page image to the clipboard.",p:"Write the PNG to cache, share as file(image/png).",scr:'<div class="card c5" style="height:94px;width:70px;aspect-ratio:auto"></div>',btn:[86,12]},
+ {t:"Reader page long-press / right-click",tag:"nice",now:"Not offered.",p:"\"Share page\" sends the current page image, reusing the page editor path.",scr:'<div class="card c4" style="height:94px;width:70px;aspect-ratio:auto;margin:0 auto"></div>',btn:[86,40]},
+ {t:"Update-check error report",tag:"must",now:"Copies report text.",p:"Share text with subject; keep Copy as a second button.",scr:'<b style="color:var(--ink)">3 sources failed</b><div class="ln"></div><div class="ln" style="width:70%"></div><div class="ln" style="width:80%"></div>',btn:[86,12]},
+ {t:"Exception detail",tag:"nice",now:"Desktop shows Save because hasShareSheet is false.",p:"Flip hasShareSheet to ShareSheet.isSupported; share the stack trace text.",scr:'<b style="color:var(--coral)">SocketTimeoutException</b><div class="ln"></div><div class="ln" style="width:60%"></div>',btn:[86,12]},
+ {t:"Extensions export",tag:"nice",now:"ExtensionShareHandler.jvm does nothing.",p:"Share the exported extensions file.",scr:'<div style="color:var(--ink)">Extensions · 24 installed</div><div class="ln"></div><div class="ln"></div>',btn:[86,12]},
+ {t:"AnimeWorld downloaded video",tag:"skip",now:"Not offered.",p:"Share the local file. Large files to AirDrop work; most targets won't take a 1 GB mp4.",scr:'<div class="card c2" style="height:60px;width:100px;aspect-ratio:auto"></div><div class="ln" style="width:60%"></div>',btn:[86,12]},
+];
+const html=spots.map((s,i)=>`<article class="spot"><h3>${s.t}<span class="tag t-${s.tag}">${s.tag}</span></h3>
+<div class="scr">${s.scr}<button class="sbtn" data-i="${i}" style="left:${s.btn[0]}%;top:${s.btn[1]}px" aria-label="Share from ${s.t}">⇪</button>
+<div class="sheet" id="sh${i}" style="left:calc(${s.btn[0]}% - 170px);top:${s.btn[1]+36}px">
+<div class="row"><i class="ic" style="background:#3b82f6"></i>AirDrop</div><div class="row"><i class="ic" style="background:#34c759"></i>Messages</div><div class="row"><i class="ic" style="background:#5ac8fa"></i>Mail</div><hr><div class="row"><i class="ic" style="background:var(--bar)"></i>Copy link</div>${s.extra?`<div class="row"><i class="ic" style="background:var(--chipOn)"></i>${s.extra}</div>`:''}</div></div>
+<p class="now">Now: ${s.now}</p><p>${s.p}</p></article>`).join('');
+const box=document.getElementById('spots');box.innerHTML=html;
+let open=null;
+box.addEventListener('click',e=>{const b=e.target.closest('.sbtn');if(!b)return;e.stopPropagation();const sh=document.getElementById('sh'+b.dataset.i);if(open&&open!==sh)open.classList.remove('show');sh.classList.toggle('show');open=sh.classList.contains('show')?sh:null});
+document.addEventListener('click',()=>{if(open){open.classList.remove('show');open=null}});
+const hov=document.getElementById('hov'),tF=document.getElementById('tFrieren');
+let ht;const showHov=()=>{clearTimeout(ht);ht=setTimeout(()=>hov.classList.add('show'),650)},hideHov=()=>{clearTimeout(ht);hov.classList.remove('show')};
+tF.addEventListener('mouseenter',showHov);tF.addEventListener('mouseleave',hideHov);
+document.getElementById('bHover').addEventListener('click',()=>{hideHov();tF.classList.add('on');showHov();setTimeout(()=>{hideHov();tF.classList.remove('on')},3200)});
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+document.getElementById('bTear').addEventListener('click',()=>{
+ const w=document.getElementById('nwin'),g=document.getElementById('ghost'),m=document.getElementById('mini'),t=document.getElementById('tBlue');
+ const wr=w.getBoundingClientRect(),tr=t.getBoundingClientRect();
+ const x0=tr.left-wr.left,y0=tr.top-wr.top;
+ g.style.left=x0+'px';g.style.top=y0+'px';m.style.opacity=0;m.style.transform='scale(.6)';
+ if(reduce){t.style.display='none';m.style.opacity=1;m.style.transform='none';setTimeout(()=>{t.style.display='';m.style.opacity=0},2500);return}
+ t.style.opacity=.25;
+ g.animate([{opacity:1,transform:'translate(0,0) rotate(0)'},{opacity:1,transform:'translate(30px,60px) rotate(-3deg)',offset:.5},{opacity:1,transform:`translate(${wr.width*.5-x0}px,${wr.height*.62-y0}px) rotate(-2deg)`,offset:.85},{opacity:0,transform:`translate(${wr.width*.5-x0}px,${wr.height*.62-y0}px) scale(.9)`}],{duration:1500,easing:'cubic-bezier(.3,.7,.3,1)'});
+ setTimeout(()=>{t.style.display='none';m.animate([{opacity:0,transform:'scale(.6)'},{opacity:1,transform:'scale(1)'}],{duration:320,easing:'cubic-bezier(.2,.9,.3,1.2)',fill:'forwards'})},1250);
+ setTimeout(()=>{m.animate([{opacity:1,transform:'scale(1)'},{opacity:0,transform:'scale(.6)'}],{duration:250,fill:'forwards'});t.style.display='';t.style.opacity=1},4200);
+});
+}
+</script>
+</body>
+</html>

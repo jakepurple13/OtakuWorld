@@ -177,7 +177,7 @@ fun main(args: Array<String>) {
                 AnimeDownloadManager(
                     scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
                     animeDesktopSettings = get(),
-                    trayState = get(),
+                    notifier = get(),
                     partsDir = File(get<AppDirs>().getUserDataDir(), "download-parts"),
                     readMarker = get(),
                 )
@@ -186,7 +186,7 @@ fun main(args: Array<String>) {
                 VideoExportManager(
                     scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
                     settings = get(),
-                    trayState = get(),
+                    notifier = get(),
                     subtitleFallback = get(),
                     installer = get(),
                 )
@@ -242,7 +242,7 @@ fun main(args: Array<String>) {
                     installer = get(),
                     onSidecarsChanged = { get<VideoLibrarySource>().rescan() },
                     fallbackDirs = get(),
-                    trayState = get(),
+                    notifier = get(),
                 )
             } bind SubtitleGenerator::class
 

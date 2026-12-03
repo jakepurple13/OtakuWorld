@@ -22,23 +22,23 @@ import com.programmersbox.supabaseintegration.sync.SyncManager
 import org.koin.compose.koinInject
 
 /**
- * What `HomeNav` ran once, for the desktop tab shell. Composed by the main window only, so it runs once per app
- * however many windows are open: setup, sync and the app's dialogs.
+ * What `HomeNav` ran once, for the desktop tab shell: setup and sync. Composed at application scope, outside every
+ * window, so it runs once per app however many windows are open. The app's dialogs need a window; see
+ * [DesktopWindowEffects].
  */
 @Composable
-fun DesktopAppOnce(genericInfo: KmpGenericInfo = koinInject()) {
+fun DesktopAppOnce() {
     InitialSetup()
 
     val supabaseSync = koinInject<SyncManager>()
     LaunchedEffect(Unit) { supabaseSync.start() }
-
-    genericInfo.DialogSetups()
 }
 
 /**
  * One window's share of what `HomeNav` provided: the window-size and shared-element locals, and, in the window that
  * [hostsOverlays] (the focused one), the quick-actions overlay and in-app banners, so they show once, where the user
- * is.
+ * is. The app's dialogs live in the window that [hostsDialogs] instead ([dialogHostWindow]): it changes only when that
+ * window closes, so a focus change never tears down a dialog mid-load.
  *
  * The app theme comes from the window (`OtakuDecoratedWindow`). AMOLED and blur only styled
  * `HomeNav`'s bottom bar, which desktop never showed.
@@ -48,6 +48,8 @@ fun DesktopAppOnce(genericInfo: KmpGenericInfo = koinInject()) {
 fun DesktopWindowEffects(
     windowSize: WindowSizeClass,
     hostsOverlays: Boolean,
+    hostsDialogs: Boolean,
+    genericInfo: KmpGenericInfo = koinInject(),
     content: @Composable SharedTransitionScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalWindowSizeClass provides windowSize) {
@@ -63,6 +65,9 @@ fun DesktopWindowEffects(
 
                         InAppBannerHost()
                     }
+
+                    // The app's dialogs (AnimeWorld's episode loading), in one window only.
+                    if (hostsDialogs) genericInfo.DialogSetups()
                 }
             }
         }

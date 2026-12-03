@@ -88,6 +88,7 @@ kotlin {
                 implementation(desktopLibs.camerak.image.saver)
                 implementation(desktopLibs.camerak.qr.scanner)
                 implementation(desktopLibs.camerak.ocr)
+                api(desktopLibs.github.nucleus.notifications.common)
                 implementation(desktopLibs.camerak.analyzer)
             }
         }

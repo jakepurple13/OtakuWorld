@@ -58,7 +58,6 @@ data class WindowBounds(
 
 class BrowserWindowState(
     val id: WindowId,
-    val isMain: Boolean,
     first: TabState,
     bounds: WindowBounds? = null,
 ) {
@@ -81,8 +80,6 @@ data class TabPrefsSnapshot(
     val newPlace: NewTabPlace = NewTabPlace.NextToCurrent,
     val afterClose: AfterClose = AfterClose.Right,
     val closedKept: Int = 25,
-    /** "Drag tabs out into windows". Off: dragging only reorders, and nothing opens a new window. */
-    val tearOut: Boolean = true,
 )
 
 /** A closed tab: its history, the position in it, and what the [TabHandoff]s held for it. */

@@ -1,11 +1,12 @@
 package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.motion.MotionSettingsRoute
 import com.programmersbox.kmpuiviews.presentation.Screen
+import dev.nucleusframework.window.tao.TabGroupSnapshot
+import dev.nucleusframework.window.tao.TabLayoutSnapshot
 import kotlinx.serialization.EncodeDefault
 import kotlinx.serialization.ExperimentalSerializationApi
 import kotlinx.serialization.KSerializer
@@ -36,19 +37,59 @@ import java.util.logging.Logger
 data class TabSession(
     val windows: List<WindowSession>,
     @EncodeDefault val version: Int = CURRENT_VERSION,
+    /** Where every window was, from the workspace; null in files written before it was saved. */
+    val layout: SavedTabLayout? = null,
 ) {
     companion object {
         const val CURRENT_VERSION = 1
     }
 }
 
-/** [bounds] is null when the window never reported a floating position (the default size is used then). */
+/**
+ * [bounds] is null when the window never reported a floating position (the default size is used then). [group] is the
+ * workspace group it was shown in, which names its entry in [TabSession.layout]. Every window is restored alike; older
+ * files marked the first one `isMain`, which is ignored now.
+ */
 @Serializable
 data class WindowSession(
     val bounds: WindowBounds? = null,
-    val isMain: Boolean,
     val activeIndex: Int,
     val tabs: List<TabSessionEntry>,
+    val group: String? = null,
+)
+
+/** A saved [TabLayoutSnapshot]: Nucleus' own types are not `@Serializable`. */
+@Serializable
+data class SavedTabLayout(val groups: List<SavedTabGroup>)
+
+/** A saved [TabGroupSnapshot]. [x] and [y] are null when the platform placed the window. */
+@Serializable
+data class SavedTabGroup(
+    val id: String,
+    val tabIds: List<String>,
+    val selectedId: String? = null,
+    @Serializable(with = DpSerializer::class) val x: Dp? = null,
+    @Serializable(with = DpSerializer::class) val y: Dp? = null,
+    @Serializable(with = DpSerializer::class) val width: Dp,
+    @Serializable(with = DpSerializer::class) val height: Dp,
+) {
+    /** Its window's bounds, or null when the platform placed it. */
+    val bounds: WindowBounds?
+        get() = if (x != null && y != null) WindowBounds(x, y, width, height) else null
+}
+
+fun TabLayoutSnapshot.toSaved(): SavedTabLayout = SavedTabLayout(
+    groups.map { group ->
+        SavedTabGroup(
+            id = group.id,
+            tabIds = group.tabIds,
+            selectedId = group.selectedId,
+            x = group.position?.x,
+            y = group.position?.y,
+            width = group.size.width,
+            height = group.size.height,
+        )
+    }
 )
 
 /**
@@ -88,12 +129,6 @@ fun navKeyJson(serializers: List<NavKeySerializers>): Json = Json {
 
 /** A key is restorable when every module allows it. */
 fun List<NavKeySerializers>.restorable(): (NavKey) -> Boolean = { key -> all { it.restorable(key) } }
-
-/** The main window's size before it was ever saved; Compose's own default window size. */
-val DefaultMainWindowSize = DpSize(800.dp, 600.dp)
-
-fun initialWindowSize(bounds: WindowBounds?): DpSize =
-    bounds?.let { DpSize(it.width, it.height) } ?: DefaultMainWindowSize
 
 /**
  * Reads and writes [file]. A write goes to a temp file that is then renamed over it, so a crash can't corrupt it.

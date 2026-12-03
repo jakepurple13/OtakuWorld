@@ -34,7 +34,7 @@ jobs:
         uses: actions/checkout@v7
 
       - name: Setup Nucleus
-        uses: NucleusFramework/Nucleus/.github/actions/setup-nucleus@v2.5.18
+        uses: NucleusFramework/Nucleus/.github/actions/setup-nucleus@v3.0.1
         with:
           java-version: '21'
           packaging-tools: 'true'

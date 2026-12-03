@@ -150,7 +150,7 @@ fun wrappedTabIndex(index: Int, delta: Int, size: Int): Int = (index + delta).mo
  * Label and key caps of every tab shortcut, for the shortcuts dialog. An action with alternate bindings appears
  * once per binding. Kept in step with [tabShortcut] by a test that checks both directions.
  */
-fun tabShortcutCaps(isMac: Boolean, tearOut: Boolean = true): List<Pair<String, List<String>>> {
+fun tabShortcutCaps(isMac: Boolean): List<Pair<String, List<String>>> {
     val mod = if (isMac) "⌘" else "Ctrl"
     val shift = if (isMac) "⇧" else "Shift"
     val ctrl = if (isMac) "⌃" else "Ctrl"
@@ -186,8 +186,7 @@ fun tabShortcutCaps(isMac: Boolean, tearOut: Boolean = true): List<Pair<String, 
         add("Refresh page" to listOf(mod, "R"))
         add("Refresh page" to listOf("F5"))
         add("Stop loading" to listOf("Esc"))
-        // Hidden with "Drag tabs out into windows" off, where ⌘N does nothing.
-        if (tearOut) add("New window" to listOf(mod, "N"))
+        add("New window" to listOf(mod, "N"))
         add("Close window" to listOf(mod, shift, "W"))
     }
 }
@@ -214,8 +213,8 @@ fun TabsController.perform(shortcut: TabShortcut, window: BrowserWindowState) {
         }
         // Ignored with "Drag tabs out into windows" off.
         TabShortcut.NewWindow -> openNewWindow()
-        // Torn-out windows only; ignored on the main window.
-        TabShortcut.CloseWindow -> closeWindow(window.id)
+        // The app's window-close rules: the last window's close quits.
+        TabShortcut.CloseWindow -> onWindowCloseRequest(window.id)
         TabShortcut.Refresh -> refresh(active)
         TabShortcut.StopRefresh -> stopRefresh(active)
     }

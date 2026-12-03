@@ -1,6 +1,7 @@
 package com.programmersbox.desktop
 
-import androidx.compose.ui.window.TrayState
+import com.programmersbox.sharedcomponents.notify.DesktopNotifier
+import com.programmersbox.sharedcomponents.notify.DesktopNotificationType
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadQueue
@@ -43,7 +44,9 @@ class GenericAnimeDesktopTest {
         appConfig = AppConfig("test", BuildType.NoFirebase, false),
         episodeDownloads = EpisodeDownloadQueue { _, _, _, _, _ -> error("enqueueDownload is overridden") },
         storageHolder = holder,
-        trayState = TrayState(),
+        notifier = object : DesktopNotifier {
+            override fun notify(title: String, message: String, type: DesktopNotificationType) = Unit
+        },
     ) {
         val messages = mutableListOf<String>()
         val enqueued = mutableListOf<KmpStorage>()

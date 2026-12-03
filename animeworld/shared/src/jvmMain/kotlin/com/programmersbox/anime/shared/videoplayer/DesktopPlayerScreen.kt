@@ -57,6 +57,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -64,8 +65,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.awt.ComposeWindow
-import androidx.compose.ui.awt.LocalAwtWindow
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clipToBounds
@@ -97,6 +96,7 @@ import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingWipe
 import com.programmersbox.anime.shared.videoplayer.upscaling.WipeDirection
 import com.programmersbox.anime.shared.videoplayer.upscaling.drawWipeLine
 import com.programmersbox.anime.shared.videoplayer.upscaling.desktopUpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.taoGraphicsApi
 import com.programmersbox.anime.shared.videoplayer.upscaling.effective
 import com.programmersbox.anime.shared.videoplayer.upscaling.next
 import com.programmersbox.anime.shared.videoplayer.upscaling.rememberUpscalingWipe
@@ -132,7 +132,8 @@ import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.WindowPlacement
+import dev.nucleusframework.application.LocalNucleusWindow
+import dev.nucleusframework.application.NucleusWindow
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.subtitles.SubtitleQuickSheet
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
@@ -156,7 +157,9 @@ import org.koin.compose.koinInject
 import java.awt.Point
 import java.awt.Toolkit
 import java.awt.image.BufferedImage
+import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlin.math.sign
 
 private const val CONTROLS_HIDE_DELAY_MS = 3_000L
 private const val CURSOR_HIDE_DELAY_MS = 1_200L
@@ -224,10 +227,10 @@ fun DesktopPlayerScreen(
     val blurOn by videoPlayerBlur.asState()
     val blur = rememberPlayerBlur(blurOn)
     val feedback = remember { PlayerFeedback() }
+    var panVolume by remember { mutableFloatStateOf(0f) }
     val fullscreen = rememberFullscreen()
     val zoom = rememberPictureZoom(player, showUrl)
-    val window = LocalAwtWindow.current as? ComposeWindow
-    val upscalingSupport = remember(window) { desktopUpscalingSupport(window?.renderApi) }
+    val upscalingSupport = remember { desktopUpscalingSupport(taoGraphicsApi()) }
     val upscalingWipe = rememberUpscalingWipe(Upscaling.Off)
     // Compile the SkSL off the main thread now, so the first upscaled frame doesn't hitch in the draw phase.
     LaunchedEffect(upscalingSupport) {
@@ -448,6 +451,20 @@ fun DesktopPlayerScreen(
                         if (zoom.zoomAt(scrollZoomRatio(dy), change.position)) showPictureSize()
 
                     else -> changeVolume(if (dy < 0) VOLUME_STEP else -VOLUME_STEP)
+                }
+            }
+            // Nucleus 3 sends a trackpad pinch and Ctrl + wheel as Scale events, and precision-touchpad scrolling as Pan.
+            .onPointerEvent(PointerEventType.ScaleChange) { event ->
+                val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                if (zoom.zoomAt(change.scaleFactor, change.position)) showPictureSize()
+            }
+            .onPointerEvent(PointerEventType.PanStart) { panVolume = 0f }
+            .onPointerEvent(PointerEventType.PanMove) { event ->
+                val change = event.changes.firstOrNull() ?: return@onPointerEvent
+                panVolume += change.panOffset.y
+                while (abs(panVolume) >= PAN_VOLUME_STEP_PX) {
+                    changeVolume(if (panVolume < 0) VOLUME_STEP else -VOLUME_STEP)
+                    panVolume -= PAN_VOLUME_STEP_PX * sign(panVolume)
                 }
             }
             .onPreviewKeyEvent(::onKey)
@@ -811,31 +828,25 @@ private fun PlayerErrorPanel(message: String, modifier: Modifier = Modifier) {
 @Composable
 internal fun PlayerUnavailable(message: String) = PlayerErrorPanel(message)
 
-private class FullscreenState(private val window: ComposeWindow?) {
-    private var restorePlacement = WindowPlacement.Floating
+/** Two-finger pan distance that counts as one wheel notch of volume. */
+private const val PAN_VOLUME_STEP_PX = 40f
 
-    var isOn by mutableStateOf(window?.placement == WindowPlacement.Fullscreen)
+private class FullscreenState(private val window: NucleusWindow) {
+    var isOn by mutableStateOf(window.isFullscreen)
         private set
 
-    val available get() = window != null
+    val available get() = true
 
     fun toggle() {
-        val window = window ?: return
-        if (isOn) {
-            window.placement = restorePlacement
-        } else {
-            restorePlacement = window.placement
-            window.placement = WindowPlacement.Fullscreen
-        }
+        window.setFullscreen(!isOn)
         isOn = !isOn
     }
 }
 
 /** Fullscreen of the window hosting the player; left again when the player leaves composition. */
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 private fun rememberFullscreen(): FullscreenState {
-    val window = LocalAwtWindow.current as? ComposeWindow
+    val window = LocalNucleusWindow.current
     val state = remember(window) { FullscreenState(window) }
     DisposableEffect(state) {
         onDispose { if (state.isOn) state.toggle() }

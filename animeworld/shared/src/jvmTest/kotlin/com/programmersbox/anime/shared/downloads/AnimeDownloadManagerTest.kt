@@ -61,7 +61,7 @@ class AnimeDownloadManagerTest {
         server.start()
         root = createTempDirectory("anime-downloads").toFile()
         settings.downloadsDirectory.set(root.absolutePath)
-        manager = AnimeDownloadManager(scope, settings, trayState = null, client = OkHttpClient())
+        manager = AnimeDownloadManager(scope, settings, notifier = null, client = OkHttpClient())
     }
 
     @AfterTest
@@ -307,7 +307,7 @@ class AnimeDownloadManagerTest {
         val record = partsRecordFor(requestFileFor(partsDir, "Show/Ep 1"))
         record.writeText(listOf(part.absolutePath, finished.absolutePath).joinToString("\n"))
 
-        AnimeDownloadManager(scope, settings, trayState = null, client = OkHttpClient(), partsDir = partsDir)
+        AnimeDownloadManager(scope, settings, notifier = null, client = OkHttpClient(), partsDir = partsDir)
 
         assertFalse(part.exists())
         assertTrue(finished.exists())

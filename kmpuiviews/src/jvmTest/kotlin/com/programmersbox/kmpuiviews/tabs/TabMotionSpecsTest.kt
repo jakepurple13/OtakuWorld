@@ -15,7 +15,6 @@ class TabMotionSpecsTest {
         assertEquals(120, tabMotionMs(TabMotion.Switch, 1f, full))
         assertEquals(180, tabMotionMs(TabMotion.Close, 1f, full))
         assertEquals(300, tabMotionMs(TabMotion.Flash, 1f, full))
-        assertEquals(450, tabMotionMs(TabMotion.Layout, 1f, full))
     }
 
     @Test
@@ -56,7 +55,6 @@ class TabMotionSpecsTest {
     fun easingsMatchTheSpec() {
         assertEquals(CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f), tabMotionEasing(TabMotion.Background, full))
         assertEquals(CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f), tabMotionEasing(TabMotion.Grow, full))
-        assertEquals(CubicBezierEasing(0.05f, 0.7f, 0.1f, 1f), tabMotionEasing(TabMotion.Layout, full))
         assertEquals(LinearEasing, tabMotionEasing(TabMotion.Switch, full))
         assertEquals(CubicBezierEasing(0.3f, 0f, 0.8f, 0.15f), tabMotionEasing(TabMotion.Close, full))
         assertEquals(CubicBezierEasing(0.2f, 0f, 0f, 1f), tabMotionEasing(TabMotion.Flash, full))

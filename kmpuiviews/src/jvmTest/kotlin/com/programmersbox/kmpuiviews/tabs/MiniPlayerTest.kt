@@ -235,6 +235,9 @@ class MiniPlayerTest {
     @Test
     fun miniFollowsTabOnMove() {
         val (a, _) = play("a")
+        // Keeps the first window open: a window left with only its Home closes.
+        controller.open(Screen.WebViewScreen("url-k"), TabOpenMode.Background, a)
+        val first = main.id
         val w2 = controller.tearOut(a, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
         // Torn out, it is still on screen.
         assertNull(registry.showing.value)
@@ -247,6 +250,7 @@ class MiniPlayerTest {
 
         // Moved back, it shows in the main window when left again.
         controller.move(a, main.id, 1)
+        assertEquals(first, controller.windowOf(a).id)
         assertNull(registry.showing.value)
         controller.activate(homeId)
         assertEquals(a, registry.showing.value)
@@ -275,6 +279,8 @@ class MiniPlayerTest {
     fun focusMovingBetweenAppWindowsDoesNotPause() {
         registry.pauseUnfocused = true
         val (a, source) = play("a")
+        // Keeps the first window open: a window left with only its Home closes.
+        controller.open(Screen.WebViewScreen("url-k"), TabOpenMode.Background, a)
         val w2 = controller.tearOut(a, WindowBounds(0.dp, 0.dp, 800.dp, 600.dp))
         controller.open(Screen.WebViewScreen("url-b"), TabOpenMode.Foreground, a)
 

@@ -89,6 +89,7 @@ kotlin {
         jvmMain.dependencies {
             implementation(compose.desktop.currentOs)
             implementation(desktopLibs.kotlinx.coroutines.swing)
+            implementation(commonLibs.filekit.dialogs.compose)
             // api: VlcRuntime.factory() exposes vlcj's MediaPlayerFactory to the desktop app.
             api(desktopLibs.vlcj)
             implementation(androidLibs.nanohttpd)

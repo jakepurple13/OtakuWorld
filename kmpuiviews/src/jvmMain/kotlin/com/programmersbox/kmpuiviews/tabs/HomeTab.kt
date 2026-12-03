@@ -24,7 +24,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -55,7 +54,6 @@ import otakuworld.kmpuiviews.generated.resources.viewFavoritesMenu
 fun HomeTab(
     tab: TabState,
     controller: TabsController,
-    stateHolder: SaveableStateHolder,
     genericInfo: KmpGenericInfo,
     windowSize: WindowSizeClass,
     customPreferences: ComposeSettingsDsl,
@@ -93,7 +91,6 @@ fun HomeTab(
         Box(Modifier.weight(1f).clipToBounds()) {
             TabContent(
                 tab = tab,
-                stateHolder = stateHolder,
                 genericInfo = genericInfo,
                 windowSize = windowSize,
                 customPreferences = customPreferences,

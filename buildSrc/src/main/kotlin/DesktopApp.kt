@@ -34,8 +34,6 @@ fun Project.otakuDesktopApp(title: String): DesktopVersion {
         }
     }
 
-    registerDesktopSplash(title = title)
-
     val desktopVersion = System.getenv("DESKTOP_VERSION") ?: AppInfo.otakuVersionName
 
     // DESKTOP_VERSION is read from the environment, so Gradle must see it as an input or it reuses stale outputs.

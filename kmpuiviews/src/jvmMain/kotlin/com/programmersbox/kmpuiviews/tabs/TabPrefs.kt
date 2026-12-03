@@ -26,15 +26,6 @@ import org.koin.dsl.bind
 import org.koin.dsl.binds
 import org.koin.dsl.module
 
-/** Where the tab strip sits. */
-enum class TabPosition {
-    Top, Side;
-
-    companion object {
-        fun fromName(name: String?): TabPosition = entries.firstOrNull { it.name == name } ?: Top
-    }
-}
-
 /** Whether a normal click on a link reuses the current tab or opens a new one. */
 enum class ClickOpens {
     SameTab, NewTab;
@@ -180,7 +171,6 @@ private fun boolPref(key: String, default: Boolean) = DataStoreHandlerObject(
     mapToKey = { it },
 )
 
-val tabPositionPref = enumPref("desktop_tab_position", TabPosition.Top, TabPosition::fromName)
 val tabClickOpensPref = enumPref("desktop_tab_click_opens", ClickOpens.SameTab, ClickOpens::fromName)
 
 /** Superseded by [tabsOnLaunchPref]; only read once, by [migrateTabsOnLaunch]. */
@@ -223,7 +213,6 @@ val tabsConfirmQuitPref = boolPref("desktop_tabs_confirm_quit", true)
 val tabsSleepAfterPref = enumPref("desktop_tabs_sleep_after", SleepAfter.Never, SleepAfter::fromName)
 val miniPlayerCornerPref = enumPref("desktop_mini_player_corner", MiniPlayerCorner.BottomRight, MiniPlayerCorner::fromName)
 val miniPlayerPauseUnfocusedPref = boolPref("desktop_mini_player_pause_unfocused", false)
-val tabsTearOutPref = boolPref("desktop_tabs_tear_out", true)
 val homeSidebarCollapsedPref = boolPref("desktop_home_sidebar_collapsed", false)
 
 /**
@@ -286,26 +275,23 @@ internal val desktopTabsModule: Module = module {
             controller.startSession(onLaunch, onboardingDone, store.load(), store::decode)
             // Home opens on onboarding from the first frame, so the tab chrome it hides never flashes in.
             if (!onboardingDone) get<Navigation3Actions>().toOnboarding()
-            // The saved position before the first frame, so a Side layout does not open as Top and glide over.
-            controller.motion.switchLayout(runBlocking { tabPositionPref.get() }, animate = false)
+            // The removed "Tab position" (desktop_tab_position) and "Drag tabs out into windows" (desktop_tabs_tear_out)
+            // keys may still be stored; nothing reads them.
             val prefs = combine(
-                combine(
-                    tabClickOpensPref.asFlow(),
-                    tabModClickPref.asFlow(),
-                    tabNewPlacePref.asFlow(),
-                    tabAfterClosePref.asFlow(),
-                    tabsClosedKeptPref.asFlow(),
-                ) { clickOpens, modClick, newPlace, afterClose, closedKept ->
-                    TabPrefsSnapshot(
-                        clickOpensNewTab = clickOpens == ClickOpens.NewTab,
-                        modClick = modClick,
-                        newPlace = newPlace,
-                        afterClose = afterClose,
-                        closedKept = closedKept,
-                    )
-                },
-                tabsTearOutPref.asFlow(),
-            ) { snapshot, tearOut -> snapshot.copy(tearOut = tearOut) }
+                tabClickOpensPref.asFlow(),
+                tabModClickPref.asFlow(),
+                tabNewPlacePref.asFlow(),
+                tabAfterClosePref.asFlow(),
+                tabsClosedKeptPref.asFlow(),
+            ) { clickOpens, modClick, newPlace, afterClose, closedKept ->
+                TabPrefsSnapshot(
+                    clickOpensNewTab = clickOpens == ClickOpens.NewTab,
+                    modClick = modClick,
+                    newPlace = newPlace,
+                    afterClose = afterClose,
+                    closedKept = closedKept,
+                )
+            }
             // On the UI thread, like everything else that changes tabs: prefs and motion are snapshot state.
             val main = CoroutineScope(Dispatchers.Main + SupervisorJob())
             prefs.onEach { controller.prefs = it }.launchIn(main)
@@ -315,8 +301,6 @@ internal val desktopTabsModule: Module = module {
             main.launch { controller.runSleepChecks(tabsSleepAfterPref.asFlow(), System::currentTimeMillis) }
             // Once per app, whatever the number of windows.
             main.launch { controller.motion.followSystemReducedMotion() }
-            // On the UI thread, so the switch reads the chip bounds the strips last wrote.
-            main.launch { tabPositionPref.asFlow().collect { controller.motion.switchLayout(it, animate = true) } }
         }
     }
     single {

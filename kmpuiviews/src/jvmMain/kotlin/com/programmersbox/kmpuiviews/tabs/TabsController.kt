@@ -39,10 +39,12 @@ class TabsController(
 
     private var nextId = 0L
 
+    /** The page every window's Home tab starts on. */
+    private val homeKey: NavKey = homeNav.history.entries.first()
+
     val windows: SnapshotStateList<BrowserWindowState> = mutableStateListOf(
         BrowserWindowState(
             id = WindowId(nextId++),
-            isMain = true,
             first = TabState(TabId(nextId++), homeNav, pinned = true),
         )
     )
@@ -142,9 +144,7 @@ class TabsController(
         return false
     }
 
-    fun open(key: NavKey, requested: TabOpenMode, from: TabId, origin: Rect? = null): TabId {
-        // With "Drag tabs out into windows" off, nothing opens a window.
-        val mode = if (requested == TabOpenMode.NewWindow && !prefs.tearOut) TabOpenMode.Foreground else requested
+    fun open(key: NavKey, mode: TabOpenMode, from: TabId, origin: Rect? = null): TabId {
         val tab = newTab(key)
         // The click that opened it just wrote its chapter into the handoff holders.
         if (handoffs.isNotEmpty()) snapshots[tab.id] = captureHandoffs()
@@ -232,7 +232,67 @@ class TabsController(
         // Content still on screen (a crossfade frame) keeps its store until it leaves composition.
         if ((contentCount[tab] ?: 0) > 0) closing[tab] = state else clearStore(state)
         emit(TabEvent.Closed(tab, window.id))
+        if (!state.pinned) closeIfOnlyHome(window)
     }
+
+    /**
+     * Asked to close a window by ⌘⇧W. The app routes it to its quit rules (the last window's close quits); by default
+     * the last window stays open.
+     */
+    var onWindowCloseRequest: (WindowId) -> Unit = { if (windows.size > 1) closeWindow(it) }
+
+    /** Browser-style: a window left with only its Home closes, unless it is the last window. */
+    private fun closeIfOnlyHome(window: BrowserWindowState) {
+        if (window in windows && windows.size > 1 && window.tabs.all { it.pinned }) dropWindow(window)
+    }
+
+    /**
+     * Closes [id] and every tab in it. Its tabs go to Recently closed, the active one last so ⌘⇧T brings it back
+     * first; its Home is not recorded. Any window closes this way, the last one too (the app quits then).
+     */
+    fun closeWindow(id: WindowId) {
+        val window = window(id) ?: return
+        val active = window.activeId.value
+        window.tabs.filter { !it.pinned }.sortedBy { it.id == active }.forEach { remove(it, record = true) }
+        window(id)?.let(::dropWindow)
+    }
+
+    /** Removes [window] with what is left in it, recording nothing. */
+    private fun dropWindow(window: BrowserWindowState) {
+        window.tabs.toList().forEach { remove(it, record = false) }
+    }
+
+    /** Puts a Home tab at index 0 of [window], adding one when it has none. */
+    internal fun addHomeIfMissing(window: WindowId) {
+        val target = window(window) ?: return
+        val home = target.tabs.firstOrNull { it.pinned }
+        when {
+            home == null -> target.tabs.add(0, newHome())
+            target.tabs.indexOf(home) != 0 -> {
+                target.tabs.remove(home)
+                target.tabs.add(0, home)
+            }
+        }
+    }
+
+    /**
+     * Puts [window]'s tabs that are in [order] in that order, keeping the slots of the others (tabs [order] does not
+     * name stay where they are).
+     */
+    internal fun arrange(window: WindowId, order: List<TabId>) {
+        val target = window(window) ?: return
+        val byId = target.tabs.associateBy { it.id }
+        val sorted = order.mapNotNull { byId[it] }.iterator()
+        val named = order.toSet()
+        val arranged = target.tabs.map { if (it.id in named) sorted.next() else it }
+        if (arranged != target.tabs.toList()) {
+            target.tabs.clear()
+            target.tabs.addAll(arranged)
+        }
+    }
+
+    /** The last background tab opened in a row in [window], or null. */
+    internal fun backgroundRunOf(window: WindowId): TabId? = backgroundRun[window]
 
     /** A window's content for [tab] entered composition. Pair with [detachContent]. */
     fun attachContent(tab: TabId) {
@@ -255,8 +315,8 @@ class TabsController(
     internal fun lastShownAt(tab: TabId): Long? = lastShown[tab]
 
     /**
-     * Puts [state], a parked tab of [window], to sleep: its ViewModels are cleared (once no content shows it) and
-     * [window] drops its saved UI state on [TabEvent.Slept]. Its back stack and handoff snapshot stay.
+     * Puts [state], a parked tab of [window], to sleep: its ViewModels are cleared (once no content shows it). Its back
+     * stack, handoff snapshot and saved UI state (kept by its Nucleus tab slot) stay.
      */
     internal fun sleep(state: TabState, window: BrowserWindowState) {
         state.sleeping.value = true
@@ -356,14 +416,26 @@ class TabsController(
         target.tabs.add(index.coerceIn(target.tabs.count { it.pinned }, target.tabs.size), state)
         activate(tab)
         emit(TabEvent.Moved(tab, source.id, target.id))
+        closeIfOnlyHome(source)
     }
 
-    /** Moves [tab] into a new window at [bounds]. The only tab of a torn-out window just moves that window there. */
+    /** Moves [tab] into a new window at [bounds]. The only tab of a window just moves that window there. */
     fun tearOut(tab: TabId, bounds: WindowBounds): WindowId {
         val state = findTab(tab) ?: error("No tab $tab")
-        val source = windowOf(tab)
-        if (state.pinned) return source.id
-        if (!source.isMain && source.tabs.size == 1) {
+        if (state.pinned) return windowOf(tab).id
+        return detachIntoNewWindow(state, bounds)
+    }
+
+    /** A Home tab pulled out of its window: the new window keeps it as its Home and the old one gets a fresh Home. */
+    internal fun tearOutHome(tab: TabId, bounds: WindowBounds): WindowId {
+        val state = findTab(tab)?.takeIf { it.pinned } ?: error("No Home tab $tab")
+        val source = windowOf(tab).id
+        return detachIntoNewWindow(state, bounds).also { if (it != source) addHomeIfMissing(source) }
+    }
+
+    private fun detachIntoNewWindow(state: TabState, bounds: WindowBounds): WindowId {
+        val source = windowOf(state.id)
+        if (source.tabs.size == 1) {
             source.bounds.value = bounds
             focusedWindow = source.id
             return source.id
@@ -371,7 +443,8 @@ class TabsController(
 
         detach(state, source)
         val window = newWindow(state, bounds)
-        emit(TabEvent.Moved(tab, source.id, window.id))
+        emit(TabEvent.Moved(state.id, source.id, window.id))
+        if (!state.pinned) closeIfOnlyHome(source)
         return window.id
     }
 
@@ -411,8 +484,8 @@ class TabsController(
         return taken
     }
 
-    /** A restored torn-out window holding [first]. */
-    internal fun restoredWindow(first: TabState, bounds: WindowBounds): BrowserWindowState = newWindow(first, bounds)
+    /** A restored window holding [first] after its Home, or only its Home when [first] is null. */
+    internal fun restoredWindow(first: TabState?, bounds: WindowBounds): BrowserWindowState = newWindow(first ?: newHome(), bounds)
 
     /** Readers null the handoff holders when cleared; the tab that owns them keeps its state. */
     private fun clearStore(state: TabState) {
@@ -435,7 +508,7 @@ class TabsController(
 
     private fun allTabs() = windows.flatMap { it.tabs }
 
-    private fun findTab(tab: TabId) = allTabs().firstOrNull { it.id == tab }
+    internal fun findTab(tab: TabId) = allTabs().firstOrNull { it.id == tab }
 
     private fun window(id: WindowId) = windows.firstOrNull { it.id == id }
 
@@ -445,9 +518,17 @@ class TabsController(
         pinned = false,
     ).also { lastShown[it.id] = now() }
 
+    private fun newHome() = TabState(
+        id = TabId(nextId++),
+        nav = TabNavigation3Actions(homeKey).also { it.interceptor = this },
+        pinned = true,
+    ).also { lastShown[it.id] = now() }
+
     private fun newWindow(tab: TabState, bounds: WindowBounds): BrowserWindowState {
-        val window = BrowserWindowState(WindowId(nextId++), isMain = false, first = tab, bounds = bounds)
+        val window = BrowserWindowState(WindowId(nextId++), first = tab, bounds = bounds)
         windows.add(window)
+        // Every window has its own Home.
+        addHomeIfMissing(window.id)
         wake(tab)
         touch(window.id, tab.id)
         focusedWindow = window.id
@@ -478,7 +559,7 @@ class TabsController(
 
     /**
      * Removes [tab] from [window], activating the neighbor [TabPrefsSnapshot.afterClose] picks and closing an
-     * emptied torn-out window.
+     * emptied window.
      */
     private fun detach(tab: TabState, window: BrowserWindowState) {
         val index = window.tabs.indexOf(tab)
@@ -492,7 +573,7 @@ class TabsController(
             usedOrder.remove(window.id)
             ui.forget(window.id)
             motion.forgetWindow(window.id)
-            if (focusedWindow == window.id) focusedWindow = windows.first { it.isMain }.id
+            if (focusedWindow == window.id) windows.firstOrNull()?.let { focusedWindow = it.id }
         } else if (window.activeId.value == tab.id) {
             // Not a user's activation: a close or move here must not take focus from another window.
             activate(nextActive(window, index).id, focus = false)

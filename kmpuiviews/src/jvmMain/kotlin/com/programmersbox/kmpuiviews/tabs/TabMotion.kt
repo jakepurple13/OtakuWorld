@@ -12,12 +12,10 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
-import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
-import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -81,38 +79,19 @@ class TabMotionState(
     /** True under Reduced and Off: no flights, grows or glides, only crossfades or instant changes. */
     val reduced: Boolean get() = level != TabMotionLevel.Full
 
-    /** Where the strip is; changed by [switchLayout]. */
-    var position: TabPosition by mutableStateOf(TabPosition.Top)
-        private set
-
-    /** The position change in progress, if any. */
-    internal var layoutSwitch: LayoutSwitch? by mutableStateOf(null)
-
-    /** Each tab's chip (top) or row (side) in window coordinates, from the strip that shows it now. */
-    val chipBounds = HashMap<TabId, Rect>()
-
     /** Icon bounds in window coordinates, by tab. Read when a motion starts and as it runs. */
     val slotBounds = HashMap<TabId, Rect>()
     internal val grows: SnapshotStateList<GrowGhost> = mutableStateListOf()
     internal val flying = mutableStateSetOf<TabId>()
-    internal val flashes: SnapshotStateMap<TabId, Int> = mutableStateMapOf()
-    private val seen = HashSet<TabId>()
 
     /** Each window's content area in window coordinates, set by the window. */
     val contentBounds = HashMap<WindowId, Rect>()
-
-    /** True the first time [id] is seen: the strip animates only tabs it has not shown before. */
-    fun markSeen(id: TabId): Boolean = seen.add(id)
 
     fun ms(motion: TabMotion) = tabMotionMs(motion, scale, level)
 
     fun easing(motion: TabMotion) = tabMotionEasing(motion, level)
 
     fun <T> fade(motion: TabMotion) = tween<T>(ms(motion), easing = easing(motion))
-
-    fun flash(tab: TabId) {
-        flashes[tab] = (flashes[tab] ?: 0) + 1
-    }
 
     /** Whether [tab] has a grow that no content has taken yet. */
     internal fun hasGrow(tab: TabId): Boolean = grows.any { it.tab == tab && !it.taken }
@@ -128,7 +107,6 @@ class TabMotionState(
                 event.mode == TabOpenMode.Background -> flying.add(event.tab)
             }
 
-            is TabEvent.Flash -> flash(event.tab)
             else -> Unit
         }
     }
@@ -149,32 +127,6 @@ class TabMotionState(
             delay(REDUCED_MOTION_REFRESH_MILLIS)
         }
     }
-
-    /**
-     * Moves the strip to [to]. With [animate] and Full motion every tab glides from its bounds now to its new
-     * bounds; Reduced fades the new strip in; Off, or the saved value on launch, just moves it.
-     */
-    fun switchLayout(to: TabPosition, animate: Boolean) {
-        if (to == position) return
-        layoutSwitch = if (animate && level != TabMotionLevel.Off) LayoutSwitch(HashMap(chipBounds)) else null
-        chipBounds.clear()
-        position = to
-    }
-
-    /** A strip chip's alpha: hidden under its gliding ghost, or fading in under Reduced. */
-    fun chipAlpha(tab: TabId): Float {
-        val switch = layoutSwitch ?: return 1f
-        return when {
-            reduced -> switch.t.value
-            tab in switch.from -> 0f
-            else -> 1f
-        }
-    }
-}
-
-/** A tab position change: [from] holds each tab's bounds before it, [t] runs 0..1 (linear time). */
-internal class LayoutSwitch(val from: Map<TabId, Rect>) {
-    val t = Animatable(0f)
 }
 
 /**
@@ -197,13 +149,6 @@ fun TabMotionLayer(
     fun imageOf(tab: TabId) = controller.windows.firstNotNullOfOrNull { w -> w.tabs.firstOrNull { it.id == tab } }
         ?.let { keys.labelOf(it.current).imageUrl }
 
-    val layoutSwitch = motion.layoutSwitch
-    LaunchedEffect(layoutSwitch) {
-        layoutSwitch ?: return@LaunchedEffect
-        layoutSwitch.t.animateTo(1f, tween(motion.ms(TabMotion.Layout), easing = LinearEasing))
-        if (motion.layoutSwitch === layoutSwitch) motion.layoutSwitch = null
-    }
-
     LaunchedEffect(controller, window.id) {
         controller.events
             .filterIsInstance<TabEvent.Opened>()
@@ -214,8 +159,6 @@ fun TabMotionLayer(
                     val url = imageOf(event.tab)
                     if (event.origin == null || url == null || motion.reduced) {
                         motion.flying.remove(event.tab)
-                        delay(motion.ms(TabMotion.SlotOpen).toLong())
-                        motion.flash(event.tab)
                     } else {
                         flights.add(FlyGhost(event.tab, event.origin, url))
                     }
@@ -263,7 +206,6 @@ fun TabMotionLayer(
                     ghost.t.animateTo(1f, tween(motion.ms(TabMotion.Background), easing = LinearEasing))
                     motion.flying.remove(ghost.tab)
                     flights.remove(ghost)
-                    motion.flash(ghost.tab)
                 }
                 val easing = motion.easing(TabMotion.Background)
                 Cover(
@@ -276,37 +218,6 @@ fun TabMotionLayer(
                     radius = { lerp(6f, 2f, easing.transform(ghost.t.value)) },
                     alpha = { 1f },
                 )
-            }
-        }
-
-        // Tab position change: each tab glides from where it was to its slot in the new strip, which stays hidden
-        // (TabMotionState.chipAlpha) until the glide ends. The target is read every frame, so it follows the side
-        // column as it slides in.
-        if (layoutSwitch != null && !motion.reduced) {
-            val easing = motion.easing(TabMotion.Layout)
-            val side = motion.position == TabPosition.Side
-            val style = rememberTabIconStyle(keys)
-            window.tabs.toList().forEach { tab ->
-                val from = layoutSwitch.from[tab.id] ?: return@forEach
-                key(tab.id) {
-                    TabFace(
-                        tab = tab,
-                        label = keys.labelOf(tab.current),
-                        selected = tab.id == window.activeId.value,
-                        side = side,
-                        style = style,
-                        modifier = Modifier
-                            .placeAt(
-                                rect = {
-                                    val to = motion.chipBounds[tab.id] ?: from
-                                    lerp(from, to, easing.transform(layoutSwitch.t.value))
-                                },
-                                layerOrigin = { layerOrigin },
-                            )
-                            // A tab the new strip does not show (scrolled out) fades where it was.
-                            .graphicsLayer { alpha = if (tab.id in motion.chipBounds) 1f else 1f - layoutSwitch.t.value },
-                    )
-                }
             }
         }
     }

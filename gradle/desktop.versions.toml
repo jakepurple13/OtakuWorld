@@ -3,7 +3,7 @@ kfswatch = "1.5.0"
 knotify = "0.4.3"
 kotlinMultiplatformAppdirsVersion = "2.0.0"
 kotlinx-coroutines = "1.11.0"
-nucleusSystem = "2.5.18"
+nucleusSystem = "3.0.1"
 javase = "3.5.4"
 connectivity = "2.5.3"
 camerak = "1.2"
@@ -23,8 +23,8 @@ nucleus-core-runtime = { module = "dev.nucleusframework:nucleus.core-runtime", v
 nucleus-aot-runtime = { module = "dev.nucleusframework:nucleus.aot-runtime", version.ref = "nucleusSystem" }
 nucleus-updater-runtime = { module = "dev.nucleusframework:nucleus.updater-runtime", version.ref = "nucleusSystem" }
 nucleus-nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-application", version.ref = "nucleusSystem" }
-nucleus-decorated-window-jni = { module = "dev.nucleusframework:nucleus.decorated-window-jni", version.ref = "nucleusSystem" }
-nucleus-decorated-window-material3 = { module = "dev.nucleusframework:nucleus.decorated-window-material3", version.ref = "nucleusSystem" }
+nucleus-window-material3 = { module = "dev.nucleusframework:nucleus.window-material3", version.ref = "nucleusSystem" }
+nucleus-tray = { module = "dev.nucleusframework:nucleus.tray", version.ref = "nucleusSystem" }
 javase = { module = "com.google.zxing:javase", version.ref = "javase" }
 kfswatch = { module = "io.github.irgaly.kfswatch:kfswatch", version.ref = "kfswatch" }
 knotify = { module = "io.github.kdroidfilter:knotify", version.ref = "knotify" }

@@ -129,7 +129,7 @@ fun main(args: Array<String>) {
                 MangaDownloadManager(
                     scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
                     mangaDesktopSettings = get(),
-                    trayState = get(),
+                    notifier = get(),
                     readMarker = get(),
                 )
             }

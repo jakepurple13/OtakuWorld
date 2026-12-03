@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -16,28 +15,33 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
-import androidx.compose.ui.window.Window
-import androidx.compose.ui.window.WindowPosition
-import androidx.compose.ui.window.WindowState
-import androidx.compose.ui.window.rememberWindowState
-import java.awt.Desktop
+import dev.nucleusframework.application.LocalNucleusApplicationScope
+import dev.nucleusframework.application.NucleusApplicationScope
+import dev.nucleusframework.application.Window
+import dev.nucleusframework.window.tao.v2.WindowStateWithBounds
 
 /**
  * Transparent, undecorated, non-focusable, always-on-top window at [position]/[size]. Draws a [titleBarHeight] band of
  * [titleBarColor] above [picture] (or a [surfaceColor] rectangle when there is no picture), wrapped in
  * MotionHost(run.motion). Calls [onFirstFrame] once its first frame is drawn, [onEnd] after [run] ends.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun QuitOverlayWindow(
-    position: WindowPosition,
+fun NucleusApplicationScope.QuitOverlayWindow(
+    position: DpOffset,
     size: DpSize,
     picture: ImageBitmap?,
     titleBarHeight: Dp,
@@ -48,9 +52,12 @@ fun QuitOverlayWindow(
     onEnd: () -> Unit,
 ) {
     val firstFrame by rememberUpdatedState(onFirstFrame)
+    val state = remember {
+        WindowStateWithBounds(initialPosition = position, initialSize = size)
+    }
     Window(
         onCloseRequest = {},
-        state = rememberWindowState(position = position, size = size),
+        state = state,
         title = "",
         undecorated = true,
         transparent = true,
@@ -79,21 +86,21 @@ fun QuitOverlayWindow(
 }
 
 /**
- * The quit overlay for [controller] while it plays with [QuitHost.Overlay]: takes [picture] of the main window (at
- * [windowState]), then shows [QuitOverlayWindow] over it. [contentHeight] is the recorded content's height, so the
- * band above it matches the main window's title bar; it is a lambda so resizes don't recompose the caller.
+ * The quit overlay for [controller] while it plays with [QuitHost.Overlay]: takes [picture] of the quitting window (at
+ * [bounds] on screen), then shows [QuitOverlayWindow] over it. [contentHeight] is the recorded content's height, so the
+ * band above it matches that window's title bar; it is a lambda so resizes don't recompose the caller.
  */
 @Composable
 fun QuitOverlay(
     controller: QuitController,
     picture: WindowPicture,
-    windowState: WindowState,
+    bounds: DpRect?,
     contentHeight: () -> Dp,
     titleBarColor: Color,
     surfaceColor: Color,
 ) {
     val playing = controller.state as? QuitController.State.Playing ?: return
-    if (playing.plan.host != QuitHost.Overlay) return
+    if (playing.plan.host != QuitHost.Overlay || bounds == null) return
     var captured by remember(playing) { mutableStateOf(false) }
     var image by remember(playing) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(playing) {
@@ -102,11 +109,11 @@ fun QuitOverlay(
         captured = true
     }
     if (!captured) return
-    QuitOverlayWindow(
-        position = windowState.position,
-        size = windowState.size,
+    LocalNucleusApplicationScope.current.QuitOverlayWindow(
+        position = DpOffset(bounds.left, bounds.top),
+        size = DpSize(bounds.width, bounds.height),
         picture = image,
-        titleBarHeight = titleBarBand(windowState.size.height, contentHeight()),
+        titleBarHeight = titleBarBand(bounds.height, contentHeight()),
         titleBarColor = titleBarColor,
         surfaceColor = surfaceColor,
         run = playing.run,
@@ -119,25 +126,3 @@ fun QuitOverlay(
 fun titleBarBand(windowHeight: Dp, contentHeight: Dp): Dp =
     if (!windowHeight.isSpecified || !contentHeight.isSpecified) 0.dp
     else (windowHeight - contentHeight).coerceAtLeast(0.dp)
-
-/**
- * Routes the app's Quit (⌘Q, Dock, logout on macOS) to [onQuit] instead of exiting at once, where the platform supports
- * it. The OS's answer is deferred into [reply]; the app loop's caller answers it with
- * [PendingQuitReply.releaseAfter] once the composition is disposed. It is refused ([PendingQuitReply.cancel]) only
- * when the user cancels the confirm-quit dialog.
- */
-@Composable
-fun AppQuitHandler(reply: PendingQuitReply, onQuit: () -> Unit) {
-    val quit by rememberUpdatedState(onQuit)
-    DisposableEffect(reply) {
-        val desktop = Desktop.isDesktopSupported()
-            .takeIf { it }
-            ?.let { Desktop.getDesktop() }
-            ?.takeIf { it.isSupported(Desktop.Action.APP_QUIT_HANDLER) }
-        desktop?.setQuitHandler { _, response ->
-            reply.hold(response::performQuit, response::cancelQuit)
-            quit()
-        }
-        onDispose { desktop?.setQuitHandler(null) }
-    }
-}

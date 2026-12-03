@@ -85,7 +85,7 @@ class CloudstreamEndToEndNetworkTest {
         val settings = animeDesktopSettings()
         val downloads = File(root, "downloads").also { it.mkdirs() }
         settings.downloadsDirectory.set(downloads.absolutePath)
-        val manager = AnimeDownloadManager(scope, settings, trayState = null)
+        val manager = AnimeDownloadManager(scope, settings, notifier = null)
         manager.download(playing, null, "CloudStream E2E", "Episode 1")
         awaitTrue("download finished", 600_000) {
             val queue = manager.queue.value

@@ -1,7 +1,7 @@
 package com.programmersbox.anime.shared.downloads
 
-import androidx.compose.ui.window.Notification
-import androidx.compose.ui.window.TrayState
+import com.programmersbox.sharedcomponents.notify.DesktopNotifier
+import com.programmersbox.sharedcomponents.notify.DesktopNotificationType
 import com.programmersbox.anime.shared.AnimeDesktopSettings
 import com.programmersbox.anime.shared.videoplayer.playerHeaders
 import com.programmersbox.kmpmodels.KmpStorage
@@ -40,7 +40,7 @@ fun interface EpisodeDownloadQueue {
 class AnimeDownloadManager(
     private val scope: CoroutineScope,
     private val animeDesktopSettings: AnimeDesktopSettings,
-    private val trayState: TrayState?,
+    private val notifier: DesktopNotifier?,
     client: OkHttpClient = OkHttpClient(),
     /** Holds a parts record per running download, so `.part` files left by a quit are deleted on the next start. */
     private val partsDir: File? = null,
@@ -199,15 +199,9 @@ class AnimeDownloadManager(
     }
 
     private suspend fun notify(title: String, message: String, isError: Boolean) {
-        val tray = trayState ?: return
+        val tray = notifier ?: return
         withContext(Dispatchers.Main) {
-            tray.sendNotification(
-                Notification(
-                    title = title,
-                    message = message,
-                    type = if (isError) Notification.Type.Error else Notification.Type.Info
-                )
-            )
+            tray.notify(title, message, if (isError) DesktopNotificationType.Error else DesktopNotificationType.Info)
         }
     }
 }

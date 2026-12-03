@@ -1,7 +1,7 @@
 package com.programmersbox.manga.shared.downloads
 
-import androidx.compose.ui.window.Notification
-import androidx.compose.ui.window.TrayState
+import com.programmersbox.sharedcomponents.notify.DesktopNotifier
+import com.programmersbox.sharedcomponents.notify.DesktopNotificationType
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
@@ -31,7 +31,7 @@ import java.util.concurrent.ConcurrentHashMap
 actual class MangaDownloadManager(
     private val scope: CoroutineScope,
     mangaDesktopSettings: MangaDesktopSettings,
-    private val trayState: TrayState,
+    private val notifier: DesktopNotifier,
     private val readMarker: DownloadReadMarker,
 ) {
 
@@ -167,13 +167,7 @@ actual class MangaDownloadManager(
                         // Transition from Queued to Downloading (chapter actually started)
                         prev is DownloadState.Queued && progress.state is DownloadState.Downloading ->
                             withContext(Dispatchers.Main) {
-                                trayState.sendNotification(
-                                    Notification(
-                                        title = "Downloading",
-                                        message = "${progress.mangaTitle} — ${progress.chapterName}",
-                                        type = Notification.Type.Info
-                                    )
-                                )
+                                notifier.notify("Downloading", "${progress.mangaTitle} — ${progress.chapterName}", DesktopNotificationType.Info)
                             }
 
                         // Transition to complete
@@ -181,13 +175,7 @@ actual class MangaDownloadManager(
                                 prev !is DownloadState.Completed &&
                                 progress.state is DownloadState.Completed ->
                             withContext(Dispatchers.Main) {
-                                trayState.sendNotification(
-                                    Notification(
-                                        title = "Downloaded",
-                                        message = "${progress.mangaTitle} — ${progress.chapterName}",
-                                        type = Notification.Type.Info
-                                    )
-                                )
+                                notifier.notify("Downloaded", "${progress.mangaTitle} — ${progress.chapterName}", DesktopNotificationType.Info)
                             }
 
                         // Transition to failed
@@ -195,13 +183,7 @@ actual class MangaDownloadManager(
                                 prev !is DownloadState.Failed &&
                                 progress.state is DownloadState.Failed ->
                             withContext(Dispatchers.Main) {
-                                trayState.sendNotification(
-                                    Notification(
-                                        title = "Download Failed",
-                                        message = "${progress.chapterName}: ${progress.state.reason}",
-                                        type = Notification.Type.Error
-                                    )
-                                )
+                                notifier.notify("Download Failed", "${progress.chapterName}: ${progress.state.reason}", DesktopNotificationType.Error)
                             }
                     }
                 }

@@ -3,50 +3,36 @@ package com.programmersbox.manga.shared.reader
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
-import androidx.compose.ui.ExperimentalComposeUiApi
-import androidx.compose.ui.awt.ComposeWindow
-import androidx.compose.ui.awt.LocalAwtWindow
-import androidx.compose.ui.window.WindowPlacement
+import dev.nucleusframework.application.LocalNucleusWindow
+import dev.nucleusframework.application.NucleusWindow
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutEntry
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
 import org.koin.compose.koinInject
 
 /** Fullscreen of the window hosting the reader; left again when the reader leaves composition. */
-private class ReaderFullscreen(private val window: ComposeWindow) {
-    private var restorePlacement = WindowPlacement.Floating
-    private var isOn = window.placement == WindowPlacement.Fullscreen
-
-    fun toggle() {
-        if (isOn) {
-            window.placement = restorePlacement
-        } else {
-            restorePlacement = window.placement
-            window.placement = WindowPlacement.Fullscreen
-        }
-        isOn = !isOn
-    }
+private class ReaderFullscreen(private val window: NucleusWindow) {
+    fun toggle() = window.setFullscreen(!window.isFullscreen)
 
     fun exit(): Boolean {
-        if (!isOn) return false
-        toggle()
+        if (!window.isFullscreen) return false
+        window.setFullscreen(false)
         return true
     }
 }
 
-@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions {
-    val window = LocalAwtWindow.current as? ComposeWindow
+    val window = LocalNucleusWindow.current
+    val fullscreen = remember(window) { ReaderFullscreen(window) }
     val quickActions = koinInject<QuickActionsController>()
-    val fullscreen = remember(window) { window?.let(::ReaderFullscreen) }
     DisposableEffect(fullscreen) {
-        onDispose { fullscreen?.exit() }
+        onDispose { fullscreen.exit() }
     }
     return remember(fullscreen, quickActions) {
         ReaderPlatformActions(
-            toggleFullscreen = fullscreen?.let { it::toggle },
-            exitFullscreen = { fullscreen?.exit() == true },
+            toggleFullscreen = fullscreen::toggle,
+            exitFullscreen = { fullscreen.exit() },
             openShortcuts = quickActions::openShortcuts,
             showEditPageButton = true,
         )

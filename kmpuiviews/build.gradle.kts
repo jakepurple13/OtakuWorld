@@ -27,6 +27,13 @@ kotlin {
         }
     }
 
+    jvm {
+        compilerOptions {
+            // Nucleus 3 tabs, satellites and dock
+            optIn.add("dev.nucleusframework.window.ExperimentalNucleusApi")
+        }
+    }
+
     applyDefaultHierarchyTemplate {
         common {
             group("macos") {
@@ -219,8 +226,8 @@ kotlin {
                 api(desktopLibs.kotlin.multiplatform.appdirs)
                 api(desktopLibs.kfswatch)
                 implementation(desktopLibs.nucleus.system.color)
-                implementation(desktopLibs.nucleus.decorated.window.jni)
-                implementation(desktopLibs.nucleus.decorated.window.material3)
+                implementation(desktopLibs.nucleus.window.material3)
+                implementation(desktopLibs.nucleus.tray)
                 api(desktopLibs.github.nucleus.scheduler)
                 api(desktopLibs.github.nucleus.scheduler.testing)
                 api(desktopLibs.github.nucleus.taskbar.progress)
