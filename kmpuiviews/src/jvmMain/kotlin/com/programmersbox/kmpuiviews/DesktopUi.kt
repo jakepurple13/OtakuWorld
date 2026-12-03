@@ -98,6 +98,7 @@ import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandlerImpl
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
+import com.programmersbox.kmpuiviews.theme.LocalThemePeelModifier
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
 import com.programmersbox.kmpuiviews.updates.DataStoreUpdatePrefs
 import com.programmersbox.kmpuiviews.updates.BackgroundReadyBanner
@@ -732,6 +733,9 @@ internal fun OtakuDecoratedWindow(
             KmpLocalCompositionSetup {
                 OtakuMaterialTheme(
                     settingsHandling = koinInject(),
+                    // The title bar must stay a direct child of the window's layout, so no wrapper Box: the peel goes
+                    // on the content Box below instead.
+                    wrapContent = false,
                 ) {
                     val colorScheme = MaterialTheme.colorScheme
                     SideEffect { appColorScheme = colorScheme }
@@ -762,7 +766,7 @@ internal fun OtakuDecoratedWindow(
                     }
 
                     // One child for the window's layout: the Surface clips to its bounds, the overlay does not.
-                    Box(modifier = Modifier.fillMaxSize()) {
+                    Box(modifier = Modifier.fillMaxSize().then(LocalThemePeelModifier.current)) {
                         Surface(modifier = Modifier.fillMaxSize()) {
                             CompositionLocalProvider(
                                 LocalNavHostPadding provides PaddingValues()

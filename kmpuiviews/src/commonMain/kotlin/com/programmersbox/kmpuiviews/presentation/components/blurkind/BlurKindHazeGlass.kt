@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.presentation.components.blurkind
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
@@ -88,10 +89,14 @@ fun rememberBlurKindHazeGlassState(
         tint = MaterialTheme.colorScheme.surface.copy(alpha = 0.3f)
     )
 
+    // Haze follows the system appearance when picking its dark glass response.
+    val systemDark = isSystemInDarkTheme()
+
     return remember(
         hazeState,
         handle,
         m3,
+        systemDark,
     ) {
         BlurKindHazeGlassState(
             hazeState = hazeState,
@@ -115,6 +120,12 @@ fun rememberBlurKindHazeGlassState(
                 chromaMultiplier(handle.chromaMultiplier.coerceIn(0f..2f))
                 specularExponent(handle.specularExponent)
                 fresnelExponent(handle.fresnelExponent)
+                if (systemDark) {
+                    // Haze 2.2 dropped dark glass contrast from 0.08 to -0.31, which lifts dark
+                    // backdrops to gray. Keep the Haze 2.1 dark tone.
+                    contrast(0.08f)
+                    whitePoint(-0.22f)
+                }
                 rimHighlight(handle.rimIntensity, handle.rimWidth.dp, handle.rimSides)
                 edgeOutline(
                     Color.Black.copy(alpha = handle.outlineStrength),

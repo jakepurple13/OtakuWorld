@@ -25,10 +25,10 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScreen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentView
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoScreen
+import com.programmersbox.kmpuiviews.presentation.settings.behavior.ContentReadingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.downloadstate.DownloadStateScreen
 import com.programmersbox.kmpuiviews.presentation.settings.exceptions.ExceptionsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionList
-import com.programmersbox.kmpuiviews.presentation.settings.general.DetailsSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.general.GeneralSettings
 import com.programmersbox.kmpuiviews.presentation.settings.general.ThemeSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.incognito.IncognitoScreen
@@ -39,7 +39,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportL
 import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettings
-import com.programmersbox.kmpuiviews.presentation.settings.player.PlaySettings
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseScreen
 import com.programmersbox.kmpuiviews.presentation.settings.qrcode.ScanQrCode
 import com.programmersbox.kmpuiviews.presentation.settings.security.SecurityScreen
@@ -150,9 +149,6 @@ private fun EntryProviderScope<NavKey>.settingsEntryGraph(
 
     entry<Screen.PrereleaseScreen> { PrereleaseScreen() }
 
-    twoPaneEntry<Screen.OtherSettings> {
-        PlaySettings(customPreferences.playerSettings)
-    }
 
     twoPaneEntry<Screen.MoreSettings> {
         MoreSettingsScreen()
@@ -226,7 +222,6 @@ private fun EntryProviderScope<NavKey>.settingsEntryGraph(
     entry<Screen.UrlOpener> { UrlOpenerScreen() }
     entry<Screen.ColorHelper> { ColorHelperScreen() }
     entry<Screen.ThemeSettings> { ThemeSettingsScreen() }
-    entry<Screen.DetailsSettings> { DetailsSettingsScreen() }
     entry<Screen.SecuritySettings> { SecurityScreen() }
     entry<Screen.ExceptionScreen> { ExceptionsScreen() }
 

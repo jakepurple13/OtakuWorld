@@ -162,7 +162,8 @@ class TabSessionStore(
      */
     fun decode(element: JsonElement): NavKey? = try {
         json.decodeFromJsonElement(navKey, element).takeIf(restorable)
-    } catch (e: Exception) {
+    } catch (e: IllegalArgumentException) {
+        // SerializationException is an IllegalArgumentException: unknown type discriminator, or a malformed key.
         log.info("Skipping a saved page that no longer decodes: ${e.message}")
         null
     }

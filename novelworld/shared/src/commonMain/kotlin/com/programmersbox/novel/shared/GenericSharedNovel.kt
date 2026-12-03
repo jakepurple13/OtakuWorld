@@ -44,6 +44,7 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItem
 import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.M3PlaceHolderCoverCard
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.settings.general.blur.BlurGroupHeader
 import com.programmersbox.kmpuiviews.utils.ComponentState
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.adaptiveGridCell
@@ -52,9 +53,12 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingAppConfig
 import com.programmersbox.novel.shared.onboarding.readingComfortStep
 import com.programmersbox.novel.shared.reader.NovelReadView
 import com.programmersbox.novel.shared.reader.ReadViewModel
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.text_size_header
 
 abstract class GenericSharedNovel(
     private val chapterHolder: ChapterHolder,
@@ -84,6 +88,7 @@ abstract class GenericSharedNovel(
             readingComfortStep(novelTextSize)
         }
         generalSettings {
+            BlurGroupHeader(stringResource(Res.string.text_size_header))
             CategoryGroup {
                 item { NovelTextSizeSetting() }
             }

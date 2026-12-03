@@ -26,7 +26,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.Preference
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 
-/** Desktop's Player group on the Play Settings screen: style picker with live preview, subtitles, blur. */
+/** Desktop's Player group on the Content & Reading screen: style picker with live preview, subtitles, blur. */
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun DesktopPlayerSettings() {

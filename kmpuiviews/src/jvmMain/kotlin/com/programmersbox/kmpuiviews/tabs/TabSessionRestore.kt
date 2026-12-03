@@ -119,7 +119,8 @@ fun TabsController.restore(
         val tabs = saved.tabs.map { entry ->
             val (entries, index) = keepConvertible(entry.backStack, entry.index, decode)
             when {
-                entries.isEmpty() -> null
+                // A tab whose root page is gone is dropped whole, not left starting at one of its sub-pages.
+                entries.isEmpty() || entry.backStack.firstOrNull()?.let(decode) == null -> null
                 // One Home per window, whatever the file holds: the first saved Home's history goes into it.
                 entry.pinned -> {
                     if (home == null) home = entries to index

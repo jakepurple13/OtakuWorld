@@ -46,7 +46,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.about.DiagnosticsScre
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.accountstatdetails.AccountStatDetailsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.appearance.AppearanceScreen
-import com.programmersbox.kmpuiviews.presentation.settings.appearance.ColorsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.backuprestore.BackupWizardScreen
 import com.programmersbox.kmpuiviews.presentation.settings.backuprestore.RestoreWizardScreen
 import com.programmersbox.kmpuiviews.presentation.settings.behavior.BehaviorScreen
@@ -60,7 +59,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.exceptions.Exceptions
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionCatalogScreen
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionList
 import com.programmersbox.kmpuiviews.presentation.settings.general.BlurSettingsScreen
-import com.programmersbox.kmpuiviews.presentation.settings.general.DetailsSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.general.GeneralSettings
 import com.programmersbox.kmpuiviews.presentation.settings.general.ThemeSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.incognito.IncognitoScreen
@@ -74,7 +72,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportL
 import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettings
-import com.programmersbox.kmpuiviews.presentation.settings.player.PlaySettings
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseScreen
 import com.programmersbox.kmpuiviews.presentation.settings.qrcode.ScanQrCode
 import com.programmersbox.kmpuiviews.presentation.settings.security.SecurityScreen
@@ -261,10 +258,6 @@ fun buildKmpGraph(): Module = module {
 
     navigation<Screen.DebugScreen.NavMap> { NavMapScreen() }
 
-    detailEntry<Screen.OtherSettings> {
-        val customPreferences = koinInject<ComposeSettingsDsl>()
-        PlaySettings(customPreferences.playerSettings)
-    }
 
     detailEntry<Screen.MoreSettings> {
         MoreSettingsScreen()
@@ -345,7 +338,6 @@ fun buildKmpGraph(): Module = module {
     navigation<Screen.ColorHelper> { ColorHelperScreen() }
     twoPaneEntry<Screen.ThemeSettings> { ThemeSettingsScreen() }
     twoPaneEntry<Screen.Settings.Blur> { BlurSettingsScreen() }
-    twoPaneEntry<Screen.DetailsSettings> { DetailsSettingsScreen() }
     twoPaneEntry<Screen.SecuritySettings> { SecurityScreen() }
     twoPaneEntry<Screen.ExceptionScreen> { ExceptionsScreen() }
 
@@ -355,7 +347,6 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.Settings.Integrations> { IntegrationsScreen() }
     detailEntry<Screen.Settings.Ai> { AiSettingsScreen() }
     detailEntry<Screen.Settings.Appearance> { AppearanceScreen() }
-    detailEntry<Screen.Settings.Colors> { ColorsScreen() }
     detailEntry<Screen.Settings.Behavior> { BehaviorScreen() }
     detailEntry<Screen.Settings.Layout> { LayoutScreen() }
     detailEntry<Screen.Settings.ContentReading> { ContentReadingScreen() }
