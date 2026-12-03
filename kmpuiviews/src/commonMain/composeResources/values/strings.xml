@@ -1164,4 +1164,25 @@
     <string name="lock_scanning">Scanning…</string>
     <string name="lock_success">Unlocked. The lock works.</string>
     <string name="lock_failure">Didn\'t match. Try again.</string>
+    <string name="layout_phone">Phone</string>
+    <string name="layout_tablet">Tablet</string>
+    <string name="layout_library_grid">Library grid</string>
+    <string name="layout_grid_full_adaptive">Full adaptive</string>
+    <string name="layout_grid_adaptive">Adaptive</string>
+    <string name="layout_grid_fixed">Fixed</string>
+    <string name="layout_grid_full_adaptive_desc">As many columns as fit. Covers keep their size.</string>
+    <string name="layout_grid_adaptive_desc">Columns adjust, covers can grow.</string>
+    <string name="layout_grid_fixed_desc">3 on phones, 5 on medium, 6 on large screens.</string>
+    <string name="layout_list_detail_summary">Lists open beside the list on wide screens</string>
+    <string name="layout_navigation_bar">Navigation bar</string>
+    <string name="layout_nav_floating">Floating</string>
+    <string name="layout_nav_docked">Docked</string>
+    <string name="layout_middle_button">Middle button</string>
+    <string name="layout_multiple_hint">Tap a side to change it</string>
+    <string name="layout_screensaver">Screensaver</string>
+    <string name="layout_screensaver_dashboard">Dashboard</string>
+    <string name="layout_screensaver_cover_carousel">Cover carousel</string>
+    <string name="layout_screensaver_history_feed">History feed</string>
+    <string name="layout_screensaver_stats">Stats</string>
+    <string name="layout_screensaver_list_rotation">List rotation</string>
 </resources>
