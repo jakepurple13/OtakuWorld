@@ -55,7 +55,7 @@ fun ThemeSettingsScreen() {
     val handling: NewSettingsHandling = koinInject()
 
     SettingsScaffold(
-        title = "Theme",
+        title = "Theme & Colors",
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         var isAmoledMode by handling.rememberIsAmoledMode()
@@ -75,7 +75,6 @@ fun ThemeSettingsScreen() {
             }
 
             item { ExpressivenessSetting(handling = handling) }
-            item { BlurSetting(handling = handling) }
         }
     }
 }

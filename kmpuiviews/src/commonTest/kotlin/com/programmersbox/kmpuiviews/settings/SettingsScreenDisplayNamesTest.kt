@@ -12,7 +12,7 @@ class SettingsScreenDisplayNamesTest {
         val result = SettingsScreenDisplayNames.breadcrumbText(
             listOf(Screen.Settings.Appearance, Screen.ThemeSettings)
         )
-        assertEquals("Appearance > Theme", result)
+        assertEquals("Appearance > Theme & Colors", result)
     }
 
     @Test
@@ -30,9 +30,17 @@ class SettingsScreenDisplayNamesTest {
 
     @Test
     fun displayNameForKnownScreens() {
-        assertEquals("Theme", SettingsScreenDisplayNames.displayNameFor(Screen.ThemeSettings))
+        assertEquals("Theme & Colors", SettingsScreenDisplayNames.displayNameFor(Screen.ThemeSettings))
         assertEquals("Notifications", SettingsScreenDisplayNames.displayNameFor(Screen.NotificationsSettings))
         assertEquals("Backup & Restore", SettingsScreenDisplayNames.displayNameFor(Screen.MoreSettings))
         assertEquals("Daily overview", SettingsScreenDisplayNames.displayNameFor(Screen.DailyOverview.Settings))
+    }
+
+    @Test
+    fun displayNamesForMergedScreens() {
+        assertEquals("Theme & Colors", SettingsScreenDisplayNames.displayNameFor(Screen.ThemeSettings))
+        assertEquals("Theme & Colors", SettingsScreenDisplayNames.displayNameFor(Screen.Settings.Colors))
+        assertEquals("Content & Reading", SettingsScreenDisplayNames.displayNameFor(Screen.DetailsSettings))
+        assertEquals("Content & Reading", SettingsScreenDisplayNames.displayNameFor(Screen.OtherSettings))
     }
 }

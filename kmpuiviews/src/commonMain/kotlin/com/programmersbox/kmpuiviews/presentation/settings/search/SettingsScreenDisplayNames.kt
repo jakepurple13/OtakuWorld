@@ -8,8 +8,8 @@ object SettingsScreenDisplayNames {
 
     fun displayNameFor(screen: NavKey): String = when (screen) {
         // Existing screens
-        Screen.ThemeSettings -> "Theme"
-        Screen.DetailsSettings -> "Details"
+        Screen.ThemeSettings -> "Theme & Colors"
+        Screen.DetailsSettings -> "Content & Reading"
         Screen.NotificationsSettings -> "Notifications"
         Screen.SecuritySettings -> "Security"
         Screen.MoreSettings -> "Backup & Restore"
@@ -23,7 +23,7 @@ object SettingsScreenDisplayNames {
         Screen.UpdateSourcesSettings -> "Update Sources"
         Screen.DebugScreen -> "Debug Menu"
         Screen.DebugScreen.NavMap -> "Navigation map"
-        Screen.OtherSettings -> "Player"
+        Screen.OtherSettings -> "Content & Reading"
         Screen.DailyOverview.Settings -> "Daily overview"
         // New Screen.Settings.* keys — added in Task 5
         Screen.Settings -> "Settings"
@@ -33,7 +33,7 @@ object SettingsScreenDisplayNames {
         Screen.Settings.Integrations -> "Integrations"
         Screen.Settings.Translation -> "Translation"
         Screen.Settings.Appearance -> "Appearance"
-        Screen.Settings.Colors -> "Colors"
+        Screen.Settings.Colors -> "Theme & Colors"
         Screen.Settings.Behavior -> "Behavior"
         Screen.Settings.Layout -> "Layout"
         Screen.Settings.ContentReading -> "Content & Reading"

@@ -46,3 +46,5 @@ allow-orphan MoreInfoSettings         # replaced by Screen.Settings.About
 allow-orphan DownloadInstallScreen    # navActions.downloadInstall() has no callers
 allow-orphan ImportListScreen         # navActions.importList(uri) has no callers
 allow-orphan BackupRestoreRoute       # row commented out in SupabaseSettingsScreen; settings search only
+allow-orphan OtherSettings            # entry redirects to ContentReadingScreen; key kept for saved tabs
+allow-orphan Settings.Colors          # entry redirects to ThemeSettingsScreen; key kept for saved tabs

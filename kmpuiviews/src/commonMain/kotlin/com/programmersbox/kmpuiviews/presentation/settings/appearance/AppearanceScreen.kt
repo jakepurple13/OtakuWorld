@@ -3,7 +3,6 @@ package com.programmersbox.kmpuiviews.presentation.settings.appearance
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -31,14 +30,9 @@ fun AppearanceScreen(
     ) {
         CategoryGroupListItem {
             segmentedListItem(
-                content = { Text("Theme") },
+                content = { Text("Theme & Colors") },
                 leadingContent = { Icon(Icons.Default.Palette, null) },
                 onClick = { navActions.navigate(Screen.ThemeSettings) },
-            )
-            segmentedListItem(
-                content = { Text("Colors") },
-                leadingContent = { Icon(Icons.Default.ColorLens, null) },
-                onClick = { navActions.navigate(Screen.Settings.Colors) },
             )
             segmentedListItem(
                 content = { Text("Blur Effects") },
