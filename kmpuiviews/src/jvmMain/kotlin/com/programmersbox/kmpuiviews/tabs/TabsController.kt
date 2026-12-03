@@ -144,9 +144,7 @@ class TabsController(
         return false
     }
 
-    fun open(key: NavKey, requested: TabOpenMode, from: TabId, origin: Rect? = null): TabId {
-        // With "Drag tabs out into windows" off, nothing opens a window.
-        val mode = if (requested == TabOpenMode.NewWindow && !prefs.tearOut) TabOpenMode.Foreground else requested
+    fun open(key: NavKey, mode: TabOpenMode, from: TabId, origin: Rect? = null): TabId {
         val tab = newTab(key)
         // The click that opened it just wrote its chapter into the handoff holders.
         if (handoffs.isNotEmpty()) snapshots[tab.id] = captureHandoffs()

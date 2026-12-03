@@ -9,7 +9,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.automirrored.filled.ViewList
 import androidx.compose.material.icons.filled.AddBox
 import androidx.compose.material.icons.filled.Animation
@@ -69,13 +68,10 @@ fun LazyListScope.tabsSettingsGroup() {
         )
     }
     item(contentType = "tabsRow") {
-        val position by tabPositionPref.asState()
         val navActions = LocalNavActions.current
         SegmentedListItem(
             content = { Text("Tabs & browsing") },
-            supportingContent = {
-                Text(if (position == TabPosition.Side) "Tabs on the side" else "Tabs across the top")
-            },
+            supportingContent = { Text("Opening links, new tabs and windows") },
             leadingContent = { Icon(Icons.Default.Tab, null) },
             trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
             onClick = { navActions.navigate(TabsSettingsRoute) },
@@ -104,7 +100,6 @@ fun TabsSettingsPage() {
     val mod = if (isMacOs) "⌘" else "Ctrl+"
     val clickMod = if (isMacOs) "⌘" else "Ctrl"
 
-    var position by tabPositionPref.asState()
     var clickOpens by tabClickOpensPref.asState()
     var modClick by tabModClickPref.asState()
     var newPlace by tabNewPlacePref.asState()
@@ -122,15 +117,9 @@ fun TabsSettingsPage() {
     var miniPlayer by tabsMiniPlayerPref.asState()
     var corner by miniPlayerCornerPref.asState()
     var pauseUnfocused by miniPlayerPauseUnfocusedPref.asState()
-    var tearOut by tabsTearOutPref.asState()
     var motion by tabMotionPref.asState()
 
     val tabs = listOf(
-        choiceRow(
-            "position", "Tab position",
-            "Across the top like a browser, or down the side for long titles. Changing it animates the tabs into place.",
-            Icons.Default.Tab, listOf(TabPosition.Top to "Top", TabPosition.Side to "Side"), position,
-        ) { position = it },
         choiceRow(
             "clickOpens", "Clicking a title opens", "${clickMod}-click and middle-click always open a new tab.",
             Icons.Default.Mouse, listOf(ClickOpens.SameTab to "This tab", ClickOpens.NewTab to "New tab"), clickOpens,
@@ -243,11 +232,6 @@ fun TabsSettingsPage() {
     )
 
     val windowsAndMotion = listOf(
-        switchRow(
-            "tearOut", "Drag tabs out into windows",
-            "Off keeps everything in one window: dragging only reorders, and Open in new window and ${mod}N are hidden.",
-            Icons.AutoMirrored.Filled.OpenInNew, tearOut,
-        ) { tearOut = it },
         choiceRow(
             "motion", "Tab animations",
             "System follows your computer's reduce-motion setting. Reduced turns tab motion into short crossfades, " +

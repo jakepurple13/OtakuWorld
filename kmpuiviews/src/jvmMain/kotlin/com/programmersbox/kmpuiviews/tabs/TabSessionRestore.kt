@@ -136,3 +136,11 @@ private fun <A, B : Any> keepConvertible(items: List<A>, index: Int, convert: (A
     }
     return kept to keptIndex
 }
+
+/** Whether some of [bounds]' title bar is on a connected screen. AWT and Compose window positions are both in dp. */
+internal fun isOnScreen(bounds: WindowBounds): Boolean {
+    if (java.awt.GraphicsEnvironment.isHeadless()) return false
+    val titleBar = java.awt.Rectangle(bounds.x.value.toInt(), bounds.y.value.toInt(), bounds.width.value.toInt(), 40)
+    return java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
+        .any { it.defaultConfiguration.bounds.intersects(titleBar) }
+}

@@ -116,7 +116,18 @@ import com.programmersbox.kmpuiviews.utils.JvmAppLogo
 import androidx.compose.runtime.collectAsState
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
-import com.programmersbox.kmpuiviews.tabs.BrowserWindow
+import com.programmersbox.kmpuiviews.tabs.ConfirmQuitDialog
+import com.programmersbox.kmpuiviews.tabs.DesktopAppOnce
+import com.programmersbox.kmpuiviews.tabs.OtakuTabWindows
+import com.programmersbox.kmpuiviews.tabs.TabWorkspaceBridge
+import com.programmersbox.kmpuiviews.tabs.autosave
+import com.programmersbox.kmpuiviews.tabs.toSession
+import dev.nucleusframework.application.NucleusWindow
+import dev.nucleusframework.window.tao.rememberTabWorkspace
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.WindowPosition
 import com.programmersbox.kmpuiviews.tabs.shouldConfirmQuit
 import com.programmersbox.kmpuiviews.tabs.tabCount
 import com.programmersbox.kmpuiviews.tabs.tabsConfirmQuitPref
@@ -125,9 +136,7 @@ import com.programmersbox.kmpuiviews.tabs.NewTabPage
 import com.programmersbox.kmpuiviews.tabs.NewTabRoute
 import com.programmersbox.kmpuiviews.tabs.TabsSettingsRoute
 import com.programmersbox.kmpuiviews.tabs.TabsController
-import com.programmersbox.kmpuiviews.tabs.TabSessionEffects
 import com.programmersbox.kmpuiviews.tabs.TabSessionStore
-import com.programmersbox.kmpuiviews.tabs.rememberMainWindowState
 import com.programmersbox.kmpuiviews.tabs.desktopTabsModule
 import com.programmersbox.kmpuiviews.utils.bindsPlatformGenericInfo
 import com.programmersbox.supabaseintegration.Res
@@ -289,7 +298,6 @@ fun NucleusApplicationScope.BaseDesktopUi(
     moduleBlock: KoinApplication.() -> Unit,
 ) {
     InternalDesktopUi(
-        title = title,
         tray = { Tray(icon = painterLogo(), tooltip = title, menuContent = null) },
         exitApplication = ::exitApplication,
         quitReply = quitReply,
@@ -299,8 +307,7 @@ fun NucleusApplicationScope.BaseDesktopUi(
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
 @Composable
-private fun InternalDesktopUi(
-    title: String,
+private fun NucleusApplicationScope.InternalDesktopUi(
     tray: @Composable () -> Unit,
     exitApplication: () -> Unit,
     // Held OS quit; the caller answers it with PendingQuitReply.releaseAfter once the app loop has ended.
@@ -389,12 +396,36 @@ private fun InternalDesktopUi(
                 }
             }
 
-            // Created at Koin start, which also restored the last session (tabs and the main window's bounds).
+            // Created at Koin start, which also restored the last session's tabs.
             val tabsController = koinInject<TabsController>()
-            // TODO(nucleus3-task6): no main window; the shell draws the first one until Nucleus TabWindows draws them all.
-            val mainWindow = tabsController.windows.first()
-            val windowState = rememberMainWindowState(mainWindow)
-            TabSessionEffects(tabsController, koinInject<TabSessionStore>(), mainWindow, windowState)
+            val workspace = rememberTabWorkspace(captureThumbnails = true)
+            val bridge = remember(tabsController, workspace) { TabWorkspaceBridge(tabsController, workspace) }
+            // Setup and sync, once per app however many windows are open.
+            DesktopAppOnce()
+            val sessionStore = koinInject<TabSessionStore>()
+            LaunchedEffect(tabsController, sessionStore) { sessionStore.autosave(tabsController) }
+            DisposableEffect(tabsController, sessionStore) {
+                // Window close and ⌘Q both end the composition; the caller waits for this queue before exiting.
+                onDispose {
+                    val session = tabsController.toSession(sessionStore::encode)
+                    PendingWrites.App.launch { sessionStore.write(session) }
+                }
+            }
+            // The window the quit motion and the quit/update dialogs use: the focused one.
+            // TODO(nucleus3-task7): a plain holder fed from that window for QuitOverlay, not bound to any window.
+            val windowState = remember { WindowState() }
+            var focusedNucleusWindow by remember { mutableStateOf<NucleusWindow?>(null) }
+            fun refreshWindowState() {
+                val nucleusWindow = focusedNucleusWindow ?: return
+                nucleusWindow.boundsOnScreen()?.let {
+                    windowState.position = WindowPosition(it.x.dp, it.y.dp)
+                    windowState.size = DpSize(it.width.dp, it.height.dp)
+                }
+                windowState.placement = if (nucleusWindow.isFullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating
+                windowState.isMinimized = nucleusWindow.isMinimized
+            }
+            // The launch motion plays in the window that is focused first.
+            val launchWindow = remember { tabsController.focusedWindow }
             val settings = koinInject<MangaDesktopSettings>()
             val koin = getKoin()
             val catalog = remember { koin.getOrNull<DesktopMotionCatalog>() }
@@ -424,6 +455,7 @@ private fun InternalDesktopUi(
             val quitController = remember {
                 QuitController(
                     plan = {
+                        refreshWindowState()
                         val key = runBlocking { settings.quitAnimation.get() }
                         val chosen = catalog?.resolve(MotionPhase.Quit, key) ?: OffMotion
                         val plan = quitPlan(
@@ -468,92 +500,88 @@ private fun InternalDesktopUi(
             val quitInWindow = (quitController.state as? QuitController.State.Playing)
                 ?.takeIf { it.plan.host == QuitHost.InWindow }
                 ?.run
-            OtakuDecoratedWindow(
-                title = title,
-                // Closing a window closes its tabs; closing the last one quits. TODO(nucleus3-task7): quit rules.
-                onCloseRequest = {
-                    if (tabsController.windows.size > 1) tabsController.closeWindow(mainWindow.id)
-                    else requestQuit(QuitSource.WindowClose)
-                },
-                state = windowState,
-                // Hidden once exiting too, so the content never shows unfaded before the window goes.
-                visible = !quitController.hideMainWindow && quitController.state != QuitController.State.Exited,
-                showQuickActions = true,
-                hostsOverlays = tabsController.focusedWindow == mainWindow.id,
-                onAnyKey = { launchRun.skip() },
-                titleBarContent = { WindowTitleBar(mainWindow, tabsController, title) },
-                onKeyEvent = { windowTabShortcut(it, mainWindow, tabsController) },
-                overlay = { WindowOverlays(mainWindow, tabsController) },
-            ) {
-                if (askingQuit) {
-                    // The dialog lives in the main window: un-minimize it and bring it forward, so ⌘Q from a torn-out
-                    // window, or with the main window minimized or behind others, never waits on a hidden prompt.
+            val updater = koinInject<DesktopUpdater>()
+            LaunchedEffect(Unit) { updater.checkOnLaunch() }
+            LaunchedEffect(Unit) { updater.startBackgroundChecks() }
+            val showUpdateDialog by updater.showLaunchDialog.collectAsState()
+
+            // Gone once quitting: the app's exit closes every window.
+            if (quitController.state != QuitController.State.Exited) {
+                OtakuTabWindows(
+                    bridge = bridge,
+                    appColors = contentColors,
+                    // The last window's close, or none left. TODO(nucleus3-task7): quit rules, isQuitting.
+                    onLastWindowClosed = { requestQuit(QuitSource.WindowClose) },
+                    onAppColors = { contentColors = it },
+                    onAnyKey = { launchRun.skip() },
+                ) { window, body ->
+                    val focused = tabsController.focusedWindow == window.id
                     val nucleusWindow = LocalNucleusWindow.current
-                    LaunchedEffect(askAgain) {
-                        // A Dock quit leaves the app in the background on macOS, where toFront() alone can't activate it.
-                        requestAppForeground()
-                        windowState.isMinimized = false
-                        nucleusWindow.toFront()
-                        nucleusWindow.requestFocus()
+                    if (focused) SideEffect { focusedNucleusWindow = nucleusWindow }
+                    // Hidden while the quit overlay plays over where it was.
+                    LaunchedEffect(focused, quitController.hideMainWindow) {
+                        if (focused && quitController.hideMainWindow) nucleusWindow.hide()
                     }
-                    ConfirmQuitDialog(
-                        tabCount = tabsController.tabCount,
-                        onQuit = { dontAskAgain ->
-                            askingQuit = false
-                            // On the queue quit waits for, so exiting at once can't drop it.
-                            if (dontAskAgain) PendingWrites.App.launch { tabsConfirmQuitPref.set(false) }
-                            quitController.requestQuit()
-                        },
-                        onCancel = {
-                            askingQuit = false
-                            // An OS quit (⌘Q, Dock) waits for an answer; without one macOS refuses later quits.
-                            quitReply.cancel()
-                        },
-                    )
-                }
-                val colors = MaterialTheme.colorScheme
-                SideEffect { contentColors = colors }
-                launchRun.Play()
-                quitInWindow?.Play(onEnd = quitController::finished)
-                val activeRun = quitInWindow ?: launchRun
-                MotionHost(
-                    motion = if (activeRun.finished) OffMotion else activeRun.motion,
-                    time = { activeRun.timeMillis },
-                    modifier = Modifier.fillMaxSize().skipMotionOnInput(launchRun),
-                ) {
-                    val density = LocalDensity.current
-                    Box(
-                        modifier = Modifier
-                            .fillMaxSize()
-                            .recordInto(picture)
-                            .onSizeChanged { contentHeight = with(density) { it.height.toDp() } }
+                    if (focused && askingQuit) {
+                        // The dialog lives in the focused window: un-minimize it and bring it forward, so ⌘Q with the
+                        // window minimized or behind others never waits on a hidden prompt.
+                        LaunchedEffect(askAgain) {
+                            // A Dock quit leaves the app in the background on macOS, where toFront() alone can't activate it.
+                            requestAppForeground()
+                            nucleusWindow.setMinimized(false)
+                            nucleusWindow.toFront()
+                            nucleusWindow.requestFocus()
+                        }
+                        ConfirmQuitDialog(
+                            tabCount = tabsController.tabCount,
+                            onQuit = { dontAskAgain ->
+                                askingQuit = false
+                                // On the queue quit waits for, so exiting at once can't drop it.
+                                if (dontAskAgain) PendingWrites.App.launch { tabsConfirmQuitPref.set(false) }
+                                quitController.requestQuit()
+                            },
+                            onCancel = {
+                                askingQuit = false
+                                // An OS quit (⌘Q, Dock) waits for an answer; without one macOS refuses later quits.
+                                quitReply.cancel()
+                            },
+                        )
+                    }
+                    val launchHere = window.id == launchWindow
+                    if (launchHere) launchRun.Play()
+                    val quitHere = quitInWindow?.takeIf { focused }
+                    quitHere?.Play(onEnd = quitController::finished)
+                    val activeRun = quitHere ?: launchRun.takeIf { launchHere }
+                    MotionHost(
+                        motion = if (activeRun == null || activeRun.finished) OffMotion else activeRun.motion,
+                        time = { activeRun?.timeMillis ?: 0 },
+                        modifier = Modifier.fillMaxSize().skipMotionOnInput(launchRun),
                     ) {
-                        //UrlOpenerScreen()
-                        //ScanQrCode()
-                        BrowserWindow(window = mainWindow, controller = tabsController)
-                        val updater = koinInject<DesktopUpdater>()
-                        LaunchedEffect(Unit) { updater.checkOnLaunch() }
-                        LaunchedEffect(Unit) { updater.startBackgroundChecks() }
-                        // The update dialog lives in the main window; the chip in a torn-out window opens it, so bring
-                        // the main window forward instead of blocking it with a hidden modal.
-                        val showUpdateDialog by updater.showLaunchDialog.collectAsState()
-                        val updateWindow = LocalNucleusWindow.current
-                        LaunchedEffect(showUpdateDialog) {
-                            if (showUpdateDialog) {
-                                windowState.isMinimized = false
-                                updateWindow.toFront()
-                                updateWindow.requestFocus()
+                        val density = LocalDensity.current
+                        Box(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .then(if (focused) Modifier.recordInto(picture) else Modifier)
+                                .onSizeChanged { if (focused) contentHeight = with(density) { it.height.toDp() } }
+                        ) {
+                            body()
+                            if (focused) {
+                                // The update dialog opens in the focused window, brought forward.
+                                LaunchedEffect(showUpdateDialog) {
+                                    if (showUpdateDialog) {
+                                        nucleusWindow.setMinimized(false)
+                                        nucleusWindow.toFront()
+                                        nucleusWindow.requestFocus()
+                                    }
+                                }
+                                UpdateLaunchDialog(updater)
+                                BackgroundReadyBanner(updater)
+                                JustUpdatedSnackbar(updater)
                             }
                         }
-                        UpdateLaunchDialog(updater)
-                        BackgroundReadyBanner(updater)
-                        JustUpdatedSnackbar(updater)
                     }
                 }
             }
-
-            // Gone once quitting: the app's exit closes every window.
-            if (quitController.state != QuitController.State.Exited) TornOutWindows(tabsController, appColors = contentColors)
 
             val chromeColors = contentColors ?: MaterialTheme.colorScheme
             QuitOverlay(
@@ -624,7 +652,7 @@ fun InternalBaseDesktopUi(
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun ShortcutsTitleBarButton(onClick: () -> Unit) {
+internal fun ShortcutsTitleBarButton(onClick: () -> Unit) {
     val description = stringResource(KmpRes.string.qa_shortcuts_button)
     TooltipBox(
         positionProvider = TooltipDefaults.rememberTooltipPositionProvider(TooltipAnchorPosition.Below),
@@ -693,40 +721,8 @@ internal fun OtakuDecoratedWindow(
             title = title,
             onPreviewKeyEvent = { event ->
                 if (event.type == KeyEventType.KeyDown) onAnyKey()
-                when {
-                    quickActionsController == null -> false
-                    isQuickActionsShortcut(event, isMac = isMacOs) -> {
-                        quickActionsController.toggle(OpenOrigin.Keyboard)
-                        true
-                    }
-
-                    AppShortcut.GlobalSearch.matches(event, isMac = isMacOs) -> {
-                        quickActionsController.closeAll()
-                        navigationActions?.globalSearch()
-                        true
-                    }
-
-                    AppShortcut.ShortcutsList.matches(event, isMac = isMacOs) -> {
-                        quickActionsController.openShortcuts()
-                        true
-                    }
-
-                    event.type == KeyEventType.KeyDown &&
-                            event.key == Key.Escape &&
-                            quickActionsController.shortcutsOpen.value -> {
-                        quickActionsController.closeShortcuts()
-                        true
-                    }
-
-                    event.type == KeyEventType.KeyDown &&
-                            event.key == Key.Escape &&
-                            quickActionsController.open.value != null -> {
-                        quickActionsController.close()
-                        true
-                    }
-
-                    else -> onKeyEvent?.invoke(event) == true
-                }
+                (quickActionsController != null && handleWindowShortcut(event, quickActionsController, navigationActions)) ||
+                    onKeyEvent?.invoke(event) == true
             },
         ) {
             KmpLocalCompositionSetup {
@@ -781,4 +777,43 @@ internal fun OtakuDecoratedWindow(
             }
         }
     }
+}
+
+/** The app-wide window shortcuts: quick actions, global search, the shortcuts list, and Escape closing either. */
+internal fun handleWindowShortcut(
+    event: KeyEvent,
+    quickActionsController: QuickActionsController,
+    navigationActions: NavigationActions?,
+): Boolean = when {
+    isQuickActionsShortcut(event, isMac = isMacOs) -> {
+        quickActionsController.toggle(OpenOrigin.Keyboard)
+        true
+    }
+
+    AppShortcut.GlobalSearch.matches(event, isMac = isMacOs) -> {
+        quickActionsController.closeAll()
+        navigationActions?.globalSearch()
+        true
+    }
+
+    AppShortcut.ShortcutsList.matches(event, isMac = isMacOs) -> {
+        quickActionsController.openShortcuts()
+        true
+    }
+
+    event.type == KeyEventType.KeyDown &&
+            event.key == Key.Escape &&
+            quickActionsController.shortcutsOpen.value -> {
+        quickActionsController.closeShortcuts()
+        true
+    }
+
+    event.type == KeyEventType.KeyDown &&
+            event.key == Key.Escape &&
+            quickActionsController.open.value != null -> {
+        quickActionsController.close()
+        true
+    }
+
+    else -> false
 }

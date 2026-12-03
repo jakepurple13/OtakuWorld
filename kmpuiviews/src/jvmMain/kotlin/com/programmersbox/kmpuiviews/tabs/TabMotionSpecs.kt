@@ -25,17 +25,8 @@ enum class TabMotion {
     /** A new tab's slot opening in the strip. */
     SlotOpen,
 
-    /** Tabs gliding between the top strip and the side column when the tab position changes. */
-    Layout,
-
     /** A playing tab's video shrinking into the mini player, or growing back when its tab returns. */
     MiniPlayer,
-
-    /** A torn-out window growing from its tab, in the transparent overlay window. */
-    TearOut,
-
-    /** A torn-out window scaling up from 0.92 and fading in where the overlay can't run. */
-    Lift,
 }
 
 /** How much tab motion plays, from [TabMotionMode] and the OS setting; see [tabMotionLevel]. */
@@ -70,10 +61,7 @@ fun tabMotionMs(motion: TabMotion, scale: Float, level: TabMotionLevel): Int {
             TabMotion.Close -> 180
             TabMotion.Flash -> 300
             TabMotion.SlotOpen -> 220
-            TabMotion.Layout -> 450
             TabMotion.MiniPlayer -> 380
-            TabMotion.TearOut -> 450
-            TabMotion.Lift -> 380
         }
     }
     return (base * scale).roundToInt()
@@ -81,7 +69,7 @@ fun tabMotionMs(motion: TabMotion, scale: Float, level: TabMotionLevel): Int {
 
 fun tabMotionEasing(motion: TabMotion, level: TabMotionLevel): Easing =
     if (level != TabMotionLevel.Full) LinearEasing else when (motion) {
-        TabMotion.Background, TabMotion.Grow, TabMotion.Layout, TabMotion.MiniPlayer, TabMotion.TearOut, TabMotion.Lift ->
+        TabMotion.Background, TabMotion.Grow, TabMotion.MiniPlayer ->
             EmphasizedDecelerate
         TabMotion.Switch -> LinearEasing
         TabMotion.Close -> EmphasizedAccelerate

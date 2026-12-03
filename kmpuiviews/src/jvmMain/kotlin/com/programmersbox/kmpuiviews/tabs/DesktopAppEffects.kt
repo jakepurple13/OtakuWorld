@@ -22,17 +22,16 @@ import com.programmersbox.supabaseintegration.sync.SyncManager
 import org.koin.compose.koinInject
 
 /**
- * What `HomeNav` ran once, for the desktop tab shell. Composed by the main window only, so it runs once per app
- * however many windows are open: setup, sync and the app's dialogs.
+ * What `HomeNav` ran once, for the desktop tab shell: setup and sync. Composed at application scope, outside every
+ * window, so it runs once per app however many windows are open. The app's dialogs need a window; see
+ * [DesktopWindowEffects].
  */
 @Composable
-fun DesktopAppOnce(genericInfo: KmpGenericInfo = koinInject()) {
+fun DesktopAppOnce() {
     InitialSetup()
 
     val supabaseSync = koinInject<SyncManager>()
     LaunchedEffect(Unit) { supabaseSync.start() }
-
-    genericInfo.DialogSetups()
 }
 
 /**
@@ -48,6 +47,7 @@ fun DesktopAppOnce(genericInfo: KmpGenericInfo = koinInject()) {
 fun DesktopWindowEffects(
     windowSize: WindowSizeClass,
     hostsOverlays: Boolean,
+    genericInfo: KmpGenericInfo = koinInject(),
     content: @Composable SharedTransitionScope.() -> Unit,
 ) {
     CompositionLocalProvider(LocalWindowSizeClass provides windowSize) {
@@ -62,6 +62,9 @@ fun DesktopWindowEffects(
                         }
 
                         InAppBannerHost()
+
+                        // The app's dialogs (AnimeWorld's episode loading), in the focused window only.
+                        genericInfo.DialogSetups()
                     }
                 }
             }
