@@ -93,9 +93,7 @@ nucleus.application {
 
         modules("jdk.unsupported")
 
-        // splash.png lands in appResources/common (see registerDesktopSplash()).
         appResourcesRootDir.set(layout.buildDirectory.dir("appResources"))
-        splashImage = DESKTOP_SPLASH_IMAGE
 
         windows {
             packageVersion = desktopVersion.numeric

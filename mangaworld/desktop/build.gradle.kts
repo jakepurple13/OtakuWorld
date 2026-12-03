@@ -104,9 +104,7 @@ nucleus.application {
         // jdk.zipfs: dex2jar writes converted extension jars through a zip FileSystem.
         modules("jdk.unsupported", "jdk.zipfs")
 
-        // splash.png lands in appResources/common (see registerDesktopSplash()).
         appResourcesRootDir.set(layout.buildDirectory.dir("appResources"))
-        splashImage = DESKTOP_SPLASH_IMAGE
 
         windows {
             packageVersion = desktopVersion.numeric

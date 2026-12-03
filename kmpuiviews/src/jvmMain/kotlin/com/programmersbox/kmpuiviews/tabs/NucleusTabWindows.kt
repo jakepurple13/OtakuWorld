@@ -204,11 +204,8 @@ fun NucleusApplicationScope.OtakuTabWindows(
                 WindowShell(bridge, onAppColors, onAnyKey, closeRequest = { closeRequest(it) }, content = inner)
             },
             windowBodyWrapper = { body ->
-                val window = browserWindow(bridge)
-                if (window != null) {
-                    windowBody(window) { WindowBody(window, controller, body) }
-                } else {
-                    body()
+                BoundWindowBody(browserWindow(bridge), body) { window, tabBody ->
+                    windowBody(window) { WindowBody(window, controller, tabBody) }
                 }
             },
             // Only when no window is left: a lone Home's close already asked through onWindowCloseRequest.
@@ -241,6 +238,20 @@ private fun NucleusDecoratedWindowScope.browserWindow(bridge: TabWorkspaceBridge
     val taoWindow = nucleusWindow.unsafe.taoWindow
     val group: TabWindowGroup? = bridge.workspace.groups.firstOrNull { it.window === taoWindow }
     return group?.let(bridge::windowFor)
+}
+
+/**
+ * The tab body inside its window's chrome, [bound] once the workspace has bound [window]. The body must never be composed
+ * outside it: it reads the window's CompositionLocals.
+ */
+@Composable
+internal fun BoundWindowBody(
+    window: BrowserWindowState?,
+    body: @Composable () -> Unit,
+    bound: @Composable (BrowserWindowState, @Composable () -> Unit) -> Unit,
+) {
+    // Null on the first frame: the window is bound one frame later and this recomposes then (group.window is snapshot state).
+    if (window != null) bound(window, body)
 }
 
 /** A window's title: its active tab's label. */

@@ -211,7 +211,6 @@ fun desktopSetup(
     DataStoreSettings { File(appDirs.getUserDataDir(), it).absolutePath }
 
     if (BackgroundWorkHandlerImpl.setupSyncCheckers(args)) return
-    NativeSplash.start()
     val desktopViewModelStoreOwner = DesktopViewModelStoreOwner()
     // nucleusApplication() returns only after the composition is disposed (exitProcessOnExit = false), so every
     // onDispose teardown has queued its writes before the process exits.
