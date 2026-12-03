@@ -215,13 +215,18 @@ class TabWorkspaceBridgeTest {
     }
 
     @Test
-    fun closingHomeInAHomeOnlySoleWindowKeepsTheWindow() = runComposeUiTest {
+    fun closingHomeInAHomeOnlySoleWindowRequestsLastWindowClose() = runComposeUiTest {
+        // The app's handler: the sole window is not closed here, the quit path decides (Task 7).
+        val requested = mutableListOf<WindowId>()
+        bridge.onWindowCloseRequest = { requested += it }
         start()
         val window = first.id
 
         workspace.close(homeId.key())
         settle()
 
+        assertEquals(listOf(window), requested)
+        // Not closed by the request: the Home is declared again, so the window stays usable if the quit is cancelled.
         assertEquals(listOf(window), controller.windows.map { it.id })
         assertEquals(listOf(homeId.key()), groupOf(window).ids)
         assertTrue(controller.recentlyClosed.isEmpty())
@@ -229,7 +234,28 @@ class TabWorkspaceBridgeTest {
     }
 
     @Test
-    fun closingHomeInAHomeOnlyWindowAmongOthersKeepsTheWindow() = runComposeUiTest {
+    fun controllerMoveNotYetPushedIsNotRevertedByAWorkspaceChange() = runComposeUiTest {
+        start()
+        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        val b = controller.open(title("B"), TabOpenMode.Foreground, a)
+        settle()
+        val torn = workspace.tearOff(b.key(), Rect(0f, 0f, 800f, 600f), 1f)!!
+        settle()
+        val second = bridge.windowFor(torn)!!.id
+
+        // The controller moves A to the second window; before that is pushed, the user selects a tab in the workspace.
+        controller.move(a, second, 1)
+        workspace.select(homeId.key())
+        bridge.onWorkspaceChanged()
+        settle()
+
+        assertEquals(second, controller.windowOf(a).id)
+        assertTrue(a.key() in groupOf(second).ids)
+        assertHomeFirstEverywhere()
+    }
+
+    @Test
+    fun closingHomeInAHomeOnlyWindowAmongOthersClosesThatWindow() = runComposeUiTest {
         start()
         val home = homeId
         val a = controller.open(title("A"), TabOpenMode.Foreground, home)
@@ -243,9 +269,9 @@ class TabWorkspaceBridgeTest {
         workspace.close(home.key())
         settle()
 
-        assertEquals(2, controller.windows.size)
-        assertEquals(listOf(home.key()), groupOf(homeOnly).ids)
-        assertTrue(controller.windowOf(a).tabs.first().pinned)
+        assertEquals(listOf(controller.windowOf(a).id), controller.windows.map { it.id })
+        assertEquals(1, workspace.groups.size)
+        assertTrue(controller.recentlyClosed.isEmpty())
         assertHomeFirstEverywhere()
     }
 
@@ -271,6 +297,8 @@ class TabWorkspaceBridgeTest {
 
     @Test
     fun noWindowIsEverLeftWithoutHome() = runComposeUiTest {
+        // As the app does it: the last window is never closed by a request, quitting is asked instead.
+        bridge.onWindowCloseRequest = { if (controller.windows.size > 1) controller.closeWindow(it) }
         start()
         // Three windows, three tabs each besides Home.
         val tabs = (0 until 9).map { controller.open(title("T$it"), TabOpenMode.Foreground, homeId) }

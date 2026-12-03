@@ -38,7 +38,20 @@ class TabWorkspaceBridge(val controller: TabsController, val workspace: TabWorks
     /** Set while one side is being written, so a listener on it doesn't write the other side back mid-way. */
     private var syncing = false
 
+    /**
+     * Asked to close a window: its title-bar close, or × on the Home of a window that has only its Home. The app sets
+     * it to its window-close handler (which, for the last window, quits instead of closing).
+     */
+    var onWindowCloseRequest: (WindowId) -> Unit = { controller.closeWindow(it) }
+
+    /**
+     * Set by every controller change made outside a sync. The ordering rule: controller changes not pushed yet are
+     * pushed before a workspace change is mirrored, so the workspace's older placement never reverts them.
+     */
+    private var dirty = false
+
     init {
+        controller.addListener { if (!syncing) dirty = true }
         // Home first in every group; nothing goes before it.
         workspace.constrainIndex = { id, group, index ->
             if (isPinned(id)) 0 else index.coerceAtLeast(group.ids.count { it != id && isPinned(it) })
@@ -61,6 +74,7 @@ class TabWorkspaceBridge(val controller: TabsController, val workspace: TabWorks
     fun pushToWorkspace() {
         if (syncing) return
         syncing = true
+        dirty = false
         try {
             controller.windows.toList().forEach { controller.ensureHome(it.id) }
             val live = controller.windows.flatMap { window -> window.tabs.map { it.id } }.toSet()
@@ -108,6 +122,7 @@ class TabWorkspaceBridge(val controller: TabsController, val workspace: TabWorks
      */
     fun onWorkspaceChanged() {
         if (syncing) return
+        if (dirty) pushToWorkspace()
         syncing = true
         try {
             // The controller's choice of selection wins in windows that changed; the workspace's in the others.
@@ -142,11 +157,15 @@ class TabWorkspaceBridge(val controller: TabsController, val workspace: TabWorks
             val gone = window.tabs.filter { it.id in seen && workspace.tab(it.id.key()) == null }
             if (gone.isEmpty()) return@forEach
             touched += window.id
-            // A Home close is refused, even for a window's only tab: closing a window is the window's own close,
-            // which calls TabsController.closeWindow.
-            gone.forEach { tab ->
-                seen -= tab.id
-                if (tab.pinned) declarations[tab.id] = declaration(tab.id) + 1 else controller.close(tab.id)
+            gone.forEach { seen -= it.id }
+            gone.filter { !it.pinned }.forEach { controller.close(it.id) }
+            // The stock strip has × on Home too. With other tabs left it is refused; in a Home-only window it is
+            // the window's close, through the same handler as its title-bar close.
+            gone.filter { it.pinned }.forEach { home ->
+                val still = controller.windows.firstOrNull { it.id == window.id } ?: return@forEach
+                if (still.tabs.all { it.pinned }) onWindowCloseRequest(window.id)
+                // Refused, or the request left the window open (the last one, while the app decides to quit).
+                if (controller.findTab(home.id) != null) declarations[home.id] = declaration(home.id) + 1
             }
         }
     }
