@@ -58,6 +58,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.general.theme.Details
 import com.programmersbox.kmpuiviews.presentation.settings.general.theme.ThemeCircles
 import com.programmersbox.kmpuiviews.presentation.settings.general.theme.ThemePreview
 import com.programmersbox.kmpuiviews.presentation.settings.general.theme.splitCamel
+import otakuworld.kmpuiviews.generated.resources.theme_colors_title
 import otakuworld.kmpuiviews.generated.resources.theme_section_color
 import otakuworld.kmpuiviews.generated.resources.theme_palette_style
 import otakuworld.kmpuiviews.generated.resources.theme_section_mode
@@ -99,7 +100,7 @@ fun ThemeSettingsScreen() {
     }
 
     SettingsScaffold(
-        title = "Theme & Colors",
+        title = stringResource(Res.string.theme_colors_title),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         ThemePreview(

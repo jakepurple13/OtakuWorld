@@ -90,7 +90,6 @@
     <string name="view_source_in_browser">View Source in Browser</string>
     <string name="choose_a_theme">Choose a Theme</string>
     <string name="theme_choice_title">Theme</string>
-    <string name="battery_alert_percentage">Battery Alert Percentage</string>
     <string name="list_or_pager_title">View Type</string>
     <string name="list_or_pager_description">Choose between a flowing view or a single page view.</string>
     <string name="press_to_check_for_updates">Press to Check for Updates</string>
@@ -105,8 +104,6 @@
     <string name="finishedDownloading">Finished Downloading</string>
     <string name="errorTryAgain">Error: Try Again</string>
     <string name="loading">Loading…</string>
-    <string name="history_save_title">History Limit</string>
-    <string name="history_save_summary">The number of items to save in history. (Default is 50)</string>
 
     <string-array name="theme_items">
         <item>System</item>
@@ -168,11 +165,9 @@
     <string name="source_search_no_results">%1$s found nothing for “%2$s”.</string>
     <string name="source_search_retry">Retry</string>
     <string name="source_search_scroll_to_top">Scroll to top</string>
-    <string name="battery_default">Default is 20</string>
     <string name="clear_all_history">Clear All History?</string>
     <string name="reverseOrder">Reverse Chapter Order</string>
 
-    <string name="playSettings">Play Settings</string>
 
     <string name="chapter_count">Chapters: %1$d</string>
 
@@ -1208,4 +1203,7 @@
     <string name="theme_cb_protanopia">Red-green (red weak)</string>
     <string name="theme_cb_deuteranopia">Red-green (green weak)</string>
     <string name="theme_cb_tritanopia">Blue-yellow</string>
+    <string name="theme_wallpaper">Wallpaper</string>
+    <string name="theme_my_eyes">My eyes</string>
+    <string name="theme_colors_title">Theme &amp; Colors</string>
 </resources>

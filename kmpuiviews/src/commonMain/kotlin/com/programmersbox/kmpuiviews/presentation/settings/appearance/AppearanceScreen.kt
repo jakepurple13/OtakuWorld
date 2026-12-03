@@ -15,7 +15,10 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGr
 import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.theme_colors_title
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -30,7 +33,7 @@ fun AppearanceScreen(
     ) {
         CategoryGroupListItem {
             segmentedListItem(
-                content = { Text("Theme & Colors") },
+                content = { Text(stringResource(Res.string.theme_colors_title)) },
                 leadingContent = { Icon(Icons.Default.Palette, null) },
                 onClick = { navActions.navigate(Screen.ThemeSettings) },
             )

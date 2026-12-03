@@ -117,7 +117,10 @@ actual fun ColumnScope.BiometricSettings() {
                         summary = stringResource(Res.string.lock_biometric_summary),
                         ready = strongReady,
                         needsSetup = strongNeedsSetup,
-                        onSetUp = { context.startActivity(enrollIntent) }
+                        onSetUp = {
+                            runCatching { context.startActivity(enrollIntent) }
+                                .onFailure { runCatching { context.startActivity(securityIntent) } }
+                        }
                     )
                 }
             )
@@ -134,7 +137,7 @@ actual fun ColumnScope.BiometricSettings() {
                         summary = stringResource(Res.string.lock_credential_summary),
                         ready = credentialReady,
                         needsSetup = !credentialReady,
-                        onSetUp = { context.startActivity(securityIntent) }
+                        onSetUp = { runCatching { context.startActivity(securityIntent) } }
                     )
                 }
             )

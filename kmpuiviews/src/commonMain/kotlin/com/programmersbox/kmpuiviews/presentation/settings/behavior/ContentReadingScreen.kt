@@ -8,6 +8,7 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -41,6 +42,7 @@ fun ContentReadingScreen(
     val showDownload by handling.rememberShowDownload()
     // Novel has no downloads.
     val hasDownloads = sourceType == "manga" || sourceType == "anime"
+    val motion = MaterialTheme.motionScheme
 
     SettingsScaffold(
         title = "Content & Reading",
@@ -61,8 +63,8 @@ fun ContentReadingScreen(
         if (hasDownloads) {
             AnimatedVisibility(
                 visible = showDownload,
-                enter = expandVertically(expandFrom = Alignment.Top) + fadeIn(),
-                exit = shrinkVertically(shrinkTowards = Alignment.Top) + fadeOut(),
+                enter = expandVertically(motion.defaultSpatialSpec(), Alignment.Top) + fadeIn(motion.defaultEffectsSpec()),
+                exit = shrinkVertically(motion.defaultSpatialSpec(), Alignment.Top) + fadeOut(motion.defaultEffectsSpec()),
             ) {
                 MarkReadOnDownloadSettings(handling = handling)
             }

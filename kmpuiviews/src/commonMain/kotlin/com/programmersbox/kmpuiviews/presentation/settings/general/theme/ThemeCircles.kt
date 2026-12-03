@@ -8,12 +8,14 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
@@ -33,6 +35,10 @@ import androidx.compose.ui.unit.dp
 import com.materialkolor.PaletteStyle
 import com.programmersbox.datastore.ThemeColor
 import com.programmersbox.kmpuiviews.theme.themeColorScheme
+import org.jetbrains.compose.resources.stringResource
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.theme_my_eyes
+import otakuworld.kmpuiviews.generated.resources.theme_wallpaper
 
 internal val themeChoices: List<ThemeColor> = ThemeColor.entries - ThemeColor.Custom
 
@@ -42,9 +48,18 @@ internal fun themeLabel(t: ThemeColor): String = when (t) {
     else -> t.name
 }
 
+@Composable
+internal fun themeLabelText(t: ThemeColor): String = when (t) {
+    ThemeColor.Dynamic -> stringResource(Res.string.theme_wallpaper)
+    ThemeColor.MyEyes -> stringResource(Res.string.theme_my_eyes)
+    else -> themeLabel(t)
+}
+
 private val CircleSize = 48.dp
 private val CircleRadius = CircleSize / 2
 private val SelectedRadius = 16.dp
+private val CircleSpacing = 4.dp
+private const val CirclesPerRow = 5
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -56,22 +71,27 @@ internal fun ThemeCircles(
     onSelect: (ThemeColor) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    FlowRow(
-        maxItemsInEachRow = 5,
-        horizontalArrangement = Arrangement.spacedBy(4.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-        modifier = modifier.fillMaxWidth()
-    ) {
-        themeChoices.forEach { choice ->
-            ThemeCircle(
-                themeColor = choice,
-                selected = choice == selected,
-                amoled = amoled,
-                expressive = expressive,
-                style = style,
-                onClick = { onSelect(choice) },
-                modifier = Modifier.weight(1f)
-            )
+    // Every cell is a fifth of the row so a shorter last row still lines up with the first.
+    BoxWithConstraints(modifier = modifier.fillMaxWidth()) {
+        // The extra 1.dp keeps pixel rounding from pushing the fifth cell onto the next row.
+        val cellWidth = (maxWidth - CircleSpacing * (CirclesPerRow - 1) - 1.dp) / CirclesPerRow
+        FlowRow(
+            maxItemsInEachRow = CirclesPerRow,
+            horizontalArrangement = Arrangement.spacedBy(CircleSpacing),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            themeChoices.forEach { choice ->
+                ThemeCircle(
+                    themeColor = choice,
+                    selected = choice == selected,
+                    amoled = amoled,
+                    expressive = expressive,
+                    style = style,
+                    onClick = { onSelect(choice) },
+                    modifier = Modifier.width(cellWidth)
+                )
+            }
         }
     }
 }
@@ -118,7 +138,7 @@ private fun ThemeCircle(
             SelectedCheck(selected)
         }
         Text(
-            themeLabel(themeColor),
+            themeLabelText(themeColor),
             style = MaterialTheme.typography.labelSmall,
             maxLines = 1,
         )
@@ -137,7 +157,10 @@ private fun Quadrants(first: Color, second: Color, third: Color, modifier: Modif
 
 @Composable
 private fun SelectedCheck(selected: Boolean) {
-    AnimatedVisibility(visible = selected, enter = scaleIn()) {
+    AnimatedVisibility(
+        visible = selected,
+        enter = scaleIn(MaterialTheme.motionScheme.defaultSpatialSpec()),
+    ) {
         Icon(Icons.Default.Check, null, tint = Color.White)
     }
 }

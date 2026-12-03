@@ -53,7 +53,7 @@ fun ChapterSwipeSection(handling: NewSettingsHandling, sourceType: String) {
     val endToStart = behavior.detailsChapterSwipeBehaviorEndToStart
     val isAnime = sourceType == "anime"
 
-    ElevatedCard {
+    ElevatedCard(Modifier.padding(horizontal = 16.dp)) {
         Column(
             verticalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier.padding(16.dp)

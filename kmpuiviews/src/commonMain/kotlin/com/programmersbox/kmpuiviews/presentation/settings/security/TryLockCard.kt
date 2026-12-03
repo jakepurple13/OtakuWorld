@@ -10,10 +10,14 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -38,7 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -97,6 +101,7 @@ fun TryLockCard(onTest: (onResult: (Boolean) -> Unit) -> Unit) {
             TryState.Failure -> MaterialTheme.colorScheme.errorContainer
             else -> MaterialTheme.colorScheme.secondaryContainer
         },
+        animationSpec = MaterialTheme.motionScheme.defaultEffectsSpec(),
         label = "tryContainer"
     )
     val content = when (state) {
@@ -104,13 +109,6 @@ fun TryLockCard(onTest: (onResult: (Boolean) -> Unit) -> Unit) {
         TryState.Failure -> MaterialTheme.colorScheme.onErrorContainer
         else -> MaterialTheme.colorScheme.onSecondaryContainer
     }
-    val lineColor = MaterialTheme.colorScheme.primary
-    val scanProgress by rememberInfiniteTransition(label = "scan").animateFloat(
-        initialValue = 0.1f,
-        targetValue = 0.88f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-        label = "scanLine"
-    )
 
     ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(
@@ -138,18 +136,16 @@ fun TryLockCard(onTest: (onResult: (Boolean) -> Unit) -> Unit) {
                         state = TryState.Scanning
                         onTest { ok -> state = if (ok) TryState.Success else TryState.Failure }
                     }
-                    .drawWithContent {
-                        drawContent()
-                        if (state == TryState.Scanning) {
-                            drawRect(
-                                color = lineColor,
-                                topLeft = Offset(0f, size.height * scanProgress),
-                                size = Size(size.width, 3.dp.toPx())
-                            )
-                        }
-                    }
             ) {
-                AnimatedContent(state, label = "tryIcon") { s ->
+                val motion = MaterialTheme.motionScheme
+                AnimatedContent(
+                    state,
+                    transitionSpec = {
+                        fadeIn(motion.defaultEffectsSpec()) togetherWith
+                                fadeOut(motion.fastEffectsSpec())
+                    },
+                    label = "tryIcon"
+                ) { s ->
                     Icon(
                         when (s) {
                             TryState.Success -> Icons.Default.Check
@@ -161,6 +157,8 @@ fun TryLockCard(onTest: (onResult: (Boolean) -> Unit) -> Unit) {
                         modifier = Modifier.size(48.dp)
                     )
                 }
+                // The infinite transition only exists while scanning, so Idle has no running animation.
+                if (state == TryState.Scanning) ScanLine(MaterialTheme.colorScheme.primary)
             }
             Text(
                 stringResource(
@@ -177,4 +175,25 @@ fun TryLockCard(onTest: (onResult: (Boolean) -> Unit) -> Unit) {
             )
         }
     }
+}
+
+@Composable
+private fun BoxScope.ScanLine(color: Color, modifier: Modifier = Modifier) {
+    val scanProgress by rememberInfiniteTransition(label = "scan").animateFloat(
+        initialValue = 0.1f,
+        targetValue = 0.88f,
+        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
+        label = "scanLine"
+    )
+    Box(
+        modifier
+            .matchParentSize()
+            .drawBehind {
+                drawRect(
+                    color = color,
+                    topLeft = Offset(0f, size.height * scanProgress),
+                    size = Size(size.width, 3.dp.toPx())
+                )
+            }
+    )
 }
