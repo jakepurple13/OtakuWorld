@@ -11,7 +11,7 @@ object SettingsScreenDisplayNames {
         Screen.ThemeSettings -> "Theme & Colors"
         Screen.DetailsSettings -> "Content & Reading"
         Screen.NotificationsSettings -> "Notifications"
-        Screen.SecuritySettings -> "Security"
+        Screen.SecuritySettings -> "App lock"
         Screen.MoreSettings -> "Backup & Restore"
         Screen.AccountInfo -> "Account"
         Screen.WorkerInfoScreen -> "Background work"

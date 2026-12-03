@@ -43,7 +43,10 @@ class SettingsSearchViewModel(
     }
 }
 
-class DefaultSettingsItems : SearchRegistryItem {
+class DefaultSettingsItems(
+    // Novel apps have no downloads, so the download setting is not on their screen.
+    private val hasDownloads: Boolean = true,
+) : SearchRegistryItem {
     override fun addSearchItems(): List<SettingSearchItem> {
         return listOf(
             // -- Library
@@ -103,7 +106,7 @@ class DefaultSettingsItems : SearchRegistryItem {
                 targetScreen = Screen.AccountInfo,
                 highlightKey = "account",
             ),
-            // ── Appearance > Theme ──────────────────────────────────
+            // ── Appearance > Theme & Colors ──────────────────────────
             SettingSearchItem(
                 displayName = "Light / Dark / System Mode",
                 keywords = listOf("theme", "dark", "light", "night", "system"),
@@ -132,7 +135,7 @@ class DefaultSettingsItems : SearchRegistryItem {
                 targetScreen = Screen.ThemeSettings,
                 highlightKey = "expressiveness",
             ),
-            // ── Appearance > Theme & Colors ──────────────────────────
+            // ── Appearance > Theme & Colors (cont.) ──────────────────
             SettingSearchItem(
                 displayName = "Color Blindness",
                 keywords = listOf("protanopia", "deuteranopia", "tritanopia", "accessibility"),
@@ -213,7 +216,6 @@ class DefaultSettingsItems : SearchRegistryItem {
                 targetScreen = Screen.Settings.ContentReading,
                 highlightKey = "history_save",
             ),
-            // ── Behavior > Content & Reading ─────────────────────────
             SettingSearchItem(
                 displayName = "Chapter Swipe: Start to End",
                 keywords = listOf("swipe", "chapter", "gesture"),
@@ -241,14 +243,6 @@ class DefaultSettingsItems : SearchRegistryItem {
                 breadcrumb = listOf(Screen.Settings.Behavior, Screen.Settings.ContentReading),
                 targetScreen = Screen.Settings.ContentReading,
                 highlightKey = "show_download",
-            ),
-            // ── Behavior > Content & Reading ─────────────────────────
-            SettingSearchItem(
-                displayName = "Battery Alert Percentage",
-                keywords = listOf("battery", "alert", "low battery"),
-                breadcrumb = listOf(Screen.Settings.Behavior, Screen.Settings.ContentReading),
-                targetScreen = Screen.Settings.ContentReading,
-                highlightKey = "battery_percent",
             ),
             // ── Behavior > Notifications ─────────────────────────────
             SettingSearchItem(
@@ -353,6 +347,6 @@ class DefaultSettingsItems : SearchRegistryItem {
                 targetScreen = Screen.MoreSettings,
                 highlightKey = "restore_backup",
             ),
-        )
+        ).filter { hasDownloads || it.highlightKey != "show_download" }
     }
 }

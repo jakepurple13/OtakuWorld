@@ -138,6 +138,8 @@ import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedcomponents.notifier.ProgressHandle
 import com.programmersbox.sharedtools.BackupProcessor
+import com.programmersbox.sharedtools.SearchRegistryItem
+import com.programmersbox.sharedtools.SettingSearchItem
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -151,13 +153,27 @@ import okhttp3.OkHttpClient
 import org.koin.compose.koinInject
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.bind
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
+class AnimeSearchItems : SearchRegistryItem {
+    override fun addSearchItems() = listOf(
+        SettingSearchItem(
+            displayName = "Battery Alert Percentage",
+            keywords = listOf("battery", "alert", "low battery"),
+            breadcrumb = listOf(Screen.Settings.Behavior, Screen.Settings.ContentReading),
+            targetScreen = Screen.Settings.ContentReading,
+            highlightKey = "battery_percent",
+        )
+    )
+}
+
 val appModule = module {
+    singleOf(::AnimeSearchItems) bind SearchRegistryItem::class
     singleOf(::GenericAnime) { bindsGenericInfo() }
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
