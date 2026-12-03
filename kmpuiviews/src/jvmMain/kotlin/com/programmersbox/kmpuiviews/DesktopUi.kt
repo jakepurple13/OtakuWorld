@@ -37,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
@@ -45,11 +44,7 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.window.ApplicationScope
-import androidx.compose.ui.window.Tray
-import androidx.compose.ui.window.TrayState
 import androidx.compose.ui.window.WindowState
-import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
@@ -100,7 +95,6 @@ import com.programmersbox.kmpuiviews.motion.systemReducesMotion
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.quickactions.OpenOrigin
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
-import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsMenuBar
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsTitleBarMenu
 import com.programmersbox.kmpuiviews.presentation.quickactions.isMacOs
 import com.programmersbox.kmpuiviews.presentation.quickactions.isQuickActionsShortcut
@@ -123,7 +117,6 @@ import androidx.compose.runtime.collectAsState
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.tabs.BrowserWindow
-import com.programmersbox.kmpuiviews.tabs.LocalAwtWindow
 import com.programmersbox.kmpuiviews.tabs.shouldConfirmQuit
 import com.programmersbox.kmpuiviews.tabs.tabCount
 import com.programmersbox.kmpuiviews.tabs.tabsConfirmQuitPref
@@ -139,8 +132,11 @@ import com.programmersbox.kmpuiviews.tabs.desktopTabsModule
 import com.programmersbox.kmpuiviews.utils.bindsPlatformGenericInfo
 import com.programmersbox.supabaseintegration.Res
 import com.programmersbox.supabaseintegration.supabase_logo_icon
+import dev.nucleusframework.application.DecoratedWindow
+import dev.nucleusframework.application.LocalNucleusApplicationScope
+import dev.nucleusframework.application.LocalNucleusWindow
 import dev.nucleusframework.application.NucleusApplicationScope
-import dev.nucleusframework.window.DecoratedWindow
+import dev.nucleusframework.application.nucleusApplication
 import dev.nucleusframework.window.NucleusDecoratedWindowTheme
 import dev.nucleusframework.window.TitleBarLayoutPolicy
 import dev.nucleusframework.window.TitleBarScope
@@ -216,10 +212,10 @@ fun desktopSetup(
     NativeSplash.start()
     val desktopViewModelStoreOwner = DesktopViewModelStoreOwner()
     val quitReply = PendingQuitReply()
-    // application() returns only after the composition is disposed, so every onDispose teardown has run before
-    // the held OS quit is answered (answering it exits the JVM on macOS).
+    // nucleusApplication() returns only after the composition is disposed (exitProcessOnExit = false), so every
+    // onDispose teardown has run before the held OS quit is answered (answering it exits the JVM on macOS).
     quitReply.releaseAfter {
-        application(exitProcessOnExit = false) {
+        nucleusApplication(args, enableSingleInstance = false, exitProcessOnExit = false) {
             CompositionLocalProvider(
                 LocalViewModelStoreOwner provides desktopViewModelStoreOwner
             ) {
@@ -267,7 +263,7 @@ fun baseDesktopSetup(
 
     if (BackgroundWorkHandlerImpl.setupSyncCheckers(args)) return
     val desktopViewModelStoreOwner = DesktopViewModelStoreOwner()
-    application {
+    nucleusApplication(args, enableSingleInstance = false) {
         CompositionLocalProvider(
             LocalViewModelStoreOwner provides desktopViewModelStoreOwner
         ) {
@@ -289,29 +285,6 @@ fun baseDesktopSetup(
             )
         }
     }
-}
-
-@OptIn(ExperimentalComposeUiApi::class, ExperimentalMaterial3Api::class, ExperimentalMaterial3WindowSizeClassApi::class)
-@Composable
-fun ApplicationScope.BaseDesktopUi(
-    title: String,
-    quitReply: PendingQuitReply,
-    moduleBlock: KoinApplication.() -> Unit,
-) {
-    InternalDesktopUi(
-        title = title,
-        tray = {
-            Tray(
-                state = koinInject<TrayState>(),
-                icon = painterLogo(),
-                tooltip = koinInject<AppConfig>().appName,
-                menu = {}
-            )
-        },
-        exitApplication = ::exitApplication,
-        quitReply = quitReply,
-        moduleBlock = moduleBlock
-    )
 }
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class)
@@ -517,13 +490,13 @@ private fun InternalDesktopUi(
                 if (askingQuit) {
                     // The dialog lives in the main window: un-minimize it and bring it forward, so ⌘Q from a torn-out
                     // window, or with the main window minimized or behind others, never waits on a hidden prompt.
-                    val awtWindow = LocalAwtWindow.current
+                    val nucleusWindow = LocalNucleusWindow.current
                     LaunchedEffect(askAgain) {
                         // A Dock quit leaves the app in the background on macOS, where toFront() alone can't activate it.
                         requestAppForeground()
                         windowState.isMinimized = false
-                        awtWindow?.toFront()
-                        awtWindow?.requestFocus()
+                        nucleusWindow.toFront()
+                        nucleusWindow.requestFocus()
                     }
                     ConfirmQuitDialog(
                         tabCount = tabsController.tabCount,
@@ -566,12 +539,12 @@ private fun InternalDesktopUi(
                         // The update dialog lives in the main window; the chip in a torn-out window opens it, so bring
                         // the main window forward instead of blocking it with a hidden modal.
                         val showUpdateDialog by updater.showLaunchDialog.collectAsState()
-                        val updateAwtWindow = LocalAwtWindow.current
+                        val updateWindow = LocalNucleusWindow.current
                         LaunchedEffect(showUpdateDialog) {
                             if (showUpdateDialog) {
                                 windowState.isMinimized = false
-                                updateAwtWindow?.toFront()
-                                updateAwtWindow?.requestFocus()
+                                updateWindow.toFront()
+                                updateWindow.requestFocus()
                             }
                         }
                         UpdateLaunchDialog(updater)
@@ -715,7 +688,7 @@ internal fun OtakuDecoratedWindow(
         windowStyle = rememberMaterialWindowStyle(chromeColorScheme),
         titleBarStyle = rememberMaterialTitleBarStyle(chromeColorScheme),
     ) {
-        DecoratedWindow(
+        LocalNucleusApplicationScope.current.DecoratedWindow(
             onCloseRequest = onCloseRequest,
             state = state,
             visible = visible,
@@ -758,57 +731,58 @@ internal fun OtakuDecoratedWindow(
                 }
             },
         ) {
+            // TODO(nucleus3-task3): Tao windows have no AWT window, so LocalAwtWindow is no longer provided (stays null)
+            //  until its readers move to LocalNucleusWindow.
             KmpLocalCompositionSetup {
-                CompositionLocalProvider(LocalAwtWindow provides window) {
-                    OtakuMaterialTheme(
-                        settingsHandling = koinInject(),
+                OtakuMaterialTheme(
+                    settingsHandling = koinInject(),
+                ) {
+                    val colorScheme = MaterialTheme.colorScheme
+                    SideEffect { appColorScheme = colorScheme }
+
+                    // TODO(nucleus3-task4): QuickActionsMenuBar() needs an AWT FrameWindowScope; the macOS Actions menu is
+                    //  off until it moves to Nucleus menu-macos.
+
+                    // Title bar must be a direct child of the window's layout (it is placed by layoutId).
+                    MaterialTitleBar(
+                        style = rememberMaterialTitleBarStyle(colorScheme),
+                        layoutPolicy = if (titleBarContent != null) TitleBarLayoutPolicy.FillCenter else TitleBarLayoutPolicy.Default,
                     ) {
-                        val colorScheme = MaterialTheme.colorScheme
-                        SideEffect { appColorScheme = colorScheme }
-
-                        if (showQuickActions && isMacOs) QuickActionsMenuBar()
-
-                        // Title bar must be a direct child of the window's layout (it is placed by layoutId).
-                        MaterialTitleBar(
-                            style = rememberMaterialTitleBarStyle(colorScheme),
-                            layoutPolicy = if (titleBarContent != null) TitleBarLayoutPolicy.FillCenter else TitleBarLayoutPolicy.Default,
-                        ) {
-                            if (showQuickActions && quickActionsController != null) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    modifier = Modifier.align(Alignment.Start),
-                                ) {
-                                    if (!isMacOs) QuickActionsTitleBarMenu()
-                                    ShortcutsTitleBarButton(onClick = quickActionsController::openShortcuts)
-                                }
-                            }
-                            if (titleBarContent != null) {
-                                titleBarContent()
-                            } else {
-                                Text(
-                                    text = title,
-                                    style = MaterialTheme.typography.titleSmall,
-                                    modifier = Modifier.align(Alignment.CenterHorizontally),
-                                )
+                        if (showQuickActions && quickActionsController != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.align(Alignment.Start),
+                            ) {
+                                if (!isMacOs) QuickActionsTitleBarMenu()
+                                ShortcutsTitleBarButton(onClick = quickActionsController::openShortcuts)
                             }
                         }
+                        if (titleBarContent != null) {
+                            titleBarContent()
+                        } else {
+                            Text(
+                                text = title,
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.align(Alignment.CenterHorizontally),
+                            )
+                        }
+                    }
 
-                        // One child for the window's layout: the Surface clips to its bounds, the overlay does not.
-                        Box(modifier = Modifier.fillMaxSize()) {
-                            Surface(modifier = Modifier.fillMaxSize()) {
-                                CompositionLocalProvider(
-                                    LocalNavHostPadding provides PaddingValues()
-                                ) {
-                                    Box(modifier = Modifier.fillMaxSize()) {
-                                        content()
-                                        if (hostsOverlays && quickActionsController != null) {
-                                            ShortcutsDialogHost(quickActionsController)
-                                        }
+                    // One child for the window's layout: the Surface clips to its bounds, the overlay does not.
+                    Box(modifier = Modifier.fillMaxSize()) {
+                        Surface(modifier = Modifier.fillMaxSize()) {
+                            CompositionLocalProvider(
+                                LocalNavHostPadding provides PaddingValues()
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
+                                    content()
+                                    if (hostsOverlays && quickActionsController != null) {
+                                        ShortcutsDialogHost(quickActionsController)
                                     }
                                 }
                             }
-                            overlay?.invoke()
                         }
+                        overlay?.invoke()
                     }
                 }
             }
