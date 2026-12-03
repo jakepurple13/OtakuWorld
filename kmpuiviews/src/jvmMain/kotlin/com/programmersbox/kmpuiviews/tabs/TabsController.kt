@@ -235,6 +235,12 @@ class TabsController(
         if (!state.pinned) closeIfOnlyHome(window)
     }
 
+    /**
+     * Asked to close a window by ⌘⇧W. The app routes it to its quit rules (the last window's close quits); by default
+     * the last window stays open.
+     */
+    var onWindowCloseRequest: (WindowId) -> Unit = { if (windows.size > 1) closeWindow(it) }
+
     /** Browser-style: a window left with only its Home closes, unless it is the last window. */
     private fun closeIfOnlyHome(window: BrowserWindowState) {
         if (window in windows && windows.size > 1 && window.tabs.all { it.pinned }) dropWindow(window)
@@ -478,8 +484,8 @@ class TabsController(
         return taken
     }
 
-    /** A restored torn-out window holding [first]. */
-    internal fun restoredWindow(first: TabState, bounds: WindowBounds): BrowserWindowState = newWindow(first, bounds)
+    /** A restored window holding [first] after its Home, or only its Home when [first] is null. */
+    internal fun restoredWindow(first: TabState?, bounds: WindowBounds): BrowserWindowState = newWindow(first ?: newHome(), bounds)
 
     /** Readers null the handoff holders when cleared; the tab that owns them keeps its state. */
     private fun clearStore(state: TabState) {

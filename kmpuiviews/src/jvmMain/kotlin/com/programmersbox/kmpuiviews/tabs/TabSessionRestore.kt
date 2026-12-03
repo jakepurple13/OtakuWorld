@@ -1,7 +1,11 @@
 package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpSize
 import androidx.navigation3.runtime.NavKey
+import dev.nucleusframework.window.tao.TabGroupSnapshot
+import dev.nucleusframework.window.tao.TabLayoutSnapshot
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.serialization.json.JsonElement
@@ -11,25 +15,57 @@ const val TAB_SESSION_SAVE_DEBOUNCE_MS = 1_000L
 
 /**
  * Every window and tab, each with its whole history and where it is in it. Keys [encode] can't save are skipped, and a
- * tab with none left is left out.
+ * tab with none left is left out. [layout] is the workspace's: each window's bounds come from its group ([groupOf]),
+ * where the user last put it, else from what the window was opened with.
  */
-fun TabsController.toSession(encode: (NavKey) -> JsonElement?): TabSession = TabSession(
-    windows = windows.map { window ->
-        val saved = window.tabs.mapNotNull { tab ->
-            val (entries, index) = keepConvertible(tab.nav.history.entries, tab.nav.history.index, encode)
-            entries.takeIf { it.isNotEmpty() }
-                ?.let { tab.id to TabSessionEntry(tab.pinned, it, index) }
-        }
-        WindowSession(
-            bounds = window.bounds.value,
-            activeIndex = saved.indexOfFirst { it.first == window.activeId.value }.coerceAtLeast(0),
-            tabs = saved.map { it.second },
+fun TabsController.toSession(
+    encode: (NavKey) -> JsonElement?,
+    layout: TabLayoutSnapshot? = null,
+    groupOf: (WindowId) -> String = { it.key() },
+): TabSession {
+    val saved = layout?.toSaved()
+    return TabSession(
+        windows = windows.map { window ->
+            val tabs = window.tabs.mapNotNull { tab ->
+                val (entries, index) = keepConvertible(tab.nav.history.entries, tab.nav.history.index, encode)
+                entries.takeIf { it.isNotEmpty() }
+                    ?.let { tab.id to TabSessionEntry(tab.pinned, it, index) }
+            }
+            val group = groupOf(window.id)
+            WindowSession(
+                bounds = saved?.groups?.firstOrNull { it.id == group }?.bounds ?: window.bounds.value,
+                activeIndex = tabs.indexOfFirst { it.first == window.activeId.value }.coerceAtLeast(0),
+                tabs = tabs.map { it.second },
+                group = group,
+            )
+        },
+        layout = saved,
+    )
+}
+
+/**
+ * What to hand `TabWorkspace.restore` after a session restore: every window's group, its tabs and selection, and
+ * where its window goes. A window with no saved bounds is left out, so the platform places it.
+ */
+fun restoredLayout(controller: TabsController, groupOf: (WindowId) -> String): TabLayoutSnapshot = TabLayoutSnapshot(
+    groups = controller.windows.mapNotNull { window ->
+        val bounds = window.bounds.value ?: return@mapNotNull null
+        TabGroupSnapshot(
+            id = groupOf(window.id),
+            tabIds = window.tabs.map { it.id.key() },
+            selectedId = window.activeId.value.key(),
+            position = DpOffset(bounds.x, bounds.y),
+            size = DpSize(bounds.width, bounds.height),
         )
     }
 )
 
+/** The bounds [saved] was last seen at: its group's in [layout] when there is one, else its own. */
+private fun WindowSession.lastBounds(layout: SavedTabLayout?): WindowBounds? =
+    layout?.groups?.firstOrNull { it.id == group }?.bounds ?: bounds
+
 /**
- * Applies the "When the app opens" choice. Until onboarding is done only Home is shown, so nothing hides it. The main
+ * Applies the "When the app opens" choice. Until onboarding is done only Home is shown, so nothing hides it. The first
  * window's position and size come back whatever the choice.
  */
 fun TabsController.startSession(
@@ -39,84 +75,91 @@ fun TabsController.startSession(
     decode: (JsonElement) -> NavKey?,
     onScreen: (WindowBounds) -> Boolean = ::isOnScreen,
 ) {
-    val main = windows.first()
-    session?.windows?.firstOrNull()?.bounds?.let { main.bounds.value = it }
+    val first = windows.first()
+    session?.windows?.firstOrNull()?.lastBounds(session.layout)?.let { first.bounds.value = it }
     if (!onboardingDone) return
     when (onLaunch) {
         OnLaunch.Restore -> session?.let { restore(it, decode, onScreen) }
         OnLaunch.Home -> Unit
         OnLaunch.NewTab -> {
             val page = restoredTab(listOf(NewTabRoute), -1)
-            main.tabs.add(page)
+            first.tabs.add(page)
             activate(page.id)
         }
     }
 }
 
 /**
- * Restores [session]'s tabs and torn-out windows. Each history keeps its decodable entries; a tab with none is dropped,
- * and a torn-out window with no tabs left is not recreated. Restored tabs stay parked until first shown.
+ * Restores [session]'s windows, every one alike: each gets its tabs, its own Home (with the Home history it saved) and
+ * its bounds. The first restored window goes into the window the controller starts with; each other one is a new
+ * window. Each history keeps its decodable entries; a tab with none is dropped, and a window left with nothing (not
+ * even its Home) is not recreated. Restored tabs stay parked until first shown.
  */
 fun TabsController.restore(
     session: TabSession,
     decode: (JsonElement) -> NavKey?,
     onScreen: (WindowBounds) -> Boolean = ::isOnScreen,
 ) {
-    // TODO(nucleus3-task7): restore every window alike, each with its own Home.
-    val main = windows.first()
-    val home = main.tabs.first { it.pinned }
-    var mainActive: TabState? = null
+    class Restored(val saved: WindowSession, val home: Pair<List<NavKey>, Int>?, val tabs: List<TabState?>)
 
-    session.windows.forEachIndexed { windowIndex, saved ->
-        val isFirst = windowIndex == 0
-        // Another window's Home: put back into the Home its new window gets.
-        var otherHome: Pair<List<NavKey>, Int>? = null
-        val restored = saved.tabs.map { entry ->
+    val restored = session.windows.map { saved ->
+        var home: Pair<List<NavKey>, Int>? = null
+        val tabs = saved.tabs.map { entry ->
             val (entries, index) = keepConvertible(entry.backStack, entry.index, decode)
             when {
                 entries.isEmpty() -> null
-                entry.pinned && isFirst -> home.also {
-                    it.nav.restoreHistory(entries, index)
-                    markRestored(it)
-                }
+                // One Home per window, whatever the file holds: the first saved Home's history goes into it.
                 entry.pinned -> {
-                    otherHome = entries to index
+                    if (home == null) home = entries to index
                     null
                 }
                 else -> restoredTab(entries, index)
             }
         }
-        val active = restored.getOrNull(saved.activeIndex)
-        val tabs = restored.filterNotNull()
-
-        if (isFirst) {
-            tabs.filter { it !== home }.forEach { main.tabs.add(it) }
-            mainActive = active ?: home
-        } else if (tabs.isNotEmpty()) {
-            // The same check the main window gets: off-screen (a screen since unplugged) opens at the default spot.
-            val bounds = saved.bounds?.takeIf(onScreen) ?: TabsController.DefaultWindowBounds
-            val window = restoredWindow(tabs.first(), bounds)
-            tabs.drop(1).forEach { window.tabs.add(it) }
-            val windowHome = window.tabs.first { it.pinned }
-            otherHome?.let { (entries, index) ->
-                windowHome.nav.restoreHistory(entries, index)
-                markRestored(windowHome)
-            }
-            val homeActive = saved.tabs.getOrNull(saved.activeIndex)?.pinned == true
-            activate((active ?: if (homeActive) windowHome else tabs.first()).id)
-        }
+        Restored(saved, home, tabs)
     }
-    // Last, so the main window ends up focused.
-    activate((mainActive ?: home).id)
+    val kept = restored.filter { window -> window.home != null || window.tabs.any { it != null } }
+
+    val first = windows.first()
+    val actives = kept.mapIndexed { i, window ->
+        val tabs = window.tabs.filterNotNull()
+        val bounds = window.saved.lastBounds(session.layout)
+        val target = if (i == 0) {
+            // The first window: off-screen bounds are checked when its window opens.
+            bounds?.let { first.bounds.value = it }
+            tabs.forEach { first.tabs.add(it) }
+            first
+        } else {
+            // Off-screen (a screen since unplugged) opens at the default spot.
+            val window = restoredWindow(tabs.firstOrNull(), bounds?.takeIf(onScreen) ?: TabsController.DefaultWindowBounds)
+            tabs.drop(1).forEach { window.tabs.add(it) }
+            window
+        }
+        val home = target.tabs.first { it.pinned }
+        window.home?.let { (entries, index) ->
+            home.nav.restoreHistory(entries, index)
+            markRestored(home)
+        }
+        // The tab it showed; Home when that was Home or no longer decodes.
+        window.saved.activeIndex.let(window.tabs::getOrNull) ?: home
+    }
+    // The first window last, so it ends up focused.
+    actives.asReversed().forEach { activate(it.id) }
 }
 
 /**
  * Queues the session on [writes] [TAB_SESSION_SAVE_DEBOUNCE_MS] after tabs, stacks or windows stop changing. Runs until
  * cancelled. The quit save goes on the same queue, so it always lands after any autosave, and quit waits for both.
+ * [layout] is read with the session; a window the user only moved or resized is saved at the next change or on quit.
  */
 @OptIn(FlowPreview::class)
-suspend fun TabSessionStore.autosave(controller: TabsController, writes: PendingWrites = PendingWrites.App) {
-    snapshotFlow { controller.toSession(::encode) }
+suspend fun TabSessionStore.autosave(
+    controller: TabsController,
+    writes: PendingWrites = PendingWrites.App,
+    layout: () -> TabLayoutSnapshot? = { null },
+    groupOf: (WindowId) -> String = { it.key() },
+) {
+    snapshotFlow { controller.toSession(::encode, layout(), groupOf) }
         .debounce(TAB_SESSION_SAVE_DEBOUNCE_MS)
         .collect { session -> writes.launch { write(session) } }
 }

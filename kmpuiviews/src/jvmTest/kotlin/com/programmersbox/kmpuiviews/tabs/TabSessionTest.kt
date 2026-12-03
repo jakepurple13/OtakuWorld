@@ -1,6 +1,9 @@
 package com.programmersbox.kmpuiviews.tabs
 
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
+import dev.nucleusframework.window.tao.TabGroupSnapshot
+import dev.nucleusframework.window.tao.TabLayoutSnapshot
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -554,5 +557,147 @@ class TabSessionTest {
         assertTrue(store.write(next))
         assertEquals(next, store.load())
         assertFalse(temp.exists())
+    }
+
+    private fun home() = TabSessionEntry(pinned = true, backStack = listOf(encoded(Screen.RecentScreen)))
+    private fun page(name: String) = TabSessionEntry(pinned = false, backStack = listOf(encoded(title(name))))
+
+    private fun assertOneHomeFirstEverywhere(controller: TabsController) {
+        controller.windows.forEach { window ->
+            assertTrue(window.tabs.first().pinned, "window ${window.id} starts with Home")
+            assertEquals(1, window.tabs.count { it.pinned }, "window ${window.id} has one Home")
+        }
+    }
+
+    @Test
+    fun `restores three windows each with one Home`() {
+        val session = TabSession(
+            windows = listOf("A", "B", "C").map { name ->
+                WindowSession(activeIndex = 1, tabs = listOf(home(), page(name)))
+            }
+        )
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = session, decode = store::decode, onScreen = { true })
+
+        assertEquals(3, after.windows.size)
+        assertOneHomeFirstEverywhere(after)
+        assertEquals(listOf(title("A"), title("B"), title("C")), after.windows.map { it.active.current })
+    }
+
+    @Test
+    fun `restore drops empty windows`() {
+        val session = TabSession(
+            windows = listOf(
+                // Nothing left once decoded: no window for it, even as the first one.
+                WindowSession(activeIndex = 0, tabs = listOf(TabSessionEntry(pinned = false, backStack = listOf(unknownKey())))),
+                WindowSession(activeIndex = 1, tabs = listOf(home(), page("B"))),
+                // Its Home and its tab no longer decode.
+                WindowSession(
+                    activeIndex = 0,
+                    tabs = listOf(
+                        TabSessionEntry(pinned = true, backStack = listOf(unknownKey())),
+                        TabSessionEntry(pinned = false, backStack = listOf(unknownKey())),
+                    ),
+                ),
+                // Only its Home, as ⌘N leaves the window it came from: a window still.
+                WindowSession(activeIndex = 0, tabs = listOf(home())),
+                WindowSession(activeIndex = 1, tabs = listOf(home(), page("D"))),
+            )
+        )
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = session, decode = store::decode, onScreen = { true })
+
+        assertEquals(listOf(title("B"), Screen.RecentScreen, title("D")), after.windows.map { window -> window.tabs.last().current })
+        assertOneHomeFirstEverywhere(after)
+        assertEquals(after.windows.first().id, after.focusedWindow)
+    }
+
+    @Test
+    fun `restore after a crash never duplicates Home`() {
+        // A file written mid-change: two Home entries in one window, Home not first in another.
+        val session = TabSession(
+            windows = listOf(
+                WindowSession(activeIndex = 0, tabs = listOf(home(), page("A"), home())),
+                WindowSession(activeIndex = 0, tabs = listOf(page("B"), home(), home())),
+            )
+        )
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = session, decode = store::decode, onScreen = { true })
+        // Restoring twice (a relaunch reading the same file into a live controller) adds no Home either.
+        after.restore(session, store::decode, onScreen = { true })
+
+        assertOneHomeFirstEverywhere(after)
+        assertEquals(after.windows.size, after.windows.sumOf { window -> window.tabs.count { it.pinned } })
+    }
+
+    @Test
+    fun `old session file without layout still restores into one window`() {
+        val json = """{"windows":[{"isMain":true,"bounds":{"x":10.0,"y":20.0,"width":900.0,"height":700.0},"activeIndex":2,"tabs":[
+            {"pinned":true,"backStack":[${encoded(Screen.RecentScreen)}]},
+            {"pinned":false,"backStack":[${encoded(title("A"))}]},
+            {"pinned":false,"backStack":[${encoded(title("B"))}]}]}],"version":1}"""
+        file.writeText(json)
+
+        val session = assertNotNull(store.load())
+        assertNull(session.layout)
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = session, decode = store::decode, onScreen = { true })
+
+        assertEquals(1, after.windows.size)
+        assertEquals(listOf(Screen.RecentScreen, title("A"), title("B")), after.main.tabs.map { it.current })
+        assertEquals(title("B"), after.main.active.current)
+        assertEquals(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp), after.main.bounds.value)
+    }
+
+    @Test
+    fun `saved layout gives every window its live position and size`() {
+        val before = newController()
+        val second = before.windowOf(before.open(title("B"), TabOpenMode.NewWindow, before.main.tabs.first().id))
+        // Stale: what the windows were opened with, not where the user moved them.
+        before.main.bounds.value = WindowBounds(0.dp, 0.dp, 100.dp, 100.dp)
+        val layout = TabLayoutSnapshot(
+            groups = listOf(
+                TabGroupSnapshot("w-main", emptyList(), null, DpOffset(10.dp, 20.dp), DpSize(900.dp, 700.dp)),
+                TabGroupSnapshot("w-second", emptyList(), null, DpOffset(300.dp, 200.dp), DpSize(640.dp, 480.dp)),
+            )
+        )
+        val groups = mapOf(before.main.id to "w-main", second.id to "w-second")
+
+        assertTrue(store.write(before.toSession(store::encode, layout, groupOf = { groups.getValue(it) })))
+        val session = assertNotNull(store.load())
+        assertEquals(2, session.layout?.groups?.size)
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = session, decode = store::decode, onScreen = { true })
+
+        assertEquals(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp), after.main.bounds.value)
+        assertEquals(WindowBounds(300.dp, 200.dp, 640.dp, 480.dp), after.windows[1].bounds.value)
+    }
+
+    @Test
+    fun `workspace layout puts each restored window where it was`() {
+        val controller = newController()
+        controller.main.bounds.value = WindowBounds(10.dp, 20.dp, 900.dp, 700.dp)
+        val second = controller.windowOf(controller.open(title("B"), TabOpenMode.NewWindow, controller.main.tabs.first().id))
+        second.bounds.value = WindowBounds(300.dp, 200.dp, 640.dp, 480.dp)
+
+        val layout = restoredLayout(controller, groupOf = { it.key() })
+
+        assertEquals(
+            listOf(
+                TabGroupSnapshot(
+                    controller.main.id.key(), controller.main.tabs.map { it.id.key() }, controller.main.activeId.value.key(),
+                    DpOffset(10.dp, 20.dp), DpSize(900.dp, 700.dp),
+                ),
+                TabGroupSnapshot(
+                    second.id.key(), second.tabs.map { it.id.key() }, second.activeId.value.key(),
+                    DpOffset(300.dp, 200.dp), DpSize(640.dp, 480.dp),
+                ),
+            ),
+            layout.groups,
+        )
     }
 }
