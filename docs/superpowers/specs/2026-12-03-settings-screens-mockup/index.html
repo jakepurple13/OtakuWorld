@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Settings Screens Overhaul</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@20..48,400,0..1,0&display=block">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="top">
+  <h1>Settings screens overhaul</h1>
+  <p>Biometrics, Content &amp; Reading (with Details and Player), Layout, Theme and Colors. Two or three proposals each, every phone is live: tap, toggle, drag, press Play to see motion. Sample data throughout.</p>
+</header>
+<nav class="tabs" id="tabs"><a href="#overview" data-t="overview">Overview</a><label><input type="checkbox" id="slow"> Slow motion ×4</label></nav>
+<main id="main">
+  <section class="scr" id="s-overview">
+    <div class="intro"><div><h2>What moves where</h2><p>Seven screens become four. Details folds into Content &amp; Reading, Player folds into Content &amp; Reading in AnimeWorld only, and Theme and Colors become one screen. Biometrics either stays its own screen or folds into Privacy &amp; Security (proposal C there).</p></div>
+      <div class="today"><b>How to pick</b><ul><li>Each tab has proposals A, B, C; orange key = my pick</li><li>Mix and match freely (e.g. Layout A + Theme B)</li><li>The theme change motion is its own tab</li></ul></div></div>
+    <div class="today" style="margin-bottom:18px;border-color:var(--acc)"><b>Chosen (2026-12-03)</b><ul>
+      <li><a href="#biometrics">Biometrics</a>: A, status hero</li>
+      <li><a href="#content">Content &amp; Reading</a>: A, one page grouped (Details merged, Player in AnimeWorld only)</li>
+      <li><a href="#layout">Layout</a>: D, A's live preview + C's navigation tiles</li>
+      <li><a href="#theme">Theme &amp; Colors</a>: E, one big preview + all color circles, rest of A</li>
+      <li><a href="#motion">Theme change</a>: Sticker peel</li></ul></div>
+    <div class="map">
+      <div class="col"><h3>Today</h3><ul>
+        <li>Appearance<ul><li>Theme <span class="sub">(mode, color, AMOLED, expressive, show blur)</span></li><li>Colors <span class="sub">(color blindness, palette)</span></li><li>Blur Effects</li></ul></li>
+        <li>Behavior<ul><li>Layout</li><li>Content &amp; Reading<ul><li>Details</li><li>Player <span class="sub">(empty in Manga/Novel)</span></li><li>History, app extras</li></ul></li><li>Privacy &amp; Security<ul><li>Biometric Lock</li><li>Incognito Sources</li></ul></li></ul></li></ul></div>
+      <div class="arrow">→</div>
+      <div class="col"><h3>Proposed</h3><ul>
+        <li>Appearance<ul><li class="new">Theme &amp; Colors</li><li>Blur Effects <span class="sub">(gets "Show blur")</span></li></ul></li>
+        <li>Behavior<ul><li>Layout <span class="sub">(redrawn)</span></li><li class="new">Content &amp; Reading<ul><li>Chapter list (was Details)</li><li>Player <span class="sub">(AnimeWorld only)</span></li><li>History, app extras</li></ul></li><li>Privacy &amp; Security<ul><li>App lock <span class="sub">(own screen, or inline)</span></li><li>Incognito Sources</li></ul></li></ul></li>
+        <li class="gone">Details screen</li><li class="gone">Player screen</li><li class="gone">Separate Colors screen</li></ul></div>
+    </div>
+    <div class="legend"><h3>Things that go along with the merge</h3><ul>
+      <li><code>Screen.DetailsSettings</code> and <code>Screen.OtherSettings</code> removed; settings search registry points those entries at Content &amp; Reading.</li>
+      <li><code>ComposeSettingsDsl.playerSettings</code> folds into <code>contentReadingSettings</code> (AnimeWorld Android + desktop).</li>
+      <li>"Show Blur" leaves the Theme screen; the Blur screen already owns blur.</li>
+      <li>Quick-action / deep-link targets for removed screens get redirected.</li></ul></div>
+  </section>
+</main>
+<script src="core.js"></script>
+<script src="biometrics.js"></script>
+<script src="content.js"></script>
+<script src="layout.js"></script>
+<script src="fun.js"></script>
+<script src="theme.js"></script>
+<script>
+{
+  const tabs = document.getElementById('tabs'), main = document.getElementById('main'), lbl = tabs.querySelector('label');
+  for (const s of S.screens) {
+    const a = document.createElement('a'); a.href = '#' + s.id; a.dataset.t = s.id; a.textContent = s.tab; tabs.insertBefore(a, lbl);
+    const sec = document.createElement('section'); sec.className = 'scr'; sec.id = 's-' + s.id; sec.innerHTML = s.html; main.appendChild(sec);
+  }
+  document.querySelectorAll('.phone .scr-in').forEach(el => S.apply(el, S.scheme('Blue', false)));
+  for (const s of S.screens) { try { s.init?.(document.getElementById('s-' + s.id)); } catch (e) { console.error(s.id, e); } }
+  const show = () => {
+    const id = (location.hash || '#overview').slice(1), ok = document.getElementById('s-' + id) ? id : 'overview';
+    document.querySelectorAll('section.scr').forEach(x => x.classList.toggle('on', x.id === 's-' + ok));
+    tabs.querySelectorAll('a').forEach(a => a.classList.toggle('on', a.dataset.t === ok));
+  };
+  addEventListener('hashchange', show); show();
+  document.getElementById('slow').onchange = e => document.documentElement.style.setProperty('--slow', e.target.checked ? 4 : 1);
+}
+</script>
+</body>
+</html>

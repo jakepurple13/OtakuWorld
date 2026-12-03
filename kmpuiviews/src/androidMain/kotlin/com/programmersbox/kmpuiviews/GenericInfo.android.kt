@@ -6,6 +6,9 @@ import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.foundation.layout.padding
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.core.app.TaskStackBuilder
 import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
@@ -68,7 +71,8 @@ actual interface PlatformGenericInfo : KmpGenericInfo {
             val state = widgetChecker(NotificationWidgetReceiver::class.java)
             WidgetAddCard(
                 widgetCheckerState = state.value,
-                description = "View saved notifications straight on your home screen!"
+                description = "View saved notifications straight on your home screen!",
+                modifier = Modifier.padding(horizontal = 16.dp),
             )
         }
 

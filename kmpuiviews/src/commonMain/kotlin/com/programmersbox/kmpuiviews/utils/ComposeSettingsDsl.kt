@@ -13,6 +13,8 @@ class ComposeSettingsDsl {
         private set
     var playerSettings: @Composable () -> Unit = {}
         private set
+    var hasPlayerSettings: Boolean = false
+        private set
     var onboardingSettings: OnboardingScope.() -> Unit = {}
         private set
 
@@ -35,6 +37,7 @@ class ComposeSettingsDsl {
     }
 
     fun playerSettings(block: @Composable () -> Unit) {
+        hasPlayerSettings = true
         val previous = playerSettings
         playerSettings = {
             previous()

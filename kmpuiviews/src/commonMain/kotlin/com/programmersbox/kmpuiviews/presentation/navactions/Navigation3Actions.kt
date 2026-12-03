@@ -174,7 +174,7 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
     }
 
     override fun otherSettings() {
-        push(Screen.OtherSettings)
+        push(Screen.Settings.ContentReading)
     }
 
     override fun workerInfo() {
@@ -215,7 +215,7 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
     override fun integrations() = navigate(Screen.Settings.Integrations)
     override fun translationSettings() = navigate(Screen.Settings.Translation)
     override fun appearance() = navigate(Screen.Settings.Appearance)
-    override fun colors() = navigate(Screen.Settings.Colors)
+    override fun colors() = navigate(Screen.ThemeSettings)
     override fun behaviorSettings() = navigate(Screen.Settings.Behavior)
     override fun layout() = navigate(Screen.Settings.Layout)
     override fun contentReading() = navigate(Screen.Settings.ContentReading)

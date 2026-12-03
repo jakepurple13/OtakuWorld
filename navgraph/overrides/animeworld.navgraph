@@ -5,7 +5,7 @@ edge DetailsScreen.Details -> VideoScreen : GenericAnime.playOrCast
 edge DetailsScreen.Details -> CastRemoteRoute : GenericAnime.startCast
 edge DetailsScreen.Details -> VideoViewerRoute : GenericAnime.DetailActions
 # Settings DSL blocks render inside these screens.
-edge OtherSettings -> SubtitleSettingsRoute : GenericAnime playerSettings
+edge Settings.ContentReading -> SubtitleSettingsRoute : GenericAnime playerSettings
 edge OnboardingScreen -> SubtitleSettingsRoute : GenericAnime onboardingSettings
 
 # Local video library rows open the player through item.videoScreen().

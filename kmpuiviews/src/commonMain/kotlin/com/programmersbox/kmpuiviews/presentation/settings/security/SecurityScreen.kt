@@ -8,12 +8,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
 import com.programmersbox.showcase.annotations.ShowcaseComponent
+import org.jetbrains.compose.resources.stringResource
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.lock_title
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SecurityScreen() {
     SettingsScaffold(
-        title = "Security",
+        title = stringResource(Res.string.lock_title),
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
         BiometricSettings()

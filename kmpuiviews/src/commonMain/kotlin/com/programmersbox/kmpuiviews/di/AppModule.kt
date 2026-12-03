@@ -161,7 +161,7 @@ val appModule = module {
     single { SupabaseAppId(get<AppConfig>().appName.lowercase()) }
 
     viewModel { SettingsSearchViewModel(getAll()) }
-    singleOf(::DefaultSettingsItems) bind SearchRegistryItem::class
+    single { DefaultSettingsItems(hasDownloads = get<KmpGenericInfo>().sourceType in setOf("manga", "anime")) } bind SearchRegistryItem::class
 
     factoryOf(::CollectionStatisticsProvider) bind StatisticsProvider::class
     factoryOf(::MoodStatisticsProvider) bind StatisticsProvider::class

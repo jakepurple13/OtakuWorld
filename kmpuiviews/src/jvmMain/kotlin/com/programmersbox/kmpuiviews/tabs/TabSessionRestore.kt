@@ -71,7 +71,8 @@ fun TabsController.restore(
         val restored = saved.tabs.map { entry ->
             val (entries, index) = keepConvertible(entry.backStack, entry.index, decode)
             when {
-                entries.isEmpty() -> null
+                // A tab whose root page is gone is dropped whole, not left starting at one of its sub-pages.
+                entries.isEmpty() || entry.backStack.firstOrNull()?.let(decode) == null -> null
                 entry.pinned && saved.isMain -> home.also {
                     it.nav.restoreHistory(entries, index)
                     markRestored(it)
