@@ -1,19 +1,13 @@
 package com.programmersbox.kmpuiviews.presentation.settings.behavior
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Cancel
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.DragIndicator
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.SwipeLeft
 import androidx.compose.material.icons.filled.SwipeRight
 import androidx.compose.material3.ButtonGroup
@@ -24,7 +18,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.SwipeToDismissBox
-import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
@@ -32,11 +25,11 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.DetailsChapterSwipeBehavior
+import com.programmersbox.datastore.DetailsChapterSwipeBehaviorHandle
+import com.programmersbox.kmpuiviews.presentation.details.ChapterSwipeBackground
 import com.programmersbox.datastore.NewSettingsHandling
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -69,7 +62,6 @@ fun ChapterSwipeSection(handling: NewSettingsHandling, sourceType: String) {
                 title = stringResource(if (isAnime) Res.string.swipe_demo_title_episode else Res.string.swipe_demo_title),
                 startToEnd = startToEnd,
                 endToStart = endToStart,
-                isAnime = isAnime,
             )
 
             SwipePicker(
@@ -99,59 +91,31 @@ private fun behaviorLabel(behavior: DetailsChapterSwipeBehavior, isAnime: Boolea
     }
 )
 
-private fun behaviorIcon(behavior: DetailsChapterSwipeBehavior): ImageVector = when (behavior) {
-    DetailsChapterSwipeBehavior.MarkAsRead -> Icons.Default.Check
-    DetailsChapterSwipeBehavior.Read -> Icons.Default.PlayArrow
-    DetailsChapterSwipeBehavior.Nothing -> Icons.Default.Cancel
-}
-
-// Same colors and icons as the details chapter row, but the row always springs back.
+// Same background as the details chapter row; confirmValueChange = false so the row always springs back.
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun SwipeDemoRow(
     title: String,
     startToEnd: DetailsChapterSwipeBehavior,
     endToStart: DetailsChapterSwipeBehavior,
-    isAnime: Boolean,
 ) {
-    val dismissState = rememberSwipeToDismissBoxState()
+    val dismissState = rememberSwipeToDismissBoxState(confirmValueChange = { false })
+    val behavior = DetailsChapterSwipeBehaviorHandle(
+        detailsChapterSwipeBehaviorStartToEnd = startToEnd,
+        detailsChapterSwipeBehaviorEndToStart = endToStart,
+    )
 
     SwipeToDismissBox(
         state = dismissState,
-        onDismiss = {},
         enableDismissFromStartToEnd = startToEnd != DetailsChapterSwipeBehavior.Nothing,
         enableDismissFromEndToStart = endToStart != DetailsChapterSwipeBehavior.Nothing,
-        backgroundContent = {
-            val direction = dismissState.dismissDirection
-            if (direction == SwipeToDismissBoxValue.Settled) return@SwipeToDismissBox
-            val behavior = if (direction == SwipeToDismissBoxValue.StartToEnd) startToEnd else endToStart
-            val startSide = direction == SwipeToDismissBoxValue.StartToEnd
-            Box(
-                contentAlignment = if (startSide) Alignment.CenterStart else Alignment.CenterEnd,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .alpha(dismissState.progress.coerceIn(0f, 1f))
-                    .background(
-                        if (startSide) MaterialTheme.colorScheme.primaryContainer
-                        else MaterialTheme.colorScheme.secondaryContainer
-                    )
-                    .padding(horizontal = 20.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    if (startSide) Icon(behaviorIcon(behavior), null)
-                    Text(behaviorLabel(behavior, isAnime))
-                    if (!startSide) Icon(behaviorIcon(behavior), null)
-                }
-            }
-        },
-        modifier = Modifier
-            .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+        backgroundContent = { ChapterSwipeBackground(dismissState, behavior, updatedIsRead = false) },
+        modifier = Modifier.fillMaxWidth()
     ) {
-        Surface(color = MaterialTheme.colorScheme.surfaceContainerHighest) {
+        Surface(
+            shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerHighest
+        ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
