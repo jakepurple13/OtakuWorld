@@ -29,6 +29,7 @@ import androidx.activity.compose.LocalActivity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.BatteryAlert
 import androidx.compose.material.icons.filled.BlurOn
 import androidx.compose.material.icons.filled.Cast
 import androidx.compose.material.icons.filled.CastConnected
@@ -44,6 +45,7 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -105,6 +107,7 @@ import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.anime.shared.videos.ViewVideoScreen
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
+import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.asState
 import com.programmersbox.helpfulutils.requestPermissions
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -122,6 +125,7 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.PreferenceSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.ShowWhen
+import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -504,6 +508,7 @@ class GenericAnime(
             val player by useNewPlayer.asState()
             val ignoreSsl = animeDataStoreHandling.ignoreSsl
             val ignoreSslState by ignoreSsl.asState()
+            val settingsHandling: NewSettingsHandling = koinInject()
             var playerBlur by videoPlayerBlur.asState()
             val context = LocalContext.current
             val upscalingSupport by produceState<UpscalingSupport?>(null) { value = AndroidUpscalingSupport.get(context) }
@@ -527,6 +532,16 @@ class GenericAnime(
 
                 item {
                     SwitchSetting(
+                        settingTitle = { Text(stringResource(R.string.video_player_blur)) },
+                        summaryValue = { Text(stringResource(R.string.video_player_blur_description)) },
+                        settingIcon = { Icon(Icons.Default.BlurOn, null, modifier = Modifier.fillMaxSize()) },
+                        value = playerBlur,
+                        updateValue = { playerBlur = it }
+                    )
+                }
+
+                item {
+                    SwitchSetting(
                         settingTitle = { Text(stringResource(R.string.use_new_player)) },
                         summaryValue = { Text(stringResource(R.string.use_new_player_description)) },
                         settingIcon = { Icon(Icons.Default.PersonalVideo, null, modifier = Modifier.fillMaxSize()) },
@@ -538,18 +553,25 @@ class GenericAnime(
                 item {
                     SwitchSetting(
                         settingTitle = { Text(stringResource(id = R.string.ignore_ssl)) },
+                        summaryValue = { Text(stringResource(R.string.ignore_ssl_description)) },
                         settingIcon = { Icon(Icons.Default.Security, null, modifier = Modifier.fillMaxSize()) },
                         value = ignoreSslState
                     ) { scope.launch { ignoreSsl.set(it) } }
                 }
 
                 item {
-                    SwitchSetting(
-                        settingTitle = { Text(stringResource(R.string.video_player_blur)) },
-                        summaryValue = { Text(stringResource(R.string.video_player_blur_description)) },
-                        settingIcon = { Icon(Icons.Default.BlurOn, null, modifier = Modifier.fillMaxSize()) },
-                        value = playerBlur,
-                        updateValue = { playerBlur = it }
+                    val batteryPercent = settingsHandling.batteryPercent
+                    val slider by batteryPercent.rememberPreference()
+                    var sliderValue by remember(slider) { mutableFloatStateOf(slider.toFloat()) }
+
+                    SliderSetting(
+                        sliderValue = sliderValue,
+                        settingTitle = { Text(stringResource(com.programmersbox.uiviews.R.string.battery_alert_percentage)) },
+                        settingSummary = { Text(stringResource(com.programmersbox.uiviews.R.string.battery_default)) },
+                        settingIcon = { Icon(Icons.Default.BatteryAlert, null) },
+                        range = 1f..100f,
+                        updateValue = { sliderValue = it },
+                        onValueChangedFinished = { scope.launch { batteryPercent.set(sliderValue.toInt()) } }
                     )
                 }
             }
