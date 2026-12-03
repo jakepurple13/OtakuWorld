@@ -171,7 +171,7 @@ private fun LockHero(summary: LockSummary) {
         label = "orbContent"
     )
 
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp),

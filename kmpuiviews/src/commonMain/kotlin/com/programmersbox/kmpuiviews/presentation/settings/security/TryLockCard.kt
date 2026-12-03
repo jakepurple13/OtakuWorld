@@ -112,7 +112,7 @@ fun TryLockCard(onTest: (onResult: (Boolean) -> Unit) -> Unit) {
         label = "scanLine"
     )
 
-    ElevatedCard(Modifier.fillMaxWidth()) {
+    ElevatedCard(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp),

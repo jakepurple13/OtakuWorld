@@ -354,11 +354,11 @@ fun MarkReadOnDownloadSettings(handling: NewSettingsHandling) {
         else Res.string.download_mark_read
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = Modifier.padding(horizontal = 16.dp)) {
         Text(
             stringResource(Res.string.when_downloading),
             style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.padding(start = 16.dp, bottom = 4.dp)
+            modifier = Modifier.padding(bottom = 4.dp)
         )
         listOf(false to stringResource(Res.string.download_keep_unread), true to markLabel)
             .forEachIndexed { index, (value, label) ->

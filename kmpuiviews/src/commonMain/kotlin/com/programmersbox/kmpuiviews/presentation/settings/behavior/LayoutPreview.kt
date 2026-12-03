@@ -184,7 +184,7 @@ private fun PreviewNavBar(
     modifier: Modifier = Modifier,
 ) {
     val spatial = spring<Dp>(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow)
-    val horizontal by animateDpAsState(if (floating) 36.dp else 0.dp, spatial)
+    val horizontal by animateDpAsState(if (floating) 10.dp else 0.dp, spatial)
     val bottom by animateDpAsState(if (floating) 8.dp else 0.dp, spatial)
     val corner by animateDpAsState(if (floating) 20.dp else 0.dp, spatial)
     val height by animateDpAsState(if (floating) 40.dp else 46.dp, spatial)
@@ -207,8 +207,8 @@ private fun PreviewNavBar(
             .clip(shape)
             .background(container),
     ) {
-        Icon(Icons.Default.Schedule, null, tint = iconTint, modifier = Modifier.size(18.dp))
-        Icon(Icons.Default.Favorite, null, tint = iconTint, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.Schedule, null, tint = iconTint, modifier = Modifier.size(14.dp))
+        Icon(Icons.Default.Favorite, null, tint = iconTint, modifier = Modifier.size(14.dp))
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
@@ -217,18 +217,18 @@ private fun PreviewNavBar(
                 .height(28.dp)
                 .clip(RoundedCornerShape(14.dp))
                 .background(MaterialTheme.colorScheme.primaryContainer)
-                .padding(horizontal = 10.dp),
+                .padding(horizontal = 6.dp),
         ) {
             val onPrimary = MaterialTheme.colorScheme.onPrimaryContainer
             if (middle == MiddleNavigationAction.Multiple && multiple != null) {
-                Icon(multiple.startAction.previewIcon(), null, tint = onPrimary, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(8.dp))
-                Icon(multiple.endAction.previewIcon(), null, tint = onPrimary, modifier = Modifier.size(18.dp))
+                Icon(multiple.startAction.previewIcon(), null, tint = onPrimary, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(4.dp))
+                Icon(multiple.endAction.previewIcon(), null, tint = onPrimary, modifier = Modifier.size(14.dp))
             } else {
-                Icon(middle.previewIcon(), null, tint = onPrimary, modifier = Modifier.size(18.dp))
+                Icon(middle.previewIcon(), null, tint = onPrimary, modifier = Modifier.size(14.dp))
             }
         }
-        Icon(Icons.Default.Notifications, null, tint = iconTint, modifier = Modifier.size(18.dp))
-        Icon(Icons.Default.Settings, null, tint = iconTint, modifier = Modifier.size(18.dp))
+        Icon(Icons.Default.Notifications, null, tint = iconTint, modifier = Modifier.size(14.dp))
+        Icon(Icons.Default.Settings, null, tint = iconTint, modifier = Modifier.size(14.dp))
     }
 }

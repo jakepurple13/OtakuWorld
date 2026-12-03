@@ -1155,7 +1155,7 @@
     <string name="lock_biometric_title">Fingerprint or face</string>
     <string name="lock_biometric_summary">Strong biometrics (Class 3)</string>
     <string name="lock_credential_title">PIN, pattern or password</string>
-    <string name="lock_credential_summary">Your phone\'s screen lock</string>
+    <string name="lock_credential_summary">Your phone's screen lock</string>
     <string name="lock_ready">Ready</string>
     <string name="lock_not_set_up">Not set up · Set up ›</string>
     <string name="lock_try_it">Try it</string>
@@ -1163,7 +1163,7 @@
     <string name="lock_tap_to_test">Tap to test</string>
     <string name="lock_scanning">Scanning…</string>
     <string name="lock_success">Unlocked. The lock works.</string>
-    <string name="lock_failure">Didn\'t match. Try again.</string>
+    <string name="lock_failure">Didn't match. Try again.</string>
     <string name="layout_phone">Phone</string>
     <string name="layout_tablet">Tablet</string>
     <string name="layout_library_grid">Library grid</string>

@@ -34,7 +34,7 @@ fun HistoryLimitCard(dataStoreHandling: DataStoreHandling) {
     // Only persist when the drag ends, not on every frame.
     var sliderValue by remember(historySave) { mutableFloatStateOf(historySave.toFloat()) }
 
-    ElevatedCard {
+    ElevatedCard(Modifier.padding(horizontal = 16.dp)) {
         Column(
             verticalArrangement = Arrangement.spacedBy(4.dp),
             modifier = Modifier.padding(16.dp)
