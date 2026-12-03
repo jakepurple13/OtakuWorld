@@ -753,6 +753,39 @@ class TabSessionTest {
         assertEquals(WindowBounds(300.dp, 200.dp, 900.dp, 700.dp), store.load()?.windows?.first()?.bounds)
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `a drag's stream of moves reads the layout once, after they settle`() = runTest {
+        val controller = newController()
+        var position = DpOffset(10.dp, 20.dp)
+        var layoutReads = 0
+        val layout = {
+            layoutReads++
+            TabLayoutSnapshot(listOf(TabGroupSnapshot(controller.main.id.key(), emptyList(), null, position, DpSize(900.dp, 700.dp))))
+        }
+        val changes = WindowLayoutChanges()
+        val writes = PendingWrites(backgroundScope)
+        backgroundScope.launch { store.autosave(controller, writes, layout, layoutChanges = changes) }
+        advanceTimeBy(TAB_SESSION_SAVE_DEBOUNCE_MS + 100)
+        runCurrent()
+        val readsAfterFirstSave = layoutReads
+
+        // A drag: a move event every frame for half a second.
+        repeat(30) { i ->
+            position = DpOffset((10 + i * 10).dp, 20.dp)
+            changes.changed()
+            Snapshot.sendApplyNotifications()
+            advanceTimeBy(16)
+            runCurrent()
+        }
+        assertEquals(readsAfterFirstSave, layoutReads)
+
+        advanceTimeBy(TAB_SESSION_SAVE_DEBOUNCE_MS + 100)
+        runCurrent()
+        assertEquals(readsAfterFirstSave + 1, layoutReads)
+        assertEquals(WindowBounds(300.dp, 20.dp, 900.dp, 700.dp), store.load()?.windows?.first()?.bounds)
+    }
+
     @Test
     fun `restore puts an off-screen first window at the default spot`() {
         val offScreen = WindowBounds(5000.dp, 4000.dp, 900.dp, 700.dp)

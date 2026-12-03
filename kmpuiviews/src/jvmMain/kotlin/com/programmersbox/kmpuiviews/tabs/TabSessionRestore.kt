@@ -13,7 +13,9 @@ import dev.nucleusframework.window.tao.TabGroupSnapshot
 import dev.nucleusframework.window.tao.TabLayoutSnapshot
 import dev.nucleusframework.window.tao.TaoMonitors
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.serialization.json.JsonElement
 
 /** How long tab, stack and window changes settle before the session is written. */
@@ -158,8 +160,9 @@ fun TabsController.restore(
 /**
  * Queues the session on [writes] [TAB_SESSION_SAVE_DEBOUNCE_MS] after tabs, stacks or windows stop changing. Runs until
  * cancelled. The quit save goes on the same queue, so it always lands after any autosave, and quit waits for both.
- * [layout] is read with the session. Window bounds are not Compose state, so [layoutChanges] tells it a window moved or
- * was resized: that saves too, after the same debounce.
+ * Window bounds are not Compose state, so [layoutChanges] tells it a window moved or was resized: that saves too, after
+ * the same debounce. Only the changes are watched; the session, with [layout], is built once they settle, so a drag's
+ * stream of moves costs a counter bump each, not an encode and a workspace snapshot.
  */
 @OptIn(FlowPreview::class)
 suspend fun TabSessionStore.autosave(
@@ -169,12 +172,14 @@ suspend fun TabSessionStore.autosave(
     groupOf: (WindowId) -> String = { it.key() },
     layoutChanges: WindowLayoutChanges? = null,
 ) {
-    snapshotFlow {
-        layoutChanges?.revision
-        controller.toSession(::encode, layout(), groupOf)
-    }
+    val tabs = snapshotFlow { controller.toSession(::encode, null, groupOf) }
+    val moves = layoutChanges?.let { changes -> snapshotFlow { changes.revision } } ?: flowOf(0)
+    combine(tabs, moves) { _, _ -> }
         .debounce(TAB_SESSION_SAVE_DEBOUNCE_MS)
-        .collect { session -> writes.launch { write(session) } }
+        .collect {
+            val session = controller.toSession(::encode, layout(), groupOf)
+            writes.launch { write(session) }
+        }
 }
 
 /** Bumped on every window move or resize, which [autosave] watches: a window's bounds are not Compose state. */
