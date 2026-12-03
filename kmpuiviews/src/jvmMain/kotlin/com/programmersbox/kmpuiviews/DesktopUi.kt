@@ -124,6 +124,7 @@ import com.programmersbox.kmpuiviews.tabs.restoredLayout
 import com.programmersbox.kmpuiviews.tabs.SystemQuitWindow
 import com.programmersbox.kmpuiviews.tabs.WindowLayoutChanges
 import dev.nucleusframework.window.tao.TabLayoutSnapshot
+import dev.nucleusframework.window.tao.TaoWindow
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.unit.DpRect
 import java.util.concurrent.atomic.AtomicReference
@@ -391,6 +392,10 @@ private fun NucleusApplicationScope.InternalDesktopUi(
             val lastLayout = remember { AtomicReference<TabLayoutSnapshot?>(null) }
             // Every window move or resize, so a moved window is saved without waiting for a tab change or the quit.
             val layoutChanges = remember { WindowLayoutChanges() }
+            // Windows already listened to: their move and resize listeners have no public removal, so a window's body
+            // re-entering composition must not add them again. Tao's destroy takes a window out. TaoWindow keeps
+            // identity equality.
+            val listenedWindows = remember { HashSet<TaoWindow>() }
             LaunchedEffect(tabsController, sessionStore) {
                 sessionStore.autosave(
                     tabsController,
@@ -502,8 +507,7 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                     appColors = contentColors,
                     // No window left.
                     onLastWindowClosed = { quitFlow.requestQuit(QuitSource.WindowClose) },
-                    // Closing a window closes its tabs; the last one's close quits; an OS quit asking each window is
-                    // one quit for all of them.
+                    // Closing a window closes its tabs; the last one's close quits.
                     onWindowCloseRequest = quitFlow::onWindowCloseRequest,
                     onAppColors = { contentColors = it },
                     onAnyKey = { launchRun.skip() },
@@ -517,8 +521,11 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                     val taoWindow = nucleusWindow.unsafe.taoWindow
                     LaunchedEffect(taoWindow) {
                         // Multi-cast listeners with no public removal: they go with the window.
-                        taoWindow?.onMoved { _, _ -> layoutChanges.changed() }
-                        taoWindow?.onResized { _, _ -> layoutChanges.changed() }
+                        if (taoWindow != null && listenedWindows.add(taoWindow)) {
+                            taoWindow.onMoved { _, _ -> layoutChanges.changed() }
+                            taoWindow.onResized { _, _ -> layoutChanges.changed() }
+                            taoWindow.onDestroyed { listenedWindows.remove(taoWindow) }
+                        }
                     }
                     // Every window hides while the quit overlay plays over the quitting one.
                     LaunchedEffect(quitController.hideMainWindow) {
