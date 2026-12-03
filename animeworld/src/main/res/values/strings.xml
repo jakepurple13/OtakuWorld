@@ -111,4 +111,5 @@
     <string name="anime_favorites_provider">Anime Favorites</string>
     <string name="anime_lists_provider">Anime Lists</string>
     <string name="anime_incognito_provider">Anime Incognito</string>
+    <string name="casting_files_header">Casting &amp; files</string>
 </resources>

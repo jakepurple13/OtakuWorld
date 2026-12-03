@@ -128,6 +128,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.ShowWhen
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.settings.general.blur.BlurGroupHeader
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
@@ -438,6 +439,8 @@ class GenericAnime(
             val context = LocalContext.current
             var folderLocation by remember { mutableStateOf(context.folderLocation) }
             val activity = LocalActivity.current
+
+            BlurGroupHeader(stringResource(R.string.casting_files_header))
 
             CategoryGroup {
                 item {

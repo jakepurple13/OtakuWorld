@@ -15,7 +15,6 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Animation
 import androidx.compose.material.icons.filled.BlurOff
 import androidx.compose.material.icons.filled.BlurOn
-import androidx.compose.material.icons.filled.ChangeHistory
 import androidx.compose.material.icons.filled.ColorLens
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.LocationOn
@@ -43,7 +42,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,11 +49,9 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.GridChoice
 import com.programmersbox.datastore.MiddleNavigationAction
 import com.programmersbox.datastore.NewSettingsHandling
-import com.programmersbox.datastore.asState
 import com.programmersbox.datastore.rememberFloatingNavigation
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -63,7 +59,6 @@ import com.programmersbox.kmpuiviews.presentation.components.item
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.components.settings.ListSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.ShowWhen
-import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.settingsDialog
 import com.programmersbox.kmpuiviews.presentation.components.visibleName
@@ -77,8 +72,6 @@ import otakuworld.kmpuiviews.generated.resources.download_keep_unread
 import otakuworld.kmpuiviews.generated.resources.download_mark_read
 import otakuworld.kmpuiviews.generated.resources.download_mark_watched
 import otakuworld.kmpuiviews.generated.resources.general_menu_title
-import otakuworld.kmpuiviews.generated.resources.history_save_summary
-import otakuworld.kmpuiviews.generated.resources.history_save_title
 import otakuworld.kmpuiviews.generated.resources.share_chapters
 import otakuworld.kmpuiviews.generated.resources.show_download_button
 import otakuworld.kmpuiviews.generated.resources.show_list_detail_pane_for_lists
@@ -285,28 +278,6 @@ fun MarkReadOnDownloadSettings(handling: NewSettingsHandling) {
                     shapes = ListItemDefaults.segmentedShapes(index = index, count = 2)
                 )
             }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun HistorySettings(dataStoreHandling: DataStoreHandling) {
-    var historySave by dataStoreHandling.historySave.asState()
-    // Only persist when the drag ends, not on every frame.
-    var sliderValue by remember(historySave) { mutableFloatStateOf(historySave.toFloat()) }
-
-    ElevatedCard(
-        shape = ListItemDefaults.segmentedShapes(2, 3).shape,
-    ) {
-        SliderSetting(
-            sliderValue = sliderValue,
-            settingTitle = { Text(stringResource(Res.string.history_save_title)) },
-            settingSummary = { Text(stringResource(Res.string.history_save_summary)) },
-            settingIcon = { Icon(Icons.Default.ChangeHistory, null) },
-            range = -1f..100f,
-            updateValue = { sliderValue = it },
-            onValueChangedFinished = { historySave = sliderValue.toInt() }
-        )
     }
 }
 

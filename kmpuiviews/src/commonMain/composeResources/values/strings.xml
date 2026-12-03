@@ -1125,4 +1125,23 @@
     <string name="worker_kv_owner">Owner</string>
     <string name="worker_kv_run_count">Run count</string>
     <string name="worker_kv_last_result">Last result</string>
+    <string name="chapter_list_header">Chapter list</string>
+    <string name="episode_list_header">Episode list</string>
+    <string name="swipe_right">Swipe right</string>
+    <string name="swipe_left">Swipe left</string>
+    <string name="swipe_nothing">Nothing</string>
+    <string name="swipe_mark_read">Mark read</string>
+    <string name="swipe_mark_watched">Mark watched</string>
+    <string name="swipe_read">Read</string>
+    <string name="swipe_watch">Watch</string>
+    <string name="swipe_demo_title">Chapter 112 · The Long Night</string>
+    <string name="swipe_demo_title_episode">Episode 112 · The Long Night</string>
+    <string name="swipe_demo_hint">Drag me</string>
+    <string name="player_header">Player</string>
+    <string name="history_header">History</string>
+    <string name="history_items_kept">items kept in history</string>
+    <string name="history_no_limit">No limit</string>
+    <string name="history_default_label">Default 50</string>
+    <string name="history_max_label">100</string>
+    <string name="text_size_header">Text size</string>
 </resources>
