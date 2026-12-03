@@ -31,6 +31,21 @@ private class FakeBitmap : ImageBitmap {
 @OptIn(ExperimentalCoroutinesApi::class)
 class PeelControllerTest {
     @Test
+    fun snapToCancelsAndAppliesInstantly() = runTest {
+        val controller = PeelController("a") { FakeBitmap() }
+        val gate = CompletableDeferred<Unit>()
+        val job = launch { controller.change("b") { gate.await() } }
+        advanceUntilIdle()
+        assertNotNull(controller.overlay)
+        controller.snapTo("c")
+        advanceUntilIdle()
+        assertEquals("c", controller.displayed)
+        assertNull(controller.overlay)
+        assertEquals(0f, controller.progress)
+        assertTrue(job.isCompleted)
+    }
+
+    @Test
     fun snapshotFailureAppliesInstantly() = runTest {
         val controller = PeelController("a") { null }
         controller.change("b") { error("animate must not run") }

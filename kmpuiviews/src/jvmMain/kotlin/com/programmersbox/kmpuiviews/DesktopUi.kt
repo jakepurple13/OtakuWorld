@@ -108,6 +108,7 @@ import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandlerImpl
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
+import com.programmersbox.kmpuiviews.theme.LocalThemePeelModifier
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
 import com.programmersbox.kmpuiviews.updates.DataStoreUpdatePrefs
 import com.programmersbox.kmpuiviews.updates.BackgroundReadyBanner
@@ -762,6 +763,7 @@ internal fun OtakuDecoratedWindow(
                 CompositionLocalProvider(LocalAwtWindow provides window) {
                     OtakuMaterialTheme(
                         settingsHandling = koinInject(),
+                        wrapContent = false,
                     ) {
                         val colorScheme = MaterialTheme.colorScheme
                         SideEffect { appColorScheme = colorScheme }
@@ -794,7 +796,7 @@ internal fun OtakuDecoratedWindow(
                         }
 
                         // One child for the window's layout: the Surface clips to its bounds, the overlay does not.
-                        Box(modifier = Modifier.fillMaxSize()) {
+                        Box(modifier = Modifier.fillMaxSize().then(LocalThemePeelModifier.current)) {
                             Surface(modifier = Modifier.fillMaxSize()) {
                                 CompositionLocalProvider(
                                     LocalNavHostPadding provides PaddingValues()

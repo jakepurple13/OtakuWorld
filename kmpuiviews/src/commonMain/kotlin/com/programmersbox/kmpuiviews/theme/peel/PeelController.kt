@@ -28,6 +28,15 @@ class PeelController<T>(
 
     private var current: Job? = null
 
+    /** Applies [target] immediately: cancels any running change and drops the overlay. */
+    fun snapTo(target: T) {
+        current?.cancel()
+        current = null
+        displayed = target
+        overlay = null
+        progress = 0f
+    }
+
     suspend fun change(target: T, animate: suspend (onFrame: (Float) -> Unit) -> Unit) {
         current?.cancelAndJoin()
         coroutineScope {
