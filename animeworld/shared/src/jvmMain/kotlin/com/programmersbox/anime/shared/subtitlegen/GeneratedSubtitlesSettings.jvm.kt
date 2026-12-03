@@ -58,8 +58,10 @@ import com.programmersbox.anime.shared.videoexport.VideoExportManager
 import com.programmersbox.anime.shared.videos.SectionHeader
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
+import io.github.vinceglb.filekit.FileKit
+import io.github.vinceglb.filekit.dialogs.openFilePicker
+import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
 import java.io.File
-import javax.swing.JFileChooser
 
 /** "X MB" below 1 GB, otherwise "X.X GB" (decimal units, matching the model size labels). */
 internal fun formatDownloadedBytes(bytes: Long): String {
@@ -177,9 +179,10 @@ internal actual fun GeneratedSubtitlesSettings() {
         leadingContent = { Icon(Icons.Default.Add, null) },
         modifier = Modifier.clickable {
             addError = null
-            // Same as VideoExportScreen: the chooser runs on the Compose/Swing event thread.
-            chooseFile("Choose a whisper.cpp model")?.let { file ->
-                scope.launch { addError = (store.addCustom(file) as? AddModelResult.Rejected)?.message }
+            scope.launch {
+                chooseFile("Choose a whisper.cpp model")?.let { file ->
+                    addError = (store.addCustom(file) as? AddModelResult.Rejected)?.message
+                }
             }
         },
     )
@@ -256,8 +259,8 @@ internal actual fun GeneratedSubtitlesSettings() {
                     OutlinedButton(onClick = installer::install) { Text("Download now") }
                 }
                 OutlinedButton(onClick = {
-                    chooseFile("Choose whisper-cli")?.let { file ->
-                        scope.launch { settings.whisperPath.set(file.absolutePath) }
+                    scope.launch {
+                        chooseFile("Choose whisper-cli")?.let { file -> settings.whisperPath.set(file.absolutePath) }
                     }
                 }) { Text("Choose…") }
             }
@@ -273,7 +276,9 @@ internal actual fun GeneratedSubtitlesSettings() {
         onUseAutomatic = { scope.launch { settings.ffmpegPath.set("") } },
         onDownload = ffmpegInstaller::install,
         onChoose = {
-            chooseFile("Choose ffmpeg")?.let { file -> scope.launch { settings.ffmpegPath.set(file.absolutePath) } }
+            scope.launch {
+                chooseFile("Choose ffmpeg")?.let { file -> settings.ffmpegPath.set(file.absolutePath) }
+            }
         },
     )
 
@@ -504,7 +509,4 @@ private fun Meter(label: String, value: Int) {
     }
 }
 
-private fun chooseFile(title: String): File? {
-    val chooser = JFileChooser().apply { dialogTitle = title }
-    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
-}
+private suspend fun chooseFile(title: String): File? = FileKit.openFilePicker(dialogSettings = FileKitDialogSettings(title = title))?.file

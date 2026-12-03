@@ -65,8 +65,12 @@ import org.koin.compose.koinInject
 import java.awt.Desktop
 import java.awt.Toolkit
 import java.awt.datatransfer.StringSelection
+import io.github.vinceglb.filekit.FileKit
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.dialogs.FileKitDialogSettings
+import io.github.vinceglb.filekit.dialogs.openDirectoryPicker
+import io.github.vinceglb.filekit.dialogs.openFilePicker
 import java.io.File
-import javax.swing.JFileChooser
 
 /** Export screen for the downloaded video at [path]. */
 @Serializable
@@ -130,8 +134,8 @@ fun VideoExportScreen(route: VideoExportRoute) {
                     install = install,
                     onDownload = installer::install,
                     onChoose = {
-                        chooseFile()?.let {
-                            scope.launch {
+                        scope.launch {
+                            chooseFile()?.let {
                                 settings.ffmpegPath.set(it.absolutePath)
                                 ffmpegLookup++
                             }
@@ -278,6 +282,7 @@ private fun ExportForm(
     }
 
     OptionGroup("Save to") {
+        val scope = rememberCoroutineScope()
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Text(
                 output.absolutePath,
@@ -287,7 +292,7 @@ private fun ExportForm(
                 overflow = TextOverflow.MiddleEllipsis,
                 modifier = Modifier.weight(1f)
             )
-            OutlinedButton(onClick = { chooseFolder(folder)?.let { folder = it } }) { Text("Change…") }
+            OutlinedButton(onClick = { scope.launch { chooseFolder(folder)?.let { folder = it } } }) { Text("Change…") }
         }
     }
 
@@ -444,15 +449,10 @@ private fun Stat(label: String, value: String) {
     }
 }
 
-private fun chooseFolder(current: File): File? {
-    val chooser = JFileChooser(current).apply { fileSelectionMode = JFileChooser.DIRECTORIES_ONLY }
-    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
-}
+private suspend fun chooseFolder(current: File): File? =
+    FileKit.openDirectoryPicker(directory = PlatformFile(current))?.file
 
-private fun chooseFile(): File? {
-    val chooser = JFileChooser().apply { dialogTitle = "Choose ffmpeg" }
-    return if (chooser.showOpenDialog(null) == JFileChooser.APPROVE_OPTION) chooser.selectedFile else null
-}
+private suspend fun chooseFile(): File? = FileKit.openFilePicker(dialogSettings = FileKitDialogSettings(title = "Choose ffmpeg"))?.file
 
 private fun showInFolder(file: File) {
     if (!Desktop.isDesktopSupported()) return

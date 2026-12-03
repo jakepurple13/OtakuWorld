@@ -732,8 +732,6 @@ internal fun OtakuDecoratedWindow(
                 }
             },
         ) {
-            // TODO(nucleus3-task3): Tao windows have no AWT window, so LocalAwtWindow is no longer provided (stays null)
-            //  until its readers move to LocalNucleusWindow.
             KmpLocalCompositionSetup {
                 OtakuMaterialTheme(
                     settingsHandling = koinInject(),

@@ -13,14 +13,13 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
-import androidx.compose.ui.awt.ComposeWindow
-import androidx.compose.ui.awt.LocalAwtWindow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSetting
 import com.programmersbox.anime.shared.videoplayer.upscaling.desktopUpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.taoGraphicsApi
 import com.programmersbox.datastore.asState
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.PreferenceSetting
@@ -38,8 +37,7 @@ fun DesktopPlayerSettings() {
         }
         CategoryGroup {
             item {
-                val window = LocalAwtWindow.current as? ComposeWindow
-                val support = remember(window) { desktopUpscalingSupport(window?.renderApi) }
+                val support = remember { desktopUpscalingSupport(taoGraphicsApi()) }
                 UpscalingSetting(support, isPhone = false)
             }
         }
