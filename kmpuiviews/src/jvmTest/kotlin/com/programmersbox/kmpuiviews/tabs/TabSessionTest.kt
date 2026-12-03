@@ -283,6 +283,27 @@ class TabSessionTest {
     }
 
     @Test
+    fun removedKeyTabIsSkippedFromSavedFile() {
+        val recent = store.encode(Screen.RecentScreen).toString()
+        val blur = store.encode(Screen.Settings.Blur).toString()
+        file.writeText(
+            """{"windows":[{"isMain":true,"activeIndex":0,"tabs":[
+                {"pinned":true,"backStack":[$recent]},
+                {"pinned":false,"backStack":[{"type":"details_settings"},$blur]},
+                {"pinned":false,"backStack":[$blur,{"type":"details_settings"}]}
+            ]}],"version":1}"""
+        )
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = store.load(), decode = store::decode)
+
+        assertEquals(
+            listOf(listOf<NavKey>(Screen.RecentScreen), listOf<NavKey>(Screen.Settings.Blur)),
+            after.main.stacks(),
+        )
+    }
+
+    @Test
     fun restoreSkipsUnknownKeys() {
         val session = TabSession(
             windows = listOf(

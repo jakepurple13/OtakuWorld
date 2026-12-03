@@ -149,7 +149,6 @@ private fun EntryProviderScope<NavKey>.settingsEntryGraph(
 
     entry<Screen.PrereleaseScreen> { PrereleaseScreen() }
 
-    twoPaneEntry<Screen.OtherSettings> { ContentReadingScreen() }
 
     twoPaneEntry<Screen.MoreSettings> {
         MoreSettingsScreen()
@@ -223,7 +222,6 @@ private fun EntryProviderScope<NavKey>.settingsEntryGraph(
     entry<Screen.UrlOpener> { UrlOpenerScreen() }
     entry<Screen.ColorHelper> { ColorHelperScreen() }
     entry<Screen.ThemeSettings> { ThemeSettingsScreen() }
-    entry<Screen.DetailsSettings> { ContentReadingScreen() }
     entry<Screen.SecuritySettings> { SecurityScreen() }
     entry<Screen.ExceptionScreen> { ExceptionsScreen() }
 

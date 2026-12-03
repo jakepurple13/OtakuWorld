@@ -130,7 +130,7 @@ fun GeneralSettings(
             )
 
             segmentedListItem(
-                onClick = { navActions.navigate(Screen.DetailsSettings) },
+                onClick = { navActions.navigate(Screen.Settings.ContentReading) },
                 leadingContent = { Icon(Icons.Default.Animation, null) },
                 content = { Text("Details Settings") },
             )

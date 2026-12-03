@@ -165,10 +165,10 @@ class TabsControllerTest {
         events.clear()
 
         nav.navigate(Screen.Settings.Sources)
-        nav.navigate(Screen.Settings.Colors)
+        nav.navigate(Screen.Settings.Blur)
 
         assertEquals(
-            listOf<NavKey>(Screen.Settings, Screen.Settings.Sources, Screen.Settings.Colors),
+            listOf<NavKey>(Screen.Settings, Screen.Settings.Sources, Screen.Settings.Blur),
             nav.backStack.toList(),
         )
         assertEquals(listOf(homeId, s), main.tabs.map { it.id })

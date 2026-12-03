@@ -39,8 +39,5 @@ class SettingsScreenDisplayNamesTest {
     @Test
     fun displayNamesForMergedScreens() {
         assertEquals("Theme & Colors", SettingsScreenDisplayNames.displayNameFor(Screen.ThemeSettings))
-        assertEquals("Theme & Colors", SettingsScreenDisplayNames.displayNameFor(Screen.Settings.Colors))
-        assertEquals("Content & Reading", SettingsScreenDisplayNames.displayNameFor(Screen.DetailsSettings))
-        assertEquals("Content & Reading", SettingsScreenDisplayNames.displayNameFor(Screen.OtherSettings))
     }
 }

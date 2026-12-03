@@ -54,9 +54,6 @@ sealed class Screen(val route: String) : NavKey {
         data object Appearance : Screen("appearance")
 
         @Serializable
-        data object Colors : Screen("colors")
-
-        @Serializable
         data object Behavior : Screen("behavior")
 
         @Serializable
@@ -86,9 +83,6 @@ sealed class Screen(val route: String) : NavKey {
 
     @Serializable
     data object GeneralSettings : Screen("general_settings")
-
-    @Serializable
-    data object OtherSettings : Screen("others_settings")
 
     @Serializable
     data object MoreInfoSettings : Screen("more_info_settings")
@@ -232,9 +226,6 @@ sealed class Screen(val route: String) : NavKey {
 
     @Serializable
     data object ThemeSettings : Screen("theme_settings")
-
-    @Serializable
-    data object DetailsSettings : Screen("details_settings")
 
     @Serializable
     data object SecuritySettings : Screen("security_settings")

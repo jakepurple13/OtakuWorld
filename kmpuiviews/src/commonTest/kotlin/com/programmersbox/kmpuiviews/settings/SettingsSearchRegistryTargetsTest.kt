@@ -11,10 +11,10 @@ class SettingsSearchRegistryTargetsTest {
     private val items = DefaultSettingsItems().addSearchItems()
 
     @Test
-    fun noEntryTargetsMergedScreens() {
-        val merged = setOf(Screen.DetailsSettings, Screen.OtherSettings, Screen.Settings.Colors)
-        val offenders = items.filter { it.targetScreen in merged }.map { it.displayName }
-        assertTrue(offenders.isEmpty(), "Entries still target merged screens: $offenders")
+    fun everyEntryHasADestinationAndBreadcrumb() {
+        assertTrue(items.isNotEmpty())
+        val broken = items.filter { it.displayName.isBlank() || it.breadcrumb.isEmpty() }.map { it.displayName }
+        assertTrue(broken.isEmpty(), "Entries missing a name or breadcrumb: $broken")
     }
 
     @Test

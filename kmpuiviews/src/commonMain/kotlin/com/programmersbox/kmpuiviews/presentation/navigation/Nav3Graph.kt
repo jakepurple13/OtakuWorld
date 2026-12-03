@@ -258,7 +258,6 @@ fun buildKmpGraph(): Module = module {
 
     navigation<Screen.DebugScreen.NavMap> { NavMapScreen() }
 
-    detailEntry<Screen.OtherSettings> { ContentReadingScreen() }
 
     detailEntry<Screen.MoreSettings> {
         MoreSettingsScreen()
@@ -339,7 +338,6 @@ fun buildKmpGraph(): Module = module {
     navigation<Screen.ColorHelper> { ColorHelperScreen() }
     twoPaneEntry<Screen.ThemeSettings> { ThemeSettingsScreen() }
     twoPaneEntry<Screen.Settings.Blur> { BlurSettingsScreen() }
-    twoPaneEntry<Screen.DetailsSettings> { ContentReadingScreen() }
     twoPaneEntry<Screen.SecuritySettings> { SecurityScreen() }
     twoPaneEntry<Screen.ExceptionScreen> { ExceptionsScreen() }
 
@@ -349,7 +347,6 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.Settings.Integrations> { IntegrationsScreen() }
     detailEntry<Screen.Settings.Ai> { AiSettingsScreen() }
     detailEntry<Screen.Settings.Appearance> { AppearanceScreen() }
-    detailEntry<Screen.Settings.Colors> { ThemeSettingsScreen() }
     detailEntry<Screen.Settings.Behavior> { BehaviorScreen() }
     detailEntry<Screen.Settings.Layout> { LayoutScreen() }
     detailEntry<Screen.Settings.ContentReading> { ContentReadingScreen() }
