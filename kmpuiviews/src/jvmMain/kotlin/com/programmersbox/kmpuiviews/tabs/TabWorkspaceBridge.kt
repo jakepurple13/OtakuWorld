@@ -142,13 +142,10 @@ class TabWorkspaceBridge(val controller: TabsController, val workspace: TabWorks
             val gone = window.tabs.filter { it.id in seen && workspace.tab(it.id.key()) == null }
             if (gone.isEmpty()) return@forEach
             touched += window.id
-            gone.forEach { seen -= it.id }
-            // Every tab of it closed: its window was closed.
-            if (gone.size == window.tabs.size) {
-                controller.closeWindow(window.id)
-                return@forEach
-            }
+            // A Home close is refused, even for a window's only tab: closing a window is the window's own close,
+            // which calls TabsController.closeWindow.
             gone.forEach { tab ->
+                seen -= tab.id
                 if (tab.pinned) declarations[tab.id] = declaration(tab.id) + 1 else controller.close(tab.id)
             }
         }

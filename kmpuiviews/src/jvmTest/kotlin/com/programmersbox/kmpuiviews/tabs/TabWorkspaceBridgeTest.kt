@@ -200,8 +200,9 @@ class TabWorkspaceBridgeTest {
         assertEquals(c, controller.backgroundRunOf(window))
         controller.windowOf(c).tabs.first { it.id == c }.playing.value = true
 
-        // The window's close button: every tab it holds is closed.
-        torn.ids.forEach(workspace::close)
+        // The window's close button: the window itself closes, with its tabs.
+        controller.closeWindow(window)
+        bridge.pushToWorkspace()
         settle()
 
         assertTrue(controller.windows.none { it.id == window })
@@ -209,6 +210,39 @@ class TabWorkspaceBridgeTest {
         assertTrue(title("C") in controller.recentlyClosed.map { it.current })
         assertTrue(title("B") in controller.recentlyClosed.map { it.current })
         assertEquals(listOf(homeId, a), first.tabs.map { it.id })
+        assertHomeFirstEverywhere()
+    }
+
+    @Test
+    fun closingHomeInAHomeOnlySoleWindowKeepsTheWindow() = runComposeUiTest {
+        start()
+        val window = first.id
+
+        workspace.close(homeId.key())
+        settle()
+
+        assertEquals(listOf(window), controller.windows.map { it.id })
+        assertEquals(listOf(homeId.key()), groupOf(window).ids)
+        assertTrue(controller.recentlyClosed.isEmpty())
+        assertHomeFirstEverywhere()
+    }
+
+    @Test
+    fun closingHomeInAHomeOnlyWindowAmongOthersKeepsTheWindow() = runComposeUiTest {
+        start()
+        val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
+        settle()
+        val torn = workspace.tearOff(a.key(), Rect(0f, 0f, 800f, 600f), 1f)!!
+        settle()
+        // The first window is left with only its Home.
+        assertEquals(listOf(homeId.key()), groupOf(first.id).ids)
+
+        workspace.close(homeId.key())
+        settle()
+
+        assertEquals(2, controller.windows.size)
+        assertEquals(listOf(homeId.key()), groupOf(first.id).ids)
+        assertSame(controller.windowOf(a), bridge.windowFor(torn))
         assertHomeFirstEverywhere()
     }
 
@@ -234,7 +268,8 @@ class TabWorkspaceBridgeTest {
         val random = Random(2026)
         repeat(50) { step ->
             val groups = workspace.groups
-            if (groups.isEmpty()) return@repeat
+            assertTrue(controller.windows.isNotEmpty(), "step $step: a window is left")
+            assertTrue(groups.isNotEmpty(), "step $step: a group is left")
             val group = groups.random(random)
             val id = group.ids.random(random)
             when (random.nextInt(3)) {

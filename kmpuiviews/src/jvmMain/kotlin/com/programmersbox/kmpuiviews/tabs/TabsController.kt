@@ -517,6 +517,8 @@ class TabsController(
     private fun newWindow(tab: TabState, bounds: WindowBounds): BrowserWindowState {
         val window = BrowserWindowState(WindowId(nextId++), first = tab, bounds = bounds)
         windows.add(window)
+        // Every window has its own Home.
+        addHomeIfMissing(window.id)
         wake(tab)
         touch(window.id, tab.id)
         focusedWindow = window.id

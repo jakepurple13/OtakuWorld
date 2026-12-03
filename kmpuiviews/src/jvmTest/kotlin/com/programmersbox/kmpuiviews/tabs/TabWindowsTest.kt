@@ -117,13 +117,14 @@ class TabWindowsTest {
     }
 
     @Test
-    fun newWindowShortcutOpensNewTabPageWithoutHome() {
+    fun newWindowShortcutOpensNewTabPageNextToItsOwnHome() {
         controller.perform(TabShortcut.NewWindow, main)
 
         assertEquals(2, controller.windows.size)
         val second = controller.windows[1]
-        assertEquals(listOf<NavKey>(NewTabRoute), second.tabs.map { it.current })
-        assertFalse(second.tabs.any { it.pinned })
+        assertEquals(listOf<NavKey>(Screen.RecentScreen, NewTabRoute), second.tabs.map { it.current })
+        assertEquals(listOf(true, false), second.tabs.map { it.pinned })
+        assertEquals(second.tabs[1].id, second.activeId.value)
         assertEquals(second.id, controller.focusedWindow)
     }
 
@@ -145,8 +146,8 @@ class TabWindowsTest {
         val b = controller.open(title("B"), TabOpenMode.Foreground, a)
         val c = controller.open(title("C"), TabOpenMode.Foreground, b)
         val torn = controller.tearOut(a, bounds)
-        controller.move(b, torn, 1)
-        controller.move(c, torn, 2)
+        controller.move(b, torn, 2)
+        controller.move(c, torn, 3)
         controller.activate(b)
 
         controller.closeWindow(torn)

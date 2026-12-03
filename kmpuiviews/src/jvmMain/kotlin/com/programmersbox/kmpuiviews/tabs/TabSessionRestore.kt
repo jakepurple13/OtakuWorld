@@ -69,6 +69,8 @@ fun TabsController.restore(
 
     session.windows.forEachIndexed { windowIndex, saved ->
         val isFirst = windowIndex == 0
+        // Another window's Home: put back into the Home its new window gets.
+        var otherHome: Pair<List<NavKey>, Int>? = null
         val restored = saved.tabs.map { entry ->
             val (entries, index) = keepConvertible(entry.backStack, entry.index, decode)
             when {
@@ -77,7 +79,10 @@ fun TabsController.restore(
                     it.nav.restoreHistory(entries, index)
                     markRestored(it)
                 }
-                entry.pinned -> null
+                entry.pinned -> {
+                    otherHome = entries to index
+                    null
+                }
                 else -> restoredTab(entries, index)
             }
         }
@@ -92,7 +97,13 @@ fun TabsController.restore(
             val bounds = saved.bounds?.takeIf(onScreen) ?: TabsController.DefaultWindowBounds
             val window = restoredWindow(tabs.first(), bounds)
             tabs.drop(1).forEach { window.tabs.add(it) }
-            activate((active ?: tabs.first()).id)
+            val windowHome = window.tabs.first { it.pinned }
+            otherHome?.let { (entries, index) ->
+                windowHome.nav.restoreHistory(entries, index)
+                markRestored(windowHome)
+            }
+            val homeActive = saved.tabs.getOrNull(saved.activeIndex)?.pinned == true
+            activate((active ?: if (homeActive) windowHome else tabs.first()).id)
         }
     }
     // Last, so the main window ends up focused.

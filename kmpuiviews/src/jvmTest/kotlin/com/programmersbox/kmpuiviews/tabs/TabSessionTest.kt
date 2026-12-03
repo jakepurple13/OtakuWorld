@@ -321,7 +321,7 @@ class TabSessionTest {
         val after = newController()
         after.startSession(OnLaunch.Restore, onboardingDone = true, session = sampleSession(), decode = store::decode)
         val restoredA = after.main.tabs.first { it.current == title("A") }
-        val torn = after.windows[1].tabs.first()
+        val torn = after.windows[1].tabs.first { !it.pinned }
         val home = after.main.tabs.first { it.pinned }
 
         // A restored player opens paused, once; showing it again (a reopened player) plays as usual.
