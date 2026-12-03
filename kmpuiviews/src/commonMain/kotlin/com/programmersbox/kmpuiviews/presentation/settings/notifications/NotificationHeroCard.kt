@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Badge
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -42,9 +43,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -77,13 +78,14 @@ fun NotificationHeroCard(
 ) {
     val colors = MaterialTheme.colorScheme
     val container by animateColorAsState(
-        if (state.checksOn) colors.primaryContainer else colors.surfaceContainerHighest,
+        if (state.checksOn) colors.surfaceContainerHigh else colors.surfaceContainer,
         MaterialTheme.motionScheme.slowEffectsSpec(),
     )
     val content by animateColorAsState(
-        if (state.checksOn) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        if (state.checksOn) colors.onSurface else colors.onSurfaceVariant,
         MaterialTheme.motionScheme.slowEffectsSpec(),
     )
+    val failed = state.checksOn && (state.failedSources ?: 0) > 0
 
     Surface(
         color = container,
@@ -112,7 +114,7 @@ fun NotificationHeroCard(
                     Text(
                         text = heroSubline(state, dateFormat),
                         style = MaterialTheme.typography.bodyMedium,
-                        color = content.copy(alpha = 0.85f),
+                        color = colors.onSurfaceVariant,
                     )
                 }
                 Switch(checked = state.checksOn, onCheckedChange = onToggle)
@@ -135,13 +137,23 @@ fun NotificationHeroCard(
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(colors.surface.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
-                    .padding(vertical = 10.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.fillMaxWidth(),
             ) {
-                Stat(state.newCount, stringResource(Res.string.ns_stat_new), Modifier.weight(1f))
-                Stat(state.failedSources, stringResource(Res.string.ns_stat_failed), Modifier.weight(1f))
+                Stat(
+                    value = state.newCount,
+                    label = stringResource(Res.string.ns_stat_new),
+                    container = if (state.checksOn) colors.primaryContainer else colors.surfaceContainerHighest,
+                    content = if (state.checksOn) colors.onPrimaryContainer else colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
+                Stat(
+                    value = state.failedSources,
+                    label = stringResource(Res.string.ns_stat_failed),
+                    container = if (failed) colors.errorContainer else colors.surfaceContainerHighest,
+                    content = if (failed) colors.onErrorContainer else colors.onSurfaceVariant,
+                    modifier = Modifier.weight(1f),
+                )
             }
 
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -156,13 +168,21 @@ fun NotificationHeroCard(
                 FilledTonalButton(
                     onClick = onViewErrors,
                     enabled = state.hasReport,
+                    colors = if (state.checksOn) {
+                        ButtonDefaults.filledTonalButtonColors()
+                    } else {
+                        ButtonDefaults.filledTonalButtonColors(
+                            containerColor = colors.surfaceContainerHighest,
+                            contentColor = colors.onSurfaceVariant,
+                        )
+                    },
                     modifier = Modifier.weight(1f),
                 ) {
                     Text(stringResource(Res.string.ns_view_errors))
                     if (state.failedSources != null) {
                         Badge(
-                            containerColor = if (state.failedSources > 0) colors.errorContainer else colors.secondaryContainer,
-                            contentColor = if (state.failedSources > 0) colors.onErrorContainer else colors.onSecondaryContainer,
+                            containerColor = if (state.failedSources > 0) colors.error else colors.surface,
+                            contentColor = if (state.failedSources > 0) colors.onError else colors.onSurfaceVariant,
                             modifier = Modifier.padding(start = 8.dp),
                         ) { Text(state.failedSources.toString()) }
                     }
@@ -204,27 +224,50 @@ private fun WigglingBell(checksOn: Boolean) {
             })
         }
     }
+    val colors = MaterialTheme.colorScheme
+    val container by animateColorAsState(
+        if (checksOn) colors.primaryContainer else colors.surfaceContainerHighest,
+        MaterialTheme.motionScheme.slowEffectsSpec(),
+    )
+    val content by animateColorAsState(
+        if (checksOn) colors.onPrimaryContainer else colors.onSurfaceVariant,
+        MaterialTheme.motionScheme.slowEffectsSpec(),
+    )
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(48.dp)
-            .background(LocalContentColor.current.copy(alpha = 0.14f), RoundedCornerShape(16.dp)),
+            .background(container, RoundedCornerShape(16.dp)),
     ) {
         Icon(
             if (checksOn) Icons.Default.Notifications else Icons.Default.NotificationsOff,
             contentDescription = null,
+            tint = content,
             modifier = Modifier.size(26.dp).rotate(rotation.value),
         )
     }
 }
 
 @Composable
-private fun Stat(value: Int?, label: String, modifier: Modifier = Modifier) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = modifier) {
+private fun Stat(
+    value: Int?,
+    label: String,
+    container: Color,
+    content: Color,
+    modifier: Modifier = Modifier,
+) {
+    val animatedContainer by animateColorAsState(container, MaterialTheme.motionScheme.slowEffectsSpec())
+    val animatedContent by animateColorAsState(content, MaterialTheme.motionScheme.slowEffectsSpec())
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        modifier = modifier
+            .background(animatedContainer, RoundedCornerShape(12.dp))
+            .padding(vertical = 8.dp, horizontal = 4.dp),
+    ) {
         AnimatedContent(targetState = value?.toString() ?: "–", transitionSpec = { rollTransition() }) {
-            Text(it, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+            Text(it, color = animatedContent, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
         }
-        Text(label, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
+        Text(label, color = animatedContent, style = MaterialTheme.typography.labelSmall, textAlign = TextAlign.Center)
     }
 }
 
