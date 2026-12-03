@@ -23,11 +23,12 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.width
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
-import androidx.compose.ui.window.WindowPosition
-import androidx.compose.ui.window.WindowState
 import dev.nucleusframework.application.LocalNucleusApplicationScope
 import dev.nucleusframework.application.NucleusApplicationScope
 import dev.nucleusframework.application.Window
@@ -42,7 +43,7 @@ import java.awt.Desktop
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
 fun NucleusApplicationScope.QuitOverlayWindow(
-    position: WindowPosition,
+    position: DpOffset,
     size: DpSize,
     picture: ImageBitmap?,
     titleBarHeight: Dp,
@@ -54,10 +55,7 @@ fun NucleusApplicationScope.QuitOverlayWindow(
 ) {
     val firstFrame by rememberUpdatedState(onFirstFrame)
     val state = remember {
-        WindowStateWithBounds(
-            initialPosition = if (position.isSpecified) DpOffset(position.x, position.y) else null,
-            initialSize = size,
-        )
+        WindowStateWithBounds(initialPosition = position, initialSize = size)
     }
     Window(
         onCloseRequest = {},
@@ -90,21 +88,21 @@ fun NucleusApplicationScope.QuitOverlayWindow(
 }
 
 /**
- * The quit overlay for [controller] while it plays with [QuitHost.Overlay]: takes [picture] of the main window (at
- * [windowState]), then shows [QuitOverlayWindow] over it. [contentHeight] is the recorded content's height, so the
- * band above it matches the main window's title bar; it is a lambda so resizes don't recompose the caller.
+ * The quit overlay for [controller] while it plays with [QuitHost.Overlay]: takes [picture] of the quitting window (at
+ * [bounds] on screen), then shows [QuitOverlayWindow] over it. [contentHeight] is the recorded content's height, so the
+ * band above it matches that window's title bar; it is a lambda so resizes don't recompose the caller.
  */
 @Composable
 fun QuitOverlay(
     controller: QuitController,
     picture: WindowPicture,
-    windowState: WindowState,
+    bounds: DpRect?,
     contentHeight: () -> Dp,
     titleBarColor: Color,
     surfaceColor: Color,
 ) {
     val playing = controller.state as? QuitController.State.Playing ?: return
-    if (playing.plan.host != QuitHost.Overlay) return
+    if (playing.plan.host != QuitHost.Overlay || bounds == null) return
     var captured by remember(playing) { mutableStateOf(false) }
     var image by remember(playing) { mutableStateOf<ImageBitmap?>(null) }
     LaunchedEffect(playing) {
@@ -114,10 +112,10 @@ fun QuitOverlay(
     }
     if (!captured) return
     LocalNucleusApplicationScope.current.QuitOverlayWindow(
-        position = windowState.position,
-        size = windowState.size,
+        position = DpOffset(bounds.left, bounds.top),
+        size = DpSize(bounds.width, bounds.height),
         picture = image,
-        titleBarHeight = titleBarBand(windowState.size.height, contentHeight()),
+        titleBarHeight = titleBarBand(bounds.height, contentHeight()),
         titleBarColor = titleBarColor,
         surfaceColor = surfaceColor,
         run = playing.run,

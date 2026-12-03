@@ -213,8 +213,8 @@ fun TabsController.perform(shortcut: TabShortcut, window: BrowserWindowState) {
         }
         // Ignored with "Drag tabs out into windows" off.
         TabShortcut.NewWindow -> openNewWindow()
-        // Ignored on the last window. TODO(nucleus3-task7): the last window's close quits.
-        TabShortcut.CloseWindow -> if (windows.size > 1) closeWindow(window.id)
+        // The app's window-close rules: the last window's close quits.
+        TabShortcut.CloseWindow -> onWindowCloseRequest(window.id)
         TabShortcut.Refresh -> refresh(active)
         TabShortcut.StopRefresh -> stopRefresh(active)
     }

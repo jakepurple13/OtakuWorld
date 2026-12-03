@@ -103,7 +103,8 @@ import otakuworld.kmpuiviews.generated.resources.tabs_new_tab
  * @param appColors the app theme read back from a window, for the window chrome Nucleus draws outside the content.
  * @param onAppColors receives each window's theme, so the caller can pass it back as [appColors].
  * @param onLastWindowClosed called when the last window's close is asked for, or no window is left.
- * @param onWindowCloseRequest a window's title-bar close (and × on a lone Home). Task 7 adds the quit rules here.
+ * @param onWindowCloseRequest a window's close: its title-bar close, ⌘⇧W, or × on a lone Home. The app's quit rules
+ *   go here ([QuitFlow.onWindowCloseRequest]).
  * @param onAnyKey called on every key press in any window (the launch motion skips on it).
  * @param windowBody wraps each window's body, for what the caller draws per window (motion, dialogs).
  */
@@ -127,7 +128,11 @@ fun NucleusApplicationScope.OtakuTabWindows(
     val closeRequest by rememberUpdatedState(onWindowCloseRequest)
     DisposableEffect(bridge) {
         bridge.onWindowCloseRequest = { closeRequest(it) }
-        onDispose { bridge.onWindowCloseRequest = { controller.closeWindow(it) } }
+        controller.onWindowCloseRequest = { closeRequest(it) }
+        onDispose {
+            bridge.onWindowCloseRequest = { controller.closeWindow(it) }
+            controller.onWindowCloseRequest = { if (controller.windows.size > 1) controller.closeWindow(it) }
+        }
     }
 
     // Workspace to controller after every drag, close or selection in a strip; controller to workspace after every
@@ -294,10 +299,11 @@ private fun NucleusDecoratedWindowScope.WindowShell(
     val currentWindow by rememberUpdatedState(window)
     val currentClose by rememberUpdatedState(closeRequest)
     val taoWindow = nucleusWindow.unsafe.taoWindow
-    DisposableEffect(taoWindow) {
-        // Replaces the close TabWindows set when it opened the window (one listener per window).
+    LaunchedEffect(taoWindow) {
+        // TaoWindow keeps one close listener (a setter, not a list): this replaces the one TabWindows set when it
+        // opened the window, which would close the window's tabs in the workspace. Nothing to undo when it leaves:
+        // the window goes with it.
         taoWindow?.onCloseRequested { currentWindow?.let { currentClose(it.id) } }
-        onDispose { }
     }
 
     val quickActions = koinInject<QuickActionsController>()
@@ -355,7 +361,11 @@ internal fun WindowBody(window: BrowserWindowState, controller: TabsController, 
 
     Surface(Modifier.fillMaxSize()) {
         CompositionLocalProvider(LocalNavHostPadding provides PaddingValues()) {
-            DesktopWindowEffects(windowSize = windowSize, hostsOverlays = hostsOverlays) {
+            DesktopWindowEffects(
+                windowSize = windowSize,
+                hostsOverlays = hostsOverlays,
+                hostsDialogs = dialogHostWindow(controller.windows) == window.id,
+            ) {
                 CompositionLocalProvider(LocalWindowSizeClass provides windowSize) {
                     Column(
                         Modifier

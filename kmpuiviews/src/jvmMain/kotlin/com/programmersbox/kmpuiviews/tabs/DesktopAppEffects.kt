@@ -37,7 +37,8 @@ fun DesktopAppOnce() {
 /**
  * One window's share of what `HomeNav` provided: the window-size and shared-element locals, and, in the window that
  * [hostsOverlays] (the focused one), the quick-actions overlay and in-app banners, so they show once, where the user
- * is.
+ * is. The app's dialogs live in the window that [hostsDialogs] instead ([dialogHostWindow]): it changes only when that
+ * window closes, so a focus change never tears down a dialog mid-load.
  *
  * The app theme comes from the window (`OtakuDecoratedWindow`). AMOLED and blur only styled
  * `HomeNav`'s bottom bar, which desktop never showed.
@@ -47,6 +48,7 @@ fun DesktopAppOnce() {
 fun DesktopWindowEffects(
     windowSize: WindowSizeClass,
     hostsOverlays: Boolean,
+    hostsDialogs: Boolean,
     genericInfo: KmpGenericInfo = koinInject(),
     content: @Composable SharedTransitionScope.() -> Unit,
 ) {
@@ -62,10 +64,10 @@ fun DesktopWindowEffects(
                         }
 
                         InAppBannerHost()
-
-                        // The app's dialogs (AnimeWorld's episode loading), in the focused window only.
-                        genericInfo.DialogSetups()
                     }
+
+                    // The app's dialogs (AnimeWorld's episode loading), in one window only.
+                    if (hostsDialogs) genericInfo.DialogSetups()
                 }
             }
         }

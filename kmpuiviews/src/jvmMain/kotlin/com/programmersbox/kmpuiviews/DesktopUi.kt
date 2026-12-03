@@ -34,9 +34,9 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.key.Key
@@ -44,8 +44,8 @@ import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.type
-import androidx.compose.ui.window.WindowState
-import androidx.compose.ui.window.rememberWindowState
+import dev.nucleusframework.window.tao.v2.WindowState
+import dev.nucleusframework.window.tao.v2.rememberWindowState
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.ViewModelStoreOwner
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
@@ -77,7 +77,6 @@ import com.programmersbox.kmpuiviews.motion.refreshSystemReducesMotion
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.window.WindowPlacement
 import com.programmersbox.kmpuiviews.motion.DesktopMotionCatalog
 import com.programmersbox.kmpuiviews.motion.MotionConditions
 import com.programmersbox.kmpuiviews.motion.MotionHost
@@ -121,14 +120,19 @@ import com.programmersbox.kmpuiviews.tabs.DesktopAppOnce
 import com.programmersbox.kmpuiviews.tabs.OtakuTabWindows
 import com.programmersbox.kmpuiviews.tabs.TabWorkspaceBridge
 import com.programmersbox.kmpuiviews.tabs.autosave
+import com.programmersbox.kmpuiviews.tabs.QuitFlow
+import com.programmersbox.kmpuiviews.tabs.QuitSource
+import com.programmersbox.kmpuiviews.tabs.WindowId
+import com.programmersbox.kmpuiviews.tabs.restoredLayout
+import dev.nucleusframework.window.tao.TabLayoutSnapshot
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.ui.unit.DpRect
+import java.util.concurrent.atomic.AtomicReference
 import com.programmersbox.kmpuiviews.tabs.toSession
 import dev.nucleusframework.application.NucleusWindow
 import dev.nucleusframework.window.tao.rememberTabWorkspace
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.WindowPosition
-import com.programmersbox.kmpuiviews.tabs.shouldConfirmQuit
 import com.programmersbox.kmpuiviews.tabs.tabCount
 import com.programmersbox.kmpuiviews.tabs.tabsConfirmQuitPref
 import com.programmersbox.kmpuiviews.tabs.TabsSettingsPage
@@ -182,12 +186,6 @@ import kotlin.system.exitProcess
 
 private class DesktopViewModelStoreOwner : ViewModelStoreOwner {
     override val viewModelStore: ViewModelStore = ViewModelStore()
-}
-
-/** Where a quit request came from, for the quit log line. */
-private enum class QuitSource(val label: String) {
-    WindowClose("main window close"),
-    OsQuit("OS quit (⌘Q, Dock or app menu)"),
 }
 
 private val quitLog: Logger = Logger.getLogger("com.programmersbox.kmpuiviews.Quit")
@@ -399,31 +397,33 @@ private fun NucleusApplicationScope.InternalDesktopUi(
             // Created at Koin start, which also restored the last session's tabs.
             val tabsController = koinInject<TabsController>()
             val workspace = rememberTabWorkspace(captureThumbnails = true)
-            val bridge = remember(tabsController, workspace) { TabWorkspaceBridge(tabsController, workspace) }
+            val bridge = remember(tabsController, workspace) {
+                TabWorkspaceBridge(tabsController, workspace).also { bridge ->
+                    // Before any tab is declared: every restored window opens where it was.
+                    workspace.restore(restoredLayout(tabsController, bridge::groupIdFor))
+                }
+            }
             // Setup and sync, once per app however many windows are open.
             DesktopAppOnce()
             val sessionStore = koinInject<TabSessionStore>()
-            LaunchedEffect(tabsController, sessionStore) { sessionStore.autosave(tabsController) }
+            // Where the windows were just before they left composition: taken by the effect after OtakuTabWindows.
+            val lastLayout = remember { AtomicReference<TabLayoutSnapshot?>(null) }
+            LaunchedEffect(tabsController, sessionStore) {
+                sessionStore.autosave(tabsController, layout = { workspace.snapshot() }, groupOf = bridge::groupIdFor)
+            }
             DisposableEffect(tabsController, sessionStore) {
-                // Window close and ⌘Q both end the composition; the caller waits for this queue before exiting.
+                // The last window's close and ⌘Q both end the composition; the caller waits for this queue before
+                // exiting. Every window is still in the controller here: the one full save of the quit.
                 onDispose {
-                    val session = tabsController.toSession(sessionStore::encode)
+                    val layout = lastLayout.get() ?: workspace.snapshot()
+                    val session = tabsController.toSession(sessionStore::encode, layout, bridge::groupIdFor)
                     PendingWrites.App.launch { sessionStore.write(session) }
                 }
             }
-            // The window the quit motion and the quit/update dialogs use: the focused one.
-            // TODO(nucleus3-task7): a plain holder fed from that window for QuitOverlay, not bound to any window.
-            val windowState = remember { WindowState() }
-            var focusedNucleusWindow by remember { mutableStateOf<NucleusWindow?>(null) }
-            fun refreshWindowState() {
-                val nucleusWindow = focusedNucleusWindow ?: return
-                nucleusWindow.boundsOnScreen()?.let {
-                    windowState.position = WindowPosition(it.x.dp, it.y.dp)
-                    windowState.size = DpSize(it.width.dp, it.height.dp)
-                }
-                windowState.placement = if (nucleusWindow.isFullscreen) WindowPlacement.Fullscreen else WindowPlacement.Floating
-                windowState.isMinimized = nucleusWindow.isMinimized
-            }
+            // Each open window's handle, for the quit motion's geometry. A closed window leaves it.
+            val nucleusWindows = remember { mutableStateMapOf<WindowId, NucleusWindow>() }
+            // Where the quitting window is on screen, read when the quit starts, for QuitOverlay.
+            var quitBounds by remember { mutableStateOf<DpRect?>(null) }
             // The launch motion plays in the window that is focused first.
             val launchWindow = remember { tabsController.focusedWindow }
             val settings = koinInject<MangaDesktopSettings>()
@@ -452,24 +452,34 @@ private fun NucleusApplicationScope.InternalDesktopUi(
             val picture = remember { WindowPicture() }
             var contentHeight by remember { mutableStateOf(Dp.Unspecified) }
             var contentColors by remember { mutableStateOf<ColorScheme?>(null) }
-            val quitController = remember {
-                QuitController(
+            // "Ask before quitting with several tabs open": window close and ⌘Q both come through here.
+            // Plain collectAsState: this runs outside the Window, where there is no LocalLifecycleOwner.
+            val confirmQuit = remember { tabsConfirmQuitPref.asFlow() }.collectAsState(true)
+            val appScope = this@InternalDesktopUi
+            val (quitController, quitFlow) = remember {
+                lateinit var flow: QuitFlow
+                val quit = QuitController(
                     plan = {
-                        refreshWindowState()
+                        // The window focused when the quit started; the motion stays there.
+                        val window = nucleusWindows[flow.motionWindow]
+                        val bounds = window?.boundsOnScreen()?.let {
+                            DpRect(it.x.dp, it.y.dp, (it.x + it.width).dp, (it.y + it.height).dp)
+                        }
+                        quitBounds = bounds
                         val key = runBlocking { settings.quitAnimation.get() }
                         val chosen = catalog?.resolve(MotionPhase.Quit, key) ?: OffMotion
                         val plan = quitPlan(
                             chosen,
                             MotionConditions(
                                 chosen !== OffMotion && systemReducesMotion(),
-                                fullscreen = windowState.placement == WindowPlacement.Fullscreen,
-                                minimized = windowState.isMinimized,
+                                fullscreen = window?.isFullscreen == true,
+                                minimized = window?.isMinimized == true,
                                 platform = OverlayPlatform.current(),
                             ),
                         )
                         // The overlay needs the window's real position.
-                        if (windowState.position.isSpecified) plan else {
-                            println("Quit motion: window position unspecified, playing in-window")
+                        if (bounds != null) plan else {
+                            println("Quit motion: window position unknown, playing in-window")
                             plan.copy(host = QuitHost.InWindow)
                         }
                     },
@@ -478,25 +488,20 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                     // JVM, and exitApplication() only schedules the disposal.
                     exit = exitApplication,
                 )
-            }
-            // "Ask before quitting with several tabs open": window close and ⌘Q both come through here.
-            // Plain collectAsState: this runs outside the Window, where there is no LocalLifecycleOwner.
-            val confirmQuit by remember { tabsConfirmQuitPref.asFlow() }.collectAsState(true)
-            var askingQuit by remember { mutableStateOf(false) }
-            // Bumped by every quit request while the dialog is up, so each one brings it back to the front.
-            var askAgain by remember { mutableIntStateOf(0) }
-            val requestQuit: (QuitSource) -> Unit = { source ->
-                // Permanent: tells a real quit request apart from the process being killed (which logs nothing).
-                quitLog.info("Quit requested from ${source.label}")
-                when {
-                    askingQuit -> askAgain++
-                    quitController.state == QuitController.State.Idle &&
-                        shouldConfirmQuit(tabsController.tabCount, confirmQuit) -> askingQuit = true
-                    else -> quitController.requestQuit()
-                }
+                flow = QuitFlow(
+                    controller = tabsController,
+                    quit = quit,
+                    confirmEnabled = { confirmQuit.value },
+                    isQuitting = { appScope.isQuitting },
+                    // An OS quit (⌘Q, Dock) waits for an answer; without one macOS refuses later quits.
+                    onCancel = quitReply::cancel,
+                    // Permanent: tells a real quit request apart from the process being killed (which logs nothing).
+                    log = quitLog::info,
+                )
+                quit to flow
             }
             // A request arriving after exit is a no-op; its held answer is still sent once the app loop ends.
-            AppQuitHandler(quitReply) { requestQuit(QuitSource.OsQuit) }
+            AppQuitHandler(quitReply) { quitFlow.requestQuit(QuitSource.OsQuit) }
             val quitInWindow = (quitController.state as? QuitController.State.Playing)
                 ?.takeIf { it.plan.host == QuitHost.InWindow }
                 ?.run
@@ -510,22 +515,30 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                 OtakuTabWindows(
                     bridge = bridge,
                     appColors = contentColors,
-                    // The last window's close, or none left. TODO(nucleus3-task7): quit rules, isQuitting.
-                    onLastWindowClosed = { requestQuit(QuitSource.WindowClose) },
+                    // No window left.
+                    onLastWindowClosed = { quitFlow.requestQuit(QuitSource.WindowClose) },
+                    // Closing a window closes its tabs; the last one's close quits; an OS quit asking each window is
+                    // one quit for all of them.
+                    onWindowCloseRequest = quitFlow::onWindowCloseRequest,
                     onAppColors = { contentColors = it },
                     onAnyKey = { launchRun.skip() },
                 ) { window, body ->
                     val focused = tabsController.focusedWindow == window.id
                     val nucleusWindow = LocalNucleusWindow.current
-                    if (focused) SideEffect { focusedNucleusWindow = nucleusWindow }
-                    // Hidden while the quit overlay plays over where it was.
-                    LaunchedEffect(focused, quitController.hideMainWindow) {
-                        if (focused && quitController.hideMainWindow) nucleusWindow.hide()
+                    DisposableEffect(window.id, nucleusWindow) {
+                        nucleusWindows[window.id] = nucleusWindow
+                        onDispose { if (nucleusWindows[window.id] === nucleusWindow) nucleusWindows.remove(window.id) }
                     }
-                    if (focused && askingQuit) {
+                    // Every window hides while the quit overlay plays over the quitting one.
+                    LaunchedEffect(quitController.hideMainWindow) {
+                        if (quitController.hideMainWindow) nucleusWindow.hide()
+                    }
+                    // The window the quit motion plays in (the focused one until a quit starts), and so the one recorded.
+                    val quitsHere = quitFlow.motionWindow == window.id
+                    if (focused && quitFlow.asking) {
                         // The dialog lives in the focused window: un-minimize it and bring it forward, so ⌘Q with the
                         // window minimized or behind others never waits on a hidden prompt.
-                        LaunchedEffect(askAgain) {
+                        LaunchedEffect(quitFlow.askAgain) {
                             // A Dock quit leaves the app in the background on macOS, where toFront() alone can't activate it.
                             requestAppForeground()
                             nucleusWindow.setMinimized(false)
@@ -535,21 +548,16 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                         ConfirmQuitDialog(
                             tabCount = tabsController.tabCount,
                             onQuit = { dontAskAgain ->
-                                askingQuit = false
                                 // On the queue quit waits for, so exiting at once can't drop it.
                                 if (dontAskAgain) PendingWrites.App.launch { tabsConfirmQuitPref.set(false) }
-                                quitController.requestQuit()
+                                quitFlow.confirm()
                             },
-                            onCancel = {
-                                askingQuit = false
-                                // An OS quit (⌘Q, Dock) waits for an answer; without one macOS refuses later quits.
-                                quitReply.cancel()
-                            },
+                            onCancel = quitFlow::cancel,
                         )
                     }
                     val launchHere = window.id == launchWindow
                     if (launchHere) launchRun.Play()
-                    val quitHere = quitInWindow?.takeIf { focused }
+                    val quitHere = quitInWindow?.takeIf { quitsHere }
                     quitHere?.Play(onEnd = quitController::finished)
                     val activeRun = quitHere ?: launchRun.takeIf { launchHere }
                     MotionHost(
@@ -561,8 +569,8 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                         Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(if (focused) Modifier.recordInto(picture) else Modifier)
-                                .onSizeChanged { if (focused) contentHeight = with(density) { it.height.toDp() } }
+                                .then(if (quitsHere) Modifier.recordInto(picture) else Modifier)
+                                .onSizeChanged { if (quitsHere) contentHeight = with(density) { it.height.toDp() } }
                         ) {
                             body()
                             if (focused) {
@@ -581,13 +589,16 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                         }
                     }
                 }
+                // Disposed before the windows above (effects leave in reverse order), while every window is still
+                // where the user put it: the layout the quit's save writes.
+                DisposableEffect(workspace) { onDispose { lastLayout.set(workspace.snapshot()) } }
             }
 
             val chromeColors = contentColors ?: MaterialTheme.colorScheme
             QuitOverlay(
                 controller = quitController,
                 picture = picture,
-                windowState = windowState,
+                bounds = quitBounds,
                 contentHeight = { contentHeight },
                 titleBarColor = rememberMaterialTitleBarStyle(chromeColors).colors.background,
                 surfaceColor = chromeColors.surface,
@@ -682,6 +693,7 @@ fun BaseWindow(
  * Native-decorated window (Nucleus JNI backend): real OS window controls, drag, snap and resize,
  * with the title bar colored from the app's Material theme.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
 internal fun OtakuDecoratedWindow(
     title: String,
