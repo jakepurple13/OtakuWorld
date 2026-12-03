@@ -39,6 +39,14 @@ class PeelControllerTest {
     }
 
     @Test
+    fun snapshotThrowAppliesInstantly() = runTest {
+        val controller = PeelController("a") { throw IllegalStateException("no snapshot") }
+        controller.change("b") { error("animate must not run") }
+        assertEquals("b", controller.displayed)
+        assertNull(controller.overlay)
+    }
+
+    @Test
     fun restartMidPeelJumpsToLatest() = runTest {
         val bitmaps = mutableListOf<ImageBitmap>()
         val controller = PeelController("a") { FakeBitmap().also { bitmaps.add(it) } }

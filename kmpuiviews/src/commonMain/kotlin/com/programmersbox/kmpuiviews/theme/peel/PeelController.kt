@@ -5,6 +5,7 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.ImageBitmap
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
@@ -32,7 +33,13 @@ class PeelController<T>(
         coroutineScope {
             val job = coroutineContext[Job]
             current = job
-            val bitmap = snapshot()
+            val bitmap = try {
+                snapshot()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                null
+            }
             if (bitmap == null) {
                 displayed = target
                 overlay = null

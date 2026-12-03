@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.theme.peel
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import kotlin.math.abs
 import kotlin.math.hypot
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,7 +42,23 @@ class PeelGeometryTest {
             val s = (p.x - size.width) * ux + p.y * uy - d
             assertTrue(s >= -0.01f, "flap point $p is on the near side ($s)")
         }
+
+        // The top-end corner is on the near side at distance d, so it reflects to corner + 2d*u.
+        val reflectedCorner = Offset(size.width + 2 * d * ux, 2 * d * uy)
+        assertTrue(
+            shapes.flap.any { near(it, reflectedCorner) },
+            "flap lacks reflected corner $reflectedCorner: ${shapes.flap}"
+        )
+
+        // Points on the fold line are fixed under reflection, so they appear in both shapes.
+        val onFold = shapes.remaining.filter { abs((it.x - size.width) * ux + it.y * uy - d) < 0.01f }
+        assertEquals(2, onFold.size)
+        onFold.forEach { p ->
+            assertTrue(shapes.flap.any { near(it, p) }, "fold point $p missing from flap")
+        }
     }
+
+    private fun near(a: Offset, b: Offset) = abs(a.x - b.x) < 0.01f && abs(a.y - b.y) < 0.01f
 
     @Test
     fun rtlMirrorsCorner() {
