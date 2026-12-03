@@ -28,7 +28,7 @@ class TabWindowsTest {
         source = "src",
     )
 
-    private val main get() = controller.windows.first { it.isMain }
+    private val main get() = controller.windows.first()
     private val homeId get() = main.tabs.first().id
     private val bounds = WindowBounds(0.dp, 0.dp, 800.dp, 600.dp)
 
@@ -121,14 +121,14 @@ class TabWindowsTest {
         controller.perform(TabShortcut.NewWindow, main)
 
         assertEquals(2, controller.windows.size)
-        val second = controller.windows.first { !it.isMain }
+        val second = controller.windows[1]
         assertEquals(listOf<NavKey>(NewTabRoute), second.tabs.map { it.current })
         assertFalse(second.tabs.any { it.pinned })
         assertEquals(second.id, controller.focusedWindow)
     }
 
     @Test
-    fun closeWindowShortcutIgnoredOnMain() {
+    fun closeWindowShortcutIgnoredOnLastWindow() {
         val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
         controller.perform(TabShortcut.CloseWindow, main)
         assertEquals(listOf(homeId, a), main.tabs.map { it.id })
@@ -158,11 +158,18 @@ class TabWindowsTest {
     }
 
     @Test
-    fun closeWindowIgnoresMain() {
+    fun closeWindowClosesAnyWindowWithItsTabs() {
+        val first = main.id
         val a = controller.open(title("A"), TabOpenMode.Foreground, homeId)
-        controller.closeWindow(main.id)
-        assertEquals(listOf(homeId, a), main.tabs.map { it.id })
-        assertTrue(controller.recentlyClosed.isEmpty())
+        val b = controller.open(title("B"), TabOpenMode.Foreground, a)
+        val torn = controller.tearOut(b, bounds)
+
+        controller.closeWindow(first)
+
+        assertEquals(listOf(torn), controller.windows.map { it.id })
+        assertEquals(torn, controller.focusedWindow)
+        // Its Home is not recorded.
+        assertEquals(listOf<NavKey>(title("A")), controller.recentlyClosed.map { it.current })
     }
 
     @Test

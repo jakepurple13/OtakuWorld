@@ -59,7 +59,7 @@ class TabSessionTest {
         source = "src",
     )
 
-    private val TabsController.main get() = windows.first { it.isMain }
+    private val TabsController.main get() = windows.first()
     private val BrowserWindowState.active get() = tabs.first { it.id == activeId.value }
     private fun BrowserWindowState.stacks(): List<List<NavKey>> = tabs.map { it.nav.history.entries.toList() }
 
@@ -72,7 +72,6 @@ class TabSessionTest {
         windows = listOf(
             WindowSession(
                 bounds = WindowBounds(10.dp, 20.dp, 900.dp, 700.dp),
-                isMain = true,
                 activeIndex = 1,
                 tabs = listOf(
                     TabSessionEntry(pinned = true, backStack = listOf(encoded(Screen.RecentScreen))),
@@ -81,7 +80,6 @@ class TabSessionTest {
             ),
             WindowSession(
                 bounds = WindowBounds(300.dp, 200.dp, 640.dp, 480.dp),
-                isMain = false,
                 activeIndex = 0,
                 tabs = listOf(TabSessionEntry(pinned = false, backStack = listOf(encoded(title("B"))))),
             ),
@@ -116,7 +114,7 @@ class TabSessionTest {
         assertEquals(title("B"), after.main.active.current)
         assertEquals(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp), after.main.bounds.value)
 
-        val restoredTorn = after.windows.first { !it.isMain }
+        val restoredTorn = after.windows[1]
         assertEquals(torn.stacks(), restoredTorn.stacks())
         assertEquals(WindowBounds(300.dp, 200.dp, 640.dp, 480.dp), restoredTorn.bounds.value)
         assertEquals(after.main.id, after.focusedWindow)
@@ -143,7 +141,6 @@ class TabSessionTest {
             windows = listOf(
                 WindowSession(
                     bounds = null,
-                    isMain = true,
                     activeIndex = 1,
                     tabs = listOf(
                         TabSessionEntry(pinned = true, backStack = listOf(encoded(Screen.RecentScreen))),
@@ -153,7 +150,6 @@ class TabSessionTest {
                 ),
                 WindowSession(
                     bounds = null,
-                    isMain = false,
                     activeIndex = 0,
                     tabs = listOf(TabSessionEntry(pinned = false, backStack = listOf(encoded(Screen.SettingsScreen)))),
                 ),
@@ -171,7 +167,7 @@ class TabSessionTest {
     fun restoredTornWindowOffScreenGetsDefaultBounds() {
         val offScreen = WindowBounds(300.dp, 200.dp, 640.dp, 480.dp)
         val session = sampleSession().let { s ->
-            s.copy(windows = s.windows.map { if (it.isMain) it else it.copy(bounds = offScreen) })
+            s.copy(windows = s.windows.mapIndexed { i, it -> if (i == 0) it else it.copy(bounds = offScreen) })
         }
         val after = newController()
         after.startSession(
@@ -182,7 +178,7 @@ class TabSessionTest {
             onScreen = { it != offScreen },
         )
 
-        assertEquals(TabsController.DefaultWindowBounds, after.windows.first { !it.isMain }.bounds.value)
+        assertEquals(TabsController.DefaultWindowBounds, after.windows[1].bounds.value)
         // The main window's bounds are checked when its window opens (rememberMainWindowState).
         assertEquals(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp), after.main.bounds.value)
     }
@@ -246,7 +242,6 @@ class TabSessionTest {
             windows = listOf(
                 WindowSession(
                     bounds = null,
-                    isMain = true,
                     activeIndex = 1,
                     tabs = listOf(
                         TabSessionEntry(pinned = true, backStack = listOf(encoded(Screen.RecentScreen))),
@@ -288,7 +283,6 @@ class TabSessionTest {
             windows = listOf(
                 WindowSession(
                     bounds = null,
-                    isMain = true,
                     activeIndex = 1,
                     tabs = listOf(
                         TabSessionEntry(pinned = true, backStack = listOf(encoded(Screen.RecentScreen))),
@@ -305,7 +299,6 @@ class TabSessionTest {
                 ),
                 WindowSession(
                     bounds = null,
-                    isMain = false,
                     activeIndex = 0,
                     tabs = listOf(TabSessionEntry(pinned = false, backStack = listOf(unknownKey()))),
                 ),
@@ -328,7 +321,7 @@ class TabSessionTest {
         val after = newController()
         after.startSession(OnLaunch.Restore, onboardingDone = true, session = sampleSession(), decode = store::decode)
         val restoredA = after.main.tabs.first { it.current == title("A") }
-        val torn = after.windows.first { !it.isMain }.tabs.first()
+        val torn = after.windows[1].tabs.first()
         val home = after.main.tabs.first { it.pinned }
 
         // A restored player opens paused, once; showing it again (a reopened player) plays as usual.
@@ -348,7 +341,6 @@ class TabSessionTest {
             windows = listOf(
                 WindowSession(
                     bounds = null,
-                    isMain = true,
                     activeIndex = 1,
                     tabs = listOf(
                         TabSessionEntry(pinned = true, backStack = listOf(encoded(Screen.RecentScreen))),
@@ -469,7 +461,7 @@ class TabSessionTest {
         assertNull(after.main.bounds.value)
         assertEquals(DefaultMainWindowSize, initialWindowSize(after.main.bounds.value))
         assertEquals(DpSize(900.dp, 700.dp), initialWindowSize(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp)))
-        assertEquals(TabsController.DefaultWindowBounds, after.windows.first { !it.isMain }.bounds.value)
+        assertEquals(TabsController.DefaultWindowBounds, after.windows[1].bounds.value)
     }
 
     @Test

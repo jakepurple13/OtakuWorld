@@ -52,7 +52,6 @@ class TabsControllerTest {
     @Test
     fun homeIsPinnedAndCannotClose() = eventsTest { events ->
         assertEquals(1, controller.windows.size)
-        assertTrue(main.isMain)
         val homeTab = main.tabs.single()
         assertTrue(homeTab.pinned)
         assertEquals(Screen.RecentScreen, homeTab.current)
@@ -497,7 +496,7 @@ class TabsControllerTest {
         val w2 = controller.tearOut(a, bounds)
 
         val second = controller.windows.first { it.id == w2 }
-        assertFalse(second.isMain)
+        assertTrue(second !== main)
         assertEquals(listOf(a), second.tabs.map { it.id })
         assertEquals(a, second.activeId.value)
         assertEquals(bounds, second.bounds.value)
@@ -513,7 +512,7 @@ class TabsControllerTest {
 
         assertEquals(2, controller.windows.size)
         val second = controller.windowOf(a)
-        assertFalse(second.isMain)
+        assertTrue(second !== main)
         assertEquals(listOf(a), second.tabs.map { it.id })
         assertEquals(a, second.activeId.value)
         assertEquals(second.id, controller.focusedWindow)

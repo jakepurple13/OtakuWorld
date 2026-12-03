@@ -311,12 +311,16 @@ class TabShortcutsTest {
     }
 
     @Test
-    fun newWindowOpensAWindowAndCloseWindowSparesTheMainOne() {
-        val before = window.tabs.map { it.id }
+    fun newWindowOpensAWindowAndCloseWindowSparesTheLastOne() {
         controller.perform(TabShortcut.NewWindow, window)
-        controller.perform(TabShortcut.CloseWindow, window)
-        assertEquals(before, window.tabs.map { it.id })
         assertEquals(2, controller.windows.size)
+        val second = controller.windows[1]
+
+        controller.perform(TabShortcut.CloseWindow, window)
+        assertEquals(listOf(second.id), controller.windows.map { it.id })
+
+        controller.perform(TabShortcut.CloseWindow, second)
+        assertEquals(listOf(second.id), controller.windows.map { it.id })
     }
 
     @Test

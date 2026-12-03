@@ -58,7 +58,6 @@ data class WindowBounds(
 
 class BrowserWindowState(
     val id: WindowId,
-    val isMain: Boolean,
     first: TabState,
     bounds: WindowBounds? = null,
 ) {

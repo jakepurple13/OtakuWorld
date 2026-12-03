@@ -114,16 +114,6 @@ private fun TabsController.reorder(tab: TabId, index: Int): WindowId? {
     return window.id
 }
 
-/**
- * Closes a torn-out window and every tab in it; each is recorded in Recently closed, the active one last so ⌘⇧T
- * brings it back first. The main window is never closed this way (its close button quits).
- */
-fun TabsController.closeWindow(id: WindowId) {
-    val window = windows.firstOrNull { it.id == id }?.takeUnless { it.isMain } ?: return
-    val active = window.activeId.value
-    window.tabs.sortedBy { it.id == active }.forEach { close(it.id) }
-}
-
 /** ⌘N: a new window showing a new tab page, cascaded from the last window. Null when tear-out is off. */
 fun TabsController.openNewWindow(): WindowId? {
     if (!prefs.tearOut) return null

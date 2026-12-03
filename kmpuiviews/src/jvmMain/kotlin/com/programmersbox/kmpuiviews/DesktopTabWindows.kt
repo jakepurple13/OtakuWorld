@@ -43,7 +43,6 @@ import com.programmersbox.kmpuiviews.tabs.TearOutOverlay
 import com.programmersbox.kmpuiviews.tabs.TearOutStyle
 import com.programmersbox.kmpuiviews.tabs.TrackWindowBounds
 import com.programmersbox.kmpuiviews.tabs.chromeVisible
-import com.programmersbox.kmpuiviews.tabs.closeWindow
 import com.programmersbox.kmpuiviews.tabs.lift
 import com.programmersbox.kmpuiviews.tabs.perform
 import com.programmersbox.kmpuiviews.tabs.rememberLift
@@ -105,10 +104,10 @@ internal fun WindowOverlays(window: BrowserWindowState, controller: TabsControll
     MiniPlayerOverlay(registry = koinInject(), window = window)
 }
 
-/** Every torn-out window. The main window is drawn by the app shell. */
+/** Every window but the first, which the app shell draws. TODO(nucleus3-task6): replaced by Nucleus TabWindows. */
 @Composable
 internal fun TornOutWindows(controller: TabsController, appColors: ColorScheme?) {
-    controller.windows.filter { !it.isMain }.forEach { window ->
+    controller.windows.drop(1).forEach { window ->
         key(window.id.v) { TornOutWindow(window, controller, appColors) }
     }
 }

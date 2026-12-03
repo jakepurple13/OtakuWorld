@@ -84,7 +84,8 @@ fun BrowserWindow(
         if (shouldRaise(raise, window.id, windowFocused)) awtWindow?.let(::bringToFront)
     }
 
-    if (window.isMain) DesktopAppOnce(genericInfo)
+    // TODO(nucleus3-task6): hoisted to application scope; until then the first window runs it.
+    if (window.id == controller.windows.firstOrNull()?.id) DesktopAppOnce(genericInfo)
 
     DesktopWindowEffects(windowSize = windowSize, hostsOverlays = controller.focusedWindow == window.id) {
         // A torn-out window has its own composition, which can recompose once more after its last tab moved or closed

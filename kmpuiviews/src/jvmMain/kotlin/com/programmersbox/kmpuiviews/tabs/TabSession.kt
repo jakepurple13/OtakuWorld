@@ -42,11 +42,13 @@ data class TabSession(
     }
 }
 
-/** [bounds] is null when the window never reported a floating position (the default size is used then). */
+/**
+ * [bounds] is null when the window never reported a floating position (the default size is used then). The first
+ * window's tabs go back into the first window; older files marked it `isMain`, which is ignored now.
+ */
 @Serializable
 data class WindowSession(
     val bounds: WindowBounds? = null,
-    val isMain: Boolean,
     val activeIndex: Int,
     val tabs: List<TabSessionEntry>,
 )

@@ -391,7 +391,8 @@ private fun InternalDesktopUi(
 
             // Created at Koin start, which also restored the last session (tabs and the main window's bounds).
             val tabsController = koinInject<TabsController>()
-            val mainWindow = tabsController.windows.first { it.isMain }
+            // TODO(nucleus3-task6): no main window; the shell draws the first one until Nucleus TabWindows draws them all.
+            val mainWindow = tabsController.windows.first()
             val windowState = rememberMainWindowState(mainWindow)
             TabSessionEffects(tabsController, koinInject<TabSessionStore>(), mainWindow, windowState)
             val settings = koinInject<MangaDesktopSettings>()
@@ -469,8 +470,11 @@ private fun InternalDesktopUi(
                 ?.run
             OtakuDecoratedWindow(
                 title = title,
-                // The main window's close button quits the app, closing every window.
-                onCloseRequest = { requestQuit(QuitSource.WindowClose) },
+                // Closing a window closes its tabs; closing the last one quits. TODO(nucleus3-task7): quit rules.
+                onCloseRequest = {
+                    if (tabsController.windows.size > 1) tabsController.closeWindow(mainWindow.id)
+                    else requestQuit(QuitSource.WindowClose)
+                },
                 state = windowState,
                 // Hidden once exiting too, so the content never shows unfaded before the window goes.
                 visible = !quitController.hideMainWindow && quitController.state != QuitController.State.Exited,

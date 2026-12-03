@@ -22,7 +22,6 @@ fun TabsController.toSession(encode: (NavKey) -> JsonElement?): TabSession = Tab
         }
         WindowSession(
             bounds = window.bounds.value,
-            isMain = window.isMain,
             activeIndex = saved.indexOfFirst { it.first == window.activeId.value }.coerceAtLeast(0),
             tabs = saved.map { it.second },
         )
@@ -40,8 +39,8 @@ fun TabsController.startSession(
     decode: (JsonElement) -> NavKey?,
     onScreen: (WindowBounds) -> Boolean = ::isOnScreen,
 ) {
-    val main = windows.first { it.isMain }
-    session?.windows?.firstOrNull { it.isMain }?.bounds?.let { main.bounds.value = it }
+    val main = windows.first()
+    session?.windows?.firstOrNull()?.bounds?.let { main.bounds.value = it }
     if (!onboardingDone) return
     when (onLaunch) {
         OnLaunch.Restore -> session?.let { restore(it, decode, onScreen) }
@@ -63,16 +62,18 @@ fun TabsController.restore(
     decode: (JsonElement) -> NavKey?,
     onScreen: (WindowBounds) -> Boolean = ::isOnScreen,
 ) {
-    val main = windows.first { it.isMain }
+    // TODO(nucleus3-task7): restore every window alike, each with its own Home.
+    val main = windows.first()
     val home = main.tabs.first { it.pinned }
     var mainActive: TabState? = null
 
-    session.windows.forEach { saved ->
+    session.windows.forEachIndexed { windowIndex, saved ->
+        val isFirst = windowIndex == 0
         val restored = saved.tabs.map { entry ->
             val (entries, index) = keepConvertible(entry.backStack, entry.index, decode)
             when {
                 entries.isEmpty() -> null
-                entry.pinned && saved.isMain -> home.also {
+                entry.pinned && isFirst -> home.also {
                     it.nav.restoreHistory(entries, index)
                     markRestored(it)
                 }
@@ -83,7 +84,7 @@ fun TabsController.restore(
         val active = restored.getOrNull(saved.activeIndex)
         val tabs = restored.filterNotNull()
 
-        if (saved.isMain) {
+        if (isFirst) {
             tabs.filter { it !== home }.forEach { main.tabs.add(it) }
             mainActive = active ?: home
         } else if (tabs.isNotEmpty()) {
