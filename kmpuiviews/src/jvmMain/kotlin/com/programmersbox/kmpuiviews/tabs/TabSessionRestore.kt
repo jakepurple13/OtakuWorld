@@ -5,10 +5,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import dev.nucleusframework.window.tao.TabGroupSnapshot
 import dev.nucleusframework.window.tao.TabLayoutSnapshot
+import dev.nucleusframework.window.tao.TaoMonitors
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.debounce
 import kotlinx.serialization.json.JsonElement
@@ -200,10 +203,17 @@ private fun <A, B : Any> keepConvertible(items: List<A>, index: Int, convert: (A
     return kept to keptIndex
 }
 
-/** Whether some of [bounds]' title bar is on a connected screen. AWT and Compose window positions are both in dp. */
-internal fun isOnScreen(bounds: WindowBounds): Boolean {
-    if (java.awt.GraphicsEnvironment.isHeadless()) return false
-    val titleBar = java.awt.Rectangle(bounds.x.value.toInt(), bounds.y.value.toInt(), bounds.width.value.toInt(), 40)
-    return java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().screenDevices
-        .any { it.defaultConfiguration.bounds.intersects(titleBar) }
+/**
+ * Whether some of [bounds]' title bar is on a connected screen. Asks Tao, not AWT: the Tao backend never starts the AWT
+ * toolkit. A window's dp position is its physical pixels over its own monitor's scale, so each monitor is read at its own.
+ */
+internal fun isOnScreen(bounds: WindowBounds): Boolean = titleBarOnScreen(bounds, TaoMonitors.all().map { it.boundsDp() })
+
+/** Whether the top [TITLE_BAR_CHECK_HEIGHT] of [bounds] overlaps any of [screens]. */
+internal fun titleBarOnScreen(bounds: WindowBounds, screens: List<DpRect>): Boolean {
+    val right = bounds.x + bounds.width
+    val bottom = bounds.y + TITLE_BAR_CHECK_HEIGHT
+    return screens.any { it.left < right && bounds.x < it.right && it.top < bottom && bounds.y < it.bottom }
 }
+
+private val TITLE_BAR_CHECK_HEIGHT = 40.dp

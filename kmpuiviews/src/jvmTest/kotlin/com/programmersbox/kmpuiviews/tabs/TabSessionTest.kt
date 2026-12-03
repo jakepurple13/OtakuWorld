@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.ui.unit.DpOffset
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.DpSize
 import dev.nucleusframework.window.tao.TabGroupSnapshot
 import dev.nucleusframework.window.tao.TabLayoutSnapshot
@@ -190,6 +191,24 @@ class TabSessionTest {
         assertEquals(TabsController.DefaultWindowBounds, after.windows[1].bounds.value)
         // The main window's bounds are checked when its window opens (rememberMainWindowState).
         assertEquals(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp), after.main.bounds.value)
+    }
+
+    @Test
+    fun titleBarOnScreenNeedsTheTopStripOnSomeScreen() {
+        val primary = DpRect(0.dp, 0.dp, 1440.dp, 900.dp)
+        val leftOfPrimary = DpRect((-1920).dp, 0.dp, 0.dp, 1080.dp)
+        val screens = listOf(primary, leftOfPrimary)
+
+        assertTrue(titleBarOnScreen(WindowBounds(100.dp, 100.dp, 800.dp, 600.dp), screens))
+        // On the screen to the left, at negative x.
+        assertTrue(titleBarOnScreen(WindowBounds((-1500).dp, 50.dp, 800.dp, 600.dp), screens))
+        // Hanging off the right edge with its title bar still partly showing.
+        assertTrue(titleBarOnScreen(WindowBounds(1400.dp, 100.dp, 800.dp, 600.dp), screens))
+        // Title bar just above the top: the body overlaps, but nothing to grab.
+        assertFalse(titleBarOnScreen(WindowBounds(100.dp, (-40).dp, 800.dp, 600.dp), screens))
+        // Where a since-unplugged screen to the right was.
+        assertFalse(titleBarOnScreen(WindowBounds(1440.dp, 100.dp, 800.dp, 600.dp), screens))
+        assertFalse(titleBarOnScreen(WindowBounds(100.dp, 100.dp, 800.dp, 600.dp), emptyList()))
     }
 
     @Test

@@ -1,7 +1,6 @@
 package com.programmersbox.kmpuiviews
 
 import androidx.compose.foundation.layout.Box
-import java.awt.Desktop
 import java.util.logging.Logger
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -189,15 +188,6 @@ private class DesktopViewModelStoreOwner : ViewModelStoreOwner {
 }
 
 private val quitLog: Logger = Logger.getLogger("com.programmersbox.kmpuiviews.Quit")
-
-/** Brings the whole app to the foreground where the OS allows it (macOS); elsewhere does nothing. */
-private fun requestAppForeground() {
-    runCatching {
-        if (!Desktop.isDesktopSupported()) return
-        val desktop = Desktop.getDesktop()
-        if (desktop.isSupported(Desktop.Action.APP_REQUEST_FOREGROUND)) desktop.requestForeground(true)
-    }
-}
 
 fun desktopSetup(
     args: Array<String>,
@@ -543,8 +533,8 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                         // The dialog lives in the focused window: un-minimize it and bring it forward, so ⌘Q with the
                         // window minimized or behind others never waits on a hidden prompt.
                         LaunchedEffect(quitFlow.askAgain) {
-                            // A Dock quit leaves the app in the background on macOS, where toFront() alone can't activate it.
-                            requestAppForeground()
+                            // toFront() is Tao's focus, which also activates the app on macOS: a Dock quit leaves it in
+                            // the background. No AWT here: the Tao backend never starts the AWT toolkit.
                             nucleusWindow.setMinimized(false)
                             nucleusWindow.toFront()
                             nucleusWindow.requestFocus()
