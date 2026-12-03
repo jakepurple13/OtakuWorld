@@ -1144,4 +1144,24 @@
     <string name="history_default_label">Default 50</string>
     <string name="history_max_label">100</string>
     <string name="text_size_header">Text size</string>
+    <string name="lock_title">App lock</string>
+    <string name="lock_on">App lock is on</string>
+    <string name="lock_off">App lock is off</string>
+    <string name="lock_sub_off">Anyone with your phone can open the app</string>
+    <string name="lock_sub_biometric">Asks for your fingerprint or face when the app opens</string>
+    <string name="lock_sub_credential">Asks for your PIN, pattern or password when the app opens</string>
+    <string name="lock_sub_both">Asks for fingerprint, face or your PIN when the app opens</string>
+    <string name="lock_unlock_with">Unlock with</string>
+    <string name="lock_biometric_title">Fingerprint or face</string>
+    <string name="lock_biometric_summary">Strong biometrics (Class 3)</string>
+    <string name="lock_credential_title">PIN, pattern or password</string>
+    <string name="lock_credential_summary">Your phone\'s screen lock</string>
+    <string name="lock_ready">Ready</string>
+    <string name="lock_not_set_up">Not set up · Set up ›</string>
+    <string name="lock_try_it">Try it</string>
+    <string name="lock_try_it_summary">Make sure the lock works before you rely on it</string>
+    <string name="lock_tap_to_test">Tap to test</string>
+    <string name="lock_scanning">Scanning…</string>
+    <string name="lock_success">Unlocked. The lock works.</string>
+    <string name="lock_failure">Didn\'t match. Try again.</string>
 </resources>
