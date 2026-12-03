@@ -132,7 +132,7 @@ class DefaultSettingsItems : SearchRegistryItem {
                 targetScreen = Screen.ThemeSettings,
                 highlightKey = "expressiveness",
             ),
-            // ── Appearance > Colors ──────────────────────────────────
+            // ── Appearance > Theme & Colors ──────────────────────────
             SettingSearchItem(
                 displayName = "Color Blindness",
                 keywords = listOf("protanopia", "deuteranopia", "tritanopia", "accessibility"),
@@ -213,7 +213,7 @@ class DefaultSettingsItems : SearchRegistryItem {
                 targetScreen = Screen.Settings.ContentReading,
                 highlightKey = "history_save",
             ),
-            // ── Behavior > Content & Reading > Details ───────────────
+            // ── Behavior > Content & Reading ─────────────────────────
             SettingSearchItem(
                 displayName = "Chapter Swipe: Start to End",
                 keywords = listOf("swipe", "chapter", "gesture"),
@@ -242,7 +242,7 @@ class DefaultSettingsItems : SearchRegistryItem {
                 targetScreen = Screen.Settings.ContentReading,
                 highlightKey = "show_download",
             ),
-            // ── Behavior > Content & Reading > Player ─────────────────
+            // ── Behavior > Content & Reading ─────────────────────────
             SettingSearchItem(
                 displayName = "Battery Alert Percentage",
                 keywords = listOf("battery", "alert", "low battery"),

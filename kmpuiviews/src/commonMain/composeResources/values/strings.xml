@@ -1185,4 +1185,27 @@
     <string name="layout_screensaver_history_feed">History feed</string>
     <string name="layout_screensaver_stats">Stats</string>
     <string name="layout_screensaver_list_rotation">List rotation</string>
+    <string name="theme_section_color">Color</string>
+    <string name="theme_palette_style">Palette style</string>
+    <string name="theme_section_mode">Mode</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
+    <string name="theme_pure_black">Pure black in dark mode</string>
+    <string name="theme_pure_black_summary">AMOLED</string>
+    <string name="theme_expressive">Expressive motion</string>
+    <string name="theme_expressive_summary">Bouncier springs and shape morphs</string>
+    <string name="theme_section_details">Details screen</string>
+    <string name="theme_use_cover_colors">Use cover colors</string>
+    <string name="theme_use_cover_colors_summary">Tint the details screen from the cover</string>
+    <string name="theme_which_cover_color">Which cover color</string>
+    <string name="theme_sample_title">Harbor Lights</string>
+    <string name="theme_sample_subtitle">Ch. 112 · ongoing</string>
+    <string name="theme_sample_continue">Continue</string>
+    <string name="theme_section_accessibility">Accessibility</string>
+    <string name="theme_color_blindness">Color blindness</string>
+    <string name="theme_cb_none">No adjustment</string>
+    <string name="theme_cb_protanopia">Red-green (red weak)</string>
+    <string name="theme_cb_deuteranopia">Red-green (green weak)</string>
+    <string name="theme_cb_tritanopia">Blue-yellow</string>
 </resources>
