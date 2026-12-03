@@ -54,6 +54,9 @@ class QuitFlow(
         }
     }
 
+    /** The OS asked the app to quit (⌘Q, Dock Quit, logout), through the [SystemQuitWindow]. */
+    fun onSystemQuit() = requestQuit(QuitSource.OsQuit)
+
     /** A window's close: its title-bar close, ⌘⇧W, or × on a lone Home. */
     fun onWindowCloseRequest(window: WindowId) {
         when {

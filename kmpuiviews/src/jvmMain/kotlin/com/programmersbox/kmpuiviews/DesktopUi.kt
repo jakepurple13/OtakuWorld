@@ -124,6 +124,8 @@ import com.programmersbox.kmpuiviews.tabs.QuitFlow
 import com.programmersbox.kmpuiviews.tabs.QuitSource
 import com.programmersbox.kmpuiviews.tabs.WindowId
 import com.programmersbox.kmpuiviews.tabs.restoredLayout
+import com.programmersbox.kmpuiviews.tabs.SystemQuitWindow
+import com.programmersbox.kmpuiviews.tabs.WindowLayoutChanges
 import dev.nucleusframework.window.tao.TabLayoutSnapshot
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.unit.DpRect
@@ -408,8 +410,15 @@ private fun NucleusApplicationScope.InternalDesktopUi(
             val sessionStore = koinInject<TabSessionStore>()
             // Where the windows were just before they left composition: taken by the effect after OtakuTabWindows.
             val lastLayout = remember { AtomicReference<TabLayoutSnapshot?>(null) }
+            // Every window move or resize, so a moved window is saved without waiting for a tab change or the quit.
+            val layoutChanges = remember { WindowLayoutChanges() }
             LaunchedEffect(tabsController, sessionStore) {
-                sessionStore.autosave(tabsController, layout = { workspace.snapshot() }, groupOf = bridge::groupIdFor)
+                sessionStore.autosave(
+                    tabsController,
+                    layout = { workspace.snapshot() },
+                    groupOf = bridge::groupIdFor,
+                    layoutChanges = layoutChanges,
+                )
             }
             DisposableEffect(tabsController, sessionStore) {
                 // The last window's close and ⌘Q both end the composition; the caller waits for this queue before
@@ -502,6 +511,8 @@ private fun NucleusApplicationScope.InternalDesktopUi(
             }
             // A request arriving after exit is a no-op; its held answer is still sent once the app loop ends.
             AppQuitHandler(quitReply) { quitFlow.requestQuit(QuitSource.OsQuit) }
+            // How ⌘Q, Dock Quit and logout reach the quit flow under Tao: see SystemQuitWindow.
+            SystemQuitWindow(onSystemQuit = quitFlow::onSystemQuit)
             val quitInWindow = (quitController.state as? QuitController.State.Playing)
                 ?.takeIf { it.plan.host == QuitHost.InWindow }
                 ?.run
@@ -528,6 +539,12 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                     DisposableEffect(window.id, nucleusWindow) {
                         nucleusWindows[window.id] = nucleusWindow
                         onDispose { if (nucleusWindows[window.id] === nucleusWindow) nucleusWindows.remove(window.id) }
+                    }
+                    val taoWindow = nucleusWindow.unsafe.taoWindow
+                    LaunchedEffect(taoWindow) {
+                        // Multi-cast listeners with no public removal: they go with the window.
+                        taoWindow?.onMoved { _, _ -> layoutChanges.changed() }
+                        taoWindow?.onResized { _, _ -> layoutChanges.changed() }
                     }
                     // Every window hides while the quit overlay plays over the quitting one.
                     LaunchedEffect(quitController.hideMainWindow) {

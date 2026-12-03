@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.tabs
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
@@ -150,7 +153,8 @@ fun TabsController.restore(
 /**
  * Queues the session on [writes] [TAB_SESSION_SAVE_DEBOUNCE_MS] after tabs, stacks or windows stop changing. Runs until
  * cancelled. The quit save goes on the same queue, so it always lands after any autosave, and quit waits for both.
- * [layout] is read with the session; a window the user only moved or resized is saved at the next change or on quit.
+ * [layout] is read with the session. Window bounds are not Compose state, so [layoutChanges] tells it a window moved or
+ * was resized: that saves too, after the same debounce.
  */
 @OptIn(FlowPreview::class)
 suspend fun TabSessionStore.autosave(
@@ -158,10 +162,24 @@ suspend fun TabSessionStore.autosave(
     writes: PendingWrites = PendingWrites.App,
     layout: () -> TabLayoutSnapshot? = { null },
     groupOf: (WindowId) -> String = { it.key() },
+    layoutChanges: WindowLayoutChanges? = null,
 ) {
-    snapshotFlow { controller.toSession(::encode, layout(), groupOf) }
+    snapshotFlow {
+        layoutChanges?.revision
+        controller.toSession(::encode, layout(), groupOf)
+    }
         .debounce(TAB_SESSION_SAVE_DEBOUNCE_MS)
         .collect { session -> writes.launch { write(session) } }
+}
+
+/** Bumped on every window move or resize, which [autosave] watches: a window's bounds are not Compose state. */
+class WindowLayoutChanges {
+    var revision: Int by mutableIntStateOf(0)
+        private set
+
+    fun changed() {
+        revision++
+    }
 }
 
 /**

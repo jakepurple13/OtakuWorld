@@ -151,4 +151,27 @@ class QuitFlowTest {
         controller.closeWindow(firstId)
         assertEquals(second, dialogHostWindow(controller.windows))
     }
+
+    @Test
+    fun `system quit through the helper window asks once and cancel closes nothing`() {
+        secondWindow()
+        val before = controller.windows.map { window -> window.id to window.tabs.map { it.id } }
+
+        flow.onSystemQuit()
+        assertTrue(flow.asking)
+        flow.cancel()
+
+        assertEquals(QuitController.State.Idle, quit.state)
+        assertEquals(before, controller.windows.map { window -> window.id to window.tabs.map { it.id } })
+        assertTrue(controller.recentlyClosed.isEmpty())
+        assertEquals(0, exits)
+    }
+
+    @Test
+    fun `system quit through the helper window with few tabs plays the quit motion`() {
+        flow.onSystemQuit()
+
+        assertIs<QuitController.State.Playing>(quit.state)
+        assertEquals(1, controller.windows.size)
+    }
 }

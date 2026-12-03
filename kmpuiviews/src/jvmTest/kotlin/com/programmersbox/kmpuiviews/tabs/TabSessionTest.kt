@@ -11,6 +11,12 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import androidx.compose.runtime.snapshots.Snapshot
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.modules.SerializersModule
 import kotlinx.serialization.modules.polymorphic
@@ -699,5 +705,34 @@ class TabSessionTest {
             ),
             layout.groups,
         )
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun `moving a window autosaves its new bounds a second later`() = runTest {
+        val controller = newController()
+        // Live window bounds, as TabWorkspace.snapshot() reads them: not Compose state.
+        var position = DpOffset(10.dp, 20.dp)
+        val layout = {
+            TabLayoutSnapshot(listOf(TabGroupSnapshot(controller.main.id.key(), emptyList(), null, position, DpSize(900.dp, 700.dp))))
+        }
+        val changes = WindowLayoutChanges()
+        val writes = PendingWrites(backgroundScope)
+        backgroundScope.launch { store.autosave(controller, writes, layout, layoutChanges = changes) }
+        advanceTimeBy(TAB_SESSION_SAVE_DEBOUNCE_MS + 100)
+        runCurrent()
+        assertEquals(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp), store.load()?.windows?.first()?.bounds)
+
+        // The user drags the window: nothing in the controller changes.
+        position = DpOffset(300.dp, 200.dp)
+        changes.changed()
+        Snapshot.sendApplyNotifications()
+        advanceTimeBy(TAB_SESSION_SAVE_DEBOUNCE_MS / 2)
+        runCurrent()
+        assertEquals(WindowBounds(10.dp, 20.dp, 900.dp, 700.dp), store.load()?.windows?.first()?.bounds)
+
+        advanceTimeBy(TAB_SESSION_SAVE_DEBOUNCE_MS)
+        runCurrent()
+        assertEquals(WindowBounds(300.dp, 200.dp, 900.dp, 700.dp), store.load()?.windows?.first()?.bounds)
     }
 }
