@@ -315,8 +315,8 @@ class TabsController(
     internal fun lastShownAt(tab: TabId): Long? = lastShown[tab]
 
     /**
-     * Puts [state], a parked tab of [window], to sleep: its ViewModels are cleared (once no content shows it) and
-     * [window] drops its saved UI state on [TabEvent.Slept]. Its back stack and handoff snapshot stay.
+     * Puts [state], a parked tab of [window], to sleep: its ViewModels are cleared (once no content shows it). Its back
+     * stack, handoff snapshot and saved UI state (kept by its Nucleus tab slot) stay.
      */
     internal fun sleep(state: TabState, window: BrowserWindowState) {
         state.sleeping.value = true

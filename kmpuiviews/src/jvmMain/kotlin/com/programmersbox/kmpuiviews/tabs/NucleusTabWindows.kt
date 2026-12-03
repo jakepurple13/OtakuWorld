@@ -31,8 +31,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.saveable.SaveableStateHolder
-import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -147,18 +145,9 @@ fun NucleusApplicationScope.OtakuTabWindows(
             .collect { bridge.pushToWorkspace() }
     }
 
-    // One holder for every window: a tab's saved UI state follows it into another window.
-    val stateHolder = rememberSaveableStateHolder()
-    LaunchedEffect(controller) {
-        controller.events.collect { event ->
-            when (event) {
-                is TabEvent.Closed -> stateHolder.removeState(event.tab.v)
-                // A sleeping tab forgets its saved UI state.
-                is TabEvent.Slept -> stateHolder.removeState(event.tab.v)
-                else -> Unit
-            }
-        }
-    }
+    // No app-level SaveableStateHolder: each Nucleus Tab {} slot keeps its tab's saved UI state and moves it into another
+    // window. A shared holder breaks a tear-off, where the tab is composed in both windows for one frame ("Key was used
+    // multiple times").
 
     val customPreferences = remember { ComposeSettingsDsl().apply(genericInfo.composeCustomPreferences()) }
     val home = stringResource(Res.string.tabs_home)
@@ -222,7 +211,7 @@ fun NucleusApplicationScope.OtakuTabWindows(
                 title = if (tab.pinned) home else keys.labelOf(tab.current).text,
                 group = bridge.groupIdFor(window),
             ) {
-                TabPage(tab, controller, stateHolder, genericInfo, customPreferences)
+                TabPage(tab, controller, genericInfo, customPreferences)
                 // A fresh picture for the hover card once the page has settled after a navigation. Only a shown tab
                 // can be pictured, so a deselected tab keeps the one taken while it was shown.
                 LaunchedEffect(tab.current) { workspace.captureThumbnail(tab.id.key()) }
@@ -422,7 +411,6 @@ internal fun WindowBody(window: BrowserWindowState, controller: TabsController, 
 private fun TabPage(
     tab: TabState,
     controller: TabsController,
-    stateHolder: SaveableStateHolder,
     genericInfo: KmpGenericInfo,
     customPreferences: ComposeSettingsDsl,
 ) {
@@ -446,7 +434,6 @@ private fun TabPage(
                     HomeTab(
                         tab = tab,
                         controller = controller,
-                        stateHolder = stateHolder,
                         genericInfo = genericInfo,
                         windowSize = windowSize,
                         customPreferences = customPreferences,
@@ -454,7 +441,6 @@ private fun TabPage(
                 } else {
                     TabContent(
                         tab = tab,
-                        stateHolder = stateHolder,
                         genericInfo = genericInfo,
                         windowSize = windowSize,
                         customPreferences = customPreferences,

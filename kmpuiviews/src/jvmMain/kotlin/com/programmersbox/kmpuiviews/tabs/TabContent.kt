@@ -11,7 +11,6 @@ import com.programmersbox.kmpuiviews.presentation.details.LocalNotesPanelToggle
 import com.programmersbox.kmpuiviews.presentation.components.LocalPageRefreshHost
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.saveable.SaveableStateHolder
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.lifecycle.viewmodel.compose.LocalViewModelStoreOwner
 import com.programmersbox.kmpuiviews.KmpGenericInfo
@@ -23,40 +22,37 @@ import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
 val LocalTabId = staticCompositionLocalOf<TabId?> { null }
 
 /**
- * One tab's pages. Only the active tab is composed; its saveable state lives in [stateHolder]
- * under the tab id, and its ViewModels in the tab's own store, so a parked tab comes back as it was.
+ * One tab's pages. Only the active tab is composed; its saveable state is kept by the Nucleus `Tab {}` slot (it
+ * follows the tab into another window), and its ViewModels by the tab's own store, so a parked tab comes back as it was.
  */
 @Composable
 fun TabContent(
     tab: TabState,
-    stateHolder: SaveableStateHolder,
     genericInfo: KmpGenericInfo,
     windowSize: WindowSizeClass,
     customPreferences: ComposeSettingsDsl,
     motion: TabMotionState,
 ) {
-    stateHolder.SaveableStateProvider(tab.id.v) {
-        CompositionLocalProvider(
-            LocalViewModelStoreOwner provides tab.viewModelStoreOwner,
-            LocalTabId provides tab.id,
-            LocalPageRefreshHost provides tab.refresh,
-            LocalNotesPanelToggle provides if (tab.current is Screen.DetailsScreen.Details) tab::toggleNotes else null,
-        ) {
-            Row(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxHeight()) {
-                    KmpLocalCompositionSetup(actions = tab.nav) {
-                        Nav3(
-                            genericInfo = genericInfo,
-                            windowSize = windowSize,
-                            customPreferences = customPreferences,
-                            navigation3Actions = tab.nav,
-                            viewModelStoreProvider = tab.viewModelStoreProvider,
-                            unknownKeyEntry = ::pageUnavailableEntry,
-                        )
-                    }
+    CompositionLocalProvider(
+        LocalViewModelStoreOwner provides tab.viewModelStoreOwner,
+        LocalTabId provides tab.id,
+        LocalPageRefreshHost provides tab.refresh,
+        LocalNotesPanelToggle provides if (tab.current is Screen.DetailsScreen.Details) tab::toggleNotes else null,
+    ) {
+        Row(Modifier.fillMaxSize()) {
+            Box(Modifier.weight(1f).fillMaxHeight()) {
+                KmpLocalCompositionSetup(actions = tab.nav) {
+                    Nav3(
+                        genericInfo = genericInfo,
+                        windowSize = windowSize,
+                        customPreferences = customPreferences,
+                        navigation3Actions = tab.nav,
+                        viewModelStoreProvider = tab.viewModelStoreProvider,
+                        unknownKeyEntry = ::pageUnavailableEntry,
+                    )
                 }
-                NotesPanelSlot(tab, motion)
             }
+            NotesPanelSlot(tab, motion)
         }
     }
 }
