@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.di
 
-import androidx.compose.ui.window.TrayState
+import com.programmersbox.sharedcomponents.notify.DesktopNotifier
+import com.programmersbox.sharedcomponents.notify.NucleusDesktopNotifier
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
@@ -141,7 +142,7 @@ actual fun platformModule(): Module = module {
         )
     }
     single<ModelImports> { PlatformModelImports(get(), get()) }
-    singleOf(::TrayState)
+    single<DesktopNotifier> { NucleusDesktopNotifier() }
     singleOf(::AboutLibraryBuilder)
 
     single {

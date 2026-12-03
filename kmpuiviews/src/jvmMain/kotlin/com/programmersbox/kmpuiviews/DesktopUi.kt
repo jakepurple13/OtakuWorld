@@ -137,6 +137,7 @@ import dev.nucleusframework.application.LocalNucleusApplicationScope
 import dev.nucleusframework.application.LocalNucleusWindow
 import dev.nucleusframework.application.NucleusApplicationScope
 import dev.nucleusframework.application.nucleusApplication
+import dev.nucleusframework.tray.Tray
 import dev.nucleusframework.window.NucleusDecoratedWindowTheme
 import dev.nucleusframework.window.TitleBarLayoutPolicy
 import dev.nucleusframework.window.TitleBarScope
@@ -296,7 +297,7 @@ fun NucleusApplicationScope.BaseDesktopUi(
 ) {
     InternalDesktopUi(
         title = title,
-        tray = {},
+        tray = { Tray(icon = painterLogo(), tooltip = title, menuContent = null) },
         exitApplication = ::exitApplication,
         quitReply = quitReply,
         moduleBlock = moduleBlock
