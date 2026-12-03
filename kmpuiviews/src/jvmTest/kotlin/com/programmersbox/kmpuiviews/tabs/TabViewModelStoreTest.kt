@@ -16,6 +16,13 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import com.programmersbox.kmpuiviews.presentation.Screen
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlin.test.AfterTest
+import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
@@ -25,8 +32,21 @@ import kotlin.test.assertTrue
  * A parked tab leaves composition. Its page ViewModels must survive that (no reload when switching
  * back) and be cleared only when the tab closes.
  */
-@OptIn(ExperimentalTestApi::class)
+@OptIn(ExperimentalTestApi::class, ExperimentalCoroutinesApi::class)
 class TabViewModelStoreTest {
+
+    // NavDisplay gives each entry a LifecycleRegistry, which on desktop checks that it runs on the thread
+    // Dispatchers.Main.immediate runs on (the Swing EDT). The test composes on its own thread, so make Main run
+    // inline wherever it is called: the check then sees the composing thread as the main one.
+    @BeforeTest
+    fun setUp() {
+        Dispatchers.setMain(UnconfinedTestDispatcher())
+    }
+
+    @AfterTest
+    fun tearDown() {
+        Dispatchers.resetMain()
+    }
 
     class PageViewModel : ViewModel() {
         var cleared = false
