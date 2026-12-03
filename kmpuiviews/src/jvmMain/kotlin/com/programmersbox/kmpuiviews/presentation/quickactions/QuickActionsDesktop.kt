@@ -11,13 +11,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.KeyEvent
-import androidx.compose.ui.window.FrameWindowScope
-import androidx.compose.ui.window.MenuBar
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.shortcuts.AppShortcut
 import com.programmersbox.kmpuiviews.presentation.shortcuts.label
 import com.programmersbox.kmpuiviews.presentation.shortcuts.matches
-import com.programmersbox.kmpuiviews.presentation.shortcuts.menuShortcut
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -32,7 +29,6 @@ import otakuworld.kmpuiviews.generated.resources.qa_global_search
 import otakuworld.kmpuiviews.generated.resources.qa_lists
 import otakuworld.kmpuiviews.generated.resources.qa_saved_notifications
 import otakuworld.kmpuiviews.generated.resources.qa_menu_actions
-import otakuworld.kmpuiviews.generated.resources.qa_menu_open
 import otakuworld.kmpuiviews.generated.resources.qa_menu_open_shortcut
 import otakuworld.kmpuiviews.generated.resources.qa_menu_shortcuts
 
@@ -54,42 +50,6 @@ private fun QuickAction.label(): StringResource = when (this) {
 }
 
 @Composable
-fun FrameWindowScope.QuickActionsMenuBar() {
-    val controller = koinInject<QuickActionsController>()
-    // Not scoped to this menu: it resolves to the same ViewModelStoreOwner as QuickActionsOverlay,
-    // so it shares the overlay's instance and a run started here shows the overlay's snackbar.
-    val viewModel = koinViewModel<QuickActionsViewModel>()
-    val menuTitle = stringResource(Res.string.qa_menu_actions)
-    val openLabel = stringResource(Res.string.qa_menu_open)
-    val shortcutsLabel = stringResource(Res.string.qa_menu_shortcuts)
-    val actions by viewModel.visibleActions.collectAsStateWithLifecycle()
-    val labels = actions.map { it to stringResource(it.label()) }
-    MenuBar {
-        Menu(menuTitle) {
-            labels.forEachIndexed { index, (action, label) ->
-                if (index > 0 && actions[index - 1].group != action.group) Separator()
-                Item(
-                    label,
-                    shortcut = if (action == QuickAction.GlobalSearch) AppShortcut.GlobalSearch.menuShortcut() else null,
-                    onClick = { viewModel.run(action) },
-                )
-            }
-            Separator()
-            Item(
-                openLabel,
-                shortcut = AppShortcut.QuickActions.menuShortcut(),
-                onClick = { controller.toggle(OpenOrigin.Keyboard) },
-            )
-            Item(
-                shortcutsLabel,
-                shortcut = AppShortcut.ShortcutsList.menuShortcut(),
-                onClick = { controller.openShortcuts() },
-            )
-        }
-    }
-}
-
-@Composable
 fun QuickActionsTitleBarMenu() {
     val controller = koinInject<QuickActionsController>()
     // Not scoped to this menu: it resolves to the same ViewModelStoreOwner as QuickActionsOverlay,
@@ -104,7 +64,7 @@ fun QuickActionsTitleBarMenu() {
             DropdownMenuItem(
                 text = {
                     val label = stringResource(action.label())
-                    Text(if (action == QuickAction.GlobalSearch) "$label  ${AppShortcut.GlobalSearch.label(false)}" else label)
+                    Text(if (action == QuickAction.GlobalSearch) "$label  ${AppShortcut.GlobalSearch.label(isMacOs)}" else label)
                 },
                 onClick = {
                     expanded = false
@@ -114,7 +74,7 @@ fun QuickActionsTitleBarMenu() {
         }
         HorizontalDivider()
         DropdownMenuItem(
-            text = { Text(stringResource(Res.string.qa_menu_open_shortcut, AppShortcut.QuickActions.label(false))) },
+            text = { Text(stringResource(Res.string.qa_menu_open_shortcut, AppShortcut.QuickActions.label(isMacOs))) },
             onClick = {
                 expanded = false
                 controller.open(OpenOrigin.Keyboard)

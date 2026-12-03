@@ -228,7 +228,6 @@ kotlin {
                 implementation(desktopLibs.nucleus.system.color)
                 implementation(desktopLibs.nucleus.window.material3)
                 implementation(desktopLibs.nucleus.tray)
-                implementation(desktopLibs.nucleus.menu.macos)
                 api(desktopLibs.github.nucleus.scheduler)
                 api(desktopLibs.github.nucleus.scheduler.testing)
                 api(desktopLibs.github.nucleus.taskbar.progress)

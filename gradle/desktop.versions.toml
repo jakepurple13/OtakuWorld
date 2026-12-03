@@ -25,7 +25,6 @@ nucleus-updater-runtime = { module = "dev.nucleusframework:nucleus.updater-runti
 nucleus-nucleus-application = { module = "dev.nucleusframework:nucleus.nucleus-application", version.ref = "nucleusSystem" }
 nucleus-window-material3 = { module = "dev.nucleusframework:nucleus.window-material3", version.ref = "nucleusSystem" }
 nucleus-tray = { module = "dev.nucleusframework:nucleus.tray", version.ref = "nucleusSystem" }
-nucleus-menu-macos = { module = "dev.nucleusframework:nucleus.menu-macos", version.ref = "nucleusSystem" }
 javase = { module = "com.google.zxing:javase", version.ref = "javase" }
 kfswatch = { module = "io.github.irgaly.kfswatch:kfswatch", version.ref = "kfswatch" }
 knotify = { module = "io.github.kdroidfilter:knotify", version.ref = "knotify" }

@@ -16,18 +16,22 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.isSpecified
-import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.WindowPosition
 import androidx.compose.ui.window.WindowState
-import androidx.compose.ui.window.rememberWindowState
+import dev.nucleusframework.application.LocalNucleusApplicationScope
+import dev.nucleusframework.application.NucleusApplicationScope
+import dev.nucleusframework.application.Window
+import dev.nucleusframework.window.tao.v2.WindowStateWithBounds
 import java.awt.Desktop
 
 /**
@@ -35,8 +39,9 @@ import java.awt.Desktop
  * [titleBarColor] above [picture] (or a [surfaceColor] rectangle when there is no picture), wrapped in
  * MotionHost(run.motion). Calls [onFirstFrame] once its first frame is drawn, [onEnd] after [run] ends.
  */
+@OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun QuitOverlayWindow(
+fun NucleusApplicationScope.QuitOverlayWindow(
     position: WindowPosition,
     size: DpSize,
     picture: ImageBitmap?,
@@ -48,9 +53,15 @@ fun QuitOverlayWindow(
     onEnd: () -> Unit,
 ) {
     val firstFrame by rememberUpdatedState(onFirstFrame)
+    val state = remember {
+        WindowStateWithBounds(
+            initialPosition = if (position.isSpecified) DpOffset(position.x, position.y) else null,
+            initialSize = size,
+        )
+    }
     Window(
         onCloseRequest = {},
-        state = rememberWindowState(position = position, size = size),
+        state = state,
         title = "",
         undecorated = true,
         transparent = true,
@@ -102,7 +113,7 @@ fun QuitOverlay(
         captured = true
     }
     if (!captured) return
-    QuitOverlayWindow(
+    LocalNucleusApplicationScope.current.QuitOverlayWindow(
         position = windowState.position,
         size = windowState.size,
         picture = image,

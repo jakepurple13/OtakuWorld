@@ -3,7 +3,6 @@ package com.programmersbox.kmpuiviews.presentation.shortcuts
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
-import androidx.compose.ui.input.key.KeyShortcut
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
@@ -37,6 +36,3 @@ fun AppShortcut.keyCaps(isMac: Boolean): List<String> {
 }
 
 fun AppShortcut.label(isMac: Boolean): String = keyCaps(isMac).joinToString(if (isMac) "" else "+")
-
-/** Menu-bar accelerator; Compose maps `meta` to Cmd on macOS. */
-fun AppShortcut.menuShortcut(): KeyShortcut = KeyShortcut(key, meta = true, shift = shift)

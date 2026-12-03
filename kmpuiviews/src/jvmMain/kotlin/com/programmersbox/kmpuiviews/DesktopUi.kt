@@ -175,11 +175,6 @@ private class DesktopViewModelStoreOwner : ViewModelStoreOwner {
     override val viewModelStore: ViewModelStore = ViewModelStore()
 }
 
-/** Puts the Actions menu in the macOS menu bar. Must run before any window is created. */
-private fun useScreenMenuBarOnMac() {
-    if (isMacOs) System.setProperty("apple.laf.useScreenMenuBar", "true")
-}
-
 /** Where a quit request came from, for the quit log line. */
 private enum class QuitSource(val label: String) {
     WindowClose("main window close"),
@@ -206,7 +201,6 @@ fun desktopSetup(
     genericInfo: Module.() -> KoinDefinition<PlatformGenericInfo>,
     moduleBlock: Module.() -> Unit,
 ) {
-    useScreenMenuBarOnMac()
     DataStoreSettings { File(appDirs.getUserDataDir(), it).absolutePath }
 
     if (BackgroundWorkHandlerImpl.setupSyncCheckers(args)) return
@@ -259,7 +253,6 @@ fun baseDesktopSetup(
     moduleBlock: Module.() -> Unit,
     content: @Composable () -> Unit,
 ) {
-    useScreenMenuBarOnMac()
     DataStoreSettings { File(appDirs.getUserDataDir(), it).absolutePath }
 
     if (BackgroundWorkHandlerImpl.setupSyncCheckers(args)) return
@@ -698,18 +691,18 @@ internal fun OtakuDecoratedWindow(
                 if (event.type == KeyEventType.KeyDown) onAnyKey()
                 when {
                     quickActionsController == null -> false
-                    !isMacOs && isQuickActionsShortcut(event, isMac = false) -> {
+                    isQuickActionsShortcut(event, isMac = isMacOs) -> {
                         quickActionsController.toggle(OpenOrigin.Keyboard)
                         true
                     }
 
-                    !isMacOs && AppShortcut.GlobalSearch.matches(event, isMac = false) -> {
+                    AppShortcut.GlobalSearch.matches(event, isMac = isMacOs) -> {
                         quickActionsController.closeAll()
                         navigationActions?.globalSearch()
                         true
                     }
 
-                    !isMacOs && AppShortcut.ShortcutsList.matches(event, isMac = false) -> {
+                    AppShortcut.ShortcutsList.matches(event, isMac = isMacOs) -> {
                         quickActionsController.openShortcuts()
                         true
                     }
@@ -739,9 +732,6 @@ internal fun OtakuDecoratedWindow(
                     val colorScheme = MaterialTheme.colorScheme
                     SideEffect { appColorScheme = colorScheme }
 
-                    // TODO(nucleus3-task4): QuickActionsMenuBar() needs an AWT FrameWindowScope; the macOS Actions menu is
-                    //  off until it moves to Nucleus menu-macos.
-
                     // Title bar must be a direct child of the window's layout (it is placed by layoutId).
                     MaterialTitleBar(
                         style = rememberMaterialTitleBarStyle(colorScheme),
@@ -752,7 +742,7 @@ internal fun OtakuDecoratedWindow(
                                 verticalAlignment = Alignment.CenterVertically,
                                 modifier = Modifier.align(Alignment.Start),
                             ) {
-                                if (!isMacOs) QuickActionsTitleBarMenu()
+                                QuickActionsTitleBarMenu()
                                 ShortcutsTitleBarButton(onClick = quickActionsController::openShortcuts)
                             }
                         }
