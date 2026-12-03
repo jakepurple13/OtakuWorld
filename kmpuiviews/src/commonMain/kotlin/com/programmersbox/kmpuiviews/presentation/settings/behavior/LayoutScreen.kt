@@ -10,6 +10,8 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.MiddleNavigationAction
 import com.programmersbox.datastore.NewSettingsHandling
@@ -35,9 +37,24 @@ fun LayoutScreen(
     val middle by handling.rememberMiddleNavigationAction()
     val multipleActions by handling.rememberMiddleMultipleActions()
 
+    // On short screens (landscape phones) a pinned preview would leave no room for the settings.
+    val windowHeight = with(LocalDensity.current) { LocalWindowInfo.current.containerSize.height.toDp() }
+    val pinPreview = windowHeight >= 600.dp
+
+    val preview: @Composable () -> Unit = {
+        LayoutPreview(
+            grid = grid,
+            listDetail = listDetail,
+            floating = floating,
+            middle = middle,
+            multiple = multipleActions.takeIf { middle == MiddleNavigationAction.Multiple },
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+        )
+    }
+
     SettingsScaffold(
         title = "Layout",
-        // The preview lives in the top bar so it stays pinned while the settings scroll.
+        // On tall screens the preview lives in the top bar so it stays pinned while the settings scroll.
         topBar = { scrollBehavior ->
             Column {
                 TopAppBar(
@@ -45,18 +62,12 @@ fun LayoutScreen(
                     navigationIcon = { BackButton() },
                     scrollBehavior = scrollBehavior,
                 )
-                LayoutPreview(
-                    grid = grid,
-                    listDetail = listDetail,
-                    floating = floating,
-                    middle = middle,
-                    multiple = multipleActions.takeIf { middle == MiddleNavigationAction.Multiple },
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
+                if (pinPreview) preview()
             }
         },
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
+        if (!pinPreview) preview()
         GridTypeSettings(handling = handling)
         DetailPaneSettings(handling = handling)
         NavigationBarSettings(handling = handling)
