@@ -33,6 +33,9 @@ val AndroidTabOrder: (NavKey) -> Int? = { key ->
     }
 }
 
+/** Ranks each key by its position in [keys], top to bottom on a rail; null for a key not in it. */
+fun listTabOrder(keys: List<NavKey>): (NavKey) -> Int? = { key -> keys.indexOf(key).takeIf { it >= 0 } }
+
 /**
  * +1 when the switch moves toward a higher rank, -1 toward a lower one. Equal ranks give +1, or -1 when [isPop], so back
  * between two middle tabs reverses.

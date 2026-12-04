@@ -64,4 +64,19 @@ class NavMotionTest {
             NavMotion.Default,
             selectMotion(-1, isPop = true, entering = NavMotionKind.SheetRise, leaving = NavMotionKind.SlideUp, topChanged = false),
         )
+
+    @Test
+    fun listOrderRanksByPosition() {
+        val order = listTabOrder(listOf(Screen.RecentScreen, Screen.NotificationScreen, Screen.CustomListScreen, Screen.Settings))
+        assertEquals(1, order(Screen.NotificationScreen))
+        assertEquals(2, order(Screen.CustomListScreen))
+        assertNull(order(Screen.FavoriteScreen))
+    }
+
+    @Test
+    fun railListsToNotificationsGoesUp() {
+        val order = listTabOrder(listOf(Screen.RecentScreen, Screen.NotificationScreen, Screen.CustomListScreen, Screen.Settings))
+        assertEquals(-1, tabDirection(TabSwitch(Screen.CustomListScreen, Screen.NotificationScreen), order))
+        assertEquals(1, tabDirection(TabSwitch(Screen.NotificationScreen, Screen.CustomListScreen), order))
+    }
 }
