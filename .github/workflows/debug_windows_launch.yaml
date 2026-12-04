@@ -1,0 +1,92 @@
+# Temporary: reproduce "desktop app does not start on Windows" with the nightly installer. Delete with the branch.
+name: Debug Windows launch
+
+on:
+  push:
+    branches: [ debug/windows-launch ]
+
+permissions:
+  contents: read
+
+jobs:
+  launch:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        app: [ mangaworld, animeworld ]
+    steps:
+      - name: Download nightly installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: gh release download nightly_2026_12_04 --repo ${{ github.repository }} --pattern "${{ matrix.app }}-*-win-x64-nsis.exe" --dir dl
+
+      - name: Install silently
+        shell: pwsh
+        run: |
+          $exe = Get-ChildItem dl\*.exe | Select-Object -First 1
+          Start-Process $exe.FullName -ArgumentList '/S' -Wait
+          Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory | Select-Object FullName
+          Get-ChildItem "$env:ProgramFiles" -Directory | Where-Object Name -match 'World' | Select-Object FullName
+
+      - name: Launch installed app (60 s)
+        shell: pwsh
+        run: |
+          $roots = @("$env:LOCALAPPDATA\Programs", "$env:ProgramFiles")
+          $app = Get-ChildItem $roots -Recurse -Filter '*World.exe' -ErrorAction SilentlyContinue |
+            Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          "Launcher: $($app.FullName)"
+          $dir = $app.DirectoryName
+          Get-ChildItem $dir -Recurse -Depth 2 | Select-Object -First 60 FullName
+          Get-ChildItem $dir -Recurse -Filter '*.cfg' | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName }
+          $p = Start-Process $app.FullName -PassThru
+          Start-Sleep -Seconds 60
+          $p.Refresh()
+          "Exited: $($p.HasExited)  ExitCode: $(if ($p.HasExited) { $p.ExitCode })"
+          Get-Process | Where-Object { $_.Path -like "$dir*" } | Select-Object Id, ProcessName, MainWindowTitle, WorkingSet64
+          Get-Process | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          "APP_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
+
+      - name: Run app classpath with console java (capture stdout/stderr, 60 s)
+        shell: pwsh
+        run: |
+          $cfg = Get-ChildItem $env:APP_DIR -Recurse -Filter '*.cfg' | Select-Object -First 1
+          $lines = Get-Content $cfg.FullName
+          $appDir = $cfg.DirectoryName
+          $cp = ($lines | Where-Object { $_ -like 'app.classpath=*' } | ForEach-Object { $_.Substring(14).Replace('$APPDIR', $appDir) }) -join ';'
+          $main = ($lines | Where-Object { $_ -like 'app.mainclass=*' } | Select-Object -First 1).Substring(14)
+          $opts = $lines | Where-Object { $_ -like 'java-options=*' } | ForEach-Object { $_.Substring(13).Replace('$APPDIR', $appDir) }
+          $java = Join-Path $env:APP_DIR 'runtime\bin\java.exe'
+          if (-not (Test-Path $java)) { $java = Join-Path $env:JAVA_HOME_21_X64 'bin\java.exe' }
+          "java: $java"; "main: $main"; "opts: $opts"
+          $args = @($opts) + @('-cp', $cp, $main)
+          $p = Start-Process $java -ArgumentList $args -RedirectStandardOutput out.log -RedirectStandardError err.log -PassThru -WorkingDirectory $appDir
+          Start-Sleep -Seconds 60
+          $p.Refresh()
+          "Exited: $($p.HasExited)  ExitCode: $(if ($p.HasExited) { $p.ExitCode })"
+          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
+          "---- stderr (non-DEBUG) ----"
+          Get-Content err.log | Where-Object { $_ -notmatch 'DEBUG' } | Select-Object -First 150
+          "---- stdout (errors) ----"
+          Get-Content out.log | Where-Object { $_ -match 'Exception|Error|SEVERE|at |Caused by' } | Select-Object -First 150
+
+      - name: Crash files and event log
+        if: always()
+        shell: pwsh
+        run: |
+          $roots = @($env:APP_DIR, $env:USERPROFILE, $env:TEMP, (Get-Location).Path)
+          Get-ChildItem $roots -Recurse -Depth 2 -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -TotalCount 60 }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue |
+            Select-Object -First 10 TimeCreated, ProviderName, Message | Format-List
+
+      - name: Upload logs
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-launch-${{ matrix.app }}
+          path: |
+            out.log
+            err.log
+          if-no-files-found: ignore
