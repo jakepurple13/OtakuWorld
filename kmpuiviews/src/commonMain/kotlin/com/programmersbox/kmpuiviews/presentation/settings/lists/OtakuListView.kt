@@ -93,6 +93,8 @@ import otakuworld.kmpuiviews.generated.resources.delete_list_title
 import otakuworld.kmpuiviews.generated.resources.list_name
 import otakuworld.kmpuiviews.generated.resources.update_list_name_title
 import kotlin.uuid.ExperimentalUuidApi
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 
 @Composable
 fun OtakuListView(
@@ -390,6 +392,7 @@ fun OtakuListView(
                     },
                     modifier = Modifier
                         .animateItem()
+                        .customSharedElement(customListSharedKey(it.item.uuid, LocalWindowSizeClass.current.widthSizeClass))
                         .padding(horizontal = 4.dp)
                         .thenIf(customItem == it) {
                             border(

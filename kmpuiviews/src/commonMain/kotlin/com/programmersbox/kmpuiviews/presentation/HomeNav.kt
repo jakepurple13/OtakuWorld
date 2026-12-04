@@ -94,6 +94,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination
 import androidx.navigation.NavDestination.Companion.hierarchy
+import androidx.navigation3.runtime.NavKey
 import com.programmersbox.datastore.MiddleMultipleActions
 import com.programmersbox.datastore.MiddleNavigationAction
 import com.programmersbox.datastore.NewSettingsHandling
@@ -113,7 +114,12 @@ import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKin
 import com.programmersbox.kmpuiviews.presentation.components.rememberMultipleBarState
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.navigation.AndroidTabOrder
+import com.programmersbox.kmpuiviews.presentation.navigation.LocalTabMotion
 import com.programmersbox.kmpuiviews.presentation.navigation.Nav3
+import com.programmersbox.kmpuiviews.presentation.navigation.TabAxis
+import com.programmersbox.kmpuiviews.presentation.navigation.TabMotion
+import com.programmersbox.kmpuiviews.presentation.navigation.listTabOrder
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
@@ -260,12 +266,22 @@ fun HomeNav(
                                     //For later maybe
                                     //LocalBottomAppBarScrollBehavior provides bottomAppBarScrollBehavior
                                 ) {
-                                    Nav3(
-                                        genericInfo = genericInfo,
-                                        navigation3Actions = navigationActions as Navigation3Actions,
-                                        windowSize = windowSize,
-                                        customPreferences = customPreferences,
-                                    )
+                                    // The rail ranks by its own item order; the bottom bar keeps the 3-slot pager ranks
+                                    val tabMotion = remember(navType, showAllItem) {
+                                        if (navType == NavigationBarType.Rail) {
+                                            TabMotion(TabAxis.Vertical, listTabOrder(railKeys(showAllItem)))
+                                        } else {
+                                            TabMotion(TabAxis.Horizontal, AndroidTabOrder)
+                                        }
+                                    }
+                                    CompositionLocalProvider(LocalTabMotion provides tabMotion) {
+                                        Nav3(
+                                            genericInfo = genericInfo,
+                                            navigation3Actions = navigationActions as Navigation3Actions,
+                                            windowSize = windowSize,
+                                            customPreferences = customPreferences,
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -530,6 +546,18 @@ private fun BottomNav(
         }
     }
 }
+
+/** The keys [Rail] shows, top to bottom. Keep in step with its items. */
+private fun railKeys(showAllItem: Boolean): List<NavKey> = listOfNotNull(
+    Screen.RecentScreen,
+    Screen.AllScreen.takeIf { showAllItem },
+    Screen.NotificationScreen,
+    Screen.CustomListScreen,
+    Screen.GlobalSearchScreen(),
+    Screen.FavoriteScreen,
+    Screen.ExtensionListScreen,
+    Screen.Settings,
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

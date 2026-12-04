@@ -304,6 +304,9 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
     }
 }
 
+/** A change of the top-level tab, from [from] to [to]. */
+data class TabSwitch(val from: NavKey, val to: NavKey)
+
 class TopLevelBackStack<T : NavKey>(
     private val startKey: T, // Added 'private val' so we can reference it
     startingKeys: LinkedHashMap<T, SnapshotStateList<T>>,
@@ -319,6 +322,25 @@ class TopLevelBackStack<T : NavKey>(
     // Expose the back stack so it can be rendered by the NavDisplay
     val backStack = mutableStateListOf(startKey)
 
+    /**
+     * The tab switch made by the latest change, or null when it stayed on one tab. Plain var, not
+     * snapshot state: transition lambdas read it while the back stack change is being applied.
+     */
+    var lastTabSwitch: TabSwitch? = null
+        private set
+
+    /** The tab switch that popping the current page would make, or null when it would not switch. */
+    fun peekBackTabSwitch(): TabSwitch? {
+        if (topLevelKey == startKey || topLevelStacks[topLevelKey]?.size != 1) return null
+        val keys = topLevelStacks.keys.toList()
+        val previous = keys.getOrNull(keys.lastIndex - 1) ?: return null
+        return TabSwitch(topLevelKey, previous)
+    }
+
+    private fun recordTabSwitch(before: T) {
+        lastTabSwitch = if (before != topLevelKey) TabSwitch(before, topLevelKey) else null
+    }
+
     fun contains(key: T) = topLevelStacks[topLevelKey]?.contains(key) == true || topLevelKey == key
 
     private fun updateBackStack() =
@@ -328,6 +350,7 @@ class TopLevelBackStack<T : NavKey>(
         }
 
     fun addTopLevel(key: T) {
+        val before = topLevelKey
         if (key == startKey) {
             // When returning to the home screen (root), clear all other top-level
             // histories so it acts as the absolute base of the navigation stack.
@@ -345,24 +368,32 @@ class TopLevelBackStack<T : NavKey>(
             }
         }
         topLevelKey = key
+        recordTabSwitch(before)
         updateBackStack()
     }
 
-    /** Replaces every stack with one stack under the start key holding [keys]. */
-    fun replaceStack(keys: List<T>) {
+    /**
+     * Replaces every stack with one stack under the start key holding [keys]. The caller tracks its own tabs, so it
+     * passes the [switch] this change makes.
+     */
+    fun replaceStack(keys: List<T>, switch: TabSwitch? = null) {
         topLevelStacks.clear()
         topLevelStacks[startKey] = mutableStateListOf<T>().apply { addAll(keys) }
         topLevelKey = startKey
+        lastTabSwitch = switch
         updateBackStack()
     }
 
     fun removeTopLevel(key: T) {
+        val before = topLevelKey
         topLevelStacks.remove(key)
+        recordTabSwitch(before)
         updateBackStack()
     }
 
     fun add(key: T) {
         topLevelStacks[topLevelKey]?.add(key)
+        lastTabSwitch = null
         updateBackStack()
     }
 
@@ -372,6 +403,7 @@ class TopLevelBackStack<T : NavKey>(
             return
         }
 
+        val before = topLevelKey
         val removedKey = topLevelStacks[topLevelKey]?.removeLastOrNull()
 
         // If the removed key was a top level key, remove the associated top level stack
@@ -383,6 +415,7 @@ class TopLevelBackStack<T : NavKey>(
         }
 
         topLevelKey = topLevelStacks.keys.last()
+        recordTabSwitch(before)
         updateBackStack()
     }
 
@@ -395,6 +428,7 @@ class TopLevelBackStack<T : NavKey>(
         val entries = topLevelStacks.entries.toList()
         val stackIndex = entries.indexOfLast { key in it.value }
         if (stackIndex == -1) return
+        val before = topLevelKey
         val (stackKey, stack) = entries[stackIndex]
         var from = stack.lastIndexOf(key) + if (inclusive) 0 else 1
         if (stackKey == startKey) from = from.coerceAtLeast(1)
@@ -411,6 +445,7 @@ class TopLevelBackStack<T : NavKey>(
         }
 
         topLevelKey = topLevelStacks.keys.last()
+        recordTabSwitch(before)
         updateBackStack()
     }
 
@@ -418,6 +453,7 @@ class TopLevelBackStack<T : NavKey>(
         topLevelStacks.forEach {
             it.value.removeAll { it == navKey }
         }
+        lastTabSwitch = null
         updateBackStack()
     }
 }

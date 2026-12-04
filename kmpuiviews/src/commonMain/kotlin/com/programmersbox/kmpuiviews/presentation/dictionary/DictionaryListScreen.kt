@@ -39,6 +39,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.favoritesdatabase.DictionaryEntry
 import com.programmersbox.kmpuiviews.repository.DictionarySort
 import org.koin.compose.viewmodel.koinViewModel
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -156,7 +158,9 @@ fun DictionaryListScreen(
                                 }
                             },
                             onClick = { onEntryClick(entry.id) },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier
+                                .customSharedElement(dictionarySharedKey(entry.id, LocalWindowSizeClass.current.widthSizeClass))
+                                .fillMaxWidth()
                         )
                         HorizontalDivider()
                     }

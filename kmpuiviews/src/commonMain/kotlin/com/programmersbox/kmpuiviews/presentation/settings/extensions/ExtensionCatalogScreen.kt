@@ -28,6 +28,12 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import org.koin.compose.viewmodel.koinViewModel
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuContainerElement
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
+
+/** Shared-element key that links a catalog shelf header to its catalog screen. */
+fun catalogSharedKey(name: String) = OtakuContainerElement(SharedItemKey(url = name, source = "catalog"))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -49,6 +55,7 @@ fun ExtensionCatalogScreen(
     val shown = all.filterCatalog(lang, hideNsfw).search(query)
 
     Scaffold(
+        modifier = Modifier.customSharedElement(catalogSharedKey(catalogName)),
         topBar = {
             TopAppBar(
                 title = { Text(if (ui is CatalogUi.Loaded) "$catalogName · ${all.size}" else catalogName) },

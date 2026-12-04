@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -86,6 +85,8 @@ import otakuworld.kmpuiviews.generated.resources.added_to_list
 import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
+import com.programmersbox.kmpuiviews.presentation.navigation.navStaggerIn
+import androidx.compose.foundation.lazy.itemsIndexed
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @ExperimentalComposeUiApi
@@ -331,7 +332,7 @@ fun DetailsView(
 
             if (info.description.isNotEmpty()) {
                 item {
-                    Box {
+                    Box(Modifier.navStaggerIn(1)) {
                         val progress = remember { mutableStateOf(false) }
 
                         Text(
@@ -369,28 +370,31 @@ fun DetailsView(
                         ui = tldr,
                         modifier = Modifier
                             .animateItem()
+                            .navStaggerIn(1)
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                 }
             }
 
             stickyHeader {
-                ChapterListHeader(
-                    scope = scope,
-                    reverseChapters = reverseChapters,
-                    onReverseChaptersClick = { reverseChapters = it },
-                    bottomPadding = bottomPadding,
-                    listState = listState,
-                    listOfChapters = listOfChapters,
-                    chapters = chapters,
-                    detailsActions = detailsActions
-                )
+                Box(Modifier.navStaggerIn(2)) {
+                    ChapterListHeader(
+                        scope = scope,
+                        reverseChapters = reverseChapters,
+                        onReverseChaptersClick = { reverseChapters = it },
+                        bottomPadding = bottomPadding,
+                        listState = listState,
+                        listOfChapters = listOfChapters,
+                        chapters = chapters,
+                        detailsActions = detailsActions
+                    )
+                }
             }
 
-            items(
+            itemsIndexed(
                 listOfChapters,
-                key = { it.url + it.name }
-            ) { c ->
+                key = { _, it -> it.url + it.name }
+            ) { index, c ->
                 ChapterItem(
                     c = c,
                     readUrls = readUrls,
@@ -402,7 +406,9 @@ fun DetailsView(
                     selectionMode = isSelecting,
                     isSelected = c.url in selection.selectedUrls,
                     onToggleSelection = { selection.onToggle(c.url) },
-                    modifier = Modifier.animateItem()
+                    modifier = Modifier
+                        .animateItem()
+                        .then(if (index < 3) Modifier.navStaggerIn(3 + index) else Modifier)
                 )
             }
         }

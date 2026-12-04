@@ -25,6 +25,20 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuContainerElement
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuSharedElement
+
+/**
+ * Shared-element key that links a dictionary row to its detail screen.
+ * Null on Expanded, where the list and the detail are both on screen and the key would be duplicated.
+ */
+fun dictionarySharedKey(id: Long, widthSizeClass: WindowWidthSizeClass): OtakuSharedElement? =
+    if (widthSizeClass == WindowWidthSizeClass.Expanded) null
+    else OtakuContainerElement(SharedItemKey(url = id.toString(), source = "dictionary"))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +78,7 @@ fun DictionaryDetailScreen(
     }
 
     Scaffold(
+        modifier = Modifier.customSharedElement(dictionarySharedKey(vm.id, LocalWindowSizeClass.current.widthSizeClass)),
         topBar = {
             TopAppBar(
                 title = { Text(current?.term.orEmpty()) },

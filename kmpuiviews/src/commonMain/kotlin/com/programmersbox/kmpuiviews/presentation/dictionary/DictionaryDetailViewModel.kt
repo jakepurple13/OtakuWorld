@@ -15,7 +15,7 @@ import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class DictionaryDetailViewModel(
-    private val id: Long,
+    val id: Long,
     private val repository: DictionaryRepository,
     private val analytics: Analytics = NoOpAnalytics,
 ) : ViewModel() {

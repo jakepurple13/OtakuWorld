@@ -1,9 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.navigation
 
 import androidx.compose.animation.ExperimentalAnimationApi
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
@@ -13,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.scene.DialogSceneStrategy
-import androidx.navigation3.ui.NavDisplay
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -107,11 +103,9 @@ import org.koin.dsl.navigation3.navigation
 )
 fun buildKmpGraph(): Module = module {
     navigation<Screen.RecentScreen> { RecentView() }
-    // Fade instead of slide so the cover and title shared elements carry the transition
+    // The shared cover carries the motion; the cover dive spec only shrinks and dims what is behind it
     navigation<Screen.DetailsScreen.Details>(
-        metadata = NavDisplay.transitionSpec { fadeIn() togetherWith fadeOut() } +
-                NavDisplay.popTransitionSpec { fadeIn() togetherWith fadeOut() } +
-                NavDisplay.predictivePopTransitionSpec { fadeIn() togetherWith fadeOut() }
+        metadata = navMotion(NavMotionKind.CoverDive)
     ) {
         DetailsScreen(
             windowSize = LocalWindowSizeClass.current,
@@ -119,7 +113,9 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    navigation<Screen.OnboardingScreen> {
+    navigation<Screen.OnboardingScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         val customPreferences = koinInject<ComposeSettingsDsl>()
         OnboardingScreen(
             navController = LocalNavActions.current,
@@ -127,13 +123,17 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    navigation<Screen.WebViewScreen> {
+    navigation<Screen.WebViewScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) {
         WebViewScreen(
             url = it.url
         )
     }
 
-    navigation<Screen.IncognitoScreen> {
+    navigation<Screen.IncognitoScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) {
         IncognitoScreen()
     }
 
@@ -160,7 +160,9 @@ fun buildKmpGraph(): Module = module {
     }
 
     // Full screen (not a detail pane) so the note card can grow into it
-    navigation<Screen.NotesScreen.Detail> {
+    navigation<Screen.NotesScreen.Detail>(
+        metadata = navMotion(NavMotionKind.ContainerTransform)
+    ) {
         val navActions = LocalNavActions.current
         // The floating nav bar would cover the bottom of the editor
         HideNavBarWhileOnScreen()
@@ -173,7 +175,7 @@ fun buildKmpGraph(): Module = module {
     dialogEntry<Screen.ScanQrCodeScreen> { ScanQrCode() }
 
     navigation<Screen.Settings>(
-        metadata = ListDetailSceneStrategy.listPane()
+        metadata = ListDetailSceneStrategy.listPane(sceneKey = SettingsSceneKey)
     ) {
         val customPreferences = koinInject<ComposeSettingsDsl>()
         val genericInfo: KmpGenericInfo = koinInject()
@@ -191,7 +193,7 @@ fun buildKmpGraph(): Module = module {
     }
 
     navigation<Screen.DictionaryScreen>(
-        metadata = ListDetailSceneStrategy.listPane()
+        metadata = ListDetailSceneStrategy.listPane(sceneKey = DictionarySceneKey)
     ) {
         val navActions = LocalNavActions.current
         HideNavBarWhileOnScreen()
@@ -202,7 +204,10 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    detailEntry<Screen.DictionaryScreen.Detail> {
+    detailEntry<Screen.DictionaryScreen.Detail>(
+        sceneKey = DictionarySceneKey,
+        extraMetadata = navMotion(NavMotionKind.ContainerTransform),
+    ) {
         val navActions = LocalNavActions.current
         HideNavBarWhileOnScreen()
         DictionaryDetailScreen(
@@ -212,7 +217,7 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    detailEntry<Screen.DictionaryScreen.Form> {
+    detailEntry<Screen.DictionaryScreen.Form>(sceneKey = DictionarySceneKey) {
         val navActions = LocalNavActions.current
         HideNavBarWhileOnScreen()
         DictionaryFormScreen(
@@ -254,20 +259,28 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    navigation<Screen.PrereleaseScreen> { PrereleaseScreen() }
+    navigation<Screen.PrereleaseScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { PrereleaseScreen() }
 
-    navigation<Screen.DebugScreen.NavMap> { NavMapScreen() }
+    navigation<Screen.DebugScreen.NavMap>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { NavMapScreen() }
 
 
     detailEntry<Screen.MoreSettings> {
         MoreSettingsScreen()
     }
 
-    detailEntry<Screen.BackupWizard> {
+    detailEntry<Screen.BackupWizard>(
+        extraMetadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         val navActions = LocalNavActions.current
         BackupWizardScreen(onDone = { navActions.popBackStack() })
     }
-    detailEntry<Screen.RestoreWizard> {
+    detailEntry<Screen.RestoreWizard>(
+        extraMetadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         val navActions = LocalNavActions.current
         RestoreWizardScreen(onDone = { navActions.popBackStack() })
     }
@@ -296,11 +309,15 @@ fun buildKmpGraph(): Module = module {
     }
     navigation<Screen.SourceSearchScreen> { SourceSearchScreen(screen = it) }
 
-    navigation<Screen.ImportListScreen> {
+    navigation<Screen.ImportListScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         ImportListScreen()
     }
 
-    navigation<Screen.ImportFullListScreen> {
+    navigation<Screen.ImportFullListScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         ImportFullListScreen()
     }
 
@@ -316,7 +333,9 @@ fun buildKmpGraph(): Module = module {
         ExtensionList()
     }
 
-    navigation<Screen.ExtensionListScreen.Catalog> {
+    navigation<Screen.ExtensionListScreen.Catalog>(
+        metadata = navMotion(NavMotionKind.ContainerTransform)
+    ) {
         ExtensionCatalogScreen(catalogName = it.catalogName)
     }
 
@@ -329,17 +348,25 @@ fun buildKmpGraph(): Module = module {
 
     //additionalSettings()
 
-    navigation<Screen.DownloadInstallScreen> {
+    navigation<Screen.DownloadInstallScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         DownloadStateScreen()
     }
 
-    navigation<Screen.UrlOpener> { UrlOpenerScreen() }
-    navigation<Screen.TipsScreen> { TipsScreen() }
+    navigation<Screen.UrlOpener>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { UrlOpenerScreen() }
+    navigation<Screen.TipsScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { TipsScreen() }
     navigation<Screen.ColorHelper> { ColorHelperScreen() }
     twoPaneEntry<Screen.ThemeSettings> { ThemeSettingsScreen() }
     twoPaneEntry<Screen.Settings.Blur> { BlurSettingsScreen() }
     twoPaneEntry<Screen.SecuritySettings> { SecurityScreen() }
-    twoPaneEntry<Screen.ExceptionScreen> { ExceptionsScreen() }
+    twoPaneEntry<Screen.ExceptionScreen>(
+        extraMetadata = navMotion(NavMotionKind.SlideUp)
+    ) { ExceptionsScreen() }
 
     detailEntry<Screen.Settings.Library> { LibraryScreen() }
     detailEntry<Screen.Settings.Discover> { DiscoverScreen() }
@@ -364,13 +391,13 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.Settings.Developer> { DeveloperScreen() }
 
     navigation<Screen.CustomListScreen>(
-        metadata = ListDetailSceneStrategy.listPane()
+        metadata = ListDetailSceneStrategy.listPane(sceneKey = ListsSceneKey)
     ) {
         OtakuListView()
     }
 
     navigation<Screen.CustomListScreen.CustomListItem>(
-        metadata = ListDetailSceneStrategy.detailPane()
+        metadata = ListDetailSceneStrategy.detailPane(sceneKey = ListsSceneKey) + navMotion(NavMotionKind.ContainerTransform)
     ) {
         OtakuCustomListScreenStandAlone(it)
     }
@@ -387,16 +414,29 @@ private inline fun <reified T : NavKey> Module.dialogEntry(
     metadata = DialogSceneStrategy.dialog()
 ) { content(it) }
 
+/*
+ * Each list-detail family gets its own scaffold scene. With one shared key, a back stack like [Recent, Settings, Lists]
+ * became a single scene: switching between those tabs did not animate and Settings joined the lists' history.
+ * List, detail and extra panes of a family must use the same key.
+ */
+internal const val SettingsSceneKey = "settings"
+private const val DictionarySceneKey = "dictionary"
+private const val ListsSceneKey = "lists"
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, KoinExperimentalAPI::class)
 private inline fun <reified T : NavKey> Module.twoPaneEntry(
+    sceneKey: Any = SettingsSceneKey,
+    extraMetadata: Map<String, Any> = emptyMap(),
     noinline content: @Composable (T) -> Unit,
 ) = navigation<T>(
-    metadata = ListDetailSceneStrategy.extraPane()
+    metadata = ListDetailSceneStrategy.extraPane(sceneKey) + extraMetadata
 ) { content(it) }
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, KoinExperimentalAPI::class)
 private inline fun <reified T : NavKey> Module.detailEntry(
+    sceneKey: Any = SettingsSceneKey,
+    extraMetadata: Map<String, Any> = emptyMap(),
     noinline content: @Composable (T) -> Unit,
 ) = navigation<T>(
-    metadata = ListDetailSceneStrategy.detailPane()
+    metadata = ListDetailSceneStrategy.detailPane(sceneKey) + extraMetadata
 ) { content(it) }

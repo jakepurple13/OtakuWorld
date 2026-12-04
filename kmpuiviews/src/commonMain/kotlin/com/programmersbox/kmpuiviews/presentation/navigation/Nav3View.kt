@@ -1,12 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
@@ -26,6 +21,7 @@ import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.DialogSceneStrategy
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.programmersbox.kmpuiviews.KmpGenericInfo
@@ -105,6 +101,9 @@ fun Nav3(
     }
 
     val motion = MaterialTheme.motionScheme
+    val tabMotion = LocalTabMotion.current
+    val tabAxis = tabMotion?.axis ?: TabAxis.Horizontal
+    val tabStack = navigation3Actions.navBackStack
 
     CompositionLocalProvider(LocalNav3Actions provides navigation3Actions) {
         NavDisplay(
@@ -130,24 +129,43 @@ fun Nav3(
                 if (unknownKeyEntry == null) provider
                 else { key -> try { provider(key) } catch (e: IllegalStateException) { unknownKeyEntry(key) } }
             },
-            // Material shared-axis X: a short offset plus a crossfade instead of a full-width push
+            // Read the back stack inside each spec: the tab switch changes on every navigation.
+            // Push and pop use it only when the top entry changed, so a scene re-pick (resize, rotation) right after a
+            // tab switch does not replay the pager, nor the entering kind.
             transitionSpec = {
-                (slideInHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeIn(motion.defaultEffectsSpec())) togetherWith
-                        (slideOutHorizontally(motion.defaultSpatialSpec()) { -it / 3 } + fadeOut(motion.fastEffectsSpec()))
+                selectMotion(
+                    tabDirection = tabDirection(tabStack.lastTabSwitch, tabMotion?.order),
+                    isPop = false,
+                    entering = targetState.navMotionKind(),
+                    leaving = initialState.navMotionKind(),
+                    topChanged = topChanged(),
+                ).contentTransform(this, motion, tabAxis, pop = false)
             },
             popTransitionSpec = {
-                (slideInHorizontally(motion.defaultSpatialSpec()) { -it / 3 } + fadeIn(motion.defaultEffectsSpec())) togetherWith
-                        (slideOutHorizontally(motion.defaultSpatialSpec()) { it / 3 } + fadeOut(motion.fastEffectsSpec()))
+                selectMotion(
+                    tabDirection = tabDirection(tabStack.lastTabSwitch, tabMotion?.order, isPop = true),
+                    isPop = true,
+                    entering = targetState.navMotionKind(),
+                    leaving = initialState.navMotionKind(),
+                    topChanged = topChanged(),
+                ).contentTransform(this, motion, tabAxis, pop = true)
             },
-            // While the back gesture is held the leaving page shrinks, so the gesture reads as a peek
             predictivePopTransitionSpec = {
-                (slideInHorizontally(motion.defaultSpatialSpec()) { -it / 4 } + fadeIn(motion.defaultEffectsSpec())) togetherWith
-                        (scaleOut(motion.defaultSpatialSpec(), targetScale = 0.9f) + fadeOut(motion.defaultEffectsSpec()))
+                selectMotion(
+                    tabDirection = tabDirection(tabStack.peekBackTabSwitch(), tabMotion?.order, isPop = true),
+                    isPop = true,
+                    entering = targetState.navMotionKind(),
+                    leaving = initialState.navMotionKind(),
+                    topChanged = topChanged(),
+                ).predictiveTransform(this, motion, tabAxis)
             },
             modifier = Modifier.fillMaxSize()
         )
     }
 }
+
+private fun AnimatedContentTransitionScope<Scene<NavKey>>.topChanged(): Boolean =
+    initialState.entries.lastOrNull()?.contentKey != targetState.entries.lastOrNull()?.contentKey
 
 private class SharedElementNavDecorator<T : Any>(
     onPop: (key: Any) -> Unit,

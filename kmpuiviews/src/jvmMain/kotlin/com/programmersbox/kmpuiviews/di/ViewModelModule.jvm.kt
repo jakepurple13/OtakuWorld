@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.di
 import androidx.compose.material3.adaptive.ExperimentalMaterial3AdaptiveApi
 import androidx.compose.material3.adaptive.navigation3.ListDetailSceneStrategy
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.navigation.SettingsSceneKey
 import com.programmersbox.kmpuiviews.translation.TranslationEngine
 import com.programmersbox.kmpuiviews.translation.ui.DesktopTranslationScreen
 import com.programmersbox.kmpuiviews.translation.ui.DesktopTranslationViewModel
@@ -26,5 +27,5 @@ actual fun platformViewModels(): Module = module {
         )
     }
     // A settings detail pane, like the other Screen.Settings.* entries (Nav3Graph's detailEntry).
-    navigation<Screen.Settings.Translation>(metadata = ListDetailSceneStrategy.detailPane()) { DesktopTranslationScreen() }
+    navigation<Screen.Settings.Translation>(metadata = ListDetailSceneStrategy.detailPane(SettingsSceneKey)) { DesktopTranslationScreen() }
 }

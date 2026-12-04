@@ -23,7 +23,6 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -98,6 +97,8 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.added_to_list
 import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
+import com.programmersbox.kmpuiviews.presentation.navigation.navStaggerIn
+import androidx.compose.foundation.lazy.itemsIndexed
 
 @ExperimentalComposeUiApi
 @ExperimentalMaterial3Api
@@ -405,7 +406,7 @@ private fun DetailsLandscapeContent(
                         onBitmapSet = onBitmapSet,
                         moodRow = { MoodRow(moods, info.title) },
                         possibleDescription = {
-                            Column {
+                            Column(Modifier.navStaggerIn(1)) {
                                 if (info.description.isNotEmpty()) {
                                     var descriptionVisibility by remember { mutableStateOf(false) }
                                     Box {
@@ -462,21 +463,23 @@ private fun DetailsLandscapeContent(
                     state = listState
                 ) {
                     stickyHeader {
-                        ChapterListHeader(
-                            scope = scope,
-                            reverseChapters = reverseChapters,
-                            onReverseChaptersClick = onReverse,
-                            bottomPadding = 0,
-                            listState = listState,
-                            listOfChapters = listOfChapters,
-                            chapters = chapters,
-                            detailsActions = detailsActions
-                        )
+                        Box(Modifier.navStaggerIn(2)) {
+                            ChapterListHeader(
+                                scope = scope,
+                                reverseChapters = reverseChapters,
+                                onReverseChaptersClick = onReverse,
+                                bottomPadding = 0,
+                                listState = listState,
+                                listOfChapters = listOfChapters,
+                                chapters = chapters,
+                                detailsActions = detailsActions
+                            )
+                        }
                     }
-                    items(
+                    itemsIndexed(
                         listOfChapters,
-                        key = { it.url + it.name }
-                    ) { c ->
+                        key = { _, it -> it.url + it.name }
+                    ) { index, c ->
                         ChapterItem(
                             c = c,
                             readUrls = readUrls,
@@ -488,7 +491,9 @@ private fun DetailsLandscapeContent(
                             selectionMode = isSelecting,
                             isSelected = c.url in selection.selectedUrls,
                             onToggleSelection = { selection.onToggle(c.url) },
-                            modifier = Modifier.animateItem()
+                            modifier = Modifier
+                                .animateItem()
+                                .then(if (index < 3) Modifier.navStaggerIn(3 + index) else Modifier)
                         )
                     }
                 }

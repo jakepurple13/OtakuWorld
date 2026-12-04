@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.sources
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
@@ -53,6 +55,7 @@ fun SourcesScreen(
 
     SettingsScaffold(
         title = "Sources & Extensions",
+        titleKey = settingsTitleKey(Screen.Settings.Sources, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
