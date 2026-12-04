@@ -169,9 +169,15 @@ import otakuworld.kmpuiviews.generated.resources.search
 import otakuworld.kmpuiviews.generated.resources.yes
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuContainerElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuSharedElement
 
-/** Shared-element key that links a custom list row to its detail screen. */
-fun customListSharedKey(uuid: String) = OtakuContainerElement(SharedItemKey(url = uuid, source = "customList"))
+/**
+ * Shared-element key that links a custom list row to its detail screen.
+ * Null on Expanded, where the list and the detail are both on screen and the key would be duplicated.
+ */
+fun customListSharedKey(uuid: String, widthSizeClass: WindowWidthSizeClass): OtakuSharedElement? =
+    if (widthSizeClass == WindowWidthSizeClass.Expanded) null
+    else OtakuContainerElement(SharedItemKey(url = uuid, source = "customList"))
 
 @Composable
 fun OtakuCustomListScreenStandAlone(
@@ -189,7 +195,7 @@ fun OtakuCustomListScreenStandAlone(
         label = "",
         modifier = Modifier
             .fillMaxSize()
-            .customSharedElement(customListSharedKey(screen.uuid)),
+            .customSharedElement(customListSharedKey(screen.uuid, LocalWindowSizeClass.current.widthSizeClass)),
     ) { loaded ->
         val target = viewModel.customList
         if (loaded && target != null) {
