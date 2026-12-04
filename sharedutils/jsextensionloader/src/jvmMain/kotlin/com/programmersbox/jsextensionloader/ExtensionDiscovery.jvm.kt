@@ -4,6 +4,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import java.io.File
+import java.net.JarURLConnection
 import java.net.URL
 import java.util.jar.JarFile
 
@@ -72,8 +73,10 @@ actual class ExtensionDiscovery(
     }
 
     private fun listJarEntryFileNames(resourceUrl: URL): List<String> {
-        val jarPath = resourceUrl.path.substringAfter("file:").substringBefore("!")
-        return JarFile(jarPath).use { jarFile ->
+        // Through a URI, not the URL's raw path: that keeps escapes like %20, so a jar under a path with a
+        // space (an app renamed "AnimeWorld Nightly.app") would not be found.
+        val jarFileUrl = (resourceUrl.openConnection() as JarURLConnection).jarFileURL
+        return JarFile(File(jarFileUrl.toURI())).use { jarFile ->
             jarFile.entries().asSequence()
                 .map { it.name }
                 .filter { it.startsWith("$bundledResourcesDir/") && !it.endsWith("/") }
