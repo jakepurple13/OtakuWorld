@@ -102,6 +102,34 @@ class ExtensionDiscoveryTest {
     }
 
     @Test
+    fun scanBundledResourcesFindsFilesInAJarWhosePathHasASpace() = runTest {
+        // A packaged app the user renamed, e.g. "/Applications/AnimeWorld Nightly.app": the jar
+        // URL carries the space as %20, which is not the file's real path.
+        val dir = kotlin.io.path.createTempDirectory().toFile()
+        try {
+            val jarFile = File(File(dir, "Anime World.app").apply { mkdirs() }, "bundled.jar")
+            JarOutputStream(jarFile.outputStream()).use { jar ->
+                jar.putNextEntry(JarEntry("js_extensions/"))
+                jar.closeEntry()
+                jar.putNextEntry(JarEntry("js_extensions/bundled.js"))
+                jar.write(SampleExtensionFixture.SCRIPT_TEXT.toByteArray())
+                jar.closeEntry()
+            }
+
+            val discovery = ExtensionDiscovery(
+                extensionsDir = { kotlin.io.path.createTempDirectory().toFile() },
+                bundledResourcesDir = "js_extensions",
+                client = HttpClient(MockEngine { respond("") }),
+                classLoader = URLClassLoader(arrayOf(jarFile.toURI().toURL()), null),
+            )
+
+            assertEquals(listOf("bundled"), discovery.scanBundledResources().map { it.sourceId })
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun scanBundledResourcesReturnsEmptyWhenResourceDirIsMissing() = runTest {
         val emptyClasspathDir = kotlin.io.path.createTempDirectory().toFile()
         try {
