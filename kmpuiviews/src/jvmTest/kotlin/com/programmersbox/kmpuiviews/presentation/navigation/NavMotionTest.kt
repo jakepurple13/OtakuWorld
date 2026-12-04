@@ -20,6 +20,14 @@ class NavMotionTest {
         assertEquals(1, tabDirection(TabSwitch(Screen.FavoriteScreen, Screen.AllScreen), AndroidTabOrder))
 
     @Test
+    fun middleToMiddleBackSlidesFromLeft() =
+        assertEquals(-1, tabDirection(TabSwitch(Screen.FavoriteScreen, Screen.AllScreen), AndroidTabOrder, isPop = true))
+
+    @Test
+    fun noSwitchNoPager() =
+        assertNull(tabDirection(null, AndroidTabOrder))
+
+    @Test
     fun onboardingIsNotATab() =
         assertNull(tabDirection(TabSwitch(Screen.OnboardingScreen, Screen.RecentScreen), AndroidTabOrder))
 

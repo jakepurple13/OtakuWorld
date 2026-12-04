@@ -33,12 +33,20 @@ val AndroidTabOrder: (NavKey) -> Int? = { key ->
     }
 }
 
-/** +1 when the switch moves toward a higher rank (equal ranks too), -1 toward a lower one. */
-fun tabDirection(switch: TabSwitch?, order: ((NavKey) -> Int?)?): Int? {
+/**
+ * +1 when the switch moves toward a higher rank, -1 toward a lower one. Equal ranks give +1, or -1 when [isPop], so back
+ * between two middle tabs reverses.
+ */
+fun tabDirection(switch: TabSwitch?, order: ((NavKey) -> Int?)?, isPop: Boolean = false): Int? {
     if (switch == null || order == null) return null
     val from = order(switch.from) ?: return null
     val to = order(switch.to) ?: return null
-    return if (to >= from) 1 else -1
+    return when {
+        to > from -> 1
+        to < from -> -1
+        isPop -> -1
+        else -> 1
+    }
 }
 
 sealed interface NavMotion {

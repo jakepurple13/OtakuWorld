@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.navigation
 
+import androidx.compose.animation.AnimatedContentTransitionScope
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,10 +21,13 @@ import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.scene.DialogSceneStrategy
+import androidx.navigation3.scene.Scene
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.presentation.navactions.TabSwitch
+import com.programmersbox.kmpuiviews.presentation.navactions.TopLevelBackStack
 import com.programmersbox.kmpuiviews.presentation.navigation.scenestrategy.BottomSheetSceneStrategy
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
@@ -127,10 +131,12 @@ fun Nav3(
                 if (unknownKeyEntry == null) provider
                 else { key -> try { provider(key) } catch (e: IllegalStateException) { unknownKeyEntry(key) } }
             },
-            // Read the back stack inside each spec: the tab switch changes on every navigation
+            // Read the back stack inside each spec: the tab switch changes on every navigation.
+            // Push and pop use it only when the top entry changed, so a scene re-pick (resize, rotation) right after a
+            // tab switch does not replay the pager.
             transitionSpec = {
                 selectMotion(
-                    tabDirection = tabDirection(tabStack.lastTabSwitch, tabMotion?.order),
+                    tabDirection = tabDirection(tabSwitchIfTopChanged(tabStack), tabMotion?.order),
                     isPop = false,
                     entering = targetState.navMotionKind(),
                     leaving = initialState.navMotionKind(),
@@ -138,7 +144,7 @@ fun Nav3(
             },
             popTransitionSpec = {
                 selectMotion(
-                    tabDirection = tabDirection(tabStack.lastTabSwitch, tabMotion?.order),
+                    tabDirection = tabDirection(tabSwitchIfTopChanged(tabStack), tabMotion?.order, isPop = true),
                     isPop = true,
                     entering = targetState.navMotionKind(),
                     leaving = initialState.navMotionKind(),
@@ -146,7 +152,7 @@ fun Nav3(
             },
             predictivePopTransitionSpec = {
                 selectMotion(
-                    tabDirection = tabDirection(tabStack.peekBackTabSwitch(), tabMotion?.order),
+                    tabDirection = tabDirection(tabStack.peekBackTabSwitch(), tabMotion?.order, isPop = true),
                     isPop = true,
                     entering = targetState.navMotionKind(),
                     leaving = initialState.navMotionKind(),
@@ -156,6 +162,11 @@ fun Nav3(
         )
     }
 }
+
+private fun AnimatedContentTransitionScope<Scene<NavKey>>.tabSwitchIfTopChanged(stack: TopLevelBackStack<NavKey>): TabSwitch? =
+    stack.lastTabSwitch.takeIf {
+        initialState.entries.lastOrNull()?.contentKey != targetState.entries.lastOrNull()?.contentKey
+    }
 
 private class SharedElementNavDecorator<T : Any>(
     onPop: (key: Any) -> Unit,
