@@ -99,6 +99,7 @@ import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -130,6 +131,7 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
+import com.programmersbox.kmpuiviews.presentation.navigation.LocalNavStaggerPlayed
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.tabs.tabTarget
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
@@ -169,6 +171,7 @@ fun DetailsScreen(
     CompositionLocalProvider(
         LocalDetailsSharedItemKey provides details.itemModel?.sharedItemKey(),
         LocalDetailsHandedOffCover provides details.handedOffCover,
+        LocalNavStaggerPlayed provides rememberSaveable { mutableStateOf(false) },
     ) {
         DetailsScreenInternal(
             windowSize = windowSize,

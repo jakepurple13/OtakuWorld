@@ -97,7 +97,7 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.added_to_list
 import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
-import com.programmersbox.kmpuiviews.presentation.navigation.staggerIn
+import com.programmersbox.kmpuiviews.presentation.navigation.navStaggerIn
 import androidx.compose.foundation.lazy.itemsIndexed
 
 @ExperimentalComposeUiApi
@@ -406,7 +406,7 @@ private fun DetailsLandscapeContent(
                         onBitmapSet = onBitmapSet,
                         moodRow = { MoodRow(moods, info.title) },
                         possibleDescription = {
-                            Column(Modifier.staggerIn(1)) {
+                            Column(Modifier.navStaggerIn(1)) {
                                 if (info.description.isNotEmpty()) {
                                     var descriptionVisibility by remember { mutableStateOf(false) }
                                     Box {
@@ -463,7 +463,7 @@ private fun DetailsLandscapeContent(
                     state = listState
                 ) {
                     stickyHeader {
-                        Box(Modifier.staggerIn(2)) {
+                        Box(Modifier.navStaggerIn(2)) {
                             ChapterListHeader(
                                 scope = scope,
                                 reverseChapters = reverseChapters,
@@ -493,7 +493,7 @@ private fun DetailsLandscapeContent(
                             onToggleSelection = { selection.onToggle(c.url) },
                             modifier = Modifier
                                 .animateItem()
-                                .then(if (index < 3) Modifier.staggerIn(3 + index) else Modifier)
+                                .then(if (index < 3) Modifier.navStaggerIn(3 + index) else Modifier)
                         )
                     }
                 }

@@ -85,7 +85,7 @@ import otakuworld.kmpuiviews.generated.resources.added_to_list
 import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
-import com.programmersbox.kmpuiviews.presentation.navigation.staggerIn
+import com.programmersbox.kmpuiviews.presentation.navigation.navStaggerIn
 import androidx.compose.foundation.lazy.itemsIndexed
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -332,7 +332,7 @@ fun DetailsView(
 
             if (info.description.isNotEmpty()) {
                 item {
-                    Box(Modifier.staggerIn(1)) {
+                    Box(Modifier.navStaggerIn(1)) {
                         val progress = remember { mutableStateOf(false) }
 
                         Text(
@@ -370,14 +370,14 @@ fun DetailsView(
                         ui = tldr,
                         modifier = Modifier
                             .animateItem()
-                            .staggerIn(1)
+                            .navStaggerIn(1)
                             .padding(horizontal = 16.dp, vertical = 4.dp)
                     )
                 }
             }
 
             stickyHeader {
-                Box(Modifier.staggerIn(2)) {
+                Box(Modifier.navStaggerIn(2)) {
                     ChapterListHeader(
                         scope = scope,
                         reverseChapters = reverseChapters,
@@ -408,7 +408,7 @@ fun DetailsView(
                     onToggleSelection = { selection.onToggle(c.url) },
                     modifier = Modifier
                         .animateItem()
-                        .then(if (index < 3) Modifier.staggerIn(3 + index) else Modifier)
+                        .then(if (index < 3) Modifier.navStaggerIn(3 + index) else Modifier)
                 )
             }
         }
