@@ -68,8 +68,9 @@ The desktop apps aren't signed yet, so your computer warns you the first time. T
 
 - **macOS:** if it says the app *can't be opened* or *is damaged*, open **System Settings ›
   Privacy & Security**, scroll down, and click **Open Anyway** next to the app's name. If that
-  button doesn't appear, run this in Terminal (replace the name with your app):
-  `xattr -dr com.apple.quarantine /Applications/MangaWorld.app`
+  button doesn't appear, or the app never shows a window, run this in Terminal (replace the name
+  with your app), best before you open it the first time:
+  `xattr -cr /Applications/MangaWorld.app`
 - **Windows:** if SmartScreen says *Windows protected your PC*, click **More info**, then
   **Run anyway**.
 - **Linux (AppImage):** right-click the file › Properties › Permissions › **Allow executing as
