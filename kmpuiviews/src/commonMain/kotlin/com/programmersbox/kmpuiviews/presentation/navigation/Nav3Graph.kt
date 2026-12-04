@@ -113,7 +113,9 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    navigation<Screen.OnboardingScreen> {
+    navigation<Screen.OnboardingScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         val customPreferences = koinInject<ComposeSettingsDsl>()
         OnboardingScreen(
             navController = LocalNavActions.current,
@@ -121,13 +123,17 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    navigation<Screen.WebViewScreen> {
+    navigation<Screen.WebViewScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) {
         WebViewScreen(
             url = it.url
         )
     }
 
-    navigation<Screen.IncognitoScreen> {
+    navigation<Screen.IncognitoScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) {
         IncognitoScreen()
     }
 
@@ -248,20 +254,28 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    navigation<Screen.PrereleaseScreen> { PrereleaseScreen() }
+    navigation<Screen.PrereleaseScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { PrereleaseScreen() }
 
-    navigation<Screen.DebugScreen.NavMap> { NavMapScreen() }
+    navigation<Screen.DebugScreen.NavMap>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { NavMapScreen() }
 
 
     detailEntry<Screen.MoreSettings> {
         MoreSettingsScreen()
     }
 
-    detailEntry<Screen.BackupWizard> {
+    detailEntry<Screen.BackupWizard>(
+        extraMetadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         val navActions = LocalNavActions.current
         BackupWizardScreen(onDone = { navActions.popBackStack() })
     }
-    detailEntry<Screen.RestoreWizard> {
+    detailEntry<Screen.RestoreWizard>(
+        extraMetadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         val navActions = LocalNavActions.current
         RestoreWizardScreen(onDone = { navActions.popBackStack() })
     }
@@ -290,11 +304,15 @@ fun buildKmpGraph(): Module = module {
     }
     navigation<Screen.SourceSearchScreen> { SourceSearchScreen(screen = it) }
 
-    navigation<Screen.ImportListScreen> {
+    navigation<Screen.ImportListScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         ImportListScreen()
     }
 
-    navigation<Screen.ImportFullListScreen> {
+    navigation<Screen.ImportFullListScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         ImportFullListScreen()
     }
 
@@ -323,17 +341,25 @@ fun buildKmpGraph(): Module = module {
 
     //additionalSettings()
 
-    navigation<Screen.DownloadInstallScreen> {
+    navigation<Screen.DownloadInstallScreen>(
+        metadata = navMotion(NavMotionKind.SheetRise)
+    ) {
         DownloadStateScreen()
     }
 
-    navigation<Screen.UrlOpener> { UrlOpenerScreen() }
-    navigation<Screen.TipsScreen> { TipsScreen() }
+    navigation<Screen.UrlOpener>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { UrlOpenerScreen() }
+    navigation<Screen.TipsScreen>(
+        metadata = navMotion(NavMotionKind.SlideUp)
+    ) { TipsScreen() }
     navigation<Screen.ColorHelper> { ColorHelperScreen() }
     twoPaneEntry<Screen.ThemeSettings> { ThemeSettingsScreen() }
     twoPaneEntry<Screen.Settings.Blur> { BlurSettingsScreen() }
     twoPaneEntry<Screen.SecuritySettings> { SecurityScreen() }
-    twoPaneEntry<Screen.ExceptionScreen> { ExceptionsScreen() }
+    twoPaneEntry<Screen.ExceptionScreen>(
+        extraMetadata = navMotion(NavMotionKind.SlideUp)
+    ) { ExceptionsScreen() }
 
     detailEntry<Screen.Settings.Library> { LibraryScreen() }
     detailEntry<Screen.Settings.Discover> { DiscoverScreen() }
@@ -383,14 +409,16 @@ private inline fun <reified T : NavKey> Module.dialogEntry(
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, KoinExperimentalAPI::class)
 private inline fun <reified T : NavKey> Module.twoPaneEntry(
+    extraMetadata: Map<String, Any> = emptyMap(),
     noinline content: @Composable (T) -> Unit,
 ) = navigation<T>(
-    metadata = ListDetailSceneStrategy.extraPane()
+    metadata = ListDetailSceneStrategy.extraPane() + extraMetadata
 ) { content(it) }
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, KoinExperimentalAPI::class)
 private inline fun <reified T : NavKey> Module.detailEntry(
+    extraMetadata: Map<String, Any> = emptyMap(),
     noinline content: @Composable (T) -> Unit,
 ) = navigation<T>(
-    metadata = ListDetailSceneStrategy.detailPane()
+    metadata = ListDetailSceneStrategy.detailPane() + extraMetadata
 ) { content(it) }
