@@ -83,6 +83,7 @@ tasks.withType<org.jetbrains.compose.reload.gradle.ComposeHotRun>().configureEac
 
 nucleus.application {
     mainClass = DESKTOP_MAIN_CLASS
+    nucleusOptimization = true
 
     nativeDistributions {
         cleanupNativeLibs = true
