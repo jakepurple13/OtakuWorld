@@ -453,6 +453,7 @@ class TopLevelBackStack<T : NavKey>(
         topLevelStacks.forEach {
             it.value.removeAll { it == navKey }
         }
+        lastTabSwitch = null
         updateBackStack()
     }
 }

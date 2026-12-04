@@ -50,4 +50,9 @@ class TabSwitchTrackingTest {
         val a = Navigation3Actions(); a.settings(); a.popBackStack(Screen.RecentScreen, false)
         assertEquals(TabSwitch(Screen.Settings, Screen.RecentScreen), a.navBackStack.lastTabSwitch)
     }
+
+    @Test fun `removeFromAll clears the switch`() {
+        val a = Navigation3Actions(); a.settings(); a.remove(Screen.FavoriteScreen)
+        assertNull(a.navBackStack.lastTabSwitch)
+    }
 }
