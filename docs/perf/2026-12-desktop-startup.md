@@ -75,7 +75,7 @@ done
 
 </details>
 
-## Before (optimization off, f07349255)
+## Task 1 baseline (optimization off, f07349255)
 
 Cells: median (min-max), 5 runs.
 
@@ -94,14 +94,26 @@ Raw startup ms per run:
 | NovelWorld | 5706 | 5955 | 6092 | 5460 | 5949 |
 
 
-(The "Before" above is the Task 1 baseline, historical context. Machine load differed from the same-code comparison below, so compare only within a table.)
+
+(The Task 1 baseline above was measured earlier at a different machine load and on an older commit. Compare numbers only within one table below.)
 
 ## Before vs After (same code, 466b56a83)
 
-- Both builds from the same commit: "before" = `nucleusOptimization` line removed, "after" = pack on. Interleaved A/B per run (before, after, before, ...), one app at a time, 5 runs each. Startup = first visible window >200x200 (same poller as Method); footprint = `footprint -p` 30 s after the window shows. One process per run, killed by PID, zero leftover instances checked before and after every run. Machine load average 6-12 during the runs (other sessions), so absolute startup is ~1 s above the Task 1 table; the interleaving keeps the pairs comparable.
-- Packaged runtime: before = JDK 21.0.7, ~600 jars; after = JDK 27 (`lastJdk`), single `flattened.jar` (`singleJar`), `.cfg` adds `-XX:+UseSerialGC -Xms32m -XX:MaxRAMPercentage=25 -Dnucleus.optimization.mallocArenaMax=2`. No app sets `javaHome`, `jvmArgs` or a GC, so no knob is disabled. Package size: Manga 649 -> 645 MB, Anime 708 -> 702, Novel 644 -> 640.
+Both builds come from the same commit: "before" = `nucleusOptimization` line removed, "after" = pack on. Interleaved A/B per run (before, after, before, ...), one app at a time, 5 runs each. Startup = first visible window >200x200 (same poller as Method); footprint = `footprint -p` 30 s after the window shows. One process per run, killed by PID, zero leftover instances checked before and after every run.
 
-Median (min-max), 5 runs:
+- Packaged runtime: before = JDK 21.0.7, ~600 jars; after = JDK 27 (`lastJdk`), single `flattened.jar` (`singleJar`), `.cfg` adds `-XX:+UseSerialGC -Xms32m -XX:MaxRAMPercentage=25 -Dnucleus.optimization.mallocArenaMax=2`. No app sets `javaHome`, `jvmArgs` or a GC, so no knob is disabled. Package size: Manga 649 -> 645 MB, Anime 708 -> 702, Novel 644 -> 640.
+- Machine load: other sessions kept the 1-min load average at 5-7 and it never dropped below 4 (polled 20 min), so the runs below were taken at load 5-7.
+
+### Pass 2 (Manga and Anime, load 5-7), median (min-max), 5 runs
+
+| app | startup before ms | startup after ms | footprint before MB | footprint after MB |
+|---|---|---|---|---|
+| MangaWorld | 6923 (6847-7164) | 6574 (6499-6771) | 690 (688-860) | 606 (564-617) |
+| AnimeWorld | 6905 (6829-7085) | 6629 (6539-6731) | 647 (549-683) | 479 (471-500) |
+
+MangaWorld after run 3 died ~7 s after launch (see Native crash below), so its after stats are 4 runs for footprint (5 for startup).
+
+### Pass 1 (all three apps, load 6-12), median (min-max), 5 runs
 
 | app | startup before ms | startup after ms | footprint before MB | footprint after MB |
 |---|---|---|---|---|
@@ -109,29 +121,32 @@ Median (min-max), 5 runs:
 | AnimeWorld | 7242 (6932-7640) | 7030 (6702-9468) | 651 (533-655) | 478 (455-487) |
 | NovelWorld | 7004 (6765-7388) | 6708 (6563-9610) | 602 (562-622) | 273 (270-285) |
 
-Raw startup ms, before / after per run (1-5):
+NovelWorld was measured only in pass 1. The Anime/Novel after runs of 9468/9610 ms were each app's first launch of the new bundle, likely a cold file cache for the new runtime; not repeated.
 
-| app | before | after |
-|---|---|---|
-| MangaWorld | 6945 7092 7207 7324 7295 | 6786 6787 6866 6838 6629 |
-| AnimeWorld | 7640 6932 7310 7242 7128 | 9468 6774 7030 7244 6702 |
-| NovelWorld | 7388 6898 6765 7245 7004 | 9610 6563 6682 6732 6708 |
+### What the data supports
 
-Raw footprint MB, before / after per run (1-5):
+- Startup: flat to slightly faster (-5% Manga, -4% Anime in pass 2; the medians sit at the edge of the before range). It is a "no regression" result, not a measured speed-up.
+- Footprint, same-code A/B: the pack build is lower in every paired run (Manga -12%, Anime -26% in pass 2; Manga -16%, Anime -27%, Novel -55% in pass 1). The direction is consistent; the absolute size of the win is not pinned down.
+- Comparison with Task 1: the same-code "before" here (Manga 690, Anime 647 MB) is much higher than the Task 1 baseline (Manga 470, Anime 475 MB), while the pack build (Manga 606, Anime 479 MB) lands at or above the Task 1 numbers. So against the Task 1 baseline, the pack gives no footprint reduction for AnimeWorld (479 vs 475) and none for MangaWorld (606 vs 470). Likely reasons for the higher "before" today: machine load (5-12 vs lower before) and commits merged since f07349255, but this was not isolated. Treat the footprint reduction as a relative result under today's conditions, not as "-X% vs Task 1".
+- The same-code A/B and the Task 1 baseline disagree on absolute memory; do not quote a percentage without rerunning both on an idle machine.
 
-| app | before | after |
-|---|---|---|
-| MangaWorld | 694 830 691 675 751 | 584 557 548 587 606 |
-| AnimeWorld | 648 653 651 533 655 | 478 460 455 487 486 |
-| NovelWorld | 562 616 602 591 622 | 273 274 270 285 271 |
-
-Verdict (gate = medians; a delta inside the before spread is not a regression): startup is flat to slightly faster (-6% Manga, -3% Anime, -4% Novel, all inside the before spread), idle footprint drops 16% Manga, 27% Anime, 55% Novel, outside the spread. The only slow after runs are the first launch of AnimeWorld (9468) and NovelWorld (9610), the first run of the new bundle on disk (cold file cache for the new runtime), not repeated. No knob was toggled.
-
-Automated checks on the pack build (macOS only):
+### Automated checks on the pack build (macOS only)
 
 - `META-INF/services` union across all jars: identical before and after in all three apps (50/50, 58/58, 50/50 implementations, 0 missing); `MainDispatcherFactory`, `HttpClientEngineContainer`, `CoroutineExceptionHandler` present.
-- Natives present: `libskiko-macos-arm64.dylib`, Nucleus `.dylib`s, `natives/osx_arm64/libsqliteJni.dylib` inside `flattened.jar`, AnimeWorld `resources/vlc` (libvlc, libvlccore).
+- Natives in `flattened.jar`: `libskiko-macos-arm64.dylib`, Nucleus `.dylib`s, `natives/osx_arm64/libsqliteJni.dylib`, `com/google/ai/edge/litertlm/jni/darwin-aarch64/liblitertlm_jni.so` (65.8 MB, identical sha256 to the one in the pre-pack litertlm jar; all three apps), AnimeWorld `resources/vlc` (libvlc, libvlccore).
+- litertlm native load: extracted `liblitertlm_jni.so` and ran `System.load` on a full JDK 27 (the one the plugin provisioned, `~/.gradle/nucleus/jdk/openjdk-27-macos-aarch64`): `LOADED 27`, no error. The packaged jlinked runtime ships no `java` binary, so this uses the same JDK build the runtime is jlinked from. Loading a model and running inference were not tested.
 - Launch + 30 s idle with stdout/stderr captured (Manga 10 launches, Anime 1, Novel 1): no UnsatisfiedLinkError, ServiceConfigurationError, OutOfMemoryError, ClassNotFound/NoClassDefFound, SQLite/Room driver errors or "Unhandled exception on the Tao main thread". JDK 27 prints a `sun.misc.Unsafe::arrayBaseOffset` deprecation WARNING (datastore protobuf), harmless.
-- Early exit: the stopped run's MangaWorld "process gone before 30 s" did not reproduce. All 10 extra pack-on launches (plus all 5 A/B launches) were alive at 30 s. The earlier SIGABRT in Skia software raster was seen under load 16+ and also with non-pack builds; not attributed to the pack, no override added.
+
+### Native crash in MangaWorld (reproduced, not caused by the pack)
+
+MangaWorld sometimes dies a few seconds after the window appears with a native SIGSEGV/SIGABRT inside Skiko's software raster (`libskiko`: `skif::FilterResult::draw`, `SkAAClipBlitter::blitAntiH`, `SkAAClip::quickContains`, `SkCanvas::drawTextBlob`). It was reproduced: 1 of 5 pack-on launches in pass 2 (crash report pid 72605, frames in `skif::FilterResult::draw` from `SkCanvas::internalRestore`). A follow-up of 20 interleaved launches per variant (alive check at 15 s) gave 2 exits out of 20 on the pre-pack JDK 21 build (hs_err: `SkAAClip::quickContains`, `SkAAClipBlitter::blitAntiH`) and 1 out of 20 on the pack JDK 27 build (`SkCanvas::drawTextBlob`). The crash exists with and without the pack, in the same native library; the pack does not visibly change its rate (counts too small to rank). No override added. Pass 1 and the 12 captured-log launches had no early exit.
+
+### Not affected by the heap / JDK knobs
+
+Subtitle generation runs an external `whisper-cli` process (spawned with `ProcessBuilder` in `animeworld/shared/src/jvmMain/.../subtitlegen/DesktopSubtitleGenerator.kt`: the `exec(whisperArgs(whisper.path, ...), "whisper-cli")` call at line ~244 goes through the `ProcessBuilder(args)` runner at line ~42). It is a separate native process, so `-Xms`/`MaxRAMPercentage`, SerialGC and the JDK version do not apply to it, and its memory is not part of the JVM numbers above.
+
+### CI: where JDK 27 comes from
+
+`lastJdk` is provisioned by the Nucleus plugin itself, not by Gradle toolchains or `setup-java`: the 3.0.1 plugin (`NucleusJdkToolchainProvisioner`, with `downloadUrl` / `installationId = openjdk-27-...`) downloads a JDK 27 archive into `~/.gradle/nucleus/jdk/openjdk-27-macos-aarch64/` (created Dec 3 here, with a `.nucleus-provisioned` marker), and `NUCLEUS_JDK_HOME` overrides it. `.github/workflows/desktop_release.yaml` uses `setup-nucleus@v3.0.1` with `java-version: '21'` and runs `packageDistributionForCurrentOS`; the 21 only runs Gradle, and the plugin should download its own JDK 27 on the runner, so no workflow change is expected to be required (needs network access to the download host and extra download time on a clean runner). Not run on CI; evidence is the plugin bytecode plus the local cache.
 
 Not verified by the agent: Windows and Linux, interactive checks (2 min 1080p stream + mini player, reader, downloads, litertlm model load, background download).
