@@ -175,7 +175,7 @@ fun buildKmpGraph(): Module = module {
     dialogEntry<Screen.ScanQrCodeScreen> { ScanQrCode() }
 
     navigation<Screen.Settings>(
-        metadata = ListDetailSceneStrategy.listPane()
+        metadata = ListDetailSceneStrategy.listPane(sceneKey = SettingsSceneKey)
     ) {
         val customPreferences = koinInject<ComposeSettingsDsl>()
         val genericInfo: KmpGenericInfo = koinInject()
@@ -193,7 +193,7 @@ fun buildKmpGraph(): Module = module {
     }
 
     navigation<Screen.DictionaryScreen>(
-        metadata = ListDetailSceneStrategy.listPane()
+        metadata = ListDetailSceneStrategy.listPane(sceneKey = DictionarySceneKey)
     ) {
         val navActions = LocalNavActions.current
         HideNavBarWhileOnScreen()
@@ -205,7 +205,8 @@ fun buildKmpGraph(): Module = module {
     }
 
     detailEntry<Screen.DictionaryScreen.Detail>(
-        extraMetadata = navMotion(NavMotionKind.ContainerTransform)
+        sceneKey = DictionarySceneKey,
+        extraMetadata = navMotion(NavMotionKind.ContainerTransform),
     ) {
         val navActions = LocalNavActions.current
         HideNavBarWhileOnScreen()
@@ -216,7 +217,7 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    detailEntry<Screen.DictionaryScreen.Form> {
+    detailEntry<Screen.DictionaryScreen.Form>(sceneKey = DictionarySceneKey) {
         val navActions = LocalNavActions.current
         HideNavBarWhileOnScreen()
         DictionaryFormScreen(
@@ -390,13 +391,13 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.Settings.Developer> { DeveloperScreen() }
 
     navigation<Screen.CustomListScreen>(
-        metadata = ListDetailSceneStrategy.listPane()
+        metadata = ListDetailSceneStrategy.listPane(sceneKey = ListsSceneKey)
     ) {
         OtakuListView()
     }
 
     navigation<Screen.CustomListScreen.CustomListItem>(
-        metadata = ListDetailSceneStrategy.detailPane() + navMotion(NavMotionKind.ContainerTransform)
+        metadata = ListDetailSceneStrategy.detailPane(sceneKey = ListsSceneKey) + navMotion(NavMotionKind.ContainerTransform)
     ) {
         OtakuCustomListScreenStandAlone(it)
     }
@@ -413,18 +414,29 @@ private inline fun <reified T : NavKey> Module.dialogEntry(
     metadata = DialogSceneStrategy.dialog()
 ) { content(it) }
 
+/*
+ * Each list-detail family gets its own scaffold scene. With one shared key, a back stack like [Recent, Settings, Lists]
+ * became a single scene: switching between those tabs did not animate and Settings joined the lists' history.
+ * List, detail and extra panes of a family must use the same key.
+ */
+internal const val SettingsSceneKey = "settings"
+private const val DictionarySceneKey = "dictionary"
+private const val ListsSceneKey = "lists"
+
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, KoinExperimentalAPI::class)
 private inline fun <reified T : NavKey> Module.twoPaneEntry(
+    sceneKey: Any = SettingsSceneKey,
     extraMetadata: Map<String, Any> = emptyMap(),
     noinline content: @Composable (T) -> Unit,
 ) = navigation<T>(
-    metadata = ListDetailSceneStrategy.extraPane() + extraMetadata
+    metadata = ListDetailSceneStrategy.extraPane(sceneKey) + extraMetadata
 ) { content(it) }
 
 @OptIn(ExperimentalMaterial3AdaptiveApi::class, KoinExperimentalAPI::class)
 private inline fun <reified T : NavKey> Module.detailEntry(
+    sceneKey: Any = SettingsSceneKey,
     extraMetadata: Map<String, Any> = emptyMap(),
     noinline content: @Composable (T) -> Unit,
 ) = navigation<T>(
-    metadata = ListDetailSceneStrategy.detailPane() + extraMetadata
+    metadata = ListDetailSceneStrategy.detailPane(sceneKey) + extraMetadata
 ) { content(it) }
