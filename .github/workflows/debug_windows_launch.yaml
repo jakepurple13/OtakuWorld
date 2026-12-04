@@ -1,4 +1,5 @@
 # Temporary: reproduce "desktop app does not start on Windows" with the nightly installer. Delete with the branch.
+# Probe 3: upgrade path. Install stable v33.0.0 (Nucleus 2), run it, close it, install the nightly over it, run it.
 name: Debug Windows launch
 
 on:
@@ -17,90 +18,79 @@ jobs:
       matrix:
         app: [ mangaworld, animeworld ]
     steps:
-      - name: Download nightly installer
+      - name: Download installers
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
-        run: gh release download nightly_2026_12_04 --repo ${{ github.repository }} --pattern "${{ matrix.app }}-*-win-x64-nsis.exe" --dir dl
+        run: |
+          gh release download v33.0.0 --repo ${{ github.repository }} --pattern "${{ matrix.app }}-*-win-x64-nsis.exe" --dir old
+          gh release download nightly_2026_12_04 --repo ${{ github.repository }} --pattern "${{ matrix.app }}-*-win-x64-nsis.exe" --dir new
 
-      - name: Install silently
+      - name: Probe helpers
         shell: pwsh
         run: |
-          $exe = Get-ChildItem dl\*.exe | Select-Object -First 1
-          Start-Process $exe.FullName -ArgumentList '/S' -Wait
-          Get-ChildItem "$env:LOCALAPPDATA\Programs" -Directory | Select-Object FullName
-          Get-ChildItem "$env:ProgramFiles" -Directory | Where-Object Name -match 'World' | Select-Object FullName
+          @'
+          function Shot($name) {
+            Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+            $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+            $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+            [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+            $bmp.Save("$PWD\$name.png")
+          }
+          function Report($label) {
+            "---- $label ----"
+            Get-CimInstance Win32_Process | Where-Object { $_.Name -match 'World' } |
+              ForEach-Object { "pid=$($_.ProcessId) name=$($_.Name) mem=$([int]($_.WorkingSetSize/1MB))MB path=$($_.ExecutablePath)" }
+            Get-Process | Where-Object { $_.ProcessName -match 'World' } | ForEach-Object { "window pid=$($_.Id) title='$($_.MainWindowTitle)' handle=$($_.MainWindowHandle)" }
+          }
+          function Launcher {
+            Get-ChildItem @("$env:LOCALAPPDATA\Programs", "$env:ProgramFiles") -Recurse -Depth 2 -Filter '*World.exe' -ErrorAction SilentlyContinue |
+              Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
+          }
+          '@ | Out-File helpers.ps1
 
-      - name: Launch installed app (60 s)
+      - name: Install and run stable v33.0.0
         shell: pwsh
         run: |
-          $roots = @("$env:LOCALAPPDATA\Programs", "$env:ProgramFiles")
-          $app = Get-ChildItem $roots -Recurse -Filter '*World.exe' -ErrorAction SilentlyContinue |
-            Where-Object { $_.Name -notmatch 'Uninstall' } | Select-Object -First 1
-          "Launcher: $($app.FullName)"
-          $dir = $app.DirectoryName
-          Get-ChildItem $dir -Recurse -Depth 2 | Select-Object -First 60 FullName
-          Get-ChildItem $dir -Recurse -Filter '*.cfg' | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName }
+          . .\helpers.ps1
+          Start-Process (Get-ChildItem old\*.exe).FullName -ArgumentList '/S' -Wait
+          $app = Launcher; "Launcher: $($app.FullName)"
+          Get-ChildItem $app.DirectoryName | Select-Object Name
+          $p = Start-Process $app.FullName -PassThru
+          Start-Sleep -Seconds 45
+          Report 'stable after 45 s'; Shot 'stable'
+          Get-Process | Where-Object { $_.ProcessName -match 'World' -and $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+          Start-Sleep -Seconds 15
+          Report 'stable after close'
+          Get-Process | Where-Object { $_.ProcessName -match 'World' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          "---- user data ----"
+          Get-ChildItem @("$env:APPDATA", "$env:LOCALAPPDATA", "$env:USERPROFILE") -Directory -ErrorAction SilentlyContinue | Where-Object Name -match 'World|otaku|programmersbox' | Select-Object FullName
+
+      - name: Install nightly over it and run
+        shell: pwsh
+        run: |
+          . .\helpers.ps1
+          Start-Process (Get-ChildItem new\*.exe).FullName -ArgumentList '/S' -Wait
+          $app = Launcher; "Launcher: $($app.FullName)"
+          Get-ChildItem $app.DirectoryName | Select-Object Name
+          Get-ChildItem $app.DirectoryName -Recurse -Depth 1 -Filter '*.cfg' | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName | Where-Object { $_ -notlike 'app.classpath=*' } }
           $p = Start-Process $app.FullName -PassThru
           Start-Sleep -Seconds 60
-          $p.Refresh()
-          "Exited: $($p.HasExited)  ExitCode: $(if ($p.HasExited) { $p.ExitCode })"
-          Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$dir*" -or $_.Name -match 'World' } |
-            ForEach-Object { "pid=$($_.ProcessId) name=$($_.Name) mem=$([int]($_.WorkingSetSize/1MB))MB cmd=$($_.CommandLine)" }
-          Get-Process | Where-Object { $_.ProcessName -match 'World' } | ForEach-Object { "window pid=$($_.Id) title='$($_.MainWindowTitle)' handle=$($_.MainWindowHandle)" }
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$PWD\screen.png")
+          Report 'nightly after 60 s'; Shot 'nightly'
           Get-Process | Where-Object { $_.ProcessName -match 'World' } | Stop-Process -Force -ErrorAction SilentlyContinue
-          "APP_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
-
-      - name: Run app classpath with console java (capture stdout/stderr, 60 s)
-        shell: pwsh
-        run: |
-          $root = $env:APP_DIR
-          $cfg = Get-ChildItem "$root\app" -Filter '*.cfg' | Select-Object -First 1
-          $lines = Get-Content $cfg.FullName
-          $cp = ($lines | Where-Object { $_ -like 'app.classpath=*' } | ForEach-Object { $_.Substring(14).Replace('$ROOTDIR', $root) }) -join ';'
-          $main = ($lines | Where-Object { $_ -like 'app.mainclass=*' } | Select-Object -First 1).Substring(14)
-          $opts = @($lines | Where-Object { $_ -like 'java-options=*' } | ForEach-Object { '"' + $_.Substring(13).Replace('$ROOTDIR', $root) + '"' })
-          $java = Get-ChildItem "$root\versions" -Recurse -Filter 'java.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
-          if (-not $java) { $java = Join-Path $env:JAVA_HOME_21_X64 'bin\java.exe' }
-          "java: $java"; "main: $main"; "opts: $opts"
-          $javaArgs = $opts + @('-cp', ('"' + $cp + '"'), $main)
-          $p = Start-Process $java -ArgumentList $javaArgs -RedirectStandardOutput out.log -RedirectStandardError err.log -PassThru -WorkingDirectory $root
-          Start-Sleep -Seconds 60
-          $p.Refresh()
-          "Exited: $($p.HasExited)  ExitCode: $(if ($p.HasExited) { $p.ExitCode })"
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
-          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
-          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
-          $bmp.Save("$PWD\screen2.png")
-          if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
-          "---- stderr (non-DEBUG) ----"
-          Get-Content err.log | Where-Object { $_ -notmatch 'DEBUG' } | Select-Object -First 150
-          "---- stdout (errors) ----"
-          Get-Content out.log | Where-Object { $_ -match 'Exception|Error|SEVERE|at |Caused by' } | Select-Object -First 150
 
       - name: Crash files and event log
         if: always()
         shell: pwsh
         run: |
-          $roots = @($env:APP_DIR, $env:USERPROFILE, $env:TEMP, (Get-Location).Path)
-          Get-ChildItem $roots -Recurse -Depth 2 -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -TotalCount 60 }
-          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; Level = 2; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue |
-            Select-Object -First 10 TimeCreated, ProviderName, Message | Format-List
+          Get-ChildItem @("$env:LOCALAPPDATA\Programs", "$env:USERPROFILE", "$env:TEMP") -Recurse -Depth 3 -Filter 'hs_err_pid*.log' -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName -TotalCount 80 }
+          Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-15) } -ErrorAction SilentlyContinue |
+            Where-Object { $_.Message -match 'World|java|jvm' } | Select-Object -First 10 TimeCreated, ProviderName, Message | Format-List
 
-      - name: Upload logs
+      - name: Upload screenshots
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-launch-${{ matrix.app }}
-          path: |
-            out.log
-            err.log
-            screen.png
-            screen2.png
+          name: windows-upgrade-${{ matrix.app }}
+          path: '*.png'
           if-no-files-found: ignore
