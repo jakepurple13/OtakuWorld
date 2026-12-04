@@ -21,6 +21,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -32,6 +33,9 @@ import com.programmersbox.datastore.asState
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.navigation.LocalTabMotion
+import com.programmersbox.kmpuiviews.presentation.navigation.TabAxis
+import com.programmersbox.kmpuiviews.presentation.navigation.TabMotion
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
 import org.koin.compose.koinInject
@@ -89,13 +93,18 @@ fun HomeTab(
 
         // Clipped: a page sliding out during a switch would otherwise overlap the sidebar and take its clicks.
         Box(Modifier.weight(1f).clipToBounds()) {
-            TabContent(
-                tab = tab,
-                genericInfo = genericInfo,
-                windowSize = windowSize,
-                customPreferences = customPreferences,
-                motion = controller.motion,
-            )
+            val tabMotion = remember(homeItems) {
+                TabMotion(TabAxis.Vertical) { k -> homeItems.indexOfFirst { it.key == k }.takeIf { it >= 0 } }
+            }
+            CompositionLocalProvider(LocalTabMotion provides tabMotion) {
+                TabContent(
+                    tab = tab,
+                    genericInfo = genericInfo,
+                    windowSize = windowSize,
+                    customPreferences = customPreferences,
+                    motion = controller.motion,
+                )
+            }
         }
     }
 }

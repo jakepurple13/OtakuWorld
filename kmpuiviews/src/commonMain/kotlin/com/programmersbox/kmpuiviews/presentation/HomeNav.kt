@@ -113,7 +113,11 @@ import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKin
 import com.programmersbox.kmpuiviews.presentation.components.rememberMultipleBarState
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.navigation.AndroidTabOrder
+import com.programmersbox.kmpuiviews.presentation.navigation.LocalTabMotion
 import com.programmersbox.kmpuiviews.presentation.navigation.Nav3
+import com.programmersbox.kmpuiviews.presentation.navigation.TabAxis
+import com.programmersbox.kmpuiviews.presentation.navigation.TabMotion
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
@@ -260,12 +264,20 @@ fun HomeNav(
                                     //For later maybe
                                     //LocalBottomAppBarScrollBehavior provides bottomAppBarScrollBehavior
                                 ) {
-                                    Nav3(
-                                        genericInfo = genericInfo,
-                                        navigation3Actions = navigationActions as Navigation3Actions,
-                                        windowSize = windowSize,
-                                        customPreferences = customPreferences,
-                                    )
+                                    val tabMotion = remember(navType) {
+                                        TabMotion(
+                                            axis = if (navType == NavigationBarType.Rail) TabAxis.Vertical else TabAxis.Horizontal,
+                                            order = AndroidTabOrder,
+                                        )
+                                    }
+                                    CompositionLocalProvider(LocalTabMotion provides tabMotion) {
+                                        Nav3(
+                                            genericInfo = genericInfo,
+                                            navigation3Actions = navigationActions as Navigation3Actions,
+                                            windowSize = windowSize,
+                                            customPreferences = customPreferences,
+                                        )
+                                    }
                                 }
                             }
                         }
