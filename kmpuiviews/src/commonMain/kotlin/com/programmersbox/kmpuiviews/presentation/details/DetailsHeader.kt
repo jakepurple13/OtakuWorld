@@ -90,6 +90,7 @@ import otakuworld.kmpuiviews.generated.resources.addToFavorites
 import otakuworld.kmpuiviews.generated.resources.chapter_count
 import otakuworld.kmpuiviews.generated.resources.done
 import otakuworld.kmpuiviews.generated.resources.removeFromFavorites
+import com.programmersbox.kmpuiviews.presentation.navigation.staggerIn
 
 private val BannerHeight = 180.dp
 private val CoverOverlap = 70.dp
@@ -268,6 +269,7 @@ internal fun DetailsHeader(
                                 .padding(4.dp)
                                 .semantics(true) {}
                                 .fillMaxWidth()
+                                .staggerIn(0)
                         ) {
                             Icon(
                                 if (target) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
