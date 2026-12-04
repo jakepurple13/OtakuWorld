@@ -74,7 +74,8 @@ fun BlurPreviewStage(
 ) {
     val isGlass = blurKindState.showBlur &&
             (blurKindState.blurKind == BlurKind.HazeGlass || blurKindState.blurKind == BlurKind.LiquidGlass)
-    val spec = MaterialTheme.motionScheme.defaultSpatialSpec<Dp>()
+    // Effects spec: spatial springs overshoot past 0dp when glass turns off, and padding/corners must stay non-negative.
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Dp>()
     val inset by animateDpAsState(if (isGlass) 12.dp else 0.dp, spec, label = "inset")
     val vertical by animateDpAsState(if (isGlass) 8.dp else 0.dp, spec, label = "vertical")
     val corner by animateDpAsState(if (isGlass) 18.dp else 0.dp, spec, label = "corner")
