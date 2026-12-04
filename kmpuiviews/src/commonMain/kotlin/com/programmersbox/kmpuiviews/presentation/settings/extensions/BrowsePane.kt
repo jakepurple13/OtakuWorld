@@ -44,6 +44,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.stateSwapTransition
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 
 private const val SHELF_SIZE = 6
 
@@ -163,6 +164,7 @@ private fun ShelfHeader(name: String, count: Int?, onSeeAll: () -> Unit, modifie
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
+            .customSharedElement(catalogSharedKey(name))
             .fillMaxWidth()
             .padding(start = 16.dp, end = 4.dp, top = 12.dp)
     ) {

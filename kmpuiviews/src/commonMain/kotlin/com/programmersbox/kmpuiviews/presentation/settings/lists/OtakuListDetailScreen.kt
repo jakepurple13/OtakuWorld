@@ -167,6 +167,11 @@ import otakuworld.kmpuiviews.generated.resources.remove
 import otakuworld.kmpuiviews.generated.resources.remove_items
 import otakuworld.kmpuiviews.generated.resources.search
 import otakuworld.kmpuiviews.generated.resources.yes
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuContainerElement
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
+
+/** Shared-element key that links a custom list row to its detail screen. */
+fun customListSharedKey(uuid: String) = OtakuContainerElement(SharedItemKey(url = uuid, source = "customList"))
 
 @Composable
 fun OtakuCustomListScreenStandAlone(
@@ -182,6 +187,9 @@ fun OtakuCustomListScreenStandAlone(
     Crossfade(
         targetState = viewModel.customList != null,
         label = "",
+        modifier = Modifier
+            .fillMaxSize()
+            .customSharedElement(customListSharedKey(screen.uuid)),
     ) { loaded ->
         val target = viewModel.customList
         if (loaded && target != null) {

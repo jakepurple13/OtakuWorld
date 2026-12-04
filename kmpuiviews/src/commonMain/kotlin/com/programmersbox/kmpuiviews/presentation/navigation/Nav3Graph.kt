@@ -160,7 +160,9 @@ fun buildKmpGraph(): Module = module {
     }
 
     // Full screen (not a detail pane) so the note card can grow into it
-    navigation<Screen.NotesScreen.Detail> {
+    navigation<Screen.NotesScreen.Detail>(
+        metadata = navMotion(NavMotionKind.ContainerTransform)
+    ) {
         val navActions = LocalNavActions.current
         // The floating nav bar would cover the bottom of the editor
         HideNavBarWhileOnScreen()
@@ -202,7 +204,9 @@ fun buildKmpGraph(): Module = module {
         )
     }
 
-    detailEntry<Screen.DictionaryScreen.Detail> {
+    detailEntry<Screen.DictionaryScreen.Detail>(
+        extraMetadata = navMotion(NavMotionKind.ContainerTransform)
+    ) {
         val navActions = LocalNavActions.current
         HideNavBarWhileOnScreen()
         DictionaryDetailScreen(
@@ -328,7 +332,9 @@ fun buildKmpGraph(): Module = module {
         ExtensionList()
     }
 
-    navigation<Screen.ExtensionListScreen.Catalog> {
+    navigation<Screen.ExtensionListScreen.Catalog>(
+        metadata = navMotion(NavMotionKind.ContainerTransform)
+    ) {
         ExtensionCatalogScreen(catalogName = it.catalogName)
     }
 
@@ -390,7 +396,7 @@ fun buildKmpGraph(): Module = module {
     }
 
     navigation<Screen.CustomListScreen.CustomListItem>(
-        metadata = ListDetailSceneStrategy.detailPane()
+        metadata = ListDetailSceneStrategy.detailPane() + navMotion(NavMotionKind.ContainerTransform)
     ) {
         OtakuCustomListScreenStandAlone(it)
     }

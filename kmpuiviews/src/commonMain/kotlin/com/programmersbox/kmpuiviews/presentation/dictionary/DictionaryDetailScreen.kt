@@ -25,6 +25,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuContainerElement
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
+
+/** Shared-element key that links a dictionary row to its detail screen. */
+fun dictionarySharedKey(id: Long) = OtakuContainerElement(SharedItemKey(url = id.toString(), source = "dictionary"))
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -64,6 +70,7 @@ fun DictionaryDetailScreen(
     }
 
     Scaffold(
+        modifier = Modifier.customSharedElement(dictionarySharedKey(vm.id)),
         topBar = {
             TopAppBar(
                 title = { Text(current?.term.orEmpty()) },
