@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.settings.about
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
+import com.programmersbox.kmpuiviews.presentation.Screen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.LibraryBooks
@@ -93,6 +96,7 @@ fun AboutScreen(
 
     SettingsScaffold(
         title = "About",
+        titleKey = settingsTitleKey(Screen.Settings.About, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {

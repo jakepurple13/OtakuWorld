@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.integrations
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -45,6 +47,7 @@ fun IntegrationsScreen(
 
     SettingsScaffold(
         title = "Integrations",
+        titleKey = settingsTitleKey(Screen.Settings.Integrations, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {

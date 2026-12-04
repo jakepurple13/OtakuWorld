@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.settings.library
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
+import com.programmersbox.kmpuiviews.presentation.Screen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
@@ -33,6 +36,7 @@ fun LibraryScreen(
 
     SettingsScaffold(
         title = "Library",
+        titleKey = settingsTitleKey(Screen.Settings.Library, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {

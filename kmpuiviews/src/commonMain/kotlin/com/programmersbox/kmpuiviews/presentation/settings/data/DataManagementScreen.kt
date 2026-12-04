@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.settings.data
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
+import com.programmersbox.kmpuiviews.presentation.Screen
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccountCircle
@@ -25,6 +28,7 @@ fun DataManagementScreen(
 
     SettingsScaffold(
         title = "Data Management",
+        titleKey = settingsTitleKey(Screen.Settings.Data, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {

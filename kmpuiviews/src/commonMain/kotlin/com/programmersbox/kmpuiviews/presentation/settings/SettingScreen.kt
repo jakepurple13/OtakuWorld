@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -164,42 +166,98 @@ fun SettingScreen(
                 // Main setting categories
                 CategoryGroupListItem(Modifier.staggerIn(2, played)) {
                     segmentedListItem(
-                        content = { Text("Library") },
+                        content = {
+                            Text(
+                                "Library",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.Library, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.Star, null) },
                         onClick = navigationActions::library,
                     )
                     segmentedListItem(
-                        content = { Text("Discover") },
+                        content = {
+                            Text(
+                                "Discover",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.Discover, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.Widgets, null) },
                         onClick = navigationActions::discover,
                     )
                     segmentedListItem(
-                        content = { Text("Sources & Extensions") },
+                        content = {
+                            Text(
+                                "Sources & Extensions",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.Sources, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.Source, null) },
                         onClick = navigationActions::sources,
                     )
                     segmentedListItem(
-                        content = { Text("Integrations") },
+                        content = {
+                            Text(
+                                "Integrations",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.Integrations, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.DataObject, null) },
                         onClick = navigationActions::integrations,
                     )
                     segmentedListItem(
-                        content = { Text("Appearance") },
+                        content = {
+                            Text(
+                                "Appearance",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.Appearance, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.Palette, null) },
                         onClick = navigationActions::appearance,
                     )
                     segmentedListItem(
-                        content = { Text("Behavior") },
+                        content = {
+                            Text(
+                                "Behavior",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.Behavior, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.Settings, null) },
                         onClick = navigationActions::behaviorSettings,
                     )
                     segmentedListItem(
-                        content = { Text("Data Management") },
+                        content = {
+                            Text(
+                                "Data Management",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.Data, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.Storage, null) },
                         onClick = navigationActions::dataManagement,
                     )
                     segmentedListItem(
-                        content = { Text("About") },
+                        content = {
+                            Text(
+                                "About",
+                                modifier = Modifier.customSharedElement(
+                                    settingsTitleKey(Screen.Settings.About, LocalWindowSizeClass.current.widthSizeClass)
+                                ),
+                            )
+                        },
                         leadingContent = { Icon(Icons.Default.Info, null) },
                         onClick = navigationActions::aboutSettings,
                     )

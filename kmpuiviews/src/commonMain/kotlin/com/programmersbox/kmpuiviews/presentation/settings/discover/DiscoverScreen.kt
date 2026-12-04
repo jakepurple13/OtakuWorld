@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.discover
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Web
@@ -28,6 +30,7 @@ fun DiscoverScreen(
 
     SettingsScaffold(
         title = "Discover",
+        titleKey = settingsTitleKey(Screen.Settings.Discover, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {

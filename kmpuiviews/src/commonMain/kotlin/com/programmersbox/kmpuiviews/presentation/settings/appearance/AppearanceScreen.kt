@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.appearance
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.BlurOn
@@ -29,6 +31,7 @@ fun AppearanceScreen(
 
     SettingsScaffold(
         title = "Appearance",
+        titleKey = settingsTitleKey(Screen.Settings.Appearance, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {

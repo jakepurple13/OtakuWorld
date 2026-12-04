@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.behavior
 
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
@@ -32,6 +34,7 @@ fun BehaviorScreen(
 
     SettingsScaffold(
         title = "Behavior",
+        titleKey = settingsTitleKey(Screen.Settings.Behavior, LocalWindowSizeClass.current.widthSizeClass),
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
