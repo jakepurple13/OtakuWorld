@@ -1,5 +1,5 @@
 # Temporary: reproduce "desktop app does not start on Windows" with the nightly installer. Delete with the branch.
-# Probe 3: upgrade path. Install stable v33.0.0 (Nucleus 2), run it, close it, install the nightly over it, run it.
+# Probe 4: second launch. Run the nightly, close it so it saves a session, launch it again.
 name: Debug Windows launch
 
 on:
@@ -23,7 +23,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
         run: |
-          gh release download v33.0.0 --repo ${{ github.repository }} --pattern "${{ matrix.app }}-*-win-x64-nsis.exe" --dir old
           gh release download nightly_2026_12_04 --repo ${{ github.repository }} --pattern "${{ matrix.app }}-*-win-x64-nsis.exe" --dir new
 
       - name: Probe helpers
@@ -49,35 +48,28 @@ jobs:
           }
           '@ | Out-File helpers.ps1
 
-      - name: Install and run stable v33.0.0
-        shell: pwsh
-        run: |
-          . .\helpers.ps1
-          Start-Process (Get-ChildItem old\*.exe).FullName -ArgumentList '/S' -Wait
-          $app = Launcher; "Launcher: $($app.FullName)"
-          Get-ChildItem $app.DirectoryName | Select-Object Name
-          $p = Start-Process $app.FullName -PassThru
-          Start-Sleep -Seconds 45
-          Report 'stable after 45 s'; Shot 'stable'
-          Get-Process | Where-Object { $_.ProcessName -match 'World' -and $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
-          Start-Sleep -Seconds 15
-          Report 'stable after close'
-          Get-Process | Where-Object { $_.ProcessName -match 'World' } | Stop-Process -Force -ErrorAction SilentlyContinue
-          "---- user data ----"
-          Get-ChildItem @("$env:APPDATA", "$env:LOCALAPPDATA", "$env:USERPROFILE") -Directory -ErrorAction SilentlyContinue | Where-Object Name -match 'World|otaku|programmersbox' | Select-Object FullName
-
-      - name: Install nightly over it and run
+      - name: Install nightly, run, close, relaunch
         shell: pwsh
         run: |
           . .\helpers.ps1
           Start-Process (Get-ChildItem new\*.exe).FullName -ArgumentList '/S' -Wait
           $app = Launcher; "Launcher: $($app.FullName)"
-          Get-ChildItem $app.DirectoryName | Select-Object Name
-          Get-ChildItem $app.DirectoryName -Recurse -Depth 1 -Filter '*.cfg' | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName | Where-Object { $_ -notlike 'app.classpath=*' } }
-          $p = Start-Process $app.FullName -PassThru
-          Start-Sleep -Seconds 60
-          Report 'nightly after 60 s'; Shot 'nightly'
+          $p = Start-Process $app.FullName -PassThru -RedirectStandardOutput run1.out.txt -RedirectStandardError run1.err.txt
+          Start-Sleep -Seconds 45
+          Report 'run 1 after 45 s'; Shot 'run1'
+          Get-Process | Where-Object { $_.ProcessName -match 'World' -and $_.MainWindowHandle -ne 0 } | ForEach-Object { $_.CloseMainWindow() | Out-Null }
+          Start-Sleep -Seconds 15
+          Report 'run 1 after close'
           Get-Process | Where-Object { $_.ProcessName -match 'World' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          "---- session files ----"
+          Get-ChildItem @("$env:APPDATA", "$env:LOCALAPPDATA", "$env:USERPROFILE") -Recurse -Depth 4 -Filter 'tabs-session.json' -ErrorAction SilentlyContinue | ForEach-Object { "== $($_.FullName)"; Get-Content $_.FullName }
+          $p = Start-Process $app.FullName -PassThru -RedirectStandardOutput run2.out.txt -RedirectStandardError run2.err.txt
+          Start-Sleep -Seconds 60
+          Report 'run 2 after 60 s'; Shot 'run2'
+          $ids = Get-Process | Where-Object { $_.ProcessName -match 'World' } | ForEach-Object { $_.Id }
+          foreach ($i in $ids) { "---- threads of $i ----"; Get-CimInstance Win32_Thread -Filter "ProcessHandle=$i" | Group-Object ThreadState | Select-Object Name, Count | Format-Table | Out-String }
+          Get-Process | Where-Object { $_.ProcessName -match 'World' } | Stop-Process -Force -ErrorAction SilentlyContinue
+          foreach ($f in 'run1.out.txt','run1.err.txt','run2.out.txt','run2.err.txt') { "==== $f ===="; Get-Content $f -Tail 60 -ErrorAction SilentlyContinue }
 
       - name: Crash files and event log
         if: always()
@@ -91,6 +83,8 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: windows-upgrade-${{ matrix.app }}
-          path: '*.png'
+          name: windows-relaunch-${{ matrix.app }}
+          path: |
+            *.png
+            *.txt
           if-no-files-found: ignore
