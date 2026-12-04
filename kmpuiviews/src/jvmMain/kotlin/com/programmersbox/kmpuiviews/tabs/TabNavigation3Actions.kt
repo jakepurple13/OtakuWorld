@@ -4,6 +4,7 @@ import androidx.compose.runtime.Composable
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.presentation.navactions.TabSwitch
 
 /**
  * A desktop tab's navigation. Every navigation goes into [history], and the back stack shown is
@@ -15,41 +16,51 @@ class TabNavigation3Actions(start: NavKey, railKeys: Set<NavKey> = setOf(start))
     // Pages opened from the home rail, for the rail highlight. Seeded so the start page highlights at launch.
     private val railKeys = railKeys.toMutableSet()
 
-    private fun sync() = navBackStack.replaceStack(history.backStack())
+    /** The rail page the current history position sits under, the one the rail highlights. */
+    private fun railPage(): NavKey? = history.entries.take(history.index + 1).lastOrNull { it in railKeys }
+
+    /** Rebuilds the back stack; a change of [railPage] since [before] is passed on as the tab switch. */
+    private fun sync(before: NavKey?) {
+        val after = railPage()
+        val switch = if (before != null && after != null && before != after) TabSwitch(before, after) else null
+        navBackStack.replaceStack(history.backStack(), switch)
+    }
+
+    private inline fun change(block: () -> Unit) {
+        val before = railPage()
+        block()
+        sync(before)
+    }
 
     override fun push(key: NavKey) {
         record(key)
     }
 
-    /** Returns false when the interceptor handled [key] and nothing was recorded. */
-    private fun record(key: NavKey): Boolean {
+    /**
+     * Returns false when the interceptor handled [key] and nothing was recorded. [rail] marks [key] as a rail page
+     * before the back stack is rebuilt, so the switch to it is seen.
+     */
+    private fun record(key: NavKey, rail: Boolean = false): Boolean {
         if (interceptor?.intercept(this, key) == true) return false
-        history.push(key)
-        sync()
+        change {
+            if (rail) railKeys += key
+            history.push(key)
+        }
         return true
     }
 
-    fun forward() {
-        history.forward()
-        sync()
-    }
+    fun forward() = change { history.forward() }
 
-    fun jumpTo(index: Int) {
-        history.jumpTo(index)
-        sync()
-    }
+    fun jumpTo(index: Int) = change { history.jumpTo(index) }
 
-    fun restoreHistory(entries: List<NavKey>, index: Int) {
-        history.restore(entries, index)
-        sync()
-    }
+    fun restoreHistory(entries: List<NavKey>, index: Int) = change { history.restore(entries, index) }
 
     override fun recent() = push(Screen.RecentScreen)
 
     override fun settings() = push(Screen.Settings)
 
     override fun <T : Any> homeScreenNavigate(nav: T) {
-        if (nav is NavKey && record(nav)) railKeys += nav
+        if (nav is NavKey) record(nav, rail = true)
     }
 
     override fun toOnboarding() = push(Screen.OnboardingScreen)
@@ -58,26 +69,16 @@ class TabNavigation3Actions(start: NavKey, railKeys: Set<NavKey> = setOf(start))
         if (nav is NavKey) push(nav)
     }
 
-    override fun onboardingToRecent() {
-        history.reset(Screen.RecentScreen)
-        sync()
-    }
+    override fun onboardingToRecent() = change { history.reset(Screen.RecentScreen) }
 
-    override fun popBackStack() {
-        history.back()
-        sync()
-    }
+    override fun popBackStack() = change { history.back() }
 
     override fun popBackStack(route: Any, inclusive: Boolean) {
         if (route !is NavKey) return
-        history.popTo(route, inclusive)
-        sync()
+        change { history.popTo(route, inclusive) }
     }
 
-    override fun remove(route: NavKey) {
-        history.remove(route)
-        sync()
-    }
+    override fun remove(route: NavKey) = change { history.remove(route) }
 
     @Composable
     override fun currentDestination(screen: Screen): Boolean =

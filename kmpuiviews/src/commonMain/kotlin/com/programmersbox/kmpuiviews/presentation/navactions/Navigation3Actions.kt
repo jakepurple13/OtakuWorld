@@ -372,13 +372,15 @@ class TopLevelBackStack<T : NavKey>(
         updateBackStack()
     }
 
-    /** Replaces every stack with one stack under the start key holding [keys]. */
-    fun replaceStack(keys: List<T>) {
-        val before = topLevelKey
+    /**
+     * Replaces every stack with one stack under the start key holding [keys]. The caller tracks its own tabs, so it
+     * passes the [switch] this change makes.
+     */
+    fun replaceStack(keys: List<T>, switch: TabSwitch? = null) {
         topLevelStacks.clear()
         topLevelStacks[startKey] = mutableStateListOf<T>().apply { addAll(keys) }
         topLevelKey = startKey
-        recordTabSwitch(before)
+        lastTabSwitch = switch
         updateBackStack()
     }
 

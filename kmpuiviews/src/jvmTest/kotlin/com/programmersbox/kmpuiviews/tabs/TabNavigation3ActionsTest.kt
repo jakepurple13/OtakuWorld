@@ -7,10 +7,12 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavInterceptor
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.navactions.TabSwitch
 import org.koin.dsl.koinApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
@@ -134,6 +136,28 @@ class TabNavigation3ActionsTest {
         setContent { x = nav.currentDestination(Screen.AllScreen) }
         waitForIdle()
         assertEquals(false, x)
+    }
+
+    @Test
+    fun railClickRecordsTabSwitch() {
+        nav.homeScreenNavigate(Screen.FavoriteScreen)
+        assertEquals(TabSwitch(r, Screen.FavoriteScreen), nav.navBackStack.lastTabSwitch)
+        nav.navigate(title("X"))
+        assertNull(nav.navBackStack.lastTabSwitch)
+    }
+
+    @Test
+    fun backAndForwardAcrossRailPagesRecordTabSwitch() {
+        nav.homeScreenNavigate(Screen.FavoriteScreen)
+        nav.navigate(title("X"))
+        nav.popBackStack()
+        assertNull(nav.navBackStack.lastTabSwitch)
+        nav.popBackStack()
+        assertEquals(TabSwitch(Screen.FavoriteScreen, r), nav.navBackStack.lastTabSwitch)
+        nav.forward()
+        assertEquals(TabSwitch(r, Screen.FavoriteScreen), nav.navBackStack.lastTabSwitch)
+        nav.jumpTo(0)
+        assertEquals(TabSwitch(Screen.FavoriteScreen, r), nav.navBackStack.lastTabSwitch)
     }
 
     @Test
