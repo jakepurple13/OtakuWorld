@@ -1,12 +1,18 @@
 package com.programmersbox.kmpuiviews.presentation.settings.general.theme
 
-import androidx.compose.foundation.background
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutLinearInEasing
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -16,17 +22,21 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Paint
-import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
+import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.theme_cb_deuteranopia
@@ -85,33 +95,44 @@ internal fun ColorBlindSection(
     }
 }
 
-/** Six fixed colors drawn through the same matrix the app applies for [type]. */
+/** Six fixed colors drawn through the same matrix the app applies for [type]. Bars squash, swap and bounce back on change. */
 @Composable
 private fun ColorStrip(type: ColorBlindnessType) {
-    val paint = remember { Paint() }
-    val filter = colorFilterBlind(type)
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .height(22.dp)
             .clip(RoundedCornerShape(8.dp))
-            .drawWithContent {
-                paint.colorFilter = filter
-                drawIntoCanvas { canvas ->
-                    canvas.saveLayer(Rect(0f, 0f, size.width, size.height), paint)
-                    drawContent()
-                    canvas.restore()
-                }
-            }
     ) {
-        SampleColors.forEach {
-            Box(
-                Modifier
-                    .weight(1f)
-                    .height(22.dp)
-                    .background(it)
-            )
+        SampleColors.forEachIndexed { index, color ->
+            StripBar(color = color, type = type, index = index)
         }
     }
+}
+
+@Composable
+private fun RowScope.StripBar(color: Color, type: ColorBlindnessType, index: Int) {
+    var shown by remember { mutableStateOf(type) }
+    val scale = remember { Animatable(1f) }
+
+    LaunchedEffect(type) {
+        if (shown != type) {
+            delay(index * 50L)
+            scale.animateTo(0.3f, tween(190, easing = FastOutLinearInEasing))
+            shown = type
+        }
+        scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
+    }
+
+    val filter = colorFilterBlind(shown)
+    Box(
+        Modifier
+            .weight(1f)
+            .fillMaxHeight()
+            .graphicsLayer {
+                scaleY = scale.value
+                transformOrigin = TransformOrigin(0.5f, 1f)
+            }
+            .drawBehind { drawRect(color, colorFilter = filter) }
+    )
 }

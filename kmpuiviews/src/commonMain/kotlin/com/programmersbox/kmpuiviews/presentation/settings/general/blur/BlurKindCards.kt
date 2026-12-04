@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.general.blur
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateDpAsState
@@ -30,6 +31,7 @@ import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -53,21 +55,62 @@ private val kindCards = listOf(
     KindCard(BlurKind.LiquidGlass, "Liquid Glass", "Thick lens glass that bends what is behind it."),
 )
 
+/**
+ * Dark tonal card (onPrimaryContainer) with primaryContainer text while blur is on;
+ * fades to a neutral surface when off. Text colors are set explicitly because a
+ * transparent ListItem otherwise keeps its onSurface defaults.
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ShowBlurHero(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
+    val colors = MaterialTheme.colorScheme
+    val spec = MaterialTheme.motionScheme.defaultEffectsSpec<Color>()
+    val container by animateColorAsState(
+        if (checked) colors.onPrimaryContainer else colors.surfaceContainerHigh,
+        spec,
+        label = "heroContainer"
+    )
+    val headline by animateColorAsState(
+        if (checked) colors.primaryContainer else colors.onSurface,
+        spec,
+        label = "heroHeadline"
+    )
+    val supporting by animateColorAsState(
+        if (checked) colors.primaryContainer.copy(alpha = 0.8f) else colors.onSurfaceVariant,
+        spec,
+        label = "heroSupporting"
+    )
     Card(
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        colors = CardDefaults.cardColors(containerColor = container),
         shape = MaterialTheme.shapes.extraLarge,
         modifier = Modifier.fillMaxWidth()
     ) {
         ListItem(
             headlineContent = { Text("Show blur", style = MaterialTheme.typography.titleLarge) },
-            supportingContent = { Text("Bars and sheets let the page show through") },
-            trailingContent = { Switch(checked = checked, onCheckedChange = onCheckedChange) },
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent)
+            supportingContent = {
+                AnimatedContent(targetState = checked, label = "heroSupportingText") { on ->
+                    Text(if (on) "Bars and sheets let the page show through" else "Bars and sheets are solid")
+                }
+            },
+            trailingContent = {
+                Switch(
+                    checked = checked,
+                    onCheckedChange = onCheckedChange,
+                    colors = SwitchDefaults.colors(
+                        checkedTrackColor = colors.primaryContainer,
+                        checkedThumbColor = colors.onPrimaryContainer,
+                        checkedBorderColor = colors.primaryContainer,
+                    )
+                )
+            },
+            colors = ListItemDefaults.colors(
+                containerColor = Color.Transparent,
+                headlineColor = headline,
+                supportingColor = supporting,
+            )
         )
     }
 }
