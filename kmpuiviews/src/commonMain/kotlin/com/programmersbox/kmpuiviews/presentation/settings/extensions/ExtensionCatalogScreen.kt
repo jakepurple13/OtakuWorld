@@ -32,10 +32,10 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuConta
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 
-@OptIn(ExperimentalMaterial3Api::class)
 /** Shared-element key that links a catalog shelf header to its catalog screen. */
 fun catalogSharedKey(name: String) = OtakuContainerElement(SharedItemKey(url = name, source = "catalog"))
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionCatalogScreen(
     catalogName: String,
