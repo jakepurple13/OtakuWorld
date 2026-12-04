@@ -45,27 +45,39 @@ jobs:
           Start-Sleep -Seconds 60
           $p.Refresh()
           "Exited: $($p.HasExited)  ExitCode: $(if ($p.HasExited) { $p.ExitCode })"
-          Get-Process | Where-Object { $_.Path -like "$dir*" } | Select-Object Id, ProcessName, MainWindowTitle, WorkingSet64
-          Get-Process | Where-Object { $_.Path -like "$dir*" } | Stop-Process -Force -ErrorAction SilentlyContinue
+          Get-CimInstance Win32_Process | Where-Object { $_.ExecutablePath -like "$dir*" -or $_.Name -match 'World' } |
+            ForEach-Object { "pid=$($_.ProcessId) name=$($_.Name) mem=$([int]($_.WorkingSetSize/1MB))MB cmd=$($_.CommandLine)" }
+          Get-Process | Where-Object { $_.ProcessName -match 'World' } | ForEach-Object { "window pid=$($_.Id) title='$($_.MainWindowTitle)' handle=$($_.MainWindowHandle)" }
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\screen.png")
+          Get-Process | Where-Object { $_.ProcessName -match 'World' } | Stop-Process -Force -ErrorAction SilentlyContinue
           "APP_DIR=$dir" | Out-File -FilePath $env:GITHUB_ENV -Append
 
       - name: Run app classpath with console java (capture stdout/stderr, 60 s)
         shell: pwsh
         run: |
-          $cfg = Get-ChildItem $env:APP_DIR -Recurse -Filter '*.cfg' | Select-Object -First 1
+          $root = $env:APP_DIR
+          $cfg = Get-ChildItem "$root\app" -Filter '*.cfg' | Select-Object -First 1
           $lines = Get-Content $cfg.FullName
-          $appDir = $cfg.DirectoryName
-          $cp = ($lines | Where-Object { $_ -like 'app.classpath=*' } | ForEach-Object { $_.Substring(14).Replace('$APPDIR', $appDir) }) -join ';'
+          $cp = ($lines | Where-Object { $_ -like 'app.classpath=*' } | ForEach-Object { $_.Substring(14).Replace('$ROOTDIR', $root) }) -join ';'
           $main = ($lines | Where-Object { $_ -like 'app.mainclass=*' } | Select-Object -First 1).Substring(14)
-          $opts = $lines | Where-Object { $_ -like 'java-options=*' } | ForEach-Object { $_.Substring(13).Replace('$APPDIR', $appDir) }
-          $java = Join-Path $env:APP_DIR 'runtime\bin\java.exe'
-          if (-not (Test-Path $java)) { $java = Join-Path $env:JAVA_HOME_21_X64 'bin\java.exe' }
+          $opts = @($lines | Where-Object { $_ -like 'java-options=*' } | ForEach-Object { '"' + $_.Substring(13).Replace('$ROOTDIR', $root) + '"' })
+          $java = Get-ChildItem "$root\versions" -Recurse -Filter 'java.exe' -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty FullName
+          if (-not $java) { $java = Join-Path $env:JAVA_HOME_21_X64 'bin\java.exe' }
           "java: $java"; "main: $main"; "opts: $opts"
-          $args = @($opts) + @('-cp', $cp, $main)
-          $p = Start-Process $java -ArgumentList $args -RedirectStandardOutput out.log -RedirectStandardError err.log -PassThru -WorkingDirectory $appDir
+          $javaArgs = $opts + @('-cp', ('"' + $cp + '"'), $main)
+          $p = Start-Process $java -ArgumentList $javaArgs -RedirectStandardOutput out.log -RedirectStandardError err.log -PassThru -WorkingDirectory $root
           Start-Sleep -Seconds 60
           $p.Refresh()
           "Exited: $($p.HasExited)  ExitCode: $(if ($p.HasExited) { $p.ExitCode })"
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          $b = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $b.Width, $b.Height
+          [System.Drawing.Graphics]::FromImage($bmp).CopyFromScreen($b.Location, [System.Drawing.Point]::Empty, $b.Size)
+          $bmp.Save("$PWD\screen2.png")
           if (-not $p.HasExited) { Stop-Process -Id $p.Id -Force }
           "---- stderr (non-DEBUG) ----"
           Get-Content err.log | Where-Object { $_ -notmatch 'DEBUG' } | Select-Object -First 150
@@ -89,4 +101,6 @@ jobs:
           path: |
             out.log
             err.log
+            screen.png
+            screen2.png
           if-no-files-found: ignore
