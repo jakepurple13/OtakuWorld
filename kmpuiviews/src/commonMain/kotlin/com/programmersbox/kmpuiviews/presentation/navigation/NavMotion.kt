@@ -55,12 +55,18 @@ sealed interface NavMotion {
     data object Default : NavMotion
 }
 
+/**
+ * The motion for a change of scene. [topChanged] false means the top entry stayed and only the scene was re-picked
+ * (resize, fold, rotation), so neither the pager nor the entering kind replays.
+ */
 fun selectMotion(
     tabDirection: Int?,
     isPop: Boolean,
     entering: NavMotionKind?,
     leaving: NavMotionKind?,
+    topChanged: Boolean = true,
 ): NavMotion {
+    if (!topChanged) return NavMotion.Default
     if (tabDirection != null) return NavMotion.Pager(tabDirection)
     val kind = if (isPop) leaving else entering
     return if (kind != null) NavMotion.Of(kind) else NavMotion.Default

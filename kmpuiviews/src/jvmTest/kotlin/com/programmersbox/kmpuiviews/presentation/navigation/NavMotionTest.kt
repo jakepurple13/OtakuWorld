@@ -50,4 +50,18 @@ class NavMotionTest {
     @Test
     fun noKindIsDefault() =
         assertEquals(NavMotion.Default, selectMotion(null, false, null, null))
+
+    @Test
+    fun scenePickWithSameTopPushIsDefault() =
+        assertEquals(
+            NavMotion.Default,
+            selectMotion(1, isPop = false, entering = NavMotionKind.SheetRise, leaving = NavMotionKind.SlideUp, topChanged = false),
+        )
+
+    @Test
+    fun scenePickWithSameTopPopIsDefault() =
+        assertEquals(
+            NavMotion.Default,
+            selectMotion(-1, isPop = true, entering = NavMotionKind.SheetRise, leaving = NavMotionKind.SlideUp, topChanged = false),
+        )
 }
