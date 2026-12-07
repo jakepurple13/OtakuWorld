@@ -19,6 +19,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(projects.kmpuiviews.designsystem)
                 implementation(commonLibs.bundles.datastoreLibs)
                 implementation(commonLibs.androidx.navigation3.runtime)
             }

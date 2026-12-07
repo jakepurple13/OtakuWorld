@@ -19,6 +19,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(projects.kmpuiviews.designsystem)
                 implementation(projects.favoritesdatabase)
                 implementation(projects.favoritesdatabase.supabaseIntegration)
                 implementation(projects.sharedutils.kmpextensionloader)

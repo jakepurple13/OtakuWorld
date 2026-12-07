@@ -26,6 +26,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(projects.kmpuiviews.designsystem)
                 implementation(libs.kotlinStLib)
                 implementation(commonLibs.cmp.ui.util)
                 implementation(commonLibs.material3.adaptive.navigation.suite)

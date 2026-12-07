@@ -19,6 +19,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(projects.kmpuiviews.designsystem)
                 implementation(projects.favoritesdatabase)
                 implementation(commonLibs.androidx.navigation3.runtime)
                 implementation(commonLibs.connectivity.core)

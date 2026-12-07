@@ -20,6 +20,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(projects.kmpuiviews.designsystem)
                 implementation(commonLibs.material3.window.size)
                 implementation(commonLibs.androidx.navigation3.runtime)
                 implementation(projects.favoritesdatabase)

@@ -19,6 +19,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(projects.kmpuiviews.designsystem)
                 implementation(projects.favoritesdatabase)
                 implementation(commonLibs.bundles.datastoreLibs)
                 implementation(commonLibs.material3.adaptive.navigation.suite)

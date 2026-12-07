@@ -19,6 +19,7 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                api(projects.kmpuiviews.designsystem)
                 implementation(commonLibs.material3.window.size)
                 implementation(projects.favoritesdatabase)
                 implementation(projects.favoritesdatabase.supabaseIntegration)
