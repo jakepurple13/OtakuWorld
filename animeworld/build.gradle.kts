@@ -43,6 +43,13 @@ android {
 
 baselineProfile {
     mergeIntoMain = true
+    // Generate from noFirebase only: `full` needs google-services.json, which CI does not have.
+    // The merged profile in src/main still ships with every flavor.
+    variants {
+        create("noFirebase") {
+            from(project(":AnimeWorldbaselineprofile"))
+        }
+    }
 }
 
 // Sample clip for the built-in Example source: debug and the baseline-profile build types only, never release.
@@ -117,7 +124,6 @@ dependencies {
     implementation(projects.animeworld.shared)
 
     implementation(androidx.profileinstaller.profileinstaller)
-    baselineProfile(projects.animeWorldbaselineprofile)
 }
 
 // Debug/noFirebase only: navigation graph asset for Settings › Developer › Navigation map.

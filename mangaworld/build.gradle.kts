@@ -50,6 +50,13 @@ android {
 
 baselineProfile {
     mergeIntoMain = true
+    // Generate from noFirebase only: `full` needs google-services.json, which CI does not have.
+    // The merged profile in src/main still ships with every flavor.
+    variants {
+        create("noFirebase") {
+            from(project(":MangaWorldbaselineprofile"))
+        }
+    }
 }
 
 dependencies {
@@ -78,7 +85,6 @@ dependencies {
     implementation(commonLibs.ktorAndroid)
 
     implementation(androidLibs.glide)
-    baselineProfile(projects.mangaWorldbaselineprofile)
     ksp(androidLibs.glideCompiler)
 
     implementation(commonLibs.coroutinesCore)
