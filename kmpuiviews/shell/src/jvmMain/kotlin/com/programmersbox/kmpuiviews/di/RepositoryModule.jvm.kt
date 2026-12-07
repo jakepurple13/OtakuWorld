@@ -1,6 +1,6 @@
 package com.programmersbox.kmpuiviews.di
 
-import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenInterface
+import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import com.programmersbox.kmpuiviews.repository.DesktopManualCheckTracker
 import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.repository.DownloadStateRepository

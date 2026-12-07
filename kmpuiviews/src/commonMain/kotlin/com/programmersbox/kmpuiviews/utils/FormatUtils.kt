@@ -34,7 +34,7 @@ private val Format12 = LocalTime.Format {
     amPmMarker("AM", "PM")
 }
 
-internal fun DateTimeFormatItem(isUsing24HourTime: Boolean) = LocalDateTime.Format {
+fun DateTimeFormatItem(isUsing24HourTime: Boolean) = LocalDateTime.Format {
     date(DateFormatItem)
     chars(", ")
     time(if (isUsing24HourTime) Format24 else Format12)

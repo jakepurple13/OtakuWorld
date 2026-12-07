@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.updatecheck
 
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import androidx.lifecycle.ViewModelStore
 import kotlin.test.assertIs
@@ -13,8 +14,8 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.FailureKind
 import com.programmersbox.kmpuiviews.domain.updatecheck.ItemFailure
 import com.programmersbox.kmpuiviews.domain.updatecheck.SourceFailure
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
-import com.programmersbox.kmpuiviews.presentation.settings.notifications.FakeWorkRepository
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
+import com.programmersbox.kmpuiviews.testing.FakeWorkRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi

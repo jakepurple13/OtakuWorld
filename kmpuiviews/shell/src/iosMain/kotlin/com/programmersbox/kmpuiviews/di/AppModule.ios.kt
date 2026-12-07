@@ -5,7 +5,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.NoOpDailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.updatecheck.NoOpUpdateCheckReportSharer
-import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckReportSharer
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.singleOf

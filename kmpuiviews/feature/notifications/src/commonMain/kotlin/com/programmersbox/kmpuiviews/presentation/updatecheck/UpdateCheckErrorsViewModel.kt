@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.updatecheck
 
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.programmersbox.kmpmodels.SourceRepository

@@ -13,13 +13,13 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
+import com.programmersbox.kmpuiviews.testing.FakeWorkRepository
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -36,23 +36,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-
-class FakeWorkRepository(private val retryAccepted: Boolean = true) : WorkRepository {
-    val manualFlow = MutableStateFlow<List<WorkInfoKmp>>(emptyList())
-    val periodicFlow = MutableStateFlow<List<WorkInfoKmp>>(emptyList())
-    override val manualCheck: Flow<List<WorkInfoKmp>> = manualFlow
-    override val allWorkCheck: Flow<List<WorkInfoKmp>> = periodicFlow
-    override fun pruneWork() {}
-    override fun checkManually() {}
-
-    var retryCount = 0
-        private set
-
-    override fun retryFailedUpdates(): Boolean {
-        retryCount++
-        return retryAccepted
-    }
-}
 
 class NotificationSettingsViewModelTest {
 

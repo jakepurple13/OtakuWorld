@@ -65,7 +65,7 @@ import com.programmersbox.kmpuiviews.domain.exceptions.reportSubject
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
-import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckReportSharer
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen

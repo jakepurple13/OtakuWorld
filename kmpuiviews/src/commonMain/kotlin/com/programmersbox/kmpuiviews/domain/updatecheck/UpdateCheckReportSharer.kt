@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.updatecheck
+package com.programmersbox.kmpuiviews.domain.updatecheck
 
 /** Hands an update check report off to the platform (share sheet, clipboard). */
 interface UpdateCheckReportSharer {

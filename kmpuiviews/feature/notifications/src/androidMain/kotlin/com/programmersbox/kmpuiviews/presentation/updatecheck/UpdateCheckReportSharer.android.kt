@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.updatecheck
 
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import android.content.Context
 import android.content.Intent
 

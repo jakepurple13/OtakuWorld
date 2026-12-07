@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.notifications
 
+import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import androidx.compose.animation.AnimatedContent
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.lifecycle.compose.collectAsStateWithLifecycle

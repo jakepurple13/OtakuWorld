@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.notifications
+package com.programmersbox.kmpuiviews.domain
 
 import androidx.compose.runtime.Composable
 import com.programmersbox.favoritesdatabase.NotificationItem

@@ -28,7 +28,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
 import com.programmersbox.kmpuiviews.presentation.updatecheck.AndroidUpdateCheckReportSharer
-import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckReportSharer
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.repository.PlatformRepository
 import com.programmersbox.kmpuiviews.utils.DeepLinks
