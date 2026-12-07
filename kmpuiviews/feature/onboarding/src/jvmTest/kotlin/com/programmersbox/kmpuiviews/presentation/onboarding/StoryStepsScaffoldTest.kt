@@ -182,6 +182,19 @@ class StoryStepsScaffoldTest {
     }
 
     @Test
+    fun done_keeps_progress_and_pane_position() = runComposeUiTest {
+        val p = setScaffold()
+        val progress = onNodeWithTag(OnboardingTags.Progress).fetchSemanticsNode().boundsInRoot
+        val pane = onNodeWithTag(OnboardingTags.SinglePane).fetchSemanticsNode().boundsInRoot
+        goTo(p, 3)
+        val doneProgress = onNodeWithTag(OnboardingTags.Progress).fetchSemanticsNode().boundsInRoot
+        val donePane = onNodeWithTag(OnboardingTags.SinglePane).fetchSemanticsNode().boundsInRoot
+        // Skip is hidden on Done; the bar and the pager area (where the hero sits) must not move up.
+        assertEquals(progress.top, doneProgress.top, 0.5f)
+        assertEquals(pane.top, donePane.top, 0.5f)
+    }
+
+    @Test
     fun next_on_done_calls_finish() = runComposeUiTest {
         val p = setScaffold()
         goTo(p, 3)
