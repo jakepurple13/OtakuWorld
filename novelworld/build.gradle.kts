@@ -30,6 +30,10 @@ android {
     }
 }
 
+baselineProfile {
+    mergeIntoMain = true
+}
+
 dependencies {
     implementation(androidLibs.material)
     implementation(androidx.preference.preference)

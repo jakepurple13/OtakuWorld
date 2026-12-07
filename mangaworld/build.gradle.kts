@@ -48,6 +48,10 @@ android {
     }
 }
 
+baselineProfile {
+    mergeIntoMain = true
+}
+
 dependencies {
     implementation(androidx.preference.preferenceKtx)
     implementation(androidx.profileinstaller.profileinstaller)

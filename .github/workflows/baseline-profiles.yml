@@ -89,15 +89,15 @@ jobs:
           script: ./gradlew :novelworld:generateNoFirebaseReleaseBaselineProfile
 
       # Commit generated baseline-prof.txt files back to the branch.
-      # The plugin writes to: <app>/src/release/generated/baselineProfiles/baseline-prof.txt
+      # The plugin writes to: <app>/src/main/generated/baselineProfiles/baseline-prof.txt
       - name: Commit generated profiles
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add \
-            mangaworld/src/*/generated/baselineProfiles/ \
-            animeworld/src/*/generated/baselineProfiles/ \
-            novelworld/src/*/generated/baselineProfiles/
+            mangaworld/src/main/generated/baselineProfiles/ \
+            animeworld/src/main/generated/baselineProfiles/ \
+            novelworld/src/main/generated/baselineProfiles/
           if git diff --staged --quiet; then
             echo "No profile changes to commit."
           else
@@ -111,9 +111,9 @@ jobs:
         with:
           name: baseline-profiles
           path: |
-            mangaworld/src/*/generated/baselineProfiles/
-            animeworld/src/*/generated/baselineProfiles/
-            novelworld/src/*/generated/baselineProfiles/
+            mangaworld/src/main/generated/baselineProfiles/
+            animeworld/src/main/generated/baselineProfiles/
+            novelworld/src/main/generated/baselineProfiles/
           retention-days: 30
 
   macrobenchmarks:

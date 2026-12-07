@@ -20,7 +20,6 @@ import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
 import com.programmersbox.jsextensionloader.JSExtensionLoader
 import com.programmersbox.jsextensionloader.JsExtensionRepository
-import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.EXTRA_CANCEL_NOTIFICATION_ID
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
@@ -52,6 +51,9 @@ abstract class BaseMainActivity : FragmentActivity() {
     private val jsExtensionSourceBridge by inject<JsExtensionSourceBridge>()
     private val deepLinks by inject<DeepLinks>()
 
+    protected open val showExamples: Boolean = false
+    protected open val skipOnboarding: Boolean = false
+
     protected abstract fun onCreate()
 
     @Composable
@@ -69,12 +71,19 @@ abstract class BaseMainActivity : FragmentActivity() {
         // by inject<T>() only resolves on first access - it is never referenced elsewhere.
         jsExtensionSourceBridge.let { }
 
-        if (BuildConfig.DEBUG) {
-            sourceRepository.addSource(ExampleService.getSourceInformation())
+        if (showExamples) {
             lifecycleScope.launch(Dispatchers.Default) {
-                jsExtensionDiscovery.scanBundledResources().forEach { source ->
-                    val extension = jsExtensionLoader.load(source.scriptText, source.fileName, source.companionManifestJson)
-                    jsExtensionRepository.register(extension)
+                setUpExampleSources(
+                    sourceType = genericInfo.sourceType,
+                    sourceRepository = sourceRepository,
+                    currentService = dataStoreHandling.currentService,
+                ) { sourceId ->
+                    jsExtensionDiscovery.scanBundledResources()
+                        .firstOrNull { it.sourceId == sourceId }
+                        ?.let { source ->
+                            val extension = jsExtensionLoader.load(source.scriptText, source.fileName, source.companionManifestJson)
+                            jsExtensionRepository.register(extension)
+                        }
                 }
             }
         }
@@ -93,7 +102,9 @@ abstract class BaseMainActivity : FragmentActivity() {
             .launchIn(lifecycleScope)
 
         lifecycleScope.launch {
-            if (dataStoreHandling.hasGoneThroughOnboarding.getOrNull() == false) {
+            if (skipOnboarding) {
+                dataStoreHandling.hasGoneThroughOnboarding.set(true)
+            } else if (dataStoreHandling.hasGoneThroughOnboarding.getOrNull() == false) {
                 navigationActions.toOnboarding()
             }
         }

@@ -41,6 +41,10 @@ android {
     }
 }
 
+baselineProfile {
+    mergeIntoMain = true
+}
+
 dependencies {
     implementation(androidLibs.material)
     implementation(androidx.constraintlayout.constraintlayout)
