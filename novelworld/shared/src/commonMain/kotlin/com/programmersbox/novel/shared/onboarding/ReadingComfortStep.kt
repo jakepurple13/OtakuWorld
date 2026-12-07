@@ -25,9 +25,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.datastore.DataStoreHandler
 import com.programmersbox.datastore.asState
-import com.programmersbox.kmpuiviews.presentation.onboarding.HeroShape
-import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScope
-import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingStepSpec
+import com.programmersbox.kmpuiviews.utils.HeroShape
+import com.programmersbox.kmpuiviews.utils.OnboardingScope
+import com.programmersbox.kmpuiviews.utils.OnboardingStepSpec
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingTags
 import com.programmersbox.kmpuiviews.presentation.onboarding.frame.StepLayout
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.onboardingReducedMotion
