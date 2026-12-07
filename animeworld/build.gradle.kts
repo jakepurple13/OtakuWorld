@@ -45,6 +45,16 @@ baselineProfile {
     mergeIntoMain = true
 }
 
+// Sample clip for the built-in Example source: debug and the baseline-profile build types only, never release.
+androidComponents {
+    onVariants { v ->
+        val buildType = v.buildType.orEmpty()
+        if (buildType == "debug" || buildType.startsWith("nonMinified") || buildType.startsWith("benchmark")) {
+            v.sources.assets?.addStaticSourceDirectory("src/examples/assets")
+        }
+    }
+}
+
 dependencies {
     implementation(androidLibs.material)
     implementation(androidx.constraintlayout.constraintlayout)
