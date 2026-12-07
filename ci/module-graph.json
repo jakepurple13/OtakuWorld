@@ -15,6 +15,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:translation",
@@ -44,6 +45,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:translation",
@@ -72,6 +74,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:translation",
@@ -102,6 +105,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:translation",
@@ -130,6 +134,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:translation",
@@ -157,6 +162,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:translation",
@@ -302,6 +308,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",
@@ -382,6 +389,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",
@@ -407,6 +415,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",
@@ -904,6 +913,74 @@
                 
             }
         },
+        ":kmpuiviews:feature:favorite": {
+            "dir": "kmpuiviews/feature/favorite",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":kmpuiviews:feature:onboarding": {
             "dir": "kmpuiviews/feature/onboarding",
             "kind": "kmp",
@@ -1231,6 +1308,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",
@@ -1376,6 +1454,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",
@@ -1450,6 +1529,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",
@@ -1613,6 +1693,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",
@@ -1685,6 +1766,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:translation",

@@ -1,7 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.favorite
 
 import androidx.compose.runtime.Immutable
-import com.programmersbox.favoritesdatabase.DbModel
+import com.programmersbox.kmpuiviews.domain.FavoriteGroup
+import com.programmersbox.kmpuiviews.domain.moods
 import com.programmersbox.kmpuiviews.repository.FavoriteSearchHit
 import com.programmersbox.kmpuiviews.repository.MatchField
 import kotlin.time.Duration.Companion.days
@@ -9,19 +10,6 @@ import kotlin.time.Duration.Companion.days
 enum class QuickFilter { RECENT, MULTI_SOURCE, UPDATES_OFF }
 
 enum class FavoriteSort { TITLE, CHAPTERS, ADDED }
-
-/** Every favorite saved under the same title, one entry per source. */
-@Immutable
-data class FavoriteGroup(
-    val title: String,
-    val items: List<DbModel>,
-    val hit: FavoriteSearchHit? = null,
-) {
-    val maxChapters: Int get() = items.maxOf { it.numChapters }
-    val latestCreatedAt: Long get() = items.maxOf { it.createdAt }
-    val updatesOff: Boolean get() = items.none { it.shouldCheckForUpdate }
-    val sources: List<String> get() = items.map { it.source }.distinct()
-}
 
 sealed interface SectionHeader {
     data class Letter(val char: Char) : SectionHeader
@@ -38,9 +26,6 @@ data class FavoriteSection(
 
 private val RECENT_WINDOW = 30.days.inWholeMilliseconds
 private val WEEK = 7.days.inWholeMilliseconds
-
-fun groupFavorites(items: List<DbModel>): List<FavoriteGroup> =
-    items.groupBy { it.title }.map { (title, list) -> FavoriteGroup(title, list) }
 
 fun QuickFilter.matches(group: FavoriteGroup, now: Long): Boolean = when (this) {
     QuickFilter.RECENT -> group.latestCreatedAt > 0 && now - group.latestCreatedAt <= RECENT_WINDOW
@@ -61,10 +46,6 @@ fun filterGroups(
         (sources.isEmpty() || group.items.any { it.source in sources }) &&
         (moods.isEmpty() || group.moods(moodsByUrl).any { mood -> moods.any { it.equals(mood, ignoreCase = true) } })
 }
-
-/** Every mood on any of the group's favorites (a title saved from several sources shares one card). */
-fun FavoriteGroup.moods(moodsByUrl: Map<String, List<String>>): List<String> =
-    items.flatMap { moodsByUrl[it.url].orEmpty() }.distinctBy { it.lowercase() }
 
 fun buildSections(groups: List<FavoriteGroup>, sort: FavoriteSort, now: Long): List<FavoriteSection> {
     val sorted = when (sort) {

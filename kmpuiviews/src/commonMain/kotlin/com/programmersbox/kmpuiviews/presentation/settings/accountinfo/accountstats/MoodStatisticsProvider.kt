@@ -7,8 +7,8 @@ import com.programmersbox.sharedcomponents.stats.StatData
 import com.programmersbox.sharedcomponents.stats.StatisticsProvider
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
-import com.programmersbox.kmpuiviews.presentation.favorite.groupFavorites
-import com.programmersbox.kmpuiviews.presentation.favorite.moods
+import com.programmersbox.kmpuiviews.domain.groupFavorites
+import com.programmersbox.kmpuiviews.domain.moods
 import org.jetbrains.compose.resources.getString
 
 /** How many favorites have moods, and the top 3 moods. Hidden (no rows) until a favorite has a mood. */

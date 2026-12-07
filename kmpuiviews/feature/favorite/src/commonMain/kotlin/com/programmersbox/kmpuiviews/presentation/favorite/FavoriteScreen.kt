@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.favorite
 
+import com.programmersbox.kmpuiviews.domain.FavoriteGroup
 import otakuworld.kmpuiviews.generated.resources.fav_searching_for
 import com.programmersbox.telemetry.events.FavoritesFiltered
 import com.programmersbox.telemetry.Analytics

@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.favorite
 
+import com.programmersbox.kmpuiviews.domain.FavoriteGroup
+import com.programmersbox.kmpuiviews.domain.groupFavorites
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.kmpuiviews.repository.FavoriteSearchHit
 import com.programmersbox.kmpuiviews.repository.MatchField

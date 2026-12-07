@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.favorite
 
+import com.programmersbox.kmpuiviews.domain.FavoriteGroup
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -496,7 +497,7 @@ private fun LibraryRow(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        highlightedText(hit.snippet),
+                        highlightedText(hit.snippet!!),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,
