@@ -218,6 +218,16 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Same as the generate job: compile before any emulator starts, or R8 starves the runner.
+      - name: Build apps and benchmarks
+        run: >
+          ./gradlew
+          :mangaworld:assembleNoFirebaseBenchmarkRelease :MangaWorldbaselineprofile:assembleNoFirebaseBenchmarkRelease
+          :animeworld:assembleNoFirebaseBenchmarkRelease :AnimeWorldbaselineprofile:assembleNoFirebaseBenchmarkRelease
+          :novelworld:assembleNoFirebaseBenchmarkRelease :NovelWorldbaselineprofile:assembleNoFirebaseBenchmarkRelease
+          && ./gradlew --stop
+          && (pkill -f KotlinCompileDaemon || true)
+
       - name: Run Macrobenchmarks (MangaWorld)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -230,7 +240,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
@@ -246,7 +256,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :AnimeWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
@@ -262,7 +272,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :NovelWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
