@@ -39,7 +39,7 @@ class KmpUiModulePlugin : Plugin<Project> {
             }
         }
 
-        if (target.providers.gradleProperty("otaku.showcase").orNull == "true" && System.getenv("CI") == null) {
+        if (target.findProperty("otaku.showcase") == "true" && System.getenv("CI") == null) {
             target.dependencies.add("kspJvm", target.project(":showcase:processor"))
         }
     }

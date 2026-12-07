@@ -31,7 +31,7 @@ hits = collections.defaultdict(list)
 for dp, dns, fs in os.walk(root):
     dns[:] = [d for d in dns if d not in ('build', '.gradle')
               and os.path.abspath(os.path.join(dp, d)) not in skips]
-    if 'Test' in os.path.relpath(dp, root):
+    if any(part.endswith('Test') for part in os.path.relpath(dp, root).split(os.sep)):
         continue
     for f in fs:
         if not f.endswith('.kt'):
