@@ -1,5 +1,7 @@
 package com.programmersbox.novel.shared.reader
 
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.theme.SeedColorTheme
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
@@ -210,6 +212,7 @@ private fun NovelReadViewContent(
         gesturesEnabled = (viewModel.list.size > 1) || drawerState.isOpen
     ) {
         Scaffold(
+            modifier = Modifier.testTag(ProfileTags.Reader),
             topBar = {
                 AnimatedVisibility(
                     visible = showItems,

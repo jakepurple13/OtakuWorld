@@ -9,6 +9,8 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.components.plus
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.animateContentSize
@@ -409,6 +411,7 @@ fun DetailsView(
                     modifier = Modifier
                         .animateItem()
                         .then(if (index < 3) Modifier.navStaggerIn(3 + index) else Modifier)
+                        .testTag(ProfileTags.ChapterRow)
                 )
             }
         }

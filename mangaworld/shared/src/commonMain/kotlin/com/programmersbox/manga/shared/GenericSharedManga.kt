@@ -1,5 +1,7 @@
 package com.programmersbox.manga.shared
 
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingAppConfig
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -225,7 +227,7 @@ abstract class GenericSharedManga(
                         }
                     },
                     colorFilter = colorFilter,
-                    modifier = Modifier.animateItem()
+                    modifier = Modifier.animateItem().testTag(ProfileTags.ItemCard)
                 ) { onClick(it) }
             }
         }
