@@ -2,7 +2,7 @@
 
 How to generate, verify, and measure performance for MangaWorld, AnimeWorld, and NovelWorld.
 
-> **TL;DR** — generate profiles: `./gradlew :<app>:generateNoFirebaseReleaseBaselineProfile`.
+> **TL;DR** — generate profiles: `./gradlew :<app>:generateBaselineProfile`.
 > Measure:
 `./gradlew :<BenchmarkModule>:connectedNoFirebaseReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark`
 
@@ -27,21 +27,21 @@ tree.
 
 ```bash
 # MangaWorld
-./gradlew :mangaworld:generateNoFirebaseReleaseBaselineProfile
+./gradlew :mangaworld:generateBaselineProfile
 
 # AnimeWorld
-./gradlew :animeworld:generateNoFirebaseReleaseBaselineProfile
+./gradlew :animeworld:generateBaselineProfile
 
 # NovelWorld
-./gradlew :novelworld:generateNoFirebaseReleaseBaselineProfile
+./gradlew :novelworld:generateBaselineProfile
 ```
 
-**Output location** (AGP writes variant-specific path):
+**Output location** (`mergeIntoMain = true`, generated from the `noFirebase` variant; ships with every flavor):
 
 ```
-mangaworld/src/release/generated/baselineProfiles/baseline-prof.txt
-animeworld/src/release/generated/baselineProfiles/baseline-prof.txt
-novelworld/src/release/generated/baselineProfiles/baseline-prof.txt
+mangaworld/src/main/generated/baselineProfiles/baseline-prof.txt
+animeworld/src/main/generated/baselineProfiles/baseline-prof.txt
+novelworld/src/main/generated/baselineProfiles/baseline-prof.txt
 ```
 
 Commit these files. ART reads them on install to AOT-compile the listed methods.
@@ -162,7 +162,7 @@ Macrobenchmarks → Run workflow**.
 
 1. **generate-baseline-profiles** job:
     - Starts an API 34 x86_64 emulator per app (3 sequential runs)
-    - Runs `generateNoFirebaseReleaseBaselineProfile` for each app
+    - Runs `generateBaselineProfile` for each app
     - Commits generated `baseline-prof.txt` files back to the branch with `[skip ci]`
     - Uploads profiles as a **baseline-profiles** artifact (30-day retention)
 
@@ -212,7 +212,7 @@ Checklist:
 
 - `id("androidx.baselineprofile")` present in the app's plugins block
 - `baselineProfile(projects.<module>)` present in the app's `dependencies` block
-- Profile `.txt` file committed to `src/release/generated/baselineProfiles/`
+- Profile `.txt` file committed to `src/main/generated/baselineProfiles/`
 
 ### Fling intercepted by system gesture area
 

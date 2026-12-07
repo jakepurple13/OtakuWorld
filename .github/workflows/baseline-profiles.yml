@@ -62,7 +62,9 @@ jobs:
 
       # Generate profiles for all three apps in one emulator session.
       # useConnectedDevices = true in BenchmarkPlugin — the emulator runner provides the device.
-      # noFirebase flavor: no google-services.json needed. App id = <base>.noFirebase; tests read it from targetAppId.
+      # mergeIntoMain = true leaves only the global generateBaselineProfile task; each app limits it to the
+      # noFirebase variant (baselineProfile.variants in <app>/build.gradle.kts).
+      # noFirebase flavor: no google-services.json needed. App id = <base>.noFirebase; tests read it from androidx.benchmark.targetPackageName.
       - name: Generate Baseline Profiles (MangaWorld)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -72,7 +74,7 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :mangaworld:generateNoFirebaseReleaseBaselineProfile
+          script: ./gradlew :mangaworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (AnimeWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -83,7 +85,7 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :animeworld:generateNoFirebaseReleaseBaselineProfile
+          script: ./gradlew :animeworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (NovelWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -94,7 +96,7 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :novelworld:generateNoFirebaseReleaseBaselineProfile
+          script: ./gradlew :novelworld:generateBaselineProfile
 
       # Land generated baseline-prof.txt files via a PR (develop is protected, direct push is not allowed).
       # The plugin writes to: <app>/src/main/generated/baselineProfiles/baseline-prof.txt

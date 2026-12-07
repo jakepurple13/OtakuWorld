@@ -13,7 +13,7 @@ import org.junit.runner.RunWith
  * 2. First-scroll on the main browse list
  * 3. Navigate to a detail screen and back
  *
- * Run via: ./gradlew :animeworld:generateNoFirebaseReleaseBaselineProfile
+ * Run via: ./gradlew :animeworld:generateBaselineProfile
  *
  * Add Modifier.testTag("browse_list") to the main LazyColumn/LazyVerticalGrid in
  * kmpuiviews and Modifier.testTag("detail_screen") to the detail screen composable
