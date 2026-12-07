@@ -39,6 +39,7 @@ kotlin {
                 implementation(commonLibs.coroutinesCore)
                 implementation(commonLibs.kmpalette.core)
                 implementation(projects.favoritesdatabase)
+                api(projects.kmpuiviews.feature.translation)
                 implementation(projects.kmpmodels.extensioninterfaces)
                 implementation(projects.sharedutils.kmpextensionloader)
                 implementation(projects.sharedutils.jsextensionloader)

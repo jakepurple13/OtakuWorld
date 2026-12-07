@@ -134,7 +134,7 @@ import kotlin.math.roundToLong
 // ---------- formatting ----------
 
 /** One decimal for MB, two for GB (decimal units), prefixed "about " when [estimate]. */
-internal fun formatModelSize(bytes: Long, estimate: Boolean = false): String {
+fun formatModelSize(bytes: Long, estimate: Boolean = false): String {
     val tenthsOfMb = (bytes / 100_000.0).roundToLong()
     val text = if (tenthsOfMb >= 10_000) {
         val hundredthsOfGb = (bytes / 10_000_000.0).roundToLong()
@@ -165,7 +165,7 @@ internal fun meterWeight(model: TranslationModel, totalBytes: Long): Float =
 private const val DAY_MILLIS = 86_400_000L
 
 /** Corner shape for row [index] of [count] in a grouped list: big outer corners, small inner ones. */
-internal fun groupShape(index: Int, count: Int): Shape {
+fun groupShape(index: Int, count: Int): Shape {
     val big = 20.dp
     val small = 6.dp
     val top = if (index == 0) big else small
@@ -194,7 +194,7 @@ internal fun LanguageAvatar(glyph: String, downloaded: Boolean) {
 }
 
 @Composable
-internal fun SmallChip(text: String, container: Color, content: Color) {
+fun SmallChip(text: String, container: Color, content: Color) {
     Surface(shape = RoundedCornerShape(6.dp), color = container, contentColor = content) {
         Text(
             text,
@@ -206,7 +206,7 @@ internal fun SmallChip(text: String, container: Color, content: Color) {
 }
 
 @Composable
-internal fun SectionLabel(text: String, modifier: Modifier = Modifier) {
+fun SectionLabel(text: String, modifier: Modifier = Modifier) {
     Text(
         text,
         style = MaterialTheme.typography.labelLarge,
@@ -682,7 +682,7 @@ private fun DeleteConfirm(
 }
 
 @Composable
-internal fun ConfirmActions(confirmText: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
+fun ConfirmActions(confirmText: String, onCancel: () -> Unit, onConfirm: () -> Unit) {
     val colors = MaterialTheme.colorScheme
     Row(
         horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
