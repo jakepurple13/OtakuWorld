@@ -59,6 +59,17 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Compile everything before any emulator starts. Compiling while the emulator runs starved the
+      # 16 GB runner (the job died mid-dex with no Gradle error). The generate steps below then only
+      # install and run the journeys; their compile tasks are up to date.
+      - name: Build apps and profile journeys
+        run: >
+          ./gradlew
+          :mangaworld:assembleNoFirebaseNonMinifiedRelease :MangaWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
+          :animeworld:assembleNoFirebaseNonMinifiedRelease :AnimeWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
+          :novelworld:assembleNoFirebaseNonMinifiedRelease :NovelWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
+          && ./gradlew --stop
+
       # Generate profiles for all three apps in one emulator session.
       # useConnectedDevices = true in BenchmarkPlugin — the emulator runner provides the device.
       # mergeIntoMain = true leaves only the global generateBaselineProfile task; each app limits it to the
