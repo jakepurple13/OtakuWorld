@@ -86,7 +86,9 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :mangaworld:generateBaselineProfile
+          script: |
+            nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-mangaworld.txt" 2>&1 &
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :mangaworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (AnimeWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -97,7 +99,9 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :animeworld:generateBaselineProfile
+          script: |
+            nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-animeworld.txt" 2>&1 &
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :animeworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (NovelWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -108,7 +112,9 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :novelworld:generateBaselineProfile
+          script: |
+            nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-novelworld.txt" 2>&1 &
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :novelworld:generateBaselineProfile
 
       # If a generate step dies, show whether the kernel OOM-killed the emulator or Gradle.
       - name: Memory diagnostics
@@ -116,6 +122,18 @@ jobs:
         run: |
           free -m
           sudo dmesg | grep -iE "killed process|out of memory" | tail -20 || true
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile-diagnostics
+          path: |
+            ${{ runner.temp }}/logcat-*.txt
+            */build/reports/androidTests/
+            */build/outputs/androidTest-results/
+            /tmp/android-runner/
+          retention-days: 14
 
       # Land generated baseline-prof.txt files via a PR (develop is protected, direct push is not allowed).
       # The plugin writes to: <app>/src/main/generated/baselineProfiles/baseline-prof.txt
