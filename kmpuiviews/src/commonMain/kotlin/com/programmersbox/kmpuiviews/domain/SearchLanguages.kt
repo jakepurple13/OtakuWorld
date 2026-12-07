@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.globalsearch
+package com.programmersbox.kmpuiviews.domain
 
 import androidx.compose.ui.text.intl.Locale
 import com.programmersbox.datastore.GlobalSearchLanguageOverride

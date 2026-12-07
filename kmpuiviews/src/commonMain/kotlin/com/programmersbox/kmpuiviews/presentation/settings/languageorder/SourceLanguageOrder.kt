@@ -5,8 +5,8 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.SourceLanguageOrder
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguageGroup
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguages
+import com.programmersbox.kmpuiviews.domain.SearchLanguageGroup
+import com.programmersbox.kmpuiviews.domain.SearchLanguages
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 

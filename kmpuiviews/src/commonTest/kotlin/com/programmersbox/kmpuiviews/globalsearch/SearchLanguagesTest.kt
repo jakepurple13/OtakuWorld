@@ -3,8 +3,8 @@ package com.programmersbox.kmpuiviews.globalsearch
 import com.programmersbox.datastore.GlobalSearchLanguageOverride
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpSourceInformation
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguageGroup
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguages
+import com.programmersbox.kmpuiviews.domain.SearchLanguageGroup
+import com.programmersbox.kmpuiviews.domain.SearchLanguages
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

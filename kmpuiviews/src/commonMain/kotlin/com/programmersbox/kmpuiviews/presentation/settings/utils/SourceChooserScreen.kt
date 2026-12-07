@@ -39,7 +39,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.components.ListBottomSheetItemModel
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguages
+import com.programmersbox.kmpuiviews.domain.SearchLanguages
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.LanguageOrderSheet
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.LanguageOrderState
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.SourceLanguageOrdering

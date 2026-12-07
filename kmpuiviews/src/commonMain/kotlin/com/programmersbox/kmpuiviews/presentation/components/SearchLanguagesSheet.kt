@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.globalsearch
+package com.programmersbox.kmpuiviews.presentation.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedContentTransitionScope
@@ -46,6 +46,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.datastore.GlobalSearchLanguageOverride
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.SearchLanguageGroup
+import com.programmersbox.kmpuiviews.domain.SearchLanguages
+import com.programmersbox.kmpuiviews.domain.SearchLanguagesState
+import com.programmersbox.kmpuiviews.domain.searchLanguagesState
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 

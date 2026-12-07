@@ -57,7 +57,7 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguagesSheet
+import com.programmersbox.kmpuiviews.presentation.components.SearchLanguagesSheet
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.LanguageOrderSheet
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository

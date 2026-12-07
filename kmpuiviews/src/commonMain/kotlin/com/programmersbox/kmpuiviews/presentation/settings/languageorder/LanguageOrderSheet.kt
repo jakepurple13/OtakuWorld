@@ -53,7 +53,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.SourceLanguageOrder
 import com.programmersbox.kmpmodels.SourceRepository
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguageGroup
+import com.programmersbox.kmpuiviews.domain.SearchLanguageGroup
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import sh.calvin.reorderable.ReorderableColumn

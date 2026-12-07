@@ -3,7 +3,7 @@ package com.programmersbox.kmpuiviews.languageorder
 import com.programmersbox.datastore.SourceLanguageOrder
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpSourceInformation
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SearchLanguageGroup
+import com.programmersbox.kmpuiviews.domain.SearchLanguageGroup
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.LanguageOrderState
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.SourceLanguageOrdering
 import kotlin.test.Test

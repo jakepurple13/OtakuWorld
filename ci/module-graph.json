@@ -18,6 +18,7 @@
                 ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
@@ -51,6 +52,7 @@
                 ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
@@ -83,6 +85,7 @@
                 ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
@@ -117,6 +120,7 @@
                 ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
@@ -149,6 +153,7 @@
                 ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
@@ -180,6 +185,7 @@
                 ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:screensaver",
@@ -329,6 +335,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
@@ -413,6 +420,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
@@ -442,6 +450,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
@@ -1151,6 +1160,74 @@
                 }
             }
         },
+        ":kmpuiviews:feature:globalsearch": {
+            "dir": "kmpuiviews/feature/globalsearch",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":kmpuiviews:feature:notifications": {
             "dir": "kmpuiviews/feature/notifications",
             "kind": "kmp",
@@ -1549,6 +1626,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
@@ -1698,6 +1776,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
@@ -1776,6 +1855,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
@@ -1943,6 +2023,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
@@ -2019,6 +2100,7 @@
                         ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:screensaver",
