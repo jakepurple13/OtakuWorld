@@ -1,0 +1,30 @@
+plugins {
+    `otaku-multiplatform`
+    alias(libs.plugins.ksp)
+    id("kotlinx-serialization")
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.compose.compiler)
+    `otaku-kmpui-module`
+}
+
+otakuDependencies {
+    androidPackageName = "com.programmersbox.kmpuiviews.feature.quickactions"
+}
+
+kotlin {
+    android {
+        namespace = "com.programmersbox.kmpuiviews.feature.quickactions"
+    }
+
+    sourceSets {
+        commonMain {
+            dependencies {
+                implementation(commonLibs.material3.window.size)
+            }
+        }
+    }
+}
+
+ksp {
+    arg("showcaseModuleId", "kmpuiviews-feature-quickactions")
+}
