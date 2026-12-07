@@ -31,7 +31,7 @@ dependencies {
     implementation(project.dependencies.platform(commonLibs.koin.bom))
     implementation(commonLibs.bundles.koinKmp)
 
-    implementation(projects.kmpuiviews)
+    implementation(projects.kmpuiviews.shell)
 }
 
 ksp {

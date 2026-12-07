@@ -164,6 +164,7 @@ kotlin {
 
         commonTest {
             dependencies {
+                implementation(projects.kmpuiviews.testing)
                 implementation(commonLibs.kotlin.test)
                 implementation(commonLibs.coroutinesTest)
                 implementation(commonLibs.turbine)

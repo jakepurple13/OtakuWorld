@@ -71,6 +71,8 @@ A cut is an import from a lower module (core, designsystem, an already-extracted
 ```
 Expected: `BUILD SUCCESSFUL`, and the number of tests reported for kmpuiviews modules (sum of `build/test-results/jvmTest/*.xml` `tests=` across `kmpuiviews/**`) equals the baseline from Task 1 Step 1. Tests move, they never disappear.
 
+Baseline kmpuiviews jvm tests: 1882
+
 ## Review Focus
 
 - **Koin graph at runtime.** A definition whose module moved but isn't registered any more compiles fine and crashes on screen open. Task 2 adds a Koin `verify()` test over the shell's full module list. Every later task re-runs it through V.

@@ -27,7 +27,7 @@ kotlin {
     sourceSets {
         commonMain.dependencies {
             implementation(libs.kotlinStLib)
-            implementation(projects.kmpuiviews)
+            implementation(projects.kmpuiviews.shell)
             implementation(commonLibs.compose.material3)
             //implementation(compose.material3)
             implementation(compose.materialIconsExtended)
