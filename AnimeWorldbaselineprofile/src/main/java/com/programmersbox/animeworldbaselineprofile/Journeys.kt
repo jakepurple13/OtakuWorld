@@ -35,7 +35,7 @@ fun MacrobenchmarkScope.browseAndOpen() {
     if (!device.wait(Until.hasObject(By.res("chapter_row")), 30_000)) {
         error("Chapter rows never appeared")
     }
-    device.findObject(By.res("chapter_row")).click()
+    (device.findObject(By.res("chapter_row")) ?: error("Chapter row missing")).click()
 
     if (!device.wait(Until.hasObject(By.res("reader_root")), 60_000)) {
         error("Reader never appeared")

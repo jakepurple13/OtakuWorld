@@ -15,9 +15,7 @@ import org.junit.runner.RunWith
  *
  * Run via: ./gradlew :novelworld:generateBaselineProfile
  *
- * Add Modifier.testTag("browse_list") to the main LazyColumn/LazyVerticalGrid in
- * kmpuiviews and Modifier.testTag("detail_screen") to the detail screen composable
- * to make the journey more precise.
+ * The journeys (and the test tags they wait on) live in Journeys.kt.
  */
 @RunWith(AndroidJUnit4::class)
 @LargeTest

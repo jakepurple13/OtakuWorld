@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 /**
  * Macrobenchmarks for MangaWorld.
  *
- * Run via: ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+ * Run via: ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
  *   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
  *
  * Results land in: MangaWorldbaselineprofile/build/outputs/connected_android_test_additional_output/
@@ -49,7 +49,10 @@ class StartupBenchmarks {
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.WARM,
         iterations = 10,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = { startActivityAndWait() },
     )
 
@@ -60,7 +63,10 @@ class StartupBenchmarks {
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.HOT,
         iterations = 10,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = { startActivityAndWait() },
     )
 
@@ -78,7 +84,7 @@ class StartupBenchmarks {
         measureBlock = {
             startActivityAndWait()
             waitForRecent()
-            val list = device.findObject(By.res("recent_list"))
+            val list = device.findObject(By.res("recent_list")) ?: error("Recent list missing")
             list.setGestureMargin(device.displayWidth / 5)
             repeat(3) { list.fling(Direction.DOWN) }
         },
@@ -90,7 +96,10 @@ class StartupBenchmarks {
         compilationMode = compilationMode,
         startupMode = StartupMode.COLD,
         iterations = 10,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = { startActivityAndWait() },
     )
 }
