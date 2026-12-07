@@ -6,10 +6,14 @@ import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 
 private const val RECENT_LIST = "recent_list"
+private val EXAMPLE_CARD = By.res("item_card").hasDescendant(By.text("Example"))
 
 fun MacrobenchmarkScope.waitForRecent() {
     if (!device.wait(Until.hasObject(By.res(RECENT_LIST)), 30_000)) {
         error("Recent list never appeared")
+    }
+    if (!device.wait(Until.hasObject(EXAMPLE_CARD), 30_000)) {
+        error("Example item card never appeared")
     }
 }
 
@@ -19,7 +23,7 @@ fun MacrobenchmarkScope.browseAndOpen() {
     list.fling(Direction.DOWN)
     list.fling(Direction.UP)
 
-    val card = device.findObject(By.res("item_card").hasDescendant(By.text("Example")))
+    val card = device.findObject(EXAMPLE_CARD)
         ?: error("Example item card missing")
     card.click()
 
