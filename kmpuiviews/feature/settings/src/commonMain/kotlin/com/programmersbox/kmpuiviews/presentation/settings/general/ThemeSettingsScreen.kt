@@ -372,4 +372,3 @@ fun AmoledModeSetting(
     )
 }
 
-

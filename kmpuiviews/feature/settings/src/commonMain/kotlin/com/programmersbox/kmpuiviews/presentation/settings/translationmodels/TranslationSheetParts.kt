@@ -98,7 +98,6 @@ import otakuworld.kmpuiviews.generated.resources.translation_after_delete
 import otakuworld.kmpuiviews.generated.resources.translation_bulk_body
 import otakuworld.kmpuiviews.generated.resources.translation_bulk_summary
 import otakuworld.kmpuiviews.generated.resources.translation_built_in
-import otakuworld.kmpuiviews.generated.resources.translation_cancel
 import otakuworld.kmpuiviews.generated.resources.translation_cd_back
 import otakuworld.kmpuiviews.generated.resources.translation_cd_cancel_download
 import otakuworld.kmpuiviews.generated.resources.translation_cd_clear_search
@@ -175,8 +174,6 @@ internal fun LanguageAvatar(glyph: String, downloaded: Boolean) {
         )
     }
 }
-
-
 
 @Composable
 internal fun LanguageSearchField(
@@ -645,7 +642,6 @@ private fun DeleteConfirm(
         )
     }
 }
-
 
 // ---------- available section ----------
 

@@ -485,7 +485,8 @@ private fun LibraryRow(
                     color = MaterialTheme.colorScheme.primary,
                 )
             }
-            if (isSearching && hit?.snippet != null) {
+            val snippet = hit?.snippet
+            if (isSearching && hit != null && snippet != null) {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(
                         stringResource(
@@ -497,7 +498,7 @@ private fun LibraryRow(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        highlightedText(hit.snippet!!),
+                        highlightedText(snippet),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 2,

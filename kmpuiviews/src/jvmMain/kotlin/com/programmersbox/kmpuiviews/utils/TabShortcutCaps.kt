@@ -2,7 +2,7 @@ package com.programmersbox.kmpuiviews.utils
 
 /**
  * Label and key caps of every tab shortcut, for the shortcuts dialog. An action with alternate bindings appears
- * once per binding. Kept in step with [tabShortcut] by a test that checks both directions.
+ * once per binding. Kept in step with `tabShortcut` (shell `tabs/TabShortcuts.kt`) by a test that checks both directions.
  */
 fun tabShortcutCaps(isMac: Boolean): List<Pair<String, List<String>>> {
     val mod = if (isMac) "⌘" else "Ctrl"

@@ -244,4 +244,3 @@ class NotificationSettingsViewModelTest {
         assertFalse(settingsHandling.mediaCheckerSettings.get().shouldRun)
     }
 }
-

@@ -1,4 +1,3 @@
-
 plugins {
     `otaku-multiplatform`
     alias(libs.plugins.ksp)
@@ -30,7 +29,6 @@ kotlin {
 
         jvmMain {
             dependencies {
-                implementation(desktopLibs.litertlm.jvm)
                 implementation(desktopLibs.language.detector)
             }
         }

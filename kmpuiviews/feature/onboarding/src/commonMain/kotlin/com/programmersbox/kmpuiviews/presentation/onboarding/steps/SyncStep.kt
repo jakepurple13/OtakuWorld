@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -64,7 +65,8 @@ private val DefaultBackupPicker: BackupPicker = { onResult ->
 
 private val DefaultBackupImporter: @Composable () -> (PlatformFile) -> Unit = {
     val backgroundWorkHandler = koinInject<BackgroundWorkHandler>()
-    val backupFileNames = getKoin().getAll<BackupProcessor>().map { it.fileName }.toSet()
+    val koin = getKoin()
+    val backupFileNames = remember { koin.getAll<BackupProcessor>().map { it.fileName }.toSet() }
     val import: (PlatformFile) -> Unit = { backgroundWorkHandler.startRestore(it, backupFileNames) }
     import
 }
