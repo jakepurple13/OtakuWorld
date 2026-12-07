@@ -5,8 +5,8 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.material3.LocalMinimumInteractiveComponentSize
 import otakuworld.kmpuiviews.generated.resources.moods_untagged
 import otakuworld.kmpuiviews.generated.resources.moods_filter
-import com.programmersbox.kmpuiviews.presentation.details.moodLabel
-import com.programmersbox.kmpuiviews.presentation.details.customMoodOutline
+import com.programmersbox.kmpuiviews.presentation.components.moodLabel
+import com.programmersbox.kmpuiviews.presentation.components.customMoodOutline
 import com.programmersbox.kmpuiviews.domain.moodtags.Moods
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn

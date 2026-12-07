@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.Flow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.LaunchedEffect
+import com.programmersbox.kmpuiviews.presentation.components.customMoodOutline
+import com.programmersbox.kmpuiviews.presentation.components.moodLabel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
@@ -121,26 +123,6 @@ class MoodUi(
     val onOpenSheet: () -> Unit,
     val onCloseSheet: () -> Unit,
 )
-
-/** A built-in mood's label, or the user's own mood as typed. */
-@Composable
-fun moodLabel(mood: String): String = Moods.label(mood)?.let { stringResource(it) } ?: mood
-
-/** A dashed outline marks the user's own moods. */
-fun Modifier.customMoodOutline(custom: Boolean, color: androidx.compose.ui.graphics.Color): Modifier =
-    // Drawn over the content so a filled (selected) chip still shows the dashes
-    if (!custom) this else drawWithContent {
-        drawContent()
-        // A sheet chip keeps its 48dp touch box, so hug the 32dp chip inside it
-        val inset = ((size.height - FilterChipDefaults.Height.toPx()) / 2).coerceAtLeast(0f)
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(0f, inset),
-            size = Size(size.width, size.height - inset * 2),
-            cornerRadius = CornerRadius(8.dp.toPx()),
-            style = Stroke(width = 1.dp.toPx(), pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 4f))),
-        )
-    }
 
 private const val SLOT_COUNT = 3
 private val SlotWidths = listOf(86.dp, 64.dp, 98.dp)

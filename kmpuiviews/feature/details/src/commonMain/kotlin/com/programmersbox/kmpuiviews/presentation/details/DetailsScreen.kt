@@ -102,6 +102,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import com.programmersbox.kmpuiviews.presentation.components.ChapterSwipeBackground
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.ExperimentalMediaQueryApi
 import androidx.compose.ui.Modifier
@@ -794,81 +795,6 @@ private fun DetailError(
                     DetailErrorRetry(isRefreshing = details.isRefreshing, onRetry = details::refresh)
                 }
             }
-        }
-    }
-}
-
-/** Swipe hint behind a chapter row. Shared by the details list and the settings swipe demo. */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-internal fun ChapterSwipeBackground(
-    dismissState: SwipeToDismissBoxState,
-    swipeBehavior: DetailsChapterSwipeBehaviorHandle,
-    updatedIsRead: Boolean,
-) {
-    val direction = dismissState.dismissDirection
-    // Only build the swipe hint while a swipe is happening; every row composes this otherwise
-    if (direction == SwipeToDismissBoxValue.Settled) return
-    val alignment = when (direction) {
-        SwipeToDismissBoxValue.StartToEnd -> Alignment.CenterStart
-        SwipeToDismissBoxValue.EndToStart -> Alignment.CenterEnd
-        else -> Alignment.Center
-    }
-
-    fun iconSwipeBehavior(behavior: DetailsChapterSwipeBehavior) = when (behavior) {
-        DetailsChapterSwipeBehavior.MarkAsRead -> Icons.Default.Check
-        DetailsChapterSwipeBehavior.Read -> Icons.Default.PlayArrow
-        DetailsChapterSwipeBehavior.Nothing -> Icons.Default.Cancel
-    }
-
-    val icon = when (direction) {
-        SwipeToDismissBoxValue.StartToEnd -> iconSwipeBehavior(swipeBehavior.detailsChapterSwipeBehaviorStartToEnd)
-        SwipeToDismissBoxValue.EndToStart -> iconSwipeBehavior(swipeBehavior.detailsChapterSwipeBehaviorEndToStart)
-        else -> Icons.Default.Cancel
-    }
-    val scale by animateFloatAsState(
-        if (dismissState.targetValue == SwipeToDismissBoxValue.Settled) 0.75f else 2f,
-        label = ""
-    )
-
-    fun textSwipeBehavior(behavior: DetailsChapterSwipeBehavior) = when (behavior) {
-        DetailsChapterSwipeBehavior.MarkAsRead -> if (updatedIsRead) "Mark as unread" else "Mark as read"
-        DetailsChapterSwipeBehavior.Read -> "Read"
-        DetailsChapterSwipeBehavior.Nothing -> "Cancel"
-    }
-
-    val textIndication = when (direction) {
-        SwipeToDismissBoxValue.StartToEnd -> textSwipeBehavior(swipeBehavior.detailsChapterSwipeBehaviorStartToEnd)
-        SwipeToDismissBoxValue.EndToStart -> textSwipeBehavior(swipeBehavior.detailsChapterSwipeBehaviorEndToStart)
-        else -> "Cancel"
-
-    }
-
-    Box(
-        contentAlignment = alignment,
-        modifier = Modifier
-            .fillMaxSize()
-            .padding(horizontal = 20.dp)
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(16.dp),
-            modifier = Modifier
-                .background(
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    shape = CircleShape
-                )
-                .padding(16.dp)
-        ) {
-            Text(textIndication)
-            Icon(
-                icon,
-                contentDescription = null,
-                modifier = Modifier.graphicsLayer {
-                    scaleX = scale
-                    scaleY = scale
-                }
-            )
         }
     }
 }

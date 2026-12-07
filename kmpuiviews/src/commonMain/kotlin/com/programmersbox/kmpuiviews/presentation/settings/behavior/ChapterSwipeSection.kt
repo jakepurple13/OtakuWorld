@@ -29,7 +29,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.DetailsChapterSwipeBehavior
 import com.programmersbox.datastore.DetailsChapterSwipeBehaviorHandle
-import com.programmersbox.kmpuiviews.presentation.details.ChapterSwipeBackground
+import com.programmersbox.kmpuiviews.presentation.components.ChapterSwipeBackground
 import com.programmersbox.datastore.NewSettingsHandling
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
