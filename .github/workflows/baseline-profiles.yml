@@ -20,10 +20,6 @@ on:
       - '!animeworld/src/main/generated/baselineProfiles/**'
       - '!novelworld/src/main/generated/baselineProfiles/**'
 
-permissions:
-  contents: write
-  pull-requests: write
-
 # Cancel in-progress runs on the same branch — profile generation is slow
 concurrency:
   group: baseline-profiles-${{ github.ref }}
@@ -33,6 +29,9 @@ jobs:
   generate-baseline-profiles:
     name: Generate Baseline Profiles
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     timeout-minutes: 120
 
     steps:
@@ -142,6 +141,8 @@ jobs:
   macrobenchmarks:
     name: Macrobenchmarks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 120
     # On demand only; runs after profile generation
     if: github.event_name == 'workflow_dispatch'
@@ -181,7 +182,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+            ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
@@ -195,7 +196,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+            ./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
@@ -209,7 +210,7 @@ jobs:
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+            ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
