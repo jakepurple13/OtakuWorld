@@ -70,7 +70,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoScre
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettings
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseScreen
-import com.programmersbox.kmpuiviews.presentation.components.ScanQrCode
+import com.programmersbox.kmpuiviews.presentation.settings.qrcode.ScanQrCode
 import com.programmersbox.kmpuiviews.presentation.settings.security.SecurityScreen
 import com.programmersbox.kmpuiviews.presentation.settings.sourceorder.SourceOrderScreen
 import com.programmersbox.kmpuiviews.presentation.settings.sources.SourcesScreen
