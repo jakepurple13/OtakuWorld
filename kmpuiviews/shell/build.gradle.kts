@@ -44,6 +44,7 @@ kotlin {
                 api(projects.kmpuiviews.feature.onboarding)
                 api(projects.kmpuiviews.feature.favorite)
                 api(projects.kmpuiviews.feature.details)
+                api(projects.kmpuiviews.feature.dailyoverview)
                 implementation(projects.kmpmodels.extensioninterfaces)
                 implementation(projects.sharedutils.kmpextensionloader)
                 implementation(projects.sharedutils.jsextensionloader)

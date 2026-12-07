@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.dailyoverview
 
 import androidx.compose.animation.BoundsTransform
+import com.programmersbox.kmpuiviews.motion.DailyOverviewSharedKey
+import com.programmersbox.kmpuiviews.motion.dailyOverviewBoundsTransform
 import com.programmersbox.telemetry.events.DailyOverviewOpened
 import com.programmersbox.telemetry.events.OpenedFrom
 import com.programmersbox.telemetry.Analytics
@@ -114,15 +116,6 @@ private val OverviewDate = LocalDate.Format {
 }
 
 private const val UpdatesShown = 3
-
-/** Shared between the quick actions row and this screen's root, so the row grows into the screen. */
-const val DailyOverviewSharedKey = "daily-overview"
-
-// Container transform timing from the approved mockup: 480ms, emphasized decelerate.
-@OptIn(ExperimentalSharedTransitionApi::class)
-internal val dailyOverviewBoundsTransform = BoundsTransform { _, _ ->
-    tween(durationMillis = 480, easing = CubicBezierEasing(0.2f, 0f, 0f, 1f))
-}
 
 // First-load entrance, matching the approved mockup: items rise 14dp and fade in from 180ms,
 // 55ms apart; read-progress bars grow at 800ms.

@@ -15,6 +15,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
@@ -46,6 +47,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
@@ -76,6 +78,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
@@ -108,6 +111,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
@@ -138,6 +142,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
@@ -167,6 +172,7 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:feature:dailyoverview",
                 ":kmpuiviews:feature:details",
                 ":kmpuiviews:feature:favorite",
                 ":kmpuiviews:feature:onboarding",
@@ -314,6 +320,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
@@ -396,6 +403,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
@@ -423,6 +431,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
@@ -922,6 +931,81 @@
                 
             }
         },
+        ":kmpuiviews:feature:dailyoverview": {
+            "dir": "kmpuiviews/feature/dailyoverview",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "usesJvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":kmpuiviews:feature:details": {
             "dir": "kmpuiviews/feature/details",
             "kind": "kmp",
@@ -1385,6 +1469,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
@@ -1532,6 +1617,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
@@ -1608,6 +1694,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
@@ -1773,6 +1860,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",
@@ -1847,6 +1935,7 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:feature:dailyoverview",
                         ":kmpuiviews:feature:details",
                         ":kmpuiviews:feature:favorite",
                         ":kmpuiviews:feature:onboarding",

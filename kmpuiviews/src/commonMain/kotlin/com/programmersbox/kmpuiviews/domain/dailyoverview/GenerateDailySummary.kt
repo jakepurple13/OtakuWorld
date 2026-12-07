@@ -10,7 +10,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.fold
 
 /** The cached summary, only when it is for the same date as [facts]. Any other date is stale. */
-internal suspend fun DailyOverviewSettings.cachedFor(facts: DailyFacts): DailySummary? {
+suspend fun DailyOverviewSettings.cachedFor(facts: DailyFacts): DailySummary? {
     val cached = cached()?.takeIf { it.date == facts.date } ?: return null
     // AI was turned off after this was written: an AI summary must not be shown anymore
     val aiOff = prefs.first().effectiveEngine == SummaryEngineChoice.Template
@@ -18,11 +18,11 @@ internal suspend fun DailyOverviewSettings.cachedFor(facts: DailyFacts): DailySu
 }
 
 /** Quiet days and Template resolutions skip the engine and use template text. */
-internal fun DailyFacts.needsEngine(engine: SummaryEngine): Boolean =
+fun DailyFacts.needsEngine(engine: SummaryEngine): Boolean =
     !isQuiet && engine.id != SummaryEngineId.Template
 
 /** A failed cache write must not discard a summary that already finished. */
-internal suspend fun DailyOverviewSettings.cacheOrIgnore(summary: DailySummary) {
+suspend fun DailyOverviewSettings.cacheOrIgnore(summary: DailySummary) {
     try {
         cache(summary)
     } catch (e: CancellationException) {
