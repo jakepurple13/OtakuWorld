@@ -15,6 +15,10 @@ on:
       - 'AnimeWorldbaselineprofile/**'
       - 'MangaWorldbaselineprofile/**'
       - 'NovelWorldbaselineprofile/**'
+      # Merging the profile PR must not retrigger this workflow (regeneration loop); negations must come last.
+      - '!mangaworld/src/main/generated/baselineProfiles/**'
+      - '!animeworld/src/main/generated/baselineProfiles/**'
+      - '!novelworld/src/main/generated/baselineProfiles/**'
 
 permissions:
   contents: write
