@@ -48,4 +48,13 @@ class ExampleSourceSetupTest {
 
         assertEquals("MangaDex", dataStoreHandling.currentService.getOrNull())
     }
+
+    @Test
+    fun `registerJs failure still selects the example and does not throw`() = runBlocking {
+        setUpExampleSources("anime", SourceRepository(), dataStoreHandling.currentService) {
+            error("boom")
+        }
+
+        assertEquals("ExampleService", dataStoreHandling.currentService.getOrNull())
+    }
 }

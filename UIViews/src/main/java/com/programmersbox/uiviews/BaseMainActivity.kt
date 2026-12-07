@@ -4,6 +4,7 @@ import android.app.assist.AssistContent
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.activity.compose.ReportDrawn
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -77,6 +78,7 @@ abstract class BaseMainActivity : FragmentActivity() {
                     sourceType = genericInfo.sourceType,
                     sourceRepository = sourceRepository,
                     currentService = dataStoreHandling.currentService,
+                    onRegisterFailure = { Log.e("BaseMainActivity", "Failed to load bundled JS extension", it) },
                 ) { sourceId ->
                     jsExtensionDiscovery.scanBundledResources()
                         .firstOrNull { it.sourceId == sourceId }
