@@ -1,7 +1,7 @@
 # Manga page translation (LemonMTL pipeline) — design
 
 Date: 2026-12-07
-Status: draft, awaiting approval (open questions resolved 2026-12-07)
+Status: approved 2026-12-07
 Mockup (approved look, flows and animation): https://claude.ai/artifact/RPJzBpYnYTxcvUBs77d7Dv
 
 ## Intent
