@@ -28,6 +28,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun startup() = rule.collect(packageName = targetAppId, includeInStartupProfile = true) {
+        grantNotificationPermission()
         pressHome()
         startActivityAndWait()
         waitForRecent()
@@ -35,6 +36,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun browseAndOpen() = rule.collect(packageName = targetAppId) {
+        grantNotificationPermission()
         pressHome()
         startActivityAndWait()
         waitForRecent()

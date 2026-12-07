@@ -71,7 +71,10 @@ class StartupBenchmarks {
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.WARM,
         iterations = 5,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = {
             startActivityAndWait()
             waitForRecent()

@@ -8,6 +8,11 @@ import androidx.test.uiautomator.Until
 private const val RECENT_LIST = "recent_list"
 private val EXAMPLE_CARD = By.res("item_card").hasDescendant(By.text("Example"))
 
+/** API 33+ asks for notifications on first launch; that dialog hides Recent from UiAutomator. */
+fun MacrobenchmarkScope.grantNotificationPermission() {
+    device.executeShellCommand("pm grant $packageName android.permission.POST_NOTIFICATIONS")
+}
+
 fun MacrobenchmarkScope.waitForRecent() {
     if (!device.wait(Until.hasObject(By.res(RECENT_LIST)), 30_000)) {
         error("Recent list never appeared")
