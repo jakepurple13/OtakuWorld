@@ -238,3 +238,17 @@ assertEquals("Example Anime", anime.manifest.name)
 - [ ] **Step 3:** `./gradlew :kmpmodels:jvmTest :sharedutils:jsextensionloader:jvmTest :UIViews:testNoFirebaseDebugUnitTest` → all pass.
 - [ ] **Step 4:** Commit the generated profiles: `chore(perf): initial baseline and startup profiles`.
 - [ ] **Step 5:** After push, trigger the workflow on the branch: `gh workflow run baseline-profiles.yml --ref <branch>`; expect `Generate Baseline Profiles` green, the PR step skipped, and the `baseline-profiles` artifact uploaded.
+
+## Implementation notes
+
+Differences between this plan and what shipped:
+
+- The real generator task is `:<app>:generateBaselineProfile` (for example
+  `:mangaworld:generateBaselineProfile`), restricted to the `noFirebase` variant through
+  `baselineProfile.variants`.
+- The benchmark modules read the target app id from the instrumentation argument
+  `androidx.benchmark.targetPackageName`.
+- Journeys and benchmarks grant `POST_NOTIFICATIONS` up front so the permission dialog does not hide
+  the Recent list.
+- The AnimeWorld journey waits for the sample clip to end before leaving the player.
+- The macrobenchmark task is `connectedNoFirebaseBenchmarkReleaseAndroidTest`.

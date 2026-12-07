@@ -162,3 +162,18 @@ done so the journey lands on Recent. Debug keeps normal onboarding.
 - Sample novel text wording (original, short).
 - Whether macrobenchmark scroll test also opens Details.
 - Whether to split the CI job's three emulator steps differently (keep as-is unless it helps).
+
+## Implementation notes
+
+Differences between this design and what shipped:
+
+- The real generator task is `:<app>:generateBaselineProfile` (for example
+  `:mangaworld:generateBaselineProfile`), restricted to the `noFirebase` variant through
+  `baselineProfile.variants`.
+- The benchmark modules read the target app id from the instrumentation argument
+  `androidx.benchmark.targetPackageName`.
+- Journeys grant `POST_NOTIFICATIONS` up front so the permission dialog does not hide the Recent list.
+- The AnimeWorld journey waits for the sample clip to end before leaving the player; the player closes
+  itself on end and saves position 0.
+- The macrobenchmark task is `connectedNoFirebaseBenchmarkReleaseAndroidTest` (the shorter
+  `connectedNoFirebaseReleaseAndroidTest` is ambiguous).
