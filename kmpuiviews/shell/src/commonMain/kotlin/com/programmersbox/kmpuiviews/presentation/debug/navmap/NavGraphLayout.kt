@@ -36,7 +36,7 @@ fun layoutGraph(graph: NavGraph): GraphLayout {
 
     val incoming = graph.edges.groupBy({ it.to }, { it.from })
     val placements = mutableMapOf<String, NodePlacement>()
-    graph.nodes.groupBy { depth.getValue(it.id) }.toSortedMap().forEach { (column, nodes) ->
+    graph.nodes.groupBy { depth.getValue(it.id) }.entries.sortedBy { it.key }.forEach { (column, nodes) ->
         nodes.map { n ->
             val parentRows = incoming[n.id].orEmpty().mapNotNull { placements[it]?.row }
             val key = if (column == unreachableColumn || parentRows.isEmpty()) Double.MAX_VALUE else parentRows.average()
