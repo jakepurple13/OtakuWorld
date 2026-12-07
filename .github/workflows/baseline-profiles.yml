@@ -16,6 +16,10 @@ on:
       - 'MangaWorldbaselineprofile/**'
       - 'NovelWorldbaselineprofile/**'
 
+permissions:
+  contents: write
+  pull-requests: write
+
 # Cancel in-progress runs on the same branch — profile generation is slow
 concurrency:
   group: baseline-profiles-${{ github.ref }}
@@ -88,21 +92,34 @@ jobs:
           disable-animations: true
           script: ./gradlew :novelworld:generateNoFirebaseReleaseBaselineProfile
 
-      # Commit generated baseline-prof.txt files back to the branch.
+      # Land generated baseline-prof.txt files via a PR (develop is protected, direct push is not allowed).
       # The plugin writes to: <app>/src/main/generated/baselineProfiles/baseline-prof.txt
-      - name: Commit generated profiles
+      # Requires the repo setting "Allow GitHub Actions to create and approve pull requests"
+      # (Settings > Actions > General > Workflow permissions) to be on.
+      # Branch dispatch runs only generate + upload the artifact.
+      - name: Open PR with generated profiles
+        if: github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
+          PATHS="mangaworld/src/main/generated/baselineProfiles/ animeworld/src/main/generated/baselineProfiles/ novelworld/src/main/generated/baselineProfiles/"
+          if [ -z "$(git status --porcelain -- $PATHS)" ]; then
+            echo "No profile changes to commit."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add \
-            mangaworld/src/main/generated/baselineProfiles/ \
-            animeworld/src/main/generated/baselineProfiles/ \
-            novelworld/src/main/generated/baselineProfiles/
-          if git diff --staged --quiet; then
-            echo "No profile changes to commit."
+          git checkout -B chore/baseline-profiles
+          git add $PATHS
+          git commit -m "chore(perf): regenerate baseline profiles"
+          git push -f origin chore/baseline-profiles
+          STATE=$(gh pr view chore/baseline-profiles --json state -q .state 2>/dev/null || true)
+          if [ "$STATE" = "OPEN" ]; then
+            echo "Open PR already exists; branch updated."
           else
-            git commit -m "chore(perf): regenerate baseline profiles [skip ci]"
-            git push
+            gh pr create --base develop --head chore/baseline-profiles \
+              --title "chore(perf): regenerate baseline profiles" \
+              --body "Regenerated baseline profiles for MangaWorld, AnimeWorld and NovelWorld. Note: PRs opened by GITHUB_TOKEN do not trigger the required APK checks. Close and reopen this PR to start them, or merge as admin."
           fi
 
       - name: Upload generated profiles as artifact
@@ -120,7 +137,8 @@ jobs:
     name: Macrobenchmarks
     runs-on: ubuntu-latest
     timeout-minutes: 120
-    # Run after profiles are generated so we measure the freshly-committed profile
+    # On demand only; runs after profile generation
+    if: github.event_name == 'workflow_dispatch'
     needs: generate-baseline-profiles
 
     steps:
@@ -159,6 +177,7 @@ jobs:
           script: >
             ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
       - name: Run Macrobenchmarks (AnimeWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -172,6 +191,7 @@ jobs:
           script: >
             ./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
       - name: Run Macrobenchmarks (NovelWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -185,6 +205,7 @@ jobs:
           script: >
             ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
       # Results JSON land here; upload even on failure to preserve regression data
       - name: Upload MangaWorld benchmark results
