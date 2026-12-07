@@ -2,7 +2,6 @@ package com.programmersbox.animeworldbaselineprofile
 
 import androidx.benchmark.macro.MacrobenchmarkScope
 import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Configurator
 import androidx.test.uiautomator.Direction
 import androidx.test.uiautomator.Until
 
@@ -38,24 +37,18 @@ fun MacrobenchmarkScope.browseAndOpen() {
     }
     (device.findObject(By.res("chapter_row")) ?: error("Chapter row missing")).click()
 
-    // Every UiAutomator lookup first waits for the app to go idle (default up to 10 s). A playing
-    // video never idles, so one lookup can outlast the short clip and the player is missed.
-    val configurator = Configurator.getInstance()
-    val idleTimeout = configurator.waitForIdleTimeout
-    configurator.setWaitForIdleTimeout(500)
-    try {
-        if (!device.wait(Until.hasObject(By.res("reader_root")), 60_000)) {
-            error("Reader never appeared")
-        }
+    // The player forces landscape. Its tag can stay hidden from UiAutomator while the episode loading
+    // overlay (an opaque Dialog window) still covers it, which on a slow CI emulator lasts the whole
+    // short clip. The rotation is visible either way.
+    if (!waitUntil(60_000) { device.hasObject(By.res("reader_root")) || !device.isNaturalOrientation }) {
+        error("Reader never appeared")
+    }
 
-        // Let the short sample clip finish: the player closes itself on end and saves position 0.
-        // Leaving mid-clip saves the position, so the next iteration resumes near the end and the
-        // player is gone again before UiAutomator sees it.
-        if (!device.wait(Until.hasObject(By.res("chapter_row")), 60_000)) {
-            error("Player never closed after the clip ended")
-        }
-    } finally {
-        configurator.setWaitForIdleTimeout(idleTimeout)
+    // Let the short sample clip finish: the player closes itself on end and saves position 0.
+    // Leaving mid-clip saves the position, so the next iteration resumes near the end and the
+    // player is gone again before UiAutomator sees it.
+    if (!device.wait(Until.hasObject(By.res("chapter_row")), 60_000)) {
+        error("Player never closed after the clip ended")
     }
 
     repeat(3) {
@@ -63,4 +56,13 @@ fun MacrobenchmarkScope.browseAndOpen() {
         device.pressBack()
         device.wait(Until.hasObject(By.res(RECENT_LIST)), 3_000)
     }
+}
+
+private fun waitUntil(timeoutMs: Long, condition: () -> Boolean): Boolean {
+    val deadline = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < deadline) {
+        if (condition()) return true
+        Thread.sleep(250)
+    }
+    return false
 }
