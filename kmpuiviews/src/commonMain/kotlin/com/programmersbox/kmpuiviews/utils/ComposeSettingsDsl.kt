@@ -1,8 +1,6 @@
 package com.programmersbox.kmpuiviews.utils
 
 import androidx.compose.runtime.Composable
-import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupScope
-import com.programmersbox.kmpuiviews.presentation.tips.TipsScope
 
 class ComposeSettingsDsl {
     var generalSettings: @Composable () -> Unit = {}

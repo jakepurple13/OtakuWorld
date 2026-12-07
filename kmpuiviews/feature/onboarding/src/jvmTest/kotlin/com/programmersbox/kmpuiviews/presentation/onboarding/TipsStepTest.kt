@@ -25,9 +25,9 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.tipsStep
-import com.programmersbox.kmpuiviews.presentation.tips.Tip
-import com.programmersbox.kmpuiviews.presentation.tips.TipGesture
-import com.programmersbox.kmpuiviews.presentation.tips.buildTips
+import com.programmersbox.kmpuiviews.utils.Tip
+import com.programmersbox.kmpuiviews.utils.TipGesture
+import com.programmersbox.kmpuiviews.utils.buildTips
 import com.programmersbox.kmpuiviews.presentation.tips.sharedTips
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import kotlin.test.Test

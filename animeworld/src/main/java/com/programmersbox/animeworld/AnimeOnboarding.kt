@@ -32,8 +32,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
-import com.programmersbox.kmpuiviews.presentation.tips.TipGesture
-import com.programmersbox.kmpuiviews.presentation.tips.TipsScope
+import com.programmersbox.kmpuiviews.utils.TipGesture
+import com.programmersbox.kmpuiviews.utils.TipsScope
 import kotlin.math.roundToInt
 
 val animeTips: TipsScope.() -> Unit = {

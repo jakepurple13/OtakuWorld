@@ -24,9 +24,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-
-@DslMarker
-annotation class CategoryGroupMarker
+import com.programmersbox.kmpuiviews.utils.CategoryGroupScope
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -164,36 +162,6 @@ object CategoryGroupDefaults {
     val smallShape: CornerBasedShape
         @Composable
         get() = MaterialTheme.shapes.extraSmall
-}
-
-
-@CategoryGroupMarker
-interface CategoryGroupScope {
-    fun category(content: @Composable () -> Unit)
-
-    fun item(
-        includeDivider: Boolean = true,
-        content: @Composable () -> Unit,
-    )
-
-    @OptIn(ExperimentalMaterial3ExpressiveApi::class)
-    fun segmentedListItem(
-        onClick: () -> Unit,
-        modifier: Modifier = Modifier,
-        enabled: Boolean = true,
-        leadingContent: @Composable (() -> Unit)? = null,
-        trailingContent: @Composable (() -> Unit)? = null,
-        overlineContent: @Composable (() -> Unit)? = null,
-        supportingContent: @Composable (() -> Unit)? = null,
-        verticalAlignment: Alignment.Vertical? = null,
-        onLongClick: (() -> Unit)? = null,
-        onLongClickLabel: String? = null,
-        colors: ListItemColors? = null,
-        elevation: ListItemElevation = ListItemDefaults.elevation(),
-        contentPadding: PaddingValues = ListItemDefaults.ContentPadding,
-        interactionSource: MutableInteractionSource? = null,
-        content: @Composable () -> Unit,
-    )
 }
 
 fun CategoryGroupScope.categorySetting(

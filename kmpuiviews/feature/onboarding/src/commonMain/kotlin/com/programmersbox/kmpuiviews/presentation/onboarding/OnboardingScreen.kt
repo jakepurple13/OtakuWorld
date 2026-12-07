@@ -35,7 +35,7 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.steps.syncStep
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.tipsStep
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.updatesStep
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.welcomeStep
-import com.programmersbox.kmpuiviews.presentation.tips.Tip
+import com.programmersbox.kmpuiviews.utils.Tip
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen

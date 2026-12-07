@@ -6,7 +6,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.SideEffect
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
-import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupScope
+import com.programmersbox.kmpuiviews.utils.CategoryGroupScope
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 

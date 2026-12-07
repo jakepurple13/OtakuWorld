@@ -51,6 +51,8 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGr
 import com.programmersbox.kmpuiviews.presentation.components.settings.categorySetting
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
+import com.programmersbox.kmpuiviews.utils.Tip
+import com.programmersbox.kmpuiviews.utils.buildTips
 import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class)

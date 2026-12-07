@@ -33,9 +33,9 @@ import com.programmersbox.kmpuiviews.utils.OnboardingStepSpec
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingTags
 import com.programmersbox.kmpuiviews.presentation.onboarding.frame.StepLayout
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.onboardingReducedMotion
-import com.programmersbox.kmpuiviews.presentation.tips.Tip
-import com.programmersbox.kmpuiviews.presentation.tips.TipGesture
-import com.programmersbox.kmpuiviews.presentation.tips.buildTips
+import com.programmersbox.kmpuiviews.utils.Tip
+import com.programmersbox.kmpuiviews.utils.TipGesture
+import com.programmersbox.kmpuiviews.utils.buildTips
 import com.programmersbox.kmpuiviews.presentation.tips.sharedTips
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.presentation.tips.LocalTipDemoShowsInstruction

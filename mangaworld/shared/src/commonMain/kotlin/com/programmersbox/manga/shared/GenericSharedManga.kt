@@ -50,7 +50,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComponentState
 import com.programmersbox.kmpuiviews.presentation.tips.TapBarsDemo
-import com.programmersbox.kmpuiviews.presentation.tips.TipGesture
+import com.programmersbox.kmpuiviews.utils.TipGesture
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.adaptiveGridCell
 import com.programmersbox.manga.shared.downloads.DownloadRoute

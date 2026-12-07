@@ -45,7 +45,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.ai.AiCard
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
-import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupScope
+import com.programmersbox.kmpuiviews.utils.CategoryGroupScope
 import com.programmersbox.kmpuiviews.presentation.components.settings.categorySetting
 import com.programmersbox.kmpuiviews.presentation.navactions.aiHelperSettingsRoute
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold

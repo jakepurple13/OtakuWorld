@@ -35,20 +35,15 @@ import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.navigation3.runtime.NavKey
 import com.programmersbox.datastore.asState
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
-import kotlinx.serialization.Serializable
 import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import java.util.Locale
-
-@Serializable
-data object MotionSettingsRoute : NavKey
 
 private const val HOVER_PREVIEW_DELAY_MILLIS = 180L
 private const val HOVER_REVERT_DELAY_MILLIS = 400L
