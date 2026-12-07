@@ -48,6 +48,7 @@ kotlin {
                 api(projects.kmpuiviews.feature.notifications)
                 api(projects.kmpuiviews.feature.globalsearch)
                 api(projects.kmpuiviews.feature.quickactions)
+                api(projects.kmpuiviews.feature.settings)
                 implementation(projects.kmpmodels.extensioninterfaces)
                 implementation(projects.sharedutils.kmpextensionloader)
                 implementation(projects.sharedutils.jsextensionloader)

@@ -10,7 +10,7 @@ import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures
 import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionHeadline
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.clearAndJoin

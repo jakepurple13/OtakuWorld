@@ -3,7 +3,7 @@ package com.programmersbox.kmpuiviews.presentation.settings.exceptions
 import com.programmersbox.favoritesdatabase.ExceptionItem
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpSourceInformation
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures
 import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionKind
 import com.programmersbox.kmpuiviews.domain.exceptions.parseException
 import kotlin.test.Test

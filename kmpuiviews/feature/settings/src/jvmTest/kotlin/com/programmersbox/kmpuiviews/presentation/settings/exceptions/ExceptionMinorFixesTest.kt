@@ -17,7 +17,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.favoritesdatabase.ExceptionItem
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures
 import com.programmersbox.kmpuiviews.domain.exceptions.parseException
 import kotlin.test.Test
 import kotlin.test.assertFalse

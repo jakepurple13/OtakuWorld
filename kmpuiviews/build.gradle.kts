@@ -311,6 +311,7 @@ ksp {
 
 buildkonfig {
     packageName = "com.programmersbox.kmpuiviews"
+    exposeObjectWithName = "BuildKonfig"
 
     defaultConfigs {
         buildConfigField(

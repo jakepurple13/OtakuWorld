@@ -14,7 +14,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.programmersbox.favoritesdatabase.ExceptionItem
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures
 import com.programmersbox.kmpuiviews.domain.exceptions.parseException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.datetime.LocalDate

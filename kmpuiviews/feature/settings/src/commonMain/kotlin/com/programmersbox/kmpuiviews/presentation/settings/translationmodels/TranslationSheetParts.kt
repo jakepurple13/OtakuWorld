@@ -424,18 +424,21 @@ internal fun DownloadedHeader(
 }
 
 @Composable
-private fun usageText(model: TranslationModel, nowMillis: Long): String? = when {
-    model.required -> stringResource(Res.string.translation_used_by_every)
-    model.lastUsedMillis != null -> {
-        val days = ((nowMillis - model.lastUsedMillis) / DAY_MILLIS).toInt().coerceAtLeast(0)
-        if (days == 0) {
-            stringResource(Res.string.translation_used_today)
-        } else {
-            pluralStringResource(Res.plurals.translation_used_days_ago, days, days)
+private fun usageText(model: TranslationModel, nowMillis: Long): String? {
+    val lastUsedMillis = model.lastUsedMillis
+    return when {
+        model.required -> stringResource(Res.string.translation_used_by_every)
+        lastUsedMillis != null -> {
+            val days = ((nowMillis - lastUsedMillis) / DAY_MILLIS).toInt().coerceAtLeast(0)
+            if (days == 0) {
+                stringResource(Res.string.translation_used_today)
+            } else {
+                pluralStringResource(Res.plurals.translation_used_days_ago, days, days)
+            }
         }
-    }
 
-    else -> null
+        else -> null
+    }
 }
 
 @Composable
@@ -679,10 +682,11 @@ internal fun AvailableRow(
 
         Column(Modifier.weight(1f)) {
             Text(name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val downloadFraction = downloading?.fraction
             val meta = when {
-                downloading?.fraction != null -> stringResource(
+                downloadFraction != null -> stringResource(
                     Res.string.translation_download_progress,
-                    formatModelSize((sizeBytes * downloading.fraction).toLong(), model.sizeIsEstimate),
+                    formatModelSize((sizeBytes * downloadFraction).toLong(), model.sizeIsEstimate),
                     formatModelSize(sizeBytes, model.sizeIsEstimate),
                 )
 

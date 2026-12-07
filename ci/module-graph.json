@@ -23,6 +23,7 @@
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
                 ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
@@ -58,6 +59,7 @@
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
                 ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
@@ -92,6 +94,7 @@
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
                 ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
@@ -128,6 +131,7 @@
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
                 ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
@@ -162,6 +166,7 @@
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
                 ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
@@ -195,6 +200,7 @@
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
                 ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
@@ -346,6 +352,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
@@ -432,6 +439,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
@@ -463,6 +471,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
@@ -1509,6 +1518,81 @@
                 }
             }
         },
+        ":kmpuiviews:feature:settings": {
+            "dir": "kmpuiviews/feature/settings",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "usesJvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":kmpuiviews:feature:translation": {
             "dir": "kmpuiviews/feature/translation",
             "kind": "kmp",
@@ -1708,6 +1792,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
@@ -1859,6 +1944,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
@@ -1939,6 +2025,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
@@ -2108,6 +2195,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
@@ -2186,6 +2274,7 @@
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
                         ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",

@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.domain.exceptions
+package com.programmersbox.kmpuiviews.testing
 
 /** Stack traces in the shape `Throwable.stackTraceToString()` produces, taken from the approved mockup. */
 object ExceptionFixtures {

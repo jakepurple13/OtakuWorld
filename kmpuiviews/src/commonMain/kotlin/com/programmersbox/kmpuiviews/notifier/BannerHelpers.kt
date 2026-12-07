@@ -69,7 +69,7 @@ suspend fun InAppNotifier.showUndoable(
  * If the screen leaves composition while it is still running, it is dismissed
  * (progress banners never time out, so it would otherwise spin forever).
  */
-internal class ScreenProgressBanner(private val notifier: InAppNotifier) {
+class ScreenProgressBanner(private val notifier: InAppNotifier) {
     private var handle: ProgressHandle? = null
 
     fun start(title: String) {
@@ -96,7 +96,7 @@ internal class ScreenProgressBanner(private val notifier: InAppNotifier) {
 }
 
 @Composable
-internal fun rememberScreenProgressBanner(): ScreenProgressBanner {
+fun rememberScreenProgressBanner(): ScreenProgressBanner {
     val notifier = koinInject<InAppNotifier>()
     val banner = remember(notifier) { ScreenProgressBanner(notifier) }
     DisposableEffect(banner) { onDispose { banner.dismissIfRunning() } }
