@@ -1,6 +1,24 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedContentScope
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VisibilityThreshold
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandHorizontally
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.spring
@@ -409,104 +427,241 @@ internal fun ListFloatingToolbar(
     onInfo: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    when (mode) {
-        ListToolbarMode.Browse -> HorizontalFloatingToolbar(
+    // Keep the last non-zero count and the last FAB mode so the outgoing Select row and the
+    // exiting FAB keep what they showed instead of flashing "0 selected" or the wrong icon.
+    var shownCount by remember { mutableIntStateOf(selectedCount) }
+    if (selectedCount > 0) shownCount = selectedCount
+    var fabMode by remember { mutableStateOf(if (mode == ListToolbarMode.Search) ListToolbarMode.Browse else mode) }
+    if (mode != ListToolbarMode.Search) fabMode = mode
+
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        HorizontalFloatingToolbar(
             expanded = true,
-            floatingActionButton = {
-                FloatingToolbarDefaults.VibrantFloatingActionButton(onClick = onRandom) {
-                    Icon(Icons.Default.Shuffle, "Random title")
-                }
-            },
-            modifier = modifier,
+            expandedShadowElevation = FloatingToolbarDefaults.ContainerExpandedElevationWithFab,
         ) {
-            IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Search") }
-            IconButton(onClick = onSort) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort and view") }
-            IconButton(onClick = onShare) { Icon(Icons.Default.Share, "Share") }
-            Box {
-                var showMenu by remember { mutableStateOf(false) }
-                IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, "More") }
-                DropdownMenu(
-                    expanded = showMenu,
-                    onDismissRequest = { showMenu = false }
-                ) {
-                    DropdownMenuItem(
-                        text = { Text("Edit list") },
-                        leadingIcon = { Icon(Icons.Default.Edit, null) },
-                        onClick = {
-                            showMenu = false
-                            onEdit()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("Export") },
-                        leadingIcon = { Icon(Icons.Default.ImportExport, null) },
-                        onClick = {
-                            showMenu = false
-                            onExport()
-                        }
-                    )
-                    if (canDeleteList) {
-                        DropdownMenuItem(
-                            text = { Text("Delete list", color = MaterialTheme.colorScheme.error) },
-                            leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
-                            onClick = {
-                                showMenu = false
-                                onDeleteList()
+            AnimatedContent(
+                targetState = mode,
+                contentAlignment = Alignment.CenterStart,
+                transitionSpec = {
+                    EnterTransition.None
+                        .togetherWith(fadeOut(tween(90)))
+                        .using(
+                            SizeTransform { _, _ ->
+                                spring(
+                                    dampingRatio = 0.8f,
+                                    stiffness = 380f,
+                                    visibilityThreshold = IntSize.VisibilityThreshold
+                                )
                             }
                         )
+                },
+                label = "list_toolbar_mode",
+            ) { target ->
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    when (target) {
+                        ListToolbarMode.Browse -> {
+                            StaggerIn(0) { IconButton(onClick = onSearch) { Icon(Icons.Default.Search, "Search") } }
+                            StaggerIn(1) { IconButton(onClick = onSort) { Icon(Icons.AutoMirrored.Filled.Sort, "Sort and view") } }
+                            StaggerIn(2) { IconButton(onClick = onShare) { Icon(Icons.Default.Share, "Share") } }
+                            StaggerIn(3) {
+                                Box {
+                                    var showMenu by remember { mutableStateOf(false) }
+                                    IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, "More") }
+                                    DropdownMenu(
+                                        expanded = showMenu,
+                                        onDismissRequest = { showMenu = false }
+                                    ) {
+                                        DropdownMenuItem(
+                                            text = { Text("Edit list") },
+                                            leadingIcon = { Icon(Icons.Default.Edit, null) },
+                                            onClick = {
+                                                showMenu = false
+                                                onEdit()
+                                            }
+                                        )
+                                        DropdownMenuItem(
+                                            text = { Text("Export") },
+                                            leadingIcon = { Icon(Icons.Default.ImportExport, null) },
+                                            onClick = {
+                                                showMenu = false
+                                                onExport()
+                                            }
+                                        )
+                                        if (canDeleteList) {
+                                            DropdownMenuItem(
+                                                text = { Text("Delete list", color = MaterialTheme.colorScheme.error) },
+                                                leadingIcon = { Icon(Icons.Default.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                                                onClick = {
+                                                    showMenu = false
+                                                    onDeleteList()
+                                                }
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        ListToolbarMode.Search -> {
+                            val focusRequester = remember { FocusRequester() }
+                            LaunchedEffect(Unit) { focusRequester.requestFocus() }
+                            StaggerIn(0) { IconButton(onClick = onCloseSearch) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") } }
+                            StaggerIn(1) {
+                                TextField(
+                                    state = searchQuery,
+                                    placeholder = { Text(searchPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                                    lineLimits = TextFieldLineLimits.SingleLine,
+                                    colors = TextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        focusedIndicatorColor = Color.Transparent,
+                                        unfocusedIndicatorColor = Color.Transparent,
+                                    ),
+                                    modifier = Modifier
+                                        .widthIn(max = 240.dp)
+                                        .focusRequester(focusRequester)
+                                )
+                            }
+                            StaggerIn(2) {
+                                IconButton(
+                                    onClick = { searchQuery.clearText() },
+                                    enabled = searchQuery.text.isNotEmpty(),
+                                ) { Icon(Icons.Default.Close, "Clear search") }
+                            }
+                        }
+
+                        ListToolbarMode.Select -> {
+                            StaggerIn(0) { IconButton(onClick = onClearSelection) { Icon(Icons.Default.Close, "Stop selecting") } }
+                            StaggerIn(1) { SelectedCountLabel(shownCount, Modifier.padding(horizontal = 4.dp)) }
+                            StaggerIn(2) { IconButton(onClick = onSelectAll) { Icon(Icons.Default.SelectAll, "Select all") } }
+                            StaggerIn(3) { IconButton(onClick = onAddToList) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to another list") } }
+                            AnimatedVisibility(shownCount == 1) {
+                                IconButton(onClick = onInfo) { Icon(Icons.Default.Info, "Info") }
+                            }
+                        }
                     }
                 }
             }
         }
 
-        ListToolbarMode.Search -> HorizontalFloatingToolbar(
-            expanded = true,
-            modifier = modifier,
+        AnimatedVisibility(
+            visible = mode != ListToolbarMode.Search,
+            enter = expandHorizontally(spring(dampingRatio = 0.7f, stiffness = 450f, visibilityThreshold = IntSize.VisibilityThreshold)) +
+                scaleIn(spring(dampingRatio = 0.7f, stiffness = 450f)) +
+                fadeIn(),
+            exit = shrinkHorizontally(spring(dampingRatio = 0.9f, stiffness = 600f, visibilityThreshold = IntSize.VisibilityThreshold)) +
+                scaleOut(tween(150)) +
+                fadeOut(tween(150)),
         ) {
-            val focusRequester = remember { FocusRequester() }
-            LaunchedEffect(Unit) { focusRequester.requestFocus() }
-            IconButton(onClick = onCloseSearch) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Close search") }
-            TextField(
-                state = searchQuery,
-                placeholder = { Text(searchPlaceholder, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                lineLimits = TextFieldLineLimits.SingleLine,
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.Transparent,
-                    unfocusedContainerColor = Color.Transparent,
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                ),
-                modifier = Modifier
-                    .widthIn(max = 240.dp)
-                    .focusRequester(focusRequester)
-            )
-            IconButton(
-                onClick = { searchQuery.clearText() },
-                enabled = searchQuery.text.isNotEmpty(),
-            ) { Icon(Icons.Default.Close, "Clear search") }
+            Row {
+                Spacer(Modifier.width(8.dp))
+                ModeFab(
+                    isSelect = fabMode == ListToolbarMode.Select,
+                    onClick = if (fabMode == ListToolbarMode.Select) onRemove else onRandom,
+                )
+            }
         }
+    }
+}
 
-        ListToolbarMode.Select -> HorizontalFloatingToolbar(
-            expanded = true,
-            floatingActionButton = {
-                FloatingToolbarDefaults.VibrantFloatingActionButton(
-                    onClick = onRemove,
-                    containerColor = MaterialTheme.colorScheme.errorContainer,
-                    contentColor = MaterialTheme.colorScheme.onErrorContainer,
-                ) { Icon(Icons.Default.Delete, "Remove from list") }
+/**
+ * Fades and scales one toolbar item in with a springy overshoot, delayed by its position so a new
+ * row fills in left to right. Items shown as part of the toolbar's first appearance (no mode
+ * change in flight) start at rest.
+ */
+@Composable
+private fun AnimatedContentScope.StaggerIn(
+    index: Int,
+    content: @Composable () -> Unit,
+) {
+    val reducedMotion = rememberReducedMotion()
+    val progress = remember {
+        Animatable(if (transition.currentState == EnterExitState.PreEnter && !reducedMotion) 0f else 1f)
+    }
+    LaunchedEffect(Unit) {
+        if (progress.value < 1f) {
+            delay(50L + index * 35L)
+            progress.animateTo(1f, spring(dampingRatio = 0.65f, stiffness = 600f))
+        }
+    }
+    Box(
+        Modifier.graphicsLayer {
+            val scale = 0.85f + 0.15f * progress.value
+            scaleX = scale
+            scaleY = scale
+            alpha = progress.value.coerceIn(0f, 1f)
+        }
+    ) { content() }
+}
+
+/** "N selected", with the number rolling up when it grows and down when it shrinks. */
+@Composable
+private fun SelectedCountLabel(count: Int, modifier: Modifier = Modifier) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier,
+    ) {
+        AnimatedContent(
+            targetState = count,
+            transitionSpec = {
+                val up = targetState > initialState
+                val slide = spring(
+                    dampingRatio = 0.8f,
+                    stiffness = 600f,
+                    visibilityThreshold = IntOffset.VisibilityThreshold
+                )
+                (slideInVertically(slide) { if (up) it else -it } + fadeIn())
+                    .togetherWith(slideOutVertically(tween(160)) { if (up) -it else it } + fadeOut(tween(160)))
+                    .using(SizeTransform(clip = true))
             },
-            modifier = modifier,
+            label = "selected_count",
+        ) { Text("$it", style = MaterialTheme.typography.titleSmall) }
+        Text(" selected", style = MaterialTheme.typography.titleSmall)
+    }
+}
+
+/** The toolbar FAB: Shuffle in Browse, Remove in Select. Recolors and turns its icon a quarter turn on swap. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ModeFab(
+    isSelect: Boolean,
+    onClick: () -> Unit,
+) {
+    val vibrant = FloatingToolbarDefaults.vibrantFloatingToolbarColors()
+    val containerColor by animateColorAsState(
+        if (isSelect) MaterialTheme.colorScheme.errorContainer else vibrant.fabContainerColor,
+        label = "fab_container"
+    )
+    val contentColor by animateColorAsState(
+        if (isSelect) MaterialTheme.colorScheme.onErrorContainer else vibrant.fabContentColor,
+        label = "fab_content"
+    )
+    // VibrantFloatingActionButton fills its slot; inside HorizontalFloatingToolbar that slot is the
+    // baseline FAB size, so give it the same box here.
+    Box(Modifier.size(56.dp)) {
+        FloatingToolbarDefaults.VibrantFloatingActionButton(
+            onClick = onClick,
+            containerColor = containerColor,
+            contentColor = contentColor,
         ) {
-            IconButton(onClick = onClearSelection) { Icon(Icons.Default.Close, "Stop selecting") }
-            Text(
-                "$selectedCount selected",
-                style = MaterialTheme.typography.titleSmall,
-                modifier = Modifier.padding(horizontal = 4.dp)
-            )
-            IconButton(onClick = onSelectAll) { Icon(Icons.Default.SelectAll, "Select all") }
-            IconButton(onClick = onAddToList) { Icon(Icons.AutoMirrored.Filled.PlaylistAdd, "Add to another list") }
-            AnimatedVisibility(selectedCount == 1) {
-                IconButton(onClick = onInfo) { Icon(Icons.Default.Info, "Info") }
+            AnimatedContent(
+                targetState = isSelect,
+                transitionSpec = {
+                    fadeIn(tween(200, delayMillis = 60))
+                        .togetherWith(fadeOut(tween(140)))
+                        .using(SizeTransform(clip = false))
+                },
+                label = "fab_icon",
+            ) { select ->
+                val turn = remember { Animatable(if (transition.currentState == EnterExitState.PreEnter) -90f else 0f) }
+                LaunchedEffect(Unit) { turn.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 500f)) }
+                Box(Modifier.graphicsLayer { rotationZ = turn.value }) {
+                    if (select) Icon(Icons.Default.Delete, "Remove from list")
+                    else Icon(Icons.Default.Shuffle, "Random title")
+                }
             }
         }
     }
