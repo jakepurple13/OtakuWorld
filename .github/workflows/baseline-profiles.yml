@@ -72,6 +72,8 @@ jobs:
           && ./gradlew --stop
           && (pkill -f KotlinCompileDaemon || true)
 
+      # -gpu guest renders inside the emulator. With swiftshader_indirect the emulator host process
+      # died silently right after the app's first heavy (blurred) frame, failing the startup journey.
       # Generate profiles for all three apps in one emulator session.
       # useConnectedDevices = true in BenchmarkPlugin — the emulator runner provides the device.
       # mergeIntoMain = true leaves only the global generateBaselineProfile task; each app limits it to the
@@ -84,7 +86,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-mangaworld.txt" 2>&1 &
@@ -97,7 +101,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-animeworld.txt" 2>&1 &
@@ -110,7 +116,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: |
             nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-novelworld.txt" 2>&1 &
@@ -217,7 +225,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
             ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
@@ -231,7 +241,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
             ./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
@@ -245,7 +257,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
             ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
