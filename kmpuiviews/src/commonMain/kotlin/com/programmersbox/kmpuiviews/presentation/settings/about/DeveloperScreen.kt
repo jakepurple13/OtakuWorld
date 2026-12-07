@@ -15,7 +15,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.koin.compose.koinInject

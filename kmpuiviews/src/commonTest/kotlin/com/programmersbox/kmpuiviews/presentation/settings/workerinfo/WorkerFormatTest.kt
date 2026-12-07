@@ -9,6 +9,7 @@ import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_hour
 import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_hours
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 class WorkerFormatTest {
     private val minute = 60_000L

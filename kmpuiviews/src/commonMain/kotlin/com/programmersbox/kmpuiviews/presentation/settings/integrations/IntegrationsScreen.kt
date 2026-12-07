@@ -1,7 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.integrations
 
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
-import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
+import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
@@ -20,7 +20,7 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.hasTranslationSettingsPage
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.showTranslationScreen
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalNavActions

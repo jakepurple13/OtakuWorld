@@ -1,7 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.sources
 
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
-import com.programmersbox.kmpuiviews.presentation.settings.settingsTitleKey
+import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Extension
@@ -24,7 +24,7 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.settings.updatesources.updateSourcesCheckedCount
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.utils.showSourceChooser
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalCurrentSource

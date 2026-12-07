@@ -94,6 +94,9 @@ import otakuworld.kmpuiviews.generated.resources.worker_ran_at
 import otakuworld.kmpuiviews.generated.resources.worker_run_now
 import otakuworld.kmpuiviews.generated.resources.worker_state_cancelled
 import otakuworld.kmpuiviews.generated.resources.worker_state_running
+import com.programmersbox.kmpuiviews.workers.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 private val CardShape = RoundedCornerShape(20.dp)
 

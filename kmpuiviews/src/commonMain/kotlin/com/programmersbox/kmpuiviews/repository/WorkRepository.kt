@@ -1,6 +1,6 @@
 package com.programmersbox.kmpuiviews.repository
 
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 import com.programmersbox.sharedcomponents.backup.ItemResult
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.flow.Flow

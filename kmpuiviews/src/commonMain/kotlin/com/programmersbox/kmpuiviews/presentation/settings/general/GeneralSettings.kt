@@ -80,7 +80,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGr
 import com.programmersbox.kmpuiviews.presentation.components.settings.ListSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.presentation.components.visibleName
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.behavior.previewIcon
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.stringResource
@@ -277,35 +277,6 @@ private fun PictureTile(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
-@Composable
-fun ColorBlindTypeSettings(handling: NewSettingsHandling) {
-    var colorBlindType by handling.rememberColorBlindType()
-
-    ListSetting(
-        settingTitle = { Text("Color Blindness") },
-        settingIcon = { Icon(Icons.Default.ColorLens, null, modifier = Modifier.fillMaxSize()) },
-        value = colorBlindType,
-        updateValue = { it, d ->
-            d.value = false
-            colorBlindType = it
-        },
-        options = ColorBlindnessType.entries,
-        summaryValue = {
-            Text(
-                when (colorBlindType) {
-                    ColorBlindnessType.None -> "None - No Color Blindness"
-                    ColorBlindnessType.Protanopia -> "Protanopia - Red-green color blindness"
-                    ColorBlindnessType.Deuteranopia -> "Deuteranopia - Blue-yellow color blindness"
-                    ColorBlindnessType.Tritanopia -> "Tritanopia - Green-blue color blindness"
-                }
-            )
-        },
-        confirmText = { TextButton(onClick = { it.value = false }) { Text(stringResource(Res.string.cancel)) } },
-        dialogTitle = { Text("Color Blindness") },
-        dialogIcon = { Icon(Icons.Default.ColorLens, null) },
-    )
-}
 
 @Composable
 fun ShareChapterSettings(handling: NewSettingsHandling) {

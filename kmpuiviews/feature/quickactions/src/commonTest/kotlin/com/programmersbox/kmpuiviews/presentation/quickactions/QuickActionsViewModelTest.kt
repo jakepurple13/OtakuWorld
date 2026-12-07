@@ -13,8 +13,8 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
+import com.programmersbox.kmpuiviews.workers.WorkerState
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository

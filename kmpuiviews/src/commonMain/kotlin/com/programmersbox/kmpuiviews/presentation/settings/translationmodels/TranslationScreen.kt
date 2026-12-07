@@ -49,6 +49,8 @@ import otakuworld.kmpuiviews.generated.resources.translation_subtitle
 import otakuworld.kmpuiviews.generated.resources.translation_title
 import otakuworld.kmpuiviews.generated.resources.translation_unavailable
 import kotlin.time.Clock
+import com.programmersbox.kmpuiviews.presentation.components.settings.groupShape
+import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLabel
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable

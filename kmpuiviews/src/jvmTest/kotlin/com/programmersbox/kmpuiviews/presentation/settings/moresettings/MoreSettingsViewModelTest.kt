@@ -4,7 +4,7 @@ import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 import com.programmersbox.kmpuiviews.testing.FakeBackgroundWorkHandler
 import com.programmersbox.sharedcomponents.backup.ItemResult
 import com.programmersbox.sharedtools.BackupProcessor

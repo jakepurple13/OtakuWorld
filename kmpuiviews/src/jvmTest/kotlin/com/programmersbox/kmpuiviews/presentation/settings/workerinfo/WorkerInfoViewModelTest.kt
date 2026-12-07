@@ -31,6 +31,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import com.programmersbox.kmpuiviews.workers.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class WorkerInfoViewModelTest {

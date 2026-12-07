@@ -47,6 +47,8 @@ import otakuworld.kmpuiviews.generated.resources.worker_timeline_description
 import otakuworld.kmpuiviews.generated.resources.worker_timeline_hint
 import otakuworld.kmpuiviews.generated.resources.worker_timeline_now
 import kotlin.math.floor
+import com.programmersbox.kmpuiviews.workers.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 private const val WINDOW_BACK_HOURS = 2
 private const val WINDOW_HOURS = 24

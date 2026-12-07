@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings
+package com.programmersbox.kmpuiviews.presentation.components.settings
 
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.programmersbox.kmpuiviews.presentation.Screen

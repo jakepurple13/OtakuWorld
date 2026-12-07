@@ -42,7 +42,8 @@ import com.programmersbox.kmpuiviews.utils.OnboardingStepSpec
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingTags
 import com.programmersbox.kmpuiviews.presentation.onboarding.frame.StepLayout
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.onboardingReducedMotion
-import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsViewModel
+import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
+import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.supabaseintegration.ui.SupabaseRoutes
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.auth.AuthState
@@ -50,7 +51,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.dialogs.FileKitType
 import io.github.vinceglb.filekit.dialogs.compose.rememberFilePickerLauncher
 import org.koin.compose.koinInject
-import org.koin.compose.viewmodel.koinViewModel
+import org.koin.compose.getKoin
 
 /** Returns a function that opens the backup picker and reports the chosen file (null on cancel). */
 typealias BackupPicker = @Composable (onResult: (PlatformFile?) -> Unit) -> (() -> Unit)
@@ -62,8 +63,9 @@ private val DefaultBackupPicker: BackupPicker = { onResult ->
 }
 
 private val DefaultBackupImporter: @Composable () -> (PlatformFile) -> Unit = {
-    val vm: MoreSettingsViewModel = koinViewModel()
-    val import: (PlatformFile) -> Unit = vm::importFullBackup
+    val backgroundWorkHandler = koinInject<BackgroundWorkHandler>()
+    val backupFileNames = getKoin().getAll<BackupProcessor>().map { it.fileName }.toSet()
+    val import: (PlatformFile) -> Unit = { backgroundWorkHandler.startRestore(it, backupFileNames) }
     import
 }
 

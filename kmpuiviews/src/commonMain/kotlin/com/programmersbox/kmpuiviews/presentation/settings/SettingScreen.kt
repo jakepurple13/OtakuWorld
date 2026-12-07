@@ -70,6 +70,7 @@ import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.currentVersion
 import otakuworld.kmpuiviews.generated.resources.settings
+import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable

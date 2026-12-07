@@ -76,8 +76,8 @@ import com.programmersbox.kmpuiviews.utils.OnboardingStepSpec
 import com.programmersbox.kmpuiviews.presentation.onboarding.frame.StepLayout
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalColorSweep
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.onboardingReducedMotion
-import com.programmersbox.kmpuiviews.presentation.settings.general.ColorBlindTypeSettings
-import com.programmersbox.kmpuiviews.presentation.settings.general.ExpressivenessSetting
+import com.programmersbox.kmpuiviews.presentation.components.settings.ColorBlindTypeSettings
+import com.programmersbox.kmpuiviews.presentation.components.settings.ExpressivenessSetting
 import com.programmersbox.kmpuiviews.theme.UglyDarkColorScheme
 import com.programmersbox.kmpuiviews.theme.UglyLightColorScheme
 

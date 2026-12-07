@@ -107,6 +107,8 @@ import otakuworld.kmpuiviews.generated.resources.worker_state_running
 import otakuworld.kmpuiviews.generated.resources.worker_today
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
+import com.programmersbox.kmpuiviews.workers.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 /** Same breakpoint as the Exceptions screen. */
 private val WORKER_TWO_PANE_WIDTH = 840.dp

@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings
+package com.programmersbox.kmpuiviews.presentation.components.settings
 
 import android.content.Intent
 import android.provider.Settings
@@ -36,7 +36,6 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.ScreensaverType
-import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.layout_screensaver

@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings.qrcode
+package com.programmersbox.kmpuiviews.presentation.components
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -64,8 +64,6 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.Screen
-import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalSourcesRepository
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice

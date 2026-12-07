@@ -20,6 +20,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
 
 fun WorkerIcon.imageVector(): ImageVector = when (this) {
     WorkerIcon.Update -> Icons.Default.Update

@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings.lists.addtolist
+package com.programmersbox.kmpuiviews.presentation.components
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column

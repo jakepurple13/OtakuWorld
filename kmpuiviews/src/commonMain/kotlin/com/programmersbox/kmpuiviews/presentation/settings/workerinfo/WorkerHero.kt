@@ -63,6 +63,7 @@ import otakuworld.kmpuiviews.generated.resources.worker_stop_confirm_periodic
 import otakuworld.kmpuiviews.generated.resources.worker_stop_confirm_run_now
 import otakuworld.kmpuiviews.generated.resources.worker_stop_options
 import kotlin.math.roundToInt
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 private val HeroShape = RoundedCornerShape(24.dp)
 

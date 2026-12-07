@@ -36,7 +36,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.accountst
 import com.programmersbox.kmpuiviews.presentation.settings.search.DefaultSettingsItems
 import com.programmersbox.kmpuiviews.presentation.settings.search.SettingsSearchViewModel
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplayRegistry
+import com.programmersbox.kmpuiviews.workers.WorkerDisplayRegistry
 import com.programmersbox.kmpuiviews.repository.WorkRunHistory
 import com.programmersbox.kmpuiviews.repository.WorkRunHistoryImpl
 import com.programmersbox.kmpuiviews.utils.AppConfig

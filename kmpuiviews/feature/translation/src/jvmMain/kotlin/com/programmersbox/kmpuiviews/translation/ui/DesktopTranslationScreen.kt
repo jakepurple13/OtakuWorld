@@ -67,9 +67,9 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.SectionLabel
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.SmallChip
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.formatModelSize
+import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLabel
+import com.programmersbox.kmpuiviews.presentation.components.settings.SmallChip
+import com.programmersbox.kmpuiviews.presentation.components.settings.formatModelSize
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import org.koin.compose.viewmodel.koinViewModel
 

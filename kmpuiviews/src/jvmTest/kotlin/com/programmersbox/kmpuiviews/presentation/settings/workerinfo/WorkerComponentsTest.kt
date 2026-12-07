@@ -23,6 +23,10 @@ import kotlinx.datetime.LocalDateTime
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import com.programmersbox.kmpuiviews.workers.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.WorkerProgress
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 @OptIn(ExperimentalTestApi::class)
 class WorkerComponentsTest {

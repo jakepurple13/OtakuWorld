@@ -58,11 +58,11 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.ConfirmActions
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.SectionLabel
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.SmallChip
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.formatModelSize
-import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.groupShape
+import com.programmersbox.kmpuiviews.presentation.components.settings.ConfirmActions
+import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLabel
+import com.programmersbox.kmpuiviews.presentation.components.settings.SmallChip
+import com.programmersbox.kmpuiviews.presentation.components.settings.formatModelSize
+import com.programmersbox.kmpuiviews.presentation.components.settings.groupShape
 import com.programmersbox.kmpuiviews.translation.ollama.OllamaModel
 import com.programmersbox.kmpuiviews.translation.ollama.OllamaStatus
 

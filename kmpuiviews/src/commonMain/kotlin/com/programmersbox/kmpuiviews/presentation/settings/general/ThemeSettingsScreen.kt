@@ -39,7 +39,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGr
 import com.programmersbox.kmpuiviews.presentation.components.settings.PreferenceSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.ShowMoreSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.theme.UglyDarkColorScheme
 import com.programmersbox.kmpuiviews.theme.UglyLightColorScheme
 import com.programmersbox.kmpuiviews.utils.seedColor
@@ -369,18 +369,6 @@ fun AmoledModeSetting(
         settingIcon = { Icon(Icons.Default.DarkMode, null, modifier = Modifier.fillMaxSize()) },
         value = isAmoledMode,
         updateValue = onAmoledModeChange
-    )
-}
-
-@Composable
-fun ExpressivenessSetting(handling: NewSettingsHandling) {
-    var showExpressiveness by handling.rememberShowExpressiveness()
-    SwitchSetting(
-        settingTitle = { Text("Show Expressiveness") },
-        settingIcon = { Icon(Icons.Default.Animation, null, modifier = Modifier.fillMaxSize()) },
-        summaryValue = { Text("Have the animations be expressive!") },
-        value = showExpressiveness,
-        updateValue = { showExpressiveness = it }
     )
 }
 

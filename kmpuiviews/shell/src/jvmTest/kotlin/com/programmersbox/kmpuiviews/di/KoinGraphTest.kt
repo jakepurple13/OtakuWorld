@@ -7,7 +7,7 @@ import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.PlatformGenericInfo
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.tabs.TabNavigation3Actions
 import com.programmersbox.kmpuiviews.tabs.TabPrefsSnapshot
 import com.programmersbox.kmpuiviews.tabs.desktopTabsModule

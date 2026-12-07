@@ -40,8 +40,8 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportSharer
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandlerImpl
 import com.programmersbox.kmpuiviews.repository.BackupResultsHolder
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplay
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.WorkerDisplay
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import dev.nucleusframework.scheduler.TaskId
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller

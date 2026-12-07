@@ -17,6 +17,8 @@ import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_hour
 import otakuworld.kmpuiviews.generated.resources.worker_repeats_every_hours
 import kotlin.time.ExperimentalTime
 import kotlin.time.Instant
+import com.programmersbox.kmpuiviews.workers.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 
 private const val SECOND = 1_000L
 private const val MINUTE = 60 * SECOND

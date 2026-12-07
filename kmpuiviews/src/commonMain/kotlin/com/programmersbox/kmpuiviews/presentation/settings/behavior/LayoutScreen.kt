@@ -17,7 +17,7 @@ import com.programmersbox.datastore.MiddleNavigationAction
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.rememberFloatingNavigation
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.general.DetailPaneSettings
 import com.programmersbox.kmpuiviews.presentation.settings.general.GridTypeSettings
 import com.programmersbox.kmpuiviews.presentation.settings.general.NavigationBarSettings

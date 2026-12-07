@@ -13,9 +13,9 @@ import androidx.work.WorkManager
 import androidx.work.workDataOf
 import com.programmersbox.datastore.MediaCheckerNetworkType
 import com.programmersbox.datastore.NewSettingsHandling
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplayRegistry
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.toWorkerInfoModel
+import com.programmersbox.kmpuiviews.workers.WorkerDisplayRegistry
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
+import com.programmersbox.kmpuiviews.workers.toWorkerInfoModel
 import com.programmersbox.kmpuiviews.utils.toLocalDateTime
 import com.programmersbox.kmpuiviews.workers.AppCheckWorker
 import com.programmersbox.kmpuiviews.workers.AppCleanupWorker

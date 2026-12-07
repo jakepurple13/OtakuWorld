@@ -11,8 +11,8 @@ import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckMode
 import com.programmersbox.telemetry.CrashReporter
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplayRegistry
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
+import com.programmersbox.kmpuiviews.workers.WorkerDisplayRegistry
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandlerImpl.Companion.ManualSyncId
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup

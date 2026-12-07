@@ -118,7 +118,7 @@ import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKin
 import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.optionsSheetList
 import com.programmersbox.kmpuiviews.presentation.components.plus
-import com.programmersbox.kmpuiviews.presentation.settings.lists.addtolist.ListChoiceScreen
+import com.programmersbox.kmpuiviews.presentation.components.ListChoiceScreen
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Cached

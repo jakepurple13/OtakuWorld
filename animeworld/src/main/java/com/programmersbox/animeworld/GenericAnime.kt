@@ -116,7 +116,7 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.SystemAlerter
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.workers.workerDisplay
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadWorker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit

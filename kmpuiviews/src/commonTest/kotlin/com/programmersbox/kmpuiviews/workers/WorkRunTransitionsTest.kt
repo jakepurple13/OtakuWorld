@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings.workerinfo
+package com.programmersbox.kmpuiviews.workers
 
 import com.programmersbox.kmpuiviews.repository.WorkRunResult
 import kotlin.test.Test

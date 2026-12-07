@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings.workerinfo
+package com.programmersbox.kmpuiviews.workers
 
 data class WorkerDisplay(
     val key: String,

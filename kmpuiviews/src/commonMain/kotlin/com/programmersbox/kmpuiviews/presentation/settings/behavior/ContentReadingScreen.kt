@@ -17,7 +17,7 @@ import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.general.MarkReadOnDownloadSettings
 import com.programmersbox.kmpuiviews.presentation.settings.general.ShareChapterSettings
 import com.programmersbox.kmpuiviews.presentation.settings.general.ShowDownloadSettings

@@ -55,7 +55,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineChoice
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.components.SummaryCard
 import com.programmersbox.kmpuiviews.presentation.navactions.aiHelperSettingsRoute
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.stringResource
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding

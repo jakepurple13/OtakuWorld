@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings
+package com.programmersbox.kmpuiviews.presentation.components.settings
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement

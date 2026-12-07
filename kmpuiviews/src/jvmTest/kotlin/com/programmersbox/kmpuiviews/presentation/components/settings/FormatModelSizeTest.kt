@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.settings.translationmodels
+package com.programmersbox.kmpuiviews.presentation.components.settings
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -79,9 +79,9 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.ToolTipWrapper
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
-import com.programmersbox.kmpuiviews.presentation.settings.lists.addtolist.ListChoiceScreen
-import com.programmersbox.kmpuiviews.presentation.settings.lists.addtolist.addedToListsMessage
-import com.programmersbox.kmpuiviews.presentation.settings.qrcode.ShareViaQrCode
+import com.programmersbox.kmpuiviews.presentation.components.ListChoiceScreen
+import com.programmersbox.kmpuiviews.presentation.components.addedToListsMessage
+import com.programmersbox.kmpuiviews.presentation.components.ShareViaQrCode
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
