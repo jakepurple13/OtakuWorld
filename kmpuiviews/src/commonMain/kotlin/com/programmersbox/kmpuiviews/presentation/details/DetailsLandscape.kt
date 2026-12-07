@@ -97,7 +97,7 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.added_to_list
 import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
-import com.programmersbox.kmpuiviews.presentation.navigation.navStaggerIn
+import com.programmersbox.kmpuiviews.motion.navStaggerIn
 import androidx.compose.foundation.lazy.itemsIndexed
 
 @ExperimentalComposeUiApi

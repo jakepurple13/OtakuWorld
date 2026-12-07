@@ -85,7 +85,7 @@ import otakuworld.kmpuiviews.generated.resources.added_to_list
 import otakuworld.kmpuiviews.generated.resources.already_in_list
 import otakuworld.kmpuiviews.generated.resources.for_later
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
-import com.programmersbox.kmpuiviews.presentation.navigation.navStaggerIn
+import com.programmersbox.kmpuiviews.motion.navStaggerIn
 import androidx.compose.foundation.lazy.itemsIndexed
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)

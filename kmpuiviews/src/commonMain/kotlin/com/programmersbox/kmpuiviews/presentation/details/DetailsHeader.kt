@@ -90,7 +90,7 @@ import otakuworld.kmpuiviews.generated.resources.addToFavorites
 import otakuworld.kmpuiviews.generated.resources.chapter_count
 import otakuworld.kmpuiviews.generated.resources.done
 import otakuworld.kmpuiviews.generated.resources.removeFromFavorites
-import com.programmersbox.kmpuiviews.presentation.navigation.navStaggerIn
+import com.programmersbox.kmpuiviews.motion.navStaggerIn
 
 private val BannerHeight = 180.dp
 private val CoverOverlap = 70.dp

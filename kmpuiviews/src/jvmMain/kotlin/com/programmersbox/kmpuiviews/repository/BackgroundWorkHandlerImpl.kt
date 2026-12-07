@@ -8,7 +8,6 @@ import com.programmersbox.datastore.createProtobuf
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.ExtensionWatcher
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
-import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckMode
 import com.programmersbox.telemetry.CrashReporter
@@ -52,6 +51,7 @@ import kotlinx.serialization.Serializable
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.inject
 import org.koin.core.context.startKoin
+import org.koin.core.module.Module
 import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import com.programmersbox.telemetry.noOpTelemetryModule
@@ -212,7 +212,7 @@ class BackgroundWorkHandlerImpl(
         val BackupId = TaskId("backup")
         val RestoreId = TaskId("restore")
 
-        fun setupSyncCheckers(args: Array<String>): Boolean {
+        fun setupSyncCheckers(args: Array<String>, kmpModule: Module): Boolean {
             if (DesktopBootReceiver.isSchedulerInvocation(args)) {
                 startKoin {
                     modules(

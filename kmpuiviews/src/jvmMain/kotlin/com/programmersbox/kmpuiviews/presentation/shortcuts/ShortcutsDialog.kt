@@ -39,7 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
 import com.programmersbox.kmpuiviews.presentation.quickactions.isMacOs
-import com.programmersbox.kmpuiviews.tabs.tabShortcutCaps
+import com.programmersbox.kmpuiviews.utils.tabShortcutCaps
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.getKoin
@@ -60,7 +60,7 @@ import otakuworld.kmpuiviews.generated.resources.shortcuts_title
 
 /** Hosts [ShortcutsDialog] driven by [QuickActionsController.shortcutsOpen]; app sections come from Koin. */
 @Composable
-internal fun ShortcutsDialogHost(controller: QuickActionsController) {
+fun ShortcutsDialogHost(controller: QuickActionsController) {
     val open by controller.shortcutsOpen.collectAsState()
     val appSections = getKoin().getAll<ShortcutSection>()
     val builtIn = builtInShortcutSections(

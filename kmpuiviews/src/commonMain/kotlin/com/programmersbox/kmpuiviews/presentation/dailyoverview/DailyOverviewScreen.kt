@@ -70,7 +70,7 @@ import com.programmersbox.kmpuiviews.presentation.dailyoverview.components.HourG
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.components.StatTiles
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.components.SummaryCard
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.components.peakHourLabel
-import com.programmersbox.kmpuiviews.presentation.tabs.tabTarget
+import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalSourcesRepository

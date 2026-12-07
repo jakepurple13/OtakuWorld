@@ -63,7 +63,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.programmersbox.kmpuiviews.presentation.tabs.tabTarget
+import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.repository.MatchField
 import com.programmersbox.kmpuiviews.utils.adaptiveGridCell
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff

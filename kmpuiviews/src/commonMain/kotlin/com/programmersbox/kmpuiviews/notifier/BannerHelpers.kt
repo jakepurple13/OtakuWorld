@@ -10,13 +10,13 @@ import kotlinx.coroutines.flow.first
 import org.koin.compose.koinInject
 
 /** Holds a banner whose action targets screen-local state, so it can be dismissed when the screen leaves. */
-internal class ScreenBannerSlot {
+class ScreenBannerSlot {
     var id: BannerId? = null
 }
 
 /** The slot's banner is dismissed when the calling composable leaves composition. */
 @Composable
-internal fun rememberScreenBannerSlot(notifier: InAppNotifier): ScreenBannerSlot {
+fun rememberScreenBannerSlot(notifier: InAppNotifier): ScreenBannerSlot {
     val slot = remember { ScreenBannerSlot() }
     DisposableEffect(notifier, slot) {
         onDispose { slot.id?.let(notifier::dismiss) }
@@ -28,7 +28,7 @@ internal fun rememberScreenBannerSlot(notifier: InAppNotifier): ScreenBannerSlot
  * "Source not installed" error banner with a More options action.
  * The labels are resolved by the caller because the notifier is not suspending.
  */
-internal fun InAppNotifier.sourceMissing(
+fun InAppNotifier.sourceMissing(
     title: String,
     sourceName: String,
     missingLabel: String,
@@ -46,7 +46,7 @@ internal fun InAppNotifier.sourceMissing(
  * (timeout, swipe, close or Undo). Returns whether Undo ran. If the caller is cancelled
  * the banner is dismissed, so its Undo can no longer fire.
  */
-internal suspend fun InAppNotifier.showUndoable(
+suspend fun InAppNotifier.showUndoable(
     title: String,
     undoLabel: String,
     onUndo: suspend () -> Unit,

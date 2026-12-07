@@ -43,7 +43,7 @@ import otakuworld.kmpuiviews.generated.resources.fav_stat_sources
 import otakuworld.kmpuiviews.generated.resources.fav_stat_titles
 import otakuworld.kmpuiviews.generated.resources.fav_titles_count
 import otakuworld.kmpuiviews.generated.resources.fav_updates_off_row
-import com.programmersbox.kmpuiviews.presentation.tabs.tabTarget
+import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuTitleElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff

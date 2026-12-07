@@ -32,7 +32,7 @@ import otakuworld.kmpuiviews.generated.resources.qa_menu_actions
 import otakuworld.kmpuiviews.generated.resources.qa_menu_open_shortcut
 import otakuworld.kmpuiviews.generated.resources.qa_menu_shortcuts
 
-internal val isMacOs: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
+val isMacOs: Boolean = System.getProperty("os.name").orEmpty().startsWith("Mac", ignoreCase = true)
 
 /** Cmd+K on macOS, Ctrl+K elsewhere, with no other modifiers. */
 fun isQuickActionsShortcut(event: KeyEvent, isMac: Boolean): Boolean =

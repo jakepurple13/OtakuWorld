@@ -114,7 +114,7 @@ class DetailsNotesViewModelTest {
         val key = com.programmersbox.kmpuiviews.presentation.Screen.DetailsScreen.Details(
             "Panel Title", "d", "https%3A%2F%2Fx.com%2Fa%3Fb%3D1", "i", "src"
         )
-        val url = com.programmersbox.kmpuiviews.tabs.notesItemUrl(key)!!
+        val url = com.programmersbox.kmpuiviews.utils.notesItemUrl(key)!!
         val vm = viewModel(itemUrl = url, itemTitle = key.title)
         val __sub = backgroundScope.launch { vm.note.collect {} }
         assertNull(vm.note.value)

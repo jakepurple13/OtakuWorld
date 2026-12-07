@@ -965,6 +965,13 @@
                     "platforms": [
                         "desktop"
                     ]
+                },
+                "usesJvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
                 }
             },
             "processors": {
