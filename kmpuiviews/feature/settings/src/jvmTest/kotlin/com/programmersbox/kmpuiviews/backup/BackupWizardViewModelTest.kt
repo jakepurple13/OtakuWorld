@@ -12,6 +12,9 @@ import com.programmersbox.kmpuiviews.presentation.settings.backuprestore.BackupW
 import com.programmersbox.sharedcomponents.backup.BackupDataSummary
 import com.programmersbox.sharedcomponents.backup.BackupUiInfo
 import com.programmersbox.sharedcomponents.backup.ItemResult
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -87,6 +90,10 @@ private fun customList(name: String) = CustomList(
 
 class BackupWizardViewModelTest {
 
+    private val viewModelStore = ViewModelStore()
+
+    private fun track(vm: ViewModel) = viewModelStore.put(System.identityHashCode(vm).toString(), vm)
+
     private suspend fun awaitCondition(condition: () -> Boolean) {
         withContext(Dispatchers.Default.limitedParallelism(1)) {
             withTimeout(5_000) { while (!condition()) delay(10) }
@@ -102,12 +109,13 @@ class BackupWizardViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @AfterTest
     fun tearDown() {
+        viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
     }
 
     @Test
     fun `starts on SelectItems with all items selected`() = runTest {
-        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> })
+        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> }).also(::track)
         val state = vm.state.value
         assertEquals(BackupWizardStep.SelectItems, state.step)
         assertTrue(state.items.all { it.selected })
@@ -115,7 +123,7 @@ class BackupWizardViewModelTest {
 
     @Test
     fun `deselectAll clears selection selectAll restores it`() = runTest {
-        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> })
+        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> }).also(::track)
         vm.deselectAll()
         assertTrue(vm.state.value.items.none { it.selected })
         vm.selectAll()
@@ -124,7 +132,7 @@ class BackupWizardViewModelTest {
 
     @Test
     fun `toggleSelected flips a single item`() = runTest {
-        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> })
+        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> }).also(::track)
         vm.toggleSelected("a")
         assertEquals(false, vm.state.value.items.first { it.uiInfo.key == "a" }.selected)
         assertEquals(true, vm.state.value.items.first { it.uiInfo.key == "b" }.selected)
@@ -137,7 +145,7 @@ class BackupWizardViewModelTest {
             listOf(FakeUiInfo("a"), FakeUiInfo("b")),
             resultsFlow = flowOf(emptyList()),
             startBackup = { file, keys, listIds -> startedWith = Triple(file, keys, listIds) },
-        )
+        ).also(::track)
         vm.toggleSelected("b")
         vm.goToReview()
         assertEquals(BackupWizardStep.Review, vm.state.value.step)
@@ -155,7 +163,7 @@ class BackupWizardViewModelTest {
             listOf(FakeUiInfo("a"), FakeUiInfo("b")),
             resultsFlow = results,
             startBackup = { _, _, _ -> },
-        )
+        ).also(::track)
         vm.goToReview()
         vm.confirm("file.zip")
         assertEquals(BackupWizardStep.Executing, vm.state.value.step)
@@ -177,7 +185,7 @@ class BackupWizardViewModelTest {
             listOf(FakeUiInfo("lists.json")),
             listDao = fakeListDao(lists),
             startBackup = { _, _, _ -> },
-        )
+        ).also(::track)
         awaitCondition { vm.state.value.items.single().subItems != null }
         val subItems = vm.state.value.items.single().subItems!!
         assertEquals(setOf("list-a", "list-b"), subItems.map { it.name }.toSet())
@@ -193,7 +201,7 @@ class BackupWizardViewModelTest {
             listDao = fakeListDao(lists),
             resultsFlow = flowOf(emptyList()),
             startBackup = { file, keys, listIds -> startedWith = Triple(file, keys, listIds) },
-        )
+        ).also(::track)
         awaitCondition { vm.state.value.items.single().subItems != null }
 
         vm.toggleListSelected("list-b")
@@ -216,7 +224,7 @@ class BackupWizardViewModelTest {
             listDao = fakeListDao(emptyList()),
             resultsFlow = flowOf(emptyList()),
             startBackup = { file, keys, listIds -> startedWith = Triple(file, keys, listIds) },
-        )
+        ).also(::track)
         awaitCondition { vm.state.value.items.single().subItems != null }
 
         vm.goToReview()
@@ -227,7 +235,7 @@ class BackupWizardViewModelTest {
 
     @Test
     fun `going back from Review keeps unselected items`() = runTest {
-        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> })
+        val vm = BackupWizardViewModel<String>(listOf(FakeUiInfo("a"), FakeUiInfo("b")), startBackup = { _, _, _ -> }).also(::track)
         vm.toggleSelected("b")
         vm.goToReview()
         vm.goToSelectItems()
@@ -243,7 +251,7 @@ class BackupWizardViewModelTest {
             listOf(FakeUiInfo("a")),
             resultsFlow = results,
             startBackup = { _, _, _ -> },
-        )
+        ).also(::track)
         vm.goToReview()
         vm.confirm("file.zip")
         assertEquals(BackupWizardStep.Executing, vm.state.value.step)
@@ -264,7 +272,7 @@ class BackupWizardViewModelTest {
             resultsFlow = results,
             startBackup = { _, _, _ -> },
             analytics = analytics,
-        )
+        ).also(::track)
         vm.goToReview()
         vm.confirm("file.zip")
         results.value = listOf(ItemResult("a", timeTaken = "1ms", success = true), ItemResult("b", timeTaken = "1ms", success = false))

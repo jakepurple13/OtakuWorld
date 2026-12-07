@@ -56,6 +56,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -193,6 +194,15 @@ class DetailsViewModelTest {
         exceptionDatabase = Room.databaseBuilder<ExceptionDatabase>(name = exceptionDbFile.absolutePath)
             .setDriver(BundledSQLiteDriver())
             .build()
+
+        // Open each DB now: a first open (driver load + schema create) can't be cancelled, so if a test
+        // tears down before the ViewModel's first read finishes, clearAndJoin would have to wait it out.
+        runBlocking {
+            itemDatabase.itemDao().getAllFavoritesSync()
+            bookmarkDatabase.bookmarkDao().getAllBookmarksSync()
+            blurHashDatabase.blurDao().getHash(null).first()
+            exceptionDatabase.exceptionDao().getExceptionCount().first()
+        }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

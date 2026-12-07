@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.debug.navmap
 
+import androidx.lifecycle.ViewModelStore
+import com.programmersbox.kmpuiviews.domain.NavGraphSource
+import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -19,6 +22,11 @@ import kotlin.test.assertNull
 class NavMapViewModelTest {
 
     private val dispatcher = StandardTestDispatcher()
+
+    private val viewModelStore = ViewModelStore()
+
+    private fun viewModel(source: NavGraphSource) = NavMapViewModel(source)
+        .also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     private val json = """
         {"app":"mangaworld","nodes":[
@@ -42,11 +50,14 @@ class NavMapViewModelTest {
     fun setUp() = Dispatchers.setMain(dispatcher)
 
     @AfterTest
-    fun tearDown() = Dispatchers.resetMain()
+    fun tearDown() {
+        viewModelStore.clearAndJoin()
+        Dispatchers.resetMain()
+    }
 
     @Test
     fun loadsGraphAndLayout() = runTest(dispatcher) {
-        val vm = NavMapViewModel { json }
+        val vm = viewModel { json }
         advanceUntilIdle()
         val state = vm.state.value
         assertFalse(state.loading)
@@ -56,7 +67,7 @@ class NavMapViewModelTest {
 
     @Test
     fun missingGraphShowsEmptyState() = runTest(dispatcher) {
-        val vm = NavMapViewModel { null }
+        val vm = viewModel { null }
         advanceUntilIdle()
         assertFalse(vm.state.value.loading)
         assertNull(vm.state.value.graph)
@@ -64,7 +75,7 @@ class NavMapViewModelTest {
 
     @Test
     fun brokenJsonShowsEmptyState() = runTest(dispatcher) {
-        val vm = NavMapViewModel { "{not json" }
+        val vm = viewModel { "{not json" }
         advanceUntilIdle()
         assertFalse(vm.state.value.loading)
         assertNull(vm.state.value.graph)
@@ -72,7 +83,7 @@ class NavMapViewModelTest {
 
     @Test
     fun focusAndWalkKeepLastSix() = runTest(dispatcher) {
-        val vm = NavMapViewModel { json }
+        val vm = viewModel { json }
         advanceUntilIdle()
         vm.focus("RecentScreen")
         assertEquals(NavMapMode.Focus, vm.state.value.mode)
@@ -89,7 +100,7 @@ class NavMapViewModelTest {
 
     @Test
     fun selectAndFilters() = runTest(dispatcher) {
-        val vm = NavMapViewModel { json }
+        val vm = viewModel { json }
         advanceUntilIdle()
         vm.select("Settings")
         assertEquals("Settings", vm.state.value.selected)
@@ -110,7 +121,7 @@ class NavMapViewModelTest {
 
     @Test
     fun searchFindsFirstMatch() = runTest(dispatcher) {
-        val vm = NavMapViewModel { json }
+        val vm = viewModel { json }
         advanceUntilIdle()
         vm.setQuery("reader")
         assertEquals("ReadViewModel.MangaReader", vm.firstMatch())

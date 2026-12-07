@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.quickactions
 
 import androidx.compose.runtime.Composable
+import androidx.lifecycle.ViewModelStore
 import com.programmersbox.telemetry.events.QuickActionUsed
 import com.programmersbox.telemetry.AnalyticsEvent
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
@@ -231,10 +232,11 @@ class QuickActionsViewModelTest {
     private lateinit var nav: RecordingNav
     private lateinit var counts: FakeCounts
     private lateinit var dailyOverviewEnabled: MutableStateFlow<Boolean>
+    private val mainDispatcher = StandardTestDispatcher()
 
     @BeforeTest
     fun setUp() {
-        Dispatchers.setMain(StandardTestDispatcher())
+        Dispatchers.setMain(mainDispatcher)
         controller = QuickActionsController()
         fakeReports = FakeReports()
         fakeHandler = FakeHandler()
@@ -245,13 +247,19 @@ class QuickActionsViewModelTest {
 
     @AfterTest
     fun tearDown() {
+        // viewModelScope runs on the virtual-time Main here, so its cancellation only finishes when that scheduler runs
+        viewModelStore.clear()
+        mainDispatcher.scheduler.advanceUntilIdle()
         Dispatchers.resetMain()
     }
 
     private val analytics = FakeAnalytics()
 
+    private val viewModelStore = ViewModelStore()
+
     private fun vm(work: FakeWork = FakeWork().also { fakeWork = it }) =
         QuickActionsViewModel(controller, work, fakeReports, fakeHandler, nav, counts, dailyOverviewEnabled, analytics)
+            .also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @Test
     fun runCheckStartsOnceAndCloses() = runTest {

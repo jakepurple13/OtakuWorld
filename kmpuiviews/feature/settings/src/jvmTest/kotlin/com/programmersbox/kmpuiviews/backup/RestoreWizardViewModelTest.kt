@@ -8,6 +8,9 @@ import com.programmersbox.kmpuiviews.presentation.settings.backuprestore.Restore
 import com.programmersbox.sharedcomponents.backup.BackupDataSummary
 import com.programmersbox.sharedcomponents.backup.BackupUiInfo
 import com.programmersbox.sharedcomponents.backup.ItemResult
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelStore
+import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -38,6 +41,10 @@ private fun customList(name: String) = CustomList(
 
 class RestoreWizardViewModelTest {
 
+    private val viewModelStore = ViewModelStore()
+
+    private fun track(vm: ViewModel) = viewModelStore.put(System.identityHashCode(vm).toString(), vm)
+
     private suspend fun awaitCondition(condition: () -> Boolean) {
         withContext(Dispatchers.Default.limitedParallelism(1)) {
             withTimeout(5_000) { while (!condition()) delay(10) }
@@ -53,6 +60,7 @@ class RestoreWizardViewModelTest {
     @OptIn(ExperimentalCoroutinesApi::class)
     @AfterTest
     fun tearDown() {
+        viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
     }
 
@@ -64,7 +72,7 @@ class RestoreWizardViewModelTest {
             uiInfos = listOf(a, b),
             peekZip = { mapOf("a" to BackupDataSummary(itemCount = 5)) },
             startRestore = { _, _, _ -> },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.step == RestoreWizardStep.SelectItems }
@@ -83,7 +91,7 @@ class RestoreWizardViewModelTest {
             peekZip = { mapOf("a" to BackupDataSummary(itemCount = 1)) },
             resultsFlow = flowOf(emptyList()),
             startRestore = { file, keys, listIds -> called = Triple(file, keys, listIds) },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.step == RestoreWizardStep.SelectItems }
@@ -102,7 +110,7 @@ class RestoreWizardViewModelTest {
             peekZip = { mapOf("a" to BackupDataSummary(itemCount = 1)) },
             resultsFlow = results,
             startRestore = { _, _, _ -> },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.step == RestoreWizardStep.SelectItems }
@@ -125,7 +133,7 @@ class RestoreWizardViewModelTest {
             peekZip = { mapOf("lists.json" to BackupDataSummary(itemCount = 2)) },
             peekListContents = { zipLists },
             startRestore = { _, _, _ -> },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.items.singleOrNull()?.subItems != null }
@@ -145,7 +153,7 @@ class RestoreWizardViewModelTest {
             peekListContents = { zipLists },
             resultsFlow = flowOf(emptyList()),
             startRestore = { file, keys, listIds -> called = Triple(file, keys, listIds) },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.items.singleOrNull()?.subItems != null }
@@ -167,7 +175,7 @@ class RestoreWizardViewModelTest {
             peekListContents = { emptyList() },
             resultsFlow = flowOf(emptyList()),
             startRestore = { file, keys, listIds -> called = Triple(file, keys, listIds) },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.items.singleOrNull()?.subItems != null }
@@ -183,7 +191,7 @@ class RestoreWizardViewModelTest {
             uiInfos = listOf(RestoreFakeUiInfo("a")),
             peekZip = { error("corrupt zip") },
             startRestore = { _, _, _ -> },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.error != null }
@@ -198,7 +206,7 @@ class RestoreWizardViewModelTest {
             uiInfos = listOf(RestoreFakeUiInfo("a"), RestoreFakeUiInfo("b")),
             peekZip = { mapOf("a" to BackupDataSummary(), "b" to BackupDataSummary()) },
             startRestore = { _, _, _ -> },
-        )
+        ).also(::track)
 
         vm.pickFile("file.zip")
         awaitCondition { vm.state.value.step == RestoreWizardStep.SelectItems }
