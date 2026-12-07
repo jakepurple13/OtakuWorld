@@ -1,9 +1,9 @@
 package com.programmersbox.kmpuiviews.domain.exceptions
 
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures.asura403
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures.backupFailure
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures.comickJson
-import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionFixtures.mangaDexTimeout
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.asura403
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.backupFailure
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.comickJson
+import com.programmersbox.kmpuiviews.testing.ExceptionFixtures.mangaDexTimeout
 import com.programmersbox.kmpuiviews.domain.updatecheck.KnownError
 import kotlinx.datetime.LocalDateTime
 import kotlinx.datetime.TimeZone

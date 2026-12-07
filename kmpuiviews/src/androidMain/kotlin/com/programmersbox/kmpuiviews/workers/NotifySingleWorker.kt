@@ -5,7 +5,7 @@ import com.programmersbox.kmpuiviews.telemetry.koinCrashReporter
 import androidx.work.CoroutineWorker
 import androidx.work.WorkerParameters
 import com.programmersbox.favoritesdatabase.NotificationItem
-import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenInterface
+import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 

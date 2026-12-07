@@ -66,6 +66,11 @@ gradlePlugin {
             implementationClass = "plugins.MultiplatformApplicationPlugin"
         }
 
+        register("otaku-kmpui-module") {
+            id = "otaku-kmpui-module"
+            implementationClass = "plugins.KmpUiModulePlugin"
+        }
+
         register("otaku-benchmark") {
             id = "otaku-benchmark"
             implementationClass = "plugins.BenchmarkPlugin"

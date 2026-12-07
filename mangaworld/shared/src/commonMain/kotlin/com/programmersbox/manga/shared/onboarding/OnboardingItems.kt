@@ -77,9 +77,9 @@ import com.programmersbox.datastore.mangasettings.PageIndicatorStyle
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
-import com.programmersbox.kmpuiviews.presentation.onboarding.HeroShape
-import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScope
-import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingStepSpec
+import com.programmersbox.kmpuiviews.utils.HeroShape
+import com.programmersbox.kmpuiviews.utils.OnboardingScope
+import com.programmersbox.kmpuiviews.utils.OnboardingStepSpec
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingTags
 import com.programmersbox.kmpuiviews.presentation.onboarding.frame.StepLayout
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.onboardingReducedMotion

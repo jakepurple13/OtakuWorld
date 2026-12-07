@@ -6,8 +6,8 @@ import androidx.compose.material.icons.filled.LocalCafe
 import androidx.compose.material.icons.filled.RocketLaunch
 import androidx.compose.material.icons.filled.SportsMartialArts
 import com.programmersbox.anime.shared.onboarding.playerSetupStep
-import com.programmersbox.kmpuiviews.presentation.onboarding.GenreCard
-import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingAppConfig
+import com.programmersbox.kmpuiviews.utils.GenreCard
+import com.programmersbox.kmpuiviews.utils.OnboardingAppConfig
 import com.programmersbox.kmpuiviews.utils.composables.transitions.rememberChapterRevealOrigin
 import com.programmersbox.telemetry.events.DownloadStarted
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
@@ -116,7 +116,7 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.SystemAlerter
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.workers.workerDisplay
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadWorker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit

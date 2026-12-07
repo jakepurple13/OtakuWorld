@@ -23,6 +23,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreen
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScreen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentView
+import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.behavior.ContentReadingScreen
@@ -122,7 +123,8 @@ private fun EntryProviderScope<NavKey>.settingsEntryGraph(
         SettingScreen(
             composeSettingsDsl = customPreferences,
             navigationActions = navigationActions,
-            accountSettings = {}
+            accountSettings = {},
+            quickActionsBolt = { QuickActionsBolt() },
         )
     }
 

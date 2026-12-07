@@ -14,8 +14,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.tips.TapBarsDemo
-import com.programmersbox.kmpuiviews.presentation.tips.TipGesture
-import com.programmersbox.kmpuiviews.presentation.tips.TipsScope
+import com.programmersbox.kmpuiviews.utils.TipGesture
+import com.programmersbox.kmpuiviews.utils.TipsScope
 
 val novelTips: TipsScope.() -> Unit = {
     tip(

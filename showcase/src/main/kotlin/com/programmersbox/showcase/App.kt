@@ -61,9 +61,9 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.BaseWindow
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroup
 import com.programmersbox.kmpuiviews.presentation.navigation.scenestrategy.BottomSheetSceneStrategy
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.general.AmoledModeSetting
-import com.programmersbox.kmpuiviews.presentation.settings.general.ExpressivenessSetting
+import com.programmersbox.kmpuiviews.presentation.components.settings.ExpressivenessSetting
 import com.programmersbox.kmpuiviews.presentation.settings.general.ThemeSetting
 import com.programmersbox.showcase.annotations.ShowcaseEntry
 import com.programmersbox.showcase.annotations.ShowcaseRegistryProvider
