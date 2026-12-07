@@ -3,8 +3,6 @@ package com.programmersbox.mangaworldbaselineprofile
 import androidx.benchmark.macro.junit4.BaselineProfileRule
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.filters.LargeTest
-import androidx.test.uiautomator.By
-import androidx.test.uiautomator.Direction
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,30 +27,17 @@ class BaselineProfileGenerator {
     val rule = BaselineProfileRule()
 
     @Test
-    fun startupAndScroll() {
-        rule.collect(packageName = targetAppId) {
-            pressHome()
-            startActivityAndWait()
+    fun startup() = rule.collect(packageName = targetAppId, includeInStartupProfile = true) {
+        pressHome()
+        startActivityAndWait()
+        waitForRecent()
+    }
 
-            // Wait for content to load
-            Thread.sleep(2_000)
-
-            // Scroll the main browse list — finds the first scrollable container
-            val list = device.findObject(By.scrollable(true))
-            if (list != null) {
-                list.setGestureMargin(device.displayWidth / 5)
-                list.fling(Direction.DOWN)
-                list.fling(Direction.DOWN)
-                list.fling(Direction.UP)
-            }
-
-            // Tap the first list item to warm up detail screen composition
-            val firstItem = device.findObject(By.clickable(true).depth(4))
-            if (firstItem != null) {
-                firstItem.click()
-                Thread.sleep(1_500)
-                device.pressBack()
-            }
-        }
+    @Test
+    fun browseAndOpen() = rule.collect(packageName = targetAppId) {
+        pressHome()
+        startActivityAndWait()
+        waitForRecent()
+        browseAndOpen()
     }
 }

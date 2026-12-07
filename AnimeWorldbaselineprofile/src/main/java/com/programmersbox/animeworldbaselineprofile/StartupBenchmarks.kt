@@ -74,12 +74,10 @@ class StartupBenchmarks {
         setupBlock = { pressHome() },
         measureBlock = {
             startActivityAndWait()
-            Thread.sleep(1_000)
-            val list = device.findObject(By.scrollable(true))
-            if (list != null) {
-                list.setGestureMargin(device.displayWidth / 5)
-                repeat(3) { list.fling(Direction.DOWN) }
-            }
+            waitForRecent()
+            val list = device.findObject(By.res("recent_list"))
+            list.setGestureMargin(device.displayWidth / 5)
+            repeat(3) { list.fling(Direction.DOWN) }
         },
     )
 
