@@ -41,6 +41,13 @@ fun MacrobenchmarkScope.browseAndOpen() {
         error("Reader never appeared")
     }
 
+    // Let the short sample clip finish: the player closes itself on end and saves position 0.
+    // Leaving mid-clip saves the position, so the next iteration resumes near the end and the
+    // player is gone again before UiAutomator sees it.
+    if (!device.wait(Until.hasObject(By.res("chapter_row")), 60_000)) {
+        error("Player never closed after the clip ended")
+    }
+
     repeat(3) {
         if (device.hasObject(By.res(RECENT_LIST))) return
         device.pressBack()
