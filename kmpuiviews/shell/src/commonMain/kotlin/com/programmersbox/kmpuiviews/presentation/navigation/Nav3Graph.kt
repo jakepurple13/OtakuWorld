@@ -34,6 +34,7 @@ import com.programmersbox.kmpuiviews.presentation.notifications.CatchUpScreen
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreen
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScreen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentView
+import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.AboutScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.AppInfoScreen
@@ -188,7 +189,8 @@ fun buildKmpGraph(): Module = module {
                 if (appConfig.buildType == BuildType.Full) {
                     genericInfo.AccountSettings()
                 }
-            }
+            },
+            quickActionsBolt = { QuickActionsBolt() },
         )
     }
 

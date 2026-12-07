@@ -19,6 +19,8 @@ kotlin {
     sourceSets {
         commonMain {
             dependencies {
+                implementation(projects.favoritesdatabase)
+                implementation(commonLibs.androidx.navigation3.runtime)
                 implementation(commonLibs.material3.window.size)
             }
         }

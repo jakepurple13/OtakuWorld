@@ -1,4 +1,4 @@
-package com.programmersbox.kmpuiviews.presentation.components
+package com.programmersbox.kmpuiviews.presentation.quickactions
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.BoundsTransform
@@ -27,10 +27,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.kmpuiviews.presentation.quickactions.ManualCheckState
-import com.programmersbox.kmpuiviews.presentation.quickactions.OpenOrigin
-import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
-import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsViewModel
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.LocalSharedElementScope
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -41,7 +37,7 @@ import otakuworld.kmpuiviews.generated.resources.quick_actions
 const val QuickActionsSharedKey = "quick-actions-card"
 
 /** Open grows with the default spatial spring; close shrinks back with the faster one. */
-fun quickActionsBoundsTransform(opening: Boolean, motion: MotionScheme) = BoundsTransform { _, _ ->
+internal fun quickActionsBoundsTransform(opening: Boolean, motion: MotionScheme) = BoundsTransform { _, _ ->
     if (opening) motion.defaultSpatialSpec()
     else motion.fastSpatialSpec()
 }

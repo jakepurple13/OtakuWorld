@@ -71,8 +71,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.motion.DailyOverviewSharedKey
-import com.programmersbox.kmpuiviews.presentation.components.QuickActionsSharedKey
-import com.programmersbox.kmpuiviews.presentation.components.quickActionsBoundsTransform
 import com.programmersbox.kmpuiviews.motion.dailyOverviewBoundsTransform
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier

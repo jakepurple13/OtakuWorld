@@ -57,7 +57,6 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
-import com.programmersbox.kmpuiviews.presentation.components.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.search.SettingsScreenDisplayNames
 import com.programmersbox.kmpuiviews.presentation.settings.search.SettingsSearchViewModel
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
@@ -78,6 +77,7 @@ fun SettingScreen(
     composeSettingsDsl: ComposeSettingsDsl,
     navigationActions: NavigationActions = LocalNavActions.current,
     accountSettings: @Composable () -> Unit = {},
+    quickActionsBolt: @Composable () -> Unit = {},
 ) {
     val viewModelStoreOwner = rememberViewModelStoreOwner()
     val viewModel = koinViewModel<SettingsSearchViewModel>(
@@ -115,7 +115,7 @@ fun SettingScreen(
                         }
                     },
                     actions = {
-                        QuickActionsBolt()
+                        quickActionsBolt()
                         SyncIconComposable(modifier = Modifier.padding(horizontal = 16.dp))
                     },
                     scrollBehavior = scrollBehavior,
