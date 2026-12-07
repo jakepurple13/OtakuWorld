@@ -61,7 +61,8 @@ jobs:
 
       # Compile everything before any emulator starts. Compiling while the emulator runs starved the
       # 16 GB runner (the job died mid-dex with no Gradle error). The generate steps below then only
-      # install and run the journeys; their compile tasks are up to date.
+      # install and run the journeys; their compile tasks are up to date. Stop both daemons and give
+      # the emulator steps a small Gradle heap so the emulator isn't OOM-killed mid-journey.
       - name: Build apps and profile journeys
         run: >
           ./gradlew
@@ -69,6 +70,7 @@ jobs:
           :animeworld:assembleNoFirebaseNonMinifiedRelease :AnimeWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
           :novelworld:assembleNoFirebaseNonMinifiedRelease :NovelWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
           && ./gradlew --stop
+          && (pkill -f KotlinCompileDaemon || true)
 
       # Generate profiles for all three apps in one emulator session.
       # useConnectedDevices = true in BenchmarkPlugin — the emulator runner provides the device.
@@ -84,7 +86,7 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :mangaworld:generateBaselineProfile
+          script: ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :mangaworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (AnimeWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -95,7 +97,7 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :animeworld:generateBaselineProfile
+          script: ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :animeworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (NovelWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -106,7 +108,14 @@ jobs:
           target: default
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :novelworld:generateBaselineProfile
+          script: ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :novelworld:generateBaselineProfile
+
+      # If a generate step dies, show whether the kernel OOM-killed the emulator or Gradle.
+      - name: Memory diagnostics
+        if: failure()
+        run: |
+          free -m
+          sudo dmesg | grep -iE "killed process|out of memory" | tail -20 || true
 
       # Land generated baseline-prof.txt files via a PR (develop is protected, direct push is not allowed).
       # The plugin writes to: <app>/src/main/generated/baselineProfiles/baseline-prof.txt
