@@ -30,7 +30,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun startupAndScroll() {
-        rule.collect(packageName = "com.programmersbox.mangaworld") {
+        rule.collect(packageName = targetAppId) {
             pressHome()
             startActivityAndWait()
 

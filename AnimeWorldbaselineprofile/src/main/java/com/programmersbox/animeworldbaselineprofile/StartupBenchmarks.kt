@@ -44,7 +44,7 @@ class StartupBenchmarks {
 
     @Test
     fun warmStartCompilationBaselineProfiles() = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.WARM,
@@ -55,7 +55,7 @@ class StartupBenchmarks {
 
     @Test
     fun hotStartCompilationBaselineProfiles() = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.HOT,
@@ -66,7 +66,7 @@ class StartupBenchmarks {
 
     @Test
     fun scrollListFrameTiming() = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.WARM,
@@ -84,7 +84,7 @@ class StartupBenchmarks {
     )
 
     private fun startupBenchmark(compilationMode: CompilationMode) = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = compilationMode,
         startupMode = StartupMode.COLD,
@@ -92,8 +92,4 @@ class StartupBenchmarks {
         setupBlock = { pressHome() },
         measureBlock = { startActivityAndWait() },
     )
-
-    companion object {
-        private const val PACKAGE_NAME = "com.programmersbox.animeworld"
-    }
 }
