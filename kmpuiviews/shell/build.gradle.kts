@@ -40,6 +40,7 @@ kotlin {
                 implementation(commonLibs.kmpalette.core)
                 implementation(projects.favoritesdatabase)
                 api(projects.kmpuiviews.feature.translation)
+                api(projects.kmpuiviews.feature.screensaver)
                 implementation(projects.kmpmodels.extensioninterfaces)
                 implementation(projects.sharedutils.kmpextensionloader)
                 implementation(projects.sharedutils.jsextensionloader)
