@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
@@ -84,6 +86,17 @@ class DownloadViewModel(
     fun delete(downloadedChapters: DownloadedChapters) {
         viewModelScope.launch(Dispatchers.IO) {
             downloadedMediaHandler.delete(downloadedChapters)
+        }
+    }
+
+    /**
+     * Deletes every page of each chapter in [chapters], [afterMillis] from now. Leaving the screen
+     * before then still deletes them.
+     */
+    fun deleteChapters(chapters: List<List<DownloadedChapters>>, afterMillis: Long = 0) {
+        viewModelScope.launch(Dispatchers.IO + NonCancellable) {
+            delay(afterMillis)
+            chapters.forEach { pages -> pages.forEach(downloadedMediaHandler::delete) }
         }
     }
 

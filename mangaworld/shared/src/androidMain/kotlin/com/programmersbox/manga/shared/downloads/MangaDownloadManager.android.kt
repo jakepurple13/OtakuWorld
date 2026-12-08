@@ -210,10 +210,17 @@ actual class MangaDownloadManager(
         workManager.cancelAllWorkByTag(DownloadChapterWorker.DOWNLOAD_TAG)
     }
 
-    actual fun getDownloadedChapterPath(chapter: KmpChapterModel, mangaTitle: String): String? {
-        val dir = File(rootDir, "${mangaTitle.sanitize()}/${chapter.name.sanitize()}")
-        return if (isCompleteChapter(dir.list())) dir.absolutePath else null
-    }
+    actual fun getDownloadedChapterPath(chapter: KmpChapterModel, mangaTitle: String): String? =
+        downloadedChapterPaths(listOf(chapter), mangaTitle)[chapter.url]
+
+    actual fun downloadedChapterPaths(chapters: List<KmpChapterModel>, mangaTitle: String): Map<String, String> =
+        DownloadSidecars
+            .chapterFolders(
+                root = rootDir,
+                byName = chapters.associate { it.url to File(rootDir, "${mangaTitle.sanitize()}/${it.name.sanitize()}") },
+                isComplete = { isCompleteChapter(it.list()) },
+            )
+            .mapValues { it.value.absolutePath }
 
     actual fun observeDownloads(): Flow<List<ChapterDownloadProgress>> =
         _activeDownloads.combine(
@@ -246,7 +253,7 @@ actual class MangaDownloadManager(
         }.orEmpty()
 
     actual fun deleteChapter(chapter: KmpChapterModel, mangaTitle: String) {
-        File(rootDir, "${mangaTitle.sanitize()}/${chapter.name.sanitize()}").deleteRecursively()
+        getDownloadedChapterPath(chapter, mangaTitle)?.let { File(it).deleteRecursively() }
         scope.launch { _dirTick.emit(Unit) }
     }
 

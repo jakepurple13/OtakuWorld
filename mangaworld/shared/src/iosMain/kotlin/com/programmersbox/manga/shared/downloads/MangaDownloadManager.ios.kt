@@ -21,6 +21,8 @@ actual class MangaDownloadManager {
         TODO("Not yet implemented")
     }
 
+    actual fun downloadedChapterPaths(chapters: List<KmpChapterModel>, mangaTitle: String): Map<String, String> = emptyMap()
+
     actual fun observeDownloads(): Flow<List<ChapterDownloadProgress>> {
         TODO("Not yet implemented")
     }
