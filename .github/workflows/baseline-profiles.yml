@@ -19,6 +19,18 @@ on:
       - '!mangaworld/src/main/generated/baselineProfiles/**'
       - '!animeworld/src/main/generated/baselineProfiles/**'
       - '!novelworld/src/main/generated/baselineProfiles/**'
+  # PRs that change the profile setup itself: journeys, example sources, test tags, this workflow.
+  # Generate only (the profile PR step is develop-only, macrobenchmarks are dispatch-only).
+  pull_request:
+    paths:
+      - 'MangaWorldbaselineprofile/**'
+      - 'AnimeWorldbaselineprofile/**'
+      - 'NovelWorldbaselineprofile/**'
+      - '.github/workflows/baseline-profiles.yml'
+      - 'buildSrc/src/main/kotlin/plugins/BenchmarkPlugin.kt'
+      - 'kmpuiviews/src/commonMain/kotlin/com/programmersbox/kmpuiviews/presentation/ProfileTags.kt'
+      - 'kmpmodels/src/commonMain/kotlin/com/programmersbox/kmpmodels/ExampleService.kt'
+      - 'sharedutils/jsextensionloader/src/androidMain/res/raw/example_*.js'
 
 # Cancel in-progress runs on the same branch — profile generation is slow
 concurrency:

@@ -158,6 +158,11 @@ The `.github/workflows/baseline-profiles.yml` workflow runs on pushes to `develo
 touch app or benchmark code, and can also be triggered manually via **Actions → Baseline Profiles &
 Macrobenchmarks → Run workflow**.
 
+Pull requests run profile generation only (no profile PR, no macrobenchmarks) when they change the
+profile setup itself: the `*baselineprofile` modules, this workflow, `BenchmarkPlugin.kt`,
+`ProfileTags.kt`, `ExampleService.kt` or the bundled `example_*.js` scripts. A PR that only moves a
+`testTag(ProfileTags.*)` call in app code does not trigger it; the next `develop` push catches that.
+
 ### What it does
 
 1. **generate-baseline-profiles** job:
