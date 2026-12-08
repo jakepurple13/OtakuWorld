@@ -152,4 +152,50 @@ class DownloadSidecarsTest {
     fun `sweep ignores missing root`() {
         assertEquals(0, DownloadSidecars.sweep(listOf(File("/nope"))))
     }
+
+    private fun chapterDir(root: File, title: String, name: String, url: String? = null): File =
+        File(root, "$title/$name").apply {
+            mkdirs()
+            File(this, "000.png").writeText("x")
+            if (url != null) DownloadSidecars.write(DownloadSidecars.chapterFile(this), sidecar.copy(chapterUrl = url))
+        }
+
+    private val anyFolder: (File) -> Boolean = { it.isDirectory }
+
+    @Test
+    fun `chapterFolders matches by sidecar url when the folder name differs`() {
+        val root = tmp()
+        val dir = chapterDir(root, "Other Title", "Chapter One", url = "https://x/c1")
+        val found = DownloadSidecars.chapterFolders(root, mapOf("https://x/c1" to File(root, "Title/Chapter 1")), anyFolder)
+        assertEquals(mapOf("https://x/c1" to dir), found)
+    }
+
+    @Test
+    fun `chapterFolders falls back to the folder name when it has no sidecar`() {
+        val root = tmp()
+        val dir = chapterDir(root, "Title", "Chapter 1")
+        val found = DownloadSidecars.chapterFolders(root, mapOf("https://x/c1" to dir), anyFolder)
+        assertEquals(mapOf("https://x/c1" to dir), found)
+    }
+
+    @Test
+    fun `chapterFolders skips a name match whose sidecar names another chapter`() {
+        val root = tmp()
+        val dir = chapterDir(root, "Title", "Chapter 1", url = "https://other/c1")
+        val found = DownloadSidecars.chapterFolders(root, mapOf("https://x/c1" to dir), anyFolder)
+        assertEquals(emptyMap(), found)
+    }
+
+    @Test
+    fun `chapterFolders leaves out folders that are not complete`() {
+        val root = tmp()
+        val dir = chapterDir(root, "Title", "Chapter 1", url = "https://x/c1")
+        val found = DownloadSidecars.chapterFolders(root, mapOf("https://x/c1" to dir)) { false }
+        assertEquals(emptyMap(), found)
+    }
+
+    @Test
+    fun `chapterFolders ignores missing root`() {
+        assertEquals(emptyMap(), DownloadSidecars.chapterFolders(File("/nope"), mapOf("a" to File("/nope/a")), anyFolder))
+    }
 }

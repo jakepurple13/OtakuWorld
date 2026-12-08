@@ -263,15 +263,22 @@ actual class MangaDownloadManager(
         }
     }
 
-    actual fun getDownloadedChapterPath(chapter: KmpChapterModel, mangaTitle: String): String? {
-        val dir = File("$rootDir/${mangaTitle.sanitize()}/${chapter.name.sanitize()}")
-        return if (isCompleteChapter(dir.list())) dir.absolutePath else null
-    }
+    actual fun getDownloadedChapterPath(chapter: KmpChapterModel, mangaTitle: String): String? =
+        downloadedChapterPaths(listOf(chapter), mangaTitle)[chapter.url]
+
+    actual fun downloadedChapterPaths(chapters: List<KmpChapterModel>, mangaTitle: String): Map<String, String> =
+        DownloadSidecars
+            .chapterFolders(
+                root = File(rootDir),
+                byName = chapters.associate { it.url to File("$rootDir/${mangaTitle.sanitize()}/${it.name.sanitize()}") },
+                isComplete = { isCompleteChapter(it.list()) },
+            )
+            .mapValues { it.value.absolutePath }
 
     actual fun observeDownloads(): Flow<List<ChapterDownloadProgress>> = _downloads.asStateFlow()
 
     actual fun deleteChapter(chapter: KmpChapterModel, mangaTitle: String) {
-        val dir = File("$rootDir/${mangaTitle.sanitize()}/${chapter.name.sanitize()}")
+        val dir = File(getDownloadedChapterPath(chapter, mangaTitle) ?: "$rootDir/${mangaTitle.sanitize()}/${chapter.name.sanitize()}")
         dir.deleteRecursively()
         // Chapters found on disk at startup are keyed by their folder path
         _downloads.update { list -> list.filter { it.chapterUrl != chapter.url && it.chapterUrl != dir.absolutePath } }

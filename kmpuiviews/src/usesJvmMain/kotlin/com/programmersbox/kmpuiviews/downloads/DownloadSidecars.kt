@@ -31,6 +31,23 @@ object DownloadSidecars {
         json.decodeFromString(DownloadSidecar.serializer(), target.readText())
     }.getOrNull()
 
+    /**
+     * The downloaded folder of each chapter in [byName] (chapter url to the `root/<title>/<chapter>`
+     * folder its names give), keyed by url. A sidecar's chapter url decides; a folder with no sidecar,
+     * saved before sidecars existed, matches by name. Only folders [isComplete] accepts count.
+     */
+    fun chapterFolders(root: File, byName: Map<String, File>, isComplete: (File) -> Boolean): Map<String, File> {
+        val bySidecar = root.listFiles().orEmpty()
+            .filter { it.isDirectory }
+            .flatMap { title -> title.listFiles().orEmpty().filter { it.isDirectory } }
+            .mapNotNull { dir -> read(chapterFile(dir))?.let { it.chapterUrl to dir } }
+            .toMap()
+        return byName.mapNotNull { (url, named) ->
+            val dir = bySidecar[url] ?: named.takeIf { !chapterFile(it).exists() }
+            dir?.takeIf(isComplete)?.let { url to it }
+        }.toMap()
+    }
+
     /** Deletes sidecars whose pages/video are gone. Returns the number of files deleted. */
     fun sweep(roots: List<File>): Int = roots.filter { it.isDirectory }.sumOf { sweepDir(it, 0) }
 

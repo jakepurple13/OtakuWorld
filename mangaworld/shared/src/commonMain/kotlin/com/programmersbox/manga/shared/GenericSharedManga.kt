@@ -113,9 +113,7 @@ abstract class GenericSharedManga(
                     val diskKey = activeDownloads.map { it.chapterUrl to it.state::class }
                     if (diskKey != diskCheckedFor) {
                         diskCheckedFor = diskKey
-                        onDisk = chapters
-                            .filter { mangaDownloadManager.getDownloadedChapterPath(it, mangaTitle) != null }
-                            .mapTo(mutableSetOf()) { it.url }
+                        onDisk = mangaDownloadManager.downloadedChapterPaths(chapters, mangaTitle).keys
                     }
                     chapters.associate { chapter ->
                         chapter.url to when (val s = byUrl[chapter.url]?.state) {

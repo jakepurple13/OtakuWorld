@@ -45,6 +45,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
@@ -109,9 +110,11 @@ class ReadViewModel(
             .firstOrNull { it.chapterListIndex == currentChapter }
             ?.isDownloaded ?: false
 
-    private fun chapterFlow(chapter: KmpChapterModel): Flow<List<String>> {
-        val localPath = mangaDownloadManager.getDownloadedChapterPath(chapter, title)
-        return if (localPath != null) {
+    // Finding the download can scan every sidecar, so it runs on IO
+    private fun chapterFlow(chapter: KmpChapterModel): Flow<List<String>> = flow {
+        val localPath = withContext(Dispatchers.IO) { mangaDownloadManager.getDownloadedChapterPath(chapter, title) }
+        if (localPath != null) {
+            addToFavorites = addToFavorites.copy(readDownloaded = true)
             flow {
                 PlatformFile(localPath)
                     .list()
@@ -123,6 +126,7 @@ class ReadViewModel(
             }
                 .catch { emit(emptyList()) }
                 .flowOn(Dispatchers.IO)
+                .let { emitAll(it) }
         } else {
             chapter
                 .getChapterInfo()
@@ -130,6 +134,7 @@ class ReadViewModel(
                     headers.putAll(storages.flatMap { h -> h.headers.toList() })
                     storages.mapNotNull(KmpStorage::link)
                 }
+                .let { emitAll(it) }
         }
     }
 
@@ -222,7 +227,7 @@ class ReadViewModel(
 
     val currentChapterModel by derivedStateOf { list.getOrNull(currentChapter) }
 
-    var addToFavorites by mutableStateOf(FavoriteChecker(false, 0))
+    var addToFavorites by mutableStateOf(FavoriteChecker(false, 0, readDownloaded = mangaReader.downloaded))
 
     // The open page editor and its edits live here so a configuration change keeps them
     var pageEdit by mutableStateOf<PageEditRequest?>(null)
@@ -239,8 +244,14 @@ class ReadViewModel(
         pageEditorState = null
     }
 
-    data class FavoriteChecker(val hasShown: Boolean, val count: Int, val isFavorite: Boolean = false) {
-        val shouldShow: Boolean = !hasShown && count > FAVORITE_CHECK && !isFavorite
+    /** [readDownloaded]: a downloaded chapter was read in this reader, so it never asks. */
+    data class FavoriteChecker(
+        val hasShown: Boolean,
+        val count: Int,
+        val isFavorite: Boolean = false,
+        val readDownloaded: Boolean = false,
+    ) {
+        val shouldShow: Boolean = !hasShown && count > FAVORITE_CHECK && !isFavorite && !readDownloaded
     }
 
     var chapters: List<ChapterWatched> by mutableStateOf(emptyList())

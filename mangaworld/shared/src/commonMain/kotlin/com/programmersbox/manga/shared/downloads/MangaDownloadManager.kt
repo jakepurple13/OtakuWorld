@@ -36,6 +36,9 @@ expect class MangaDownloadManager {
     fun cancelDownload(chapterUrl: String)
     fun cancelAll()
     fun getDownloadedChapterPath(chapter: KmpChapterModel, mangaTitle: String): String?
+
+    /** Folders of the downloaded [chapters], keyed by chapter url: by sidecar url, else by title and chapter name. */
+    fun downloadedChapterPaths(chapters: List<KmpChapterModel>, mangaTitle: String): Map<String, String>
     fun observeDownloads(): Flow<List<ChapterDownloadProgress>>
     fun deleteChapter(chapter: KmpChapterModel, mangaTitle: String)
 
