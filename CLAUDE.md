@@ -75,7 +75,11 @@ Flavor-specific Firebase utility implementations live in
 | Module                    | Purpose                                                                                                                         |
 |---------------------------|---------------------------------------------------------------------------------------------------------------------------------|
 | `kmpmodels`               | KMP data models (`KmpItemModel`, `KmpInfoModel`, `KmpChapterModel`, `KmpStorage`, `KmpApiService`) — the source plugin contract |
-| `kmpuiviews`              | KMP shared UI, ViewModels, repositories, DI modules, navigation (targets: Android, JVM, iOS)                                    |
+| `kmpuiviews`              | Core (KMP: Android, JVM, iOS): domain models, repositories, workers, receivers, navactions, theme, utils, expect/actual roots; owns all compose resources (`Res`) |
+| `kmpuiviews:designsystem` | Shared composables (`presentation.components`, `presentation.tips`)                                                           |
+| `kmpuiviews:feature:*`    | One module per screen area: settings, details (+notes), onboarding, dailyoverview, favorite, notifications, translation, quickactions, globalsearch, screensaver |
+| `kmpuiviews:shell`        | Nav3 graph, Koin DI wiring, tabs, debug and small screens (recent, all, history, bookmarks, about…); depends on every module above |
+| `kmpuiviews:testing`      | Shared test fakes (`com.programmersbox.kmpuiviews.testing`), used by every kmpuiviews module's tests                           |
 | `UIViews`                 | Android-only shared UI layer extending `kmpuiviews`; `BaseMainActivity`, `GenericInfo` interface                                |
 | `favoritesdatabase`       | KMP Room database for favorites, history, custom lists, recommendations                                                         |
 | `datastore`               | KMP DataStore/protobuf settings handling                                                                                        |
@@ -93,6 +97,17 @@ Flavor-specific Firebase utility implementations live in
 | `showcase`                | Standalone Compose Desktop app for browsing @ShowcaseComponent-annotated composables (dev tool, not part of app runtime)        |
 | `showcase:annotations`    | `@ShowcaseComponent` annotation (KMP)                                                                                           |
 | `showcase:processor`      | KSP processor that discovers annotated composables and generates the showcase registry                                         |
+
+Where new code goes in the `kmpuiviews` modules:
+
+- New screen → a `:kmpuiviews:feature:*` module (a new module if it's a new area over ~1k lines)
+- Shared composable → `:kmpuiviews:designsystem`
+- Models, repositories, workers, expect/actual → core (`:kmpuiviews`)
+- Nav graph, DI wiring, tabs → `:kmpuiviews:shell`
+- Test fakes → `:kmpuiviews:testing`
+
+Features never depend on each other or on shell; cross-feature navigation goes through the `NavKey`s
+in core. Apps depend on `:kmpuiviews:shell`.
 
 ## Source plugin architecture
 
@@ -125,7 +140,7 @@ Koin:
 ## Navigation
 
 Uses **Navigation3** (AndroidX). Navigation graph is built in `entryGraph()` (
-`kmpuiviews/commonMain/.../navigation/Nav3Graph.kt`). Screens are `NavKey` data objects/classes
+`kmpuiviews/shell/src/commonMain/.../navigation/Nav3Graph.kt`). Screens are `NavKey` data objects/classes
 defined in `Screen.kt`.
 
 Entries are registered with Koin's navigation3 DSL (`navigation<Key> { ... }` inside Koin modules)
@@ -141,7 +156,7 @@ accessing the nav controller.
 
 Koin is used throughout. Module registration follows this pattern:
 
-- `kmpuiviews` provides base KMP modules (`AppModule.kt`, `NavigationModule.kt`, platform
+- `kmpuiviews:shell` provides base KMP modules (`AppModule.kt`, `NavigationModule.kt`, platform
   `RepositoryModule`, `ViewModelModule`)
 - Each app module adds its own `appModule` (e.g., `mangaworld/GenericManga.kt`)
 - `UIViews` provides Android-specific additions (`di/AppModule.kt`, `di/ViewModelModule.kt`)

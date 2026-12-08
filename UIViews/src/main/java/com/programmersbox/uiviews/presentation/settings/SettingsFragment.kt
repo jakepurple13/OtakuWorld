@@ -3,6 +3,7 @@ package com.programmersbox.uiviews.presentation.settings
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
+import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.uiviews.utils.PreviewTheme
@@ -16,6 +17,7 @@ private fun SettingsPreview() {
         SettingScreen(
             composeSettingsDsl = ComposeSettingsDsl(),
             accountSettings = {},
+            quickActionsBolt = { QuickActionsBolt() },
         )
     }
 }

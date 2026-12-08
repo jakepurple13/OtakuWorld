@@ -164,6 +164,7 @@ kotlin {
 
         commonTest {
             dependencies {
+                implementation(projects.kmpuiviews.testing)
                 implementation(commonLibs.kotlin.test)
                 implementation(commonLibs.coroutinesTest)
                 implementation(commonLibs.turbine)
@@ -310,6 +311,7 @@ ksp {
 
 buildkonfig {
     packageName = "com.programmersbox.kmpuiviews"
+    exposeObjectWithName = "BuildKonfig"
 
     defaultConfigs {
         buildConfigField(

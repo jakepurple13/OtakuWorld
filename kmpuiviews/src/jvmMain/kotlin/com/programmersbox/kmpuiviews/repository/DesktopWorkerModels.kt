@@ -1,10 +1,10 @@
 package com.programmersbox.kmpuiviews.repository
 
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplayRegistry
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoModel
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerProgress
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerState
+import com.programmersbox.kmpuiviews.workers.WorkerDisplayRegistry
+import com.programmersbox.kmpuiviews.workers.WorkerIcon
+import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
+import com.programmersbox.kmpuiviews.workers.WorkerProgress
+import com.programmersbox.kmpuiviews.workers.WorkerState
 import dev.nucleusframework.scheduler.LastTaskResult
 import dev.nucleusframework.scheduler.TaskId
 import dev.nucleusframework.scheduler.TaskInfo

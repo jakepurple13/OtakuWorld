@@ -16,7 +16,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** What a cover-seeded color scheme is built from */
-internal data class SchemeInputs(
+data class SchemeInputs(
     val seedColor: Color,
     val isDark: Boolean,
     val isAmoled: Boolean,
@@ -27,7 +27,7 @@ internal data class SchemeInputs(
  * Holds the last cover-seeded scheme Details built, so a reader opened from Details can show it on
  * its first frame instead of rebuilding it (hundreds of ms on low-end devices)
  */
-internal object SeedSchemeCache {
+object SeedSchemeCache {
     private var last: Pair<SchemeInputs, ColorScheme>? = null
 
     fun get(inputs: SchemeInputs): ColorScheme? = last?.takeIf { it.first == inputs }?.second

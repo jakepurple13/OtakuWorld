@@ -50,8 +50,8 @@ import com.programmersbox.kmpuiviews.presentation.settings.general.blur.BlurGrou
 import com.programmersbox.kmpuiviews.utils.ComponentState
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.adaptiveGridCell
-import com.programmersbox.kmpuiviews.presentation.onboarding.GenreCard
-import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingAppConfig
+import com.programmersbox.kmpuiviews.utils.GenreCard
+import com.programmersbox.kmpuiviews.utils.OnboardingAppConfig
 import com.programmersbox.novel.shared.onboarding.readingComfortStep
 import com.programmersbox.novel.shared.reader.NovelReadView
 import com.programmersbox.novel.shared.reader.ReadViewModel

@@ -30,7 +30,7 @@ import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.telemetry.CrashReporter
 import org.koin.compose.koinInject
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
-import com.programmersbox.kmpuiviews.presentation.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.utils.ComposableUtils
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import io.kamel.image.KamelImage

@@ -15,7 +15,19 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
+                ":kmpuiviews:shell",
                 ":sharedcomponents",
                 ":sharedtools",
                 ":sharedutils",
@@ -40,7 +52,19 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
+                ":kmpuiviews:shell",
                 ":sharedcomponents",
                 ":sharedtools",
                 ":sharedutils:jsextensionloader",
@@ -64,7 +88,19 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
+                ":kmpuiviews:shell",
                 ":mangaworld",
                 ":mangaworld:shared",
                 ":mihonsupport",
@@ -90,7 +126,19 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
+                ":kmpuiviews:shell",
                 ":mangaworld:desktop",
                 ":mangaworld:shared",
                 ":mihonsupport",
@@ -114,7 +162,19 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
+                ":kmpuiviews:shell",
                 ":novelworld",
                 ":novelworld:shared",
                 ":sharedcomponents",
@@ -137,7 +197,19 @@
                 ":kmpmodels",
                 ":kmpmodels:extensioninterfaces",
                 ":kmpuiviews",
+                ":kmpuiviews:designsystem",
+                ":kmpuiviews:feature:dailyoverview",
+                ":kmpuiviews:feature:details",
+                ":kmpuiviews:feature:favorite",
+                ":kmpuiviews:feature:globalsearch",
+                ":kmpuiviews:feature:notifications",
+                ":kmpuiviews:feature:onboarding",
+                ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:screensaver",
+                ":kmpuiviews:feature:settings",
+                ":kmpuiviews:feature:translation",
                 ":kmpuiviews:koogintegration",
+                ":kmpuiviews:shell",
                 ":novelworld:desktop",
                 ":novelworld:shared",
                 ":sharedcomponents",
@@ -278,7 +350,19 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
                         ":sharedcomponents",
                         ":sharedtools",
                         ":sharedutils:jsextensionloader",
@@ -354,7 +438,19 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
                         ":sharedcomponents",
                         ":sharedtools",
                         ":sharedutils:jsextensionloader",
@@ -375,7 +471,19 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
                         ":sharedcomponents",
                         ":sharedtools",
                         ":sharedutils",
@@ -844,6 +952,798 @@
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:designsystem": {
+            "dir": "kmpuiviews/designsystem",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "skikoMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature": {
+            "dir": "kmpuiviews/feature",
+            "kind": "other",
+            "sourceSets": {
+                
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                
+            }
+        },
+        ":kmpuiviews:feature:dailyoverview": {
+            "dir": "kmpuiviews/feature/dailyoverview",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "usesJvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:details": {
+            "dir": "kmpuiviews/feature/details",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:favorite": {
+            "dir": "kmpuiviews/feature/favorite",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:globalsearch": {
+            "dir": "kmpuiviews/feature/globalsearch",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:notifications": {
+            "dir": "kmpuiviews/feature/notifications",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:onboarding": {
+            "dir": "kmpuiviews/feature/onboarding",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:quickactions": {
+            "dir": "kmpuiviews/feature/quickactions",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:screensaver": {
+            "dir": "kmpuiviews/feature/screensaver",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:settings": {
+            "dir": "kmpuiviews/feature/settings",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "usesJvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:feature:translation": {
+            "dir": "kmpuiviews/feature/translation",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
                         ":sharedutils:jsextensionloader",
@@ -915,6 +1815,159 @@
                 }
             }
         },
+        ":kmpuiviews:shell": {
+            "dir": "kmpuiviews/shell",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "usesJvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":kmpuiviews:testing": {
+            "dir": "kmpuiviews/testing",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":mangaworld": {
             "dir": "mangaworld",
             "kind": "android",
@@ -977,7 +2030,19 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
                         ":mangaworld:desktop",
                         ":mangaworld:shared",
                         ":mihonsupport",
@@ -1047,7 +2112,19 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
                         ":mangaworld:shared",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1206,7 +2283,19 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
                         ":novelworld:desktop",
                         ":novelworld:shared",
                         ":sharedcomponents",
@@ -1274,7 +2363,19 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:dailyoverview",
+                        ":kmpuiviews:feature:details",
+                        ":kmpuiviews:feature:favorite",
+                        ":kmpuiviews:feature:globalsearch",
+                        ":kmpuiviews:feature:notifications",
+                        ":kmpuiviews:feature:onboarding",
+                        ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:screensaver",
+                        ":kmpuiviews:feature:settings",
+                        ":kmpuiviews:feature:translation",
                         ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:shell",
                         ":novelworld:shared",
                         ":sharedcomponents",
                         ":sharedtools",

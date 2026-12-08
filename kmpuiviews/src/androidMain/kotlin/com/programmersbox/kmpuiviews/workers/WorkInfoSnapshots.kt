@@ -3,7 +3,6 @@ package com.programmersbox.kmpuiviews.workers
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkQuery
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkSnapshot
 import kotlinx.coroutines.flow.Flow
 
 /** Every WorkManager work item, in any state. */

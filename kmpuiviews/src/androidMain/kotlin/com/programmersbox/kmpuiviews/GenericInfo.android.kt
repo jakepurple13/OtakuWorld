@@ -14,13 +14,11 @@ import androidx.core.net.toUri
 import androidx.fragment.app.FragmentActivity
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.presentation.Screen
-import com.programmersbox.kmpuiviews.presentation.settings.ScreensaverTypeSettings
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.DeepLinks
 import com.programmersbox.kmpuiviews.utils.composables.WidgetAddCard
 import com.programmersbox.kmpuiviews.utils.composables.widgetChecker
 import com.programmersbox.kmpuiviews.widget.notification.NotificationWidgetReceiver
-import org.koin.compose.koinInject
 
 actual interface PlatformGenericInfo : KmpGenericInfo {
     val deepLinkUri: String
@@ -74,10 +72,6 @@ actual interface PlatformGenericInfo : KmpGenericInfo {
                 description = "View saved notifications straight on your home screen!",
                 modifier = Modifier.padding(horizontal = 16.dp),
             )
-        }
-
-        layoutSettings {
-            ScreensaverTypeSettings(handling = koinInject())
         }
     }
 

@@ -18,6 +18,10 @@ jobs:
     uses: ./.github/workflows/animeworld_build.yaml
     secrets: inherit # pass all secrets
 
+  unitTests:
+    uses: ./.github/workflows/unit_tests.yaml
+    secrets: inherit # pass all secrets
+
   desktopVersion:
     name: Compute desktop version
     runs-on: ubuntu-latest
@@ -296,9 +300,9 @@ jobs:
 
   release:
     name: Release APK
-    needs: [ mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
+    needs: [ unitTests, mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
     # desktop jobs may be skipped (non-stable tag); still release the Android build then
-    if: ${{ !cancelled() && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
+    if: ${{ !cancelled() && needs.unitTests.result == 'success' && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' && startsWith(github.ref, 'refs/tags/') }}
     runs-on: ubuntu-latest
     steps:
 

@@ -59,7 +59,7 @@ dependencies {
     implementation(projects.favoritesdatabase)
     implementation(projects.sharedutils)
     api(projects.datastore)
-    api(projects.kmpuiviews)
+    api(projects.kmpuiviews.shell)
     implementation(projects.telemetry.android)
 
     //Extension Loader

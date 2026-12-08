@@ -71,6 +71,14 @@ jobs:
     with:
       IS_PRERELEASE: true
 
+  unitTests:
+    needs: checkNightly
+    if: ${{ needs.checkNightly.outputs.shouldRun == 'true' }}
+    uses: ./.github/workflows/unit_tests.yaml
+    secrets: inherit # pass all secrets
+    with:
+      IS_PRERELEASE: true
+
   desktopVersion:
     name: Compute desktop version
     needs: checkNightly
@@ -123,9 +131,9 @@ jobs:
 
   release:
     name: Release APK
-    needs: [ checkNightly, mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
-    # desktop jobs may fail or be skipped; only the Android builds gate the release
-    if: ${{ !cancelled() && needs.checkNightly.outputs.shouldRun == 'true' && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' }}
+    needs: [ checkNightly, unitTests, mangaworld, animeworld, novelworld, mangaworldDesktop, animeworldDesktop, novelworldDesktop ]
+    # desktop jobs may fail or be skipped; only the unit tests and Android builds gate the release
+    if: ${{ !cancelled() && needs.checkNightly.outputs.shouldRun == 'true' && needs.unitTests.result == 'success' && needs.mangaworld.result == 'success' && needs.animeworld.result == 'success' && needs.novelworld.result == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download all build artifacts

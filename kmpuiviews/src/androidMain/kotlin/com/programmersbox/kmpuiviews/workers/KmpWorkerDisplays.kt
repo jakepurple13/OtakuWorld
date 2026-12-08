@@ -2,8 +2,6 @@ package com.programmersbox.kmpuiviews.workers
 
 import androidx.work.ListenableWorker
 import com.programmersbox.jsextensionloader.JsExtensionUpdateWorker
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerDisplay
-import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerIcon
 import com.programmersbox.supabaseintegration.backup.FullSyncWorker
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named

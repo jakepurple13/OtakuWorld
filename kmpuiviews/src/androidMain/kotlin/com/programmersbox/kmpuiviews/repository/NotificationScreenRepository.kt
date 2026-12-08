@@ -9,7 +9,7 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.PlatformGenericInfo
-import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenInterface
+import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
 import com.programmersbox.kmpuiviews.workers.NotifySingleWorker
 import com.programmersbox.kmpuiviews.workers.SavedNotifications
