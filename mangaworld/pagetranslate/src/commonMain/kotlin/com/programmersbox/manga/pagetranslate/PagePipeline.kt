@@ -207,7 +207,7 @@ class PagePipeline(
         currentCoroutineContext().ensureActive()
         val rendered = stages.letterer().letter(cleaned, bubbles, sizeFraction)
         currentCoroutineContext().ensureActive()
-        return cache.put(result.copy(bubbles = bubbles, revision = result.revision + 1), rendered, cleaned = null)
+        return cache.put(result.copy(bubbles = bubbles), rendered, cleaned = null)
     }
 
     /** Packs, then each bubble's translation, then [clean] and letter, then the cache. */

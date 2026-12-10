@@ -63,7 +63,18 @@ class PageCacheTest {
         assertTrue(File(second.renderedPath).isFile)
         assertTrue(File(third.renderedPath).isFile)
         val dir = File(third.renderedPath).parentFile
-        assertEquals(setOf("page.json", "clean.png", "en.1.png", "es.png"), dir.list()!!.toSet())
+        assertEquals(setOf("page.json", "clean.png", "en.1.png", "es.2.png"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun put_everyPut_newFileName_evenForTheSameTarget() {
+        val cache = PageCache(tmp().absolutePath)
+        // A, B, back to A, then A again (a page read again after a From change): never a name seen before.
+        val names = listOf("en", "es", "en", "en").map { target ->
+            cache.put(result.copy(targetLang = target), img, img).renderedPath.substringAfterLast('/')
+        }
+        assertEquals(listOf("en.png", "es.1.png", "en.2.png", "en.3.png"), names)
+        assertEquals(3, assertNotNull(cache.get(result.pageUrl, "en")).result.revision)
     }
 
     @Test

@@ -9,9 +9,10 @@ import kotlinx.serialization.json.Json
 
 /**
  * On-disk cache of translated pages: `<dir>/<sha1(pageUrl)>/{page.json, clean.png, <target>.png}`.
- * A page re-lettered after a bubble edit is `<target>.<revision>.png` ([PageResult.revision]);
- * [put] keeps the rendered file the previous `page.json` pointed at (it may still be on screen)
- * and deletes older ones.
+ * Every [put] after the first bumps [PageResult.revision], and the rendered file is then
+ * `<target>.<revision>.png`: each render gets a new name, so an image loader that caches by URL
+ * never serves an older lettering. [put] keeps the rendered file the previous `page.json` pointed
+ * at (it may still be on screen) and deletes older ones.
  *
  * `page.json` always describes the latest [put]. [get] only hits when its target equals the
  * target stored in `page.json` and `<target>.png` exists, so a page cached for another target
@@ -49,20 +50,25 @@ class PageCache(private val dir: String) {
         return result to cleaned
     }
 
-    /** [cleaned] null keeps the cleaned image already cached (a bubble re-lettered on the same page). */
+    /**
+     * [cleaned] null keeps the cleaned image already cached (a bubble re-lettered on the same page).
+     * [result]'s revision is ignored: it becomes the stored revision + 1 (0 for a new page).
+     */
     fun put(result: PageResult, rendered: PixelImage, cleaned: PixelImage?): PageStage.Done {
         val base = pageDir(result.pageUrl)
-        val renderedPath = "$base/${renderedName(result.targetLang, result.revision)}"
+        val stored = readResult(base)
+        val revised = result.copy(revision = stored?.let { it.revision + 1 } ?: 0)
+        val renderedPath = "$base/${renderedName(revised.targetLang, revised.revision)}"
         val cleanedPath = "$base/clean.png"
-        val previous = readResult(base)?.let { renderedName(it.targetLang, it.revision) }
+        val previous = stored?.let { renderedName(it.targetLang, it.revision) }
         // page.json last: a get never sees a result whose images are missing.
         writeFileAtomically(renderedPath, rendered.encodePng())
         if (cleaned != null) writeFileAtomically(cleanedPath, cleaned.encodePng())
-        writeFileAtomically("$base/page.json", json.encodeToString(PageResult.serializer(), result).encodeToByteArray())
+        writeFileAtomically("$base/page.json", json.encodeToString(PageResult.serializer(), revised).encodeToByteArray())
         // The previous lettering may still be on screen (held while the new one wipes in): it goes on the next put.
-        val keep = setOf(renderedName(result.targetLang, result.revision), previous, "clean.png")
+        val keep = setOf(renderedName(revised.targetLang, revised.revision), previous, "clean.png")
         listFileNames(base).filter { it.endsWith(".png") && it !in keep }.forEach { deleteRecursively("$base/$it") }
-        return PageStage.Done(result, renderedPath, cleanedPath)
+        return PageStage.Done(revised, renderedPath, cleanedPath)
     }
 
     fun clearAll() = deleteRecursively(dir)

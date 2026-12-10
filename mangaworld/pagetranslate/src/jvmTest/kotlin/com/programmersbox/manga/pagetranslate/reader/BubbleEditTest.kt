@@ -244,6 +244,40 @@ class BubbleEditTest {
     }
 
     @Test
+    fun targetThereAndBack_newFileEachTime_andTheEditIsThere() = runTest {
+        val c = translated()
+        val paths = mutableListOf(c.done().renderedPath)
+        c.editBubble("p0", 1, "Mine")
+        runCurrent()
+        paths += c.done().renderedPath
+
+        for (target in listOf("es", "en")) {
+            c.setLanguages("ja", target, remember = true)
+            runCurrent()
+            val done = c.done()
+            assertEquals(target, done.result.targetLang)
+            assertEquals("Mine", done.result.bubbles[1].lettering)
+            paths += done.renderedPath
+        }
+        // The reader's image loader caches by URL: a name it has seen would show the old lettering.
+        assertEquals(paths.size, paths.toSet().size, paths.toString())
+        assertTrue(File(paths.last()).isFile)
+    }
+
+    @Test
+    fun fromChange_readsThePageAgain_intoANewFile() = runTest {
+        val c = translated()
+        val before = c.done().renderedPath
+
+        c.setLanguages(null, "en", remember = true)
+        runCurrent()
+        val after = c.done()
+        assertEquals("en", after.result.targetLang)
+        assertNotEquals(before, after.renderedPath)
+        assertTrue(File(after.renderedPath).isFile)
+    }
+
+    @Test
     fun edit_waitsForThePageJobAheadOfIt() = runTest {
         // p1's second bubble holds its job, and so runLock, mid-translation.
         val gate = CompletableDeferred<Unit>()

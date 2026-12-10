@@ -32,7 +32,7 @@ data class PageResult(
     val sourceLang: String,
     val targetLang: String,
     val bubbles: List<Bubble>,
-    /** Bumped on each single-bubble change, so the re-lettered page gets a new file (image loaders cache by URL). */
+    /** Set by [com.programmersbox.manga.pagetranslate.cache.PageCache.put], bumped on every put, so each render gets a new file (image loaders cache by URL). */
     val revision: Int = 0,
 )
 
