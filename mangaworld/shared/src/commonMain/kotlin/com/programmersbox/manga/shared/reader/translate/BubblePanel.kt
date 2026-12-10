@@ -98,8 +98,12 @@ internal fun BubblePanel(
     onEditingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val stage = if (url != null) remember(translation, url) { translation.pageState(url) }.collectAsState().value else null
+    // The bubbles a field can be open on. A page that stops being done or gets a new reading
+    // closes the field, so a draft never saves into another bubble.
+    val bubbleSet = (stage as? PageStage.Done)?.result?.bubbles?.map { it.text }
     // The bubble whose field is open.
-    var editing by remember(url) { mutableStateOf<Int?>(null) }
+    var editing by remember(url, bubbleSet) { mutableStateOf<Int?>(null) }
     val isEditing = editing != null
     val currentOnEditingChange by rememberUpdatedState(onEditingChange)
     DisposableEffect(isEditing) {
@@ -143,7 +147,6 @@ internal fun BubblePanel(
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 2.dp, bottom = 8.dp),
             )
             if (url != null) {
-                val stage by remember(translation, url) { translation.pageState(url) }.collectAsState()
                 when (val s = stage) {
                     is PageStage.Done -> {
                         val rows = remember(s) { s.result.bubbles.withIndex().filter { it.value.isLettered || it.value.isKept } }

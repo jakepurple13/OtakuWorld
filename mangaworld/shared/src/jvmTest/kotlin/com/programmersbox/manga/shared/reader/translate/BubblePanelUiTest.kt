@@ -168,6 +168,43 @@ class BubblePanelUiTest {
     }
 
     @Test
+    fun edit_pageStopsBeingDone_closesTheField_andSavesNothing() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p0").value = done() }
+        val editing = mutableListOf<Boolean>()
+        setContent { Panel(fake, onEditingChange = { editing += it }) }
+
+        onNodeWithTag(BUBBLE_ROW_TAG + 1).performMouseInput { doubleClick() }
+        onNodeWithTag(BUBBLE_PANEL_FIELD_TAG).performTextReplacement("DRAFT")
+        assertEquals(true, editing.last())
+
+        fake.state("p0").value = PageStage.Translating(emptyList(), 1, 1, done = 0, total = 1)
+        waitForIdle()
+        assertEquals(false, editing.last())
+        // Done again: the field stays closed and the draft went nowhere.
+        fake.state("p0").value = done()
+        waitForIdle()
+        onNodeWithTag(BUBBLE_PANEL_FIELD_TAG).assertDoesNotExist()
+        assertEquals(emptyList(), fake.calls.filter { it.startsWith("edit") })
+    }
+
+    @Test
+    fun edit_newBubbleSet_closesTheField() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p0").value = done() }
+        val editing = mutableListOf<Boolean>()
+        setContent { Panel(fake, onEditingChange = { editing += it }) }
+
+        onNodeWithTag(BUBBLE_ROW_TAG + 1).performMouseInput { doubleClick() }
+        onNodeWithTag(BUBBLE_PANEL_FIELD_TAG).assertIsDisplayed()
+        assertEquals(true, editing.last())
+        // A new reading of the page with other bubbles.
+        fake.state("p0").value = done(bubbles.map { it.copy(text = it.text.copy(left = it.text.left + 1f)) })
+        waitForIdle()
+        onNodeWithTag(BUBBLE_PANEL_FIELD_TAG).assertDoesNotExist()
+        assertEquals(false, editing.last())
+        assertEquals(emptyList(), fake.calls.filter { it.startsWith("edit") })
+    }
+
+    @Test
     fun edit_escCancels_andCallsNothing() = runComposeUiTest {
         val fake = FakeTranslation(enabled = true).apply { state("p0").value = done() }
         setContent { Panel(fake) }
