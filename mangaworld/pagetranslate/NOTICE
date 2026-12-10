@@ -13,6 +13,9 @@ OtakuWorld". Ported so far (src/jvmAndroidMain/.../onnx/):
   StageMerge.kt         <- ai/Pipeline.kt, ai/LayoutDetector.kt, ai/AnimeTextDetector.kt
   OnnxSessions.kt       <- ai/AnimeTextDetector.kt, ai/BubbleDetector.kt
   OnnxTextDetector.kt   <- ai/Pipeline.kt
+  OcrLines.kt           <- domain/OcrLines.kt, ai/PaddleOcr.kt
+  CharSpotReader.kt     <- ai/CharSpotOcr.kt
+  PaddleReader.kt       <- ai/PaddleOcr.kt
 
 Lemon MTL's own NOTICE reads, in part: "It is an independent Android port of
 koharu, the manga translation editor by Mayocream

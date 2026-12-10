@@ -8,6 +8,7 @@ package com.programmersbox.manga.pagetranslate.onnx
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import com.programmersbox.manga.pagetranslate.models.ModelFile
+import java.io.File
 import kotlin.math.min
 
 /** One [OrtEnvironment] and a lazily created [OrtSession] per model file. */
@@ -27,6 +28,9 @@ class OnnxSessions(private val modelPath: (ModelFile) -> String) : AutoCloseable
             }
         }
     }
+
+    /** A non-ONNX model file (a vocabulary or dictionary), read as UTF-8 text. */
+    fun text(file: ModelFile): String = File(modelPath(file)).readText()
 
     override fun close() = synchronized(sessions) {
         sessions.values.forEach { runCatching { it.close() } }
