@@ -68,8 +68,12 @@ class ListMoodRepository(
     }
 
     /** Pins [mood] to the list; a mood already pinned stays as it is. */
-    suspend fun pin(uuid: String, mood: String) = update(uuid) { current ->
-        if (current.any { it.equals(mood, ignoreCase = true) }) current else current + mood
+    suspend fun pin(uuid: String, mood: String) {
+        var added = false
+        update(uuid) { current ->
+            if (current.any { it.equals(mood, ignoreCase = true) }) current else (current + mood).also { added = true }
+        }
+        if (added) analytics.log(MoodTagAdded(if (Moods.isBuiltIn(mood)) MoodTagAdded.PRESET else MoodTagAdded.CUSTOM))
     }
 
     suspend fun remove(uuid: String, mood: String) = update(uuid) { it.without(mood) }
