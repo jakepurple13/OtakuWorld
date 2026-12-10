@@ -85,4 +85,17 @@ class ReaderKeysTest {
         assertEquals(ReaderType.CurlPager, ReaderType.FlipPager.nextReaderType())
         assertEquals(ReaderType.List, ReaderType.CurlPager.nextReaderType())
     }
+
+    @Test
+    fun t_togglesTranslation() {
+        assertEquals(ReaderKeyAction.Translate, action(Key.T))
+        assertNull(action(Key.T, appModifier = true))
+    }
+
+    @Test
+    fun shiftT_opensTranslationOptions_andTStillToggles() {
+        assertEquals(ReaderKeyAction.TranslateOptions, action(Key.T, shift = true))
+        assertEquals(ReaderKeyAction.Translate, action(Key.T))
+        assertNull(action(Key.T, shift = true, appModifier = true))
+    }
 }

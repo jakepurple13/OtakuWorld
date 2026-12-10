@@ -1,0 +1,519 @@
+package com.programmersbox.manga.pagetranslate
+
+import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.model.Box
+import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.stage.Cleaner
+import com.programmersbox.manga.pagetranslate.stage.Letterer
+import com.programmersbox.manga.pagetranslate.stage.StageFactory
+import com.programmersbox.manga.pagetranslate.stage.TextDetector
+import com.programmersbox.manga.pagetranslate.stage.TextReader
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import kotlin.io.path.createTempDirectory
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PagePipelineTest {
+    private val img = PixelImage(2, 2, IntArray(4) { 0xFF112233.toInt() })
+    private fun bubble(id: Int, source: String = "") = Bubble(id, Box(0f, 0f, 1f, 1f), null, false, false, source)
+
+    private class Translator(
+        val detected: String? = null,
+        val fail: Throwable? = null,
+        val reply: (String) -> String = { "T:$it" },
+        val hang: Boolean = false,
+        val ownTimeout: Boolean = false,
+    ) : TranslationHandler {
+        val calls = mutableListOf<Triple<String, String, String>>()
+        override fun translateDescription(textToTranslate: String, progress: (Boolean) -> Unit, translatedText: (String) -> Unit) = Unit
+        override suspend fun translate(textToTranslate: String) = textToTranslate
+        override suspend fun translate(text: String, source: String, target: String): String {
+            calls += Triple(text, source, target)
+            if (hang) awaitCancellation()
+            if (ownTimeout) withTimeout(1) { awaitCancellation() }
+            fail?.let { throw it }
+            return reply(text)
+        }
+
+        override suspend fun detectLanguage(text: String) = detected
+        override fun clear() = Unit
+    }
+
+    private class Stages(
+        val found: List<Bubble>,
+        val read: (SourceScript, List<Bubble>) -> List<Bubble>,
+    ) : StageFactory {
+        val log = mutableListOf<String>()
+        val scripts = mutableListOf<SourceScript>()
+        override suspend fun detector() = object : TextDetector {
+            override suspend fun detect(image: PixelImage): List<Bubble> {
+                log += "detect"; return found
+            }
+        }
+
+        override suspend fun reader(script: SourceScript) = object : TextReader {
+            override suspend fun read(image: PixelImage, bubbles: List<Bubble>): List<Bubble> {
+                log += "read"; scripts += script; return read(script, bubbles)
+            }
+        }
+
+        override suspend fun cleaner() = object : Cleaner {
+            override suspend fun clean(image: PixelImage, bubbles: List<Bubble>): PixelImage {
+                log += "clean"; return image
+            }
+        }
+
+        override fun letterer() = object : Letterer {
+            override suspend fun letter(clean: PixelImage, bubbles: List<Bubble>, sizeFraction: Float): PixelImage {
+                log += "letter"; return clean
+            }
+        }
+
+        override fun close() = Unit
+    }
+
+    private class Packs(val missing: List<String>, val onDownload: suspend (String) -> Unit = {}) : LanguagePacks {
+        val asked = mutableListOf<Pair<String, String>>()
+        val downloads = mutableListOf<String>()
+        override suspend fun missing(source: String, target: String): List<String> {
+            asked += source to target
+            return missing
+        }
+
+        override suspend fun download(code: String) {
+            downloads += code
+            onDownload(code)
+        }
+    }
+
+    private fun reads(vararg texts: String) = { _: SourceScript, b: List<Bubble> ->
+        b.mapIndexed { i, x -> x.copy(source = texts[i]) }
+    }
+
+    private fun cache() = PageCache(createTempDirectory("pp").toFile().also { it.deleteOnExit() }.absolutePath)
+
+    @Test
+    fun emitsFindingFoundLetteringDone_inOrder() = runTest {
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val out = PagePipeline(stages, Translator(), cache()).run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.Finding, out[0])
+        val found = assertIs<PageStage.Found>(out[1])
+        // The reader maps bubble boxes through these to screen space.
+        assertEquals(2 to 2, found.width to found.height)
+        assertEquals(PageStage.Translating(found.bubbles, 2, 2, done = 0, total = 1), out[2])
+        assertEquals(PageStage.Translating(found.bubbles, 2, 2, done = 1, total = 1), out[3])
+        assertEquals(PageStage.Lettering, out[4])
+        val done = assertIs<PageStage.Done>(out[5])
+        assertEquals(6, out.size)
+        assertEquals("T:こんにちは", done.result.bubbles.single().translation)
+        assertEquals(listOf("detect", "read", "clean", "letter"), stages.log)
+    }
+
+    @Test
+    fun threeBubbles_emitTranslatingAfterEachOne_inOrder() = runTest {
+        val stages = Stages(listOf(bubble(0), bubble(1), bubble(2)), reads("あ", "い", "う"))
+        val tr = Translator()
+        val out = PagePipeline(stages, tr, cache()).run("u", img, "ja", "en").toList()
+        val found = assertIs<PageStage.Found>(out[1])
+        assertEquals(
+            listOf(
+                PageStage.Finding,
+                found,
+                PageStage.Translating(found.bubbles, 2, 2, done = 0, total = 3),
+                PageStage.Translating(found.bubbles, 2, 2, done = 1, total = 3),
+                PageStage.Translating(found.bubbles, 2, 2, done = 2, total = 3),
+                PageStage.Translating(found.bubbles, 2, 2, done = 3, total = 3),
+                PageStage.Lettering,
+            ),
+            out.dropLast(1),
+        )
+        assertIs<PageStage.Done>(out.last())
+        assertEquals(listOf("あ", "い", "う"), tr.calls.map { it.first })
+    }
+
+    @Test
+    fun noBubbles_neverEmitsTranslating() = runTest {
+        val out = PagePipeline(Stages(emptyList(), reads()), Translator(), cache()).run("u", img, "ja", "en").toList()
+        assertEquals(listOf<PageStage>(PageStage.Finding, PageStage.NoText), out)
+    }
+
+    @Test
+    fun noBubbles_emitsNoText_andNeverCallsTranslator() = runTest {
+        val tr = Translator()
+        val out = PagePipeline(Stages(emptyList(), reads()), tr, cache()).run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.NoText, out.last())
+        assertTrue(tr.calls.isEmpty())
+    }
+
+    @Test
+    fun sameLanguage_skipsTranslator() = runTest {
+        val tr = Translator()
+        val stages = Stages(listOf(bubble(0)), reads("hi"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, "EN-us", "en").toList()
+        assertEquals(PageStage.SameLanguage, out.last())
+        assertTrue(tr.calls.isEmpty())
+        assertTrue("clean" !in stages.log)
+    }
+
+    @Test
+    fun translatorThrows_emitsFailed_andCachesNothing() = runTest {
+        val c = cache()
+        val tr = Translator(fail = IllegalArgumentException("bad pair"))
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("x")), tr, c).run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.Failed("Couldn't translate this page."), out.last())
+        assertEquals(null, c.get("u", "en"))
+    }
+
+    @Test
+    fun autoDetect_readsWithPaddleFirst_andKeepsItForLatinText() = runTest {
+        val tr = Translator(detected = "es")
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Found>(out[1]).sourceLang)
+        val done = assertIs<PageStage.Done>(out.last())
+        assertEquals("es", done.result.sourceLang)
+        assertEquals(Triple("hola", "es", "en"), tr.calls.single())
+    }
+
+    @Test
+    fun autoDetect_japanese_rereadsWithCharSpot() = runTest {
+        val tr = Translator(detected = "ja")
+        val stages = Stages(listOf(bubble(0))) { script, b ->
+            b.map { it.copy(source = if (script == SourceScript.Japanese) "こん\nにちは" else "garbled") }
+        }
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn, SourceScript.Japanese), stages.scripts)
+        assertEquals("ja", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+        // Japanese lines join without a space.
+        assertEquals(Triple("こんにちは", "ja", "en"), tr.calls.single())
+    }
+
+    @Test
+    fun autoDetect_kanaInPaddleText_isJapanese_evenWhenDetectorSaysZh() = runTest {
+        val tr = Translator(detected = "zh-CN")
+        val stages = Stages(listOf(bubble(0)), reads("今日こそ"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn, SourceScript.Japanese), stages.scripts)
+        assertEquals("ja", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun autoDetect_chinese_keepsPaddleText() = runTest {
+        val tr = Translator(detected = "zh")
+        val stages = Stages(listOf(bubble(0)), reads("你好"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("zh", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun chapterLanguage_startsWithItsReader_andSkipsTheProbeRead() = runTest {
+        val tr = Translator(detected = "ja")
+        val stages = Stages(listOf(bubble(0)), reads("こん"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en", chapterLang = "ja").toList()
+        assertEquals(listOf(SourceScript.Japanese), stages.scripts)
+        assertEquals("ja", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun chapterLanguage_pageThatDetectsOtherwise_usesItsOwnResult() = runTest {
+        val tr = Translator(detected = "es")
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en", chapterLang = "ja").toList()
+        assertEquals(listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun chapterLanguage_isUsed_whenDetectionFails() = runTest {
+        val tr = Translator(detected = null)
+        val stages = Stages(listOf(bubble(0)), reads("ok"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en", chapterLang = "es").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Found>(out[1]).sourceLang)
+        assertEquals("es", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun statedSource_ignoresChapterLanguage_andNeverDetects() = runTest {
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val out = PagePipeline(stages, Translator(detected = "ja"), cache()).run("u", img, "es", "en", chapterLang = "ja").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun autoDetect_undetectable_failsWithMessage() = runTest {
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("?")), Translator(detected = null), cache())
+            .run("u", img, null, "en").toList()
+        assertEquals(PageStage.Failed("Couldn't tell what language this page is in.", retryable = false), out.last())
+    }
+
+    @Test
+    fun longStrip_failsPermanently_beforeAnyStage() = runTest {
+        val c = cache()
+        val tr = Translator()
+        val stages = Stages(listOf(bubble(0)), reads("a"))
+        for (strip in listOf(PixelImage(10, 31, IntArray(310)), PixelImage(31, 10, IntArray(310)))) {
+            val out = PagePipeline(stages, tr, c).run("u", strip, "ja", "en").toList()
+            assertEquals(listOf<PageStage>(PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false)), out)
+        }
+        assertTrue(stages.log.isEmpty())
+        assertTrue(tr.calls.isEmpty())
+        assertEquals(null, c.get("u", "en"))
+
+        // 3:1 exactly still runs.
+        val out = PagePipeline(stages, tr, c).run("u", PixelImage(10, 30, IntArray(300)), "ja", "en").toList()
+        assertIs<PageStage.Done>(out.last())
+    }
+
+    @Test
+    fun outOfMemory_inAStage_emitsFailed() = runTest {
+        val stages = Stages(listOf(bubble(0))) { _, _ -> throw OutOfMemoryError("too big") }
+        val out = PagePipeline(stages, Translator(), cache()).run("u", img, "ja", "en").toList()
+        val failed = assertIs<PageStage.Failed>(out.last())
+        assertTrue(failed.retryable)
+    }
+
+    @Test
+    fun unsupportedDevice_failsWithoutRetry() = runTest {
+        val stages = Stages(listOf(bubble(0))) { _, _ -> throw PageTranslationUnsupported("Page translation isn't supported on this device") }
+        val out = PagePipeline(stages, Translator(), cache()).run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.Failed("Page translation isn't supported on this device.", retryable = false), out.last())
+    }
+
+    @Test
+    fun mihonOtherAndMulti_areAutoDetect() = runTest {
+        for (lang in listOf("other", "multi", "all")) {
+            val tr = Translator(detected = "fr")
+            val stages = Stages(listOf(bubble(0)), reads("salut"))
+            val done = assertIs<PageStage.Done>(PagePipeline(stages, tr, cache()).run("u", img, lang, "en").toList().last())
+            assertEquals("fr", done.result.sourceLang, lang)
+            assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts, lang)
+        }
+    }
+
+    @Test
+    fun cachedPage_returnsDoneWithoutStages() = runTest {
+        val c = cache()
+        val stages = Stages(listOf(bubble(0)), reads("a"))
+        val p = PagePipeline(stages, Translator(), c)
+        val first = p.run("u", img, "fr", "en").toList().last()
+        stages.log.clear()
+        val out = p.run("u", img, "fr", "en").toList()
+        assertEquals(listOf(first), out)
+        assertTrue(stages.log.isEmpty())
+    }
+
+    @Test
+    fun onlyBubbleText_reachesTranslator_normalized() = runTest {
+        val tr = Translator()
+        val stages = Stages(listOf(bubble(0), bubble(1), bubble(2)), reads("こん\nにちは", "", "Hello\n  there"))
+        PagePipeline(stages, tr, cache()).run("u", img, "ja", "en").toList()
+        assertEquals(listOf("こんにちは", "Hellothere"), tr.calls.map { it.first })
+
+        val tr2 = Translator()
+        val stages2 = Stages(listOf(bubble(0)), reads("Hello\n  there"))
+        PagePipeline(stages2, tr2, cache()).run("v", img, "en", "fr").toList()
+        assertEquals(listOf("Hello there"), tr2.calls.map { it.first })
+    }
+
+    @Test
+    fun blankTranslation_keepsBubble() = runTest {
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(reply = { "" }), cache())
+            .run("u", img, "fr", "en").toList()
+        assertEquals("", assertIs<PageStage.Done>(out.last()).result.bubbles.single().translation)
+    }
+
+    @Test
+    fun packMissing_downloadsOnce_beforeTranslating() = runTest {
+        val packs = Packs(listOf("ja"))
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val out = PagePipeline(stages, Translator(), cache(), packs, StandardTestDispatcher(testScheduler))
+            .run("u", img, "ja", "en-US").toList()
+        val found = assertIs<PageStage.Found>(out[1])
+        assertEquals(
+            listOf(
+                PageStage.Finding,
+                found,
+                PageStage.DownloadingPack("ja"),
+                PageStage.Translating(found.bubbles, 2, 2, done = 0, total = 1),
+                PageStage.Translating(found.bubbles, 2, 2, done = 1, total = 1),
+                PageStage.Lettering,
+            ),
+            out.dropLast(1),
+        )
+        assertIs<PageStage.Done>(out.last())
+        assertEquals(listOf("ja" to "en"), packs.asked)
+        assertEquals(listOf("ja"), packs.downloads)
+    }
+
+    @Test
+    fun packPresent_noDownloadStage_andNoDownload() = runTest {
+        val packs = Packs(emptyList())
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(), cache(), packs, StandardTestDispatcher(testScheduler))
+            .run("u", img, "fr", "en").toList()
+        assertTrue(out.none { it is PageStage.DownloadingPack })
+        assertIs<PageStage.Done>(out.last())
+        assertTrue(packs.downloads.isEmpty())
+    }
+
+    @Test
+    fun packDownloadNeverFinishes_failsRetryable_afterPackTimeout() = runTest {
+        val tr = Translator()
+        val packs = Packs(listOf("ja")) { awaitCancellation() }
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("あ")), tr, cache(), packs, StandardTestDispatcher(testScheduler))
+            .run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.DownloadingPack("ja"), out[out.size - 2])
+        assertEquals(
+            PageStage.Failed("Couldn't download the Japanese pack. It downloads on Wi-Fi only — connect to Wi-Fi and retry.", retryable = true),
+            out.last(),
+        )
+        assertEquals(PagePipeline.PACK_TIMEOUT.inWholeMilliseconds, currentTime)
+        assertTrue(tr.calls.isEmpty())
+    }
+
+    @Test
+    fun translateCallHangs_failsRetryable_afterTranslateTimeout() = runTest {
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(hang = true), cache(), dispatcher = StandardTestDispatcher(testScheduler))
+            .run("u", img, "fr", "en").toList()
+        assertEquals(PageStage.Failed("Translation timed out.", retryable = true), out.last())
+        assertEquals(PagePipeline.TRANSLATE_TIMEOUT.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun translatorsOwnTimeout_failsRetryable() = runTest {
+        val own = Translator(ownTimeout = true)
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), own, cache(), dispatcher = StandardTestDispatcher(testScheduler))
+            .run("u", img, "fr", "en").toList()
+        assertEquals(PageStage.Failed("Translation timed out.", retryable = true), out.last())
+    }
+
+    @Test
+    fun parentCancelDuringTranslate_emitsNoFailed() = runTest {
+        val out = mutableListOf<PageStage>()
+        val job = launch {
+            PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(hang = true), cache(), dispatcher = StandardTestDispatcher(testScheduler))
+                .run("u", img, "fr", "en").toList(out)
+        }
+        advanceTimeBy(1.seconds)
+        job.cancelAndJoin()
+        assertTrue(out.none { it is PageStage.Failed })
+    }
+
+    @Test
+    fun cancelledDuringPackDownload_emitsNoFailed() = runTest {
+        val packs = Packs(listOf("ja")) { awaitCancellation() }
+        val out = mutableListOf<PageStage>()
+        val job = launch {
+            PagePipeline(Stages(listOf(bubble(0)), reads("あ")), Translator(), cache(), packs, StandardTestDispatcher(testScheduler))
+                .run("u", img, "ja", "en").toList(out)
+        }
+        advanceTimeBy(1.minutes)
+        assertEquals(PageStage.DownloadingPack("ja"), out.last())
+        job.cancelAndJoin()
+        advanceUntilIdle()
+        assertTrue(out.none { it is PageStage.Failed })
+    }
+
+    @Test
+    fun reletter_newTarget_translatesAndLetters_fromTheCachedReading() = runTest {
+        val c = cache()
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val tr = Translator()
+        val pipeline = PagePipeline(stages, tr, c)
+        pipeline.run("u", img, "ja", "en").toList()
+        stages.log.clear()
+
+        val out = assertNotNull(pipeline.reletter("u", null, "es")).toList()
+        assertEquals(listOf("letter"), stages.log) // no detect, read or clean
+        assertEquals(Triple("こんにちは", "ja", "es"), tr.calls.last())
+        val done = assertIs<PageStage.Done>(out.last())
+        assertEquals("es", done.result.targetLang)
+        assertEquals("T:こんにちは", done.result.bubbles.single().translation)
+        assertEquals(done.renderedPath, c.get("u", "es")?.renderedPath)
+    }
+
+    @Test
+    fun reletter_nothingCached_orReadAsAnotherLanguage_isNull() = runTest {
+        val c = cache()
+        val pipeline = PagePipeline(Stages(listOf(bubble(0)), reads("hola")), Translator(), c)
+        assertNull(pipeline.reletter("u", null, "en"))
+        pipeline.run("u", img, "es", "en").toList()
+        assertNull(pipeline.reletter("u", "fr", "de"))
+        assertNotNull(pipeline.reletter("u", "es", "de"))
+    }
+
+    @Test
+    fun fresh_orAnotherStatedSource_readsAgainInsteadOfTheCache() = runTest {
+        val c = cache()
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val pipeline = PagePipeline(stages, Translator(), c)
+        pipeline.run("u", img, "es", "en").toList()
+        stages.log.clear()
+
+        assertIs<PageStage.Done>(pipeline.run("u", img, "es", "en").toList().single()) // cache hit
+        assertEquals(emptyList(), stages.log)
+        pipeline.run("u", img, "es", "en", fresh = true).toList()
+        assertEquals(listOf("detect", "read", "clean", "letter"), stages.log)
+        stages.log.clear()
+        pipeline.run("u", img, "pt", "en").toList()
+        assertEquals(listOf("detect", "read", "clean", "letter"), stages.log)
+    }
+
+    @Test
+    fun run_cachedForAnotherTarget_lettersFromTheReading_keepingEdits() = runTest {
+        val c = cache()
+        val stages = Stages(listOf(bubble(0), bubble(1)), reads("あ", "い"))
+        val tr = Translator()
+        val pipeline = PagePipeline(stages, tr, c)
+        pipeline.run("u", img, "ja", "en").toList()
+        assertNotNull(pipeline.editBubble("u", 1, "Mine"))
+        stages.log.clear()
+        val calls = tr.calls.size
+
+        val done = assertIs<PageStage.Done>(pipeline.run("u", img, "ja", "es").toList().last())
+        assertEquals(listOf("letter"), stages.log) // no detect, read or clean
+        assertEquals(listOf(Triple("あ", "ja", "es")), tr.calls.drop(calls))
+        assertEquals("es", done.result.targetLang)
+        assertEquals("Mine", done.result.bubbles[1].edit)
+        // Auto-detect takes the reading too; another stated source reads again.
+        assertIs<PageStage.Done>(pipeline.run("u", img, null, "fr").toList().last())
+        assertEquals(listOf("letter", "letter"), stages.log)
+        pipeline.run("u", img, "zh", "de").toList()
+        assertEquals(listOf("letter", "letter", "detect", "read", "clean", "letter"), stages.log)
+    }
+
+    @Test
+    fun retranslateBubble_noSourceText_failsInsteadOfBlanking() = runTest {
+        val c = cache()
+        val tr = Translator()
+        val pipeline = PagePipeline(Stages(listOf(bubble(0), bubble(1)), reads("あ", " ")), tr, c)
+        pipeline.run("u", img, "ja", "en").toList()
+        assertNotNull(pipeline.editBubble("u", 1, "Mine"))
+        val calls = tr.calls.size
+
+        assertTrue(runCatching { pipeline.retranslateBubble("u", 1) }.isFailure)
+        assertEquals(calls, tr.calls.size)
+        assertEquals("Mine", c.get("u", "en")?.result?.bubbles?.get(1)?.edit)
+    }
+}

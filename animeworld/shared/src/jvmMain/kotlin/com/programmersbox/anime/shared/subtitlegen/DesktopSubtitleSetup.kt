@@ -41,6 +41,9 @@ class DesktopSubtitleSetup(
 
     private val lock = Any()
     private var run: Job? = null
+
+    /** True while an [installAll] run is going; [installAll] does nothing until it ends. */
+    internal val installing: Boolean get() = synchronized(lock) { run?.isActive == true }
     private val states = mutableMapOf<SetupTool, ToolState>(
         SetupTool.Ffmpeg to ToolState.Missing,
         SetupTool.WhisperCli to ToolState.Missing,

@@ -1,0 +1,405 @@
+package com.programmersbox.manga.shared.reader.translate
+
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.painter.Painter
+import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.Box as PageBox
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.model.PageResult
+import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.models.ModelFile
+import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
+import com.programmersbox.manga.pagetranslate.reader.SetupNeed
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.runTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@OptIn(ExperimentalTestApi::class)
+class TranslateOverlayUiTest {
+    private val pages = (0..5).map { "p$it" }
+
+    private fun done(url: String) = PageStage.Done(PageResult(url, 10, 10, "ja", "en", emptyList()), "/r.png", "/c.png")
+
+    /**
+     * Page 3 whose image slot shows the URL it was given, plus the chip for [currentPage].
+     * [rendered] stands in for decoding the lettered page; null = not decoded yet.
+     */
+    @Composable
+    private fun Reader(
+        translation: ReaderTranslation,
+        rendered: () -> Painter? = { ColorPainter(Color.Red) },
+        currentPage: () -> Int = { 2 },
+    ) {
+        Box {
+            TranslatedPage(
+                url = "p2",
+                translation = translation,
+                zoomed = { false },
+                renderedPainter = { rendered() },
+            ) { shown, _ ->
+                Box(Modifier.size(200.dp).testTag("page")) { Text("image:$shown") }
+            }
+            TranslateStatusChip(translation = translation, pages = pages, currentPage = currentPage())
+        }
+    }
+
+    @Test
+    fun buttonHidden_whenUnavailable() = runComposeUiTest {
+        setContent {
+            translateButtonState(FakeTranslation(available = false), alwaysShow = false)
+                ?.let { TranslateIconButton(on = it, onClick = {}) }
+        }
+        onNodeWithTag(TRANSLATE_BUTTON_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun buttonShown_whenAvailable_orOnDesktop() = runComposeUiTest {
+        var toggles = 0
+        setContent {
+            Box {
+                translateButtonState(FakeTranslation(available = false), alwaysShow = true)
+                    ?.let { TranslateIconButton(on = it, onClick = { toggles++ }) }
+            }
+        }
+        onNodeWithTag(TRANSLATE_BUTTON_TAG).performClick()
+        assertEquals(1, toggles)
+    }
+
+    @Test
+    fun tapWhenOff_doesNothingNew() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = false)
+        var taps = 0
+        setContent {
+            Box(Modifier.clickable { taps++ }) {
+                TranslatedPage(url = "p2", translation = fake, zoomed = { false }) { shown, _ ->
+                    Box(Modifier.size(200.dp).testTag("page")) { Text("image:$shown") }
+                }
+            }
+        }
+        onNodeWithTag("page", useUnmergedTree = true).performClick()
+        assertEquals(1, taps)
+        onNodeWithText("image:p2").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_SWEEP_TAG, useUnmergedTree = true).assertDoesNotExist()
+        assertEquals(emptyList(), fake.calls)
+    }
+
+    @Test
+    fun finding_showsSweepAndChip() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.Finding }
+        setContent { Reader(fake) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithTag(TRANSLATE_SWEEP_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("Finding text · page 3").assertIsDisplayed()
+    }
+
+    @Test
+    fun noText_showsChip() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.NoText }
+        setContent { Reader(fake) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("No text on this page").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_SWEEP_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun failed_showsRetry_andOriginalImage() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.Failed("Couldn't translate this page.") }
+        setContent { Reader(fake) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:p2").assertIsDisplayed()
+        onNodeWithText("Couldn't translate", substring = true).assertIsDisplayed()
+        onNodeWithText("Retry").performClick()
+        assertTrue("retry:p2" in fake.calls)
+    }
+
+    @Test
+    fun longStripChip_showsOncePerChapter() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply {
+            listOf("p2", "p3").forEach { state(it).value = PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false) }
+        }
+        var page by mutableStateOf(2)
+        setContent { Reader(fake, currentPage = { page }) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("Long-strip pages aren't supported yet.").assertIsDisplayed()
+        page = 3
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("Long-strip pages aren't supported yet.").assertDoesNotExist()
+        assertTrue(fake.state("p3").value is PageStage.Failed)
+    }
+
+    @Test
+    fun readyChip_showsOncePerChapter() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply {
+            listOf("p2", "p3", "p4", "p5").forEach { state(it).value = done(it) }
+        }
+        var page by mutableStateOf(2)
+        setContent { Reader(fake, currentPage = { page }) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("Translated · pages 4 and 5 ready").assertIsDisplayed()
+        page = 3
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("ready", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun done_showsRenderedPage_andReadyAhead() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply {
+            listOf("p2", "p3", "p4").forEach { state(it).value = done(it) }
+        }
+        setContent { Reader(fake) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        onNodeWithText("Translated · pages 4 and 5 ready").assertIsDisplayed()
+    }
+
+    @Test
+    fun done_keepsOriginalUntilLetteredPageDecoded_thenWipesAndSwaps() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.Finding }
+        var decoded by mutableStateOf<Painter?>(null)
+        setContent { Reader(fake, rendered = { decoded }) }
+        mainClock.advanceTimeBy(100)
+
+        fake.state("p2").value =
+            PageStage.Done(PageResult("p2", 10, 10, "ja", "en", listOf(bubble, bubble.copy(id = 1))), "/r.png", "/c.png")
+        mainClock.advanceTimeBy(2_000)
+        // Not decoded: the original stays, nothing is drawn over it.
+        onNodeWithText("image:p2").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        decoded = ColorPainter(Color.Red)
+        mainClock.advanceTimeBy(200)
+        // Wiping: the lettered page is drawn over the original, which is still loaded underneath.
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("image:p2").assertIsDisplayed()
+
+        // 120 ms stagger + 350 ms wipe for the second bubble, then the swap.
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        // The overlay keeps covering until the loader reports the lettered page shown.
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun overlayLeaves_whenLoaderReportsLetteredPageShown() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = done("p2") }
+        setContent {
+            TranslatedPage(url = "p2", translation = fake, zoomed = { false }, renderedPainter = { ColorPainter(Color.Red) }) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp)) { Text("image:$shown") }
+            }
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun newTarget_keepsOldLettering_whileRelettering_thenWipesTheNewOneIn() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        fun done(target: String) = PageStage.Done(PageResult("p2", 10, 10, "ja", target, listOf(bubble)), "/r-$target.png", "/c.png")
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = done("en") }
+        setContent {
+            TranslatedPage(url = "p2", translation = fake, zoomed = { false }, renderedPainter = { ColorPainter(Color.Red) }) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp)) { Text("image:$shown") }
+            }
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+
+        // Re-lettering for Spanish: the English page stays, never the original.
+        fake.state("p2").value = PageStage.Translating(listOf(bubble), 10, 10, done = 0, total = 1)
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        onNodeWithText("image:p2").assertDoesNotExist()
+
+        // The Spanish page wipes in over the English one, then content swaps to it.
+        fake.state("p2").value = done("es")
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("image:rendered:p2:es").assertIsDisplayed()
+    }
+
+    @Test
+    fun readAgain_dropsTheOldLettering_insteadOfHoldingIt() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        val fake = FakeTranslation(enabled = true).apply {
+            state("p2").value = PageStage.Done(PageResult("p2", 10, 10, "ja", "en", listOf(bubble)), "/r.png", "/c.png")
+        }
+        setContent {
+            TranslatedPage(url = "p2", translation = fake, zoomed = { false }, renderedPainter = { ColorPainter(Color.Red) }) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp)) { Text("image:$shown") }
+            }
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+
+        // New From (or retry): reset, then read from scratch. Translating must not bring the old lettering back.
+        fake.state("p2").value = null
+        mainClock.advanceTimeBy(100)
+        fake.state("p2").value = PageStage.Finding
+        mainClock.advanceTimeBy(100)
+        fake.state("p2").value = PageStage.Found(listOf(bubble), 10, 10, "ko")
+        mainClock.advanceTimeBy(100)
+        fake.state("p2").value = PageStage.Translating(listOf(bubble), 10, 10, done = 0, total = 1)
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("image:p2").assertIsDisplayed()
+        onNodeWithText("image:rendered:p2").assertDoesNotExist()
+    }
+
+    @Test
+    fun chip_showsAgain_forEqualMessageOnAnotherPage() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply {
+            state("p2").value = PageStage.NoText
+            state("p3").value = PageStage.NoText
+        }
+        var page by mutableStateOf(2)
+        setContent { Reader(fake, currentPage = { page }) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("No text on this page").assertIsDisplayed()
+        mainClock.advanceTimeBy(4_000)
+        onNodeWithText("No text on this page").assertDoesNotExist()
+
+        page = 3
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("No text on this page").assertIsDisplayed()
+    }
+
+    @Test
+    fun found_showsBubbleCount() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = com.programmersbox.manga.pagetranslate.model.Bubble(
+            0, com.programmersbox.manga.pagetranslate.model.Box(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false,
+        )
+        val fake = FakeTranslation(enabled = true).apply {
+            state("p2").value = PageStage.Found(listOf(bubble, bubble.copy(id = 1)), 10, 10)
+        }
+        setContent { Reader(fake) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("Reading 2 bubbles").assertIsDisplayed()
+    }
+
+    @Test
+    fun translating_chipAndOutlinesShowProgress() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        val bubbles = listOf(bubble, bubble.copy(id = 1), bubble.copy(id = 2))
+        val fake = FakeTranslation(enabled = true).apply {
+            state("p2").value = PageStage.Translating(bubbles, 10, 10, done = 1, total = 3)
+        }
+        setContent { Reader(fake) }
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("Translating 2 of 3").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_OUTLINES_TAG, useUnmergedTree = true).assertExists()
+        // Bubble 1 is done (check), 2 is working (spinner), 3 still shows its number.
+        onNodeWithText("3", useUnmergedTree = true).assertExists()
+        onNodeWithText("1", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun setup_firstRun_confirmsLanguagesAndStarts() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent {
+            TranslateSetupContent(
+                need = SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()),
+                translation = fake,
+                onOpenTranslationSettings = {},
+            )
+        }
+        onNodeWithText("Auto-detect").assertIsDisplayed()
+        onNodeWithText("English").assertIsDisplayed()
+        onNodeWithText("Change in Translation models").assertIsDisplayed()
+        onNodeWithText("Start").performClick()
+        assertTrue("start" in fake.calls)
+    }
+
+    @Test
+    fun setup_firstRun_fromIsAPicker_rememberedOnStart() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent {
+            TranslateSetupContent(
+                need = SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()),
+                translation = fake,
+                onOpenTranslationSettings = {},
+            )
+        }
+        onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
+        onNodeWithTag(FROM_OPTION_TAG + AUTO_DETECT_KEY).assertIsDisplayed()
+        onNodeWithTag(FROM_OPTION_TAG + "zh").performClick()
+        onNodeWithText("Chinese", substring = true).assertIsDisplayed()
+        // Held until the sheet is confirmed: leaving it now must save nothing.
+        assertTrue(fake.calls.none { it.startsWith("setLanguages") }, fake.calls.toString())
+
+        onNodeWithText("Start").performClick()
+        assertEquals(listOf("setLanguages:zh:en:true", "start"), fake.calls.filter { it.startsWith("setLanguages") || it == "start" })
+    }
+
+
+    @Test
+    fun setup_noEngine_linksToTranslationSettings() = runComposeUiTest {
+        var opened = 0
+        setContent {
+            TranslateSetupContent(need = SetupNeed.NoEngine, translation = FakeTranslation(), onOpenTranslationSettings = { opened++ })
+        }
+        onNodeWithText("Open Translation settings").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun setup_models_listsFilesWithSizeAndLicence() = runComposeUiTest {
+        val files = listOf(ModelFile("det.onnx", 10_502_045, "x", "GPL-3.0"), ModelFile("clean.onnx", 9_198_267, "x", "Apache-2.0"))
+        setContent {
+            TranslateSetupContent(need = SetupNeed.Models(files), translation = FakeTranslation(), onOpenTranslationSettings = {})
+        }
+        onNodeWithText("det.onnx").assertIsDisplayed()
+        onNodeWithText("10.5 MB · GPL-3.0").assertIsDisplayed()
+        onNodeWithText("Download · 19.7 MB").assertIsDisplayed()
+    }
+
+    @Test
+    fun downloadProgress_isThrottled() = runTest {
+        val out = flow {
+            for (i in 0..1000) emit(ModelDownload.Progress("a", i / 1000f))
+            emit(ModelDownload.Done)
+        }.throttled().toList()
+        assertTrue(out.size <= 102, "got ${out.size}")
+        assertEquals(ModelDownload.Done, out.last())
+    }
+}

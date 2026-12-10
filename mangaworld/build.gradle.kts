@@ -78,6 +78,7 @@ dependencies {
     implementation(projects.sourceUtilities)
     implementation(projects.datastore.mangasettings)
     implementation(projects.mangaworld.shared)
+    implementation(projects.mangaworld.pagetranslate)
 
     implementation(commonLibs.kamel.image)
     implementation(androidLibs.duktape)

@@ -47,6 +47,7 @@ kotlin {
             implementation(projects.datastore.mangasettings)
             implementation(projects.kmpmodels)
             implementation(projects.mangaworld.shared)
+            implementation(projects.mangaworld.pagetranslate)
             implementation(projects.mihonsupport)
             implementation(commonLibs.bundles.datastoreLibs)
             implementation(commonLibs.coroutinesCore)

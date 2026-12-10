@@ -1,0 +1,376 @@
+package com.programmersbox.manga.shared.reader.translate
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.ElevatedCard
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.manga.pagetranslate.model.builtInReaderLanguages
+import com.programmersbox.manga.pagetranslate.reader.PageLanguages
+import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
+
+internal const val TRANSLATE_OPTIONS_TAG = "translateOptions"
+internal const val TRANSLATE_FROM_TAG = "translateFrom"
+internal const val TRANSLATE_TO_TAG = "translateTo"
+internal const val TRANSLATE_SWAP_TAG = "translateSwap"
+internal const val TRANSLATE_SEARCH_TAG = "translateSearch"
+internal const val TRANSLATE_REMEMBER_TAG = "translateRemember"
+internal const val FROM_OPTION_TAG = "fromOption:"
+internal const val TO_OPTION_TAG = "toOption:"
+internal const val AUTO_DETECT_KEY = "auto"
+
+// The popover grows from the button, like the chip's reveal timing.
+private const val GROW_MILLIS = 200
+private const val LIST_MILLIS = 150
+private const val INITIAL_SCALE = .85f
+
+/**
+ * The 文A options popover, anchored to the button it is placed next to (see [TranslateAnchor]):
+ * From ⇄ To and *Remember for this title*. It grows from the button's corner. Picks apply at
+ * once through [ReaderTranslation.setLanguages] and never turn translation on.
+ */
+@Composable
+internal fun TranslateOptionsPopup(translation: ReaderTranslation, onDismiss: () -> Unit) {
+    val origin = remember { mutableStateOf(TransformOrigin(1f, 0f)) }
+    val positioner = remember { AnchoredPositionProvider(origin) }
+    val grow = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { grow.animateTo(1f, tween(GROW_MILLIS, easing = FastOutSlowInEasing)) }
+    Popup(
+        popupPositionProvider = positioner,
+        onDismissRequest = onDismiss,
+        properties = PopupProperties(focusable = true),
+    ) {
+        ElevatedCard(
+            modifier = Modifier.graphicsLayer {
+                val p = grow.value
+                transformOrigin = origin.value
+                scaleX = INITIAL_SCALE + (1 - INITIAL_SCALE) * p
+                scaleY = scaleX
+                alpha = p
+            }
+        ) {
+            TranslateOptionsContent(translation)
+        }
+    }
+}
+
+/** Below the button when it fits, else above; right edges lined up. [origin] is set to the button's corner. */
+private class AnchoredPositionProvider(private val origin: MutableState<TransformOrigin>) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val x = (anchorBounds.right - popupContentSize.width)
+            .coerceIn(0, (windowSize.width - popupContentSize.width).coerceAtLeast(0))
+        val below = anchorBounds.bottom
+        val fitsBelow = below + popupContentSize.height <= windowSize.height
+        val y = if (fitsBelow) below else (anchorBounds.top - popupContentSize.height).coerceAtLeast(0)
+        val originX = if (popupContentSize.width > 0) {
+            ((anchorBounds.center.x - x).toFloat() / popupContentSize.width).coerceIn(0f, 1f)
+        } else {
+            1f
+        }
+        origin.value = TransformOrigin(originX, if (fitsBelow) 0f else 1f)
+        return IntOffset(x, y)
+    }
+}
+
+private enum class OpenList { None, From, To }
+
+@Composable
+internal fun TranslateOptionsContent(translation: ReaderTranslation, modifier: Modifier = Modifier) {
+    val languages = translation.languages.collectAsState().value ?: return
+    var rememberTitle by remember { mutableStateOf(languages.remember) }
+    var open by remember { mutableStateOf(OpenList.None) }
+
+    fun pick(source: String?, target: String?) {
+        if (target == null) return
+        translation.setLanguages(source, target, rememberTitle)
+    }
+
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .testTag(TRANSLATE_OPTIONS_TAG)
+            .width(320.dp)
+            .padding(16.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            LanguageButton(
+                label = "From",
+                value = languages.source?.let(::languageName) ?: "Auto-detect",
+                tag = TRANSLATE_FROM_TAG,
+                onClick = { open = if (open == OpenList.From) OpenList.None else OpenList.From },
+                modifier = Modifier.weight(1f),
+            )
+            val swapFrom = languages.source ?: languages.detected
+            // The old target becomes From, so a built-in reader has to read it.
+            val targetReadable = languages.target?.substringBefore('-') in builtInReaderLanguages
+            IconButton(
+                onClick = { pick(languages.target, swapFrom) },
+                enabled = swapFrom != null && targetReadable,
+                modifier = Modifier
+                    .testTag(TRANSLATE_SWAP_TAG)
+                    .semantics { contentDescription = "Swap languages" },
+            ) { Icon(Icons.Default.SwapHoriz, contentDescription = null) }
+            LanguageButton(
+                label = "To",
+                value = languages.target?.let(::languageName) ?: "Not set",
+                tag = TRANSLATE_TO_TAG,
+                onClick = { open = if (open == OpenList.To) OpenList.None else OpenList.To },
+                modifier = Modifier.weight(1f),
+            )
+        }
+        AnimatedContent(
+            targetState = open,
+            transitionSpec = {
+                (fadeIn(tween(LIST_MILLIS)) + expandVertically(tween(LIST_MILLIS))) togetherWith
+                    (fadeOut(tween(LIST_MILLIS)) + shrinkVertically(tween(LIST_MILLIS)))
+            },
+            label = "translateOptionsList",
+        ) { list ->
+            when (list) {
+                OpenList.None -> Unit
+                OpenList.From -> FromList(languages) { code ->
+                    open = OpenList.None
+                    pick(code, languages.target)
+                }
+
+                OpenList.To -> ToList(translation, languages) { code ->
+                    open = OpenList.None
+                    pick(languages.source, code)
+                }
+            }
+        }
+        HorizontalDivider()
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Remember for this title", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+            Switch(
+                checked = rememberTitle,
+                // Only changes how the next pick is kept; nothing is saved by flipping it.
+                onCheckedChange = { rememberTitle = it },
+                colors = SwitchDefaults.colors(checkedTrackColor = Lemon, checkedThumbColor = OnLemon),
+                modifier = Modifier.testTag(TRANSLATE_REMEMBER_TAG),
+            )
+        }
+    }
+}
+
+@Composable
+private fun LanguageButton(label: String, value: String, tag: String, onClick: () -> Unit, modifier: Modifier) {
+    Column(modifier, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+            Text(value, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+        }
+    }
+}
+
+/** Auto-detect first, then the languages the built-in readers handle. */
+@Composable
+internal fun FromList(languages: PageLanguages, onPick: (String?) -> Unit) {
+    val codes = remember { builtInReaderLanguages.sortedBy(::languageName) }
+    // A pick is applied together with a target; without one there is nothing to apply it to.
+    val enabled = languages.target != null
+    Column {
+        if (!enabled) {
+            Text(
+                "Set a target first",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+            )
+        }
+        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+            item(key = AUTO_DETECT_KEY) {
+                OptionRow(
+                    text = "Auto-detect",
+                    selected = languages.source == null,
+                    tag = FROM_OPTION_TAG + AUTO_DETECT_KEY,
+                    onClick = { onPick(null) },
+                    enabled = enabled,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            items(codes, key = { it }) { code ->
+                OptionRow(
+                    text = languageName(code),
+                    selected = languages.source == code,
+                    tag = FROM_OPTION_TAG + code,
+                    onClick = { onPick(code) },
+                    enabled = enabled,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+        }
+    }
+}
+
+/** Search, recent targets, then every language the translator supports; "pack needed" where it must download one. */
+@Composable
+private fun ToList(translation: ReaderTranslation, languages: PageLanguages, onPick: (String) -> Unit) {
+    val all = remember { TranslationLanguages.all }
+    // Null until loaded: the list waits for it, so Recent doesn't push the list down once shown.
+    var recent by remember { mutableStateOf<List<String>?>(null) }
+    var packs by remember { mutableStateOf(emptySet<String>()) }
+    LaunchedEffect(translation) {
+        recent = translation.recentTargets().filter { code -> all.any { it.code == code } }
+        packs = translation.packsNeeded(all.map { it.code })
+    }
+    var query by remember { mutableStateOf("") }
+    val shown = remember(query, recent) { recent?.let { toListRows(query, it) }.orEmpty() }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            placeholder = { Text("Search languages") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().testTag(TRANSLATE_SEARCH_TAG),
+        )
+        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+            items(shown, key = { it.key }) { row ->
+                when (row) {
+                    is ToRow.Header -> Text(
+                        row.title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.animateItem().padding(top = 8.dp, bottom = 4.dp),
+                    )
+
+                    is ToRow.Language -> OptionRow(
+                        text = languageName(row.code),
+                        selected = languages.target == row.code,
+                        tag = TO_OPTION_TAG + row.code,
+                        trailing = if (row.code in packs) "pack needed" else null,
+                        onClick = { onPick(row.code) },
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+        }
+    }
+}
+
+internal sealed interface ToRow {
+    val key: String
+
+    data class Header(val title: String) : ToRow {
+        override val key get() = "header:$title"
+    }
+
+    /** [recent]: in the Recent section, so its key differs from the same language under All. */
+    data class Language(val code: String, val recent: Boolean = false) : ToRow {
+        override val key get() = if (recent) "recent:$code" else code
+    }
+}
+
+/** Without a [query]: Recent then All languages. With one: the languages whose name or code matches. */
+internal fun toListRows(query: String, recent: List<String>): List<ToRow> {
+    val q = query.trim()
+    if (q.isNotEmpty()) {
+        return TranslationLanguages.all
+            .filter {
+                it.englishName.contains(q, ignoreCase = true) ||
+                    it.nativeName.contains(q, ignoreCase = true) ||
+                    it.code.equals(q, ignoreCase = true)
+            }
+            .map { ToRow.Language(it.code) }
+    }
+    return buildList {
+        if (recent.isNotEmpty()) {
+            add(ToRow.Header("Recent"))
+            recent.forEach { add(ToRow.Language(it, recent = true)) }
+            add(ToRow.Header("All languages"))
+        }
+        TranslationLanguages.all.forEach { add(ToRow.Language(it.code)) }
+    }
+}
+
+@Composable
+private fun OptionRow(
+    text: String,
+    selected: Boolean,
+    tag: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailing: String? = null,
+    enabled: Boolean = true,
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = modifier
+            .fillMaxWidth()
+            .clickable(enabled = enabled, onClick = onClick)
+            .testTag(tag)
+            .padding(horizontal = 8.dp, vertical = 10.dp),
+    ) {
+        Text(
+            text,
+            style = MaterialTheme.typography.bodyMedium,
+            color = when {
+                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                selected -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurface
+            },
+            modifier = Modifier.weight(1f),
+        )
+        if (trailing != null) {
+            Text(trailing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
