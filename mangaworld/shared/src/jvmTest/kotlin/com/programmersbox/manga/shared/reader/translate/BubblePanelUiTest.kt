@@ -62,6 +62,9 @@ class BubblePanelUiTest {
         bubble(2, "ドン", "Boom", balloon = false),
     )
 
+    /** Bubble 1 left as art. */
+    private fun withKept() = bubbles.toMutableList().also { it[1] = it[1].copy(keepOriginal = true) }
+
     private fun done(bubbles: List<Bubble> = this.bubbles) =
         PageStage.Done(PageResult("p0", 100, 100, "ja", "en", bubbles), "/r.png", "/c.png")
 
@@ -80,19 +83,18 @@ class BubblePanelUiTest {
     }
 
     @Test
-    fun rows_listLetteredBubbles_skipKept_numberedByIndex() = runComposeUiTest {
-        val kept = bubbles.toMutableList().also { it[1] = it[1].copy(keepOriginal = true) }
-        val fake = FakeTranslation(enabled = true).apply { state("p0").value = done(kept) }
+    fun rows_listBubbles_numberedByIndex_keptOnesGrey() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p0").value = done(withKept()) }
         setContent { Panel(fake) }
 
         onNodeWithText("Bubbles on this page").assertIsDisplayed()
         onNodeWithText("Double-click a translation to edit it.").assertIsDisplayed()
-        onNodeWithTag(BUBBLE_ROW_TAG + 0).assertIsDisplayed()
-        onNodeWithTag(BUBBLE_ROW_TAG + 1).assertDoesNotExist()
-        onNodeWithTag(BUBBLE_ROW_TAG + 2).assertIsDisplayed()
-        onNodeWithText("1", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("3", useUnmergedTree = true).assertIsDisplayed()
-        onNodeWithText("2", useUnmergedTree = true).assertDoesNotExist()
+        (0..2).forEach { onNodeWithTag(BUBBLE_ROW_TAG + it).assertIsDisplayed() }
+        (1..3).forEach { onNodeWithText("$it", useUnmergedTree = true).assertIsDisplayed() }
+        onNodeWithTag(BUBBLE_KEPT_CHIP_TAG + 1, useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithTag(BUBBLE_KEPT_CHIP_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("Kept as art", useUnmergedTree = true).assertIsDisplayed()
+        onNodeWithText("待て", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithText("Hey", useUnmergedTree = true).assertIsDisplayed()
         onNodeWithText("ドン · outside bubbles", useUnmergedTree = true).assertIsDisplayed()
     }
@@ -112,10 +114,6 @@ class BubblePanelUiTest {
         onNodeWithText("Translating this page…").assertIsDisplayed()
 
         fake.state("p0").value = PageStage.NoText
-        waitForIdle()
-        onNodeWithText("No text on this page").assertIsDisplayed()
-
-        fake.state("p0").value = done(bubbles.map { it.copy(keepOriginal = true) })
         waitForIdle()
         onNodeWithText("No text on this page").assertIsDisplayed()
 
@@ -262,5 +260,32 @@ class BubblePanelUiTest {
         }
         onNodeWithTag(BUBBLE_ROW_TAG + 0).assertDoesNotExist()
         assertNull(fake.calls.firstOrNull { it.startsWith("pageState") })
+    }
+
+    @Test
+    fun keptRow_doubleClick_opensNoField() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p0").value = done(withKept()) }
+        val editing = mutableListOf<Boolean>()
+        setContent { Panel(fake, onEditingChange = { editing += it }) }
+
+        onNodeWithTag(BUBBLE_ROW_TAG + 1).performMouseInput { doubleClick() }
+        waitForIdle()
+        onNodeWithTag(BUBBLE_PANEL_FIELD_TAG).assertDoesNotExist()
+        assertEquals(false, editing.contains(true))
+    }
+
+    @Test
+    fun keptRow_hover_reportsNoBubble_andIsNotHighlighted() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p0").value = done(withKept()) }
+        val reports = mutableListOf<BubbleRef?>()
+        setContent { Panel(fake, hovered = BubbleRef("p0", 1), onHover = { reports += it }) }
+
+        onNodeWithTag(BUBBLE_ROW_TAG + 1).performMouseInput {
+            enter(center)
+            exit()
+        }
+        waitForIdle()
+        assertEquals(emptyList(), reports)
+        onNodeWithTag(BUBBLE_ROW_TAG + 1).assert(hasHoverHighlight(false))
     }
 }

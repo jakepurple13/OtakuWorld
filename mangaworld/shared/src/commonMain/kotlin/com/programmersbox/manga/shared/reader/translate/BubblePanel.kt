@@ -55,6 +55,7 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.TextFieldValue
 import androidx.compose.ui.text.style.TextOverflow
@@ -72,15 +73,19 @@ internal const val BUBBLE_PANEL_TAG = "bubblePanel"
 internal const val BUBBLE_ROW_TAG = "bubbleRow:"
 internal const val BUBBLE_PANEL_FIELD_TAG = "bubblePanelField"
 
+/** Followed by the bubble's index: the grey number of a bubble kept as art. */
+internal const val BUBBLE_KEPT_CHIP_TAG = "bubbleKeptChip:"
+
 /** Whether a panel row shows as hovered, for tests. Not read by accessibility services. */
 internal val BubbleRowHighlightKey = SemanticsPropertyKey<Boolean>("BubbleRowHighlight")
 
 private val NUMBER_SIZE = 18.dp
 
 /**
- * Desktop: the bubbles of the page at [url], one row each (number, original, lettering). Kept
- * bubbles get no row, as they get no ring. [hovered] (from the page or a row) lights its row; a
- * hover from the page scrolls the row into view. Hovering a row reports it to [onHover].
+ * Desktop: the bubbles of the page at [url], one row each (number, original, lettering). A bubble
+ * kept as art gets a grey number and "Kept as art"; it can't be edited and its hover reports
+ * nothing (it has no ring). [hovered] (from the page or a row) lights its row; a hover from the
+ * page scrolls the row into view. Hovering a row reports it to [onHover].
  * Double-click a row to edit its lettering in place: Enter saves (the sheet's rule), Shift+Enter is
  * a new line, Esc or a click anywhere else cancels. [onEditingChange] says whether a field is open.
  */
@@ -141,7 +146,7 @@ internal fun BubblePanel(
                 val stage by remember(translation, url) { translation.pageState(url) }.collectAsState()
                 when (val s = stage) {
                     is PageStage.Done -> {
-                        val rows = remember(s) { s.result.bubbles.withIndex().filter { it.value.isLettered } }
+                        val rows = remember(s) { s.result.bubbles.withIndex().filter { it.value.isLettered || it.value.isKept } }
                         if (rows.isEmpty()) {
                             StageLine("No text on this page")
                         } else {
@@ -213,7 +218,8 @@ private fun BubbleRows(
                     onHover(null)
                 }
             }
-            val highlighted = hovered == ref
+            val kept = bubble.isKept
+            val highlighted = !kept && hovered == ref
             val rowEditing = editing == i
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -223,13 +229,17 @@ private fun BubbleRows(
                     .testTag(BUBBLE_ROW_TAG + i)
                     .semantics { set(BubbleRowHighlightKey, highlighted) }
                     .background(if (highlighted) MaterialTheme.colorScheme.surfaceContainerHighest else Color.Transparent)
-                    .hoverable(hover)
+                    .then(if (kept) Modifier else Modifier.hoverable(hover))
                     .then(
-                        if (rowEditing) Modifier else Modifier.combinedClickable(onClick = {}, onDoubleClick = { onEdit(i) })
+                        if (rowEditing || kept) Modifier else Modifier.combinedClickable(onClick = {}, onDoubleClick = { onEdit(i) })
                     )
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
-                NumberChip(i + 1)
+                NumberChip(
+                    number = i + 1,
+                    kept = kept,
+                    modifier = if (kept) Modifier.testTag(BUBBLE_KEPT_CHIP_TAG + i) else Modifier,
+                )
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
                     Text(
                         bubble.source + if (bubble.balloon == null) " · outside bubbles" else "",
@@ -238,7 +248,14 @@ private fun BubbleRows(
                         maxLines = 3,
                         overflow = TextOverflow.Ellipsis,
                     )
-                    if (rowEditing) {
+                    if (kept) {
+                        Text(
+                            "Kept as art",
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontStyle = FontStyle.Italic,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    } else if (rowEditing) {
                         EditField(
                             bubble = bubble,
                             onSave = { draft ->
@@ -274,12 +291,18 @@ private fun LazyListState.fullyShows(index: Int): Boolean {
     return item.offset >= info.viewportStartOffset && item.offset + item.size <= info.viewportEndOffset
 }
 
+/** Has text but was left as the page's art: a grey row in the panel, no ring. */
+private val Bubble.isKept: Boolean get() = keepOriginal && !(source.isBlank() && lettering.isBlank())
+
+/** Amber with dark text; grey for a bubble [kept] as art. */
 @Composable
-private fun NumberChip(number: Int) {
-    Box(Modifier.size(NUMBER_SIZE).background(Lemon, CircleShape), contentAlignment = Alignment.Center) {
+private fun NumberChip(number: Int, kept: Boolean, modifier: Modifier = Modifier) {
+    val container = if (kept) MaterialTheme.colorScheme.surfaceVariant else Lemon
+    val content = if (kept) MaterialTheme.colorScheme.onSurfaceVariant else OnLemon
+    Box(modifier.size(NUMBER_SIZE).background(container, CircleShape), contentAlignment = Alignment.Center) {
         Text(
             "$number",
-            style = TextStyle(color = OnLemon, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp),
+            style = TextStyle(color = content, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp),
         )
     }
 }
