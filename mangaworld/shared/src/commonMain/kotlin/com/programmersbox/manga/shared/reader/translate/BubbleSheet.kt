@@ -37,6 +37,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.lettering
 import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
@@ -146,9 +147,7 @@ internal fun BubbleSheetContent(
                 TextButton(onClick = { editing = false }) { Text("Cancel") }
                 Button(
                     onClick = {
-                        val text = draft.trim().ifEmpty { null }
-                        val unchanged = if (text == null) item.edit == null else text == item.lettering
-                        if (!unchanged) translation.editBubble(bubble.url, bubble.index, text)
+                        saveBubbleEdit(translation, bubble, item, draft)
                         onClose()
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = Lemon, contentColor = OnLemon),
@@ -186,6 +185,13 @@ internal fun BubbleSheetContent(
             }
         }
     }
+}
+
+/** The sheet's and the panel's save rule: null text restores; unchanged text calls nothing. */
+internal fun saveBubbleEdit(translation: ReaderTranslation, ref: BubbleRef, bubble: Bubble, draft: String) {
+    val text = draft.trim().ifEmpty { null }
+    val unchanged = if (text == null) bubble.edit == null else text == bubble.lettering
+    if (!unchanged) translation.editBubble(ref.url, ref.index, text)
 }
 
 @Composable

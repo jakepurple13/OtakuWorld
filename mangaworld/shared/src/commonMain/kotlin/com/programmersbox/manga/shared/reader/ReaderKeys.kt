@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.reader
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
 import androidx.compose.ui.input.key.KeyEventType
@@ -9,6 +10,7 @@ import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import com.programmersbox.datastore.mangasettings.ReaderType
@@ -119,3 +121,7 @@ internal class ReaderPlatformActions(
 
 @Composable
 internal expect fun rememberReaderPlatformActions(): ReaderPlatformActions
+
+/** The reader's key handling, off while [enabled] is false (a panel field is open). */
+internal fun Modifier.readerKeys(enabled: () -> Boolean, onKey: (KeyEvent) -> Boolean): Modifier =
+    onPreviewKeyEvent { enabled() && onKey(it) }

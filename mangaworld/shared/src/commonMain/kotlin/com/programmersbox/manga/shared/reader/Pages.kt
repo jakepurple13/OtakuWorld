@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
+import com.programmersbox.manga.shared.reader.translate.BubbleRef
 import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
 import com.programmersbox.manga.shared.reader.translate.TranslatedPage
 import io.kamel.core.Resource
@@ -273,9 +274,12 @@ private fun ZoomableImage(
         // Bumping the key recreates the loader, which requests the page again
         var retry by remember { mutableIntStateOf(0) }
         val translationHost = LocalPageTranslation.current
-        // Only the overlay reads this, and only a change for this page wakes it.
+        // Only the overlay reads this, and only a change for this page wakes it. The open sheet's bubble, else the hovered one.
         val selectedForPage = remember(translationHost, painter) {
-            derivedStateOf { translationHost?.selected?.invoke()?.takeIf { it.url == painter }?.index }
+            derivedStateOf {
+                val host = translationHost ?: return@derivedStateOf null
+                (host.selected() ?: host.hovered())?.takeIf { it.url == painter }?.index
+            }
         }
         val selectedBubble = remember(selectedForPage) { { selectedForPage.value } }
         // Collected, so toggling Show original recomposes the page.
@@ -293,6 +297,7 @@ private fun ZoomableImage(
             },
             compare = translationHost?.compare ?: { null },
             onCompare = translationHost?.onCompare ?: {},
+            onBubbleHover = translationHost?.let { host -> { index -> host.onBubbleHover(index?.let { BubbleRef(painter, it) }) } },
             modifier = Modifier.align(Alignment.Center),
         ) { shown, onShown ->
             // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded

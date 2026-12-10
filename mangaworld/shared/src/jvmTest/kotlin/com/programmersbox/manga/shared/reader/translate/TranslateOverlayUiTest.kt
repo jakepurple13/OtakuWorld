@@ -24,6 +24,7 @@ import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -511,5 +512,30 @@ class TranslateOverlayUiTest {
         fake.setShowOriginal(true)
         waitForIdle()
         onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun pageBubbleHover_reportsToHost() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        val reports = mutableListOf<Int?>()
+        setContent {
+            TranslatedPage(
+                url = "p2",
+                translation = fake,
+                zoomed = { false },
+                renderedPainter = { ColorPainter(Color.Blue) },
+                onBubbleTap = {},
+                onBubbleHover = { reports += it },
+            ) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp).testTag("page"))
+            }
+        }
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).performMouseInput {
+            enter(center)
+            exit()
+        }
+        waitForIdle()
+        assertEquals(listOf(0, null), reports)
     }
 }

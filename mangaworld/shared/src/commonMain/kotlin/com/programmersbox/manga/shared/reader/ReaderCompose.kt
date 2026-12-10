@@ -112,6 +112,15 @@ import org.koin.compose.koinInject
 import androidx.compose.runtime.CompositionLocalProvider
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
 import com.programmersbox.manga.shared.reader.translate.BubbleRef
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.programmersbox.manga.shared.reader.translate.BubblePanel
 import com.programmersbox.manga.shared.reader.translate.BubbleSheet
 import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
 import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
@@ -503,6 +512,15 @@ private fun ReadViewContent(
     var peekUrl by remember { mutableStateOf<String?>(null) }
     // Desktop: held Alt peeks at the original of every visible page.
     var altPeek by remember { mutableStateOf(false) }
+    // Desktop: the bubble panel, open by default whenever translation is on; the top bar hides it for the session.
+    var bubblePanelOpen by rememberSaveable { mutableStateOf(true) }
+    // A panel field is open: the reader's keys go to it.
+    var panelEditing by remember { mutableStateOf(false) }
+    // The bubble the mouse is over, on the page or in the panel.
+    var hoveredBubble by remember { mutableStateOf<BubbleRef?>(null) }
+    // Read only when a press comes in, to leave presses in the panel to its open field.
+    val scaffoldCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val panelCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
     // Desktop Compare: the divider's fraction of the page width, or null when off.
     var compareAt by remember { mutableStateOf<Float?>(null) }
     // On / off only, so dragging the divider never recomposes the reader.
@@ -568,6 +586,8 @@ private fun ReadViewContent(
                 original = { url -> url == peekUrl || altPeek },
                 compare = { compareAt },
                 onCompare = { moveCompare(it) },
+                hovered = { hoveredBubble },
+                onBubbleHover = { hoveredBubble = it },
             )
         }
     }
@@ -695,12 +715,19 @@ private fun ReadViewContent(
 
         Scaffold(
             modifier = Modifier
-                // Any press puts the keyboard back on the reader, e.g. after a bar button took focus
+                .onGloballyPositioned { scaffoldCoords[0] = it }
+                // Any press puts the keyboard back on the reader, e.g. after a bar button took focus.
+                // Not a press in the bubble panel while its field is open: the panel handles those.
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.type == PointerEventType.Press) readerFocus.requestFocus()
+                            if (event.type != PointerEventType.Press) continue
+                            val panel = panelCoords[0]
+                            val scaffold = scaffoldCoords[0]
+                            val inPanel = panelEditing && panel != null && scaffold != null && panel.isAttached &&
+                                    scaffold.localBoundingBoxOf(panel).contains(event.changes.first().position)
+                            if (!inPanel) readerFocus.requestFocus()
                         }
                     }
                 }
@@ -709,6 +736,9 @@ private fun ReadViewContent(
                     event.altPeek()?.let { down ->
                         altPeek = down && platformActions.translateInToolbar && translation?.enabled?.value == true
                     }
+                    false
+                }
+                .readerKeys({ !panelEditing }) { event ->
                     event.type == KeyEventType.KeyDown &&
                             event.readerKeyAction(readerType)?.let(::onReaderKey) == true
                 }
@@ -747,6 +777,8 @@ private fun ReadViewContent(
                         translateOptions = translateOptions,
                         compareOn = compareOn.takeIf { platformActions.translateInToolbar && translateOn == true },
                         onCompareClick = ::toggleCompare,
+                        bubblePanelOpen = bubblePanelOpen.takeIf { platformActions.translateInToolbar && translateOn == true },
+                        onBubblePanelClick = { bubblePanelOpen = !bubblePanelOpen },
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -830,8 +862,10 @@ private fun ReadViewContent(
         ) { p ->
             val density = LocalDensity.current
             var readerContainerWidth by remember { mutableStateOf(0.dp) }
+            Row(Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
+                    .weight(1f)
                     .setBlurKindSource(blurKind)
                     .onSizeChanged {
                         readerContainerWidth = with(density) { it.width.toDp() }
@@ -1093,6 +1127,33 @@ private fun ReadViewContent(
                         )
                     }
                 }
+            }
+            // Desktop: the visible page's bubbles, at the end of the reader.
+            AnimatedVisibility(
+                visible = translation != null && platformActions.translateInToolbar && translateOn == true && bubblePanelOpen,
+                enter = slideInHorizontally { it } + fadeIn(),
+                exit = slideOutHorizontally { it } + fadeOut(),
+            ) {
+                if (translation != null) {
+                    val panelPadding = p.animate()
+                    BubblePanel(
+                        translation = translation,
+                        url = chapterPageUrls.getOrNull(currentPage),
+                        hovered = hoveredBubble,
+                        onHover = { hoveredBubble = it },
+                        onEditingChange = { editing ->
+                            // Closing the field gives the keys back to the reader.
+                            if (panelEditing && !editing) readerFocus.requestFocus()
+                            panelEditing = editing
+                        },
+                        modifier = Modifier
+                            .width(320.dp)
+                            .fillMaxHeight()
+                            .onGloballyPositioned { panelCoords[0] = it }
+                            .padding(top = panelPadding.calculateTopPadding(), bottom = panelPadding.calculateBottomPadding()),
+                    )
+                }
+            }
             }
         }
 

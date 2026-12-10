@@ -6,6 +6,9 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.gestures.draggable
 import androidx.compose.foundation.gestures.rememberDraggableState
@@ -78,6 +81,7 @@ import com.programmersbox.manga.pagetranslate.model.lettering
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
@@ -153,6 +157,9 @@ internal class PageTranslationHost(
     val original: (url: String) -> Boolean = { false },
     val compare: () -> Float? = { null },
     val onCompare: (Float) -> Unit = {},
+    /** The bubble the mouse is over, on the page or in the desktop panel; its ring shows full strength. */
+    val hovered: () -> BubbleRef? = { null },
+    val onBubbleHover: (BubbleRef?) -> Unit = {},
 )
 
 internal val LocalPageTranslation = staticCompositionLocalOf<PageTranslationHost?> { null }
@@ -190,6 +197,7 @@ internal fun TranslatedPage(
     originalPainter: @Composable (String) -> Painter? = { null },
     compare: () -> Float? = { null },
     onCompare: (Float) -> Unit = {},
+    onBubbleHover: ((index: Int?) -> Unit)? = null,
     content: @Composable BoxScope.(url: String, onShown: () -> Unit) -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -288,7 +296,9 @@ internal fun TranslatedPage(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            if (done != null && onBubbleTap != null && !originalShown && !comparing) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
+            if (done != null && onBubbleTap != null && !originalShown && !comparing) {
+                BubbleTargets(done, onBubbleTap, onBubbleHover, Modifier.matchParentSize())
+            }
             // Under the original, so Show original and the peek win over Compare.
             if (done != null && comparing && originalNow != null && !ringsHidden) {
                 CompareLayer(originalNow, done, { currentCompare() }, { currentOnCompare(it) }, Modifier.matchParentSize())
@@ -726,12 +736,13 @@ internal fun changedBubbles(old: PageStage.Done?, new: PageStage.Done): Set<Int>
 /**
  * A tap target over each bubble of [done] (its balloon, else its text box), with "Bubble N: text"
  * semantics. Only a short primary tap counts: a long press stays the reader's (its page menu), and
- * a drag goes on to scroll or turn the page.
+ * a drag goes on to scroll or turn the page. [onHover] gets the bubble the mouse enters, null as it leaves.
  */
 @Composable
-private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: Modifier) {
+private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, onHover: ((Int?) -> Unit)?, modifier: Modifier) {
     val result = done.result
     val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnHover by rememberUpdatedState(onHover)
     BoxWithConstraints(modifier.testTag(TRANSLATE_BUBBLES_TAG)) {
         val fit = fitRect(result.width, result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
         val density = LocalDensity.current
@@ -739,6 +750,7 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
             val r = bubble.area().toScreen(fit, result.width, result.height)
             if (!bubble.hasTarget(r)) return@forEachIndexed
             val label = "Bubble ${i + 1}: ${bubble.lettering}"
+            val hover = key(i) { rememberHoverReport { on -> currentOnHover?.invoke(if (on) i else null) } }
             Box(
                 Modifier
                     .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
@@ -750,6 +762,7 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
                         onClick { currentOnTap(i); true }
                     }
                     .pointerInput(i) { detectBubbleTap { currentOnTap(i) } }
+                    .hoverable(hover)
             )
         }
     }
@@ -759,8 +772,41 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
  * Whether [this] bubble, drawn at [screen], gets a tap target and a ring: it has text, some size,
  * and its text was not left as art ([Bubble.keepOriginal]).
  */
-internal fun Bubble.hasTarget(screen: Rect): Boolean =
-    !keepOriginal && screen.width > 0f && screen.height > 0f && !(source.isBlank() && lettering.isBlank())
+internal fun Bubble.hasTarget(screen: Rect): Boolean = isLettered && screen.width > 0f && screen.height > 0f
+
+/** Has text and was not left as art: it gets a ring, a tap target and a panel row. */
+internal val Bubble.isLettered: Boolean get() = !keepOriginal && !(source.isBlank() && lettering.isBlank())
+
+/**
+ * An interaction source for `hoverable` that reports the mouse entering (true) and leaving (false).
+ * Leaving the composition while hovered reports false too, so a hover never sticks.
+ */
+@Composable
+internal fun rememberHoverReport(onHover: (Boolean) -> Unit): MutableInteractionSource {
+    val source = remember { MutableInteractionSource() }
+    val current by rememberUpdatedState(onHover)
+    LaunchedEffect(source) {
+        var on = false
+        try {
+            source.interactions.collect {
+                when (it) {
+                    is HoverInteraction.Enter -> {
+                        on = true
+                        current(true)
+                    }
+
+                    is HoverInteraction.Exit -> {
+                        on = false
+                        current(false)
+                    }
+                }
+            }
+        } finally {
+            if (on) current(false)
+        }
+    }
+    return source
+}
 
 private suspend fun PointerInputScope.detectBubbleTap(onTap: () -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
