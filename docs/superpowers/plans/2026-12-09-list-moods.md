@@ -295,3 +295,29 @@ git commit -m "feat(db): add device-local list_moods table (ItemDatabase v13)"
 
 - `CI=true ./gradlew ciModuleGraph` if any module dependency changed; commit the JSON if it changed.
 - Device check (warn first: ItemDatabase v13 can't go back to v12): add a favorite with moods to a list; untagged non-favorite title; locked list; list detail ✦ and pinning; Lists card.
+
+---
+
+### Task 9: "Suggested lists" AI switch (addendum)
+
+**Files:**
+- Modify: `kmpuiviews/src/commonMain/kotlin/com/programmersbox/kmpuiviews/domain/aitext/AiSettings.kt:12` (append `SuggestedLists` to `AiToggle`)
+- Modify: `kmpuiviews/src/commonMain/kotlin/com/programmersbox/kmpuiviews/domain/aitext/AiFeature.kt` (add `SuggestedListMoods` after `ListMoods`; analytics name map)
+- Modify: `kmpuiviews/src/commonMain/kotlin/com/programmersbox/kmpuiviews/domain/moodtags/MoodRepository.kt:96-115` (`pickForMatching` runs `SuggestedListMoods`)
+- Modify: `kmpuiviews/src/commonMain/kotlin/com/programmersbox/kmpuiviews/domain/moodtags/ListSuggester.kt:51` (availability of `SuggestedListMoods`)
+- Modify: `kmpuiviews/feature/settings/src/commonMain/kotlin/com/programmersbox/kmpuiviews/presentation/settings/ai/AiSettingsScreen.kt:116` (new `FeatureRow` right after Mood suggestions)
+- Add strings: `ai_feature_suggested_lists` = "Suggested lists", `ai_feature_suggested_lists_desc` = "Picks moods for titles without any so the add-to-list sheet can suggest a list."
+- Test: `kmpuiviews/src/jvmTest/.../domain/moodtags/ListSuggesterTest.kt`
+
+**Interfaces:**
+- Produces: `AiToggle.SuggestedLists`; `AiFeature.SuggestedListMoods : AiFeature<MoodInput>` reusing `MoodTags`' `system`, `prepare`, `finish` (delegate, don't copy), `toggle = AiToggle.SuggestedLists`.
+
+- [ ] **Step 1: Write failing tests** in `ListSuggesterTest`:
+  - `untagged title uses the SuggestedListMoods feature` — `ai.runs.single().first == AiFeature.SuggestedListMoods`.
+  - `suggested lists switch off skips the AI for untagged titles` — FakeAiText `engineRule = { f, _ -> if (f.toggle == AiToggle.SuggestedLists) null else ENGINE }` (or the fake's equivalent) → `None`, `ai.runs.isEmpty()`.
+  - `suggested lists switch off still matches saved moods` — same rule, title with saved row → `Ready`.
+  - `mood tags switch off does not block the sheet AI` — rule nulls only `MoodTags` toggle → untagged title still `Ready`.
+- [ ] **Step 2: Run** `./gradlew :kmpuiviews:jvmTest --tests "*ListSuggesterTest"` — Expected: FAIL.
+- [ ] **Step 3: Implement** toggle, feature, repository/suggester switch, settings row + strings. If `AiSettingsViewModel` or any exhaustive `when` lists toggles/features, add the entry.
+- [ ] **Step 4: Run** `./gradlew :kmpuiviews:jvmTest :kmpuiviews:feature:settings:jvmTest` and `:mangaworld:assembleNoFirebaseDebug` — Expected: PASS.
+- [ ] **Step 5: Commit** `git commit -m "feat(ai): add Suggested lists switch for add-to-list suggestions"`

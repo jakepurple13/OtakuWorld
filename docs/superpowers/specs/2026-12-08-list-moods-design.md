@@ -198,3 +198,16 @@ URLs that have saved moods. No AI for several URLs.
 - Telemetry: reuse `MoodTagAdded` for list pins if it fits; anything new is optional.
 - Tests: matcher, migration 12 → 13, repository (pin, unpin, from-titles counts, custom moods),
   the "no AI when saved moods exist" rule, and "locked lists are never suggested and show no pills".
+
+## Addendum (2026-12-10): "Suggested lists" AI switch
+
+The user asked for a separate AI switch for suggestions in the add-to-list sheet.
+
+- New `AiToggle.SuggestedLists`, default on, with its own row on the AI settings page next to "Mood
+  suggestions": title "Suggested lists", description "Picks moods for titles without any so the
+  add-to-list sheet can suggest a list."
+- It gates only the AI step in the sheet (picking moods for a title with no saved moods). With it off,
+  titles with saved moods still get suggestions (that matching uses no AI); untagged titles get none.
+- The sheet's AI pick runs as a new `AiFeature.SuggestedListMoods` (same prompt as `MoodTags`) whose
+  toggle is `SuggestedLists`. `AiToggle.MoodTags` no longer affects the sheet; it still gates
+  "Suggest moods" on titles and the ✦ chip on lists (`AiFeature.ListMoods`).
