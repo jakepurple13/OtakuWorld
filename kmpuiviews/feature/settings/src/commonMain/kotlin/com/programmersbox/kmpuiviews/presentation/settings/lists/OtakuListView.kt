@@ -49,6 +49,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.resolvedCoverImageUrl
@@ -96,6 +97,8 @@ import otakuworld.kmpuiviews.generated.resources.update_list_name_title
 import kotlin.uuid.ExperimentalUuidApi
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoods
+import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPills
 
 @Composable
 fun OtakuListView(
@@ -103,8 +106,10 @@ fun OtakuListView(
 ) {
     val navActions = LocalNavActions.current
     val biometric = rememberBiometricPrompting()
+    val moods by viewModel.moods.collectAsStateWithLifecycle()
     OtakuListView(
         customLists = viewModel.customLists,
+        moods = moods,
         navigateDetail = {
             if (it.item.useBiometric) {
                 biometric.authenticate(
@@ -126,6 +131,7 @@ fun OtakuListView(
 fun OtakuListView(
     customLists: List<CustomList>,
     customItem: CustomList? = null,
+    moods: Map<String, ListMoods> = emptyMap(),
     navigateDetail: (CustomList) -> Unit,
 ) {
     val navController = LocalNavActions.current
@@ -386,11 +392,19 @@ fun OtakuListView(
                             )
                         }
                     },
-                    supportingContent = {
-                        if (!it.item.useBiometric) {
-                            Column {
-                                it.list.take(3).forEach { info ->
-                                    Text(info.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    supportingContent = if (it.item.useBiometric) {
+                        null
+                    } else {
+                        val listMoods = moods[it.item.uuid]?.all.orEmpty()
+                        val description = it.item.description
+                        if (description.isBlank() && listMoods.isEmpty()) null
+                        else {
+                            {
+                                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                    if (description.isNotBlank()) {
+                                        Text(description, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                    }
+                                    if (listMoods.isNotEmpty()) MoodPills(listMoods, max = 3)
                                 }
                             }
                         }

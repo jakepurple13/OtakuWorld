@@ -5,7 +5,13 @@ import androidx.lifecycle.ViewModelStore
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.programmersbox.favoritesdatabase.ListDao
+import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.ListDatabase
+import com.programmersbox.favoritesdatabase.MoodTagRow
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
+import com.programmersbox.kmpuiviews.testing.FakeAiText
+import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -26,6 +32,7 @@ class OtakuListViewModelTest {
     private val viewModelStore = ViewModelStore()
     private lateinit var dbFile: File
     private lateinit var database: ListDatabase
+    private lateinit var itemDatabase: ItemDatabase
 
     // The ViewModel observes ListDao's Room-generated Flow, which emits on Room's own
     // (real, non-test-controlled) dispatcher. A test-dispatcher virtual-clock advance
@@ -40,14 +47,21 @@ class OtakuListViewModelTest {
 
     private fun dao(): ListDao = database.listDao()
 
-    private fun viewModel() = OtakuListViewModel(
+    private fun listMoods(): ListMoodRepository {
+        val ai = FakeAiText()
+        return ListMoodRepository(itemDatabase.itemDao(), dao(), ai, MoodRepository(itemDatabase.itemDao(), ai))
+    }
+
+    private fun viewModel(listMoods: ListMoodRepository = listMoods()) = OtakuListViewModel(
         listDao = dao(),
+        listMoods = listMoods,
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Default)
+        itemDatabase = createTestItemDatabase()
         dbFile = File.createTempFile("otaku-list-viewmodel-test", ".db").also { it.deleteOnExit() }
         database = Room.databaseBuilder<ListDatabase>(name = dbFile.absolutePath)
             .setDriver(BundledSQLiteDriver())
@@ -60,6 +74,7 @@ class OtakuListViewModelTest {
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
         database.close()
+        itemDatabase.close()
         dbFile.delete()
     }
 
@@ -88,5 +103,21 @@ class OtakuListViewModelTest {
         awaitCondition { vm.customLists.isEmpty() }
 
         assertTrue(vm.customLists.isEmpty())
+    }
+
+    @Test fun `moods map has pinned and from-titles moods per list`() = runTest {
+        dao().create("My List")
+        val uuid = dao().getAllListsSync()[0].item.uuid
+        dao().addToList(uuid, "Title", "", "https://example.com/0", "", "src")
+        itemDatabase.itemDao().upsertMoods(MoodTagRow("https://example.com/0", "[\"dark\"]", 1))
+        val repo = listMoods()
+        repo.pin(uuid, "cozy")
+
+        val vm = viewModel(repo)
+        awaitCondition { vm.moods.value[uuid]?.all == listOf("cozy", "dark") }
+
+        val moods = vm.moods.value.getValue(uuid)
+        assertEquals(listOf("cozy"), moods.pinned)
+        assertEquals(listOf("dark"), moods.fromTitles.map { it.mood })
     }
 }
