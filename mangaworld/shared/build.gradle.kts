@@ -65,6 +65,8 @@ kotlin {
             implementation(commonLibs.coroutinesTest)
             implementation(commonLibs.ktorMock)
             implementation(commonLibs.cmp.ui.test)
+            // Dispatchers.Main on the Swing thread, like Compose UI tests (see SwingMainDispatcherFactory)
+            implementation(projects.kmpuiviews.testing)
         }
     }
 }

@@ -130,7 +130,8 @@ class DesktopSubtitleGeneratorTest {
         val a = video("Frieren - Episode 07")
         gen.enqueue(a.absolutePath, jaToEn, remember = false)
 
-        waitFor { finished.isNotEmpty() }
+        // finished is emitted just before onSidecarsChanged runs, so wait for both.
+        waitFor { finished.isNotEmpty() && sidecarsChanged.get() > 0 }
         assertEquals(listOf(a.absolutePath), finished)
         assertEquals(emptyMap(), gen.statuses.value)
         assertEquals(listOf("English (generated)"), OfflineSubtitles.find(a).map { it.lang })
