@@ -225,7 +225,9 @@ class DesktopSubtitleSetupTest {
         waitFor { setup.state(SetupTool.WhisperCli) is ToolState.Ready }
         assertEquals(ToolState.Failed(line), setup.state(SetupTool.Ffmpeg))
 
-        // Installing again retries the failed tool only.
+        // Installing again retries the failed tool only. Whisper shows Ready before the run's final
+        // lookup ends, and installAll is ignored while a run is going, so wait for it to end.
+        waitFor { !setup.installing }
         order.clear()
         setup.installAll()
         waitFor { setup.state(SetupTool.Ffmpeg) is ToolState.Failed && order.isNotEmpty() }

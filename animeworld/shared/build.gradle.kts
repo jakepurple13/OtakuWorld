@@ -103,6 +103,8 @@ kotlin {
             implementation(commonLibs.kotlin.test)
             implementation(androidLibs.okhttpMockWebServer)
             implementation(commonLibs.cmp.ui.test)
+            // Dispatchers.Main on the Swing thread, like Compose UI tests (see SwingMainDispatcherFactory)
+            implementation(projects.kmpuiviews.testing)
             implementation(commonLibs.material3.window.size)
         }
     }

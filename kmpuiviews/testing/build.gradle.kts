@@ -35,6 +35,8 @@ kotlin {
                 api(commonLibs.zipline)
                 api(commonLibs.cmp.ui.test)
                 api(compose.desktop.currentOs)
+                // SwingMainDispatcherFactory: Dispatchers.Main on the Swing thread in tests
+                implementation(desktopLibs.kotlinx.coroutines.swing)
                 api(projects.favoritesdatabase)
                 api(projects.favoritesdatabase.supabaseIntegration)
                 api(commonLibs.roomRuntime)

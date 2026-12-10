@@ -47,6 +47,8 @@ kotlin {
             implementation(commonLibs.kotlin.test)
             implementation(commonLibs.cmp.ui.test)
             implementation(commonLibs.material3.window.size)
+            // Dispatchers.Main on the Swing thread, like Compose UI tests (see SwingMainDispatcherFactory)
+            implementation(projects.kmpuiviews.testing)
         }
     }
 }
