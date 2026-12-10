@@ -469,6 +469,14 @@ private fun ReadViewContent(
             barsBeforeOptions = null
         }
     }
+    val chapterPageUrls by remember {
+        derivedStateOf {
+            viewModel.pageItems
+                .filterIsInstance<PageItem.Page>()
+                .filter { it.chapterListIndex == viewModel.currentChapter }
+                .map { it.url }
+        }
+    }
     val translateOptions: @Composable () -> Unit = {
         if (translateOptionsOpen && translation != null) {
             TranslateOptionsPopup(
@@ -478,15 +486,8 @@ private fun ReadViewContent(
                     barsBeforeOptions?.let { viewModel.showInfo = it }
                     barsBeforeOptions = null
                 },
+                visibleUrl = { chapterPageUrls.getOrNull(currentPage) },
             )
-        }
-    }
-    val chapterPageUrls by remember {
-        derivedStateOf {
-            viewModel.pageItems
-                .filterIsInstance<PageItem.Page>()
-                .filter { it.chapterListIndex == viewModel.currentChapter }
-                .map { it.url }
         }
     }
     // The tapped bubble's sheet (translation on only: bubbles take taps only then).

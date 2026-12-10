@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
@@ -13,6 +14,8 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -21,9 +24,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -170,5 +175,83 @@ class TranslateOptionsUiTest {
         val rows = toListRows("", emptyList())
         assertTrue(rows.all { it is ToRow.Language })
         assertEquals(listOf(ToRow.Header("Recent"), ToRow.Language("it", recent = true), ToRow.Header("All languages")), toListRows("", listOf("it")).take(3))
+    }
+
+    @Test
+    fun sfxSwitch_setsStyle() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithText("Text outside the bubbles").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_SFX_TAG).performClick()
+        assertEquals("style:0.9:false", fake.calls.last())
+    }
+
+    @Test
+    fun sizeSlider_setsStyleOnlyOnRelease() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithTag(TRANSLATE_SIZE_TAG).performSemanticsAction(SemanticsActions.SetProgress) { it(0.6f) }
+        waitForIdle()
+        assertEquals(listOf("style:0.6:true"), fake.calls.filter { it.startsWith("style") })
+        onNodeWithText("60%").assertIsDisplayed()
+    }
+
+    @Test
+    fun sizeSlider_doesNotSaveAnUnchangedSize() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithTag(TRANSLATE_SIZE_TAG).performSemanticsAction(SemanticsActions.SetProgress) { it(0.9f) }
+        waitForIdle()
+        assertTrue(fake.calls.none { it.startsWith("style") })
+    }
+
+    @Test
+    fun sizeLabel_showsPercent() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithText("90%").assertIsDisplayed()
+        fake.style.value = LetterStyle(size = 0.7f)
+        waitForIdle()
+        onNodeWithText("70%").assertIsDisplayed()
+    }
+
+    @Test
+    fun rememberSwitch_callsSetRemember() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithTag(TRANSLATE_REMEMBER_TAG).performClick()
+        assertEquals("remember:false", fake.calls.last())
+    }
+
+    @Test
+    fun retranslatePage_callsWithVisibleUrl_andSaysEditsAreLost() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true)
+        setContent { TranslateOptionsContent(fake, visibleUrl = { "p3" }) }
+        onNodeWithText("Reads this page again. Edits on it are lost.").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).performClick()
+        assertEquals("retranslatePage:p3", fake.calls.last())
+    }
+
+    @Test
+    fun retranslateAndShowOriginal_disabledWhileOff() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = false)
+        setContent { TranslateOptionsContent(fake, visibleUrl = { "p3" }) }
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).assertIsNotEnabled()
+        onNodeWithTag(TRANSLATE_SHOW_ORIGINAL_TAG).assertIsNotEnabled()
+        fake.enabled.value = true
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).assertIsEnabled()
+        onNodeWithTag(TRANSLATE_SHOW_ORIGINAL_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun showOriginalSwitch_followsState() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true)
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithTag(TRANSLATE_SHOW_ORIGINAL_TAG).assertIsOff()
+        onNodeWithTag(TRANSLATE_SHOW_ORIGINAL_TAG).performClick()
+        assertEquals("showOriginal:true", fake.calls.last())
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_SHOW_ORIGINAL_TAG).assertIsOn()
     }
 }
