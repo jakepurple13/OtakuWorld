@@ -78,9 +78,9 @@ class PageTranslationController internal constructor(
     /** Letters a page for a new target or style from its cached reading; null when it has none ([PagePipeline.reletter]). */
     private val reletterPage: suspend (url: String, source: String?, target: String, style: LetterStyle) -> Flow<PageStage>?,
     /** [PagePipeline.editBubble]. */
-    private val editPage: suspend (url: String, index: Int, text: String?) -> PageStage.Done?,
+    private val editPage: suspend (url: String, index: Int, text: String?, target: String) -> PageStage.Done?,
     /** [PagePipeline.retranslateBubble]. */
-    private val retranslateBubbleAt: suspend (url: String, index: Int) -> PageStage.Done?,
+    private val retranslateBubbleAt: suspend (url: String, index: Int, target: String) -> PageStage.Done?,
     private val packs: LanguagePacks,
     private val models: ModelStore,
     private val prefs: TitlePrefs,
@@ -108,8 +108,8 @@ class PageTranslationController internal constructor(
             pipeline.run(url, image, source, target, style, chapterLang = chapterLang, fresh = fresh)
         },
         reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { loadImage(url) } },
-        editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
-        retranslateBubbleAt = { url, index -> pipeline.retranslateBubble(url, index) },
+        editPage = { url, index, text, target -> pipeline.editBubble(url, index, text, target) },
+        retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
         packs = packs,
         models = models,
         prefs = prefs,
@@ -286,18 +286,19 @@ class PageTranslationController internal constructor(
     override fun bubbleWork(url: String): StateFlow<BubbleWork?> = work(url).asStateFlow()
 
     override fun editBubble(url: String, index: Int, text: String?) =
-        changeBubble(url, index, "Couldn't save this edit.") { editPage(url, index, text) }
+        changeBubble(url, index, "Couldn't save this edit.") { target -> editPage(url, index, text, target) }
 
     override fun retranslateBubble(url: String, index: Int) =
-        changeBubble(url, index, "Couldn't retranslate this bubble.") { retranslateBubbleAt(url, index) }
+        changeBubble(url, index, "Couldn't retranslate this bubble.") { target -> retranslateBubbleAt(url, index, target) }
 
     /**
      * Runs [change] under [runLock], after the page jobs asked for before it, so it never races
      * one. Its Done replaces the page's (and the held old lettering of a page waiting to be
      * re-lettered, which then keeps the change). Not cancelled when the page leaves the window:
-     * the change is saved either way.
+     * the change is saved either way. [change] gets the target the page shows when it runs, so it
+     * edits that lettering's reading.
      */
-    private fun changeBubble(url: String, index: Int, failure: String, change: suspend () -> PageStage.Done?) {
+    private fun changeBubble(url: String, index: Int, failure: String, change: suspend (target: String) -> PageStage.Done?) {
         if (closed || !_enabled.value) return
         val done = pages[url]?.value as? PageStage.Done ?: return
         if (index !in done.result.bubbles.indices) return
@@ -305,7 +306,10 @@ class PageTranslationController internal constructor(
         work.value = BubbleWork(index)
         scope.launch(bubbleJobs) {
             val updated = try {
-                runLock.withLock { change() }
+                runLock.withLock {
+                    val shown = (pages[url]?.value as? PageStage.Done ?: done).result.targetLang
+                    change(shown)
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

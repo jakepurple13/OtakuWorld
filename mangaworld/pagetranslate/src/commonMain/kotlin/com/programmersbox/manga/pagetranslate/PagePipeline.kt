@@ -64,7 +64,7 @@ class PagePipeline(
         // Cached for another target or style (a retry, a reopen or a re-enable after a change):
         // letter from the cached reading, as [reletter] does, so the reader's edits are kept.
         if (cached == null && !fresh) {
-            val reading = stores.reading(pageUrl)
+            val reading = stores.reading(pageUrl, targetLang)
             if (reading != null && (requested == null || reading.first.sourceLang == requested)) {
                 letterFromReading(pageUrl, reading.first, reading.second, targetLang, style) { image }
                 return@flow
@@ -146,7 +146,7 @@ class PagePipeline(
     ): Flow<PageStage>? {
         val targetLang = target.normalizeLang()
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
-        val (result, cleaned) = withContext(dispatcher) { stores.reading(pageUrl) } ?: return null
+        val (result, cleaned) = withContext(dispatcher) { stores.reading(pageUrl, targetLang) } ?: return null
         if (requested != null && result.sourceLang != requested) return null
         return flow {
             if (result.targetLang == targetLang && result.style == style) stores.get(pageUrl, targetLang)?.let { emit(it); return@flow }
@@ -192,9 +192,9 @@ class PagePipeline(
      * another target since the edit. Null when the page has no cached reading or no such bubble.
      * Throws when the translator fails or times out.
      */
-    suspend fun editBubble(pageUrl: String, index: Int, text: String?): PageStage.Done? =
+    suspend fun editBubble(pageUrl: String, index: Int, text: String?, target: String? = null): PageStage.Done? =
         withContext(dispatcher) {
-            val (result, cleaned) = stores.reading(pageUrl) ?: return@withContext null
+            val (result, cleaned) = stores.reading(pageUrl, target) ?: return@withContext null
             val bubble = result.bubbles.getOrNull(index)?.takeUnless { it.keepOriginal } ?: return@withContext null
             val edit = text?.trim()?.ifEmpty { null }
             val updated = when {
@@ -210,9 +210,9 @@ class PagePipeline(
      * re-letters it, dropping any edit. Null when the page has no cached reading or no such
      * bubble. Throws when the bubble has no source text, or the translator fails or times out.
      */
-    suspend fun retranslateBubble(pageUrl: String, index: Int): PageStage.Done? =
+    suspend fun retranslateBubble(pageUrl: String, index: Int, target: String? = null): PageStage.Done? =
         withContext(dispatcher) {
-            val (result, cleaned) = stores.reading(pageUrl) ?: return@withContext null
+            val (result, cleaned) = stores.reading(pageUrl, target) ?: return@withContext null
             val bubble = result.bubbles.getOrNull(index)?.takeUnless { it.keepOriginal } ?: return@withContext null
             // No source text to translate: fail rather than blank the bubble's lettering.
             if (bubble.normalizedText(result.sourceLang) == null) throw IllegalStateException("Bubble $index has no text to translate.")

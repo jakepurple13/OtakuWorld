@@ -162,6 +162,21 @@ class PageCacheTest {
     }
 
     @Test
+    fun trim_keepsAPutInFlight_datedByItsDir() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        // A put still writing: its images are there, page.json not yet.
+        val inFlight = File(dir, "d").apply { mkdirs(); resolve("en.png").writeText("png") }
+        inFlight.setLastModified(3_000_000L)
+        cache.trim(targetBytes = 0, protectAfter = 2_500_000L)
+        assertEquals(setOf("a", "c", "d"), dir.list()!!.toSet())
+        // Older than protectAfter, it goes like any other unused page.
+        inFlight.setLastModified(500_000L)
+        cache.trim(targetBytes = 0, protectAfter = 2_500_000L)
+        assertEquals(setOf("a", "c"), dir.list()!!.toSet())
+    }
+
+    @Test
     fun sizeBytes_sumsEveryFile() {
         val dir = tmp()
         val cache = threePages(dir)

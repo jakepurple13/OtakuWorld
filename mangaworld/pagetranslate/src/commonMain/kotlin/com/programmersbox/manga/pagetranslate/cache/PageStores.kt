@@ -18,15 +18,25 @@ class PageStores(val cache: PageCache) {
     fun get(pageUrl: String, target: String): PageStage.Done? =
         (storeFor(pageUrl, target)?.cache ?: cache).get(pageUrl, target)
 
-    /** The app cache's reading (the latest lettering for another target), else the chapter store's. */
-    fun reading(pageUrl: String): Pair<PageResult, PixelImage>? =
-        cache.reading(pageUrl) ?: ChapterStore.forPage(pageUrl)?.cache?.reading(pageUrl)
+    /**
+     * The page's reading from the app cache or its chapter store: the one holding [target] (the
+     * target on screen, null = any), else the most recently used.
+     */
+    fun reading(pageUrl: String, target: String?): Pair<PageResult, PixelImage>? {
+        val held = listOfNotNull(cache, ChapterStore.forPage(pageUrl)?.cache)
+            .mapNotNull { c -> c.storedResult(pageUrl)?.let { c to it.targetLang } }
+        return held.filter { it.second == target }.ifEmpty { held }
+            .sortedByDescending { it.first.lastUsed(pageUrl) }
+            .firstNotNullOfOrNull { it.first.reading(pageUrl) }
+    }
 
     fun put(result: PageResult, rendered: PixelImage, cleaned: PixelImage?): PageStage.Done {
         val store = storeFor(result.pageUrl, result.targetLang) ?: return cache.put(result, rendered, cleaned)
-        // [reading] prefers the app cache: an edit of a page read from there brings its cleaned image along.
-        val done = store.cache.put(result, rendered, cleaned ?: cache.reading(result.pageUrl)?.second)
-        cache.remove(result.pageUrl)
+        // The app cache held this target from before the store began: the page moves to the store,
+        // and an edit read from the cache brings its cleaned image along. Another target stays cached.
+        val moving = cache.storedResult(result.pageUrl)?.targetLang == result.targetLang
+        val done = store.cache.put(result, rendered, cleaned ?: if (moving) cache.reading(result.pageUrl)?.second else null)
+        if (moving) cache.remove(result.pageUrl)
         return done
     }
 

@@ -167,8 +167,8 @@ class PageTranslationControllerTest {
         return PageTranslationController(
             runPage = runner::run,
             reletterPage = runner::reletter,
-            editPage = { _, _, _ -> null },
-            retranslateBubbleAt = { _, _ -> null },
+            editPage = { _, _, _, _ -> null },
+            retranslateBubbleAt = { _, _, _ -> null },
             packs = packs,
             models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,

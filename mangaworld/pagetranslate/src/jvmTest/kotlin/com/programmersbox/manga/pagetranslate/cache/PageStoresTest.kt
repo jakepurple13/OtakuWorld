@@ -67,12 +67,32 @@ class PageStoresTest {
     }
 
     @Test
-    fun reading_prefersCache_thenStore() {
+    fun put_storeTarget_keepsTheCachedOtherTarget() {
         store.cache.put(result("en"), img, img)
-        assertEquals("en", stores.reading(pageUrl)?.first?.targetLang)
         stores.cache.put(result("es"), other, other)
-        assertEquals("es", stores.reading(pageUrl)?.first?.targetLang)
-        assertNull(stores.reading("file:///nowhere/000.png"))
+        stores.put(result("en"), img, cleaned = null) // an edit on the store's page
+        assertEquals("es", stores.cache.get(pageUrl, "es")?.result?.targetLang)
+        assertEquals(0xFF000000.toInt(), store.cache.reading(pageUrl)?.second?.argb?.single())
+    }
+
+    @Test
+    fun reading_prefersTheTarget_thenTheMostRecentlyUsed() {
+        store.cache.put(result("en"), img, img)
+        assertEquals("en", stores.reading(pageUrl, "fr")?.first?.targetLang)
+        stores.cache.put(result("es"), other, other)
+        val storeJson = File(folder, "${ChapterStore.DIR}/000/page.json")
+        val cacheJson = cacheDir.walk().single { it.name == "page.json" }
+        storeJson.setLastModified(1_000_000L)
+        cacheJson.setLastModified(2_000_000L)
+        // The target on screen wins over recency, either way round.
+        assertEquals("en", stores.reading(pageUrl, "en")?.first?.targetLang)
+        assertEquals("es", stores.reading(pageUrl, "es")?.first?.targetLang)
+        assertEquals("es", stores.reading(pageUrl, "fr")?.first?.targetLang)
+        assertEquals("es", stores.reading(pageUrl, null)?.first?.targetLang)
+        storeJson.setLastModified(3_000_000L)
+        assertEquals("en", stores.reading(pageUrl, "fr")?.first?.targetLang)
+        assertEquals("es", stores.reading(pageUrl, "es")?.first?.targetLang)
+        assertNull(stores.reading("file:///nowhere/000.png", "en"))
     }
 
     @Test
@@ -81,7 +101,7 @@ class PageStoresTest {
         val done = stores.put(result("en", url), img, img)
         assertTrue(File(done.renderedPath).isUnder(cacheDir), done.renderedPath)
         assertEquals(done, stores.get(url, "en"))
-        assertNotNull(stores.reading(url))
+        assertNotNull(stores.reading(url, "en"))
         assertFalse(stores.isTranslatedChapterPage(url))
     }
 

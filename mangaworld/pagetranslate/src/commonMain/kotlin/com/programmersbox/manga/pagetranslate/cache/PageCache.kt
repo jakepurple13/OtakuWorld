@@ -36,6 +36,12 @@ class PageCache(
         json.decodeFromString(PageResult.serializer(), readFileBytes("$base/page.json")?.decodeToString() ?: return null)
     }.getOrNull()
 
+    /** The page's stored result (any target), without its images; null when not cached. */
+    internal fun storedResult(pageUrl: String): PageResult? = readResult(pageDir(pageUrl))
+
+    /** When the page was last put or hit by [get]; 0 when not cached. */
+    internal fun lastUsed(pageUrl: String): Long = lastModified("${pageDir(pageUrl)}/page.json")
+
     fun get(pageUrl: String, target: String): PageStage.Done? {
         val base = pageDir(pageUrl)
         val result = readResult(base) ?: return null
@@ -86,8 +92,12 @@ class PageCache(
 
     /** Deletes least-recently-used page dirs until the total is <= [targetBytes]; skips dirs used after [protectAfter]. */
     fun trim(targetBytes: Long, protectAfter: Long) {
-        // A dir without page.json (a put cut short) reads as never used, so it goes first.
-        val pages = listDirNames(dir).map { "$dir/$it" }.map { Triple(it, lastModified("$it/page.json"), totalBytes(it)) }
+        // A dir without page.json (a put in flight, or one cut short) is dated by the dir itself,
+        // so protectAfter covers a put still writing its images.
+        val pages = listDirNames(dir).map { "$dir/$it" }.map { path ->
+            val usedAt = lastModified("$path/page.json").takeIf { it > 0 } ?: lastModified(path)
+            Triple(path, usedAt, totalBytes(path))
+        }
         var total = pages.sumOf { it.third }
         for ((path, usedAt, bytes) in pages.sortedBy { it.second }) {
             if (total <= targetBytes) return

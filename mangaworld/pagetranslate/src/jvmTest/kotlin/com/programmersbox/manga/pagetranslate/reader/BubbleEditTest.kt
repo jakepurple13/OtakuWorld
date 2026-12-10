@@ -145,8 +145,8 @@ class BubbleEditTest {
         return PageTranslationController(
             runPage = { url, image, source, chapterLang, target, style, fresh -> pipeline.run(url, image, source, target, style, chapterLang, fresh) },
             reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { images.getValue(url) } },
-            editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
-            retranslateBubbleAt = { url, index -> pipeline.retranslateBubble(url, index) },
+            editPage = { url, index, text, target -> pipeline.editBubble(url, index, text, target) },
+            retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
             packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
@@ -460,5 +460,32 @@ class BubbleEditTest {
         assertTrue(edited.renderedPath.startsWith(File(storeFolder, ChapterStore.DIR).absolutePath + File.separator), edited.renderedPath)
         assertEquals(edited, store.cache.get(storeUrl, "en"))
         assertNull(PageCache(cacheDir).reading(storeUrl))
+    }
+
+    @Test
+    fun editOnStorePage_afterSwitchingBack_editsTheStorePage_cacheKeepsTheOtherTarget() = runTest {
+        val store = ChapterStore(storeFolder.absolutePath)
+        store.begin(ChapterTranslationInfo(chapterUrl = "c", itemUrl = "item", source = "ja", target = "en", pages = 1))
+        val c = controller().apply {
+            open("item", "ja")
+            onPageVisible(listOf(storeUrl), 0)
+            toggle()
+            runCurrent()
+        }
+        c.setLanguages("ja", "es", remember = true)
+        runCurrent()
+        val spanish = c.done(storeUrl)
+        assertEquals("es", spanish.result.targetLang)
+        c.setLanguages("ja", "en", remember = true)
+        runCurrent()
+        assertEquals("en", c.done(storeUrl).result.targetLang)
+
+        c.editBubble(storeUrl, 1, "Mine")
+        runCurrent()
+        val edited = c.done(storeUrl)
+        assertEquals("en", edited.result.targetLang)
+        assertEquals(listOf("en:か", "Mine"), edited.result.bubbles.map { it.lettering })
+        assertEquals(edited, store.cache.get(storeUrl, "en"))
+        assertEquals(spanish, PageCache(cacheDir).get(storeUrl, "es"))
     }
 }
