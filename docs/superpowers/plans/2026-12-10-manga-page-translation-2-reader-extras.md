@@ -11,7 +11,7 @@
 
 **Goal:** Finish the reader's translation controls. The options popover gains *Translate sound
 effects*, *Lettering size*, a working *Remember for this title*, *Retranslate page* and *Show
-original*. On the phone, holding a translated page peeks at the original. On desktop, a side panel
+original*. On the phone, a two-finger hold on a translated page peeks at the original. On desktop, a side panel
 lists the page's bubbles (hover links row ↔ bubble, double-click edits in place), *Compare* wipes
 between original and translation, and holding Alt peeks. Text outside balloons that isn't worth
 lettering (the "WFRO" signature) is left as the page's own art.
@@ -100,12 +100,14 @@ pages, the WebView desktop reader (`useWebViewForReader`; it has no translation 
 8. **Show original** is a reader-session switch (not saved). It turns off when translation turns
    off or another title opens. Prefetch keeps running underneath. — a saved "show original" would
    look like translation silently failing next time.
-9. **Hold the page while translation is on and the held page is Done ⇒ peek; the page actions
-   sheet does not open.** On any other page, or with translation off, long press opens the sheet
-   exactly as today. Right click (desktop) still opens the context menu. Page actions on a
-   translated page on the phone are reached by turning translation off. — the spec's peek and the
-   existing long-press sheet use the same gesture; the anti-goal only protects the reader with
-   translation off. **Surface this one to the user.**
+9. **Peek on the phone is a two-finger press and hold** (user's pick, 2026-12-10 13:16, option B).
+   Long press keeps opening the page actions sheet exactly as today, on every page, translation on
+   or off. Two fingers held still (each within touch slop of its start) for the platform long-press
+   timeout on a translated (Done) page ⇒ peek at the original until both fingers lift or the gesture
+   is cancelled. Moving past slop before the timeout means a pinch: no peek, zoom as today. A pinch
+   after the peek started still zooms; the peek holds until release. With translation off, or on a
+   page that isn't Done, two fingers do exactly what they do today. Right click (desktop) is
+   unchanged. *Show original* in the popover covers longer looks.
 10. **Peek and Show original fade** the original in/out over 150 ms (`FastOutSlowInEasing`), snapped
     under `rememberReducedMotion()`. Rings, badges and bubble taps are hidden while the original
     shows.
@@ -389,35 +391,41 @@ Tags: `TRANSLATE_SFX_TAG`, `TRANSLATE_SIZE_TAG`, `TRANSLATE_RETRANSLATE_PAGE_TAG
 - [ ] **Step 4:** `./gradlew :mangaworld:shared:jvmTest` — PASS.
 - [ ] **Step 5: Commit** `feat(reader): translation options for sound effects, lettering size, remember, retranslate page, show original` + trailer
 
-### Task 6: Phone — hold the page to peek
+### Task 6: Phone — two-finger hold to peek
 
 **Files:**
-- Modify: `.../reader/ReaderCompose.kt` (long press branch, release watcher, host `original`)
+- Modify: `.../reader/ReaderCompose.kt` (peek watcher on the page `Modifier` chain, host `original`)
 - Create: `.../reader/translate/TranslatePeek.kt`
 - Test: `.../reader/translate/TranslatePeekTest.kt` (new)
 
 **Interfaces (Produces):**
 ```kotlin
-internal enum class LongPressAction { Peek, PageMenu }
-internal fun longPressAction(translationOn: Boolean, pageStage: PageStage?): LongPressAction   // Peek only for on + Done
-/** Ends a peek when every pointer is up or the gesture is cancelled; Initial pass, consumes nothing. */
-internal fun Modifier.endPeekOnRelease(peeking: () -> Boolean, onEnd: () -> Unit): Modifier
+/**
+ * Two pointers held within touch slop for the long-press timeout ⇒ onPeek(position of the first
+ * pointer); then onEnd when every pointer is up or the gesture is cancelled. Moving past slop before
+ * the timeout cancels without peeking. Initial pass, consumes nothing (zoom, taps, long press untouched).
+ */
+internal fun Modifier.twoFingerPeek(enabled: () -> Boolean, onPeek: (Offset) -> Unit, onEnd: () -> Unit): Modifier
 ```
-- `ReaderCompose`: `var peekUrl by remember { mutableStateOf<String?>(null) }`. In
-  `zoomableWithScroll(onLongPress)`: resolve the page as today; `Peek` ⇒ `peekUrl = page.url`,
-  else the existing `pageMenu = …Sheet`. `endPeekOnRelease` on the same `Modifier` chain as
-  `onSecondaryPress`. Host `original = { url -> url == peekUrl || altPeek }` (Task 7 adds `altPeek`).
-  Translation turning off clears `peekUrl`.
-- Tap zones, double-tap zoom and bubble taps are untouched (only the long-press callback changes).
+- `ReaderCompose`: `var peekUrl by remember { mutableStateOf<String?>(null) }`. Add `twoFingerPeek`
+  on the same `Modifier` chain as `onSecondaryPress`, with `enabled = { translation on }`;
+  `onPeek` resolves the page with `readerPageAt(pos.y)` and sets `peekUrl` only if that page's stage
+  is `Done`. `onEnd` clears it. Host `original = { url -> url == peekUrl || altPeek }` (Task 7 adds
+  `altPeek`). Translation turning off clears `peekUrl`.
+- `zoomableWithScroll(onLongPress)` is **not** changed: long press always opens the page sheet.
+- Tap zones, double-tap zoom, pinch zoom and bubble taps are untouched.
 
 - [ ] **Step 1: Write failing tests**
-  - `longPressAction_off_isPageMenu`, `_onButNotDone_isPageMenu`, `_onAndDone_isPeek`.
-  - `endPeekOnRelease_endsOnUp`, `_endsOnCancel`, `_staysWhileAnyPointerIsDown`, `_consumesNothing`
-    (a child `clickable` still gets its click).
+  - `twoFingerPeek_holdStill_peeksAfterTimeout` (two pointers down, advance past the long-press
+    timeout ⇒ one `onPeek`), `_released_endsPeek`, `_cancel_endsPeek`.
+  - `twoFingerPeek_movePastSlopBeforeTimeout_neverPeeks` (pinch).
+  - `twoFingerPeek_oneFinger_neverPeeks` and `_disabled_neverPeeks`.
+  - `twoFingerPeek_consumesNothing` (a child `clickable` still gets its click; a long press still
+    reaches a child `combinedClickable(onLongClick)`).
   - `peek_showsOriginalOnlyForTheHeldPage` (two `TranslatedPage`s under one host; tag on one only).
 - [ ] **Step 2:** `./gradlew :mangaworld:shared:jvmTest` — FAIL. **Step 3:** Implement.
 - [ ] **Step 4:** `./gradlew :mangaworld:shared:jvmTest :mangaworld:assembleNoFirebaseDebug` — PASS.
-- [ ] **Step 5: Commit** `feat(reader): hold a translated page to peek at the original` + trailer
+- [ ] **Step 5: Commit** `feat(reader): two-finger hold on a translated page peeks at the original` + trailer
 
 ### Task 7: Desktop — Alt peek and Compare
 
@@ -522,7 +530,7 @@ internal const val BUBBLE_PANEL_TAG = "bubblePanel"; internal const val BUBBLE_R
   then `adb -s <serial> install`; Gradle install hits every device). Japanese raw: popover shows the
   five new rows; size 60 % re-letters with no rescan; SFX off leaves outside text as art; a
   signature/credit at the page bottom stays as art; Remember off ⇒ reopen uses source + global
-  target; Retranslate page drops an edit; Show original; hold a translated page ⇒ original, release
+  target; Retranslate page drops an edit; Show original; two-finger hold on a translated page ⇒ original, release; one-finger long press still opens the page sheet
   ⇒ translation; with translation off, hold ⇒ page sheet; tap zones, double-tap zoom and bubble
   tap ⇒ sheet unchanged. Turn animator scale up only with the user's OK.
 - [ ] **Step 4: Desktop check — ask the user first** (needs a translation engine configured; last
