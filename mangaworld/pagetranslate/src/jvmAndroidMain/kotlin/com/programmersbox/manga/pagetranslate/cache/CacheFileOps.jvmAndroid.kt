@@ -29,3 +29,5 @@ internal actual fun deleteRecursively(path: String) {
 
 internal actual fun sha1Hex(text: String): String =
     MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
+
+internal actual fun listFileNames(dir: String): List<String> = File(dir).listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()

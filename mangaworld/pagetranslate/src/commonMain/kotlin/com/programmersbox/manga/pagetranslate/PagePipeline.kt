@@ -59,6 +59,15 @@ class PagePipeline(
             emit(cached)
             return@flow
         }
+        // Cached for another target (a retry, a reopen or a re-enable after a target change):
+        // letter from the cached reading, as [reletter] does, so the reader's edits are kept.
+        if (cached == null && !fresh) {
+            val reading = cache.reading(pageUrl)
+            if (reading != null && (requested == null || reading.first.sourceLang == requested)) {
+                letterFromReading(pageUrl, reading.first, reading.second, targetLang, sizeFraction)
+                return@flow
+            }
+        }
 
         // Webtoon strips need slicing first; detection on the whole strip is useless and can run out of memory.
         val longSide = maxOf(image.width, image.height).toLong()
@@ -130,9 +139,20 @@ class PagePipeline(
         if (requested != null && result.sourceLang != requested) return null
         return flow {
             if (result.targetLang == targetLang) cache.get(pageUrl, targetLang)?.let { emit(it); return@flow }
-            val bubbles = result.bubbles.map { it.copy(translation = "") }
-            translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, sizeFraction) { cleaned }
+            letterFromReading(pageUrl, result, cleaned, targetLang, sizeFraction)
         }.flowOn(dispatcher)
+    }
+
+    /** Translates and letters a cached reading for [targetLang]; edited bubbles keep their edit. */
+    private suspend fun FlowCollector<PageStage>.letterFromReading(
+        pageUrl: String,
+        result: PageResult,
+        cleaned: PixelImage,
+        targetLang: String,
+        sizeFraction: Float,
+    ) {
+        val bubbles = result.bubbles.map { it.copy(translation = "") }
+        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, sizeFraction) { cleaned }
     }
 
     /**
@@ -157,12 +177,14 @@ class PagePipeline(
     /**
      * Translates bubble [index] of [pageUrl]'s cached page again with the page's pair and
      * re-letters it, dropping any edit. Null when the page has no cached reading or no such
-     * bubble. Throws when the translator fails or times out.
+     * bubble. Throws when the bubble has no source text, or the translator fails or times out.
      */
     suspend fun retranslateBubble(pageUrl: String, index: Int, sizeFraction: Float = 0.9f): PageStage.Done? =
         withContext(dispatcher) {
             val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
             val bubble = result.bubbles.getOrNull(index) ?: return@withContext null
+            // No source text to translate: fail rather than blank the bubble's lettering.
+            if (bubble.normalizedText(result.sourceLang) == null) throw IllegalStateException("Bubble $index has no text to translate.")
             val updated = bubble.copy(edit = null, translation = translateBubble(bubble, result))
             reletterBubble(result, cleaned, index, updated, sizeFraction)
         }

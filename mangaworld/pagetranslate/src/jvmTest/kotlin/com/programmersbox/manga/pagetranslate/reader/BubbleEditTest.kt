@@ -48,7 +48,7 @@ class BubbleEditTest {
     private val urls = listOf("p0", "p1", "p2")
 
     /** The source text of each page's two bubbles. */
-    private val texts = mapOf("p0" to listOf("あ", "い"), "p1" to listOf("う", "え"), "p2" to listOf("お", "か"))
+    private val texts = mapOf("p0" to listOf("あ", "い"), "p1" to listOf("う", "え"), "p2" to listOf("お", " "))
 
     private fun tmp() = createTempDirectory("bubble").toFile().also { it.deleteOnExit() }
 
@@ -128,7 +128,7 @@ class BubbleEditTest {
     private val stages = Stages()
 
     /** A reader on [cacheDir]: a second one stands for reopening the chapter. */
-    private fun TestScope.controller(): PageTranslationController {
+    private fun TestScope.controller(target: String = "en"): PageTranslationController {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val pipeline = PagePipeline(stages, translator, PageCache(cacheDir), dispatcher = dispatcher)
         return PageTranslationController(
@@ -139,7 +139,7 @@ class BubbleEditTest {
             packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
-            settings = NewSettingsHandling(MemoryStore("en")),
+            settings = NewSettingsHandling(MemoryStore(target)),
             scope = backgroundScope,
             available = true,
             engineReady = { true },
@@ -148,7 +148,7 @@ class BubbleEditTest {
         )
     }
 
-    private fun TestScope.translated(): PageTranslationController = controller().apply {
+    private fun TestScope.translated(target: String = "en"): PageTranslationController = controller(target).apply {
         open("item", "ja")
         onPageVisible(urls, 0)
         toggle()
@@ -172,7 +172,7 @@ class BubbleEditTest {
         // A new file, so the reader's image loader doesn't serve the old lettering from its cache.
         assertNotEquals(before.renderedPath, edited.renderedPath)
         assertTrue(File(edited.renderedPath).isFile)
-        assertTrue(!File(before.renderedPath).exists())
+        assertTrue(File(before.renderedPath).isFile) // kept until the next put: it may still be on screen
         assertNull(c.bubbleWork("p0").value)
         c.close()
 
@@ -263,6 +263,56 @@ class BubbleEditTest {
         assertIs<PageStage.Done>(c.pageState("p1").value)
         assertEquals("Mine", c.done().result.bubbles[0].edit)
         assertNull(c.bubbleWork("p0").value)
+    }
+
+    @Test
+    fun reopening_afterTheTargetChanged_keepsTheEdit() = runTest {
+        val c = translated()
+        c.editBubble("p0", 1, "Mine")
+        runCurrent()
+        c.close()
+        val calls = translator.calls.size
+
+        // The global target is Spanish now: the page runs (no stale re-letter) on a cache for English.
+        val reopened = translated(target = "es")
+        val done = reopened.done()
+        assertEquals("es", done.result.targetLang)
+        assertEquals(listOf("es:あ", "Mine"), done.result.bubbles.map { it.lettering })
+        assertTrue(translator.calls.drop(calls).none { it.first == "い" })
+    }
+
+    @Test
+    fun retry_afterAFailedTargetChange_keepsTheEdit() = runTest {
+        val c = translated()
+        c.editBubble("p0", 1, "Mine")
+        runCurrent()
+        translator.fail = true
+        c.setLanguages("ja", "es", remember = true)
+        runCurrent()
+        assertIs<PageStage.Failed>(c.pageState("p0").value)
+
+        translator.fail = false
+        c.retry("p0")
+        runCurrent()
+        val done = c.done()
+        assertEquals("es", done.result.targetLang)
+        assertEquals(listOf("es:あ", "Mine"), done.result.bubbles.map { it.lettering })
+    }
+
+    @Test
+    fun retranslate_bubbleWithNoSourceText_failsWithTheChip_andKeepsItsLettering() = runTest {
+        val c = translated()
+        c.editBubble("p2", 1, "Mine")
+        runCurrent()
+        val before = c.done("p2")
+        val calls = translator.calls.size
+
+        c.retranslateBubble("p2", 1)
+        runCurrent()
+        assertEquals(BubbleWork(1, "Couldn't retranslate this bubble."), c.bubbleWork("p2").value)
+        assertEquals(before, c.done("p2"))
+        assertEquals("Mine", before.result.bubbles[1].lettering)
+        assertEquals(calls, translator.calls.size)
     }
 
     @Test

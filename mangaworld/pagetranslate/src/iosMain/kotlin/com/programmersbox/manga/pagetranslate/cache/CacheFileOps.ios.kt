@@ -7,3 +7,4 @@ internal actual fun writeFileAtomically(path: String, bytes: ByteArray): Unit = 
 internal actual fun fileExists(path: String): Boolean = unsupported()
 internal actual fun deleteRecursively(path: String): Unit = unsupported()
 internal actual fun sha1Hex(text: String): String = unsupported()
+internal actual fun listFileNames(dir: String): List<String> = unsupported()

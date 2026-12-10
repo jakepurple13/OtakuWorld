@@ -479,4 +479,41 @@ class PagePipelineTest {
         pipeline.run("u", img, "pt", "en").toList()
         assertEquals(listOf("detect", "read", "clean", "letter"), stages.log)
     }
+
+    @Test
+    fun run_cachedForAnotherTarget_lettersFromTheReading_keepingEdits() = runTest {
+        val c = cache()
+        val stages = Stages(listOf(bubble(0), bubble(1)), reads("あ", "い"))
+        val tr = Translator()
+        val pipeline = PagePipeline(stages, tr, c)
+        pipeline.run("u", img, "ja", "en").toList()
+        assertNotNull(pipeline.editBubble("u", 1, "Mine"))
+        stages.log.clear()
+        val calls = tr.calls.size
+
+        val done = assertIs<PageStage.Done>(pipeline.run("u", img, "ja", "es").toList().last())
+        assertEquals(listOf("letter"), stages.log) // no detect, read or clean
+        assertEquals(listOf(Triple("あ", "ja", "es")), tr.calls.drop(calls))
+        assertEquals("es", done.result.targetLang)
+        assertEquals("Mine", done.result.bubbles[1].edit)
+        // Auto-detect takes the reading too; another stated source reads again.
+        assertIs<PageStage.Done>(pipeline.run("u", img, null, "fr").toList().last())
+        assertEquals(listOf("letter", "letter"), stages.log)
+        pipeline.run("u", img, "zh", "de").toList()
+        assertEquals(listOf("letter", "letter", "detect", "read", "clean", "letter"), stages.log)
+    }
+
+    @Test
+    fun retranslateBubble_noSourceText_failsInsteadOfBlanking() = runTest {
+        val c = cache()
+        val tr = Translator()
+        val pipeline = PagePipeline(Stages(listOf(bubble(0), bubble(1)), reads("あ", " ")), tr, c)
+        pipeline.run("u", img, "ja", "en").toList()
+        assertNotNull(pipeline.editBubble("u", 1, "Mine"))
+        val calls = tr.calls.size
+
+        assertTrue(runCatching { pipeline.retranslateBubble("u", 1) }.isFailure)
+        assertEquals(calls, tr.calls.size)
+        assertEquals("Mine", c.get("u", "en")?.result?.bubbles?.get(1)?.edit)
+    }
 }

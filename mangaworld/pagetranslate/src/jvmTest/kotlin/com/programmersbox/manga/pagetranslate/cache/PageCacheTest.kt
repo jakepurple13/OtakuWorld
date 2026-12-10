@@ -45,17 +45,25 @@ class PageCacheTest {
     }
 
     @Test
-    fun put_newRevision_newFile_oldOneDeleted_editKept() {
+    fun put_newRevision_newFile_previousKeptUntilTheNextPut_editKept() {
         val cache = PageCache(tmp().absolutePath)
         val first = cache.put(result, img, img)
         val edited = result.copy(bubbles = result.bubbles.map { it.copy(edit = "Hi") }, revision = 1)
         val second = cache.put(edited, img, cleaned = null)
         assertTrue(second.renderedPath.endsWith("en.1.png"), second.renderedPath)
-        assertTrue(!File(first.renderedPath).exists())
+        // The previous lettering may still be on screen while the new one wipes in.
+        assertTrue(File(first.renderedPath).isFile)
         assertTrue(File(second.cleanedPath).isFile)
         val got = assertNotNull(cache.get(result.pageUrl, "en"))
         assertEquals(edited, got.result)
         assertEquals(second.renderedPath, got.renderedPath)
+
+        val third = cache.put(edited.copy(targetLang = "es", revision = 0), img, img)
+        assertTrue(!File(first.renderedPath).exists())
+        assertTrue(File(second.renderedPath).isFile)
+        assertTrue(File(third.renderedPath).isFile)
+        val dir = File(third.renderedPath).parentFile
+        assertEquals(setOf("page.json", "clean.png", "en.1.png", "es.png"), dir.list()!!.toSet())
     }
 
     @Test

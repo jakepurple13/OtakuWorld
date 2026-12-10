@@ -10,7 +10,8 @@ import kotlinx.serialization.json.Json
 /**
  * On-disk cache of translated pages: `<dir>/<sha1(pageUrl)>/{page.json, clean.png, <target>.png}`.
  * A page re-lettered after a bubble edit is `<target>.<revision>.png` ([PageResult.revision]);
- * [put] deletes the file the previous `page.json` pointed at.
+ * [put] keeps the rendered file the previous `page.json` pointed at (it may still be on screen)
+ * and deletes older ones.
  *
  * `page.json` always describes the latest [put]. [get] only hits when its target equals the
  * target stored in `page.json` and `<target>.png` exists, so a page cached for another target
@@ -53,12 +54,14 @@ class PageCache(private val dir: String) {
         val base = pageDir(result.pageUrl)
         val renderedPath = "$base/${renderedName(result.targetLang, result.revision)}"
         val cleanedPath = "$base/clean.png"
-        val previous = readResult(base)?.let { "$base/${renderedName(it.targetLang, it.revision)}" }
+        val previous = readResult(base)?.let { renderedName(it.targetLang, it.revision) }
         // page.json last: a get never sees a result whose images are missing.
         writeFileAtomically(renderedPath, rendered.encodePng())
         if (cleaned != null) writeFileAtomically(cleanedPath, cleaned.encodePng())
         writeFileAtomically("$base/page.json", json.encodeToString(PageResult.serializer(), result).encodeToByteArray())
-        if (previous != null && previous != renderedPath) deleteRecursively(previous)
+        // The previous lettering may still be on screen (held while the new one wipes in): it goes on the next put.
+        val keep = setOf(renderedName(result.targetLang, result.revision), previous, "clean.png")
+        listFileNames(base).filter { it.endsWith(".png") && it !in keep }.forEach { deleteRecursively("$base/$it") }
         return PageStage.Done(result, renderedPath, cleanedPath)
     }
 
