@@ -155,15 +155,17 @@ fun DownloadScreen(
     val onSetRead: (String, String, Boolean) -> Unit = { folder, name, read ->
         scope.launch {
             snackbarHostState.currentSnackbarData?.dismiss()
-            if (viewModel.setRead(folder, read)) {
-                val result = snackbarHostState.showSnackbar(
-                    message = "$name marked ${if (read) "read" else "unread"}",
-                    actionLabel = "Undo",
-                    duration = SnackbarDuration.Short,
-                )
-                if (result == SnackbarResult.ActionPerformed) viewModel.setRead(folder, !read)
-            } else {
-                snackbarHostState.showSnackbar("This download has no read tracking. Re-download to track it.")
+            when (viewModel.setRead(folder, read)) {
+                ReadToggle.Marked -> {
+                    val result = snackbarHostState.showSnackbar(
+                        message = "$name marked ${if (read) "read" else "unread"}",
+                        actionLabel = "Undo",
+                        duration = SnackbarDuration.Short,
+                    )
+                    if (result == SnackbarResult.ActionPerformed) viewModel.setRead(folder, !read)
+                }
+                ReadToggle.Untracked -> snackbarHostState.showSnackbar("This download has no read tracking. Re-download to track it.")
+                ReadToggle.Incognito -> snackbarHostState.showSnackbar("This source is incognito, so read state isn't saved.")
             }
         }
     }
@@ -640,8 +642,10 @@ private fun ChapterItem(
     val chapterHolder: ChapterHolder = koinInject()
     var expanded by remember { mutableStateOf(false) }
     val chapterFolders = file.value.keys
-    val mangaState = selection.mangaState(chapterFolders)
-    val toggleManga = { onSelectionChange(selection.toggleManga(chapterFolders)) }
+    // Selecting the whole manga takes only the chapters the filter shows, so hidden ones are never deleted
+    val visibleFolders = filter.visibleFolders(chapterFolders, readStates)
+    val mangaState = selection.mangaState(visibleFolders)
+    val toggleManga = { onSelectionChange(selection.toggleManga(visibleFolders)) }
     val unread = unreadCount(chapterFolders, readStates)
     val tracked = chapterFolders.any { readStates[it].let { s -> s == ChapterReadState.Read || s == ChapterReadState.Unread } }
 
@@ -898,16 +902,14 @@ private fun ChapterItem(
 @Composable
 private fun ChapterThumbnail(firstPage: DownloadedChapters, read: Boolean) {
     val readness by animateFloatAsState(if (read) 1f else 0f, animationSpec = tween(500))
-    val filter = remember(readness) { ColorFilter.colorMatrix(fadedMatrix(readness)) }
+    val filter = remember(readness) { if (readness == 0f) null else ColorFilter.colorMatrix(fadedMatrix(readness)) }
     Box(
         modifier = Modifier
             .size(width = 34.dp, height = 46.dp)
             .clip(RoundedCornerShape(5.dp))
     ) {
-        KamelImage(
-            resource = { asyncPainterResource(sanitizePath(firstPage.data)) },
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
+        ChapterPageThumbnail(
+            path = firstPage.data,
             colorFilter = filter,
             modifier = Modifier.fillMaxSize()
         )
@@ -943,15 +945,16 @@ private fun UnreadBadge(count: Int, modifier: Modifier = Modifier) {
         if (count > 0) 1f else 0f,
         animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
     )
-    if (scale == 0f) return
+    if (scale <= 0f && count == 0) return
     Surface(
         shape = CircleShape,
         color = MaterialTheme.colorScheme.primary,
         contentColor = MaterialTheme.colorScheme.onPrimary,
         modifier = modifier
             .graphicsLayer {
-                scaleX = scale
-                scaleY = scale
+                // The bouncy spring overshoots below 0 on the way out, which would mirror the badge
+                scaleX = scale.coerceAtLeast(0f)
+                scaleY = scale.coerceAtLeast(0f)
             }
             .heightIn(min = 18.dp)
     ) {

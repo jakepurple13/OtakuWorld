@@ -35,6 +35,23 @@ internal fun Map<String, Map<String, List<DownloadedChapters>>>.filteredBy(
         .filterValues { it.isNotEmpty() }
 }
 
+/** The chapters of one manga [this] filter shows; manga-level selection must only take these. */
+internal fun DownloadFilter.visibleFolders(chapterFolders: Collection<String>, states: Map<String, ChapterReadState>): List<String> =
+    chapterFolders.filter { keeps(states[it]) }
+
+/** What a hand toggle did: wrote the change, or nothing because the chapter is untracked or its source incognito. */
+internal enum class ReadToggle { Marked, Untracked, Incognito }
+
+/**
+ * Largest power-of-two downsample that still leaves the page at least twice the slot size, so a
+ * thumbnail never decodes a full page.
+ */
+internal fun thumbnailSampleSize(width: Int, height: Int, targetWidth: Int, targetHeight: Int): Int {
+    var sample = 1
+    while (width / (sample * 2) >= targetWidth * 2 && height / (sample * 2) >= targetHeight * 2) sample *= 2
+    return sample
+}
+
 internal fun DownloadSidecar.toChapterWatched(): ChapterWatched =
     ChapterWatched(url = chapterUrl, name = chapterName, favoriteUrl = itemUrl)
 

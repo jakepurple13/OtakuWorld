@@ -57,6 +57,24 @@ class DownloadReadStateTest {
     }
 
     @Test
+    fun `selecting a manga under a filter only takes its visible chapters`() {
+        val folders = listOf("a/1", "a/2", "a/3")
+        val states = mapOf("a/1" to Read, "a/2" to Unread, "a/3" to Untracked)
+        val visible = DownloadFilter.Unread.visibleFolders(folders, states)
+        assertEquals(listOf("a/2"), visible)
+        assertEquals(setOf("a/2"), emptySet<String>().toggleManga(visible))
+        assertEquals(folders, DownloadFilter.All.visibleFolders(folders, states))
+    }
+
+    @Test
+    fun `thumbnail sample size halves until the page fits twice the slot`() {
+        assertEquals(1, thumbnailSampleSize(width = 100, height = 150, targetWidth = 100, targetHeight = 150))
+        assertEquals(4, thumbnailSampleSize(width = 800, height = 1200, targetWidth = 100, targetHeight = 140))
+        assertEquals(8, thumbnailSampleSize(width = 1600, height = 2400, targetWidth = 100, targetHeight = 140))
+        assertEquals(1, thumbnailSampleSize(width = 0, height = 0, targetWidth = 100, targetHeight = 140))
+    }
+
+    @Test
     fun `toChapterWatched maps fields`() {
         val watched = DownloadSidecar(chapterUrl = "c-url", chapterName = "Chapter 3", itemUrl = "i-url", source = "src").toChapterWatched()
         assertEquals("c-url", watched.url)
