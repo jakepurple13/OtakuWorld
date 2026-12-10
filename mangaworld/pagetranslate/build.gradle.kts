@@ -21,6 +21,8 @@ kotlin {
             implementation(compose.ui)
             implementation(compose.components.resources)
             implementation(commonLibs.kotlinxSerialization)
+            implementation(commonLibs.coroutinesCore)
+            implementation(commonLibs.ktorCore)
             // Convention plugin adds Koin unversioned; BOM supplies the version.
             implementation(project.dependencies.platform(commonLibs.koin.bom))
         }
@@ -43,6 +45,8 @@ kotlin {
 
         jvmTest.dependencies {
             implementation(kotlin("test"))
+            implementation(commonLibs.coroutinesTest)
+            implementation(commonLibs.ktorMock)
         }
     }
 }
