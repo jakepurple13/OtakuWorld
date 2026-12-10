@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-> **Do not start until** the `kmpuiviews` split (branch `worktree-more-modules`, plan
-> `docs/superpowers/plans/2026-12-07-kmpuiviews-module-split.md`) is merged to `develop`, or at least
-> its Tasks 1–12 are, and this branch is rebased onto it. Paths below use the post-split layout:
+> The `kmpuiviews` split landed in `develop` (PR #2772) and this branch is rebased onto it.
+> `mangaworld:shared` depends on `:kmpuiviews:shell`; the new module depends on core
+> `:kmpuiviews` (+ `:kmpuiviews:designsystem` if it needs shared composables), never on shell or features. Paths below use the post-split layout:
 > `TranslationHandler` stays in `:kmpuiviews` (core, `kmpuiviews/src/commonMain/.../domain/`), the
 > desktop translator lives in `:kmpuiviews:feature:translation` (`kmpuiviews/feature/translation/src/jvmMain/.../translation/`).
 > Re-check those two paths after the rebase; if they moved, update Task 1 only.
@@ -93,7 +93,7 @@ Keep LemonMTL's copyright header and add a `NOTICE` entry for every ported file.
 - Modify: `sharedutils/src/{full,noCloudFirebase,noFirebase}/java/TranslatorUtils.kt` (`TranslateItems`)
 - Modify: `UIViews/src/main/java/com/programmersbox/uiviews/di/KmpInteropModule.kt` (`TranslationItemHandler`)
 - Modify: `kmpuiviews/feature/translation/src/jvmMain/.../translation/DesktopTranslationHandler.kt`
-- Modify: `kmpuiviews/src/jvmTest/.../testing/Fakes.kt` (`FakeTranslationHandler`), or its post-split home in `:kmpuiviews:testing`
+- Modify: `kmpuiviews/testing/src/jvmMain/kotlin/com/programmersbox/kmpuiviews/testing/Fakes.kt` (`FakeTranslationHandler`)
 - Test: `kmpuiviews/feature/translation/src/jvmTest/.../translation/DesktopTranslationHandlerTest.kt`
 
 **Interfaces:**
