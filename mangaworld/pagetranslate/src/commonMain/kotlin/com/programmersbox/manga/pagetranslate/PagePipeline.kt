@@ -5,6 +5,7 @@ import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.model.scriptFor
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import kotlinx.coroutines.CancellationException
@@ -30,9 +31,13 @@ class PagePipeline(
         source: String?,
         target: String,
         sizeFraction: Float = 0.9f,
+        chapterLang: String? = null,
     ): Flow<PageStage> = flow {
         val targetLang = target.normalizeLang()
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        val remembered = chapterLang?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        // Unknown language: Paddle reads Latin, Cyrillic, Chinese and kana well enough to detect on.
+        val firstScript = (requested ?: remembered)?.let(::scriptFor) ?: SourceScript.PaddleBuiltIn
 
         cache.get(pageUrl, targetLang)?.let { emit(it); return@flow }
 
@@ -49,7 +54,7 @@ class PagePipeline(
             val detected = stages.detector().detect(image)
             if (detected.isEmpty()) return@guarded emptyList()
             currentCoroutineContext().ensureActive()
-            stages.reader(scriptFor(requested ?: "ja")).read(image, detected)
+            stages.reader(firstScript).read(image, detected)
         }.getOrElse { emit(it.failed()); return@flow }
         if (found.isEmpty()) {
             emit(PageStage.NoText)
@@ -66,19 +71,21 @@ class PagePipeline(
             }
             val detected = guarded { translator.detectLanguage(joined) }
                 .getOrElse { emit(it.failed()); return@flow }
-                ?.normalizeLang()?.primaryLang()
-            if (detected.isNullOrEmpty()) {
+                ?.normalizeLang()?.primaryLang()?.ifEmpty { null }
+            // Kana only appears in Japanese; the detector can call short kanji-heavy text zh.
+            sourceLang = (if (joined.any { it.isKana() }) "ja" else detected) ?: remembered
+            if (sourceLang == null) {
                 emit(PageStage.Failed("Couldn't tell the page language", retryable = false))
                 return@flow
             }
-            sourceLang = detected
-            if (scriptFor(detected) != scriptFor("ja")) {
-                bubbles = guarded { stages.reader(scriptFor(detected)).read(image, bubbles) }
+            // Paddle mangles vertical Japanese: re-read with the reader for the language found.
+            if (scriptFor(sourceLang) != firstScript) {
+                bubbles = guarded { stages.reader(scriptFor(sourceLang)).read(image, bubbles) }
                     .getOrElse { emit(it.failed()); return@flow }
             }
         }
 
-        emit(PageStage.Found(bubbles, image.width, image.height))
+        emit(PageStage.Found(bubbles, image.width, image.height, sourceLang))
         if (bubbles.none { it.normalizedText(sourceLang) != null }) {
             emit(PageStage.NoText)
             return@flow
@@ -150,6 +157,8 @@ private fun Throwable.failed() = when (this) {
 
 /** Mihon's languages for multi-language sources, and blank: the page language is detected instead. */
 internal fun String.isAutoDetect() = isEmpty() || this == "all" || this == "other" || this == "multi"
+
+private fun Char.isKana() = this in '\u3040'..'\u30FF'
 
 /** Lowercase BCP-47 with `-` separators, e.g. " JA_jp " -> "ja-jp". */
 internal fun String.normalizeLang() = trim().lowercase().replace('_', '-')

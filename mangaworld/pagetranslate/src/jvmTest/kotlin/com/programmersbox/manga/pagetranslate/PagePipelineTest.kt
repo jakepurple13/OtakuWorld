@@ -153,19 +153,82 @@ class PagePipelineTest {
     }
 
     @Test
-    fun autoDetect_usesDetectedLanguage_andRereadsWithRightScript() = runTest {
+    fun autoDetect_readsWithPaddleFirst_andKeepsItForLatinText() = runTest {
+        val tr = Translator(detected = "es")
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Found>(out[1]).sourceLang)
+        val done = assertIs<PageStage.Done>(out.last())
+        assertEquals("es", done.result.sourceLang)
+        assertEquals(Triple("hola", "es", "en"), tr.calls.single())
+    }
+
+    @Test
+    fun autoDetect_japanese_rereadsWithCharSpot() = runTest {
+        val tr = Translator(detected = "ja")
+        val stages = Stages(listOf(bubble(0))) { script, b ->
+            b.map { it.copy(source = if (script == SourceScript.Japanese) "こん\nにちは" else "garbled") }
+        }
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn, SourceScript.Japanese), stages.scripts)
+        assertEquals("ja", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+        // Japanese lines join without a space.
+        assertEquals(Triple("こんにちは", "ja", "en"), tr.calls.single())
+    }
+
+    @Test
+    fun autoDetect_kanaInPaddleText_isJapanese_evenWhenDetectorSaysZh() = runTest {
+        val tr = Translator(detected = "zh-CN")
+        val stages = Stages(listOf(bubble(0)), reads("今日こそ"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn, SourceScript.Japanese), stages.scripts)
+        assertEquals("ja", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun autoDetect_chinese_keepsPaddleText() = runTest {
+        val tr = Translator(detected = "zh")
+        val stages = Stages(listOf(bubble(0)), reads("你好"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("zh", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun chapterLanguage_startsWithItsReader_andSkipsTheProbeRead() = runTest {
         val tr = Translator(detected = "ja")
         val stages = Stages(listOf(bubble(0)), reads("こん"))
-        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en").toList()
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en", chapterLang = "ja").toList()
         assertEquals(listOf(SourceScript.Japanese), stages.scripts)
-        val done = assertIs<PageStage.Done>(out.last())
-        assertEquals("ja", done.result.sourceLang)
-        assertEquals("ja", tr.calls.single().second)
+        assertEquals("ja", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
 
-        val tr2 = Translator(detected = "fr")
-        val stages2 = Stages(listOf(bubble(0)), reads("salut"))
-        PagePipeline(stages2, tr2, cache()).run("u", img, null, "en").toList()
-        assertEquals(listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn), stages2.scripts)
+    @Test
+    fun chapterLanguage_pageThatDetectsOtherwise_usesItsOwnResult() = runTest {
+        val tr = Translator(detected = "es")
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en", chapterLang = "ja").toList()
+        assertEquals(listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun chapterLanguage_isUsed_whenDetectionFails() = runTest {
+        val tr = Translator(detected = null)
+        val stages = Stages(listOf(bubble(0)), reads("ok"))
+        val out = PagePipeline(stages, tr, cache()).run("u", img, null, "en", chapterLang = "es").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Found>(out[1]).sourceLang)
+        assertEquals("es", assertIs<PageStage.Done>(out.last()).result.sourceLang)
+    }
+
+    @Test
+    fun statedSource_ignoresChapterLanguage_andNeverDetects() = runTest {
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val out = PagePipeline(stages, Translator(detected = "ja"), cache()).run("u", img, "es", "en", chapterLang = "ja").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts)
+        assertEquals("es", assertIs<PageStage.Done>(out.last()).result.sourceLang)
     }
 
     @Test
@@ -215,7 +278,7 @@ class PagePipelineTest {
             val stages = Stages(listOf(bubble(0)), reads("salut"))
             val done = assertIs<PageStage.Done>(PagePipeline(stages, tr, cache()).run("u", img, lang, "en").toList().last())
             assertEquals("fr", done.result.sourceLang, lang)
-            assertEquals(listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn), stages.scripts, lang)
+            assertEquals(listOf(SourceScript.PaddleBuiltIn), stages.scripts, lang)
         }
     }
 

@@ -5,8 +5,11 @@ import com.programmersbox.manga.pagetranslate.model.PageResult
 
 sealed interface PageStage {
     data object Finding : PageStage
-    /** [width] and [height] are the page image's, the space [bubbles] boxes are in. */
-    data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int) : PageStage
+    /**
+     * [width] and [height] are the page image's, the space [bubbles] boxes are in.
+     * [sourceLang] is the language the text was read as (primary subtag), stated or detected.
+     */
+    data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int, val sourceLang: String? = null) : PageStage
     /**
      * [bubbles] are being translated in order: the first [done] of [total] have their translation.
      * Emitted once at 0 and again after each bubble. Same boxes and image size as [Found].

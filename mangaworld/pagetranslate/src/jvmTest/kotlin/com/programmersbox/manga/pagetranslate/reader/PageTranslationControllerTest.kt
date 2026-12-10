@@ -76,16 +76,20 @@ class PageTranslationControllerTest {
         var throwCancel = false
         var throwOom = false
         var dir = "/tmp"
+        var lang = "ja" // the language Done says the page was in
 
         /** When set, each page emits whatever is sent here after Finding, until a Done. */
         var feed: Channel<PageStage>? = null
 
         fun done(url: String) =
-            PageStage.Done(PageResult(url, 1, 1, "ja", "en", emptyList()), "$dir/r-$url.png", "$dir/c-$url.png")
+            PageStage.Done(PageResult(url, 1, 1, lang, "en", emptyList()), "$dir/r-$url.png", "$dir/c-$url.png")
 
-        fun run(url: String, image: PixelImage, source: String?, target: String): Flow<PageStage> = flow {
+        val chapterLangs = mutableListOf<String?>()
+
+        fun run(url: String, image: PixelImage, source: String?, chapterLang: String?, target: String): Flow<PageStage> = flow {
             started += url
             sources += source
+            chapterLangs += chapterLang
             emit(PageStage.Finding)
             if (throwCancel) throw CancellationException("foreign")
             if (throwOom) throw OutOfMemoryError("page too big")
@@ -171,6 +175,50 @@ class PageTranslationControllerTest {
         feed.send(runner.done("p0"))
         runCurrent()
         assertIs<PageStage.Done>(c.pageState("p0").value)
+    }
+
+    @Test
+    fun autoDetect_laterPagesOfTheChapter_getTheDetectedLanguage() = runTest {
+        val runner = Runner().apply { hold = true; lang = "es" }
+        val c = controller(runner)
+        c.open("item", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        // p1 and p2 are queued before p0 finishes, but look the language up when they start.
+        runner.gates.getValue("p0").complete(runner.done("p0"))
+        runCurrent()
+        runner.gates.getValue("p1").complete(runner.done("p1"))
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+        assertEquals(listOf(null, "es", "es"), runner.chapterLangs)
+
+        // Another chapter (different first page) starts unknown.
+        c.onPageVisible(listOf("q0", "q1"), 0)
+        runner.gates.getValue("p2").complete(runner.done("p2"))
+        runCurrent()
+        assertEquals("q0", runner.started.last())
+        assertNull(runner.chapterLangs.last())
+
+        // A new title forgets every chapter.
+        runner.gates.clear()
+        c.open("item", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals("p0", runner.started.last())
+        assertNull(runner.chapterLangs.last())
+    }
+
+    @Test
+    fun statedSource_isNeverRememberedAsChapterLanguage() = runTest {
+        val runner = Runner().apply { lang = "es" }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf<String?>(null, null, null), runner.chapterLangs)
     }
 
     @Test
