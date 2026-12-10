@@ -100,4 +100,83 @@ class PageCacheTest {
         cache.clearAll()
         assertNull(cache.get(result.pageUrl, "en"))
     }
+
+    @Test
+    fun keyOf_namesTheDirectory() {
+        val dir = tmp()
+        PageCache(dir.absolutePath, keyOf = { "000" }).put(result, img, img)
+        assertTrue(File(dir, "000/page.json").isFile)
+    }
+
+    @Test
+    fun get_touchesPageJson() {
+        var clock = 1_000_000L
+        val dir = tmp()
+        val cache = PageCache(dir.absolutePath, keyOf = { "k" }, now = { clock })
+        cache.put(result, img, img)
+        val pageJson = File(dir, "k/page.json")
+        assertEquals(1_000_000L, pageJson.lastModified())
+        clock = 5_000_000L
+        assertNotNull(cache.get(result.pageUrl, "en"))
+        assertEquals(5_000_000L, pageJson.lastModified())
+        // A miss leaves it alone.
+        clock = 9_000_000L
+        assertNull(cache.get(result.pageUrl, "fr"))
+        assertEquals(5_000_000L, pageJson.lastModified())
+    }
+
+    /** Pages a, b, c put at 1000, 2000, 3000 s; then a is read at 4000 s. */
+    private fun threePages(dir: File): PageCache {
+        var clock = 0L
+        val cache = PageCache(dir.absolutePath, keyOf = { it }, now = { clock })
+        for ((i, url) in listOf("a", "b", "c").withIndex()) {
+            clock = (i + 1) * 1_000_000L
+            cache.put(result.copy(pageUrl = url), img, img)
+        }
+        clock = 4_000_000L
+        assertNotNull(cache.get("a", "en"))
+        return cache
+    }
+
+    @Test
+    fun trim_dropsLeastRecentlyUsedFirst_untilUnderTarget() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        val one = cache.sizeBytes() / 3
+        cache.trim(targetBytes = one * 2, protectAfter = Long.MAX_VALUE)
+        // b is the least recently used (a was read after c was put).
+        assertEquals(setOf("a", "c"), dir.list()!!.toSet())
+        assertTrue(cache.sizeBytes() <= one * 2)
+        cache.trim(targetBytes = one, protectAfter = Long.MAX_VALUE)
+        assertEquals(setOf("a"), dir.list()!!.toSet())
+        assertNotNull(cache.get("a", "en"))
+    }
+
+    @Test
+    fun trim_keepsDirsUsedAfterProtectAfter() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        cache.trim(targetBytes = 0, protectAfter = 2_500_000L)
+        // c (3000 s) and a (4000 s) were used after 2500 s; b goes even though the total stays over.
+        assertEquals(setOf("a", "c"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun sizeBytes_sumsEveryFile() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        val expected = dir.walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+        assertTrue(expected > 0)
+        assertEquals(expected, cache.sizeBytes())
+        assertEquals(0L, PageCache(File(dir, "missing").absolutePath).sizeBytes())
+    }
+
+    @Test
+    fun remove_dropsThatPageOnly() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        cache.remove("b")
+        assertNull(cache.get("b", "en"))
+        assertEquals(setOf("a", "c"), dir.list()!!.toSet())
+    }
 }

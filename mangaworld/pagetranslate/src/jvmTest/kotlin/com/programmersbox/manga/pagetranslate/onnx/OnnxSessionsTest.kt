@@ -4,6 +4,7 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
@@ -51,7 +52,7 @@ class OnnxSessionsTest {
             override fun clear() = Unit
         }
         val cache = PageCache(createTempDirectory("osn").toFile().also { it.deleteOnExit() }.absolutePath)
-        val pipeline = PagePipeline(OnnxStageFactory(sessions, letterer), translator, cache)
+        val pipeline = PagePipeline(OnnxStageFactory(sessions, letterer), translator, PageStores(cache))
 
         val out = pipeline.run("u", PixelImage(4, 4, IntArray(16) { -1 }), "ja", "en").toList()
 

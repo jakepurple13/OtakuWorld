@@ -9,3 +9,20 @@ internal expect fun sha1Hex(text: String): String
 
 /** Names of the files directly in [dir]; empty when it does not exist. */
 internal expect fun listFileNames(dir: String): List<String>
+
+internal expect fun currentTimeMillis(): Long
+
+/** Sets [path]'s last-modified time to [millis]. */
+internal expect fun touch(path: String, millis: Long = currentTimeMillis())
+
+/** Bytes of every file under [dir]; 0 when it does not exist. */
+internal expect fun totalBytes(dir: String): Long
+
+/** Free bytes on the volume holding [path] (its nearest existing parent). */
+internal expect fun usableSpace(path: String): Long
+
+/** [path]'s last-modified time; 0 when it does not exist. */
+internal expect fun lastModified(path: String): Long
+
+/** Names of the directories directly in [dir]; empty when it does not exist. */
+internal expect fun listDirNames(dir: String): List<String>

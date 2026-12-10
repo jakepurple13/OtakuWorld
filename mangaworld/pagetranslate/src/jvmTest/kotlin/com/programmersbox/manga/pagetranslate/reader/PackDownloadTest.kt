@@ -8,6 +8,7 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Box
@@ -115,7 +116,7 @@ class PackDownloadTest {
 
     private fun TestScope.controller(): PageTranslationController {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val pipeline = PagePipeline(Stages(), Translator, PageCache(tmp().absolutePath), packs, dispatcher)
+        val pipeline = PagePipeline(Stages(), Translator, PageStores(PageCache(tmp().absolutePath)), packs, dispatcher)
         val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
             runBlocking { set("item", TitleTranslation(enabled = false, source = null, target = null)) }
         }

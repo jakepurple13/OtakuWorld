@@ -8,7 +8,7 @@ import com.programmersbox.manga.pagetranslate.model.encodePng
 import kotlinx.serialization.json.Json
 
 /**
- * On-disk cache of translated pages: `<dir>/<sha1(pageUrl)>/{page.json, clean.png, <target>.png}`.
+ * On-disk cache of translated pages: `<dir>/<keyOf(pageUrl)>/{page.json, clean.png, <target>.png}`.
  * Every [put] after the first bumps [PageResult.revision], and the rendered file is then
  * `<target>.<revision>.png`: each render gets a new name, so an image loader that caches by URL
  * never serves an older lettering. [put] keeps the rendered file the previous `page.json` pointed
@@ -17,11 +17,18 @@ import kotlinx.serialization.json.Json
  * `page.json` always describes the latest [put]. [get] only hits when its target equals the
  * target stored in `page.json` and `<target>.png` exists, so a page cached for another target
  * misses and gets re-translated (which then replaces the cache for that page).
+ *
+ * `page.json`'s mtime is the page's last use ([put] and every [get] hit set it from [now]);
+ * [trim] drops the least recently used pages first.
  */
-class PageCache(private val dir: String) {
+class PageCache(
+    private val dir: String,
+    private val keyOf: (String) -> String = ::sha1Hex,
+    private val now: () -> Long = { currentTimeMillis() },
+) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    private fun pageDir(pageUrl: String) = "$dir/${sha1Hex(pageUrl)}"
+    private fun pageDir(pageUrl: String) = "$dir/${keyOf(pageUrl)}"
     private fun renderedName(target: String, revision: Int) =
         target.replace(Regex("[^A-Za-z0-9_-]"), "_") + (if (revision == 0) "" else ".$revision") + ".png"
 
@@ -36,6 +43,7 @@ class PageCache(private val dir: String) {
         val rendered = "$base/${renderedName(target, result.revision)}"
         val cleaned = "$base/clean.png"
         if (!fileExists(rendered) || !fileExists(cleaned)) return null
+        touch("$base/page.json", now())
         return PageStage.Done(result, rendered, cleaned)
     }
 
@@ -65,10 +73,28 @@ class PageCache(private val dir: String) {
         writeFileAtomically(renderedPath, rendered.encodePng())
         if (cleaned != null) writeFileAtomically(cleanedPath, cleaned.encodePng())
         writeFileAtomically("$base/page.json", json.encodeToString(PageResult.serializer(), revised).encodeToByteArray())
+        touch("$base/page.json", now())
         // The previous lettering may still be on screen (held while the new one wipes in): it goes on the next put.
         val keep = setOf(renderedName(revised.targetLang, revised.revision), previous, "clean.png")
         listFileNames(base).filter { it.endsWith(".png") && it !in keep }.forEach { deleteRecursively("$base/$it") }
         return PageStage.Done(revised, renderedPath, cleanedPath)
+    }
+
+    fun remove(pageUrl: String) = deleteRecursively(pageDir(pageUrl))
+
+    fun sizeBytes(): Long = totalBytes(dir)
+
+    /** Deletes least-recently-used page dirs until the total is <= [targetBytes]; skips dirs used after [protectAfter]. */
+    fun trim(targetBytes: Long, protectAfter: Long) {
+        // A dir without page.json (a put cut short) reads as never used, so it goes first.
+        val pages = listDirNames(dir).map { "$dir/$it" }.map { Triple(it, lastModified("$it/page.json"), totalBytes(it)) }
+        var total = pages.sumOf { it.third }
+        for ((path, usedAt, bytes) in pages.sortedBy { it.second }) {
+            if (total <= targetBytes) return
+            if (usedAt > protectAfter) continue
+            deleteRecursively(path)
+            total -= bytes
+        }
     }
 
     fun clearAll() = deleteRecursively(dir)

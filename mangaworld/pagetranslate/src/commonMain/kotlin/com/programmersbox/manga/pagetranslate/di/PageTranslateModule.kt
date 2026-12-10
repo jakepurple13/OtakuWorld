@@ -4,6 +4,7 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.reader.PageImageLoader
@@ -38,6 +39,7 @@ fun pageTranslateModule(
     single(PageTranslateHttp) { pageTranslateHttpClient() }
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
     single { PageCache("${cacheDir().trimEnd('/', '\\')}/pagetranslate/pages") }
+    single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }
     single { PageImageLoader(get(PageTranslateHttp)) }
     platformPageTranslate(available, engineReady)
