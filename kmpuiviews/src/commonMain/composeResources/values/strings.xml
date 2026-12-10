@@ -868,6 +868,7 @@
         <item quantity="other">%1$d favorites have no moods yet · add them from their pages</item>
     </plurals>
     <string name="moods_suggest_failed">Couldn't suggest moods</string>
+    <string name="list_moods_from_titles_hint">Dashed moods come from titles. Tap one to pin it.</string>
     <string name="moods_remove_action">Remove mood</string>
     <string name="mood_cozy">cozy</string>
     <string name="mood_wholesome">wholesome</string>

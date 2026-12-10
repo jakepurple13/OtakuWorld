@@ -10,6 +10,7 @@ import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.favoritesdatabase.ListDatabase
+import com.programmersbox.favoritesdatabase.MoodTagRow
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.aitext.AiEngineInfo
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
@@ -84,12 +85,15 @@ class OtakuCustomListViewModelTest {
         return uuid
     }
 
+    private fun moodRepository(aiText: AiText) = MoodRepository(itemDatabase.itemDao(), aiText)
+
     private fun viewModel(uuid: String, aiText: AiText = FakeAiText()) = OtakuCustomListViewModel(
         screen = Screen.CustomListScreen.CustomListItem(uuid),
         listDao = dao(),
         listRepository = listRepository(),
         aiText = aiText,
-        listMoodRepository = ListMoodRepository(itemDatabase.itemDao(), dao(), aiText, MoodRepository(itemDatabase.itemDao(), aiText)),
+        listMoodRepository = ListMoodRepository(itemDatabase.itemDao(), dao(), aiText, moodRepository(aiText)),
+        moodRepository = moodRepository(aiText),
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -122,6 +126,42 @@ class OtakuCustomListViewModelTest {
         awaitCondition { !vm.suggestAvailable.value }
         ai.engine = SharedFakeAiText.ENGINE
         awaitCondition { vm.suggestAvailable.value }
+    }
+
+    @Test fun `pinMood moves a from-titles mood to pinned`() = runTest {
+        val uuid = listWith("A" to "S", "B" to "S")
+        listOf("https://example.com/0", "https://example.com/1").forEach {
+            itemDatabase.itemDao().upsertMoods(MoodTagRow(it, "[\"cozy\"]", 1))
+        }
+        val vm = viewModel(uuid)
+        awaitCondition { vm.listMoods.value?.fromTitles?.map { it.mood } == listOf("cozy") }
+
+        vm.pinMood("cozy")
+
+        awaitCondition { vm.listMoods.value?.pinned == listOf("cozy") }
+        assertEquals(emptyList(), vm.listMoods.value?.fromTitles)
+    }
+
+    @Test fun `suggestMoods pins AI picks`() = runTest {
+        val uuid = listWith("A" to "S")
+        val vm = viewModel(uuid, FakeAiText(moodsOutput = "cozy"))
+        awaitCondition { vm.canSuggestMoods.value }
+
+        vm.suggestMoods()
+
+        awaitCondition { vm.listMoods.value?.pinned == listOf("cozy") }
+        awaitCondition { !vm.suggestingMoods.value }
+    }
+
+    @Test fun `canSuggestMoods is false once a mood is pinned`() = runTest {
+        val uuid = listWith("A" to "S")
+        val vm = viewModel(uuid)
+        awaitCondition { vm.canSuggestMoods.value }
+
+        vm.pinMood("cozy")
+
+        awaitCondition { vm.canSuggestMoods.value.not() }
+        assertEquals(listOf("cozy"), vm.listMoods.value?.pinned)
     }
 
     @Test fun `suggest hidden with fewer than 3 titles`() = runTest {
@@ -503,9 +543,18 @@ private fun FakeAiText(
     engine: AiEngineInfo? = SharedFakeAiText.ENGINE,
     namesOutput: String = "A\nB\nC",
     descriptionOutput: String = "A list.",
+    moodsOutput: String = "cozy",
 ) = SharedFakeAiText(
     engine = engine,
-    output = { feature, _ -> flowOf(if (feature is AiFeature.ListNames) namesOutput else descriptionOutput) },
+    output = { feature, _ ->
+        flowOf(
+            when (feature) {
+                is AiFeature.ListNames -> namesOutput
+                is AiFeature.ListMoods -> moodsOutput
+                else -> descriptionOutput
+            }
+        )
+    },
 )
 
 @Suppress("UNCHECKED_CAST")

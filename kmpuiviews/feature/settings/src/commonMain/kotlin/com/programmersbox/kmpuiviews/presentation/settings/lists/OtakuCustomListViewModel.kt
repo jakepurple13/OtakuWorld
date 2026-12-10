@@ -19,6 +19,8 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTask
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoods
+import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.printLogs
@@ -28,6 +30,11 @@ import io.github.vinceglb.filekit.exists
 import io.github.vinceglb.filekit.writeString
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flatMapMerge
@@ -42,11 +49,12 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.Json
 
 class OtakuCustomListViewModel(
-    screen: Screen.CustomListScreen.CustomListItem,
+    private val screen: Screen.CustomListScreen.CustomListItem,
     private val listDao: ListDao,
     private val listRepository: ListRepository,
     private val aiText: AiText,
     private val listMoodRepository: ListMoodRepository,
+    moodRepository: MoodRepository,
 ) : ViewModel() {
     var customItem: CustomList? by mutableStateOf(null)
 
@@ -220,6 +228,54 @@ class OtakuCustomListViewModel(
             .map { "${it.title} (${it.source})" }
         // On Main, so a clearDrafts either cancels this before the run or resets after it.
         return viewModelScope.launch { task.start(feature, titles) }
+    }
+
+    /** Pinned moods plus the common ones from the titles. Null until the list is known. */
+    val listMoods: StateFlow<ListMoods?> = listMoodRepository.moods(screen.uuid)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val customMoods: StateFlow<List<String>> = moodRepository.customMoods
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _suggestingMoods = MutableStateFlow(false)
+    val suggestingMoods: StateFlow<Boolean> = _suggestingMoods.asStateFlow()
+
+    private val _moodSuggestFailed = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    val moodSuggestFailed: SharedFlow<Unit> = _moodSuggestFailed.asSharedFlow()
+
+    /** The ✦ chip shows only with no pinned moods, an engine ready, and no run in flight. */
+    val canSuggestMoods: StateFlow<Boolean> = combine(
+        listMoods,
+        aiText.availability(AiFeature.ListMoods),
+        _suggestingMoods,
+    ) { moods, engine, suggesting -> moods != null && moods.pinned.isEmpty() && !moods.locked && engine != null && !suggesting }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    fun pinMood(mood: String) {
+        viewModelScope.launch { listMoodRepository.pin(screen.uuid, mood) }
+    }
+
+    fun removeMood(mood: String) {
+        viewModelScope.launch { listMoodRepository.remove(screen.uuid, mood) }
+    }
+
+    fun toggleMood(mood: String) {
+        viewModelScope.launch { listMoodRepository.toggle(screen.uuid, mood) }
+    }
+
+    fun createMood(raw: String) {
+        viewModelScope.launch { listMoodRepository.create(screen.uuid, raw) }
+    }
+
+    fun suggestMoods() {
+        if (!_suggestingMoods.compareAndSet(false, true)) return
+        viewModelScope.launch {
+            try {
+                if (!listMoodRepository.suggest(screen.uuid)) _moodSuggestFailed.tryEmit(Unit)
+            } finally {
+                _suggestingMoods.value = false
+            }
+        }
     }
 
     private fun visibleItems(): List<CustomListInfo> = when (val state = items) {

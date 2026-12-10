@@ -128,6 +128,7 @@ private fun CustomListScreenPreview() {
         val listRepository = koinInject<ListRepository>()
         val aiText = koinInject<com.programmersbox.kmpuiviews.domain.aitext.AiText>()
         val listMoodRepository = koinInject<com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository>()
+        val moodRepository = koinInject<com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository>()
         val context = LocalContext.current
         val viewModel: OtakuCustomListViewModel = viewModel {
             OtakuCustomListViewModel(
@@ -136,6 +137,7 @@ private fun CustomListScreenPreview() {
                 listRepository = listRepository,
                 aiText = aiText,
                 listMoodRepository = listMoodRepository,
+                moodRepository = moodRepository,
             )
         }
         OtakuCustomListScreen(
