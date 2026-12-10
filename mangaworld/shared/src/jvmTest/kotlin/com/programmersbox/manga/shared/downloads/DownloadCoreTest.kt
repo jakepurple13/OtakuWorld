@@ -5,10 +5,14 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
+import java.io.File
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class DownloadCoreTest {
 
@@ -117,6 +121,30 @@ class DownloadCoreTest {
         }
 
         assertEquals(3, callCount) // 1 initial attempt + 2 retries
+    }
+
+    @Test
+    fun startChapterFolder_deletesOldTranslation_writesMarker() = runTest {
+        val dest = File(createTempDirectory().toFile(), "Title/Ch 1")
+        File(dest, ".translated/000").mkdirs()
+        File(dest, ".translated/000/page.json").writeText("{}")
+        File(dest, ".translated/chapter.json").writeText("{}")
+        File(dest, "000.png").writeText("x")
+
+        startChapterFolder(dest.absolutePath)
+
+        assertFalse(File(dest, ".translated").exists())
+        assertTrue(File(dest, INCOMPLETE_MARKER).isFile)
+        assertTrue(File(dest, "000.png").exists())
+    }
+
+    @Test
+    fun startChapterFolder_createsMissingFolder() = runTest {
+        val dest = File(createTempDirectory().toFile(), "Title/Ch 1")
+
+        startChapterFolder(dest.absolutePath)
+
+        assertTrue(File(dest, INCOMPLETE_MARKER).isFile)
     }
 
     @Test

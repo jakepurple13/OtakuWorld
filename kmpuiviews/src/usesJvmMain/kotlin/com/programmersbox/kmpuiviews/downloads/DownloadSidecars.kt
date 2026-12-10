@@ -2,12 +2,16 @@ package com.programmersbox.kmpuiviews.downloads
 
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.nio.file.Files
 
 object DownloadSidecars {
     const val CHAPTER_FILE = ".otaku.json"
     private const val SUFFIX = ".otaku.json"
-    private const val INCOMPLETE = ".incomplete"
     private const val MAX_DEPTH = 3
+    private const val CHAPTER_DEPTH = 2
+
+    /** Markers of a chapter still downloading: its folder is never swept. */
+    val IN_PROGRESS = setOf(".incomplete", ".downloading")
 
     private val json = Json {
         ignoreUnknownKeys = true
@@ -48,20 +52,25 @@ object DownloadSidecars {
         }.toMap()
     }
 
-    /** Deletes sidecars whose pages/video are gone. Returns the number of files deleted. */
+    /**
+     * Deletes sidecars whose pages/video are gone, and chapter folders (`root/<title>/<chapter>`)
+     * left with only dot-entries, at least one of them a directory: dot-directories are companions
+     * of the pages (e.g. a translation store). A folder holding an [IN_PROGRESS] marker is kept.
+     * Links are never followed. Returns the number of sidecars and folders deleted.
+     */
     fun sweep(roots: List<File>): Int = roots.filter { it.isDirectory }.sumOf { sweepDir(it, 0) }
 
     private fun sweepDir(dir: File, depth: Int): Int {
         val children = dir.listFiles() ?: return 0
         var deleted = 0
         if (depth < MAX_DEPTH) {
-            for (f in children) if (f.isDirectory) deleted += sweepDir(f, depth + 1)
+            for (f in children) if (f.isDirectory && !f.isLink()) deleted += sweepDir(f, depth + 1)
         }
         for (f in children) {
             if (!f.isFile) continue
             if (f.name == CHAPTER_FILE) {
                 val hasPages = children.any {
-                    it != f && (!it.name.startsWith(".") || it.name == INCOMPLETE)
+                    it != f && (!it.name.startsWith(".") || it.name in IN_PROGRESS)
                 }
                 if (!hasPages && f.delete()) {
                     deleted++
@@ -74,6 +83,21 @@ object DownloadSidecars {
                 if (base.isNotEmpty() && !hasVideo && f.delete()) deleted++
             }
         }
+        if (depth == CHAPTER_DEPTH && onlyCompanionsLeft(dir) && deleteNoFollow(dir)) deleted++
         return deleted
     }
+
+    private fun onlyCompanionsLeft(dir: File): Boolean {
+        val entries = dir.listFiles() ?: return false
+        return entries.all { it.name.startsWith(".") && it.name !in IN_PROGRESS } &&
+            entries.any { it.isDirectory }
+    }
+
+    /** Deletes [file] and, for a real directory, its contents; a link is removed, not followed. */
+    private fun deleteNoFollow(file: File): Boolean {
+        if (!file.isLink() && file.isDirectory) file.listFiles()?.forEach { deleteNoFollow(it) }
+        return file.delete()
+    }
+
+    private fun File.isLink(): Boolean = Files.isSymbolicLink(toPath())
 }

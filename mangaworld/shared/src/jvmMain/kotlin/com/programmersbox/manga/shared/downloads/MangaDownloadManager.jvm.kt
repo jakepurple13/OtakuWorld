@@ -87,9 +87,9 @@ actual class MangaDownloadManager(
                     val job = launch(start = CoroutineStart.LAZY) {
                         val destDir = File(
                             "$rootDir/${request.mangaTitle.sanitize()}/${request.chapterName.sanitize()}"
-                        ).also { it.mkdirs() }
-                        // Stays behind if the download is cancelled or fails part way, so the chapter isn't counted
-                        runCatching { File(destDir, INCOMPLETE_MARKER).createNewFile() }
+                        )
+                        // The marker stays behind if the download is cancelled or fails part way, so the chapter isn't counted
+                        runCatching { startChapterFolder(destDir.absolutePath) }
 
                         println(destDir.absolutePath)
 

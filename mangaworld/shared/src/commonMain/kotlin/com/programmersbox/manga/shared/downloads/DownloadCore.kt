@@ -1,5 +1,11 @@
 package com.programmersbox.manga.shared.downloads
 
+import com.programmersbox.manga.pagetranslate.cache.ChapterStore
+import io.github.vinceglb.filekit.PlatformFile
+import io.github.vinceglb.filekit.createDirectories
+import io.github.vinceglb.filekit.delete
+import io.github.vinceglb.filekit.div
+import io.github.vinceglb.filekit.write
 import io.ktor.client.HttpClient
 import io.ktor.client.request.headers
 import io.ktor.client.request.prepareGet
@@ -72,3 +78,14 @@ internal const val INCOMPLETE_MARKER = ".downloading"
  */
 internal fun isCompleteChapter(fileNames: Array<String>?): Boolean =
     fileNames != null && INCOMPLETE_MARKER !in fileNames && fileNames.any { !it.startsWith(".") }
+
+/**
+ * Readies [destDir] for a (re-)download: creates it, drops any old translation store (it belongs to
+ * the old pages), and writes the [INCOMPLETE_MARKER].
+ */
+internal suspend fun startChapterFolder(destDir: String) {
+    val dir = PlatformFile(destDir)
+    dir.createDirectories()
+    (dir / ChapterStore.DIR).delete(mustExist = false, recursively = true)
+    (dir / INCOMPLETE_MARKER).write(ByteArray(0))
+}
