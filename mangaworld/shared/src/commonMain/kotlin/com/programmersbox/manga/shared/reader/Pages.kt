@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
@@ -268,13 +269,18 @@ private fun ZoomableImage(
         // Bumping the key recreates the loader, which requests the page again
         var retry by remember { mutableIntStateOf(0) }
         val translationHost = LocalPageTranslation.current
+        // Only the overlay reads this, and only a change for this page wakes it.
+        val selectedForPage = remember(translationHost, painter) {
+            derivedStateOf { translationHost?.selected?.invoke()?.takeIf { it.url == painter }?.index }
+        }
+        val selectedBubble = remember(selectedForPage) { { selectedForPage.value } }
 
         TranslatedPage(
             url = painter,
             translation = translationHost?.translation,
             zoomed = translationHost?.zoomed ?: { false },
             onBubbleTap = translationHost?.let { host -> { index -> host.onBubbleTap(painter, index) } },
-            selectedBubble = translationHost?.selected?.invoke()?.takeIf { it.url == painter }?.index,
+            selectedBubble = selectedBubble,
             modifier = Modifier.align(Alignment.Center),
         ) { shown, onShown ->
             // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded

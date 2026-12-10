@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -166,7 +167,7 @@ internal fun TranslatedPage(
     modifier: Modifier = Modifier,
     renderedPainter: @Composable (String) -> Painter? = kamelRenderedPainter,
     onBubbleTap: ((index: Int) -> Unit)? = null,
-    selectedBubble: Int? = null,
+    selectedBubble: () -> Int? = { null },
     content: @Composable BoxScope.(url: String, onShown: () -> Unit) -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -252,7 +253,9 @@ internal fun TranslatedPage(
  * and on a finished page too (faint, the [selected] one full; the [working] one dashed again).
  */
 @Composable
-private fun TranslateOverlay(url: String, stage: PageStage?, working: Int?, selected: Int?, landing: Set<Int>, modifier: Modifier) {
+private fun TranslateOverlay(url: String, stage: PageStage?, working: Int?, selected: () -> Int?, landing: Set<Int>, modifier: Modifier) {
+    // Read here, not by the page: only this overlay reacts when a sheet opens or closes.
+    val selected = selected()
     // Lettering and a pack download keep the bubbles last seen.
     val last = remember(url) { arrayOfNulls<PageShape>(1) }
     val shape = when (stage) {
@@ -274,7 +277,7 @@ private fun TranslateOverlay(url: String, stage: PageStage?, working: Int?, sele
                 else -> null
             }
             val badges = indices.map { if (stage is PageStage.Done && it == working) BadgeState.Working else badgeState(it, translated) }
-            BubbleRings(url, shape, rings, badges, modifier)
+            BubbleRings(url, shape, rings, badges, finished = stage is PageStage.Done, modifier)
         }
     }
 }
@@ -347,11 +350,13 @@ private class RingMotion(initial: RingState) {
     suspend fun moveTo(target: RingState, reduced: Boolean) = coroutineScope {
         launch {
             val to = if (target is RingState.Dashed) 0f else 1f
+            if (to == solid.value) return@launch
             // Back to dashed at once; closing grows the dashes into the gaps.
             if (reduced || to == 0f) solid.snapTo(to) else solid.animateTo(to, tween(CLOSE_MILLIS, easing = FastOutSlowInEasing))
         }
         launch {
             val to = target.alpha
+            if (to == alpha.value) return@launch
             if (reduced) {
                 alpha.snapTo(to)
             } else {
@@ -360,6 +365,7 @@ private class RingMotion(initial: RingState) {
         }
         launch {
             val to = if (target.badged) 1f else 0f
+            if (to == badge.value) return@launch
             if (reduced) badge.snapTo(to) else badge.animateTo(to, tween(FADE_MILLIS))
         }
     }
@@ -401,7 +407,7 @@ private fun ScanSweep(modifier: Modifier) {
  * With reduced motion every change snaps.
  */
 @Composable
-private fun BubbleRings(url: String, shape: PageShape, rings: List<RingState>, badges: List<BadgeState>, modifier: Modifier) {
+private fun BubbleRings(url: String, shape: PageShape, rings: List<RingState>, badges: List<BadgeState>, finished: Boolean, modifier: Modifier) {
     val reduced = rememberReducedMotion()
     val areas = shape.bubbles.map { it.area() }
     // Keyed on the page and its boxes, so stage changes over the same bubbles never replay anything.
@@ -428,18 +434,22 @@ private fun BubbleRings(url: String, shape: PageShape, rings: List<RingState>, b
         val ring = rings[i]
         LaunchedEffect(motion, ring, reduced) { motion.moveTo(ring, reduced) }
     }
+    val faded = motions.map { motion -> remember(motion) { derivedStateOf { motion.badge.value <= 0f } } }
     BoxWithConstraints(modifier.testTag(TRANSLATE_OUTLINES_TAG)) {
         val fit = fitRect(shape.width, shape.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
         val density = LocalDensity.current
         val gap = with(density) { 3.dp.toPx() }
-        val boxes = areas.map { it.toScreen(fit, shape.width, shape.height).inflate(gap) }
+        val screen = areas.map { it.toScreen(fit, shape.width, shape.height) }
+        val boxes = screen.map { it.inflate(gap) }
+        // A finished page rings only the bubbles that have a tap target.
+        val ringed = shape.bubbles.indices.map { !finished || shape.bubbles[it].hasTarget(screen[it]) }
         Canvas(Modifier.matchParentSize()) {
             val dash = 6.dp.toPx()
             val space = 4.dp.toPx()
             boxes.forEachIndexed { i, r ->
                 val motion = motions[i]
                 val s = motion.pop.value
-                if (s <= 0f) return@forEachIndexed
+                if (!ringed[i] || s <= 0f) return@forEachIndexed
                 val solid = motion.solid.value
                 scale(s, pivot = r.center) {
                     drawRoundRect(
@@ -459,6 +469,7 @@ private fun BubbleRings(url: String, shape: PageShape, rings: List<RingState>, b
             }
         }
         boxes.forEachIndexed { i, r ->
+            if (!ringed[i]) return@forEachIndexed
             // Where the ring is, carrying its state for tests; it takes no input.
             Box(
                 Modifier
@@ -468,8 +479,8 @@ private fun BubbleRings(url: String, shape: PageShape, rings: List<RingState>, b
                     .semantics { set(RingStateKey, rings[i]) }
             )
             val motion = motions[i]
-            // Gone once faded out: a finished page shows no numbers.
-            if (!rings[i].badged && motion.badge.value <= 0f) return@forEachIndexed
+            // Gone once faded out: a finished page shows no numbers. Read apart from the ring scope, so the fade does not recompose it.
+            if (!rings[i].badged && faded[i].value) return@forEachIndexed
             val corner = with(density) { IntOffset((r.right + 8.dp.toPx() - BADGE_SIZE.toPx()).roundToInt(), (r.top - 10.dp.toPx()).roundToInt()) }
             BubbleBadge(
                 number = i + 1,
@@ -592,7 +603,7 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
         val density = LocalDensity.current
         result.bubbles.forEachIndexed { i, bubble ->
             val r = bubble.area().toScreen(fit, result.width, result.height)
-            if (r.width <= 0f || r.height <= 0f || (bubble.source.isBlank() && bubble.lettering.isBlank())) return@forEachIndexed
+            if (!bubble.hasTarget(r)) return@forEachIndexed
             val label = "Bubble ${i + 1}: ${bubble.lettering}"
             Box(
                 Modifier
@@ -609,6 +620,10 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
         }
     }
 }
+
+/** Whether [this] bubble, drawn at [screen], gets a tap target and a ring: it has text and some size. */
+private fun Bubble.hasTarget(screen: Rect): Boolean =
+    screen.width > 0f && screen.height > 0f && !(source.isBlank() && lettering.isBlank())
 
 private suspend fun PointerInputScope.detectBubbleTap(onTap: () -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)

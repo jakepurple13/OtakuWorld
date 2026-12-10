@@ -82,7 +82,7 @@ class TranslateRingTest {
             zoomed = { false },
             renderedPainter = { ColorPainter(Color.Red) },
             onBubbleTap = {},
-            selectedBubble = selected,
+            selectedBubble = { selected },
         ) { shown, onShown ->
             if (shown != "p2") LaunchedEffect(shown) { onShown() }
             Box(Modifier.size(200.dp))
@@ -99,6 +99,18 @@ class TranslateRingTest {
             onNodeWithTag(TRANSLATE_RING_TAG + i, useUnmergedTree = true).assert(ringIs(RingState.Solid(faint = true)))
             onNodeWithTag(TRANSLATE_BADGE_TAG + i, useUnmergedTree = true).assertDoesNotExist()
         }
+    }
+
+    @Test
+    fun donePage_blankBubble_getsNoRing() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val blank = bubble.copy(id = 1, text = PageBox(60f, 60f, 90f, 90f), source = "", translation = "")
+        val page = PageStage.Done(PageResult("p2", 100, 100, "ja", "en", listOf(bubble, blank)), "/r.png", "/c.png")
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = page }
+        setContent { Page(fake) }
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assert(ringIs(RingState.Solid(faint = true)))
+        onNodeWithTag(TRANSLATE_RING_TAG + 1, useUnmergedTree = true).assertDoesNotExist()
     }
 
     @Test
