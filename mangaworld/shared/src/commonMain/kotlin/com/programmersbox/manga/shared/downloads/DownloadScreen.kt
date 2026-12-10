@@ -29,6 +29,10 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import kotlinx.coroutines.launch
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.key
 import androidx.compose.ui.graphics.ColorFilter
@@ -170,6 +174,28 @@ fun DownloadScreen(
         }
     }
 
+    // Marks every selected chapter at once; rows fade one after another, then selection closes
+    val onBulkRead: (Boolean) -> Unit = { read ->
+        val plan = bulkRead(selection, readStates, read)
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            val changed = viewModel.setReadAll(plan.toChange, read, staggerMillis = 60)
+            selecting = false
+            selection = emptySet()
+            val skipped = plan.skipped + plan.toChange.size - changed.size
+            val message = buildString {
+                append("${changed.size} ${if (changed.size == 1) "chapter" else "chapters"} marked ${if (read) "read" else "unread"}")
+                if (skipped > 0) append(" · $skipped can't be tracked")
+            }
+            val result = snackbarHostState.showSnackbar(
+                message = message,
+                actionLabel = if (changed.isEmpty()) null else "Undo",
+                duration = SnackbarDuration.Short,
+            )
+            if (result == SnackbarResult.ActionPerformed) viewModel.setReadAll(changed, !read)
+        }
+    }
+
     // Rows dissolving away, by dissolve key, in the order they leave
     var dissolving by remember { mutableStateOf<Map<String, Int>?>(null) }
 
@@ -258,9 +284,12 @@ fun DownloadScreen(
                     mangaCount = selection.mangaCount(fileList),
                     allSelected = selection.isNotEmpty() && selection.size == visibleList.values.sumOf { it.size },
                     enabled = dissolving == null,
+                    canMarkRead = bulkRead(selection, readStates, read = true).toChange.isNotEmpty(),
+                    canMarkUnread = bulkRead(selection, readStates, read = false).toChange.isNotEmpty(),
                     onSelectAll = { all ->
                         selection = if (all) visibleList.values.flatMapTo(mutableSetOf()) { it.keys } else emptySet()
                     },
+                    onMarkRead = onBulkRead,
                     onDelete = { showDeleteConfirm = true },
                 )
             }
@@ -291,11 +320,15 @@ private fun SelectionBar(
     mangaCount: Int,
     allSelected: Boolean,
     enabled: Boolean,
+    canMarkRead: Boolean,
+    canMarkUnread: Boolean,
     onSelectAll: (Boolean) -> Unit,
+    onMarkRead: (read: Boolean) -> Unit,
     onDelete: () -> Unit,
 ) {
+    // Two rows: the count and All on top, then Read / Unread / Delete as equal buttons
     Surface(
-        shape = CircleShape,
+        shape = RoundedCornerShape(28.dp),
         tonalElevation = 6.dp,
         shadowElevation = 6.dp,
         modifier = Modifier
@@ -303,38 +336,68 @@ private fun SelectionBar(
             .padding(horizontal = 12.dp, vertical = 8.dp)
             .fillMaxWidth()
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp),
-            modifier = Modifier.padding(start = 20.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                val body = MaterialTheme.typography.bodyMedium
-                Row {
-                    OdometerNumber(chapterCount, style = body)
-                    Text(if (chapterCount == 1) " chapter selected" else " chapters selected", style = body)
-                }
-                val label = MaterialTheme.typography.labelSmall
-                val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
-                Row {
-                    Text("from ", style = label, color = labelColor)
-                    OdometerNumber(mangaCount, style = label, color = labelColor)
-                    Text(" manga", style = label, color = labelColor)
-                }
-            }
-            TextButton(onClick = { onSelectAll(!allSelected) }, enabled = enabled) {
-                Text(if (allSelected) "None" else "All")
-            }
-            Button(
-                onClick = onDelete,
-                enabled = chapterCount > 0 && enabled,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = MaterialTheme.colorScheme.error,
-                    contentColor = MaterialTheme.colorScheme.onError,
-                ),
+        Column(modifier = Modifier.padding(start = 8.dp, end = 8.dp, top = 8.dp, bottom = 8.dp)) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(start = 12.dp)
             ) {
-                Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
-                Text("Delete", modifier = Modifier.padding(start = 6.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    val body = MaterialTheme.typography.bodyMedium
+                    Row {
+                        OdometerNumber(chapterCount, style = body)
+                        Text(if (chapterCount == 1) " chapter selected" else " chapters selected", style = body)
+                    }
+                    val label = MaterialTheme.typography.labelSmall
+                    val labelColor = MaterialTheme.colorScheme.onSurfaceVariant
+                    Row {
+                        Text("from ", style = label, color = labelColor)
+                        OdometerNumber(mangaCount, style = label, color = labelColor)
+                        Text(" manga", style = label, color = labelColor)
+                    }
+                }
+                TextButton(onClick = { onSelectAll(!allSelected) }, enabled = enabled) {
+                    Text(if (allSelected) "None" else "All")
+                }
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 4.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = { onMarkRead(true) },
+                    enabled = canMarkRead && enabled,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    colors = ButtonDefaults.filledTonalButtonColors(
+                        containerColor = MaterialTheme.colorScheme.tertiaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Visibility, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Read", modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = { onMarkRead(false) },
+                    enabled = canMarkUnread && enabled,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Unread", modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                }
+                Button(
+                    onClick = onDelete,
+                    enabled = chapterCount > 0 && enabled,
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.error,
+                        contentColor = MaterialTheme.colorScheme.onError,
+                    ),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Icon(Icons.Default.Delete, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Text("Delete", modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                }
             }
         }
     }
@@ -853,6 +916,7 @@ private fun ChapterItem(
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (selecting) {
                                         Checkbox(checked = chapterFolder in selection, onCheckedChange = { toggleChapter() })
+                                        Spacer(Modifier.width(8.dp))
                                     }
                                     chapter.minByOrNull { it.name }?.let { ChapterThumbnail(it, read = read) }
                                 }

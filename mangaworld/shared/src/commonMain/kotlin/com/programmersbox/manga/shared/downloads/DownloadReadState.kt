@@ -39,6 +39,15 @@ internal fun Map<String, Map<String, List<DownloadedChapters>>>.filteredBy(
 internal fun DownloadFilter.visibleFolders(chapterFolders: Collection<String>, states: Map<String, ChapterReadState>): List<String> =
     chapterFolders.filter { keeps(states[it]) }
 
+/** A bulk mark: the chapter folders whose state would change, and how many picked chapters can't be tracked. */
+internal data class BulkRead(val toChange: List<String>, val skipped: Int)
+
+internal fun bulkRead(selected: Collection<String>, states: Map<String, ChapterReadState>, read: Boolean): BulkRead {
+    val target = if (read) ChapterReadState.Read else ChapterReadState.Unread
+    val tracked = selected.filter { states[it] == ChapterReadState.Read || states[it] == ChapterReadState.Unread }
+    return BulkRead(toChange = tracked.filter { states[it] != target }, skipped = selected.size - tracked.size)
+}
+
 /** What a hand toggle did: wrote the change, or nothing because the chapter is untracked or its source incognito. */
 internal enum class ReadToggle { Marked, Untracked, Incognito }
 

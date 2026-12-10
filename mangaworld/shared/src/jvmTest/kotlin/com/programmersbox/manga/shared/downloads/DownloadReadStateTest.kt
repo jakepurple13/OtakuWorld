@@ -75,6 +75,19 @@ class DownloadReadStateTest {
     }
 
     @Test
+    fun `bulk mark read changes only tracked unread chapters and counts untracked as skipped`() {
+        val states = mapOf("a/1" to Read, "a/2" to Unread, "a/3" to Untracked, "b/1" to Unread)
+        assertEquals(BulkRead(toChange = listOf("a/2", "b/1"), skipped = 1), bulkRead(listOf("a/1", "a/2", "a/3", "b/1"), states, read = true))
+        assertEquals(BulkRead(toChange = listOf("a/1"), skipped = 1), bulkRead(listOf("a/1", "a/2", "a/3", "b/1"), states, read = false))
+    }
+
+    @Test
+    fun `bulk mark read of an all-read selection changes nothing`() {
+        val states = mapOf("a/1" to Read, "a/2" to Read)
+        assertEquals(BulkRead(toChange = emptyList(), skipped = 0), bulkRead(listOf("a/1", "a/2"), states, read = true))
+    }
+
+    @Test
     fun `toChapterWatched maps fields`() {
         val watched = DownloadSidecar(chapterUrl = "c-url", chapterName = "Chapter 3", itemUrl = "i-url", source = "src").toChapterWatched()
         assertEquals("c-url", watched.url)

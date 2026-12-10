@@ -135,6 +135,16 @@ class DownloadViewModel(
         return ReadToggle.Marked
     }
 
+    /**
+     * Marks each of [chapterFolders] read or unread, [staggerMillis] apart so their rows fade one
+     * after another. Returns the folders actually changed, for Undo.
+     */
+    internal suspend fun setReadAll(chapterFolders: List<String>, read: Boolean, staggerMillis: Long = 0): List<String> =
+        chapterFolders.filterIndexed { index, folder ->
+            if (index > 0 && staggerMillis > 0) delay(staggerMillis)
+            setRead(folder, read) == ReadToggle.Marked
+        }
+
     fun refresh() {
         downloadedMediaHandler.refresh()
     }
