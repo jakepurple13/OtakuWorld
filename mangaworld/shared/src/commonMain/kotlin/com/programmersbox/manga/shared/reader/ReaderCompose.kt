@@ -458,9 +458,25 @@ private fun ReadViewContent(
     val translateLabel = translateTargetLabel(translation)
     // The From / To popover; it opens whether translation is on or not.
     var translateOptionsOpen by remember { mutableStateOf(false) }
+    // Shift+T shows the bars so the popover has its anchor; closing it puts them back as they were.
+    var barsBeforeOptions by remember { mutableStateOf<Boolean?>(null) }
+    // The popover lives in the bars: hiding them closes it, so it doesn't come back when they show again.
+    LaunchedEffect(showItems) {
+        if (!showItems) {
+            translateOptionsOpen = false
+            barsBeforeOptions = null
+        }
+    }
     val translateOptions: @Composable () -> Unit = {
         if (translateOptionsOpen && translation != null) {
-            TranslateOptionsPopup(translation, onDismiss = { translateOptionsOpen = false })
+            TranslateOptionsPopup(
+                translation,
+                onDismiss = {
+                    translateOptionsOpen = false
+                    barsBeforeOptions?.let { viewModel.showInfo = it }
+                    barsBeforeOptions = null
+                },
+            )
         }
     }
     val chapterPageUrls by remember {
@@ -571,6 +587,7 @@ private fun ReadViewContent(
             ReaderKeyAction.Translate -> if (translateOn != null) translation?.toggle() else return false
             ReaderKeyAction.TranslateOptions -> if (translateOn != null) {
                 // The popover anchors to 文A, which is only there while the bars are.
+                if (!translateOptionsOpen) barsBeforeOptions = viewModel.showInfo
                 viewModel.showInfo = true
                 translateOptionsOpen = true
             } else {
