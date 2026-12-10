@@ -147,6 +147,8 @@ class ChapterTranslatorTest {
         val packs: LanguagePacks = NoLanguagePacks,
         /** Pages listed here are long strips (not retryable). */
         strips: Set<Int> = emptySet(),
+        /** Pages listed here run out of memory while loading. */
+        tooLarge: Set<Int> = emptySet(),
         val prefs: TitlePrefs = TitlePrefs(File(tmp(), "titles.json").absolutePath),
         globalTarget: String = "en",
         modelFiles: List<String> = listOf("det", "bub", "ja", "paddle", "clean"),
@@ -169,7 +171,11 @@ class ChapterTranslatorTest {
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
             settings = NewSettingsHandling(MemoryStore(globalTarget)),
-            loadImage = { url -> loads += url; images.getValue(url) },
+            loadImage = { url ->
+                loads += url
+                if (chapter.pages.indexOf(url) in tooLarge) throw OutOfMemoryError("page too big")
+                images.getValue(url)
+            },
             io = io,
         )
 
@@ -241,6 +247,20 @@ class ChapterTranslatorTest {
         val info = assertNotNull(s.chapter.store.info())
         assertTrue(info.complete)
         assertEquals(listOf(1), info.skipped)
+    }
+
+    @Test
+    fun imageLoadOutOfMemory_skipsPage_chapterContinuesToDone() = runTest {
+        val s = Setup(this, listOf("あ", "い", "う"), tooLarge = setOf(1))
+        val out = s.translate().toList()
+        assertEquals(
+            listOf(ChapterProgress.Pages(1, 3), ChapterProgress.Pages(2, 3), ChapterProgress.Pages(3, 3), ChapterProgress.Done("en", listOf(1))),
+            out,
+        )
+        val info = assertNotNull(s.chapter.store.info())
+        assertTrue(info.complete)
+        assertEquals(listOf(1), info.skipped)
+        assertEquals(listOf("あ", "う"), s.translator.calls)
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)

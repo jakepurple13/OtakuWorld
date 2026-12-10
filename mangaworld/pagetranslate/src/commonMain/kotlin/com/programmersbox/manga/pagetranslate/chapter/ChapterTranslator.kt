@@ -117,6 +117,12 @@ class ChapterTranslator(
                 println("pagetranslate: chapter page $url didn't load: $e")
                 emit(ChapterProgress.Failed("Couldn't load this page.", index))
                 return@flow
+            } catch (e: OutOfMemoryError) {
+                // A huge page (a webtoon strip): skipped like the pipeline's other non-retryable pages.
+                println("pagetranslate: chapter page $url is too large: $e")
+                skipped += index
+                emit(ChapterProgress.Pages(index + 1, total))
+                continue
             }
             var end: PageStage? = null
             var waitingFor: String? = null
