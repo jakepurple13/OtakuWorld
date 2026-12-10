@@ -545,6 +545,25 @@ class PageTranslationControllerTest {
     }
 
     @Test
+    fun firstRun_fromPickedInTheSheet_thenStart_runsAndRemembersThePick() = runTest {
+        val runner = Runner()
+        val prefs = seenPrefs()
+        val c = controller(runner, prefs = prefs)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+
+        // The sheet's Start: the held From pick, then start, in the same frame.
+        c.setLanguages("zh", "en", remember = true)
+        c.start()
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals(listOf<String?>("zh", "zh", "zh"), runner.sources)
+        assertEquals(TitleTranslation(enabled = true, source = "zh", target = "en"), prefs.get("new"))
+    }
+
+    @Test
     fun firstRun_withMissingModels_startMovesToModels_andIsAskedOnce() = runTest {
         val prefs = seenPrefs()
         val c = controller(Runner(), modelsDir = tmp(), prefs = prefs, available = true)

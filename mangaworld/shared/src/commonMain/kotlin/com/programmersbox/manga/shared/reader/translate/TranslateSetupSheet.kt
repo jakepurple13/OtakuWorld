@@ -118,7 +118,9 @@ private fun LemonButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
 
 /**
  * Step 1: From (tap to pick: auto-detect or a built-in reader language) and To (the global
- * target, changed elsewhere). A From pick goes through [ReaderTranslation.setLanguages] and is remembered.
+ * target, changed elsewhere). A From pick is held here and goes through
+ * [ReaderTranslation.setLanguages] (remembered) only on Start/Next: dismissing the sheet saves
+ * nothing, so the next toggle asks again.
  */
 @Composable
 private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslation) {
@@ -144,7 +146,6 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
             FromList(PageLanguages(source, need.target, need.target, null, true)) { code ->
                 source = code
                 picking = false
-                translation.setLanguages(code, need.target, remember = true)
             }
         }
     }
@@ -156,7 +157,13 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    LemonButton(if (need.missing.isEmpty()) "Start" else "Next", onClick = translation::start)
+    LemonButton(
+        if (need.missing.isEmpty()) "Start" else "Next",
+        onClick = {
+            if (source != need.source) translation.setLanguages(source, need.target, remember = true)
+            translation.start()
+        },
+    )
 }
 
 /** Step 2: one row per missing model with its size, licence and download progress. */

@@ -351,7 +351,7 @@ class TranslateOverlayUiTest {
     }
 
     @Test
-    fun setup_firstRun_fromIsAPicker_andRemembers() = runComposeUiTest {
+    fun setup_firstRun_fromIsAPicker_rememberedOnStart() = runComposeUiTest {
         val fake = FakeTranslation()
         setContent {
             TranslateSetupContent(
@@ -363,9 +363,14 @@ class TranslateOverlayUiTest {
         onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
         onNodeWithTag(FROM_OPTION_TAG + AUTO_DETECT_KEY).assertIsDisplayed()
         onNodeWithTag(FROM_OPTION_TAG + "zh").performClick()
-        assertTrue("setLanguages:zh:en:true" in fake.calls)
         onNodeWithText("Chinese", substring = true).assertIsDisplayed()
+        // Held until the sheet is confirmed: leaving it now must save nothing.
+        assertTrue(fake.calls.none { it.startsWith("setLanguages") }, fake.calls.toString())
+
+        onNodeWithText("Start").performClick()
+        assertEquals(listOf("setLanguages:zh:en:true", "start"), fake.calls.filter { it.startsWith("setLanguages") || it == "start" })
     }
+
 
     @Test
     fun setup_noEngine_linksToTranslationSettings() = runComposeUiTest {
