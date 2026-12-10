@@ -259,6 +259,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   number ([#2735](https://github.com/jakepurple13/OtakuWorld/pull/2735))
 - Reader: a **None** page number style hides every page indicator, top progress line included.
   The floating bar's Pages item still follows its own switch
+  ([#2776](https://github.com/jakepurple13/OtakuWorld/pull/2776))
 
 #### Improvements
 
