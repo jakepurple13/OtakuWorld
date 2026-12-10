@@ -7,6 +7,8 @@ import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import kotlin.test.assertNotNull
+import com.programmersbox.manga.pagetranslate.model.Box
+import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
@@ -21,6 +23,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -74,6 +77,9 @@ class PageTranslationControllerTest {
         var throwOom = false
         var dir = "/tmp"
 
+        /** When set, each page emits whatever is sent here after Finding, until a Done. */
+        var feed: Channel<PageStage>? = null
+
         fun done(url: String) =
             PageStage.Done(PageResult(url, 1, 1, "ja", "en", emptyList()), "$dir/r-$url.png", "$dir/c-$url.png")
 
@@ -83,6 +89,12 @@ class PageTranslationControllerTest {
             emit(PageStage.Finding)
             if (throwCancel) throw CancellationException("foreign")
             if (throwOom) throw OutOfMemoryError("page too big")
+            feed?.let { stages ->
+                for (stage in stages) {
+                    emit(stage)
+                    if (stage is PageStage.Done) return@flow
+                }
+            }
             emit(if (hold) gates.getOrPut(url) { CompletableDeferred() }.await() else done(url))
         }
     }
@@ -132,6 +144,33 @@ class PageTranslationControllerTest {
         assertEquals(listOf("p0", "p1", "p2"), runner.started)
         assertIs<PageStage.Done>(c.pageState("p2").value)
         assertNull(c.pageState("p3").value)
+    }
+
+    @Test
+    fun progressStages_reachPageStateUnchanged() = runTest {
+        val feed = Channel<PageStage>(Channel.UNLIMITED)
+        val runner = Runner().apply { this.feed = feed }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls.take(1), 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(PageStage.Finding, c.pageState("p0").value)
+        val bubbles = listOf(Bubble(0, Box(0f, 0f, 1f, 1f), null, isSfx = false, vertical = false, source = "x"))
+        val stages = listOf(
+            PageStage.Found(bubbles, 4, 4),
+            PageStage.Translating(bubbles, 4, 4, done = 0, total = 1),
+            PageStage.Translating(bubbles, 4, 4, done = 1, total = 1),
+            PageStage.Lettering,
+        )
+        for (stage in stages) {
+            feed.send(stage)
+            runCurrent()
+            assertEquals(stage, c.pageState("p0").value)
+        }
+        feed.send(runner.done("p0"))
+        runCurrent()
+        assertIs<PageStage.Done>(c.pageState("p0").value)
     }
 
     @Test

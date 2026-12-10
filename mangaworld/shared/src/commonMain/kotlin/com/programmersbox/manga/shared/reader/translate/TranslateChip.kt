@@ -1,17 +1,22 @@
 package com.programmersbox.manga.shared.reader.translate
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,10 +44,22 @@ import kotlinx.coroutines.flow.flowOf
 private const val CHIP_HIDE_MILLIS = 3_000L
 private const val CHIP_RISE_MILLIS = 350
 private val ChipColor = Color(0xF016181D)
+private val SegmentTrack = Color.White.copy(alpha = .2f)
+private const val CHIP_LABEL_MILLIS = 200
+private const val CHIP_SEGMENT_MILLIS = 300
+
+/** The four steps the chip shows while a page is worked on, in order. */
+internal enum class ChipStep { Find, Read, Translate, Letter }
+
+/**
+ * Where the page is: steps before [step] are full, steps after it empty. [fraction] fills [step];
+ * null means it has no measurable progress and runs indeterminate.
+ */
+internal data class ChipProgress(val step: ChipStep, val fraction: Float? = null)
 
 internal data class ChipMessage(
     val text: String,
-    val spinner: Boolean = false,
+    val progress: ChipProgress? = null,
     val retry: Boolean = false,
     val autoHide: Boolean = false,
 )
@@ -52,9 +69,18 @@ internal data class ChipMessage(
  * the following pages already translated, in order.
  */
 internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<Int>): ChipMessage? = when (stage) {
-    PageStage.Finding -> ChipMessage("Finding text · page $pageNumber", spinner = true)
-    is PageStage.Found -> ChipMessage("Reading ${stage.bubbles.size} ${if (stage.bubbles.size == 1) "bubble" else "bubbles"}", spinner = true)
-    PageStage.Lettering -> ChipMessage("Lettering page $pageNumber", spinner = true)
+    PageStage.Finding -> ChipMessage("Finding text · page $pageNumber", ChipProgress(ChipStep.Find))
+    is PageStage.Found -> ChipMessage(
+        "Reading ${stage.bubbles.size} ${if (stage.bubbles.size == 1) "bubble" else "bubbles"}",
+        ChipProgress(ChipStep.Read),
+    )
+
+    is PageStage.Translating -> ChipMessage(
+        "Translating ${(stage.done + 1).coerceAtMost(stage.total)} of ${stage.total}",
+        ChipProgress(ChipStep.Translate, if (stage.total > 0) stage.done.toFloat() / stage.total else 0f),
+    )
+
+    PageStage.Lettering -> ChipMessage("Lettering page $pageNumber", ChipProgress(ChipStep.Letter))
     is PageStage.Done -> ChipMessage(
         text = when (readyAhead.size) {
             0 -> "Translated"
@@ -119,14 +145,16 @@ internal fun TranslateStatusChip(
     ) {
         val shown = last ?: return@AnimatedVisibility
         Surface(shape = RoundedCornerShape(18.dp), color = ChipColor, contentColor = Color.White) {
+            val progress = shown.progress
+            if (progress != null) {
+                ChipSteps(shown.text, progress)
+                return@Surface
+            }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
-                if (shown.spinner) {
-                    CircularProgressIndicator(color = Lemon, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
-                }
                 Text(shown.text, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (shown.retry && url != null) {
                     Text(
@@ -135,6 +163,47 @@ internal fun TranslateStatusChip(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { translation.retry(url) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The label over four segments: Find, Read, Translate, Letter. */
+@Composable
+private fun ChipSteps(text: String, progress: ChipProgress) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+        modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        AnimatedContent(
+            targetState = text,
+            transitionSpec = { fadeIn(tween(CHIP_LABEL_MILLIS)) togetherWith fadeOut(tween(CHIP_LABEL_MILLIS)) },
+            label = "translateChipLabel",
+        ) { label ->
+            Text(label, fontSize = 12.5.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            ChipStep.entries.forEach { step ->
+                val segment = Modifier.width(36.dp).height(3.dp)
+                val fraction = progress.fraction
+                if (step == progress.step && fraction == null) {
+                    LinearProgressIndicator(color = Lemon, trackColor = SegmentTrack, modifier = segment)
+                } else {
+                    val target = when {
+                        step < progress.step -> 1f
+                        step > progress.step -> 0f
+                        else -> fraction ?: 0f
+                    }
+                    val fill by animateFloatAsState(target, tween(CHIP_SEGMENT_MILLIS), label = "translateChipSegment")
+                    LinearProgressIndicator(
+                        progress = { fill },
+                        color = Lemon,
+                        trackColor = SegmentTrack,
+                        gapSize = 0.dp,
+                        drawStopIndicator = {},
+                        modifier = segment,
                     )
                 }
             }

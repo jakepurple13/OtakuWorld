@@ -88,13 +88,22 @@ class PagePipeline(
             return@flow
         }
 
-        val translated = guarded {
-            bubbles.map { bubble ->
-                currentCoroutineContext().ensureActive()
-                val text = bubble.normalizedText(sourceLang) ?: return@map bubble
-                bubble.copy(translation = translator.translate(text, sourceLang, targetLang))
+        // One bubble at a time, in order; blank bubbles count as done straight away.
+        val total = bubbles.size
+        emit(PageStage.Translating(bubbles, image.width, image.height, done = 0, total = total))
+        val translated = ArrayList<Bubble>(total)
+        for (bubble in bubbles) {
+            currentCoroutineContext().ensureActive()
+            val text = bubble.normalizedText(sourceLang)
+            translated += if (text == null) {
+                bubble
+            } else {
+                val translation = guarded { translator.translate(text, sourceLang, targetLang) }
+                    .getOrElse { emit(it.failed()); return@flow }
+                bubble.copy(translation = translation)
             }
-        }.getOrElse { emit(it.failed()); return@flow }
+            emit(PageStage.Translating(bubbles, image.width, image.height, done = translated.size, total = total))
+        }
 
         emit(PageStage.Lettering)
         val done = guarded {

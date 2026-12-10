@@ -1,5 +1,24 @@
 package com.programmersbox.manga.shared.reader.translate
 
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.Text
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.roundToInt
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.LinearEasing
@@ -37,9 +56,7 @@ import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.rememberTextMeasurer
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.manga.pagetranslate.PageStage
@@ -62,6 +79,9 @@ private const val SWEEP_MILLIS = 1500
 private const val POP_MILLIS = 350
 private const val REVEAL_MILLIS = 350
 private const val STAGGER_MILLIS = 120L
+private const val SOLID_MILLIS = 250
+private const val BADGE_SWAP_MILLIS = 150
+private val BADGE_SIZE = 18.dp
 private val Amber = Color(0xFFE0A800)
 private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 
@@ -136,15 +156,34 @@ internal fun TranslatedPage(
 /** Scan sweep and bubble outlines while the page is worked on. */
 @Composable
 private fun TranslateOverlay(url: String, stage: PageStage?, modifier: Modifier) {
-    // Lettering keeps the outlines of the bubbles it found.
-    val lastFound = remember(url) { arrayOfNulls<PageStage.Found>(1) }
-    if (stage is PageStage.Found) lastFound[0] = stage
-    when (stage) {
-        PageStage.Finding -> ScanSweep(modifier)
-        is PageStage.Found -> BubbleOutlines(stage, modifier)
-        PageStage.Lettering -> lastFound[0]?.let { BubbleOutlines(it, modifier) }
-        else -> Unit
+    // Lettering keeps the outlines of the bubbles it found, all translated.
+    val last = remember(url) { arrayOfNulls<BubbleProgress>(1) }
+    val outlines = when (stage) {
+        is PageStage.Found -> BubbleProgress(stage.bubbles, stage.width, stage.height, done = null)
+        is PageStage.Translating -> BubbleProgress(stage.bubbles, stage.width, stage.height, stage.done)
+        PageStage.Lettering -> last[0]?.let { it.copy(done = it.bubbles.size) }
+        else -> null
     }
+    if (outlines != null) last[0] = outlines
+    when {
+        stage == PageStage.Finding -> ScanSweep(modifier)
+        outlines != null -> BubbleOutlines(outlines, modifier)
+    }
+}
+
+/** The found bubbles and how many of them are translated; [done] is null before translation starts. */
+private data class BubbleProgress(val bubbles: List<Bubble>, val width: Int, val height: Int, val done: Int?)
+
+internal enum class BadgeState { Waiting, Working, Done }
+
+/**
+ * Bubble [index]'s badge when [done] bubbles are translated, in order: done ones get a check, the
+ * next one a spinner, the rest their number. [done] null (translation not started) is all waiting.
+ */
+internal fun badgeState(index: Int, done: Int?): BadgeState = when {
+    done == null || index > done -> BadgeState.Waiting
+    index < done -> BadgeState.Done
+    else -> BadgeState.Working
 }
 
 /** A lemon band sweeping down the page, over and over, while text is found. */
@@ -176,12 +215,16 @@ private fun ScanSweep(modifier: Modifier) {
     )
 }
 
-/** Dashed outline and number badge per bubble, popping in one after another. */
+/**
+ * Outline and badge per bubble, popping in one after another. The outline is dashed until its
+ * bubble is translated, then solid; the badge goes number -> spinner -> check. Nothing covers the text.
+ */
 @Composable
-private fun BubbleOutlines(found: PageStage.Found, modifier: Modifier) {
-    // 0 = not shown yet
-    val scales = remember(found) { found.bubbles.map { Animatable(0f) } }
-    LaunchedEffect(found) {
+private fun BubbleOutlines(outlines: BubbleProgress, modifier: Modifier) {
+    val bubbles = outlines.bubbles
+    // 0 = not shown yet. Keyed on the bubbles, so progress updates don't pop them again.
+    val scales = remember(bubbles) { bubbles.map { Animatable(0f) } }
+    LaunchedEffect(bubbles) {
         scales.forEachIndexed { i, scale ->
             launch {
                 delay(i * STAGGER_MILLIS)
@@ -195,34 +238,74 @@ private fun BubbleOutlines(found: PageStage.Found, modifier: Modifier) {
             }
         }
     }
-    val textMeasurer = rememberTextMeasurer()
-    val badgeStyle = TextStyle(color = OnLemon, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-    Canvas(modifier.testTag(TRANSLATE_OUTLINES_TAG)) {
-        val fit = fitRect(found.width, found.height, size)
-        val gap = 3.dp.toPx()
-        val badge = 9.dp.toPx()
-        found.bubbles.forEachIndexed { i, bubble ->
-            val s = scales[i].value
-            if (s <= 0f) return@forEachIndexed
-            val r = bubble.area().toScreen(fit, found.width, found.height).inflate(gap)
-            scale(s, pivot = r.center) {
-                drawRoundRect(
-                    color = Amber,
-                    topLeft = r.topLeft,
-                    size = r.size,
-                    cornerRadius = CornerRadius(8.dp.toPx()),
-                    style = Stroke(
-                        width = 2.dp.toPx(),
-                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(6.dp.toPx(), 4.dp.toPx())),
-                    ),
+    val states = bubbles.indices.map { badgeState(it, outlines.done) }
+    // 0 = dashed, 1 = solid
+    val solids = states.map { state ->
+        animateFloatAsState(if (state == BadgeState.Done) 1f else 0f, tween(SOLID_MILLIS), label = "translateOutlineSolid")
+    }
+    BoxWithConstraints(modifier.testTag(TRANSLATE_OUTLINES_TAG)) {
+        val fit = fitRect(outlines.width, outlines.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+        val density = LocalDensity.current
+        val gap = with(density) { 3.dp.toPx() }
+        val boxes = bubbles.map { it.area().toScreen(fit, outlines.width, outlines.height).inflate(gap) }
+        Canvas(Modifier.matchParentSize()) {
+            val dash = 6.dp.toPx()
+            val space = 4.dp.toPx()
+            boxes.forEachIndexed { i, r ->
+                val s = scales[i].value
+                if (s <= 0f) return@forEachIndexed
+                val solid = solids[i].value
+                scale(s, pivot = r.center) {
+                    drawRoundRect(
+                        color = Amber,
+                        topLeft = r.topLeft,
+                        size = r.size,
+                        cornerRadius = CornerRadius(8.dp.toPx()),
+                        style = Stroke(
+                            width = 2.dp.toPx(),
+                            // Dashes grow into the gaps until the line is solid.
+                            pathEffect = if (solid >= 1f) null
+                            else PathEffect.dashPathEffect(floatArrayOf(dash + space * solid, space * (1 - solid))),
+                        ),
+                    )
+                }
+            }
+        }
+        boxes.forEachIndexed { i, r ->
+            val corner = with(density) { IntOffset((r.right + 8.dp.toPx() - BADGE_SIZE.toPx()).roundToInt(), (r.top - 10.dp.toPx()).roundToInt()) }
+            BubbleBadge(
+                number = i + 1,
+                state = states[i],
+                modifier = Modifier
+                    .offset { corner }
+                    .graphicsLayer {
+                        val s = scales[i].value
+                        scaleX = s
+                        scaleY = s
+                        alpha = if (s <= 0f) 0f else 1f
+                    },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BubbleBadge(number: Int, state: BadgeState, modifier: Modifier) {
+    Box(modifier.size(BADGE_SIZE).background(Lemon, CircleShape), contentAlignment = Alignment.Center) {
+        AnimatedContent(
+            targetState = state,
+            transitionSpec = { fadeIn(tween(BADGE_SWAP_MILLIS)) togetherWith fadeOut(tween(BADGE_SWAP_MILLIS)) },
+            contentAlignment = Alignment.Center,
+            label = "translateBadge",
+        ) { shown ->
+            when (shown) {
+                BadgeState.Waiting -> Text(
+                    "$number",
+                    style = TextStyle(color = OnLemon, fontSize = 10.sp, fontWeight = FontWeight.Bold, lineHeight = 10.sp),
                 )
-                val center = Offset(r.right + 8.dp.toPx() - badge, r.top - 10.dp.toPx() + badge)
-                drawCircle(Lemon, radius = badge, center = center)
-                val number = textMeasurer.measure("${i + 1}", badgeStyle)
-                drawText(
-                    number,
-                    topLeft = center - Offset(number.size.width / 2f, number.size.height / 2f),
-                )
+
+                BadgeState.Working -> CircularProgressIndicator(color = OnLemon, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
+                BadgeState.Done -> Icon(Icons.Default.Check, contentDescription = null, tint = OnLemon, modifier = Modifier.size(12.dp))
             }
         }
     }

@@ -88,11 +88,41 @@ class PagePipelineTest {
         val found = assertIs<PageStage.Found>(out[1])
         // The reader maps bubble boxes through these to screen space.
         assertEquals(2 to 2, found.width to found.height)
-        assertEquals(PageStage.Lettering, out[2])
-        val done = assertIs<PageStage.Done>(out[3])
-        assertEquals(4, out.size)
+        assertEquals(PageStage.Translating(found.bubbles, 2, 2, done = 0, total = 1), out[2])
+        assertEquals(PageStage.Translating(found.bubbles, 2, 2, done = 1, total = 1), out[3])
+        assertEquals(PageStage.Lettering, out[4])
+        val done = assertIs<PageStage.Done>(out[5])
+        assertEquals(6, out.size)
         assertEquals("T:こんにちは", done.result.bubbles.single().translation)
         assertEquals(listOf("detect", "read", "clean", "letter"), stages.log)
+    }
+
+    @Test
+    fun threeBubbles_emitTranslatingAfterEachOne_inOrder() = runTest {
+        val stages = Stages(listOf(bubble(0), bubble(1), bubble(2)), reads("あ", "い", "う"))
+        val tr = Translator()
+        val out = PagePipeline(stages, tr, cache()).run("u", img, "ja", "en").toList()
+        val found = assertIs<PageStage.Found>(out[1])
+        assertEquals(
+            listOf(
+                PageStage.Finding,
+                found,
+                PageStage.Translating(found.bubbles, 2, 2, done = 0, total = 3),
+                PageStage.Translating(found.bubbles, 2, 2, done = 1, total = 3),
+                PageStage.Translating(found.bubbles, 2, 2, done = 2, total = 3),
+                PageStage.Translating(found.bubbles, 2, 2, done = 3, total = 3),
+                PageStage.Lettering,
+            ),
+            out.dropLast(1),
+        )
+        assertIs<PageStage.Done>(out.last())
+        assertEquals(listOf("あ", "い", "う"), tr.calls.map { it.first })
+    }
+
+    @Test
+    fun noBubbles_neverEmitsTranslating() = runTest {
+        val out = PagePipeline(Stages(emptyList(), reads()), Translator(), cache()).run("u", img, "ja", "en").toList()
+        assertEquals(listOf<PageStage>(PageStage.Finding, PageStage.NoText), out)
     }
 
     @Test

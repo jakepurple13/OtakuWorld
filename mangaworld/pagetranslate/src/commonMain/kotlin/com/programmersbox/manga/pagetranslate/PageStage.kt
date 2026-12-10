@@ -7,6 +7,11 @@ sealed interface PageStage {
     data object Finding : PageStage
     /** [width] and [height] are the page image's, the space [bubbles] boxes are in. */
     data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int) : PageStage
+    /**
+     * [bubbles] are being translated in order: the first [done] of [total] have their translation.
+     * Emitted once at 0 and again after each bubble. Same boxes and image size as [Found].
+     */
+    data class Translating(val bubbles: List<Bubble>, val width: Int, val height: Int, val done: Int, val total: Int) : PageStage
     data object Lettering : PageStage
     data class Done(val result: PageResult, val renderedPath: String, val cleanedPath: String) : PageStage
     data object NoText : PageStage

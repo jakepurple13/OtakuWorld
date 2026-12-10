@@ -227,6 +227,23 @@ class TranslateOverlayUiTest {
     }
 
     @Test
+    fun translating_chipAndOutlinesShowProgress() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        val bubbles = listOf(bubble, bubble.copy(id = 1), bubble.copy(id = 2))
+        val fake = FakeTranslation(enabled = true).apply {
+            state("p2").value = PageStage.Translating(bubbles, 10, 10, done = 1, total = 3)
+        }
+        setContent { Reader(fake) }
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("Translating 2 of 3").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_OUTLINES_TAG, useUnmergedTree = true).assertExists()
+        // Bubble 1 is done (check), 2 is working (spinner), 3 still shows its number.
+        onNodeWithText("3", useUnmergedTree = true).assertExists()
+        onNodeWithText("1", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
     fun setup_firstRun_confirmsLanguagesAndStarts() = runComposeUiTest {
         val fake = FakeTranslation()
         setContent {
