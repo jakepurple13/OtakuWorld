@@ -12,6 +12,7 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.MoodInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.map
@@ -40,9 +41,10 @@ class MoodRepository(
     val favoriteMoods: Flow<Map<String, List<String>>> =
         dao.favoriteMoodRows().map { rows -> rows.associate { it.url to decode(it.moods) } }
 
-    /** The user's own moods still used by a favorite, alphabetical. */
-    val customMoods: Flow<List<String>> = dao.favoriteMoodRows().map { rows ->
-        rows.flatMap { decode(it.moods) }
+    /** The user's own moods still used by a favorite or pinned on a list, alphabetical. */
+    val customMoods: Flow<List<String>> = combine(dao.favoriteMoodRows(), dao.listMoodsFlow()) { rows, listRows ->
+        (rows.map { it.moods } + listRows.map { it.moods })
+            .flatMap { decode(it) }
             .filterNot { Moods.isBuiltIn(it) }
             .distinctBy { it.lowercase() }
             .sortedBy { it.lowercase() }

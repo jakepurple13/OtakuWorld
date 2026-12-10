@@ -52,6 +52,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.resolvedCoverImageUrl
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.optionsSheet
@@ -134,6 +135,7 @@ fun OtakuListView(
 
     val dateTimeFormatter = LocalSystemDateTimeFormat.current
     val dao = koinInject<ListRepository>()
+    val listMoodRepository = koinInject<ListMoodRepository>()
     val scope = rememberCoroutineScope()
 
     val pickDocumentLauncher = rememberFilePickerLauncher(
@@ -329,7 +331,10 @@ fun OtakuListView(
 
                         var deleteOption by deleteOption(
                             customItem = it,
-                            deleteAll = { dao.removeList(it) },
+                            deleteAll = {
+                                dao.removeList(it)
+                                listMoodRepository.delete(it.item.uuid)
+                            },
                             scope = scope
                         )
 

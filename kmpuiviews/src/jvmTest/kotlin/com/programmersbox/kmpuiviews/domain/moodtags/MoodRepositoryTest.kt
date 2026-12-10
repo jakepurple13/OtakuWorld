@@ -9,6 +9,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.Dispatchers
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.ItemDatabase
+import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.MoodInput
 import com.programmersbox.kmpuiviews.testing.FakeAiText
@@ -73,6 +74,12 @@ class MoodRepositoryTest {
         assertEquals(listOf("Comfort Read"), repo.moods("u2").first())
         assertEquals(listOf("cozy"), repo.moods("u3").first())
         assertEquals(listOf("Comfort Read"), repo.customMoods.first())
+    }
+
+    @Test
+    fun `custom mood pinned on a list stays in customMoods`() = runTest {
+        database.itemDao().upsertListMoods(ListMoodRow("l1", """["rainy day", "cozy"]""", 1))
+        assertEquals(listOf("rainy day"), repo().customMoods.first())
     }
 
     @Test

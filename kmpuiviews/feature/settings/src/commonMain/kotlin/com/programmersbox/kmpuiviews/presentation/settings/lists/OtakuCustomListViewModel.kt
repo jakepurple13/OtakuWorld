@@ -18,6 +18,7 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTask
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.printLogs
@@ -45,6 +46,7 @@ class OtakuCustomListViewModel(
     private val listDao: ListDao,
     private val listRepository: ListRepository,
     private val aiText: AiText,
+    private val listMoodRepository: ListMoodRepository,
 ) : ViewModel() {
     var customItem: CustomList? by mutableStateOf(null)
 
@@ -272,7 +274,12 @@ class OtakuCustomListViewModel(
     }
 
     fun deleteAll() {
-        viewModelScope.launch { customList?.let { item -> listRepository.removeList(item) } }
+        viewModelScope.launch {
+            customList?.let { item ->
+                listRepository.removeList(item)
+                listMoodRepository.delete(item.item.uuid)
+            }
+        }
     }
 
     fun setQuery(query: String) {

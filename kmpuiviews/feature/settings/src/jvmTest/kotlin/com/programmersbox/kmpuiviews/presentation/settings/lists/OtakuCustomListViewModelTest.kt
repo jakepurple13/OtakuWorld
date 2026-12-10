@@ -7,6 +7,7 @@ import androidx.lifecycle.ViewModelStore
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
 import com.programmersbox.favoritesdatabase.CustomListInfo
+import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.favoritesdatabase.ListDatabase
 import com.programmersbox.kmpuiviews.SystemAlerter
@@ -15,9 +16,12 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import kotlinx.coroutines.flow.flowOf
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.testing.FakeAuthManager
+import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -39,6 +43,7 @@ class OtakuCustomListViewModelTest {
     private val viewModelStore = ViewModelStore()
     private lateinit var dbFile: File
     private lateinit var database: ListDatabase
+    private lateinit var itemDatabase: ItemDatabase
 
     // Stands in for the UI thread: the ViewModel writes its state here (Main) and the test reads it
     // here, as in the app, so snapshot reads never race the ViewModel's writes on another thread.
@@ -84,12 +89,14 @@ class OtakuCustomListViewModelTest {
         listDao = dao(),
         listRepository = listRepository(),
         aiText = aiText,
+        listMoodRepository = ListMoodRepository(itemDatabase.itemDao(), dao(), aiText, MoodRepository(itemDatabase.itemDao(), aiText)),
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(uiDispatcher)
+        itemDatabase = createTestItemDatabase()
         dbFile = File.createTempFile("otaku-custom-list-viewmodel-test", ".db").also { it.deleteOnExit() }
         database = Room.databaseBuilder<ListDatabase>(name = dbFile.absolutePath)
             .setDriver(BundledSQLiteDriver())
@@ -102,6 +109,7 @@ class OtakuCustomListViewModelTest {
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
         database.close()
+        itemDatabase.close()
         dbFile.delete()
     }
 
