@@ -104,6 +104,7 @@ import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.toDbModel
 import com.programmersbox.favoritesdatabase.toItemModel
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
+import com.programmersbox.kmpuiviews.domain.moodtags.TitleRef
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.ListBottomScreen
@@ -154,7 +155,9 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
+import androidx.compose.runtime.LaunchedEffect
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.moods_suggest_failed
 import otakuworld.kmpuiviews.generated.resources.areYouSureRemove
 import otakuworld.kmpuiviews.generated.resources.are_you_sure_delete_list
 import otakuworld.kmpuiviews.generated.resources.cancel
@@ -420,6 +423,12 @@ fun OtakuCustomListScreen(
     var autoDraftDescription by remember { mutableStateOf(false) }
     val suggestAvailable by viewModel.suggestAvailable.collectAsStateWithLifecycle()
     val nameSuggestions by viewModel.nameSuggestions.collectAsStateWithLifecycle()
+    val listMoods by viewModel.listMoods.collectAsStateWithLifecycle()
+    val customMoods by viewModel.customMoods.collectAsStateWithLifecycle()
+    val canSuggestMoods by viewModel.canSuggestMoods.collectAsStateWithLifecycle()
+    val suggestingMoods by viewModel.suggestingMoods.collectAsStateWithLifecycle()
+    val moodSuggestFailedText = stringResource(Res.string.moods_suggest_failed)
+    LaunchedEffect(viewModel) { viewModel.moodSuggestFailed.collect { notifier.info(moodSuggestFailedText) } }
     val descriptionDraft by viewModel.descriptionDraft.collectAsStateWithLifecycle()
 
     if (showEditSheet) {
@@ -494,7 +503,7 @@ fun OtakuCustomListScreen(
         ) {
             val selectedCount = viewModel.selectedItems.size
             ListChoiceScreen(
-                urls = remember { viewModel.selectedItems.map { it.url }.toSet() },
+                titles = remember { viewModel.selectedItems.map { TitleRef(it.url, it.title, it.description) } },
                 subtitle = "$selectedCount ${if (selectedCount == 1) "title" else "titles"} from ${customItem.item.name}",
                 currentListUuid = customItem.item.uuid,
                 navigationIcon = {
@@ -584,6 +593,15 @@ fun OtakuCustomListScreen(
                         autoDraftDescription = true
                         showEditSheet = true
                     },
+                    moods = listMoods,
+                    customMoods = customMoods,
+                    canSuggestMoods = canSuggestMoods,
+                    suggestingMoods = suggestingMoods,
+                    onPinMood = viewModel::pinMood,
+                    onRemoveMood = viewModel::removeMood,
+                    onToggleMood = viewModel::toggleMood,
+                    onCreateMood = viewModel::createMood,
+                    onSuggestMoods = viewModel::suggestMoods,
                 )
             }
 

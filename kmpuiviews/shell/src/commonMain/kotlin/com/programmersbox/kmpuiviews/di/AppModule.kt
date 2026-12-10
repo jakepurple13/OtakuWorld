@@ -18,6 +18,8 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.accountstats.MoodStatisticsProvider
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.domain.moodtags.ListSuggester
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.details.TldrCache
 import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
@@ -109,6 +111,8 @@ val appModule = module {
     single<AiSettings> { DataStoreAiSettings(get()) }
     singleOf(::UpdateSummaryCache)
     singleOf(::MoodRepository)
+    singleOf(::ListMoodRepository)
+    singleOf(::ListSuggester)
     single<AiText> { DefaultAiText(getAll(), getOrNull(), get(), analytics = get()) }
     singleOf(::MediaUpdateChecker)
     singleOf(::DataStoreUpdateCheckReportStore) bind UpdateCheckReportStore::class

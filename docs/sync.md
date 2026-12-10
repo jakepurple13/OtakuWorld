@@ -128,3 +128,5 @@ the same project, and the same account. Then tap **Sync Now** in **Supabase Sync
 data the app checks every few minutes to save battery and data.
 
 **Recommendations don't sync.** That's expected for now. Recommendations stay on each device.
+
+**Moods don't sync.** Moods on titles and lists stay on the device you set them on.
