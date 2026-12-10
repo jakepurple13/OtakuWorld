@@ -99,6 +99,11 @@ import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import dev.chrisbanes.haze.HazeProgressive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.Job
+import androidx.compose.animation.core.animate
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.platform.LocalWindowInfo
+import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
 import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomableWithScroll
@@ -496,9 +501,42 @@ private fun ReadViewContent(
     var bubbleSheet by remember { mutableStateOf<BubbleRef?>(null) }
     // The translated page a two-finger hold is peeking at; it shows its original until release.
     var peekUrl by remember { mutableStateOf<String?>(null) }
+    // Desktop: held Alt peeks at the original of every visible page.
+    var altPeek by remember { mutableStateOf(false) }
+    // Desktop Compare: the divider's fraction of the page width, or null when off.
+    var compareAt by remember { mutableStateOf<Float?>(null) }
+    // On / off only, so dragging the divider never recomposes the reader.
+    val compareOn by remember { derivedStateOf { compareAt != null } }
+    var compareSlide by remember { mutableStateOf<Job?>(null) }
+    val reducedMotion = rememberReducedMotion()
+    fun moveCompare(fraction: Float?) {
+        compareSlide?.cancel()
+        compareSlide = null
+        compareAt = fraction
+    }
+    // Turning on slides the divider in from the right edge.
+    fun toggleCompare() {
+        if (compareAt != null || reducedMotion) {
+            moveCompare(if (compareAt != null) null else COMPARE_START)
+            return
+        }
+        moveCompare(1f)
+        compareSlide = scope.launch {
+            animate(1f, COMPARE_START, animationSpec = tween(COMPARE_SLIDE_MILLIS)) { value, _ -> compareAt = value }
+        }
+    }
+    // Alt+Tab never leaves the peek stuck.
+    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    LaunchedEffect(windowFocused) { if (!windowFocused) altPeek = false }
     if (translation != null) {
         LaunchedEffect(translation) {
-            translation.enabled.collect { if (!it) peekUrl = null }
+            translation.enabled.collect {
+                if (!it) {
+                    peekUrl = null
+                    altPeek = false
+                    moveCompare(null)
+                }
+            }
         }
         LaunchedEffect(translation, chapterPageUrls, currentPage) {
             translation.onPageVisible(chapterPageUrls, currentPage)
@@ -523,7 +561,9 @@ private fun ReadViewContent(
                 zoomed = { zoomState.scale != 1f },
                 onBubbleTap = { url, index -> bubbleSheet = BubbleRef(url, index) },
                 selected = { bubbleSheet },
-                original = { url -> url == peekUrl },
+                original = { url -> url == peekUrl || altPeek },
+                compare = { compareAt },
+                onCompare = { moveCompare(it) },
             )
         }
     }
@@ -661,6 +701,10 @@ private fun ReadViewContent(
                     }
                 }
                 .onPreviewKeyEvent { event ->
+                    // Alt passes through. Its key up always ends the peek, whatever else is on.
+                    event.altPeek()?.let { down ->
+                        altPeek = down && platformActions.translateInToolbar && translation?.enabled?.value == true
+                    }
                     event.type == KeyEventType.KeyDown &&
                             event.readerKeyAction(readerType)?.let(::onReaderKey) == true
                 }
@@ -697,6 +741,8 @@ private fun ReadViewContent(
                         translateLabel = translateLabel,
                         onTranslateOptions = { translateOptionsOpen = true },
                         translateOptions = translateOptions,
+                        compareOn = compareOn.takeIf { platformActions.translateInToolbar && translateOn == true },
+                        onCompareClick = ::toggleCompare,
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -1261,6 +1307,10 @@ private fun LazyListScope.reader(
 
 private const val PREFETCH_AHEAD = 3
 private const val READER_FOCUS_ATTEMPTS = 5
+
+/** Compare turning on: the divider slides in from the right edge to here. */
+private const val COMPARE_START = 0.5f
+private const val COMPARE_SLIDE_MILLIS = 300
 
 /** PgDn/PgUp scroll this share of the screen, leaving a little overlap to keep your place. */
 private const val SCREEN_SCROLL_FRACTION = 0.85f

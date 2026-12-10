@@ -3,11 +3,13 @@ package com.programmersbox.manga.shared.reader
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import com.programmersbox.datastore.mangasettings.ReaderType
 
@@ -83,6 +85,17 @@ internal fun KeyEvent.readerKeyAction(readerType: ReaderType): ReaderKeyAction? 
     question = utf16CodePoint == '?'.code || (key == Key.Slash && isShiftPressed),
     readerType = readerType,
 )
+
+/** true on Alt down, false on Alt up, null for any other key event. */
+internal fun altPeek(key: Key, type: KeyEventType): Boolean? = when {
+    key != Key.AltLeft && key != Key.AltRight -> null
+    type == KeyEventType.KeyDown -> true
+    type == KeyEventType.KeyUp -> false
+    else -> null
+}
+
+/** true on Alt down, false on Alt up, null for any other key event. */
+internal fun KeyEvent.altPeek(): Boolean? = altPeek(key, type)
 
 private val ReaderTypeCycle = listOf(ReaderType.List, ReaderType.Pager, ReaderType.FlipPager, ReaderType.CurlPager)
 

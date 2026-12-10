@@ -44,6 +44,7 @@ import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowForward
 import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
 import androidx.compose.material.icons.filled.Home
@@ -123,6 +124,9 @@ fun ReaderTopBar(
     onTranslateOptions: () -> Unit = {},
     /** The options popover, placed next to 文A so it anchors there. */
     translateOptions: @Composable () -> Unit = {},
+    /** Desktop: null hides Compare, else whether it is on. */
+    compareOn: Boolean? = null,
+    onCompareClick: () -> Unit = {},
 ) {
     TopAppBar(
         windowInsets = windowInsets,
@@ -163,6 +167,12 @@ fun ReaderTopBar(
                         ) { Icon(Icons.Default.ArrowDropDown, contentDescription = "Translation options (Shift+T)") }
                     }
                 }
+            }
+            if (compareOn != null) {
+                IconToggleButton(
+                    checked = compareOn,
+                    onCheckedChange = { onCompareClick() },
+                ) { Icon(Icons.Default.Compare, contentDescription = "Compare original") }
             }
             IconButton(
                 onClick = onRefreshClick,

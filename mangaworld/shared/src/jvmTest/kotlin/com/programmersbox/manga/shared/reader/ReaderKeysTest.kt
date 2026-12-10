@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.reader
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import com.programmersbox.datastore.mangasettings.ReaderType
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -97,5 +98,20 @@ class ReaderKeysTest {
         assertEquals(ReaderKeyAction.TranslateOptions, action(Key.T, shift = true))
         assertEquals(ReaderKeyAction.Translate, action(Key.T))
         assertNull(action(Key.T, shift = true, appModifier = true))
+    }
+
+    @Test
+    fun altDown_peeks_altUp_ends_otherKeysNull() {
+        assertEquals(true, altPeek(Key.AltLeft, KeyEventType.KeyDown))
+        assertEquals(true, altPeek(Key.AltRight, KeyEventType.KeyDown))
+        assertEquals(false, altPeek(Key.AltLeft, KeyEventType.KeyUp))
+        assertEquals(false, altPeek(Key.AltRight, KeyEventType.KeyUp))
+        assertNull(altPeek(Key.T, KeyEventType.KeyDown))
+        assertNull(altPeek(Key.T, KeyEventType.KeyUp))
+    }
+
+    @Test
+    fun altWithT_isStillNotATranslateKey() {
+        assertNull(action(Key.T, appModifier = true))
     }
 }

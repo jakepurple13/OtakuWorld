@@ -5,6 +5,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
@@ -95,6 +101,7 @@ internal const val TRANSLATE_OUTLINES_TAG = "translateOutlines"
 internal const val TRANSLATE_REVEAL_TAG = "translateReveal"
 internal const val TRANSLATE_BUBBLES_TAG = "translateBubbles"
 internal const val TRANSLATE_ORIGINAL_TAG = "translateOriginal"
+internal const val TRANSLATE_COMPARE_HANDLE_TAG = "translateCompareHandle"
 
 /** Followed by the bubble's index: its ring (carrying [RingStateKey]) and its badge. */
 internal const val TRANSLATE_RING_TAG = "translateRing:"
@@ -108,6 +115,10 @@ private const val SWEEP_MILLIS = 1500
 private const val POP_MILLIS = 350
 private const val REVEAL_MILLIS = 350
 private const val ORIGINAL_MILLIS = 150
+
+private val COMPARE_LINE = 2.dp
+private val COMPARE_OUTLINE = 1.dp
+private val COMPARE_HANDLE = 24.dp
 private const val STAGGER_MILLIS = 120L
 /** A translated bubble's dashes grow together into a solid ring. */
 private const val CLOSE_MILLIS = 600
@@ -176,6 +187,8 @@ internal fun TranslatedPage(
     selectedBubble: () -> Int? = { null },
     original: () -> Boolean = { false },
     originalPainter: @Composable (String) -> Painter? = { null },
+    compare: () -> Float? = { null },
+    onCompare: (Float) -> Unit = {},
     content: @Composable BoxScope.(url: String, onShown: () -> Unit) -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -243,13 +256,19 @@ internal fun TranslatedPage(
                 }
             }
             val wantsOriginal = done != null && original()
-            val originalNow = if (wantsOriginal) originalPainter(url) else null
+            val currentCompare by rememberUpdatedState(compare)
+            val currentOnCompare by rememberUpdatedState(onCompare)
+            // Read here only as on/off, so dragging the divider never recomposes the page.
+            val compareOn by remember { derivedStateOf { currentCompare() != null } }
+            // Compare: the divider owns the page, so its rings and bubble taps go.
+            val comparing = done != null && compareOn
+            val originalNow = if (wantsOriginal || comparing) originalPainter(url) else null
             // Kept after the original is let go of, so it can fade out.
             var heldOriginal by remember(url) { mutableStateOf<Painter?>(null) }
             if (originalNow != null) heldOriginal = originalNow
             val originalAlpha = remember(url) { Animatable(0f) }
             val reduced = rememberReducedMotion()
-            val originalShown = originalNow != null
+            val originalShown = wantsOriginal && originalNow != null
             LaunchedEffect(originalShown, reduced) {
                 val target = if (originalShown) 1f else 0f
                 if (reduced) originalAlpha.snapTo(target) else originalAlpha.animateTo(target, tween(ORIGINAL_MILLIS, easing = FastOutSlowInEasing))
@@ -257,7 +276,7 @@ internal fun TranslatedPage(
             // Rings go once the original covers them.
             val ringsHidden by remember(originalShown) { derivedStateOf { originalShown && originalAlpha.value >= 1f } }
             // Over the reveal, so a finished page keeps its rings while the lettering wipes in.
-            if (!ringsHidden) {
+            if (!ringsHidden && !comparing) {
                 TranslateOverlay(
                     url = url,
                     stage = stage,
@@ -267,7 +286,11 @@ internal fun TranslatedPage(
                     modifier = Modifier.matchParentSize(),
                 )
             }
-            if (done != null && onBubbleTap != null && !originalShown) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
+            if (done != null && onBubbleTap != null && !originalShown && !comparing) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
+            // Under the original, so Show original and the peek win over Compare.
+            if (done != null && comparing && originalNow != null && !ringsHidden) {
+                CompareLayer(originalNow, done, { currentCompare() }, { currentOnCompare(it) }, Modifier.matchParentSize())
+            }
             val layer = heldOriginal
             val layerVisible by remember(originalShown) { derivedStateOf { originalShown || originalAlpha.value > 0f } }
             if (done != null && layer != null && layerVisible) {
@@ -611,6 +634,54 @@ private fun OriginalLayer(painter: Painter, done: PageStage.Done, alpha: () -> F
     Canvas(modifier.testTag(TRANSLATE_ORIGINAL_TAG)) {
         val fit = fitRect(done.result.width, done.result.height, size)
         translate(fit.left, fit.top) { with(painter) { draw(fit.size, alpha = alpha()) } }
+    }
+}
+
+/**
+ * Compare: the original left of the divider at [fraction] of the page's [fitRect] width, the
+ * lettered page right of it. Only the round handle takes drags; the rest of the page pans and
+ * zooms as before.
+ */
+@Composable
+private fun CompareLayer(painter: Painter, done: PageStage.Done, fraction: () -> Float?, onMove: (Float) -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val result = done.result
+        val fit = fitRect(result.width, result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+        if (fit.width <= 0f) return@BoxWithConstraints
+        fun dividerX() = fit.left + fit.width * (fraction() ?: 1f)
+        Canvas(Modifier.matchParentSize()) {
+            val x = dividerX()
+            clipRect(fit.left, fit.top, x, fit.bottom) {
+                translate(fit.left, fit.top) { with(painter) { draw(fit.size) } }
+            }
+            val line = COMPARE_LINE.toPx()
+            val outline = COMPARE_OUTLINE.toPx()
+            drawRect(Color.Black, Offset(x - line / 2 - outline, fit.top), Size(line + outline * 2, fit.height))
+            drawRect(Color.White, Offset(x - line / 2, fit.top), Size(line, fit.height))
+        }
+        val handle = with(LocalDensity.current) { COMPARE_HANDLE.toPx() }
+        // Where the drag has the divider; read only while dragging.
+        val dragX = remember { mutableFloatStateOf(0f) }
+        Box(
+            Modifier
+                .offset { IntOffset((dividerX() - handle / 2).roundToInt(), (fit.center.y - handle / 2).roundToInt()) }
+                .size(COMPARE_HANDLE)
+                .testTag(TRANSLATE_COMPARE_HANDLE_TAG)
+                .draggable(
+                    state = rememberDraggableState { delta ->
+                        dragX.floatValue += delta
+                        onMove(((dragX.floatValue - fit.left) / fit.width).coerceIn(0f, 1f))
+                    },
+                    orientation = Orientation.Horizontal,
+                    startDragImmediately = true,
+                    onDragStarted = { dragX.floatValue = dividerX() },
+                )
+                .background(Color.White, CircleShape)
+                .border(COMPARE_OUTLINE, Color.Black, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.SwapHoriz, contentDescription = "Drag to compare", tint = Color.Black, modifier = Modifier.size(16.dp))
+        }
     }
 }
 

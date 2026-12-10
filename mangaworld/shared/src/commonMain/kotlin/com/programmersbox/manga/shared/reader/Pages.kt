@@ -291,6 +291,8 @@ private fun ZoomableImage(
             originalPainter = { u ->
                 (asyncPainterResource(u) { requestBuilder { headers.forEach { (k, v) -> header(k, v) } } } as? Resource.Success)?.value
             },
+            compare = translationHost?.compare ?: { null },
+            onCompare = translationHost?.onCompare ?: {},
             modifier = Modifier.align(Alignment.Center),
         ) { shown, onShown ->
             // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded
