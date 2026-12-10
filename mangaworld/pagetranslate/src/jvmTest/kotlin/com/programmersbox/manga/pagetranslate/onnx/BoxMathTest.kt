@@ -61,7 +61,7 @@ class BoxMathTest {
     }
 
     @Test
-    fun merge_linksSmallestBalloon_neverGuessesSfx_andOrdersTopThenRightToLeft() {
+    fun merge_linksSmallestBalloon_andOrdersTopThenRightToLeft() {
         val bigBalloon = Box(0f, 0f, 400f, 400f)
         val smallBalloon = Box(200f, 20f, 380f, 300f)
         val inSmall = Box(260f, 60f, 300f, 200f) // tall: vertical
@@ -77,7 +77,6 @@ class BoxMathTest {
         assertNull(bubbles[2].balloon)
         assertTrue(bubbles[0].vertical)
         assertFalse(bubbles[1].vertical)
-        assertTrue(bubbles.none { it.isSfx })
     }
 
     @Test

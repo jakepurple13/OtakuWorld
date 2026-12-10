@@ -65,7 +65,7 @@ class PagePipeline(
         if (cached == null && !fresh) {
             val reading = cache.reading(pageUrl)
             if (reading != null && (requested == null || reading.first.sourceLang == requested)) {
-                letterFromReading(pageUrl, reading.first, reading.second, targetLang, style)
+                letterFromReading(pageUrl, reading.first, reading.second, targetLang, style) { image }
                 return@flow
             }
         }
@@ -117,13 +117,15 @@ class PagePipeline(
             }
         }
 
+        // Before Found, so kept bubbles never get a ring.
+        bubbles = bubbles.map { it.copy(keepOriginal = keepBeforeTranslating(it, sourceLang, style)) }
         emit(PageStage.Found(bubbles, image.width, image.height, sourceLang, detectedHere))
-        if (bubbles.none { it.normalizedText(sourceLang) != null }) {
+        if (bubbles.none { it.isLetterable(sourceLang) }) {
             emit(PageStage.NoText)
             return@flow
         }
         translateAndLetter(pageUrl, image.width, image.height, bubbles, sourceLang, targetLang, style) { translated ->
-            stages.cleaner().clean(image, translated)
+            stages.cleaner().clean(image, translated.filterNot { it.keepOriginal })
         }
     }.flowOn(dispatcher)
 
@@ -138,7 +140,8 @@ class PagePipeline(
         source: String?,
         target: String,
         style: LetterStyle,
-        @Suppress("UNUSED_PARAMETER") image: suspend () -> PixelImage,
+        /** The original page, loaded only when the kept bubbles change and the page has to be cleaned again. */
+        image: suspend () -> PixelImage,
     ): Flow<PageStage>? {
         val targetLang = target.normalizeLang()
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
@@ -146,21 +149,40 @@ class PagePipeline(
         if (requested != null && result.sourceLang != requested) return null
         return flow {
             if (result.targetLang == targetLang && result.style == style) cache.get(pageUrl, targetLang)?.let { emit(it); return@flow }
-            letterFromReading(pageUrl, result, cleaned, targetLang, style)
+            letterFromReading(pageUrl, result, cleaned, targetLang, style, image)
         }.flowOn(dispatcher)
     }
 
-    /** Translates and letters a cached reading for [targetLang]; edited bubbles keep their edit. */
+    /**
+     * Translates and letters a cached reading for [targetLang]; edited bubbles keep their edit.
+     * The kept bubbles are decided again (edits and [style]'s SFX switch may have changed); when
+     * they differ from the cached ones, the original [image] is cleaned again, else `clean.png` is reused.
+     */
     private suspend fun FlowCollector<PageStage>.letterFromReading(
         pageUrl: String,
         result: PageResult,
         cleaned: PixelImage,
         targetLang: String,
         style: LetterStyle,
+        image: suspend () -> PixelImage,
     ) {
         // The same target keeps its translations: a style change must not translate again.
-        val bubbles = if (result.targetLang == targetLang) result.bubbles else result.bubbles.map { it.copy(translation = "") }
-        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, style) { cleaned }
+        val sameTarget = result.targetLang == targetLang
+        val bubbles = result.bubbles.map { bubble ->
+            val reset = if (sameTarget) bubble else bubble.copy(translation = "")
+            val keep = keepBeforeTranslating(reset, result.sourceLang, style) ||
+                (reset.translation.isNotBlank() && keepAfterTranslating(reset, reset.translation))
+            reset.copy(keepOriginal = keep)
+        }
+        if (bubbles.none { it.isLetterable(result.sourceLang) }) {
+            emit(PageStage.NoText)
+            return
+        }
+        val cachedKept = result.bubbles.keptIndices()
+        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, style) { translated ->
+            if (translated.keptIndices() == cachedKept) cleaned
+            else stages.cleaner().clean(image(), translated.filterNot { it.keepOriginal })
+        }
     }
 
     /**
@@ -172,7 +194,7 @@ class PagePipeline(
     suspend fun editBubble(pageUrl: String, index: Int, text: String?): PageStage.Done? =
         withContext(dispatcher) {
             val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
-            val bubble = result.bubbles.getOrNull(index) ?: return@withContext null
+            val bubble = result.bubbles.getOrNull(index)?.takeUnless { it.keepOriginal } ?: return@withContext null
             val edit = text?.trim()?.ifEmpty { null }
             val updated = when {
                 edit != null -> bubble.copy(edit = edit)
@@ -190,7 +212,7 @@ class PagePipeline(
     suspend fun retranslateBubble(pageUrl: String, index: Int): PageStage.Done? =
         withContext(dispatcher) {
             val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
-            val bubble = result.bubbles.getOrNull(index) ?: return@withContext null
+            val bubble = result.bubbles.getOrNull(index)?.takeUnless { it.keepOriginal } ?: return@withContext null
             // No source text to translate: fail rather than blank the bubble's lettering.
             if (bubble.normalizedText(result.sourceLang) == null) throw IllegalStateException("Bubble $index has no text to translate.")
             val updated = bubble.copy(edit = null, translation = translateBubble(bubble, result))
@@ -217,7 +239,10 @@ class PagePipeline(
         return cache.put(result.copy(bubbles = bubbles), rendered, cleaned = null)
     }
 
-    /** Packs, then each bubble's translation, then [clean] and letter, then the cache. */
+    /**
+     * Packs, then each bubble's translation, then [clean] and letter, then the cache. [clean] gets
+     * every bubble, kept ones included, and must not erase the kept ones.
+     */
     private suspend fun FlowCollector<PageStage>.translateAndLetter(
         pageUrl: String,
         width: Int,
@@ -246,14 +271,14 @@ class PagePipeline(
             }
         }
 
-        // One bubble at a time, in order; blank and reader-edited bubbles count as done straight away.
+        // One bubble at a time, in order; blank, kept and reader-edited bubbles count as done straight away.
         val total = bubbles.size
         emit(PageStage.Translating(bubbles, width, height, done = 0, total = total))
         val translated = ArrayList<Bubble>(total)
         for (bubble in bubbles) {
             currentCoroutineContext().ensureActive()
             val text = bubble.normalizedText(sourceLang)
-            translated += if (text == null || bubble.edit != null || bubble.translation.isNotBlank()) {
+            translated += if (text == null || bubble.keepOriginal || bubble.edit != null || bubble.translation.isNotBlank()) {
                 bubble
             } else {
                 val translation = guarded { withTimeoutOrNull(TRANSLATE_TIMEOUT) { translator.translate(text, sourceLang, targetLang) } }
@@ -262,9 +287,15 @@ class PagePipeline(
                     emit(PageStage.Failed("Translation timed out."))
                     return
                 }
-                bubble.copy(translation = translation)
+                bubble.copy(translation = translation, keepOriginal = keepAfterTranslating(bubble, translation))
             }
             emit(PageStage.Translating(bubbles, width, height, done = translated.size, total = total))
+        }
+
+        // Every bubble left is kept as the page's own art: nothing to letter.
+        if (translated.none { it.isLetterable(sourceLang) }) {
+            emit(PageStage.NoText)
+            return
         }
 
         emit(PageStage.Lettering)
@@ -329,6 +360,11 @@ private fun Char.isKana() = this in '\u3040'..'\u30FF'
 internal fun String.normalizeLang() = trim().lowercase().replace('_', '-')
 
 internal fun String.primaryLang() = substringBefore('-')
+
+/** A bubble that gets lettered: it has text and isn't kept as the page's own art. */
+private fun Bubble.isLetterable(lang: String) = !keepOriginal && normalizedText(lang) != null
+
+private fun List<Bubble>.keptIndices() = indices.filter { this[it].keepOriginal }
 
 /**
  * OCR joins lines with `\n`. CJK text has no spaces between lines, other scripts do.

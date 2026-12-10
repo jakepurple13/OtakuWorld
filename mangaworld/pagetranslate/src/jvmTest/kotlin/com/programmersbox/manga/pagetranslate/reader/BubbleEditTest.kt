@@ -88,7 +88,7 @@ class BubbleEditTest {
         val lettered = mutableListOf<List<String>>()
         val sizes = mutableListOf<Float>()
         override suspend fun detector() = object : TextDetector {
-            override suspend fun detect(image: PixelImage) = listOf(0, 1).map { Bubble(it, Box(0f, 0f, 1f, 1f), null, isSfx = false, vertical = false) }
+            override suspend fun detect(image: PixelImage) = listOf(0, 1).map { Bubble(it, Box(0f, 0f, 1f, 1f), Box(0f, 0f, 2f, 2f), isSfx = false, vertical = false) }
         }
 
         override suspend fun reader(script: SourceScript) = object : TextReader {

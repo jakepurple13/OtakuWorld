@@ -172,6 +172,16 @@ class ComposeLettererTest {
     }
 
     @Test
+    fun letter_keptBubble_drawsNothing_andLeavesItsPixels() = runTest {
+        val grey = 0xFF808080.toInt()
+        val page = PixelImage(300, 300, IntArray(300 * 300) { grey })
+        val kept = bubble.copy(balloon = null, translation = "WFRO", keepOriginal = true)
+        assertNull(letterer.layoutFor(kept, 1f))
+        val out = letterer.letter(page, listOf(kept), 1f)
+        assertContentEquals(page.argb, out.argb)
+    }
+
+    @Test
     fun letter_noTranslationsReturnsCopy() = runTest {
         val page = PixelImage(2, 1, intArrayOf(1, 2))
         val out = letterer.letter(page, listOf(bubble.copy(translation = "")), 1f)

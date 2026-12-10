@@ -19,10 +19,15 @@ data class Bubble(
     val translation: String = "",
     /** The reader's own wording, kept over [translation] for the chapter (and across targets); null = not edited. */
     val edit: String? = null,
+    /** Left as the page's own art: not cleaned, lettered, ringed or tappable. */
+    val keepOriginal: Boolean = false,
 )
 
 /** The text lettered into the bubble: the reader's edit, else the machine translation. */
 val Bubble.lettering: String get() = edit ?: translation
+
+/** Text outside every balloon (a sound effect, signature or caption). Old caches have `isSfx = false`, so a missing balloon counts too. */
+val Bubble.outsideBalloon: Boolean get() = isSfx || balloon == null
 
 /** How a page is lettered: [size] scales the fitted text size, [sfx] says whether sound effects are lettered. */
 @Serializable
