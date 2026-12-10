@@ -223,7 +223,7 @@ private fun LanguageButton(label: String, value: String, tag: String, onClick: (
 
 /** Auto-detect first, then the languages the built-in readers handle. */
 @Composable
-private fun FromList(languages: PageLanguages, onPick: (String?) -> Unit) {
+internal fun FromList(languages: PageLanguages, onPick: (String?) -> Unit) {
     val codes = remember { builtInReaderLanguages.sortedBy(::languageName) }
     // A pick is applied together with a target; without one there is nothing to apply it to.
     val enabled = languages.target != null

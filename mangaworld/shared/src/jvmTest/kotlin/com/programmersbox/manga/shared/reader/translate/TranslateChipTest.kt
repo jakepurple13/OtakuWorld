@@ -63,7 +63,7 @@ class TranslateChipTest {
             chipMessage(PageStage.Failed("Couldn't translate this page."), 3, emptyList()),
         )
         assertEquals(
-            ChipMessage("Long-strip pages aren't supported yet."),
+            ChipMessage("Long-strip pages aren't supported yet.", onceKey = "longStrip"),
             chipMessage(PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false), 3, emptyList()),
         )
     }

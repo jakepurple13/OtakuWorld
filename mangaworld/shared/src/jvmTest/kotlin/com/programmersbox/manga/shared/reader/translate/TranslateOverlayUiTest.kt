@@ -138,6 +138,37 @@ class TranslateOverlayUiTest {
     }
 
     @Test
+    fun longStripChip_showsOncePerChapter() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply {
+            listOf("p2", "p3").forEach { state(it).value = PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false) }
+        }
+        var page by mutableStateOf(2)
+        setContent { Reader(fake, currentPage = { page }) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("Long-strip pages aren't supported yet.").assertIsDisplayed()
+        page = 3
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("Long-strip pages aren't supported yet.").assertDoesNotExist()
+        assertTrue(fake.state("p3").value is PageStage.Failed)
+    }
+
+    @Test
+    fun readyChip_showsOncePerChapter() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply {
+            listOf("p2", "p3", "p4", "p5").forEach { state(it).value = done(it) }
+        }
+        var page by mutableStateOf(2)
+        setContent { Reader(fake, currentPage = { page }) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("Translated · pages 4 and 5 ready").assertIsDisplayed()
+        page = 3
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("ready", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun done_showsRenderedPage_andReadyAhead() = runComposeUiTest {
         mainClock.autoAdvance = false
         val fake = FakeTranslation(enabled = true).apply {
@@ -317,6 +348,23 @@ class TranslateOverlayUiTest {
         onNodeWithText("Change in Translation models").assertIsDisplayed()
         onNodeWithText("Start").performClick()
         assertTrue("start" in fake.calls)
+    }
+
+    @Test
+    fun setup_firstRun_fromIsAPicker_andRemembers() = runComposeUiTest {
+        val fake = FakeTranslation()
+        setContent {
+            TranslateSetupContent(
+                need = SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()),
+                translation = fake,
+                onOpenTranslationSettings = {},
+            )
+        }
+        onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
+        onNodeWithTag(FROM_OPTION_TAG + AUTO_DETECT_KEY).assertIsDisplayed()
+        onNodeWithTag(FROM_OPTION_TAG + "zh").performClick()
+        assertTrue("setLanguages:zh:en:true" in fake.calls)
+        onNodeWithText("Chinese", substring = true).assertIsDisplayed()
     }
 
     @Test

@@ -1,6 +1,14 @@
 package com.programmersbox.manga.shared.reader.translate
 
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
@@ -70,7 +78,7 @@ internal fun TranslateSetupContent(
             .padding(bottom = 24.dp),
     ) {
         when (need) {
-            is SetupNeed.FirstRun -> LanguageStep(need, onStart = translation::start)
+            is SetupNeed.FirstRun -> LanguageStep(need, translation)
             is SetupNeed.Models -> ModelsStep(need.missing, translation)
             SetupNeed.NoEngine -> TranslationSettingsStep(
                 title = "No translator set up",
@@ -108,11 +116,38 @@ private fun LemonButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
     modifier = Modifier.fillMaxWidth(),
 ) { Text(text) }
 
-/** Step 1: From (the source's language or auto-detect) and To (the global target, changed elsewhere). */
+/**
+ * Step 1: From (tap to pick: auto-detect or a built-in reader language) and To (the global
+ * target, changed elsewhere). A From pick goes through [ReaderTranslation.setLanguages] and is remembered.
+ */
 @Composable
-private fun LanguageStep(need: SetupNeed.FirstRun, onStart: () -> Unit) {
+private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslation) {
+    var source by remember(need) { mutableStateOf(need.source) }
+    var picking by remember { mutableStateOf(false) }
     SheetTitle("Translate pages")
-    LabelledField("From", need.source?.let(::languageName) ?: "Auto-detect")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("From", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedCard(
+            onClick = { picking = !picking },
+            modifier = Modifier.fillMaxWidth().testTag(TRANSLATE_FROM_TAG),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+                Text(
+                    source?.let(::languageName) ?: "Auto-detect",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            }
+        }
+        AnimatedVisibility(picking) {
+            FromList(PageLanguages(source, need.target, need.target, null, true)) { code ->
+                source = code
+                picking = false
+                translation.setLanguages(code, need.target, remember = true)
+            }
+        }
+    }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         LabelledField("To", languageName(need.target))
         Text(
@@ -121,7 +156,7 @@ private fun LanguageStep(need: SetupNeed.FirstRun, onStart: () -> Unit) {
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    LemonButton(if (need.missing.isEmpty()) "Start" else "Next", onClick = onStart)
+    LemonButton(if (need.missing.isEmpty()) "Start" else "Next", onClick = translation::start)
 }
 
 /** Step 2: one row per missing model with its size, licence and download progress. */

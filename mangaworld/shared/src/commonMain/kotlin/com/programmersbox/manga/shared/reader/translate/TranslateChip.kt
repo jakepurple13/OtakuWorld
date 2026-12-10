@@ -63,7 +63,18 @@ internal data class ChipMessage(
     val progress: ChipProgress? = null,
     val retry: Boolean = false,
     val autoHide: Boolean = false,
+    /** Shown once per chapter (see [ChipRepeat]): later pages with the same key stay quiet. */
+    val onceKey: String? = null,
 )
+
+/** How often a chip that carries a [ChipMessage.onceKey] may show. */
+internal enum class ChipRepeat { OncePerChapter, Never }
+
+/** The "Translated · page N ready" chip: once per chapter. One-line switch to [ChipRepeat.Never]. */
+internal val ReadyChipRepeat = ChipRepeat.OncePerChapter
+
+private const val READY_KEY = "ready"
+private const val LONG_STRIP_KEY = "longStrip"
 
 /**
  * The chip for the visible page. [pageNumber] is 1-based; [readyAhead] are the 1-based numbers of
@@ -88,20 +99,24 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
     )
 
     PageStage.Lettering -> ChipMessage("Lettering page $pageNumber", ChipProgress(ChipStep.Letter))
-    is PageStage.Done -> ChipMessage(
-        text = when (readyAhead.size) {
-            0 -> "Translated"
-            1 -> "Translated · page ${readyAhead[0]} ready"
-            else -> "Translated · pages ${readyAhead[0]} and ${readyAhead[1]} ready"
-        },
-        autoHide = true,
-    )
+    is PageStage.Done -> {
+        val ahead = if (ReadyChipRepeat == ChipRepeat.Never) emptyList() else readyAhead
+        ChipMessage(
+            text = when (ahead.size) {
+                0 -> "Translated"
+                1 -> "Translated · page ${ahead[0]} ready"
+                else -> "Translated · pages ${ahead[0]} and ${ahead[1]} ready"
+            },
+            autoHide = true,
+            onceKey = if (ahead.isEmpty()) null else READY_KEY,
+        )
+    }
 
     PageStage.NoText -> ChipMessage("No text on this page", autoHide = true)
     // Permanent failures (long strip, unsupported device) show the reason only: retrying can't help.
     is PageStage.Failed ->
         if (stage.retryable) ChipMessage(stage.message, retry = true)
-        else ChipMessage(stage.message)
+        else ChipMessage(stage.message, onceKey = if (stage.message.startsWith("Long-strip")) LONG_STRIP_KEY else null)
 
     PageStage.SameLanguage -> ChipMessage("Page is already in the target language", autoHide = true)
     null -> null
@@ -117,7 +132,7 @@ internal fun TranslateStatusChip(
 ) {
     val enabled by translation.enabled.collectAsState()
     val url = pages.getOrNull(currentPage)
-    val message = if (enabled && url != null) {
+    val shown = if (enabled && url != null) {
         val stage by remember(translation, url) { translation.pageState(url) }.collectAsState()
         val ahead = remember(pages, currentPage) { pages.drop(currentPage + 1).take(2) }
         val aheadDone by remember(ahead) {
@@ -130,6 +145,10 @@ internal fun TranslateStatusChip(
     } else {
         null
     }
+    // Once-only chips: the first page to show one keeps it; other pages of the chapter skip it.
+    val chapterKey = pages.firstOrNull()
+    val shownOn = remember(chapterKey) { mutableMapOf<String, String?>() }
+    val message = shown?.takeIf { m -> m.onceKey == null || shownOn.getOrPut(m.onceKey) { url } == url }
 
     // Hidden per page: an equal message on another page shows again.
     var hidden by remember { mutableStateOf<Pair<String?, ChipMessage>?>(null) }
@@ -150,11 +169,11 @@ internal fun TranslateStatusChip(
         exit = fadeOut(tween(CHIP_RISE_MILLIS)),
         modifier = modifier,
     ) {
-        val shown = last ?: return@AnimatedVisibility
+        val current = last ?: return@AnimatedVisibility
         Surface(shape = RoundedCornerShape(18.dp), color = ChipColor, contentColor = Color.White) {
-            val progress = shown.progress
+            val progress = current.progress
             if (progress != null) {
-                ChipSteps(shown.text, progress)
+                ChipSteps(current.text, progress)
                 return@Surface
             }
             Row(
@@ -162,8 +181,8 @@ internal fun TranslateStatusChip(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
-                Text(shown.text, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                if (shown.retry && url != null) {
+                Text(current.text, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                if (current.retry && url != null) {
                     Text(
                         "Retry",
                         color = Lemon,
