@@ -9,6 +9,8 @@ import kotlinx.serialization.json.Json
 
 /**
  * On-disk cache of translated pages: `<dir>/<sha1(pageUrl)>/{page.json, clean.png, <target>.png}`.
+ * A page re-lettered after a bubble edit is `<target>.<revision>.png` ([PageResult.revision]);
+ * [put] deletes the file the previous `page.json` pointed at.
  *
  * `page.json` always describes the latest [put]. [get] only hits when its target equals the
  * target stored in `page.json` and `<target>.png` exists, so a page cached for another target
@@ -18,15 +20,18 @@ class PageCache(private val dir: String) {
     private val json = Json { ignoreUnknownKeys = true }
 
     private fun pageDir(pageUrl: String) = "$dir/${sha1Hex(pageUrl)}"
-    private fun renderedName(target: String) = target.replace(Regex("[^A-Za-z0-9_-]"), "_") + ".png"
+    private fun renderedName(target: String, revision: Int) =
+        target.replace(Regex("[^A-Za-z0-9_-]"), "_") + (if (revision == 0) "" else ".$revision") + ".png"
+
+    private fun readResult(base: String): PageResult? = runCatching {
+        json.decodeFromString(PageResult.serializer(), readFileBytes("$base/page.json")?.decodeToString() ?: return null)
+    }.getOrNull()
 
     fun get(pageUrl: String, target: String): PageStage.Done? {
         val base = pageDir(pageUrl)
-        val result = runCatching {
-            json.decodeFromString(PageResult.serializer(), readFileBytes("$base/page.json")?.decodeToString() ?: return null)
-        }.getOrNull() ?: return null
+        val result = readResult(base) ?: return null
         if (result.targetLang != target) return null
-        val rendered = "$base/${renderedName(target)}"
+        val rendered = "$base/${renderedName(target, result.revision)}"
         val cleaned = "$base/clean.png"
         if (!fileExists(rendered) || !fileExists(cleaned)) return null
         return PageStage.Done(result, rendered, cleaned)
@@ -38,21 +43,22 @@ class PageCache(private val dir: String) {
      */
     fun reading(pageUrl: String): Pair<PageResult, PixelImage>? {
         val base = pageDir(pageUrl)
-        val result = runCatching {
-            json.decodeFromString(PageResult.serializer(), readFileBytes("$base/page.json")?.decodeToString() ?: return null)
-        }.getOrNull() ?: return null
+        val result = readResult(base) ?: return null
         val cleaned = runCatching { readFileBytes("$base/clean.png")?.let(::decodePng) }.getOrNull() ?: return null
         return result to cleaned
     }
 
-    fun put(result: PageResult, rendered: PixelImage, cleaned: PixelImage): PageStage.Done {
+    /** [cleaned] null keeps the cleaned image already cached (a bubble re-lettered on the same page). */
+    fun put(result: PageResult, rendered: PixelImage, cleaned: PixelImage?): PageStage.Done {
         val base = pageDir(result.pageUrl)
-        val renderedPath = "$base/${renderedName(result.targetLang)}"
+        val renderedPath = "$base/${renderedName(result.targetLang, result.revision)}"
         val cleanedPath = "$base/clean.png"
+        val previous = readResult(base)?.let { "$base/${renderedName(it.targetLang, it.revision)}" }
         // page.json last: a get never sees a result whose images are missing.
         writeFileAtomically(renderedPath, rendered.encodePng())
-        writeFileAtomically(cleanedPath, cleaned.encodePng())
+        if (cleaned != null) writeFileAtomically(cleanedPath, cleaned.encodePng())
         writeFileAtomically("$base/page.json", json.encodeToString(PageResult.serializer(), result).encodeToByteArray())
+        if (previous != null && previous != renderedPath) deleteRecursively(previous)
         return PageStage.Done(result, renderedPath, cleanedPath)
     }
 

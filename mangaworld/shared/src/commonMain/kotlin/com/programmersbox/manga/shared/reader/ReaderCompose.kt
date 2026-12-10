@@ -104,6 +104,8 @@ import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import androidx.compose.runtime.CompositionLocalProvider
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
+import com.programmersbox.manga.shared.reader.translate.BubbleRef
+import com.programmersbox.manga.shared.reader.translate.BubbleSheet
 import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
 import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
 import com.programmersbox.manga.shared.reader.translate.TranslateOptionsPopup
@@ -469,10 +471,13 @@ private fun ReadViewContent(
                 .map { it.url }
         }
     }
+    // The tapped bubble's sheet (translation on only: bubbles take taps only then).
+    var bubbleSheet by remember { mutableStateOf<BubbleRef?>(null) }
     if (translation != null) {
         LaunchedEffect(translation, chapterPageUrls, currentPage) {
             translation.onPageVisible(chapterPageUrls, currentPage)
         }
+        bubbleSheet?.let { BubbleSheet(translation, it, onDismiss = { bubbleSheet = null }) }
         val setupNeed by translation.needsSetup.collectAsStateWithLifecycle()
         setupNeed?.let { need ->
             TranslateSetupSheet(
@@ -486,7 +491,13 @@ private fun ReadViewContent(
         }
     }
     val translationHost = remember(translation, zoomState) {
-        translation?.let { PageTranslationHost(it) { zoomState.scale != 1f } }
+        translation?.let {
+            PageTranslationHost(
+                translation = it,
+                zoomed = { zoomState.scale != 1f },
+                onBubbleTap = { url, index -> bubbleSheet = BubbleRef(url, index) },
+            )
+        }
     }
 
     val readerFocus = remember { FocusRequester() }

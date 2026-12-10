@@ -141,7 +141,9 @@ internal fun TranslateStatusChip(
         }.collectAsState(emptyList())
         // Only pages ready in a row from the next one count as "ready ahead".
         val ready = aheadDone.takeWhile { it }.indices.map { currentPage + 2 + it }
-        chipMessage(stage, currentPage + 1, ready)
+        // A failed bubble edit or retranslation is told over the page's own message.
+        val bubbleFailure = remember(translation, url) { translation.bubbleWork(url) }.collectAsState().value?.failure
+        bubbleFailure?.let { ChipMessage(it) } ?: chipMessage(stage, currentPage + 1, ready)
     } else {
         null
     }

@@ -22,6 +22,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -72,6 +74,10 @@ class PageTranslationController internal constructor(
     private val runPage: (url: String, image: PixelImage, source: String?, chapterLang: String?, target: String, fresh: Boolean) -> Flow<PageStage>,
     /** Letters a page for a new target from its cached reading; null when it has none ([PagePipeline.reletter]). */
     private val reletterPage: suspend (url: String, source: String?, target: String) -> Flow<PageStage>?,
+    /** [PagePipeline.editBubble]. */
+    private val editPage: suspend (url: String, index: Int, text: String?) -> PageStage.Done?,
+    /** [PagePipeline.retranslateBubble]. */
+    private val retranslatePage: suspend (url: String, index: Int) -> PageStage.Done?,
     private val packs: LanguagePacks,
     private val models: ModelStore,
     private val prefs: TitlePrefs,
@@ -99,6 +105,8 @@ class PageTranslationController internal constructor(
             pipeline.run(url, image, source, target, chapterLang = chapterLang, fresh = fresh)
         },
         reletterPage = { url, source, target -> pipeline.reletter(url, source, target) },
+        editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
+        retranslatePage = { url, index -> pipeline.retranslateBubble(url, index) },
         packs = packs,
         models = models,
         prefs = prefs,
@@ -125,7 +133,10 @@ class PageTranslationController internal constructor(
     private val pages = mutableMapOf<String, MutableStateFlow<PageStage?>>()
     private val jobs = mutableMapOf<String, Job>()
     private val running = mutableSetOf<String>() // pages whose job holds runLock
-    private val runLock = Mutex() // fair: pipelines run in request order
+    private val runLock = Mutex() // fair: pipelines and bubble changes run in request order
+    private val bubbleWorks = mutableMapOf<String, MutableStateFlow<BubbleWork?>>()
+    /** Parent of the bubble changes, so a new title or [close] can cancel them. */
+    private val bubbleJobs = SupervisorJob(scope.coroutineContext[Job])
     private val downloadLock = Mutex() // ModelStore writes fixed `.part` names
 
     private var itemUrl: String? = null
@@ -177,6 +188,8 @@ class PageTranslationController internal constructor(
         toggleJob?.cancel()
         langJob?.cancel()
         stopAll()
+        bubbleJobs.cancelChildren()
+        bubbleWorks.values.forEach { it.value = null }
         pages.values.forEach { it.value = null }
         _enabled.value = false
         _needsSetup.value = null
@@ -236,6 +249,48 @@ class PageTranslationController internal constructor(
         if (_enabled.value && url in window) runWindow()
     }
 
+    override fun bubbleWork(url: String): StateFlow<BubbleWork?> = work(url).asStateFlow()
+
+    override fun editBubble(url: String, index: Int, text: String?) =
+        changeBubble(url, index, "Couldn't save this edit.") { editPage(url, index, text) }
+
+    override fun retranslateBubble(url: String, index: Int) =
+        changeBubble(url, index, "Couldn't retranslate this bubble.") { retranslatePage(url, index) }
+
+    /**
+     * Runs [change] under [runLock], after the page jobs asked for before it, so it never races
+     * one. Its Done replaces the page's (and the held old lettering of a page waiting to be
+     * re-lettered, which then keeps the change). Not cancelled when the page leaves the window:
+     * the change is saved either way.
+     */
+    private fun changeBubble(url: String, index: Int, failure: String, change: suspend () -> PageStage.Done?) {
+        if (closed || !_enabled.value) return
+        val done = pages[url]?.value as? PageStage.Done ?: return
+        if (index !in done.result.bubbles.indices) return
+        val work = work(url)
+        work.value = BubbleWork(index)
+        scope.launch(bubbleJobs) {
+            val updated = try {
+                runLock.withLock { change() }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                println("pagetranslate: bubble $index of $url failed: $e")
+                null
+            }
+            if (updated == null) {
+                work.value = BubbleWork(index, failure)
+                return@launch
+            }
+            val state = state(url)
+            if (state.value is PageStage.Done) state.value = updated
+            if (url in stale) stale[url] = updated
+            if (work.value == BubbleWork(index)) work.value = null
+        }
+    }
+
+    private fun work(url: String) = bubbleWorks.getOrPut(url) { MutableStateFlow(null) }
+
     /** [confirmed]: the first-run step was answered (or isn't needed because the title is saved). */
     private fun turnOn(item: String, confirmed: Boolean) {
         // A pick made before this toggle lands first. Captured now, so it never waits on itself.
@@ -263,6 +318,8 @@ class PageTranslationController internal constructor(
         if (closed) return
         window = urls.drop(index).take(1 + PREFETCH)
         chapter = urls.firstOrNull()
+        // A bubble failure is told on its page only while that page is the visible one.
+        for ((url, work) in bubbleWorks) if (url != window.firstOrNull() && work.value?.failure != null) work.value = null
         langs?.let(::publishLanguages)
         if (_enabled.value) runWindow()
     }
@@ -346,6 +403,7 @@ class PageTranslationController internal constructor(
         toggleJob?.cancel()
         langJob?.cancel()
         stopAll()
+        bubbleJobs.cancel()
         _enabled.value = false
     }
 

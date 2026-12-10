@@ -2,6 +2,7 @@ package com.programmersbox.manga.shared.reader.translate
 
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.reader.BubbleWork
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import com.programmersbox.manga.pagetranslate.reader.SetupNeed
@@ -50,4 +51,10 @@ internal class FakeTranslation(
 
     override suspend fun recentTargets() = recent
     override suspend fun packsNeeded(codes: List<String>) = packs.intersect(codes.toSet())
+
+    private val works = mutableMapOf<String, MutableStateFlow<BubbleWork?>>()
+    fun work(url: String) = works.getOrPut(url) { MutableStateFlow(null) }
+    override fun bubbleWork(url: String) = work(url)
+    override fun editBubble(url: String, index: Int, text: String?) { calls += "edit:$url:$index:$text" }
+    override fun retranslateBubble(url: String, index: Int) { calls += "retranslate:$url:$index" }
 }

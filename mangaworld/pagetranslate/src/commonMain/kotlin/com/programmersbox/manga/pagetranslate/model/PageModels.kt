@@ -15,8 +15,14 @@ data class Bubble(
     val isSfx: Boolean,
     val vertical: Boolean,
     val source: String = "",
+    /** The machine translation for the page's target; blank until translated for it. */
     val translation: String = "",
+    /** The reader's own wording, kept over [translation] for the chapter (and across targets); null = not edited. */
+    val edit: String? = null,
 )
+
+/** The text lettered into the bubble: the reader's edit, else the machine translation. */
+val Bubble.lettering: String get() = edit ?: translation
 
 @Serializable
 data class PageResult(
@@ -26,6 +32,8 @@ data class PageResult(
     val sourceLang: String,
     val targetLang: String,
     val bubbles: List<Bubble>,
+    /** Bumped on each single-bubble change, so the re-lettered page gets a new file (image loaders cache by URL). */
+    val revision: Int = 0,
 )
 
 /** Packed ARGB pixels, row-major. */

@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.em
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.lettering
 import com.programmersbox.manga.pagetranslate.model.toImageBitmap
 import com.programmersbox.manga.pagetranslate.model.toPixelImage
 import com.programmersbox.manga.pagetranslate.stage.Letterer
@@ -42,8 +43,9 @@ import kotlin.math.ceil
 import kotlin.math.floor
 
 /**
- * Letters each bubble's translation into its balloon (shrunk by 12%) or, with
- * no balloon, its text box: uppercase, centred, black with a white outline, at
+ * Letters each bubble's [lettering] (the reader's edit, else the
+ * translation) into its balloon (shrunk by 12%) or, with no balloon, its
+ * text box: uppercase, centred, black with a white outline, at
  * [Letterer.letter]'s `sizeFraction` of the largest size that fits. The
  * paragraph direction follows the text, so Arabic and Hebrew lay out RTL.
  */
@@ -94,7 +96,7 @@ class ComposeLetterer(
         sizeFraction: Float,
         measurer: TextMeasurer = newMeasurer(),
     ): BubbleLayout? {
-        val text = bubble.translation.trim().uppercase()
+        val text = bubble.lettering.trim().uppercase()
         if (text.isEmpty()) return null
         val target = bubble.balloon?.let { scaleAboutCentre(it, BALLOON_SCALE) } ?: bubble.text
         val inner = innerFrame(target)

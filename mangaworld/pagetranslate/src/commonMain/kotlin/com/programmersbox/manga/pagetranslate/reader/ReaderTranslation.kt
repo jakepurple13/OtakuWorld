@@ -42,7 +42,22 @@ interface ReaderTranslation {
 
     /** Which of [codes] need the translator's language pack downloaded first. */
     suspend fun packsNeeded(codes: List<String>): Set<String>
+
+    /** The single-bubble change waiting or running on [url], or the last one's failure; null when there is none. */
+    fun bubbleWork(url: String): StateFlow<BubbleWork?>
+
+    /**
+     * Re-letters bubble [index] of the Done page [url] with [text], kept for the chapter. Null or
+     * blank restores the machine translation. Ignored unless translation is on and the page is Done.
+     */
+    fun editBubble(url: String, index: Int, text: String?)
+
+    /** Translates bubble [index] of the Done page [url] again and re-letters it, dropping any edit. */
+    fun retranslateBubble(url: String, index: Int)
 }
+
+/** Bubble [index] is being edited or retranslated; with [failure] set, that last attempt failed. */
+data class BubbleWork(val index: Int, val failure: String? = null)
 
 /**
  * [source] null = auto-detect; [target] null when no target is set anywhere. [globalTarget] is

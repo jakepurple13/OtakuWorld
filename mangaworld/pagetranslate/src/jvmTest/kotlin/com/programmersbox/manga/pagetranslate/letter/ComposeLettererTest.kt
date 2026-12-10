@@ -82,6 +82,21 @@ class ComposeLettererTest {
     }
 
     @Test
+    fun letter_editedLongText_shrinksToFitTheBubble() {
+        val machine = assertNotNull(letterer.layoutFor(bubble, 0.9f))
+        val long = "Today, at long last, under this grey sky, we settle everything between us for good."
+        val edited = assertNotNull(letterer.layoutFor(bubble.copy(edit = long), 0.9f))
+        // The edit is lettered, not the translation, and starts smaller to fit.
+        assertEquals(long.uppercase(), edited.lines.joinToString(" "))
+        assertTrue(edited.fontSizePx < machine.fontSizePx, "${edited.fontSizePx} !< ${machine.fontSizePx}")
+        val target = edited.target
+        val right = edited.topLeft.x + edited.result.size.width
+        val bottom = edited.topLeft.y + edited.result.size.height
+        assertTrue(edited.topLeft.x >= target.left && right <= target.right, "x outside $target")
+        assertTrue(edited.topLeft.y >= target.top && bottom <= target.bottom, "y outside $target")
+    }
+
+    @Test
     fun letter_rtlForArabic() {
         val layout = assertNotNull(letterer.layoutFor(bubble.copy(translation = "سنحسم هذا اليوم"), 1f))
         assertEquals(ResolvedTextDirection.Rtl, layout.result.getParagraphDirection(0))

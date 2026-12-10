@@ -62,6 +62,20 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.lettering
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.input.pointer.PointerInputScope
+import androidx.compose.ui.input.pointer.PointerType
+import androidx.compose.ui.input.pointer.isPrimaryPressed
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import io.kamel.core.Resource
 import io.kamel.image.asyncPainterResource
@@ -74,6 +88,10 @@ import com.programmersbox.manga.pagetranslate.model.Box as PageBox
 internal const val TRANSLATE_SWEEP_TAG = "translateSweep"
 internal const val TRANSLATE_OUTLINES_TAG = "translateOutlines"
 internal const val TRANSLATE_REVEAL_TAG = "translateReveal"
+internal const val TRANSLATE_BUBBLES_TAG = "translateBubbles"
+
+/** Followed by the bubble's index: its tap target. */
+internal const val BUBBLE_TARGET_TAG = "translateBubble:"
 
 // Motion from the approved mockup.
 private const val SWEEP_MILLIS = 1500
@@ -89,8 +107,15 @@ private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
 /** CSS `ease`, the mockup's wipe timing. */
 private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
-/** The reader's translation for its pages; null (the default) leaves pages exactly as they were. */
-internal class PageTranslationHost(val translation: ReaderTranslation, val zoomed: () -> Boolean)
+/**
+ * The reader's translation for its pages; null (the default) leaves pages exactly as they were.
+ * [onBubbleTap] gets the page URL and bubble index of a lettered bubble tapped while translation is on.
+ */
+internal class PageTranslationHost(
+    val translation: ReaderTranslation,
+    val zoomed: () -> Boolean,
+    val onBubbleTap: (url: String, index: Int) -> Unit = { _, _ -> },
+)
 
 internal val LocalPageTranslation = staticCompositionLocalOf<PageTranslationHost?> { null }
 
@@ -102,12 +127,13 @@ internal val kamelRenderedPainter: @Composable (String) -> Painter? = { url ->
 /**
  * A reader page with translation. [content] gets the URL to load and a callback to report that
  * URL as shown. While translation is off nothing here touches [translation] beyond its on/off
- * state, and nothing takes taps.
+ * state, and nothing takes taps. While it is on, a short tap on a bubble of a finished page goes
+ * to [onBubbleTap] (and not to the reader); taps elsewhere reach the reader as before.
  *
  * A finished page keeps the original in [content] until [renderedPainter] has decoded the
  * lettered page. The overlay then draws the lettered page over the original (wiping each bubble,
- * or all at once for a page that was already done or when zoomed in), and only then is [content]
- * switched. The overlay stays until [content] reports the lettered page shown, so the loader's
+ * or all at once for a page that was already done or when zoomed in; only the bubbles whose text
+ * changed when one bubble was edited or retranslated), and only then is [content] switched. The overlay stays until [content] reports the lettered page shown, so the loader's
  * skeleton or fade-in is never seen.
  */
 @Composable
@@ -117,6 +143,7 @@ internal fun TranslatedPage(
     zoomed: () -> Boolean,
     modifier: Modifier = Modifier,
     renderedPainter: @Composable (String) -> Painter? = kamelRenderedPainter,
+    onBubbleTap: ((index: Int) -> Unit)? = null,
     content: @Composable BoxScope.(url: String, onShown: () -> Unit) -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -137,6 +164,8 @@ internal fun TranslatedPage(
         // The lettered page content last switched to. A new target re-letters the page: the old
         // lettering stays while it works and the new one wipes in over it, never the original.
         var lettered by remember(url) { mutableStateOf<String?>(null) }
+        // The finished page behind [lettered], to tell which bubbles a new one changed.
+        var letteredDone by remember(url) { mutableStateOf<PageStage.Done?>(null) }
         val relettering = stage is PageStage.DownloadingPack || stage is PageStage.Translating || stage == PageStage.Lettering
         val held = lettered?.takeIf { enabled && (relettering || (done != null && it != renderedUrl)) }
         val shown = when {
@@ -146,31 +175,39 @@ internal fun TranslatedPage(
         }
         SideEffect {
             // Read again from scratch (new From, retry): the old lettering is gone, not held.
-            if (!enabled || stage == null || stage == PageStage.Finding || stage is PageStage.Found) lettered = null
-            else if (renderedUrl != null && swapped) lettered = renderedUrl
+            if (!enabled || stage == null || stage == PageStage.Finding || stage is PageStage.Found) {
+                lettered = null
+                letteredDone = null
+            } else if (renderedUrl != null && swapped) {
+                lettered = renderedUrl
+                letteredDone = done
+            }
         }
         // One call site for content, so turning translation on or off never recreates the image loader.
         content(shown) { if (shown == renderedUrl) contentShowsRendered = true }
-        if (enabled) {
-            TranslateOverlay(url, stage, Modifier.matchParentSize())
+        if (enabled && translation != null) {
+            val work by remember(translation, url) { translation.bubbleWork(url) }.collectAsState()
+            TranslateOverlay(url, stage, work?.takeIf { it.failure == null }?.index, Modifier.matchParentSize())
             if (done != null && renderedUrl != null && !contentShowsRendered) {
                 renderedPainter(renderedUrl)?.let { painter ->
                     RevealRendered(
                         painter = painter,
                         done = done,
                         animate = (!doneWhenShown || held != null) && !zoomed(),
+                        only = if (held != null) remember(done, letteredDone) { changedBubbles(letteredDone, done) } else null,
                         onCovered = { swapped = true },
                         modifier = Modifier.matchParentSize(),
                     )
                 }
             }
+            if (done != null && onBubbleTap != null) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
         }
     }
 }
 
-/** Scan sweep and bubble outlines while the page is worked on. */
+/** Scan sweep and bubble outlines while the page is worked on; on a finished page, the [working] bubble's outline. */
 @Composable
-private fun TranslateOverlay(url: String, stage: PageStage?, modifier: Modifier) {
+private fun TranslateOverlay(url: String, stage: PageStage?, working: Int?, modifier: Modifier) {
     // Lettering keeps the outlines of the bubbles it found, all translated.
     val last = remember(url) { arrayOfNulls<BubbleProgress>(1) }
     val outlines = when (stage) {
@@ -179,17 +216,21 @@ private fun TranslateOverlay(url: String, stage: PageStage?, modifier: Modifier)
         is PageStage.DownloadingPack -> last[0]
         is PageStage.Translating -> BubbleProgress(stage.bubbles, stage.width, stage.height, stage.done)
         PageStage.Lettering -> last[0]?.let { it.copy(done = it.bubbles.size) }
+        is PageStage.Done -> working?.let { BubbleProgress(stage.result.bubbles, stage.result.width, stage.result.height, done = null, only = it) }
         else -> null
     }
-    if (outlines != null) last[0] = outlines
+    if (outlines != null && outlines.only == null) last[0] = outlines
     when {
         stage == PageStage.Finding -> ScanSweep(modifier)
         outlines != null -> BubbleOutlines(outlines, modifier)
     }
 }
 
-/** The found bubbles and how many of them are translated; [done] is null before translation starts. */
-private data class BubbleProgress(val bubbles: List<Bubble>, val width: Int, val height: Int, val done: Int?)
+/**
+ * The found bubbles and how many of them are translated; [done] is null before translation starts.
+ * [only] set: just that bubble is shown, working (one bubble edited or retranslated on a finished page).
+ */
+private data class BubbleProgress(val bubbles: List<Bubble>, val width: Int, val height: Int, val done: Int?, val only: Int? = null)
 
 internal enum class BadgeState { Waiting, Working, Done }
 
@@ -255,7 +296,9 @@ private fun BubbleOutlines(outlines: BubbleProgress, modifier: Modifier) {
             }
         }
     }
-    val states = bubbles.indices.map { badgeState(it, outlines.done) }
+    val only = outlines.only
+    val states = bubbles.indices.map { if (only != null) BadgeState.Working else badgeState(it, outlines.done) }
+    fun shown(i: Int) = only == null || i == only
     // 0 = dashed, 1 = solid
     val solids = states.map { state ->
         animateFloatAsState(if (state == BadgeState.Done) 1f else 0f, tween(SOLID_MILLIS), label = "translateOutlineSolid")
@@ -270,7 +313,7 @@ private fun BubbleOutlines(outlines: BubbleProgress, modifier: Modifier) {
             val space = 4.dp.toPx()
             boxes.forEachIndexed { i, r ->
                 val s = scales[i].value
-                if (s <= 0f) return@forEachIndexed
+                if (s <= 0f || !shown(i)) return@forEachIndexed
                 val solid = solids[i].value
                 scale(s, pivot = r.center) {
                     drawRoundRect(
@@ -289,6 +332,7 @@ private fun BubbleOutlines(outlines: BubbleProgress, modifier: Modifier) {
             }
         }
         boxes.forEachIndexed { i, r ->
+            if (!shown(i)) return@forEachIndexed
             val corner = with(density) { IntOffset((r.right + 8.dp.toPx() - BADGE_SIZE.toPx()).roundToInt(), (r.top - 10.dp.toPx()).roundToInt()) }
             BubbleBadge(
                 number = i + 1,
@@ -331,7 +375,8 @@ private fun BubbleBadge(number: Int, state: BadgeState, modifier: Modifier) {
 /**
  * Draws the lettered page ([painter]) over the original, as the mockup's wipe: in each bubble the
  * original clips away bottom-up while fading out, 350 ms with CSS `ease`, staggered 120 ms.
- * Without [animate] it covers the page at once. Once every bubble is done it keeps drawing the
+ * Without [animate] it covers the page at once. [only] set: just those bubbles wipe (the rest
+ * are the same on both pages), null: all of them. Once every bubble is done it keeps drawing the
  * whole lettered page and calls [onCovered], so the page underneath can switch without showing.
  */
 @Composable
@@ -339,6 +384,7 @@ private fun RevealRendered(
     painter: Painter,
     done: PageStage.Done,
     animate: Boolean,
+    only: Set<Int>?,
     onCovered: () -> Unit,
     modifier: Modifier,
 ) {
@@ -347,9 +393,9 @@ private fun RevealRendered(
     var covered by remember(done) { mutableStateOf(!animate) }
     LaunchedEffect(done) {
         if (animate) {
-            wipes.mapIndexed { i, wipe ->
+            wipes.filterIndexed { i, _ -> only == null || i in only }.mapIndexed { order, wipe ->
                 launch {
-                    delay(i * STAGGER_MILLIS)
+                    delay(order * STAGGER_MILLIS)
                     wipe.animateTo(1f, tween(REVEAL_MILLIS, easing = CssEase))
                 }
             }.joinAll()
@@ -379,6 +425,59 @@ private fun RevealRendered(
 }
 
 private fun Bubble.area(): PageBox = balloon ?: text
+
+/**
+ * The bubbles whose lettering differs between [old] and [new], when [new] is [old] with some
+ * bubbles edited or retranslated; null (all of them) for another target or another reading.
+ */
+internal fun changedBubbles(old: PageStage.Done?, new: PageStage.Done): Set<Int>? {
+    val before = old?.result ?: return null
+    val after = new.result
+    if (before.targetLang != after.targetLang || before.bubbles.size != after.bubbles.size) return null
+    return after.bubbles.indices.filterTo(mutableSetOf()) { before.bubbles[it].lettering != after.bubbles[it].lettering }
+}
+
+/**
+ * A tap target over each bubble of [done] (its balloon, else its text box), with "Bubble N: text"
+ * semantics. Only a short primary tap counts: a long press stays the reader's (its page menu), and
+ * a drag goes on to scroll or turn the page.
+ */
+@Composable
+private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: Modifier) {
+    val result = done.result
+    val currentOnTap by rememberUpdatedState(onTap)
+    BoxWithConstraints(modifier.testTag(TRANSLATE_BUBBLES_TAG)) {
+        val fit = fitRect(result.width, result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+        val density = LocalDensity.current
+        result.bubbles.forEachIndexed { i, bubble ->
+            val r = bubble.area().toScreen(fit, result.width, result.height)
+            if (r.width <= 0f || r.height <= 0f || (bubble.source.isBlank() && bubble.lettering.isBlank())) return@forEachIndexed
+            val label = "Bubble ${i + 1}: ${bubble.lettering}"
+            Box(
+                Modifier
+                    .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
+                    .size(with(density) { r.width.toDp() }, with(density) { r.height.toDp() })
+                    .testTag(BUBBLE_TARGET_TAG + i)
+                    .semantics {
+                        contentDescription = label
+                        role = Role.Button
+                        onClick { currentOnTap(i); true }
+                    }
+                    .pointerInput(i) { detectBubbleTap { currentOnTap(i) } }
+            )
+        }
+    }
+}
+
+private suspend fun PointerInputScope.detectBubbleTap(onTap: () -> Unit) = awaitEachGesture {
+    val down = awaitFirstDown(requireUnconsumed = false)
+    if (down.type == PointerType.Mouse && !currentEvent.buttons.isPrimaryPressed) return@awaitEachGesture
+    val up = waitForUpOrCancellation() ?: return@awaitEachGesture
+    if (up.uptimeMillis - down.uptimeMillis >= viewConfiguration.longPressTimeoutMillis) return@awaitEachGesture
+    // Consumed, so the reader's own tap handling (bars, page turns) skips this tap.
+    up.consume()
+    onTap()
+}
 
 /** Where an image of [imageWidth] x [imageHeight] lands in [container] with `ContentScale.Fit`. */
 internal fun fitRect(imageWidth: Int, imageHeight: Int, container: Size): Rect {

@@ -121,6 +121,7 @@ class PagePipeline(
      * Letters [pageUrl] for [target] from its cached reading: translate -> letter -> cache, with
      * no detect, read or clean. Null when the page has no cached reading, or it was read as
      * another language than [source] (null = any), so the caller runs the full [run] instead.
+     * Bubbles the reader edited keep their edit and are not translated again.
      */
     suspend fun reletter(pageUrl: String, source: String?, target: String, sizeFraction: Float = 0.9f): Flow<PageStage>? {
         val targetLang = target.normalizeLang()
@@ -132,6 +133,59 @@ class PagePipeline(
             val bubbles = result.bubbles.map { it.copy(translation = "") }
             translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, sizeFraction) { cleaned }
         }.flowOn(dispatcher)
+    }
+
+    /**
+     * Re-letters bubble [index] of [pageUrl]'s cached page with the reader's [text]. Null or blank
+     * restores the machine translation, translating it first when the page was re-lettered for
+     * another target since the edit. Null when the page has no cached reading or no such bubble.
+     * Throws when the translator fails or times out.
+     */
+    suspend fun editBubble(pageUrl: String, index: Int, text: String?, sizeFraction: Float = 0.9f): PageStage.Done? =
+        withContext(dispatcher) {
+            val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
+            val bubble = result.bubbles.getOrNull(index) ?: return@withContext null
+            val edit = text?.trim()?.ifEmpty { null }
+            val updated = when {
+                edit != null -> bubble.copy(edit = edit)
+                bubble.translation.isNotBlank() -> bubble.copy(edit = null)
+                else -> bubble.copy(edit = null, translation = translateBubble(bubble, result))
+            }
+            reletterBubble(result, cleaned, index, updated, sizeFraction)
+        }
+
+    /**
+     * Translates bubble [index] of [pageUrl]'s cached page again with the page's pair and
+     * re-letters it, dropping any edit. Null when the page has no cached reading or no such
+     * bubble. Throws when the translator fails or times out.
+     */
+    suspend fun retranslateBubble(pageUrl: String, index: Int, sizeFraction: Float = 0.9f): PageStage.Done? =
+        withContext(dispatcher) {
+            val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
+            val bubble = result.bubbles.getOrNull(index) ?: return@withContext null
+            val updated = bubble.copy(edit = null, translation = translateBubble(bubble, result))
+            reletterBubble(result, cleaned, index, updated, sizeFraction)
+        }
+
+    private suspend fun translateBubble(bubble: Bubble, result: PageResult): String {
+        val text = bubble.normalizedText(result.sourceLang) ?: return ""
+        return withTimeoutOrNull(TRANSLATE_TIMEOUT) { translator.translate(text, result.sourceLang, result.targetLang) }
+            ?: throw IllegalStateException("Translation timed out.")
+    }
+
+    /** Letters the cleaned page again with [updated] in place of bubble [index]: only that bubble's pixels change. */
+    private suspend fun reletterBubble(
+        result: PageResult,
+        cleaned: PixelImage,
+        index: Int,
+        updated: Bubble,
+        sizeFraction: Float,
+    ): PageStage.Done {
+        val bubbles = result.bubbles.toMutableList().apply { set(index, updated) }
+        currentCoroutineContext().ensureActive()
+        val rendered = stages.letterer().letter(cleaned, bubbles, sizeFraction)
+        currentCoroutineContext().ensureActive()
+        return cache.put(result.copy(bubbles = bubbles, revision = result.revision + 1), rendered, cleaned = null)
     }
 
     /** Packs, then each bubble's translation, then [clean] and letter, then the cache. */
@@ -163,14 +217,14 @@ class PagePipeline(
             }
         }
 
-        // One bubble at a time, in order; blank bubbles count as done straight away.
+        // One bubble at a time, in order; blank and reader-edited bubbles count as done straight away.
         val total = bubbles.size
         emit(PageStage.Translating(bubbles, width, height, done = 0, total = total))
         val translated = ArrayList<Bubble>(total)
         for (bubble in bubbles) {
             currentCoroutineContext().ensureActive()
             val text = bubble.normalizedText(sourceLang)
-            translated += if (text == null) {
+            translated += if (text == null || bubble.edit != null) {
                 bubble
             } else {
                 val translation = guarded { withTimeoutOrNull(TRANSLATE_TIMEOUT) { translator.translate(text, sourceLang, targetLang) } }

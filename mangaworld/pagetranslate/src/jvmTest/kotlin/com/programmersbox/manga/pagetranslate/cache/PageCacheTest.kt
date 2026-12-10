@@ -45,6 +45,20 @@ class PageCacheTest {
     }
 
     @Test
+    fun put_newRevision_newFile_oldOneDeleted_editKept() {
+        val cache = PageCache(tmp().absolutePath)
+        val first = cache.put(result, img, img)
+        val edited = result.copy(bubbles = result.bubbles.map { it.copy(edit = "Hi") }, revision = 1)
+        val second = cache.put(edited, img, cleaned = null)
+        assertTrue(second.renderedPath.endsWith("en.1.png"), second.renderedPath)
+        assertTrue(!File(first.renderedPath).exists())
+        assertTrue(File(second.cleanedPath).isFile)
+        val got = assertNotNull(cache.get(result.pageUrl, "en"))
+        assertEquals(edited, got.result)
+        assertEquals(second.renderedPath, got.renderedPath)
+    }
+
+    @Test
     fun get_otherTarget_isNull() {
         val cache = PageCache(tmp().absolutePath)
         cache.put(result, img, img)
