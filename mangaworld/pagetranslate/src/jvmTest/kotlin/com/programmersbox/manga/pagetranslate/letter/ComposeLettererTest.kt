@@ -141,6 +141,37 @@ class ComposeLettererTest {
     }
 
     @Test
+    fun letter_outlineIsWhiteAroundBlackGlyphs() = runTest {
+        val dark = 0xFF303030.toInt()
+        val page = PixelImage(300, 300, IntArray(300 * 300) { dark })
+        // A dark page, so only the outline ring can be white next to a glyph.
+        val out = letterer.letter(page, listOf(bubble.copy(translation = "Hi")), 1f)
+
+        fun lum(p: Int) = ((p shr 16 and 0xFF) + (p shr 8 and 0xFF) + (p and 0xFF)) / 3
+        val w = out.width
+        val black = BooleanArray(out.argb.size) { lum(out.argb[it]) < 24 }
+        assertTrue(black.count { it } > 50, "no black glyph interior")
+        // Pixels exactly 2 px (Chebyshev) from the nearest black pixel sit inside the 2 px outline.
+        fun near(x: Int, y: Int, d: Int): Boolean {
+            for (dy in -d..d) for (dx in -d..d) {
+                val nx = x + dx
+                val ny = y + dy
+                if (nx in 0 until w && ny in 0 until out.height && black[ny * w + nx]) return true
+            }
+            return false
+        }
+        var ring = 0
+        var white = 0
+        for (y in 0 until out.height) for (x in 0 until w) {
+            if (!near(x, y, 2) || near(x, y, 1)) continue
+            ring++
+            if (lum(out.argb[y * w + x]) >= 150) white++
+        }
+        assertTrue(ring > 50, "ring too small: $ring")
+        assertTrue(white >= ring * 0.75, "outline not white: $white of $ring ring pixels")
+    }
+
+    @Test
     fun letter_noTranslationsReturnsCopy() = runTest {
         val page = PixelImage(2, 1, intArrayOf(1, 2))
         val out = letterer.letter(page, listOf(bubble.copy(translation = "")), 1f)

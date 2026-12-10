@@ -18,6 +18,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextMeasurer
@@ -70,8 +71,9 @@ class ComposeLetterer(
             ) {
                 drawImage(clean.toImageBitmap())
                 for (layout in layouts) {
+                    // Fill is explicit: on Android a null drawStyle keeps the previous pass's Stroke on the shared paint.
                     drawText(layout.result, Color.White, layout.topLeft, drawStyle = outline)
-                    drawText(layout.result, Color.Black, layout.topLeft)
+                    drawText(layout.result, Color.Black, layout.topLeft, drawStyle = Fill)
                 }
             }
             // Only the target boxes are copied back, so nothing outside a
