@@ -1,0 +1,24 @@
+OtakuWorld :mangaworld:pagetranslate
+
+This module contains code ported from Lemon MTL for Android
+(https://github.com/finnuen/LemonMTL), Copyright 2026 finnuen, licensed under
+the Apache License, Version 2.0 (http://www.apache.org/licenses/LICENSE-2.0).
+The ported files keep their copyright header and are marked "Modified for
+OtakuWorld". Ported so far (src/jvmAndroidMain/.../onnx/):
+
+  AnimeTextDetector.kt  <- ai/AnimeTextDetector.kt
+  BubbleDetector.kt     <- ai/BubbleDetector.kt
+  Polygons.kt           <- ai/Polygons.kt
+  BoxMath.kt            <- domain/TextBoxes.kt, model/Scene.kt (Box helpers)
+  StageMerge.kt         <- ai/Pipeline.kt, ai/LayoutDetector.kt, ai/AnimeTextDetector.kt
+  OnnxSessions.kt       <- ai/AnimeTextDetector.kt, ai/BubbleDetector.kt
+  OnnxTextDetector.kt   <- ai/Pipeline.kt
+
+Lemon MTL's own NOTICE reads, in part: "It is an independent Android port of
+koharu, the manga translation editor by Mayocream
+(https://github.com/mayocream/koharu), which is distributed under the Apache
+License 2.0 or the MIT license. No code from that project is included here."
+
+The models are not part of this module. They are downloaded on request from
+https://huggingface.co/finnuen/lemon-mtl-models and are covered by their own
+licences (see ModelManifest).

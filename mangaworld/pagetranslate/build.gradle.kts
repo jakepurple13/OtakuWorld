@@ -47,6 +47,13 @@ kotlin {
             implementation(kotlin("test"))
             implementation(commonLibs.coroutinesTest)
             implementation(commonLibs.ktorMock)
+            implementation(commonLibs.ktorOkHttp)
         }
     }
+}
+
+// Model tests download real models; they run only with -Potaku.modelTests=true.
+tasks.named<Test>("jvmTest") {
+    providers.gradleProperty("otaku.modelTests").orNull?.let { systemProperty("otaku.modelTests", it) }
+    systemProperty("otaku.modelDir", layout.buildDirectory.dir("test-models").get().asFile.absolutePath)
 }
