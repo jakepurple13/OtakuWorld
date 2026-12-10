@@ -104,6 +104,7 @@ import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.toDbModel
 import com.programmersbox.favoritesdatabase.toItemModel
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
+import com.programmersbox.kmpuiviews.domain.moodtags.TitleRef
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.ListBottomScreen
@@ -502,7 +503,7 @@ fun OtakuCustomListScreen(
         ) {
             val selectedCount = viewModel.selectedItems.size
             ListChoiceScreen(
-                urls = remember { viewModel.selectedItems.map { it.url }.toSet() },
+                titles = remember { viewModel.selectedItems.map { TitleRef(it.url, it.title, it.description) } },
                 subtitle = "$selectedCount ${if (selectedCount == 1) "title" else "titles"} from ${customItem.item.name}",
                 currentListUuid = customItem.item.uuid,
                 navigationIcon = {

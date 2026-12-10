@@ -869,6 +869,9 @@
     </plurals>
     <string name="moods_suggest_failed">Couldn't suggest moods</string>
     <string name="list_moods_from_titles_hint">Dashed moods come from titles. Tap one to pin it.</string>
+    <string name="lists_suggested">Suggested for this title</string>
+    <string name="lists_finding">Finding matching lists…</string>
+    <string name="lists_all">All lists</string>
     <string name="moods_remove_action">Remove mood</string>
     <string name="mood_cozy">cozy</string>
     <string name="mood_wholesome">wholesome</string>

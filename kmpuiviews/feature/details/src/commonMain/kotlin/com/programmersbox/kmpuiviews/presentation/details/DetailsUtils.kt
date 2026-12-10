@@ -77,6 +77,7 @@ import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.domain.moodtags.TitleRef
 import com.programmersbox.kmpuiviews.presentation.components.ToolTipWrapper
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.components.ListChoiceScreen
@@ -123,7 +124,7 @@ internal fun AddToList(
             sheetState = sheetState
         ) {
             ListChoiceScreen(
-                urls = setOf(info.url),
+                titles = listOf(TitleRef(info.url, info.title, info.description)),
                 subtitle = info.title,
                 onConfirm = { lists ->
                     scope.launch {
