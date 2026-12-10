@@ -8,8 +8,9 @@ sealed interface PageStage {
     /**
      * [width] and [height] are the page image's, the space [bubbles] boxes are in.
      * [sourceLang] is the language the text was read as (primary subtag), stated or detected.
+     * [detected] is true only when the language came from real detection on this page, not a stated or remembered one.
      */
-    data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int, val sourceLang: String? = null) : PageStage
+    data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int, val sourceLang: String? = null, val detected: Boolean = false) : PageStage
     /** The translator's pack for [language] (a primary subtag, e.g. "ja") is downloading; comes before [Translating]. */
     data class DownloadingPack(val language: String) : PageStage
     /**

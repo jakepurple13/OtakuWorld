@@ -15,6 +15,7 @@ import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
+import com.programmersbox.manga.pagetranslate.stage.TextReader
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.flow.last
@@ -54,29 +55,36 @@ class AutoDetectModelTest {
     @Test
     fun japanesePage_readsKana(): Unit = runBlocking {
         assumeModelTests()
-        val (_, text) = readPage("ja", "3bef9922e09cea66ab12271da0070025768ae9bc5d286f41ced617468131267e")
-        assertTrue(text.any { it.isKana() }, "no kana in: $text")
+        val page = readPage("ja", "3bef9922e09cea66ab12271da0070025768ae9bc5d286f41ced617468131267e")
+        assertTrue(page.text.any { it.isKana() }, "no kana in: ${page.text}")
+        assertEquals("ja", page.sourceLang)
+        // Paddle reads first (detection has to see something); the page is then re-read with CharSpot.
+        assertTrue(SourceScript.PaddleBuiltIn in page.readers, "Paddle never read: ${page.readers}")
+        assertTrue(SourceScript.Japanese in page.readers, "CharSpot re-read did not happen: ${page.readers}")
     }
 
     /**
      * Runs page 01 in [lang] through the pipeline with no source language. Returns the text
      * language detection ran on, and every bubble's final text.
      */
-    private suspend fun readPage(lang: String, sha256: String): Pair<String, String> {
+    private suspend fun readPage(lang: String, sha256: String): Page {
         val store = store()
         val image = decodePng(fixture("${lang}_Pepper-and-Carrot_by-David-Revoy_E01P01.jpg", sha256))
         val cache = PageCache(createTempDirectory("autodetect").toFile().also { it.deleteOnExit() }.absolutePath)
         val guess = ScriptGuess()
+        var reading: RealReading? = null
         val out = OnnxSessions(store::path).use { sessions ->
-            PagePipeline(RealReading(OnnxStageFactory(sessions, NoLetterer)), guess, cache)
+            PagePipeline(RealReading(OnnxStageFactory(sessions, NoLetterer)).also { reading = it }, guess, cache)
                 .run("$lang-01", image, null, "en").toList()
         }
         val found = assertNotNull(out.filterIsInstance<PageStage.Found>().lastOrNull(), "no Found stage: ${out.last()}")
         val text = found.bubbles.joinToString(" | ") { it.source }
         println("[$lang] detected on: ${guess.inputs}")
         println("[$lang] ${out.last()::class.simpleName} as ${found.sourceLang}: $text")
-        return guess.inputs.joinToString(" ") to text
+        return Page(guess.inputs.joinToString(" "), text, found.sourceLang, reading!!.readers.toList())
     }
+
+    private data class Page(val detectedOn: String, val text: String, val sourceLang: String?, val readers: List<SourceScript>)
 
     private fun assumeModelTests() =
         assumeTrue("set -Potaku.modelTests=true", System.getProperty("otaku.modelTests") == "true")
@@ -113,6 +121,14 @@ class AutoDetectModelTest {
 
     /** Real detector and readers; cleaning and lettering are skipped (the image passes through). */
     private class RealReading(private val real: StageFactory) : StageFactory by real {
+        /** Every script a reader was asked for, in order. */
+        val readers = mutableListOf<SourceScript>()
+
+        override suspend fun reader(script: SourceScript): TextReader {
+            readers += script
+            return real.reader(script)
+        }
+
         override suspend fun cleaner() = object : Cleaner {
             override suspend fun clean(image: PixelImage, bubbles: List<Bubble>) = image
         }

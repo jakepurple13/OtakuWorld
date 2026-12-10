@@ -15,6 +15,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -22,6 +23,7 @@ import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.io.path.createTempDirectory
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -36,6 +38,7 @@ class PagePipelineTest {
         val fail: Throwable? = null,
         val reply: (String) -> String = { "T:$it" },
         val hang: Boolean = false,
+        val ownTimeout: Boolean = false,
     ) : TranslationHandler {
         val calls = mutableListOf<Triple<String, String, String>>()
         override fun translateDescription(textToTranslate: String, progress: (Boolean) -> Unit, translatedText: (String) -> Unit) = Unit
@@ -43,6 +46,7 @@ class PagePipelineTest {
         override suspend fun translate(text: String, source: String, target: String): String {
             calls += Triple(text, source, target)
             if (hang) awaitCancellation()
+            if (ownTimeout) withTimeout(1) { awaitCancellation() }
             fail?.let { throw it }
             return reply(text)
         }
@@ -172,7 +176,7 @@ class PagePipelineTest {
         val c = cache()
         val tr = Translator(fail = IllegalArgumentException("bad pair"))
         val out = PagePipeline(Stages(listOf(bubble(0)), reads("x")), tr, c).run("u", img, "ja", "en").toList()
-        assertEquals(PageStage.Failed("bad pair"), out.last())
+        assertEquals(PageStage.Failed("Couldn't translate this page."), out.last())
         assertEquals(null, c.get("u", "en"))
     }
 
@@ -259,7 +263,7 @@ class PagePipelineTest {
     fun autoDetect_undetectable_failsWithMessage() = runTest {
         val out = PagePipeline(Stages(listOf(bubble(0)), reads("?")), Translator(detected = null), cache())
             .run("u", img, null, "en").toList()
-        assertEquals(PageStage.Failed("Couldn't tell the page language", retryable = false), out.last())
+        assertEquals(PageStage.Failed("Couldn't tell what language this page is in.", retryable = false), out.last())
     }
 
     @Test
@@ -269,7 +273,7 @@ class PagePipelineTest {
         val stages = Stages(listOf(bubble(0)), reads("a"))
         for (strip in listOf(PixelImage(10, 31, IntArray(310)), PixelImage(31, 10, IntArray(310)))) {
             val out = PagePipeline(stages, tr, c).run("u", strip, "ja", "en").toList()
-            assertEquals(listOf<PageStage>(PageStage.Failed("Long-strip pages aren't supported yet", retryable = false)), out)
+            assertEquals(listOf<PageStage>(PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false)), out)
         }
         assertTrue(stages.log.isEmpty())
         assertTrue(tr.calls.isEmpty())
@@ -292,7 +296,7 @@ class PagePipelineTest {
     fun unsupportedDevice_failsWithoutRetry() = runTest {
         val stages = Stages(listOf(bubble(0))) { _, _ -> throw PageTranslationUnsupported("Page translation isn't supported on this device") }
         val out = PagePipeline(stages, Translator(), cache()).run("u", img, "ja", "en").toList()
-        assertEquals(PageStage.Failed("Page translation isn't supported on this device", retryable = false), out.last())
+        assertEquals(PageStage.Failed("Page translation isn't supported on this device.", retryable = false), out.last())
     }
 
     @Test
@@ -390,8 +394,28 @@ class PagePipelineTest {
     fun translateCallHangs_failsRetryable_afterTranslateTimeout() = runTest {
         val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(hang = true), cache(), dispatcher = StandardTestDispatcher(testScheduler))
             .run("u", img, "fr", "en").toList()
-        assertEquals(PageStage.Failed("Translation timed out", retryable = true), out.last())
+        assertEquals(PageStage.Failed("Translation timed out.", retryable = true), out.last())
         assertEquals(PagePipeline.TRANSLATE_TIMEOUT.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun translatorsOwnTimeout_failsRetryable() = runTest {
+        val own = Translator(ownTimeout = true)
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), own, cache(), dispatcher = StandardTestDispatcher(testScheduler))
+            .run("u", img, "fr", "en").toList()
+        assertEquals(PageStage.Failed("Translation timed out.", retryable = true), out.last())
+    }
+
+    @Test
+    fun parentCancelDuringTranslate_emitsNoFailed() = runTest {
+        val out = mutableListOf<PageStage>()
+        val job = launch {
+            PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(hang = true), cache(), dispatcher = StandardTestDispatcher(testScheduler))
+                .run("u", img, "fr", "en").toList(out)
+        }
+        advanceTimeBy(1.seconds)
+        job.cancelAndJoin()
+        assertTrue(out.none { it is PageStage.Failed })
     }
 
     @Test

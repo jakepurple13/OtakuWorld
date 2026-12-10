@@ -360,24 +360,25 @@ class PageTranslationController internal constructor(
             if (!isActive) throw e
         } catch (e: Exception) {
             if (isActive) {
-                state.value = PageStage.Failed(e.message ?: "Translation failed")
+                println("pagetranslate: page $url failed: $e")
+                state.value = PageStage.Failed("Couldn't translate this page.")
                 finished = true
             }
         } catch (e: OutOfMemoryError) { // a huge page image; the app can carry on without it
             if (isActive) {
-                state.value = PageStage.Failed("Page too large to translate")
+                state.value = PageStage.Failed("This page is too large to translate.")
                 finished = true
             }
         } finally {
             // Ended without a result while we still wanted it: don't leave the page stuck mid-way.
-            if (!finished && isActive && !closed) state.value = PageStage.Failed("Translation failed")
+            if (!finished && isActive && !closed) state.value = PageStage.Failed("Couldn't translate this page.")
             if (jobs[url] === coroutineContext.job) jobs.remove(url)
         }
     }
 
+    /** Only a language read off this page by detection; stated or remembered ones must not reinforce themselves. */
     private fun PageStage.sourceLang(): String? = when (this) {
-        is PageStage.Found -> sourceLang
-        is PageStage.Done -> result.sourceLang
+        is PageStage.Found -> sourceLang.takeIf { detected }
         else -> null
     }
 

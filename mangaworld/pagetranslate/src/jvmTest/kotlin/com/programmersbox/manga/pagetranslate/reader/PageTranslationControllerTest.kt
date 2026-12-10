@@ -86,11 +86,15 @@ class PageTranslationControllerTest {
 
         val chapterLangs = mutableListOf<String?>()
 
+        /** Per page: the language its Found stage reports, and whether it was really detected. Pages not listed emit no Found. */
+        val found = mutableMapOf<String, Pair<String, Boolean>>()
+
         fun run(url: String, image: PixelImage, source: String?, chapterLang: String?, target: String): Flow<PageStage> = flow {
             started += url
             sources += source
             chapterLangs += chapterLang
             emit(PageStage.Finding)
+            if (source == null) found[url]?.let { (l, d) -> emit(PageStage.Found(emptyList(), 1, 1, l, d)) }
             if (throwCancel) throw CancellationException("foreign")
             if (throwOom) throw OutOfMemoryError("page too big")
             feed?.let { stages ->
@@ -179,7 +183,7 @@ class PageTranslationControllerTest {
 
     @Test
     fun autoDetect_laterPagesOfTheChapter_getTheDetectedLanguage() = runTest {
-        val runner = Runner().apply { hold = true; lang = "es" }
+        val runner = Runner().apply { hold = true; lang = "es"; found["p0"] = "es" to true }
         val c = controller(runner)
         c.open("item", null)
         c.onPageVisible(urls, 0)
@@ -208,6 +212,24 @@ class PageTranslationControllerTest {
         runCurrent()
         assertEquals("p0", runner.started.last())
         assertNull(runner.chapterLangs.last())
+    }
+
+    @Test
+    fun fallbackLanguage_isNeverRemembered_butRealDetectionReplacesIt() = runTest {
+        val runner = Runner().apply {
+            found["p0"] = "es" to true // really detected: remembered
+            found["p1"] = "xx" to false // fell back; must not be written back
+            found["p2"] = "xx" to false
+            found["p3"] = "fr" to true // really detected: replaces es
+        }
+        val c = controller(runner)
+        c.open("item", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        for (i in 1..4) { c.onPageVisible(urls, i); runCurrent() }
+        assertEquals(listOf("p0", "p1", "p2", "p3", "p4"), runner.started.take(5))
+        assertEquals(listOf(null, "es", "es", "es", "fr"), runner.chapterLangs.take(5))
     }
 
     @Test
@@ -331,7 +353,7 @@ class PageTranslationControllerTest {
         c.onPageVisible(urls.take(1), 0)
         c.toggle()
         runCurrent()
-        assertEquals(PageStage.Failed("Translation failed"), c.pageState("p0").value)
+        assertEquals(PageStage.Failed("Couldn't translate this page."), c.pageState("p0").value)
         // A failed page is not rerun just because it is visible again.
         c.onPageVisible(urls.take(1), 0)
         runCurrent()

@@ -128,7 +128,7 @@ class TranslateOverlayUiTest {
     @Test
     fun failed_showsRetry_andOriginalImage() = runComposeUiTest {
         mainClock.autoAdvance = false
-        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.Failed("boom") }
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.Failed("Couldn't translate this page.") }
         setContent { Reader(fake) }
         mainClock.advanceTimeBy(500)
         onNodeWithText("image:p2").assertIsDisplayed()

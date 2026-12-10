@@ -11,6 +11,8 @@ import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
@@ -52,7 +54,7 @@ class PagePipeline(
         val longSide = maxOf(image.width, image.height).toLong()
         val shortSide = minOf(image.width, image.height).toLong()
         if (longSide > MAX_ASPECT * shortSide) {
-            emit(PageStage.Failed("Long-strip pages aren't supported yet", retryable = false))
+            emit(PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false))
             return@flow
         }
 
@@ -70,6 +72,7 @@ class PagePipeline(
 
         var bubbles = found
         var sourceLang = requested
+        var detectedHere = false
         if (sourceLang == null) {
             val joined = bubbles.mapNotNull { it.normalizedText("") }.joinToString(" ")
             if (joined.isEmpty()) {
@@ -80,9 +83,11 @@ class PagePipeline(
                 .getOrElse { emit(it.failed()); return@flow }
                 ?.normalizeLang()?.primaryLang()?.ifEmpty { null }
             // Kana only appears in Japanese; the detector can call short kanji-heavy text zh.
-            sourceLang = (if (joined.any { it.isKana() }) "ja" else detected) ?: remembered
+            val real = (if (joined.any { it.isKana() }) "ja" else detected)
+            detectedHere = real != null
+            sourceLang = real ?: remembered
             if (sourceLang == null) {
-                emit(PageStage.Failed("Couldn't tell the page language", retryable = false))
+                emit(PageStage.Failed("Couldn't tell what language this page is in.", retryable = false))
                 return@flow
             }
             // Paddle mangles vertical Japanese: re-read with the reader for the language found.
@@ -92,7 +97,7 @@ class PagePipeline(
             }
         }
 
-        emit(PageStage.Found(bubbles, image.width, image.height, sourceLang))
+        emit(PageStage.Found(bubbles, image.width, image.height, sourceLang, detectedHere))
         if (bubbles.none { it.normalizedText(sourceLang) != null }) {
             emit(PageStage.NoText)
             return@flow
@@ -128,7 +133,7 @@ class PagePipeline(
                 val translation = guarded { withTimeoutOrNull(TRANSLATE_TIMEOUT) { translator.translate(text, sourceLang, targetLang) } }
                     .getOrElse { emit(it.failed()); return@flow }
                 if (translation == null) {
-                    emit(PageStage.Failed("Translation timed out"))
+                    emit(PageStage.Failed("Translation timed out."))
                     return@flow
                 }
                 bubble.copy(translation = translation)
@@ -160,7 +165,7 @@ class PagePipeline(
         val PACK_TIMEOUT = 3.minutes
 
         /** One translate call, once the packs are on the device. Covers every engine. */
-        val TRANSLATE_TIMEOUT = 30.seconds
+        val TRANSLATE_TIMEOUT = 90.seconds
     }
 }
 
@@ -168,9 +173,13 @@ class PagePipeline(
  * Runs [block], turning every exception except cancellation into a failed [Result]. An
  * [OutOfMemoryError] (a huge page) fails the page too; other errors still propagate.
  */
-private inline fun <T> guarded(block: () -> T): Result<T> =
+private suspend inline fun <T> guarded(block: () -> T): Result<T> =
     try {
         Result.success(block())
+    } catch (e: TimeoutCancellationException) {
+        // A timeout some stage set for itself, not our cancellation: fail the page. A real cancel still rethrows.
+        if (!currentCoroutineContext().isActive) throw e
+        Result.failure(e)
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -179,10 +188,14 @@ private inline fun <T> guarded(block: () -> T): Result<T> =
         Result.failure(e)
     }
 
-private fun Throwable.failed() = when (this) {
-    is OutOfMemoryError -> PageStage.Failed("Page too large to translate")
-    is PageTranslationUnsupported -> PageStage.Failed(message ?: "Page translation isn't supported", retryable = false)
-    else -> PageStage.Failed(message ?: "Translation failed")
+private fun Throwable.failed(): PageStage.Failed {
+    println("pagetranslate: page failed: $this")
+    return when (this) {
+        is TimeoutCancellationException -> PageStage.Failed("Translation timed out.")
+        is OutOfMemoryError -> PageStage.Failed("This page is too large to translate.")
+        is PageTranslationUnsupported -> PageStage.Failed("Page translation isn't supported on this device.", retryable = false)
+        else -> PageStage.Failed("Couldn't translate this page.")
+    }
 }
 
 /** Mihon's languages for multi-language sources, and blank: the page language is detected instead. */

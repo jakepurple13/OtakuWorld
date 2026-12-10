@@ -59,12 +59,12 @@ class TranslateChipTest {
     @Test
     fun failed_showsReason_andRetryOnlyWhenRetryable() {
         assertEquals(
-            ChipMessage("Couldn't translate: bad json ·", retry = true),
-            chipMessage(PageStage.Failed("bad json"), 3, emptyList()),
+            ChipMessage("Couldn't translate this page. ·", retry = true),
+            chipMessage(PageStage.Failed("Couldn't translate this page."), 3, emptyList()),
         )
         assertEquals(
-            ChipMessage("Long-strip pages aren't supported yet"),
-            chipMessage(PageStage.Failed("Long-strip pages aren't supported yet", retryable = false), 3, emptyList()),
+            ChipMessage("Long-strip pages aren't supported yet."),
+            chipMessage(PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false), 3, emptyList()),
         )
     }
 

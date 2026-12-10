@@ -55,6 +55,6 @@ class OnnxSessionsTest {
 
         val out = pipeline.run("u", PixelImage(4, 4, IntArray(16) { -1 }), "ja", "en").toList()
 
-        assertEquals(PageStage.Failed("Page translation isn't supported on this device", retryable = false), out.last())
+        assertEquals(PageStage.Failed("Page translation isn't supported on this device.", retryable = false), out.last())
     }
 }
