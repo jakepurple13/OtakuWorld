@@ -27,3 +27,10 @@ object NoLanguagePacks : LanguagePacks {
 
 /** English name for a pack's [code] (e.g. "ja" -> "Japanese"), or the code when it isn't known. */
 fun packLanguageName(code: String): String = TranslationLanguages.byCode(code)?.englishName ?: code
+
+/**
+ * The failure for a pack download that timed out. ML Kit downloads packs on Wi-Fi only and waits
+ * silently otherwise. The reader also matches on it to fail later pages that need the same pack.
+ */
+internal fun packTimeoutMessage(code: String): String =
+    "Couldn't download the ${packLanguageName(code)} pack. It downloads on Wi-Fi only — connect to Wi-Fi and retry."

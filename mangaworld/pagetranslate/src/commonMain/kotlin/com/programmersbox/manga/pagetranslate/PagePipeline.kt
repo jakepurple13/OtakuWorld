@@ -234,7 +234,7 @@ class PagePipeline(
             val downloaded = guarded { withTimeoutOrNull(PACK_TIMEOUT) { packs.download(code) } }
                 .getOrElse { emit(it.failed()); return }
             if (downloaded == null) {
-                emit(PageStage.Failed("Couldn't download the ${packLanguageName(code)} pack. Check your connection and retry."))
+                emit(PageStage.Failed(packTimeoutMessage(code)))
                 return
             }
         }

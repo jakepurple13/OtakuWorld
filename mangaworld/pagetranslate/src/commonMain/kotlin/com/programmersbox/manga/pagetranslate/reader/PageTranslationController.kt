@@ -15,6 +15,7 @@ import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
+import com.programmersbox.manga.pagetranslate.packTimeoutMessage
 import com.programmersbox.manga.pagetranslate.primaryLang
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -32,6 +33,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
@@ -164,6 +166,12 @@ class PageTranslationController internal constructor(
 
     /** The language each page was read as. */
     private val pageLangs = mutableMapOf<String, String>()
+
+    /**
+     * Packs whose download timed out in this reader. Later pages that need one fail at once
+     * instead of waiting out the timeout again, until [retry] clears this.
+     */
+    private val failedPacks = mutableSetOf<String>()
     private var langJob: Job? = null
     private var openJob: Job? = null
     private var toggleJob: Job? = null
@@ -205,6 +213,7 @@ class PageTranslationController internal constructor(
         stale.clear()
         fresh.clear()
         pageLangs.clear()
+        failedPacks.clear()
         openJob = scope.launch {
             val saved = withContext(io) { prefs.get(itemUrl) }
             title = saved
@@ -243,6 +252,7 @@ class PageTranslationController internal constructor(
 
     override fun retry(url: String) {
         if (closed || pages[url]?.value !is PageStage.Failed) return
+        failedPacks.clear() // the user may be on Wi-Fi now
         jobs.remove(url)?.cancel()
         stale.remove(url)
         state(url).value = null
@@ -316,10 +326,17 @@ class PageTranslationController internal constructor(
     /** [urls] are the chapter's pages and [index] the visible one; runs it and the next [PREFETCH]. */
     override fun onPageVisible(urls: List<String>, index: Int) {
         if (closed) return
+        val wasVisible = window.firstOrNull()
         window = urls.drop(index).take(1 + PREFETCH)
         chapter = urls.firstOrNull()
+        val visible = window.firstOrNull()
+        // A prefetch page waiting on a pack download (minutes off Wi-Fi) would hold runLock ahead
+        // of the newly visible page and the user's bubble changes: it goes back in the queue.
+        if (visible != wasVisible) {
+            running.filter { it != visible && pages[it]?.value is PageStage.DownloadingPack }.forEach(::cancelPage)
+        }
         // A bubble failure is told on its page only while that page is the visible one.
-        for ((url, work) in bubbleWorks) if (url != window.firstOrNull() && work.value?.failure != null) work.value = null
+        for ((url, work) in bubbleWorks) if (url != visible && work.value?.failure != null) work.value = null
         langs?.let(::publishLanguages)
         if (_enabled.value) runWindow()
     }
@@ -540,7 +557,18 @@ class PageTranslationController internal constructor(
                         val chapterLang = chapterKey?.let { chapterLangs[it] }
                         runPage(url, image, source, chapterLang, target, url in fresh)
                     }
-                    stages.collect { stage ->
+                    var pack: String? = null
+                    stages.transformWhile { stage ->
+                        // A pack that already timed out in this reader fails the page now, not after another wait.
+                        if (stage is PageStage.DownloadingPack && stage.language in failedPacks) {
+                            emit(PageStage.Failed(packTimeoutMessage(stage.language)))
+                            return@transformWhile false
+                        }
+                        if (stage is PageStage.DownloadingPack) pack = stage.language
+                        pack?.let { if (stage is PageStage.Failed && stage.message == packTimeoutMessage(it)) failedPacks += it }
+                        emit(stage)
+                        true
+                    }.collect { stage ->
                         currentCoroutineContext().ensureActive()
                         if (source == null && chapterKey != null) stage.sourceLang()?.let { chapterLangs[chapterKey] = it }
                         stage.readAs()?.let {

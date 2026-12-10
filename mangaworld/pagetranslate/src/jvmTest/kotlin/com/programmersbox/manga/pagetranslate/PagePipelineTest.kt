@@ -385,7 +385,7 @@ class PagePipelineTest {
             .run("u", img, "ja", "en").toList()
         assertEquals(PageStage.DownloadingPack("ja"), out[out.size - 2])
         assertEquals(
-            PageStage.Failed("Couldn't download the Japanese pack. Check your connection and retry.", retryable = true),
+            PageStage.Failed("Couldn't download the Japanese pack. It downloads on Wi-Fi only — connect to Wi-Fi and retry.", retryable = true),
             out.last(),
         )
         assertEquals(PagePipeline.PACK_TIMEOUT.inWholeMilliseconds, currentTime)
