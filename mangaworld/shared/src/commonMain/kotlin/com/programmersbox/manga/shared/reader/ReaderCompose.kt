@@ -113,8 +113,10 @@ import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
 import com.programmersbox.manga.shared.reader.translate.TranslateOptionsPopup
 import com.programmersbox.manga.shared.reader.translate.TranslateSetupSheet
 import com.programmersbox.manga.shared.reader.translate.TranslateStatusChip
+import com.programmersbox.manga.shared.reader.translate.peekable
 import com.programmersbox.manga.shared.reader.translate.translateButtonState
 import com.programmersbox.manga.shared.reader.translate.translateTargetLabel
+import com.programmersbox.manga.shared.reader.translate.twoFingerPeek
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.focusable
@@ -492,7 +494,12 @@ private fun ReadViewContent(
     }
     // The tapped bubble's sheet (translation on only: bubbles take taps only then).
     var bubbleSheet by remember { mutableStateOf<BubbleRef?>(null) }
+    // The translated page a two-finger hold is peeking at; it shows its original until release.
+    var peekUrl by remember { mutableStateOf<String?>(null) }
     if (translation != null) {
+        LaunchedEffect(translation) {
+            translation.enabled.collect { if (!it) peekUrl = null }
+        }
         LaunchedEffect(translation, chapterPageUrls, currentPage) {
             translation.onPageVisible(chapterPageUrls, currentPage)
         }
@@ -516,6 +523,7 @@ private fun ReadViewContent(
                 zoomed = { zoomState.scale != 1f },
                 onBubbleTap = { url, index -> bubbleSheet = BubbleRef(url, index) },
                 selected = { bubbleSheet },
+                original = { url -> url == peekUrl },
             )
         }
     }
@@ -838,6 +846,11 @@ private fun ReadViewContent(
                                 .onSecondaryPress { pos ->
                                     readerPageAt(pos.y)?.let { pageMenu = PageMenuRequest(it, pos, PageMenuStyle.Menu) }
                                 }
+                                .twoFingerPeek(
+                                    enabled = { translation?.enabled?.value == true },
+                                    onPeek = { pos -> peekUrl = translation?.peekable(readerPageAt(pos.y)?.url) },
+                                    onEnd = { peekUrl = null },
+                                )
                                 .zoomableWithScroll(
                                     zoomState = zoomState,
                                     enableOneFingerZoom = false,
