@@ -11,6 +11,14 @@ import androidx.compose.runtime.LaunchedEffect
 import com.programmersbox.kmpuiviews.presentation.components.customMoodOutline
 import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPickerSheet
 import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPopEasing
+import com.programmersbox.kmpuiviews.presentation.components.moods.EXIT_MS
+import com.programmersbox.kmpuiviews.presentation.components.moods.Glide
+import com.programmersbox.kmpuiviews.presentation.components.moods.MoodChip
+import com.programmersbox.kmpuiviews.presentation.components.moods.MoodSlot
+import com.programmersbox.kmpuiviews.presentation.components.moods.RowMood
+import com.programmersbox.kmpuiviews.presentation.components.moods.SLOT_COUNT
+import com.programmersbox.kmpuiviews.presentation.components.moods.SlotWidths
+import com.programmersbox.kmpuiviews.presentation.components.moods.syncMoods
 import com.programmersbox.kmpuiviews.presentation.components.moodLabel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
@@ -100,42 +108,6 @@ class MoodUi(
     val onCloseSheet: () -> Unit,
 )
 
-private const val SLOT_COUNT = 3
-private val SlotWidths = listOf(86.dp, 64.dp, 98.dp)
-private const val ENTER_STAGGER_MS = 70
-private const val RESOLVE_STAGGER_MS = 90L
-private const val EXIT_MS = 160
-
-/**
- * A mood in the row. Kept after removal until its exit animation ends. [slot] is the placeholder it
- * resolves from when the AI suggested it.
- */
-private class RowMood(val mood: String, val shown: MutableTransitionState<Boolean>, val delayMs: Int, val slot: Int?)
-
-/** Moves the row toward [target]: removed moods exit first, then new ones enter one after another. */
-private fun SnapshotStateList<RowMood>.sync(target: List<String>, animate: Boolean, fromSlots: Boolean) {
-    val removed = filter { e -> e.shown.targetState && target.none { it == e.mood } }
-    removed.forEach { if (animate) it.shown.targetState = false else remove(it) }
-    val present = filter { it.shown.targetState }.map { it.mood }
-    val delayBase = if (animate && removed.isNotEmpty()) EXIT_MS else 0
-    var added = 0
-    target.forEachIndexed { index, mood ->
-        if (mood in present) return@forEachIndexed
-        val slot = if (fromSlots && added < SLOT_COUNT) added else null
-        val entry = RowMood(
-            mood = mood,
-            // A resolving slot is already on screen, so its chip starts shown and morphs instead
-            shown = MutableTransitionState(!animate || slot != null).apply { targetState = true },
-            delayMs = delayBase + added * ENTER_STAGGER_MS,
-            slot = slot,
-        )
-        added++
-        val previous = target.getOrNull(index - 1)
-        val at = if (previous == null) 0 else indexOfFirst { it.mood == previous && it.shown.targetState } + 1
-        add(at.coerceIn(0, size), entry)
-    }
-}
-
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
 fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
@@ -160,7 +132,7 @@ fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
     LaunchedEffect(ui.moods, ui.sheetOpen) {
         if (ui.sheetOpen) return@LaunchedEffect
         val animate = !reducedMotion && (animateNext || slotsShowing)
-        entries.sync(ui.moods, animate = animate, fromSlots = animate && slotsShowing)
+        entries.syncMoods(ui.moods, animate = animate, fromSlots = animate && slotsShowing)
         if (ui.moods.isNotEmpty()) slotsShowing = false
         animateNext = false
     }
@@ -270,82 +242,4 @@ fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
     if (ui.sheetOpen) {
         MoodPickerSheet(title, ui.moods, ui.customMoods, ui.onToggle, ui.onCreate, ui.onCloseSheet)
     }
-}
-
-/**
- * Slides the item to its new place when the row reflows. Only the box's bounds animate; the item
- * still measures itself, so a chip's 48dp touch box doesn't get stretched mid-move.
- */
-@OptIn(ExperimentalSharedTransitionApi::class)
-@Composable
-private fun LookaheadScope.Glide(content: @Composable () -> Unit) {
-    Box(Modifier.animateBounds(this), contentAlignment = Alignment.Center) { content() }
-}
-
-/**
- * A mood in the row. With a [slot], it starts looking like that placeholder and resolves: the fill
- * and text fade in while the width springs to fit.
- */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MoodChip(mood: String, slot: Int?, onRemove: () -> Unit) {
-    val haptics = LocalHapticFeedback.current
-    val custom = !Moods.isBuiltIn(mood)
-    val reveal = remember { Animatable(if (slot == null) 1f else 0f) }
-    val grow = remember { Animatable(if (slot == null) 1f else 0f) }
-    if (slot != null) {
-        LaunchedEffect(Unit) {
-            delay(slot * RESOLVE_STAGGER_MS)
-            launch { reveal.animateTo(1f, tween(260)) }
-            grow.animateTo(1f, spring(dampingRatio = 0.7f, stiffness = Spring.StiffnessMediumLow))
-        }
-    }
-    val startWidth = SlotWidths[slot ?: 0]
-    val removeLabel = stringResource(Res.string.moods_remove_action)
-    Surface(
-        color = lerp(MaterialTheme.colorScheme.surfaceContainerHighest, MaterialTheme.colorScheme.tertiaryContainer, reveal.value),
-        contentColor = MaterialTheme.colorScheme.onTertiaryContainer,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier
-            .padding(vertical = 4.dp)
-            .customMoodOutline(custom && reveal.value == 1f, MaterialTheme.colorScheme.onTertiaryContainer)
-            .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(
-                onClick = {},
-                onLongClickLabel = removeLabel,
-                onLongClick = {
-                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                    onRemove()
-                },
-            )
-    ) {
-        Text(
-            moodLabel(mood),
-            style = MaterialTheme.typography.labelLarge,
-            modifier = Modifier
-                .growFrom(startWidth) { grow.value }
-                .graphicsLayer { alpha = reveal.value }
-                .padding(horizontal = 12.dp, vertical = 6.dp)
-        )
-    }
-}
-
-/** Lays the content out [progress] of the way from [start] wide to its own width, centred. */
-private fun Modifier.growFrom(start: Dp, progress: () -> Float): Modifier = layout { measurable, constraints ->
-    val placeable = measurable.measure(constraints.copy(minWidth = 0))
-    val from = start.roundToPx()
-    val width = (from + (placeable.width - from) * progress()).roundToInt().coerceAtLeast(0)
-    layout(width, placeable.height) { placeable.place((width - placeable.width) / 2, 0) }
-}
-
-/** A shimmering placeholder where an AI-suggested mood will land. */
-@Composable
-private fun MoodSlot(width: Dp) {
-    Box(
-        Modifier
-            .padding(vertical = 4.dp)
-            .size(width, 32.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .aiShimmer()
-    )
 }

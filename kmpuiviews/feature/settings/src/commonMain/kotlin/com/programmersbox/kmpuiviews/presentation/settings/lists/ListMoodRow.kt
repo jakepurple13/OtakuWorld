@@ -2,8 +2,6 @@ package com.programmersbox.kmpuiviews.presentation.settings.lists
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
-import androidx.compose.animation.animateBounds
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.tween
@@ -12,68 +10,57 @@ import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LookaheadScope
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoods
 import com.programmersbox.kmpuiviews.presentation.components.ai.Spark
-import com.programmersbox.kmpuiviews.presentation.components.ai.aiShimmer
 import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
-import com.programmersbox.kmpuiviews.presentation.components.customMoodOutline
-import com.programmersbox.kmpuiviews.presentation.components.moodLabel
+import com.programmersbox.kmpuiviews.presentation.components.moods.EXIT_MS
+import com.programmersbox.kmpuiviews.presentation.components.moods.Glide
+import com.programmersbox.kmpuiviews.presentation.components.moods.MoodChip
 import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPickerSheet
 import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPopEasing
+import com.programmersbox.kmpuiviews.presentation.components.moods.MoodSlot
+import com.programmersbox.kmpuiviews.presentation.components.moods.RowMood
+import com.programmersbox.kmpuiviews.presentation.components.moods.SLOT_COUNT
+import com.programmersbox.kmpuiviews.presentation.components.moods.SlotWidths
+import com.programmersbox.kmpuiviews.presentation.components.moods.syncMoods
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.list_moods_from_titles_hint
 import otakuworld.kmpuiviews.generated.resources.moods_add
 import otakuworld.kmpuiviews.generated.resources.moods_label
-import otakuworld.kmpuiviews.generated.resources.moods_remove_action
 import otakuworld.kmpuiviews.generated.resources.moods_remove_hint
-import otakuworld.kmpuiviews.generated.resources.moods_sheet_title
 import otakuworld.kmpuiviews.generated.resources.moods_suggest
-
-private val SlotWidths = listOf(86.dp, 64.dp, 98.dp)
-
-/** One chip in the row. Keyed by lowercase name so pinning a from-titles mood moves the same chip. */
-private class MoodEntry(val mood: String, val pinned: Boolean, val count: Int?)
 
 /**
  * The mood row under a list's description: pinned moods (filled), the common moods from its titles
  * (dashed, with a count; tap to pin), the ✦ chip when nothing is pinned, and ＋ for the picker.
- * Nothing shows for a locked list.
+ * Nothing shows for a locked list. Motion matches the Details mood row.
  */
 @OptIn(ExperimentalSharedTransitionApi::class)
 @Composable
@@ -93,13 +80,31 @@ internal fun ListMoodRow(
     if (moods.locked) return
 
     val reducedMotion = rememberReducedMotion()
-    // Moods present on first composition show as they are; ones that arrive later pop in
-    var settled by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) { settled = true }
+    val target = moods.pinned + moods.fromTitles.map { it.mood }
+    val entries = remember {
+        mutableStateListOf<RowMood>().apply { target.forEach { add(RowMood(it, MutableTransitionState(true), 0, null)) } }
+    }
     var showSheet by remember { mutableStateOf(false) }
-
-    val entries = moods.pinned.map { MoodEntry(it, true, null) } +
-            moods.fromTitles.map { MoodEntry(it.mood, false, it.count) }
+    // Only the user's own changes animate; loading the row or a change from elsewhere just shows the result
+    var animateNext by remember { mutableStateOf(false) }
+    LaunchedEffect(showSheet) { if (showSheet) animateNext = true }
+    // Slots stay up until the suggested moods take their place; the moods and the end of suggesting
+    // can land in the same frame.
+    var slotsShowing by remember { mutableStateOf(false) }
+    LaunchedEffect(suggesting) {
+        if (suggesting) slotsShowing = true else if (moods.pinned.isEmpty()) slotsShowing = false
+    }
+    // The sheet covers the row, so its changes wait until it has slid away
+    LaunchedEffect(moods, showSheet) {
+        if (showSheet) return@LaunchedEffect
+        val animate = !reducedMotion && (animateNext || slotsShowing)
+        entries.syncMoods(target, animate = animate, fromSlots = animate && slotsShowing)
+        if (moods.pinned.isNotEmpty()) slotsShowing = false
+        animateNext = false
+    }
+    val resolvedSlots = entries.count { it.slot != null && it.shown.targetState }
+    // Pinned chips lead; a pinned from-titles chip keeps its state and glides into that group
+    val shownEntries = entries.sortedBy { e -> if (moods.fromTitles.any { it.mood == e.mood } && moods.pinned.none { it == e.mood }) 1 else 0 }
 
     Column(
         verticalArrangement = Arrangement.spacedBy(4.dp),
@@ -111,61 +116,65 @@ internal fun ListMoodRow(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
         LookaheadScope {
-            val scope = this
             FlowRow(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
                 itemVerticalAlignment = Alignment.CenterVertically,
             ) {
-                entries.forEach { entry ->
-                    key(entry.mood.lowercase()) {
-                        val shown = remember {
-                            MutableTransitionState(reducedMotion || !settled).apply { targetState = true }
-                        }
+                shownEntries.forEach { entry ->
+                    key(entry) {
+                        val fromTitle = moods.fromTitles.firstOrNull { it.mood == entry.mood }
+                            ?.takeIf { moods.pinned.none { p -> p == entry.mood } }
                         AnimatedVisibility(
-                            visibleState = shown,
-                            enter = scaleIn(tween(420, easing = MoodPopEasing), initialScale = 0.6f) + fadeIn(tween(200)),
+                            visibleState = entry.shown,
+                            enter = scaleIn(tween(420, entry.delayMs, MoodPopEasing), initialScale = 0.6f) +
+                                    fadeIn(tween(200, entry.delayMs)),
+                            exit = scaleOut(tween(EXIT_MS), targetScale = 0.6f) + fadeOut(tween(EXIT_MS)),
                         ) {
-                            Box(Modifier.animateBounds(scope), contentAlignment = Alignment.Center) {
+                            Glide {
                                 MoodChip(
                                     mood = entry.mood,
-                                    pinned = entry.pinned,
-                                    count = entry.count,
-                                    onClick = { if (!entry.pinned) onPin(entry.mood) },
-                                    onRemove = { onRemove(entry.mood) },
+                                    slot = entry.slot,
+                                    pinned = fromTitle == null,
+                                    count = fromTitle?.count,
+                                    onClick = {
+                                        animateNext = true
+                                        onPin(entry.mood)
+                                    },
+                                    onRemove = {
+                                        animateNext = true
+                                        onRemove(entry.mood)
+                                    },
                                 )
                             }
+                        }
+                        if (entry.shown.isIdle && !entry.shown.currentState && !entry.shown.targetState) {
+                            LaunchedEffect(entry) { entries.remove(entry) }
                         }
                     }
                 }
 
-                // Shimmering slots hold the places the AI's moods land in
-                SlotWidths.forEachIndexed { i, width ->
+                // While the AI works, shimmering slots hold the places the moods will land in.
+                // A slot leaves the row the moment its mood arrives; spare ones shrink away.
+                for (i in resolvedSlots until SLOT_COUNT) {
                     key("slot-$i") {
                         val delay = 140 + i * 60
                         AnimatedVisibility(
-                            visible = suggesting,
+                            visible = slotsShowing,
                             enter = expandHorizontally(tween(320, delay), expandFrom = Alignment.Start) + fadeIn(tween(220, delay)),
                             exit = shrinkHorizontally(tween(200)) + fadeOut(tween(150)),
                         ) {
-                            Box(Modifier.animateBounds(scope)) {
-                                Box(
-                                    Modifier
-                                        .padding(vertical = 4.dp)
-                                        .size(width, 32.dp)
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .aiShimmer()
-                                )
-                            }
+                            Glide { MoodSlot(SlotWidths[i]) }
                         }
                     }
                 }
 
+                // Its return waits for the spare slots to shrink away, so it doesn't land on top of them
                 AnimatedVisibility(
                     visible = canSuggest,
                     enter = scaleIn(tween(350, 200, MoodPopEasing), initialScale = 0.8f) + fadeIn(tween(200, 200)),
-                    exit = shrinkHorizontally(tween(150)) + fadeOut(tween(150)),
+                    exit = scaleOut(tween(150), targetScale = 0.8f) + fadeOut(tween(150)),
                 ) {
-                    Box(Modifier.animateBounds(scope), contentAlignment = Alignment.Center) {
+                    Glide {
                         AssistChip(
                             onClick = onSuggest,
                             label = { Text(stringResource(Res.string.moods_suggest)) },
@@ -174,7 +183,7 @@ internal fun ListMoodRow(
                     }
                 }
 
-                Box(Modifier.animateBounds(scope), contentAlignment = Alignment.Center) {
+                Glide {
                     AssistChip(
                         onClick = { showSheet = true },
                         label = { Text(stringResource(Res.string.moods_add)) },
@@ -184,7 +193,7 @@ internal fun ListMoodRow(
             }
         }
         AnimatedVisibility(
-            visible = entries.isNotEmpty(),
+            visible = entries.any { it.shown.targetState },
             enter = expandVertically() + fadeIn(),
             exit = shrinkVertically() + fadeOut(),
         ) {
@@ -200,55 +209,12 @@ internal fun ListMoodRow(
 
     if (showSheet) {
         MoodPickerSheet(
-            title = stringResource(Res.string.moods_sheet_title, listName),
+            title = listName,
             selected = moods.pinned,
             customMoods = customMoods,
             onToggle = onToggle,
             onCreate = onCreate,
             onDismiss = { showSheet = false },
         )
-    }
-}
-
-/** Pinned fills and long-press removes; a from-titles mood is dashed with its count and tap pins it. */
-@OptIn(ExperimentalFoundationApi::class)
-@Composable
-private fun MoodChip(mood: String, pinned: Boolean, count: Int?, onClick: () -> Unit, onRemove: () -> Unit) {
-    val haptics = LocalHapticFeedback.current
-    val removeLabel = stringResource(Res.string.moods_remove_action)
-    val fill by animateColorAsState(
-        if (pinned) MaterialTheme.colorScheme.tertiaryContainer else MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0f),
-        tween(260),
-    )
-    val content = if (pinned) MaterialTheme.colorScheme.onTertiaryContainer else MaterialTheme.colorScheme.onSurfaceVariant
-    Surface(
-        color = fill,
-        contentColor = content,
-        shape = RoundedCornerShape(8.dp),
-        modifier = Modifier
-            .padding(vertical = 4.dp)
-            .customMoodOutline(!pinned, MaterialTheme.colorScheme.outline)
-            .clip(RoundedCornerShape(8.dp))
-            .combinedClickable(
-                onClick = onClick,
-                onLongClickLabel = removeLabel.takeIf { pinned },
-                onLongClick = if (pinned) {
-                    {
-                        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
-                        onRemove()
-                    }
-                } else null,
-            )
-    ) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(6.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp)
-        ) {
-            Text(moodLabel(mood), style = MaterialTheme.typography.labelLarge)
-            if (!pinned && count != null) {
-                Text(count.toString(), style = MaterialTheme.typography.labelSmall, fontFamily = FontFamily.Monospace)
-            }
-        }
     }
 }
