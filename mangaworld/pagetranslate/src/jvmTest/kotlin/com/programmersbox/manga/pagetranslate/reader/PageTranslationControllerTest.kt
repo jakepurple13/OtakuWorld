@@ -1,0 +1,315 @@
+package com.programmersbox.manga.pagetranslate.reader
+
+import androidx.datastore.core.DataStore
+import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.Settings
+import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
+import com.programmersbox.manga.pagetranslate.model.PageResult
+import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.models.ModelFile
+import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
+import com.programmersbox.manga.pagetranslate.models.ModelStore
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PageTranslationControllerTest {
+    private val urls = (0..5).map { "p$it" }
+
+    // One byte "a" per file; its SHA-256 is fixed.
+    private val shaA = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+    private fun file(name: String) = ModelFile(name, 1, shaA, "test")
+    private val manifest = ModelManifestSpec(
+        detector = listOf(file("det.onnx")),
+        bubbles = listOf(file("bub.onnx")),
+        japaneseReader = listOf(file("ja.onnx")),
+        paddleReader = listOf(file("paddle.onnx")),
+        cleaner = listOf(file("clean.onnx")),
+    )
+
+    private fun tmp() = createTempDirectory("ptc").toFile().also { it.deleteOnExit() }
+
+    private class MemoryStore(target: String) : DataStore<Settings> {
+        private val state = MutableStateFlow(Settings(translationTargetLanguage = target))
+        override val data: Flow<Settings> = state
+        override suspend fun updateData(transform: suspend (t: Settings) -> Settings): Settings =
+            transform(state.value).also { state.value = it }
+    }
+
+    /** Fake pipeline: emits Finding, then Done (or waits for the page's gate when [hold]). */
+    private class Runner {
+        val started = mutableListOf<String>()
+        val sources = mutableListOf<String?>()
+        val gates = mutableMapOf<String, CompletableDeferred<PageStage>>()
+        var hold = false
+        var throwCancel = false
+
+        fun done(url: String) =
+            PageStage.Done(PageResult(url, 1, 1, "ja", "en", emptyList()), "/tmp/r-$url.png", "/tmp/c-$url.png")
+
+        fun run(url: String, image: PixelImage, source: String?, target: String): Flow<PageStage> = flow {
+            started += url
+            sources += source
+            emit(PageStage.Finding)
+            if (throwCancel) throw CancellationException("foreign")
+            emit(if (hold) gates.getOrPut(url) { CompletableDeferred() }.await() else done(url))
+        }
+    }
+
+    private var requests = 0
+
+    private fun TestScope.controller(
+        runner: Runner,
+        modelsDir: File = tmp().also { dir -> listOf("det", "bub", "ja", "paddle", "clean").forEach { File(dir, "$it.onnx").writeText("a") } },
+        prefs: TitlePrefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath),
+        available: Boolean = true,
+        target: String = "en",
+    ): PageTranslationController {
+        val client = HttpClient(MockEngine {
+            requests++
+            respond("a", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "1"))
+        })
+        return PageTranslationController(
+            runPage = runner::run,
+            models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
+            prefs = prefs,
+            settings = NewSettingsHandling(MemoryStore(target)),
+            scope = backgroundScope,
+            available = available,
+            loadImage = { PixelImage(1, 1, IntArray(1)) },
+            io = StandardTestDispatcher(testScheduler),
+        )
+    }
+
+    @Test
+    fun toggleOn_runsVisibleAndNext2() = runTest {
+        val runner = Runner()
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+        assertIs<PageStage.Done>(c.pageState("p2").value)
+        assertNull(c.pageState("p3").value)
+    }
+
+    @Test
+    fun movingOn_cancelsPagesOutsideWindow() = runTest {
+        val runner = Runner().apply { hold = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf("p0"), runner.started)
+        assertEquals(PageStage.Finding, c.pageState("p0").value)
+
+        c.onPageVisible(urls, 3)
+        runCurrent()
+        assertEquals(listOf("p0", "p3"), runner.started)
+        assertNull(c.pageState("p0").value)
+
+        runner.gates.getValue("p3").complete(runner.done("p3"))
+        runCurrent()
+        assertEquals(listOf("p0", "p3", "p4"), runner.started)
+    }
+
+    @Test
+    fun visiblePageAlreadyRunning_isNotStartedTwice() = runTest {
+        val runner = Runner().apply { hold = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        c.onPageVisible(urls, 0)
+        c.onPageVisible(urls.take(2), 0)
+        runCurrent()
+        assertEquals(listOf("p0"), runner.started)
+    }
+
+    @Test
+    fun toggleOff_cancelsAndRestoresOriginals() = runTest {
+        val runner = Runner().apply { hold = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        runner.gates.getValue("p0").complete(runner.done("p0"))
+        runCurrent()
+        assertEquals("file:///tmp/r-p0.png", c.displayUrl("p0"))
+        assertEquals(PageStage.Finding, c.pageState("p1").value)
+
+        c.toggle()
+        runCurrent()
+        assertFalse(c.enabled.value)
+        assertEquals("p0", c.displayUrl("p0"))
+        assertNull(c.pageState("p1").value)
+
+        runner.gates.getValue("p1").complete(runner.done("p1"))
+        runCurrent()
+        assertNull(c.pageState("p1").value)
+        assertEquals(listOf("p0", "p1"), runner.started)
+    }
+
+    @Test
+    fun close_dropsLateResults() = runTest {
+        val runner = Runner().apply { hold = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        c.close()
+        runner.gates.getValue("p0").complete(runner.done("p0"))
+        runCurrent()
+        assertFalse(c.pageState("p0").value is PageStage.Done)
+        assertEquals("p0", c.displayUrl("p0"))
+
+        c.onPageVisible(urls, 2)
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf("p0"), runner.started)
+    }
+
+    @Test
+    fun foreignCancellation_marksPageFailed() = runTest {
+        val runner = Runner().apply { throwCancel = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls.take(1), 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(PageStage.Failed("Translation failed"), c.pageState("p0").value)
+        // A failed page is not rerun just because it is visible again.
+        c.onPageVisible(urls.take(1), 0)
+        runCurrent()
+        assertEquals(listOf("p0"), runner.started)
+    }
+
+    @Test
+    fun sourceAll_isAutoDetect() = runTest {
+        val runner = Runner()
+        val c = controller(runner)
+        c.open("item", "all")
+        c.onPageVisible(urls.take(1), 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf<String?>(null), runner.sources)
+
+        val runner2 = Runner()
+        val c2 = controller(runner2)
+        c2.open("item2", " JA_jp ")
+        c2.onPageVisible(urls.take(1), 0)
+        c2.toggle()
+        runCurrent()
+        assertEquals(listOf<String?>("ja-jp"), runner2.sources)
+    }
+
+    @Test
+    fun firstToggle_withMissingModels_emitsSetupNeed() = runTest {
+        val runner = Runner()
+        val c = controller(runner, modelsDir = tmp())
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertFalse(c.enabled.value)
+        assertEquals(
+            SetupNeed.Models(listOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx").map(::file)),
+            c.needsSetup.value,
+        )
+        assertTrue(runner.started.isEmpty())
+
+        // Auto-detect needs both readers.
+        val c2 = controller(Runner(), modelsDir = tmp())
+        c2.open("item", null)
+        c2.toggle()
+        runCurrent()
+        assertEquals(
+            SetupNeed.Models(listOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx", "paddle.onnx").map(::file)),
+            c2.needsSetup.value,
+        )
+    }
+
+    @Test
+    fun noEngine_andBlankTarget_areSetupNeeds() = runTest {
+        val c = controller(Runner(), available = false)
+        c.open("item", "ja")
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.NoEngine, c.needsSetup.value)
+        assertFalse(c.enabled.value)
+
+        val c2 = controller(Runner(), target = "  ")
+        c2.open("item", "ja")
+        c2.toggle()
+        runCurrent()
+        // NewSettingsHandling maps a blank stored target to "en", so blank never reaches us.
+        assertTrue(c2.enabled.value)
+    }
+
+    @Test
+    fun downloadModels_isSerialized_andClearsSetupNeed() = runTest {
+        val dir = tmp()
+        val c = controller(Runner(), modelsDir = dir)
+        c.open("item", "ja")
+        c.toggle()
+        runCurrent()
+        assertIs<SetupNeed.Models>(c.needsSetup.value)
+
+        val a = launch { c.downloadModels().toList() }
+        val b = launch { c.downloadModels().toList() }
+        a.join()
+        b.join()
+        assertEquals(4, requests)
+        assertNull(c.needsSetup.value)
+        assertEquals(ModelDownload.Done, c.downloadModels().toList().last())
+    }
+
+    @Test
+    fun enabledIsRememberedPerTitle() = runTest {
+        val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath)
+        val c = controller(Runner(), prefs = prefs)
+        c.open("A", "ja")
+        c.toggle()
+        runCurrent()
+        assertTrue(c.enabled.value)
+        c.close()
+
+        val c2 = controller(Runner(), prefs = prefs)
+        c2.open("A", "ja")
+        runCurrent()
+        assertTrue(c2.enabled.value)
+        c2.open("B", "ja")
+        runCurrent()
+        assertFalse(c2.enabled.value)
+    }
+}

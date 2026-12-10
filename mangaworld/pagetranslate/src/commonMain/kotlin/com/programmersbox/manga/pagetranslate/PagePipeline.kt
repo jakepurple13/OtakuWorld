@@ -117,9 +117,10 @@ private inline fun <T> guarded(block: () -> T): Result<T> =
 
 private fun Throwable.failed() = PageStage.Failed(message ?: "Translation failed")
 
-private fun String.normalizeLang() = trim().lowercase().replace('_', '-')
+/** Lowercase BCP-47 with `-` separators, e.g. " JA_jp " -> "ja-jp". */
+internal fun String.normalizeLang() = trim().lowercase().replace('_', '-')
 
-private fun String.primaryLang() = substringBefore('-')
+internal fun String.primaryLang() = substringBefore('-')
 
 /**
  * OCR joins lines with `\n`. CJK text has no spaces between lines, other scripts do.

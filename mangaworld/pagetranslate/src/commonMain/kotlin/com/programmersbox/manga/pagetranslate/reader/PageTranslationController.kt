@@ -1,0 +1,304 @@
+package com.programmersbox.manga.pagetranslate.reader
+
+import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.manga.pagetranslate.PagePipeline
+import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
+import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
+import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.model.scriptFor
+import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.models.ModelFile
+import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.normalizeLang
+import com.programmersbox.manga.pagetranslate.primaryLang
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+
+/** What has to happen before translation can be turned on. */
+sealed interface SetupNeed {
+    /** No target language is set. */
+    data object Language : SetupNeed
+
+    /** These model files still need downloading ([PageTranslationController.downloadModels]). */
+    data class Models(val missing: List<ModelFile>) : SetupNeed
+
+    /** No translator is available on this build. */
+    data object NoEngine : SetupNeed
+}
+
+/**
+ * Reader-side state for page translation: on/off per title, setup needs, per-page stage,
+ * prefetch of the next [PREFETCH] pages, cancellation.
+ *
+ * Call every function from the thread [scope] runs on (the main thread in the app): page state
+ * is kept in plain maps. Page pipelines run one at a time, in the order they were requested,
+ * so the visible page goes first and a page URL never has two pipelines at once.
+ * After [close] every call is ignored.
+ */
+class PageTranslationController internal constructor(
+    private val runPage: (url: String, image: PixelImage, source: String?, target: String) -> Flow<PageStage>,
+    private val models: ModelStore,
+    private val prefs: TitlePrefs,
+    private val settings: NewSettingsHandling,
+    private val scope: CoroutineScope,
+    /** Android: `TranslationModelHandler.isAvailable`; desktop: true. False means [SetupNeed.NoEngine]. */
+    val available: Boolean,
+    private val loadImage: suspend (url: String) -> PixelImage,
+    private val io: CoroutineDispatcher,
+) {
+    constructor(
+        pipeline: PagePipeline,
+        models: ModelStore,
+        prefs: TitlePrefs,
+        settings: NewSettingsHandling,
+        scope: CoroutineScope,
+        available: Boolean,
+        loadImage: suspend (url: String) -> PixelImage,
+    ) : this(
+        runPage = { url, image, source, target -> pipeline.run(url, image, source, target) },
+        models = models,
+        prefs = prefs,
+        settings = settings,
+        scope = scope,
+        available = available,
+        loadImage = loadImage,
+        io = Dispatchers.IO,
+    )
+
+    /** Source (null = auto-detect) and target, both normalized. */
+    private data class Langs(val source: String?, val target: String?)
+
+    private val _enabled = MutableStateFlow(false)
+    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+
+    private val _needsSetup = MutableStateFlow<SetupNeed?>(null)
+    val needsSetup: StateFlow<SetupNeed?> = _needsSetup.asStateFlow()
+
+    private val pages = mutableMapOf<String, MutableStateFlow<PageStage?>>()
+    private val jobs = mutableMapOf<String, Job>()
+    private val runLock = Mutex() // fair: pipelines run in request order
+    private val downloadLock = Mutex() // ModelStore writes fixed `.part` names
+
+    private var itemUrl: String? = null
+    private var defaultSource: String? = null
+    private var title: TitleTranslation? = null
+    private var window: List<String> = emptyList()
+    private var langs: Langs? = null // the languages the current page states were made with
+    private var openJob: Job? = null
+    private var toggleJob: Job? = null
+    private var persistJob: Job? = null
+    private var closed = false
+
+    fun pageState(url: String): StateFlow<PageStage?> = state(url).asStateFlow()
+
+    /** The lettered page as a `file://` URL when [url] is translated and translation is on, else [url]. */
+    fun displayUrl(url: String): String {
+        if (closed || !_enabled.value) return url
+        val done = pages[url]?.value as? PageStage.Done ?: return url
+        val path = done.renderedPath.replace('\\', '/')
+        return if (path.startsWith("/")) "file://$path" else "file:///$path"
+    }
+
+    /** Starts a title. [sourceLang] is the source's language (`KmpApiService.language`). */
+    fun open(itemUrl: String, sourceLang: String?) {
+        if (closed) return
+        openJob?.cancel()
+        toggleJob?.cancel()
+        stopAll()
+        pages.values.forEach { it.value = null }
+        _enabled.value = false
+        _needsSetup.value = null
+        this.itemUrl = itemUrl
+        defaultSource = sourceLang
+        title = null
+        window = emptyList()
+        openJob = scope.launch {
+            val saved = withContext(io) { prefs.get(itemUrl) }
+            title = saved
+            if (saved?.enabled == true) {
+                val l = resolveLangs(saved, sourceLang)
+                if (setupNeed(l) == null) enable(l)
+            }
+        }
+    }
+
+    /**
+     * Off: cancels all pages and shows originals. On: if setup is needed, [needsSetup] says what
+     * and translation stays off; otherwise runs the visible window. Either way it is remembered for the title.
+     */
+    fun toggle() {
+        val item = itemUrl
+        if (closed || item == null || toggleJob?.isActive == true) return
+        if (_enabled.value) {
+            _enabled.value = false
+            stopAll()
+            persist(item, false)
+            return
+        }
+        toggleJob = scope.launch {
+            openJob?.join()
+            val l = resolveLangs(title, defaultSource)
+            val need = setupNeed(l)
+            _needsSetup.value = need
+            if (need != null) return@launch
+            enable(l)
+            persist(item, true)
+        }
+    }
+
+    /** [urls] are the chapter's pages and [index] the visible one; runs it and the next [PREFETCH]. */
+    fun onPageVisible(urls: List<String>, index: Int) {
+        if (closed) return
+        window = urls.drop(index).take(1 + PREFETCH)
+        if (_enabled.value) runWindow()
+    }
+
+    /** Downloads the models the current title needs. Two collectors never download at the same time. */
+    fun downloadModels(): Flow<ModelDownload> {
+        val title = title
+        val defaultSource = defaultSource
+        return flow {
+            downloadLock.withLock {
+                for (script in scriptsFor(resolveLangs(title, defaultSource).source)) {
+                    var failed = false
+                    models.ensure(script).collect {
+                        if (it is ModelDownload.Failed) failed = true
+                        if (it != ModelDownload.Done) emit(it)
+                    }
+                    if (failed) return@withLock
+                }
+                emit(ModelDownload.Done)
+                if (_needsSetup.value is SetupNeed.Models) _needsSetup.value = null
+            }
+        }.flowOn(io)
+    }
+
+    /** Cancels everything. Late results are dropped and later calls are ignored. */
+    fun close() {
+        closed = true
+        openJob?.cancel()
+        toggleJob?.cancel()
+        stopAll()
+        _enabled.value = false
+    }
+
+    private fun state(url: String) = pages.getOrPut(url) { MutableStateFlow(null) }
+
+    private suspend fun resolveLangs(title: TitleTranslation?, defaultSource: String?): Langs {
+        val source = (title?.source ?: defaultSource)?.normalizeLang()?.takeUnless { it.isEmpty() || it == "all" }
+        val target = (title?.target ?: settings.translationTargetLanguage.get()).normalizeLang().ifEmpty { null }
+        return Langs(source, target)
+    }
+
+    private suspend fun setupNeed(l: Langs): SetupNeed? {
+        if (!available) return SetupNeed.NoEngine
+        if (l.target == null) return SetupNeed.Language
+        val missing = withContext(io) {
+            scriptsFor(l.source).flatMap { models.missing(it) }.distinctBy { it.name }
+        }
+        return if (missing.isEmpty()) null else SetupNeed.Models(missing)
+    }
+
+    /** Auto-detect may need either reader. */
+    private fun scriptsFor(source: String?): List<SourceScript> =
+        if (source == null) listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn)
+        else listOf(scriptFor(source.primaryLang()))
+
+    private fun enable(l: Langs) {
+        if (closed) return
+        if (langs != l) {
+            stopAll()
+            pages.values.forEach { it.value = null }
+            langs = l
+        }
+        _enabled.value = true
+        runWindow()
+    }
+
+    private fun persist(item: String, enabled: Boolean) {
+        val value = (title ?: TitleTranslation(enabled = false, source = null, target = null)).copy(enabled = enabled)
+        title = value
+        val previous = persistJob
+        // Chained so a quick on/off can't land on disk out of order.
+        persistJob = scope.launch(io) {
+            previous?.join()
+            prefs.set(item, value)
+        }
+    }
+
+    private fun runWindow() {
+        val l = langs ?: return
+        val target = l.target ?: return
+        jobs.keys.filter { it !in window }.forEach(::cancelPage)
+        for (url in window) {
+            if (jobs[url]?.isActive == true || state(url).value.isTerminal()) continue
+            jobs[url] = launchPage(url, l.source, target)
+        }
+    }
+
+    private fun stopAll() = jobs.keys.toList().forEach(::cancelPage)
+
+    /** Cancels [url]'s job and forgets its partial progress so it reruns when visible again. */
+    private fun cancelPage(url: String) {
+        jobs.remove(url)?.cancel()
+        val s = state(url)
+        if (!s.value.isTerminal()) s.value = null
+    }
+
+    private fun launchPage(url: String, source: String?, target: String): Job = scope.launch {
+        val state = state(url)
+        var finished = false
+        try {
+            runLock.withLock {
+                val image = withContext(io) { loadImage(url) }
+                runPage(url, image, source, target).collect { stage ->
+                    currentCoroutineContext().ensureActive()
+                    state.value = stage
+                    finished = stage.isTerminal()
+                }
+            }
+        } catch (e: CancellationException) {
+            // Cancelled by us or the scope: rethrow. Otherwise something inside gave up; see finally.
+            if (!isActive) throw e
+        } catch (e: Exception) {
+            if (isActive) {
+                state.value = PageStage.Failed(e.message ?: "Translation failed")
+                finished = true
+            }
+        } finally {
+            // Ended without a result while we still wanted it: don't leave the page stuck mid-way.
+            if (!finished && isActive && !closed) state.value = PageStage.Failed("Translation failed")
+            if (jobs[url] === coroutineContext.job) jobs.remove(url)
+        }
+    }
+
+    private fun PageStage?.isTerminal() = when (this) {
+        is PageStage.Done, PageStage.NoText, PageStage.SameLanguage, is PageStage.Failed -> true
+        else -> false
+    }
+
+    companion object {
+        /** Pages translated ahead of the visible one. */
+        const val PREFETCH = 2
+    }
+}

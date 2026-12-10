@@ -23,6 +23,8 @@ kotlin {
             implementation(commonLibs.kotlinxSerialization)
             implementation(commonLibs.coroutinesCore)
             implementation(commonLibs.ktorCore)
+            // NewSettingsHandling's handlers expose DataStore types.
+            implementation(commonLibs.datastore)
             // Convention plugin adds Koin unversioned; BOM supplies the version.
             implementation(project.dependencies.platform(commonLibs.koin.bom))
         }
