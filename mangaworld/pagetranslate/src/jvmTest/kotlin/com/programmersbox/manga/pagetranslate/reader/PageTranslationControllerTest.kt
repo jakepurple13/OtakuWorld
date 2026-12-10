@@ -27,6 +27,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
@@ -70,6 +71,7 @@ class PageTranslationControllerTest {
         val gates = mutableMapOf<String, CompletableDeferred<PageStage>>()
         var hold = false
         var throwCancel = false
+        var throwOom = false
         var dir = "/tmp"
 
         fun done(url: String) =
@@ -80,6 +82,7 @@ class PageTranslationControllerTest {
             sources += source
             emit(PageStage.Finding)
             if (throwCancel) throw CancellationException("foreign")
+            if (throwOom) throw OutOfMemoryError("page too big")
             emit(if (hold) gates.getOrPut(url) { CompletableDeferred() }.await() else done(url))
         }
     }
@@ -89,7 +92,7 @@ class PageTranslationControllerTest {
     /** Prefs where the test titles were already confirmed, so the first toggle skips the first-run step. */
     private fun seenPrefs(vararg titles: String = arrayOf("item", "item2", "A", "B")) =
         TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
-            titles.forEach { set(it, TitleTranslation(enabled = false, source = null, target = null)) }
+            runBlocking { titles.forEach { set(it, TitleTranslation(enabled = false, source = null, target = null)) } }
         }
 
     private fun TestScope.controller(
@@ -98,6 +101,7 @@ class PageTranslationControllerTest {
         prefs: TitlePrefs = seenPrefs(),
         available: Boolean = true,
         target: String = "en",
+        engineReady: suspend () -> Boolean = { available },
     ): PageTranslationController {
         val client = HttpClient(MockEngine {
             requests++
@@ -110,6 +114,7 @@ class PageTranslationControllerTest {
             settings = NewSettingsHandling(MemoryStore(target)),
             scope = backgroundScope,
             available = available,
+            engineReady = engineReady,
             loadImage = { PixelImage(1, 1, IntArray(1)) },
             io = StandardTestDispatcher(testScheduler),
         )
@@ -248,13 +253,16 @@ class PageTranslationControllerTest {
 
     @Test
     fun sourceAll_isAutoDetect() = runTest {
-        val runner = Runner()
-        val c = controller(runner)
-        c.open("item", "all")
-        c.onPageVisible(urls.take(1), 0)
-        c.toggle()
-        runCurrent()
-        assertEquals(listOf<String?>(null), runner.sources)
+        // Mihon uses "all", "other" and "multi" for sources without one language.
+        for (lang in listOf("all", "other", "Multi")) {
+            val runner = Runner()
+            val c = controller(runner)
+            c.open("item", lang)
+            c.onPageVisible(urls.take(1), 0)
+            c.toggle()
+            runCurrent()
+            assertEquals(listOf<String?>(null), runner.sources, lang)
+        }
 
         val runner2 = Runner()
         val c2 = controller(runner2)
@@ -306,6 +314,36 @@ class PageTranslationControllerTest {
         runCurrent()
         // NewSettingsHandling maps a blank stored target to "en", so blank never reaches us.
         assertTrue(c2.enabled.value)
+    }
+
+    @Test
+    fun engineConfiguredAfterNoEngine_nextToggleProceeds() = runTest {
+        var configured = false
+        val c = controller(Runner(), available = true, engineReady = { configured })
+        c.open("item", "ja")
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.NoEngine, c.needsSetup.value)
+        assertFalse(c.enabled.value)
+
+        // The user sets up a translator in settings and comes back to the same reader.
+        configured = true
+        c.dismissSetup()
+        c.toggle()
+        runCurrent()
+        assertNull(c.needsSetup.value)
+        assertTrue(c.enabled.value)
+    }
+
+    @Test
+    fun outOfMemory_marksPageFailed() = runTest {
+        val runner = Runner().apply { throwOom = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls.take(1), 0)
+        c.toggle()
+        runCurrent()
+        assertIs<PageStage.Failed>(c.pageState("p0").value)
     }
 
     @Test

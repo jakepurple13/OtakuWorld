@@ -7,6 +7,7 @@ package com.programmersbox.manga.pagetranslate.onnx
 
 import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
+import com.programmersbox.manga.pagetranslate.PageTranslationUnsupported
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import java.io.File
 import kotlin.math.min
@@ -15,7 +16,7 @@ import kotlin.math.min
  * One [OrtEnvironment] and a lazily created [OrtSession] per model file.
  *
  * ONNX Runtime's native library loads on first use, not when the reader opens. If it can't
- * load on this device, the [LinkageError] becomes an [IllegalStateException] here, now and on
+ * load on this device, the [LinkageError] becomes a [PageTranslationUnsupported] here, now and on
  * every later call, so a page fails like any other stage error instead of crashing the app.
  */
 class OnnxSessions internal constructor(
@@ -63,7 +64,7 @@ class OnnxSessions internal constructor(
         }
 
     private fun unsupported(cause: Throwable) =
-        IllegalStateException("Page translation isn't supported on this device", cause)
+        PageTranslationUnsupported("Page translation isn't supported on this device", cause)
 
     /** A non-ONNX model file (a vocabulary or dictionary), read as UTF-8 text. */
     fun text(file: ModelFile): String = File(modelPath(file)).readText()

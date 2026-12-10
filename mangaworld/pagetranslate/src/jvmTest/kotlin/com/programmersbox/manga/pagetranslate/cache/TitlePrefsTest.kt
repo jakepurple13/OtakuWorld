@@ -1,5 +1,6 @@
 package com.programmersbox.manga.pagetranslate.cache
 
+import kotlinx.coroutines.test.runTest
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
@@ -10,7 +11,7 @@ class TitlePrefsTest {
     private fun file() = File(createTempDirectory("tp").toFile().also { it.deleteOnExit() }, "prefs.json")
 
     @Test
-    fun titlePrefs_persistAcrossInstances() {
+    fun titlePrefs_persistAcrossInstances() = runTest {
         val f = file()
         val a = TitleTranslation(true, "ja", "en")
         TitlePrefs(f.absolutePath).set("u1", a)
@@ -22,7 +23,7 @@ class TitlePrefsTest {
     }
 
     @Test
-    fun titlePrefs_corruptFile_readsAsEmpty() {
+    fun titlePrefs_corruptFile_readsAsEmpty() = runTest {
         val f = file()
         f.writeText("{garbage")
         val p = TitlePrefs(f.absolutePath)

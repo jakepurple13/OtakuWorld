@@ -32,9 +32,17 @@ class PagePipeline(
         sizeFraction: Float = 0.9f,
     ): Flow<PageStage> = flow {
         val targetLang = target.normalizeLang()
-        val requested = source?.normalizeLang()?.takeUnless { it.isEmpty() || it == "all" }?.primaryLang()
+        val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
 
         cache.get(pageUrl, targetLang)?.let { emit(it); return@flow }
+
+        // Webtoon strips need slicing first; detection on the whole strip is useless and can run out of memory.
+        val longSide = maxOf(image.width, image.height).toLong()
+        val shortSide = minOf(image.width, image.height).toLong()
+        if (longSide > MAX_ASPECT * shortSide) {
+            emit(PageStage.Failed("Long-strip pages aren't supported yet", retryable = false))
+            return@flow
+        }
 
         emit(PageStage.Finding)
         val found = guarded {
@@ -60,7 +68,7 @@ class PagePipeline(
                 .getOrElse { emit(it.failed()); return@flow }
                 ?.normalizeLang()?.primaryLang()
             if (detected.isNullOrEmpty()) {
-                emit(PageStage.Failed("Couldn't tell the page language"))
+                emit(PageStage.Failed("Couldn't tell the page language", retryable = false))
                 return@flow
             }
             sourceLang = detected
@@ -103,9 +111,17 @@ class PagePipeline(
         }.getOrElse { emit(it.failed()); return@flow }
         emit(done)
     }.flowOn(Dispatchers.Default)
+
+    private companion object {
+        /** Pages longer than this many times their width (or wider than tall) are long strips. */
+        const val MAX_ASPECT = 3
+    }
 }
 
-/** Runs [block], turning every exception except cancellation into a failed [Result]. */
+/**
+ * Runs [block], turning every exception except cancellation into a failed [Result]. An
+ * [OutOfMemoryError] (a huge page) fails the page too; other errors still propagate.
+ */
 private inline fun <T> guarded(block: () -> T): Result<T> =
     try {
         Result.success(block())
@@ -113,9 +129,18 @@ private inline fun <T> guarded(block: () -> T): Result<T> =
         throw e
     } catch (e: Exception) {
         Result.failure(e)
+    } catch (e: OutOfMemoryError) {
+        Result.failure(e)
     }
 
-private fun Throwable.failed() = PageStage.Failed(message ?: "Translation failed")
+private fun Throwable.failed() = when (this) {
+    is OutOfMemoryError -> PageStage.Failed("Page too large to translate")
+    is PageTranslationUnsupported -> PageStage.Failed(message ?: "Page translation isn't supported", retryable = false)
+    else -> PageStage.Failed(message ?: "Translation failed")
+}
+
+/** Mihon's languages for multi-language sources, and blank: the page language is detected instead. */
+internal fun String.isAutoDetect() = isEmpty() || this == "all" || this == "other" || this == "multi"
 
 /** Lowercase BCP-47 with `-` separators, e.g. " JA_jp " -> "ja-jp". */
 internal fun String.normalizeLang() = trim().lowercase().replace('_', '-')

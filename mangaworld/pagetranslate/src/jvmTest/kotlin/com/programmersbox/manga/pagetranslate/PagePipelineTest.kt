@@ -142,7 +142,51 @@ class PagePipelineTest {
     fun autoDetect_undetectable_failsWithMessage() = runTest {
         val out = PagePipeline(Stages(listOf(bubble(0)), reads("?")), Translator(detected = null), cache())
             .run("u", img, null, "en").toList()
-        assertEquals(PageStage.Failed("Couldn't tell the page language"), out.last())
+        assertEquals(PageStage.Failed("Couldn't tell the page language", retryable = false), out.last())
+    }
+
+    @Test
+    fun longStrip_failsPermanently_beforeAnyStage() = runTest {
+        val c = cache()
+        val tr = Translator()
+        val stages = Stages(listOf(bubble(0)), reads("a"))
+        for (strip in listOf(PixelImage(10, 31, IntArray(310)), PixelImage(31, 10, IntArray(310)))) {
+            val out = PagePipeline(stages, tr, c).run("u", strip, "ja", "en").toList()
+            assertEquals(listOf<PageStage>(PageStage.Failed("Long-strip pages aren't supported yet", retryable = false)), out)
+        }
+        assertTrue(stages.log.isEmpty())
+        assertTrue(tr.calls.isEmpty())
+        assertEquals(null, c.get("u", "en"))
+
+        // 3:1 exactly still runs.
+        val out = PagePipeline(stages, tr, c).run("u", PixelImage(10, 30, IntArray(300)), "ja", "en").toList()
+        assertIs<PageStage.Done>(out.last())
+    }
+
+    @Test
+    fun outOfMemory_inAStage_emitsFailed() = runTest {
+        val stages = Stages(listOf(bubble(0))) { _, _ -> throw OutOfMemoryError("too big") }
+        val out = PagePipeline(stages, Translator(), cache()).run("u", img, "ja", "en").toList()
+        val failed = assertIs<PageStage.Failed>(out.last())
+        assertTrue(failed.retryable)
+    }
+
+    @Test
+    fun unsupportedDevice_failsWithoutRetry() = runTest {
+        val stages = Stages(listOf(bubble(0))) { _, _ -> throw PageTranslationUnsupported("Page translation isn't supported on this device") }
+        val out = PagePipeline(stages, Translator(), cache()).run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.Failed("Page translation isn't supported on this device", retryable = false), out.last())
+    }
+
+    @Test
+    fun mihonOtherAndMulti_areAutoDetect() = runTest {
+        for (lang in listOf("other", "multi", "all")) {
+            val tr = Translator(detected = "fr")
+            val stages = Stages(listOf(bubble(0)), reads("salut"))
+            val done = assertIs<PageStage.Done>(PagePipeline(stages, tr, cache()).run("u", img, lang, "en").toList().last())
+            assertEquals("fr", done.result.sourceLang, lang)
+            assertEquals(listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn), stages.scripts, lang)
+        }
     }
 
     @Test

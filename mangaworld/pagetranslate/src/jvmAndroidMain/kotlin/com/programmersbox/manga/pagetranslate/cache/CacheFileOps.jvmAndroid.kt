@@ -10,10 +10,15 @@ internal actual fun readFileBytes(path: String): ByteArray? =
 
 internal actual fun writeFileAtomically(path: String, bytes: ByteArray) {
     val target = File(path)
-    target.parentFile?.mkdirs()
-    val tmp = File("$path.tmp")
-    tmp.writeBytes(bytes)
-    Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    val dir = target.absoluteFile.parentFile.apply { mkdirs() }
+    // Unique per write, in the same directory so the move stays atomic.
+    val tmp = File.createTempFile(target.name, ".tmp", dir)
+    try {
+        tmp.writeBytes(bytes)
+        Files.move(tmp.toPath(), target.toPath(), StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING)
+    } finally {
+        tmp.delete() // no-op after a successful move
+    }
 }
 
 internal actual fun fileExists(path: String): Boolean = File(path).isFile

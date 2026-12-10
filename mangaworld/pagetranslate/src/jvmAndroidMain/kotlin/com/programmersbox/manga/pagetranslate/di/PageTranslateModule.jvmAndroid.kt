@@ -18,6 +18,7 @@ internal actual fun pageTranslateHttpClient(): HttpClient = HttpClient(OkHttp)
 /** ONNX stages over one app-lifetime [OnnxSessions], lettering with [fontResolver]. */
 internal fun Module.onnxPageTranslate(
     available: Scope.() -> Boolean,
+    engineReady: suspend Scope.() -> Boolean,
     fontResolver: Scope.() -> FontFamily.Resolver,
 ) {
     single { OnnxSessions(get<ModelStore>()::path) }
@@ -25,5 +26,5 @@ internal fun Module.onnxPageTranslate(
         // Letterer sizes are image pixels: density 1 and font scale 1, so 1 sp == 1 px.
         OnnxStageFactory(get(), ComposeLetterer(fontResolver(), Density(1f)))
     }
-    controllerFactory(available)
+    controllerFactory(available, engineReady)
 }

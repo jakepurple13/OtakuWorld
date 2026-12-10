@@ -17,28 +17,32 @@ import org.koin.dsl.module
 private val PageTranslateHttp = named("pageTranslateHttp")
 
 /**
- * Page translation for one app. Files live under `<rootDir>/pagetranslate`: `models/`, `pages/`
- * and `titles.json`. [available] is read each time a reader creates its controller; false means
- * no translator ([com.programmersbox.manga.pagetranslate.reader.SetupNeed.NoEngine]).
+ * Page translation for one app. `models/` and `titles.json` live under `<rootDir>/pagetranslate`;
+ * translated pages under `<cacheDir>/pagetranslate/pages`, where the OS or user may clear them.
+ * [available] is read each time a reader creates its controller and decides whether the reader
+ * shows the translate button. [engineReady] is checked on every toggle; false means no translator
+ * ([com.programmersbox.manga.pagetranslate.reader.SetupNeed.NoEngine]).
  *
  * Platforms without page-translation stages (iOS) bind no [PageTranslationControllerFactory],
  * so the reader shows no translate button.
  */
 fun pageTranslateModule(
     rootDir: Scope.() -> String,
+    cacheDir: Scope.() -> String,
     available: Scope.() -> Boolean,
+    engineReady: suspend Scope.() -> Boolean = { available() },
 ): Module = module {
     val dir: Scope.() -> String = { "${rootDir().trimEnd('/', '\\')}/pagetranslate" }
     single(PageTranslateHttp) { pageTranslateHttpClient() }
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
-    single { PageCache("${dir()}/pages") }
+    single { PageCache("${cacheDir().trimEnd('/', '\\')}/pagetranslate/pages") }
     single { TitlePrefs("${dir()}/titles.json") }
     single { PageImageLoader(get(PageTranslateHttp)) }
-    platformPageTranslate(available)
+    platformPageTranslate(available, engineReady)
 }
 
 /** The reader's controller factory over the bound [StageFactory]; called by platforms that have one. */
-internal fun Module.controllerFactory(available: Scope.() -> Boolean) {
+internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
     single<PageTranslationControllerFactory> {
         val koinScope = this
         val pipeline = PagePipeline(get<StageFactory>(), get(), get())
@@ -51,6 +55,7 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean) {
                 settings = get(),
                 scope = scope,
                 available = koinScope.available(),
+                engineReady = { koinScope.engineReady() },
                 loadImage = { url -> loader.load(url, headers()) },
             )
         }
@@ -65,4 +70,4 @@ internal expect fun pageTranslateHttpClient(): HttpClient
  * model-session cache for the app's lifetime (never closed), so a reader closing its controller
  * can't race another reader's inference. iOS binds neither.
  */
-internal expect fun Module.platformPageTranslate(available: Scope.() -> Boolean)
+internal expect fun Module.platformPageTranslate(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean)

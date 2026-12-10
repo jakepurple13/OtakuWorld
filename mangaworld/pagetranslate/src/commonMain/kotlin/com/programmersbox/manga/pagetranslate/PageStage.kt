@@ -11,5 +11,9 @@ sealed interface PageStage {
     data class Done(val result: PageResult, val renderedPath: String, val cleanedPath: String) : PageStage
     data object NoText : PageStage
     data object SameLanguage : PageStage
-    data class Failed(val message: String) : PageStage
+    /** [retryable] false: trying again gives the same result (long strip, unsupported device, unknown language). */
+    data class Failed(val message: String, val retryable: Boolean = true) : PageStage
 }
+
+/** Page translation can't run here at all, e.g. ONNX Runtime won't load on this device. Not retryable. */
+open class PageTranslationUnsupported(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)

@@ -82,6 +82,7 @@ val appModule = module {
         // noFirebase has no translator: isAvailable is false there, so the reader hides 文A.
         pageTranslateModule(
             rootDir = { androidContext().filesDir.absolutePath },
+            cacheDir = { androidContext().cacheDir.absolutePath },
             available = { get<TranslationModelHandler>().isAvailable },
         ),
     )

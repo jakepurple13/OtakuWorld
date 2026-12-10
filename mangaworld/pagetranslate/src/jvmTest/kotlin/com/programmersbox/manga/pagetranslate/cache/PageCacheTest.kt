@@ -33,6 +33,18 @@ class PageCacheTest {
     }
 
     @Test
+    fun writeFileAtomically_usesUniqueTempFile_andLeavesNoneBehind() {
+        val dir = tmp()
+        val path = File(dir, "a.json").absolutePath
+        // A leftover "<path>.tmp" from another writer must not block or be clobbered.
+        File("$path.tmp").mkdirs()
+        writeFileAtomically(path, "one".encodeToByteArray())
+        writeFileAtomically(path, "two".encodeToByteArray())
+        assertEquals("two", File(path).readText())
+        assertEquals(setOf("a.json", "a.json.tmp"), dir.list()!!.toSet())
+    }
+
+    @Test
     fun get_otherTarget_isNull() {
         val cache = PageCache(tmp().absolutePath)
         cache.put(result, img, img)

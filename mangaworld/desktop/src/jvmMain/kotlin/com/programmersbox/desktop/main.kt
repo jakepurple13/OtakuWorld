@@ -158,7 +158,10 @@ fun main(args: Array<String>) {
             includes(
                 pageTranslateModule(
                     rootDir = { get<AppDirs>().getUserDataDir() },
-                    available = { runBlocking { get<DesktopTranslationSettings>().isEngineConfigured() } },
+                    cacheDir = { get<AppDirs>().getUserCacheDir() },
+                    available = { true },
+                    // Checked on each toggle, so an engine set up after NoEngine works on return.
+                    engineReady = { get<DesktopTranslationSettings>().isEngineConfigured() },
                 )
             )
         }

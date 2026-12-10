@@ -4,6 +4,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
+import com.programmersbox.manga.pagetranslate.isAutoDetect
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
@@ -67,8 +68,10 @@ class PageTranslationController internal constructor(
     private val prefs: TitlePrefs,
     private val settings: NewSettingsHandling,
     private val scope: CoroutineScope,
-    /** Android: `TranslationModelHandler.isAvailable`; desktop: true. False means [SetupNeed.NoEngine]. */
+    /** Whether to show the translate button. Android: `TranslationModelHandler.isAvailable`; desktop: always shown. */
     override val available: Boolean,
+    /** Checked on every toggle; false means [SetupNeed.NoEngine]. Desktop: an engine is configured now. */
+    private val engineReady: suspend () -> Boolean,
     private val loadImage: suspend (url: String) -> PixelImage,
     private val io: CoroutineDispatcher,
 ) : ReaderTranslation {
@@ -79,6 +82,7 @@ class PageTranslationController internal constructor(
         settings: NewSettingsHandling,
         scope: CoroutineScope,
         available: Boolean,
+        engineReady: suspend () -> Boolean,
         loadImage: suspend (url: String) -> PixelImage,
     ) : this(
         runPage = { url, image, source, target -> pipeline.run(url, image, source, target) },
@@ -87,6 +91,7 @@ class PageTranslationController internal constructor(
         settings = settings,
         scope = scope,
         available = available,
+        engineReady = engineReady,
         loadImage = loadImage,
         io = Dispatchers.IO,
     )
@@ -254,13 +259,13 @@ class PageTranslationController internal constructor(
     private fun state(url: String) = pages.getOrPut(url) { MutableStateFlow(null) }
 
     private suspend fun resolveLangs(title: TitleTranslation?, defaultSource: String?): Langs {
-        val source = (title?.source ?: defaultSource)?.normalizeLang()?.takeUnless { it.isEmpty() || it == "all" }
+        val source = (title?.source ?: defaultSource)?.normalizeLang()?.takeUnless { it.isAutoDetect() }
         val target = (title?.target ?: settings.translationTargetLanguage.get()).normalizeLang().ifEmpty { null }
         return Langs(source, target)
     }
 
     private suspend fun setupNeed(l: Langs): SetupNeed? {
-        if (!available) return SetupNeed.NoEngine
+        if (!engineReady()) return SetupNeed.NoEngine
         if (l.target == null) return SetupNeed.Language
         val missing = withContext(io) {
             scriptsFor(l.source).flatMap { models.missing(it) }.distinctBy { it.name }
@@ -340,6 +345,11 @@ class PageTranslationController internal constructor(
         } catch (e: Exception) {
             if (isActive) {
                 state.value = PageStage.Failed(e.message ?: "Translation failed")
+                finished = true
+            }
+        } catch (e: OutOfMemoryError) { // a huge page image; the app can carry on without it
+            if (isActive) {
+                state.value = PageStage.Failed("Page too large to translate")
                 finished = true
             }
         } finally {

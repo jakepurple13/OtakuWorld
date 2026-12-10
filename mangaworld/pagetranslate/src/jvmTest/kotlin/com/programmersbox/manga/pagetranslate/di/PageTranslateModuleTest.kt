@@ -6,6 +6,9 @@ import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.model.PageResult
+import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.onnx.OnnxSessions
@@ -54,6 +57,7 @@ class PageTranslateModuleTest {
     @Test
     fun module_bindsFactory_withPathsUnderRoot_andReadsAvailablePerController() {
         val root = createTempDirectory("ptm").toFile().apply { deleteOnExit() }
+        val cacheRoot = createTempDirectory("ptmc").toFile().apply { deleteOnExit() }
         var available = false
         val koin = koinApplication {
             modules(
@@ -61,7 +65,11 @@ class PageTranslateModuleTest {
                     single { NewSettingsHandling(MemoryStore()) }
                     single<TranslationHandler> { NoTranslator }
                 },
-                pageTranslateModule(rootDir = { root.absolutePath + "/" }, available = { available }),
+                pageTranslateModule(
+                    rootDir = { root.absolutePath + "/" },
+                    cacheDir = { cacheRoot.absolutePath },
+                    available = { available },
+                ),
             )
         }.koin
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)
@@ -73,6 +81,10 @@ class PageTranslateModuleTest {
 
             val detector = ModelManifest.detector.single()
             assertEquals("${root.absolutePath}/pagetranslate/models/${detector.name}", koin.get<ModelStore>().path(detector))
+            // Translated pages go in the clearable cache dir; models and prefs stay under root.
+            val page = PixelImage(1, 1, IntArray(1))
+            val done = koin.get<PageCache>().put(PageResult("u", 1, 1, "ja", "en", emptyList()), page, page)
+            assertTrue(done.renderedPath.startsWith("${cacheRoot.absolutePath}/pagetranslate/pages/"), done.renderedPath)
             assertIs<OnnxStageFactory>(koin.get<StageFactory>())
             // One session cache for the app's lifetime.
             assertSame(koin.get<OnnxSessions>(), koin.get<OnnxSessions>())
