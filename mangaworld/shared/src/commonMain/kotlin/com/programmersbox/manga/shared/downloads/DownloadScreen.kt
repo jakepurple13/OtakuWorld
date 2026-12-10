@@ -20,6 +20,14 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.SnackbarDuration
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import kotlinx.coroutines.launch
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.runtime.key
@@ -140,6 +148,25 @@ fun DownloadScreen(
     var selecting by rememberSaveable { mutableStateOf(false) }
     var selection by remember { mutableStateOf<DownloadSelection>(emptySet()) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    // Marks a chapter by hand, with Undo; says so when the chapter can't be tracked
+    val onSetRead: (String, String, Boolean) -> Unit = { folder, name, read ->
+        scope.launch {
+            snackbarHostState.currentSnackbarData?.dismiss()
+            if (viewModel.setRead(folder, read)) {
+                val result = snackbarHostState.showSnackbar(
+                    message = "$name marked ${if (read) "read" else "unread"}",
+                    actionLabel = "Undo",
+                    duration = SnackbarDuration.Short,
+                )
+                if (result == SnackbarResult.ActionPerformed) viewModel.setRead(folder, !read)
+            } else {
+                snackbarHostState.showSnackbar("This download has no read tracking. Re-download to track it.")
+            }
+        }
+    }
 
     // Rows dissolving away, by dissolve key, in the order they leave
     var dissolving by remember { mutableStateOf<Map<String, Int>?>(null) }
@@ -186,6 +213,7 @@ fun DownloadScreen(
 
     OtakuScaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
+        snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
             TopAppBar(
                 scrollBehavior = scrollBehavior,
@@ -248,6 +276,7 @@ fun DownloadScreen(
                 filter = filter,
                 onFilterChange = { filter = it },
                 visibleList = visibleList,
+                onSetRead = onSetRead,
             )
         }
     }
@@ -380,6 +409,7 @@ private fun StorageGateScope.DownloadViewer(
     filter: DownloadFilter,
     onFilterChange: (DownloadFilter) -> Unit,
     visibleList: Map<String, Map<String, List<DownloadedChapters>>>,
+    onSetRead: (chapterFolder: String, chapterName: String, read: Boolean) -> Unit,
 ) {
     val fileList by viewModel.fileList.collectAsStateWithLifecycle()
 
@@ -482,6 +512,7 @@ private fun StorageGateScope.DownloadViewer(
                             dissolving = dissolving,
                             readStates = readStates,
                             filter = filter,
+                            onSetRead = onSetRead,
                             thumbnailModifier = if (index < 3) Modifier.gateFrame(index) else Modifier,
                             modifier = Modifier.animateItem(),
                         )
@@ -602,6 +633,7 @@ private fun ChapterItem(
     dissolving: Map<String, Int>?,
     readStates: Map<String, ChapterReadState>,
     filter: DownloadFilter,
+    onSetRead: (chapterFolder: String, chapterName: String, read: Boolean) -> Unit,
     modifier: Modifier = Modifier,
     thumbnailModifier: Modifier = Modifier,
 ) {
@@ -710,11 +742,18 @@ private fun ChapterItem(
                     )
                 }
 
+                // The swipe state outlives recompositions, so it reads the latest read state through these
+                val currentReadState by rememberUpdatedState(readState)
+                val currentOnSetRead by rememberUpdatedState(onSetRead)
+                val toggleRead = {
+                    currentOnSetRead(chapterFolder, c?.chapterName.orEmpty(), currentReadState != ChapterReadState.Read)
+                }
                 val dismissState = rememberSwipeToDismissBoxState(
                     confirmValueChange = {
-                        if (it == SwipeToDismissBoxValue.EndToStart) {
-                            //delete
-                            showPopup = true
+                        when (it) {
+                            SwipeToDismissBoxValue.EndToStart -> showPopup = true
+                            SwipeToDismissBoxValue.StartToEnd -> toggleRead()
+                            SwipeToDismissBoxValue.Settled -> Unit
                         }
                         false
                     }
@@ -730,12 +769,14 @@ private fun ChapterItem(
                         .padding(start = 32.dp)
                         .dissolve(dissolving?.get(chapterFolder)),
                     state = dismissState,
-                    enableDismissFromStartToEnd = false,
+                    enableDismissFromStartToEnd = !selecting,
                     enableDismissFromEndToStart = !selecting,
                     backgroundContent = {
+                        val markingRead = dismissState.dismissDirection == SwipeToDismissBoxValue.StartToEnd
                         val color by animateColorAsState(
                             when (dismissState.targetValue) {
                                 SwipeToDismissBoxValue.EndToStart -> Color.Red
+                                SwipeToDismissBoxValue.StartToEnd -> MaterialTheme.colorScheme.tertiaryContainer
                                 else -> Color.Transparent
                             }, label = ""
                         )
@@ -747,16 +788,39 @@ private fun ChapterItem(
                                 .fillMaxSize()
                                 .background(color)
                                 .padding(horizontal = 20.dp),
-                            contentAlignment = Alignment.CenterEnd
+                            contentAlignment = if (markingRead) Alignment.CenterStart else Alignment.CenterEnd
                         ) {
-                            Icon(
-                                Icons.Default.Delete,
-                                contentDescription = null,
-                                modifier = Modifier.graphicsLayer {
-                                    scaleX = scale
-                                    scaleY = scale
+                            if (markingRead) {
+                                val isRead = readState == ChapterReadState.Read
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        if (isRead) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                        modifier = Modifier.graphicsLayer {
+                                            scaleX = scale
+                                            scaleY = scale
+                                        }
+                                    )
+                                    Text(
+                                        if (isRead) "Mark unread" else "Mark read",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                                    )
                                 }
-                            )
+                            } else {
+                                Icon(
+                                    Icons.Default.Delete,
+                                    contentDescription = null,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = scale
+                                        scaleY = scale
+                                    }
+                                )
+                            }
                         }
                     },
                     content = {
@@ -768,6 +832,15 @@ private fun ChapterItem(
                             if (read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             animationSpec = tween(500),
                         )
+                        DownloadChapterMenu(
+                            read = if (selecting) null else when (readState) {
+                                ChapterReadState.Read -> true
+                                ChapterReadState.Unread -> false
+                                else -> null
+                            },
+                            onToggleRead = toggleRead,
+                            onDelete = { if (!selecting) showPopup = true },
+                        ) {
                         ListItem(
                             content = { Text(c?.chapterName.orEmpty(), color = titleColor) },
                             supportingContent = { Text("Pages Count ${chapter.size}") },
@@ -812,6 +885,7 @@ private fun ChapterItem(
                                 .readPulse(readState)
                                 .trackRevealTap(revealTap)
                         )
+                        }
                     }
                 )
                 }
