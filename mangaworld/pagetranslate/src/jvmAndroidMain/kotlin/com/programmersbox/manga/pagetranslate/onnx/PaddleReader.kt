@@ -86,6 +86,12 @@ class PaddleReader(
      * Runs the detection graph over the page and returns line boxes in page
      * pixels: DB output thresholded, connected components, a score floor, and a
      * bounding-box unclip that stands in for Paddle's polygon offset.
+     *
+     * OtakuWorld change: the unclip distance is PaddleOCR's own
+     * (`area * ratio / perimeter`, see [unclipDistance]) instead of LemonMTL's
+     * `0.2 * max(w, h) * ratio`, which pads a long line by a large share of its
+     * length on every side. That made a one-line crop several times taller than
+     * its text, so the 48 px recogniser input became too narrow for its characters.
      */
     private fun detectLines(source: PixelImage): List<Box> {
         val graph = sessions.session(detFile)
@@ -164,7 +170,7 @@ class PaddleReader(
             val width = maxX - minX + 1
             val height = maxY - minY + 1
             if (min(width, height) < MIN_SIDE) continue
-            val pad = 0.2f * max(width, height) * UNCLIP
+            val pad = unclipDistance(width, height)
             val scaleX = source.width.toFloat() / inputWidth
             val scaleY = source.height.toFloat() / inputHeight
             boxes += Box(
@@ -225,7 +231,14 @@ class PaddleReader(
         return text.toString().trim()
     }
 
-    private companion object {
+    internal companion object {
+        /**
+         * PaddleOCR's DBPostProcess unclip offset for a [width] x [height] region:
+         * `area * ratio / perimeter`, applied to every side.
+         */
+        fun unclipDistance(width: Int, height: Int, ratio: Float = UNCLIP): Float =
+            width * height * ratio / (2f * (width + height))
+
         /** PaddleOCR's detector side for a phone-sized page. */
         const val DETECT_SIDE = 960f
         val MEAN = floatArrayOf(0.485f, 0.456f, 0.406f)
