@@ -1,0 +1,48 @@
+plugins {
+    `otaku-multiplatform`
+    alias(libs.plugins.composeMultiplatform)
+    alias(libs.plugins.compose.compiler)
+    id("kotlinx-serialization")
+}
+
+kotlin {
+    jvmToolchain(21)
+
+    android {
+        namespace = "com.programmersbox.manga.pagetranslate"
+    }
+
+    sourceSets {
+        commonMain.dependencies {
+            implementation(libs.kotlinStLib)
+            implementation(projects.kmpuiviews)
+            implementation(projects.kmpmodels)
+            implementation(compose.runtime)
+            implementation(compose.ui)
+            implementation(compose.components.resources)
+            implementation(commonLibs.kotlinxSerialization)
+            // Convention plugin adds Koin unversioned; BOM supplies the version.
+            implementation(project.dependencies.platform(commonLibs.koin.bom))
+        }
+
+        // Shared JVM + Android code (ONNX stages), same pattern as :mihonsupport.
+        androidMain {
+            kotlin.srcDir("src/jvmAndroidMain/kotlin")
+            dependencies {
+                implementation(androidLibs.onnxruntime.android)
+            }
+        }
+
+        jvmMain {
+            kotlin.srcDir("src/jvmAndroidMain/kotlin")
+            dependencies {
+                implementation(compose.desktop.currentOs)
+                implementation(desktopLibs.onnxruntime)
+            }
+        }
+
+        jvmTest.dependencies {
+            implementation(kotlin("test"))
+        }
+    }
+}
