@@ -40,9 +40,9 @@ https://huggingface.co/finnuen/lemon-mtl-models and are covered by their own
 licences (see ModelManifest):
 
   animetext_yolo12n.onnx                  GPL-3.0
-  comic_text_bubble_detector_int8.onnx    Apache-2.0 or MIT (per LemonMTL)
+  comic_text_bubble_detector_int8.onnx    Apache-2.0
   charspot_nano.onnx, charspot_nano_vocab.json
                                           CC BY-NC-SA 4.0
   paddle_v6_small_det.onnx, paddle_v6_small_rec.onnx, paddle_v6_dict_18708.json
                                           Apache-2.0
-  hayai_inpaint_nano_512.onnx             Apache-2.0 or MIT (per LemonMTL)
+  hayai_inpaint_nano_512.onnx             Apache-2.0

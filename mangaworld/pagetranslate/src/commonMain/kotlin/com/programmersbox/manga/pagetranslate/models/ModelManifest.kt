@@ -24,7 +24,7 @@ object ModelManifest : ModelManifestSpec(
         ModelFile("animetext_yolo12n.onnx", 10502045, "1964b71a8ff4f12920ac4fba9abde57ed7b0ef5c41bd50a78df85b7dc19c2e14", "GPL-3.0"),
     ),
     bubbles = listOf(
-        ModelFile("comic_text_bubble_detector_int8.onnx", 11120765, "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79", "Apache-2.0 or MIT (per LemonMTL)"),
+        ModelFile("comic_text_bubble_detector_int8.onnx", 11120765, "5fe9e4f576e49d4e7e8b0e029d6d3cdc252abd4694113e1cae120e62c931ea79", "Apache-2.0"),
     ),
     japaneseReader = listOf(
         ModelFile("charspot_nano.onnx", 6926056, "f4fc3f4d59f982f050dd4f57bde0e8d7335041a224c3813a5dfbc20c34b0e28c", "CC BY-NC-SA 4.0"),
@@ -36,7 +36,7 @@ object ModelManifest : ModelManifestSpec(
         ModelFile("paddle_v6_dict_18708.json", 131073, "46f800890c516f8a4e9e9d690f1ef9dc8d36782333463363d80307d572acb8be", "Apache-2.0"),
     ),
     cleaner = listOf(
-        ModelFile("hayai_inpaint_nano_512.onnx", 9198267, "77780a305b84485df69eac2405fff715efd3ba36bef94ccec552dcda44197f4e", "Apache-2.0 or MIT (per LemonMTL)"),
+        ModelFile("hayai_inpaint_nano_512.onnx", 9198267, "77780a305b84485df69eac2405fff715efd3ba36bef94ccec552dcda44197f4e", "Apache-2.0"),
     ),
 ) {
     const val BASE = "https://huggingface.co/finnuen/lemon-mtl-models/resolve/main/"
