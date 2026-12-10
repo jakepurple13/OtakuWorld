@@ -99,6 +99,14 @@ internal fun altPeek(key: Key, type: KeyEventType): Boolean? = when {
 /** true on Alt down, false on Alt up, null for any other key event. */
 internal fun KeyEvent.altPeek(): Boolean? = altPeek(key, type)
 
+/**
+ * Whether the desktop Alt peek shows: the reader saw Alt go down ([sawAltDown]) and the window
+ * still has it held ([altHeld]), so a popup that swallowed the key up can't leave it stuck.
+ * Never while a bubble panel field is open ([panelEditing]): macOS Option types accents there.
+ */
+internal fun altPeekShown(sawAltDown: Boolean, altHeld: Boolean, panelEditing: Boolean): Boolean =
+    sawAltDown && altHeld && !panelEditing
+
 private val ReaderTypeCycle = listOf(ReaderType.List, ReaderType.Pager, ReaderType.FlipPager, ReaderType.CurlPager)
 
 internal fun ReaderType.nextReaderType(): ReaderType =

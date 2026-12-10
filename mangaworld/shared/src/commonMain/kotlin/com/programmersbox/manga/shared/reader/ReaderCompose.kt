@@ -143,6 +143,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.TransformOrigin
@@ -544,12 +545,15 @@ private fun ReadViewContent(
         }
     }
     // Alt+Tab never leaves the peek stuck.
-    val windowFocused = LocalWindowInfo.current.isWindowFocused
+    val windowInfo = LocalWindowInfo.current
+    val windowFocused = windowInfo.isWindowFocused
     LaunchedEffect(windowFocused) { if (!windowFocused) altPeek = false }
-    // A popover or sheet takes the keys, so the reader may never see Alt go up.
-    LaunchedEffect(translateOptionsOpen, bubbleSheet) {
-        if (translateOptionsOpen || bubbleSheet != null) altPeek = false
-    }
+    // A popup, sheet or drawer takes the keys, so the reader may never see Alt go up.
+    val popupOpen = translateOptionsOpen || bubbleSheet != null || pageMenu != null || settingsPopup ||
+            showBottomSheet || drawerState.targetValue == DrawerValue.Open
+    LaunchedEffect(popupOpen) { if (popupOpen) altPeek = false }
+    // The window's live modifiers end the peek even when a popup took the Alt key up.
+    val altShown = { altPeekShown(altPeek, windowInfo.keyboardModifiers.isAltPressed, panelEditing) }
     if (translation != null) {
         LaunchedEffect(translation) {
             translation.enabled.collect {
@@ -583,11 +587,13 @@ private fun ReadViewContent(
                 zoomed = { zoomState.scale != 1f },
                 onBubbleTap = { url, index -> bubbleSheet = BubbleRef(url, index) },
                 selected = { bubbleSheet },
-                original = { url -> url == peekUrl || altPeek },
+                original = { url -> url == peekUrl || altShown() },
+                peeking = { url -> url == peekUrl || altShown() },
                 compare = { compareAt },
                 onCompare = { moveCompare(it) },
                 hovered = { hoveredBubble },
-                onBubbleHover = { hoveredBubble = it },
+                // Desktop only: Android with a mouse or S-Pen gets no hover rings.
+                onBubbleHover = if (platformActions.translateInToolbar) { ref -> hoveredBubble = ref } else null,
             )
         }
     }
@@ -658,7 +664,11 @@ private fun ReadViewContent(
             ReaderKeyAction.ToggleBars -> viewModel.showInfo = !viewModel.showInfo
             ReaderKeyAction.Fullscreen -> platformActions.toggleFullscreen?.invoke() ?: return false
             ReaderKeyAction.Settings -> settingsPopup = true
-            ReaderKeyAction.ShortcutsList -> platformActions.openShortcuts?.invoke() ?: return false
+            ReaderKeyAction.ShortcutsList -> {
+                // The shortcuts dialog takes the keys, so Alt up may never reach the reader.
+                altPeek = false
+                platformActions.openShortcuts?.invoke() ?: return false
+            }
             ReaderKeyAction.EditPage -> editCurrentPage()
             ReaderKeyAction.Translate -> if (translateOn != null) translation?.toggle() else return false
             ReaderKeyAction.TranslateOptions -> if (translateOn != null) {
@@ -734,7 +744,8 @@ private fun ReadViewContent(
                 .onPreviewKeyEvent { event ->
                     // Alt passes through. Its key up always ends the peek, whatever else is on.
                     event.altPeek()?.let { down ->
-                        altPeek = down && platformActions.translateInToolbar && translation?.enabled?.value == true
+                        // Not while a panel field is open: macOS Option types accents there.
+                        altPeek = down && !panelEditing && platformActions.translateInToolbar && translation?.enabled?.value == true
                     }
                     false
                 }
@@ -1149,8 +1160,9 @@ private fun ReadViewContent(
                         modifier = Modifier
                             .width(320.dp)
                             .fillMaxHeight()
-                            .onGloballyPositioned { panelCoords[0] = it }
-                            .padding(top = panelPadding.calculateTopPadding(), bottom = panelPadding.calculateBottomPadding()),
+                            .padding(top = panelPadding.calculateTopPadding(), bottom = panelPadding.calculateBottomPadding())
+                            // After the padding: a press on the top bar over the panel is outside it, so it ends the edit.
+                            .onGloballyPositioned { panelCoords[0] = it },
                     )
                 }
             }

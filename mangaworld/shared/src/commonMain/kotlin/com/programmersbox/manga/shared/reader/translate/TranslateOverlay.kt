@@ -64,6 +64,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -107,6 +108,7 @@ internal const val TRANSLATE_REVEAL_TAG = "translateReveal"
 internal const val TRANSLATE_BUBBLES_TAG = "translateBubbles"
 internal const val TRANSLATE_ORIGINAL_TAG = "translateOriginal"
 internal const val TRANSLATE_COMPARE_HANDLE_TAG = "translateCompareHandle"
+internal const val TRANSLATE_PEEK_PILL_TAG = "translatePeekPill"
 
 /** Followed by the bubble's index: its ring (carrying [RingStateKey]) and its badge. */
 internal const val TRANSLATE_RING_TAG = "translateRing:"
@@ -155,11 +157,14 @@ internal class PageTranslationHost(
     val selected: () -> BubbleRef? = { null },
     /** Whether the original shows for this page url: the peek, Show original, or Alt. */
     val original: (url: String) -> Boolean = { false },
+    /** Whether this page url is held to peek at its original (two-finger hold or desktop Alt); it gets the "Original" pill. */
+    val peeking: (url: String) -> Boolean = { false },
     val compare: () -> Float? = { null },
     val onCompare: (Float) -> Unit = {},
     /** The bubble the mouse is over, on the page or in the desktop panel; its ring shows full strength. */
     val hovered: () -> BubbleRef? = { null },
-    val onBubbleHover: (BubbleRef?) -> Unit = {},
+    /** Null where pages report no hover (only the desktop reader, which has the bubble panel). */
+    val onBubbleHover: ((BubbleRef?) -> Unit)? = null,
 )
 
 internal val LocalPageTranslation = staticCompositionLocalOf<PageTranslationHost?> { null }
@@ -194,7 +199,11 @@ internal fun TranslatedPage(
     onBubbleTap: ((index: Int) -> Unit)? = null,
     selectedBubble: () -> Int? = { null },
     original: () -> Boolean = { false },
+    /** The original shows because it is held to peek: an "Original" pill marks it. */
+    peeking: () -> Boolean = { false },
     originalPainter: @Composable (String) -> Painter? = { null },
+    /** The reader's page filter, also drawn on the original and Compare so a peek never flashes an unfiltered page. */
+    colorFilter: ColorFilter? = null,
     compare: () -> Float? = { null },
     onCompare: (Float) -> Unit = {},
     onBubbleHover: ((index: Int?) -> Unit)? = null,
@@ -301,12 +310,15 @@ internal fun TranslatedPage(
             }
             // Under the original, so Show original and the peek win over Compare.
             if (done != null && comparing && originalNow != null && !ringsHidden) {
-                CompareLayer(originalNow, done, { currentCompare() }, { currentOnCompare(it) }, Modifier.matchParentSize())
+                CompareLayer(originalNow, done, colorFilter, { currentCompare() }, { currentOnCompare(it) }, Modifier.matchParentSize())
             }
             val layer = heldOriginal
             val layerVisible by remember(originalShown) { derivedStateOf { originalShown || originalAlpha.value > 0f } }
             if (done != null && layer != null && layerVisible) {
-                OriginalLayer(layer, done, { originalAlpha.value }, Modifier.matchParentSize())
+                OriginalLayer(layer, done, colorFilter, { originalAlpha.value }, Modifier.matchParentSize())
+            }
+            if (done != null && originalShown && peeking()) {
+                PeekPill(done, { originalAlpha.value }, Modifier.matchParentSize())
             }
         }
     }
@@ -642,10 +654,29 @@ private fun RevealRendered(
 
 /** The original page over everything in the page's [fitRect]; taps pass through it. */
 @Composable
-private fun OriginalLayer(painter: Painter, done: PageStage.Done, alpha: () -> Float, modifier: Modifier) {
+private fun OriginalLayer(painter: Painter, done: PageStage.Done, colorFilter: ColorFilter?, alpha: () -> Float, modifier: Modifier) {
     Canvas(modifier.testTag(TRANSLATE_ORIGINAL_TAG)) {
         val fit = fitRect(done.result.width, done.result.height, size)
-        translate(fit.left, fit.top) { with(painter) { draw(fit.size, alpha = alpha()) } }
+        translate(fit.left, fit.top) { with(painter) { draw(fit.size, alpha = alpha(), colorFilter = colorFilter) } }
+    }
+}
+
+/** "Original" at the top centre of the page's [fitRect] while it is peeked at, in the Compare pill style. */
+@Composable
+private fun PeekPill(done: PageStage.Done, alpha: () -> Float, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val fit = fitRect(done.result.width, done.result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+        if (fit.width <= 0f) return@BoxWithConstraints
+        val density = LocalDensity.current
+        Box(
+            Modifier
+                .offset { IntOffset(fit.left.roundToInt(), fit.top.roundToInt()) }
+                .size(with(density) { fit.width.toDp() }, with(density) { fit.height.toDp() })
+                .padding(8.dp)
+                .graphicsLayer { this.alpha = alpha() },
+        ) {
+            ComparePill("Original", Modifier.align(Alignment.TopCenter).testTag(TRANSLATE_PEEK_PILL_TAG))
+        }
     }
 }
 
@@ -655,7 +686,7 @@ private fun OriginalLayer(painter: Painter, done: PageStage.Done, alpha: () -> F
  * zooms as before.
  */
 @Composable
-private fun CompareLayer(painter: Painter, done: PageStage.Done, fraction: () -> Float?, onMove: (Float) -> Unit, modifier: Modifier) {
+private fun CompareLayer(painter: Painter, done: PageStage.Done, colorFilter: ColorFilter?, fraction: () -> Float?, onMove: (Float) -> Unit, modifier: Modifier) {
     BoxWithConstraints(modifier) {
         val result = done.result
         val fit = fitRect(result.width, result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
@@ -664,7 +695,7 @@ private fun CompareLayer(painter: Painter, done: PageStage.Done, fraction: () ->
         Canvas(Modifier.matchParentSize()) {
             val x = dividerX()
             clipRect(fit.left, fit.top, x, fit.bottom) {
-                translate(fit.left, fit.top) { with(painter) { draw(fit.size) } }
+                translate(fit.left, fit.top) { with(painter) { draw(fit.size, colorFilter = colorFilter) } }
             }
             val line = COMPARE_LINE.toPx()
             val outline = COMPARE_OUTLINE.toPx()

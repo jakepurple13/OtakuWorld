@@ -292,12 +292,15 @@ private fun ZoomableImage(
             onBubbleTap = translationHost?.let { host -> { index -> host.onBubbleTap(painter, index) } },
             selectedBubble = selectedBubble,
             original = { translationHost?.original?.invoke(painter) == true || showOriginal },
+            // Show original is not a peek: no pill.
+            peeking = { !showOriginal && translationHost?.peeking?.invoke(painter) == true },
             originalPainter = { u ->
                 (asyncPainterResource(u) { requestBuilder { headers.forEach { (k, v) -> header(k, v) } } } as? Resource.Success)?.value
             },
+            colorFilter = colorFilter,
             compare = translationHost?.compare ?: { null },
             onCompare = translationHost?.onCompare ?: {},
-            onBubbleHover = translationHost?.let { host -> { index -> host.onBubbleHover(index?.let { BubbleRef(painter, it) }) } },
+            onBubbleHover = translationHost?.onBubbleHover?.let { hover -> { index -> hover(index?.let { BubbleRef(painter, it) }) } },
             modifier = Modifier.align(Alignment.Center),
         ) { shown, onShown ->
             // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded

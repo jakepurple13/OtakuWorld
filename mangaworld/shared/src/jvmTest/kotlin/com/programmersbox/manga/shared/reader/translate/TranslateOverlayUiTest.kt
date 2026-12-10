@@ -13,6 +13,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import com.programmersbox.manga.pagetranslate.model.Bubble
@@ -420,6 +423,8 @@ class TranslateOverlayUiTest {
         originalPainter: Painter? = ColorPainter(Color.Red),
         onReaderTap: () -> Unit = {},
         onBubbleTap: (Int) -> Unit = {},
+        peeking: () -> Boolean = { false },
+        colorFilter: ColorFilter? = null,
     ) {
         Box(Modifier.clickable(onClick = onReaderTap)) {
             TranslatedPage(
@@ -429,7 +434,9 @@ class TranslateOverlayUiTest {
                 renderedPainter = { ColorPainter(Color.Blue) },
                 onBubbleTap = onBubbleTap,
                 original = original,
+                peeking = peeking,
                 originalPainter = { originalPainter },
+                colorFilter = colorFilter,
             ) { shown, onShown ->
                 if (shown != "p2") LaunchedEffect(shown) { onShown() }
                 Box(Modifier.size(200.dp).testTag("page"))
@@ -512,6 +519,30 @@ class TranslateOverlayUiTest {
         fake.setShowOriginal(true)
         waitForIdle()
         onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun original_peek_showsTheOriginalPill_showOriginalDoesNot() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        var peeking by mutableStateOf(true)
+        setContent { OriginalReader(fake, { true }, peeking = { peeking }) }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_PEEK_PILL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("Original", useUnmergedTree = true).assertExists()
+        // Show original (or Alt let go of while Show original is on): no pill.
+        peeking = false
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(TRANSLATE_PEEK_PILL_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun original_drawsWithTheReadersColorFilter() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        setContent { OriginalReader(fake, { true }, colorFilter = ColorFilter.tint(Color.Green)) }
+        waitForIdle()
+        val pixels = onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).captureToImage().toPixelMap()
+        assertEquals(Color.Green, pixels[pixels.width / 2, pixels.height / 2])
     }
 
     @Test
