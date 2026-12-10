@@ -512,6 +512,7 @@ private fun ReadViewContent(
                 translation = it,
                 zoomed = { zoomState.scale != 1f },
                 onBubbleTap = { url, index -> bubbleSheet = BubbleRef(url, index) },
+                selected = { bubbleSheet },
             )
         }
     }

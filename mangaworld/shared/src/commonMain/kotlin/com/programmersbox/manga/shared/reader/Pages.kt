@@ -274,6 +274,7 @@ private fun ZoomableImage(
             translation = translationHost?.translation,
             zoomed = translationHost?.zoomed ?: { false },
             onBubbleTap = translationHost?.let { host -> { index -> host.onBubbleTap(painter, index) } },
+            selectedBubble = translationHost?.selected?.invoke()?.takeIf { it.url == painter }?.index,
             modifier = Modifier.align(Alignment.Center),
         ) { shown, onShown ->
             // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded
