@@ -9,13 +9,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.draw.clip
 import androidx.compose.runtime.LaunchedEffect
 import com.programmersbox.kmpuiviews.presentation.components.customMoodOutline
+import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPickerSheet
+import com.programmersbox.kmpuiviews.presentation.components.moods.MoodPopEasing
 import com.programmersbox.kmpuiviews.presentation.components.moodLabel
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.spring
@@ -28,48 +29,29 @@ import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.input.TextFieldLineLimits
-import androidx.compose.foundation.text.input.clearText
-import androidx.compose.foundation.text.input.rememberTextFieldState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FilterChipDefaults
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.SnapshotStateList
 import androidx.compose.ui.Alignment
@@ -96,15 +78,9 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.moods_add
-import otakuworld.kmpuiviews.generated.resources.moods_create
-import otakuworld.kmpuiviews.generated.resources.moods_custom_hint
-import otakuworld.kmpuiviews.generated.resources.moods_done
 import otakuworld.kmpuiviews.generated.resources.moods_label
 import otakuworld.kmpuiviews.generated.resources.moods_remove_hint
-import otakuworld.kmpuiviews.generated.resources.moods_sheet_title
 import otakuworld.kmpuiviews.generated.resources.moods_suggest
-import otakuworld.kmpuiviews.generated.resources.moods_yours
-import otakuworld.kmpuiviews.generated.resources.moods_yours_empty
 import kotlin.math.roundToInt
 
 /** What the Mood row needs from [MoodController], gathered by the screen like [TldrUi]. */
@@ -129,7 +105,6 @@ private val SlotWidths = listOf(86.dp, 64.dp, 98.dp)
 private const val ENTER_STAGGER_MS = 70
 private const val RESOLVE_STAGGER_MS = 90L
 private const val EXIT_MS = 160
-private val PopEasing = CubicBezierEasing(0.34f, 1.32f, 0.64f, 1f)
 
 /**
  * A mood in the row. Kept after removal until its exit animation ends. [slot] is the placeholder it
@@ -217,7 +192,7 @@ fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
                         key(entry) {
                             AnimatedVisibility(
                                 visibleState = entry.shown,
-                                enter = scaleIn(tween(420, entry.delayMs, PopEasing), initialScale = 0.6f) +
+                                enter = scaleIn(tween(420, entry.delayMs, MoodPopEasing), initialScale = 0.6f) +
                                     fadeIn(tween(200, entry.delayMs)),
                                 exit = scaleOut(tween(EXIT_MS), targetScale = 0.6f) + fadeOut(tween(EXIT_MS)),
                             ) {
@@ -257,7 +232,7 @@ fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
                     // Its return waits for the spare slots to shrink away, so it doesn't land on top of them.
                     AnimatedVisibility(
                         visible = ui.canSuggest,
-                        enter = scaleIn(tween(350, 200, PopEasing), initialScale = 0.8f) + fadeIn(tween(200, 200)),
+                        enter = scaleIn(tween(350, 200, MoodPopEasing), initialScale = 0.8f) + fadeIn(tween(200, 200)),
                         exit = scaleOut(tween(150), targetScale = 0.8f) + fadeOut(tween(150)),
                     ) {
                         Glide {
@@ -293,7 +268,7 @@ fun MoodRow(ui: MoodUi, title: String, modifier: Modifier = Modifier) {
     }
 
     if (ui.sheetOpen) {
-        MoodSheet(ui = ui, title = title, onDismiss = ui.onCloseSheet)
+        MoodPickerSheet(title, ui.moods, ui.customMoods, ui.onToggle, ui.onCreate, ui.onCloseSheet)
     }
 }
 
@@ -373,119 +348,4 @@ private fun MoodSlot(width: Dp) {
             .clip(RoundedCornerShape(8.dp))
             .aiShimmer()
     )
-}
-
-@Composable
-private fun MoodFilterChip(mood: String, selected: Boolean, onClick: () -> Unit) {
-    val custom = !Moods.isBuiltIn(mood)
-    FilterChip(
-        selected = selected,
-        onClick = onClick,
-        label = { Text(moodLabel(mood)) },
-        // Always present, so the chip's padding stays put while the check grows in and out
-        leadingIcon = {
-            AnimatedVisibility(
-                visible = selected,
-                enter = expandHorizontally(expandFrom = Alignment.Start) + scaleIn(spring(dampingRatio = 0.5f)) + fadeIn(),
-                exit = shrinkHorizontally(shrinkTowards = Alignment.Start) + scaleOut() + fadeOut(),
-            ) {
-                Icon(Icons.Default.Check, null, modifier = Modifier.size(FilterChipDefaults.IconSize))
-            }
-        },
-        border = if (custom) BorderStroke(0.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0f)) else null,
-        modifier = Modifier.customMoodOutline(custom, MaterialTheme.colorScheme.outline),
-    )
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun MoodSheet(ui: MoodUi, title: String, onDismiss: () -> Unit) {
-    val field = rememberTextFieldState()
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
-    val scope = rememberCoroutineScope()
-    val selected = { mood: String -> ui.moods.any { it.equals(mood, ignoreCase = true) } }
-    val ownMoods = ui.customMoods + ui.moods.filterNot { mood ->
-        Moods.isBuiltIn(mood) || ui.customMoods.any { it.equals(mood, ignoreCase = true) }
-    }
-    // Moods made while the sheet is open pop in; the ones already there just show
-    val shownAtOpen = remember { ownMoods.toSet() }
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier
-                .padding(horizontal = 16.dp)
-                .padding(bottom = 24.dp)
-                .verticalScroll(rememberScrollState())
-        ) {
-            Text(stringResource(Res.string.moods_sheet_title, title), style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Moods.builtIn.forEach { mood ->
-                    key(mood) { MoodFilterChip(mood, selected(mood)) { ui.onToggle(mood) } }
-                }
-            }
-            HorizontalDivider()
-            // The user's own moods sit with the field that makes them
-            Column(
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-                modifier = Modifier.animateContentSize()
-            ) {
-                Text(
-                    stringResource(Res.string.moods_yours).uppercase(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                if (ownMoods.isEmpty()) {
-                    Text(
-                        stringResource(Res.string.moods_yours_empty),
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(vertical = 6.dp)
-                    )
-                } else {
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        ownMoods.forEach { mood ->
-                            key(mood) {
-                                val shown = remember { MutableTransitionState(mood in shownAtOpen).apply { targetState = true } }
-                                AnimatedVisibility(
-                                    visibleState = shown,
-                                    enter = scaleIn(tween(420, easing = PopEasing), initialScale = 0.6f) + fadeIn(tween(200)),
-                                ) {
-                                    MoodFilterChip(mood, selected(mood)) { ui.onToggle(mood) }
-                                }
-                            }
-                        }
-                    }
-                }
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    OutlinedTextField(
-                        state = field,
-                        placeholder = { Text(stringResource(Res.string.moods_custom_hint)) },
-                        lineLimits = TextFieldLineLimits.SingleLine,
-                        modifier = Modifier.weight(1f),
-                    )
-                    TextButton(
-                        onClick = {
-                            ui.onCreate(field.text.toString())
-                            field.clearText()
-                        },
-                        enabled = field.text.isNotBlank(),
-                    ) { Text(stringResource(Res.string.moods_create)) }
-                }
-            }
-            Button(
-                // Slide the sheet away first, so the row's animation plays once the row is visible again
-                onClick = { scope.launch { sheetState.hide() }.invokeOnCompletion { onDismiss() } },
-                modifier = Modifier.align(Alignment.End)
-            ) {
-                Text(stringResource(Res.string.moods_done))
-            }
-        }
-    }
 }

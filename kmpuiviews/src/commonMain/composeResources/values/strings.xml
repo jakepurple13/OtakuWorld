@@ -852,6 +852,7 @@
     <string name="ai_feature_moods">Mood suggestions</string>
     <string name="ai_feature_moods_desc">The “Suggest moods” chip on a favorite's page</string>
     <string name="moods_label">Mood</string>
+    <string name="mood_more">+%1$d</string>
     <string name="moods_suggest">Suggest moods</string>
     <string name="moods_add">Add</string>
     <string name="moods_sheet_title">Moods for %1$s</string>
