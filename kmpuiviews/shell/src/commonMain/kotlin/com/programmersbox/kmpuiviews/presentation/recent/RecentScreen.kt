@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.recent
 
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.components.RegisterPageRefresh
 import androidx.compose.animation.AnimatedContent
 import com.programmersbox.telemetry.events.OpenedFrom
@@ -230,7 +232,9 @@ fun RecentView(
                             //newItemModel(if (c == ComponentState.Pressed) item else null)
                             //showBanner = c == ComponentState.Pressed
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .testTag(ProfileTags.RecentList)
                     ) { scope.launch { biometric.openIfNotIncognito(it, OpenedFrom.RECENT) } }
                 }
             }

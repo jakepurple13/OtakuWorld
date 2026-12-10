@@ -1,4 +1,4 @@
-// name: Example Extension
+// name: Example Anime
 // version: 1.0.0
 // author: OtakuWorld
 // description: Bundled example JS extension with synthetic in-memory data, mirroring ExampleService.
@@ -55,5 +55,5 @@ function getContentRequest(url) {
 }
 
 function getContentParse(url, responseBody) {
-    return { urls: [ "https://picsum.photos/200/300" ], headers: {} };
+    return { urls: [ "asset:///example_video.mp4" ], headers: {} };
 }

@@ -30,6 +30,17 @@ android {
     }
 }
 
+baselineProfile {
+    mergeIntoMain = true
+    // Generate from noFirebase only: `full` needs google-services.json, which CI does not have.
+    // The merged profile in src/main still ships with every flavor.
+    variants {
+        create("noFirebase") {
+            from(project(":NovelWorldbaselineprofile"))
+        }
+    }
+}
+
 dependencies {
     implementation(androidLibs.material)
     implementation(androidx.preference.preference)
@@ -67,7 +78,6 @@ dependencies {
     implementation(projects.novelworld.shared)
 
     implementation(androidx.profileinstaller.profileinstaller)
-    baselineProfile(projects.novelWorldbaselineprofile)
 }
 
 // Debug/noFirebase only: navigation graph asset for Settings › Developer › Navigation map.

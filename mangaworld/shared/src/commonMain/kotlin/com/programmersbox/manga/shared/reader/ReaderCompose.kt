@@ -1,5 +1,7 @@
 package com.programmersbox.manga.shared.reader
 
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import kotlinx.coroutines.flow.first
 import com.programmersbox.telemetry.CrashReporter
 import androidx.compose.ui.layout.onPlaced
@@ -565,7 +567,8 @@ private fun ReadViewContent(
                             event.readerKeyAction(readerType)?.let(::onReaderKey) == true
                 }
                 .focusRequester(readerFocus)
-                .focusable(),
+                .focusable()
+                .testTag(ProfileTags.Reader),
             topBar = {
                 AnimatedVisibility(
                     visible = showItems,

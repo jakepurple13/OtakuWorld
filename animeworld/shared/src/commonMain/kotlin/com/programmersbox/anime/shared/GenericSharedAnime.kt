@@ -1,6 +1,8 @@
 package com.programmersbox.anime.shared
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.telemetry.events.OpenedFrom
 import com.programmersbox.telemetry.events.ChapterOpened
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
@@ -195,7 +197,7 @@ abstract class GenericSharedAnime(
                         }
                     },
                     colorFilter = colorFilter,
-                    modifier = Modifier.animateItem()
+                    modifier = Modifier.animateItem().testTag(ProfileTags.ItemCard)
                 ) { onClick(it) }
             }
         }
