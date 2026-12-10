@@ -1,0 +1,58 @@
+package com.programmersbox.manga.pagetranslate.cache
+
+import com.programmersbox.manga.pagetranslate.model.Box
+import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.PageResult
+import com.programmersbox.manga.pagetranslate.model.PixelImage
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class PageCacheTest {
+    private fun tmp() = createTempDirectory("pc").toFile().also { it.deleteOnExit() }
+    private val img = PixelImage(2, 2, IntArray(4) { 0xFF112233.toInt() })
+    private val result = PageResult(
+        "https://x/p1.jpg", 2, 2, "ja", "en",
+        listOf(Bubble(0, Box(0f, 0f, 1f, 1f), null, false, true, "こんにちは", "Hello")),
+    )
+
+    @Test
+    fun put_thenGet_sameTarget() {
+        val cache = PageCache(tmp().absolutePath)
+        val done = cache.put(result, img, img)
+        assertTrue(File(done.renderedPath).isFile)
+        assertTrue(File(done.cleanedPath).isFile)
+        val got = assertNotNull(cache.get(result.pageUrl, "en"))
+        assertEquals(result, got.result)
+        assertEquals(done.renderedPath, got.renderedPath)
+        assertEquals(done.cleanedPath, got.cleanedPath)
+    }
+
+    @Test
+    fun get_otherTarget_isNull() {
+        val cache = PageCache(tmp().absolutePath)
+        cache.put(result, img, img)
+        assertNull(cache.get(result.pageUrl, "fr"))
+    }
+
+    @Test
+    fun get_corruptOrMissing_isNull() {
+        val cache = PageCache(tmp().absolutePath)
+        assertNull(cache.get(result.pageUrl, "en"))
+        val done = cache.put(result, img, img)
+        File(done.cleanedPath).parentFile.resolve("page.json").writeText("{nope")
+        assertNull(cache.get(result.pageUrl, "en"))
+    }
+
+    @Test
+    fun clearAll_removesEntries() {
+        val cache = PageCache(tmp().absolutePath)
+        cache.put(result, img, img)
+        cache.clearAll()
+        assertNull(cache.get(result.pageUrl, "en"))
+    }
+}

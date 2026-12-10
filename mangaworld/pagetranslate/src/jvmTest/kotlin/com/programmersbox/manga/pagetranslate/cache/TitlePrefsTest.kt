@@ -1,0 +1,34 @@
+package com.programmersbox.manga.pagetranslate.cache
+
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+
+class TitlePrefsTest {
+    private fun file() = File(createTempDirectory("tp").toFile().also { it.deleteOnExit() }, "prefs.json")
+
+    @Test
+    fun titlePrefs_persistAcrossInstances() {
+        val f = file()
+        val a = TitleTranslation(true, "ja", "en")
+        TitlePrefs(f.absolutePath).set("u1", a)
+        TitlePrefs(f.absolutePath).set("u2", TitleTranslation(false, null, null))
+        val b = TitlePrefs(f.absolutePath)
+        assertEquals(a, b.get("u1"))
+        assertEquals(TitleTranslation(false, null, null), b.get("u2"))
+        assertNull(b.get("u3"))
+    }
+
+    @Test
+    fun titlePrefs_corruptFile_readsAsEmpty() {
+        val f = file()
+        f.writeText("{garbage")
+        val p = TitlePrefs(f.absolutePath)
+        assertNull(p.get("u1"))
+        val v = TitleTranslation(true, null, "en")
+        p.set("u1", v)
+        assertEquals(v, TitlePrefs(f.absolutePath).get("u1"))
+    }
+}

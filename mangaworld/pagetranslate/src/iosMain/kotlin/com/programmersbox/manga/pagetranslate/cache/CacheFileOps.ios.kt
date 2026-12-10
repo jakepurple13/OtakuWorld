@@ -1,0 +1,9 @@
+package com.programmersbox.manga.pagetranslate.cache
+
+private fun unsupported(): Nothing = throw UnsupportedOperationException("Page translation is not supported on iOS")
+
+internal actual fun readFileBytes(path: String): ByteArray? = unsupported()
+internal actual fun writeFileAtomically(path: String, bytes: ByteArray): Unit = unsupported()
+internal actual fun fileExists(path: String): Boolean = unsupported()
+internal actual fun deleteRecursively(path: String): Unit = unsupported()
+internal actual fun sha1Hex(text: String): String = unsupported()
