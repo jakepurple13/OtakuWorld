@@ -57,6 +57,14 @@ class DownloadReadStateTest {
     }
 
     @Test
+    fun `toChapterWatched maps fields`() {
+        val watched = DownloadSidecar(chapterUrl = "c-url", chapterName = "Chapter 3", itemUrl = "i-url", source = "src").toChapterWatched()
+        assertEquals("c-url", watched.url)
+        assertEquals("Chapter 3", watched.name)
+        assertEquals("i-url", watched.favoriteUrl)
+    }
+
+    @Test
     fun `mixed folder counts only tracked`() {
         val folders = listOf("a/1", "a/2", "a/3")
         val states = mapOf("a/1" to Unread, "a/2" to Untracked, "a/3" to Read)

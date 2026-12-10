@@ -126,6 +126,18 @@ class DownloadViewModel(
         downloadedMediaHandler.init("")
     }
 
+    /**
+     * Marks the chapter in [chapterFolder] read or unread, like Details does. False when nothing was
+     * written: the download has no sidecar, or its source is incognito.
+     */
+    suspend fun setRead(chapterFolder: String, read: Boolean): Boolean {
+        val sidecar = sidecars.value[chapterFolder] ?: return false
+        if (favoritesRepository.isIncognito(sidecar.source)) return false
+        val watched = sidecar.toChapterWatched()
+        if (read) favoritesRepository.addWatched(watched, stampReadTime = false) else favoritesRepository.removeWatched(watched)
+        return true
+    }
+
     fun refresh() {
         downloadedMediaHandler.refresh()
     }

@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared.downloads
 
+import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 
 /** Read state of a downloaded chapter; [Untracked] when the download has no sidecar to match it by. */
@@ -33,6 +34,9 @@ internal fun Map<String, Map<String, List<DownloadedChapters>>>.filteredBy(
     return mapValues { (_, chapters) -> chapters.filterKeys { filter.keeps(states[it]) } }
         .filterValues { it.isNotEmpty() }
 }
+
+internal fun DownloadSidecar.toChapterWatched(): ChapterWatched =
+    ChapterWatched(url = chapterUrl, name = chapterName, favoriteUrl = itemUrl)
 
 internal fun unreadCount(chapterFolders: Collection<String>, states: Map<String, ChapterReadState>): Int =
     chapterFolders.count { states[it] == ChapterReadState.Unread }
