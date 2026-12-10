@@ -47,4 +47,5 @@ fun ImageBitmap.toPixelImage(): PixelImage {
     return PixelImage(width, height, pixels)
 }
 
+/** Decodes any format the platform decoder reads (PNG, JPEG, WebP), not only PNG. */
 fun decodePng(bytes: ByteArray): PixelImage = bytes.decodeToImageBitmap().toPixelImage()

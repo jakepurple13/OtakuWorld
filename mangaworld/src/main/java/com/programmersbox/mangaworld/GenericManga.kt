@@ -11,6 +11,7 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
@@ -26,6 +27,7 @@ import com.programmersbox.manga.shared.GenericSharedManga
 import com.programmersbox.manga.shared.downloads.DownloadChapterWorker
 import com.programmersbox.manga.shared.downloads.DownloadedMediaHandler
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
+import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.manga.shared.reader.ReadViewModel
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
@@ -35,6 +37,7 @@ import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.source_utilities.NetworkHelper
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
+import org.koin.android.ext.koin.androidContext
 import org.koin.androidx.workmanager.dsl.workerOf
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
@@ -73,7 +76,15 @@ val appModule = module {
 
     navigation<Screen.SourcePreferences> { MihonPreferencesScreen(it.serviceName) }
 
-    includes(mangaSharedModule(), mihonModule)
+    includes(
+        mangaSharedModule(),
+        mihonModule,
+        // noFirebase has no translator: isAvailable is false there, so the reader hides 文A.
+        pageTranslateModule(
+            rootDir = { androidContext().filesDir.absolutePath },
+            available = { get<TranslationModelHandler>().isAvailable },
+        ),
+    )
 }
 
 //TODO: For multiplatform, maybe this becomes an open class that then the Android version overrides

@@ -14,7 +14,8 @@ import kotlin.math.min
 /** One [OrtEnvironment] and a lazily created [OrtSession] per model file. */
 class OnnxSessions(private val modelPath: (ModelFile) -> String) : AutoCloseable {
 
-    val environment: OrtEnvironment = OrtEnvironment.getEnvironment()
+    // Lazy: loading ONNX Runtime's native library waits for the first page, not the reader opening.
+    val environment: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
 
     private val threads = min(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
     private val sessions = HashMap<String, OrtSession>()

@@ -27,6 +27,7 @@ kotlin {
             implementation(commonLibs.datastore)
             // Convention plugin adds Koin unversioned; BOM supplies the version.
             implementation(project.dependencies.platform(commonLibs.koin.bom))
+            implementation(commonLibs.koinCores)
         }
 
         // Shared JVM + Android code (ONNX stages), same pattern as :mihonsupport.
@@ -34,6 +35,8 @@ kotlin {
             kotlin.srcDir("src/jvmAndroidMain/kotlin")
             dependencies {
                 implementation(androidLibs.onnxruntime.android)
+                implementation(androidLibs.koin.android)
+                implementation(commonLibs.ktorOkHttp)
             }
         }
 
@@ -42,6 +45,7 @@ kotlin {
             dependencies {
                 implementation(compose.desktop.currentOs)
                 implementation(desktopLibs.onnxruntime)
+                implementation(commonLibs.ktorOkHttp)
             }
         }
 

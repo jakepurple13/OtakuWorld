@@ -648,7 +648,7 @@ class ReadViewModel(
     /** Creates this reader's controller once, on [viewModelScope], and opens the title. */
     fun attachTranslation(factory: PageTranslationControllerFactory?): ReaderTranslation? {
         if (translation == null && factory != null) {
-            translation = factory.create(viewModelScope).also {
+            translation = factory.create(viewModelScope) { headers.toMap() }.also {
                 it.open(
                     itemUrl = mangaUrl.ifEmpty { directFilePath ?: title },
                     // Downloaded chapters have no source: auto-detect.

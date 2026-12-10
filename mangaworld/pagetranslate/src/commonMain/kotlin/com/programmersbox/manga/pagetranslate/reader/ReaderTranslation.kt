@@ -29,7 +29,10 @@ interface ReaderTranslation {
     fun close()
 }
 
-/** Builds a controller for one reader. [scope] must run on the main thread (the reader's viewModelScope). */
+/**
+ * Builds a controller for one reader. [scope] must run on the main thread (the reader's viewModelScope).
+ * [headers] gives the reader's current request headers (the source's Referer etc.), read on every page load.
+ */
 fun interface PageTranslationControllerFactory {
-    fun create(scope: CoroutineScope): PageTranslationController
+    fun create(scope: CoroutineScope, headers: () -> Map<String, String>): PageTranslationController
 }

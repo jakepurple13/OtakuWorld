@@ -25,6 +25,11 @@ Ported (src/commonMain/.../letter/):
   ComposeLetterer.kt    <- render/TextLayoutEngine.kt, render/PageRenderer.kt,
                            render/TextFit.kt (scaleAboutCentre)
 
+Ported test cases (src/jvmTest/.../onnx/):
+
+  BoxMathTest.kt        <- domain/TextBoxesTest
+  OcrLinesTest.kt       <- domain/OcrLinesTest
+
 Lemon MTL's own NOTICE reads, in part: "It is an independent Android port of
 koharu, the manga translation editor by Mayocream
 (https://github.com/mayocream/koharu), which is distributed under the Apache
@@ -32,4 +37,12 @@ License 2.0 or the MIT license. No code from that project is included here."
 
 The models are not part of this module. They are downloaded on request from
 https://huggingface.co/finnuen/lemon-mtl-models and are covered by their own
-licences (see ModelManifest).
+licences (see ModelManifest):
+
+  animetext_yolo12n.onnx                  GPL-3.0
+  comic_text_bubble_detector_int8.onnx    Apache-2.0 or MIT (per LemonMTL)
+  charspot_nano.onnx, charspot_nano_vocab.json
+                                          CC BY-NC-SA 4.0
+  paddle_v6_small_det.onnx, paddle_v6_small_rec.onnx, paddle_v6_dict_18708.json
+                                          Apache-2.0
+  hayai_inpaint_nano_512.onnx             Apache-2.0 or MIT (per LemonMTL)

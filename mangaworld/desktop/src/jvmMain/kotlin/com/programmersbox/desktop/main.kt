@@ -29,7 +29,9 @@ import com.programmersbox.kmpuiviews.utils.JvmAppLogo
 import com.programmersbox.manga.shared.downloads.DownloadedMediaHandler
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
+import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.shared.mangaSharedModule
+import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.manga.shared.reader.readerShortcutSection
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
@@ -152,6 +154,13 @@ fun main(args: Array<String>) {
 
             includes(mangaSharedModule())
             includes(mihonModule)
+            // 文A always shows on desktop; with no engine set up, setup links to the Translation page.
+            includes(
+                pageTranslateModule(
+                    rootDir = { get<AppDirs>().getUserDataDir() },
+                    available = { runBlocking { get<DesktopTranslationSettings>().isEngineConfigured() } },
+                )
+            )
         }
     )
 }
