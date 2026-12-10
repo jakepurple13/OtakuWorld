@@ -1,6 +1,8 @@
 package com.programmersbox.anime.shared.videoplayer
 
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.telemetry.CrashReporter
 import kotlin.time.TimeSource
@@ -374,7 +376,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         )
     }
 
-    Box {
+    Box(Modifier.testTag(ProfileTags.Reader)) {
         Box {
             val useTextureView = useBlur
             val ignoreSsl = ignoreSslEnabled

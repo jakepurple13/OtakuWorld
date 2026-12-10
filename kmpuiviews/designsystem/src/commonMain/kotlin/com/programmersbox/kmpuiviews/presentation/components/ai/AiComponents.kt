@@ -52,6 +52,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.graphicsLayer
@@ -135,6 +136,32 @@ fun Modifier.generatingBorder(active: Boolean, shape: Shape, topInset: Dp = 0.dp
                 is Outline.Generic -> drawPath(outline.path, brush = brush, alpha = alpha, style = Stroke(stroke))
             }
         }
+    }
+}
+
+/**
+ * One slice of a still AI gradient outline that spans several stacked items, such as lazy list rows.
+ * [top] draws the top edge and corners, [bottom] the bottom ones; the sides always show. The gradient
+ * runs left to right so the slices line up. [gap] is the spacing above a slice that its sides bridge.
+ */
+fun Modifier.aiOutlineSegment(top: Boolean, bottom: Boolean, gap: Dp = 0.dp, radius: Dp = 16.dp): Modifier = drawBehind {
+    val stroke = 1.5.dp.toPx()
+    val r = radius.toPx()
+    val above = if (top) 0f else gap.toPx()
+    // Edges that aren't drawn are pushed past the item and clipped off
+    val rect = RoundRect(
+        left = stroke / 2,
+        top = if (top) stroke / 2 else -2 * r,
+        right = size.width - stroke / 2,
+        bottom = if (bottom) size.height - stroke / 2 else size.height + 2 * r,
+        cornerRadius = CornerRadius(r),
+    )
+    clipRect(top = -above) {
+        drawPath(
+            Path().apply { addRoundRect(rect) },
+            brush = Brush.horizontalGradient(AiColors, startX = 0f, endX = size.width),
+            style = Stroke(stroke),
+        )
     }
 }
 

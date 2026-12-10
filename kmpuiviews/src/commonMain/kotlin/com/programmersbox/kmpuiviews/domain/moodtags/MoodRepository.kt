@@ -12,6 +12,7 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.MoodInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.fold
 import kotlinx.coroutines.flow.map
@@ -34,15 +35,19 @@ class MoodRepository(
     // Every edit is read-modify-write; without this, fast taps overwrite each other
     private val writeLock = Mutex()
 
+    private val matchingLock = Mutex()
+    private val matchingCache = mutableMapOf<String, List<String>>()
+
     fun moods(url: String): Flow<List<String>> = dao.moodsFlow(url).map { decode(it?.moods) }
 
     /** url → moods, current favorites only. */
     val favoriteMoods: Flow<Map<String, List<String>>> =
         dao.favoriteMoodRows().map { rows -> rows.associate { it.url to decode(it.moods) } }
 
-    /** The user's own moods still used by a favorite, alphabetical. */
-    val customMoods: Flow<List<String>> = dao.favoriteMoodRows().map { rows ->
-        rows.flatMap { decode(it.moods) }
+    /** The user's own moods still used by a favorite or pinned on a list, alphabetical. */
+    val customMoods: Flow<List<String>> = combine(dao.favoriteMoodRows(), dao.listMoodsFlow()) { rows, listRows ->
+        (rows.map { it.moods } + listRows.map { it.moods })
+            .flatMap { decode(it) }
             .filterNot { Moods.isBuiltIn(it) }
             .distinctBy { it.lowercase() }
             .sortedBy { it.lowercase() }
@@ -76,23 +81,43 @@ class MoodRepository(
      * Returns false when there's no engine, the AI fails, or it picks nothing from the list.
      */
     suspend fun suggest(url: String, title: String, description: String): Boolean {
-        val choices = Moods.builtIn + customMoods.first()
-        val raw = try {
-            aiText.run(AiFeature.MoodTags, MoodInput(title, description, choices)).fold("") { acc, delta -> acc + delta }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            return false
-        }
-        val picked = AiFeature.MoodTags.finish(raw).lines()
-            .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
-            .distinct()
-            .take(MAX_SUGGESTED)
-        if (picked.isEmpty()) return false
+        val picked = ask(title, description)
+        if (picked.isNullOrEmpty()) return false
         // Read the moods again under the lock: the user may have edited them while the AI worked
         update(url) { current -> current + picked.filter { pick -> current.none { it.equals(pick, ignoreCase = true) } } }
         analytics.log(MoodTagAdded(MoodTagAdded.AI))
         return true
+    }
+
+    /**
+     * Same AI pick as [suggest], but nothing is saved. Cached by [url] for the app session; empty on failure
+     * (not cached).
+     */
+    suspend fun pickForMatching(url: String, title: String, description: String): List<String> {
+        matchingLock.withLock { matchingCache[url] }?.let { return it }
+        val picked = ask(title, description, AiFeature.SuggestedListMoods) ?: return emptyList()
+        matchingLock.withLock { matchingCache[url] = picked }
+        return picked
+    }
+
+    /** Up to 3 moods the AI picked from the built-in and custom ones; null when the AI fails. */
+    private suspend fun ask(
+        title: String,
+        description: String,
+        feature: AiFeature<MoodInput> = AiFeature.MoodTags,
+    ): List<String>? {
+        val choices = Moods.builtIn + customMoods.first()
+        val raw = try {
+            aiText.run(feature, MoodInput(title, description, choices)).fold("") { acc, delta -> acc + delta }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return null
+        }
+        return feature.finish(raw).lines()
+            .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
+            .distinct()
+            .take(MAX_SUGGESTED)
     }
 
     private suspend fun update(url: String, change: (List<String>) -> List<String>) = writeLock.withLock {

@@ -17,7 +17,7 @@ import org.junit.runner.RunWith
 /**
  * Macrobenchmarks for NovelWorld.
  *
- * Run via: ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+ * Run via: ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
  *   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
  *
  * Results land in: NovelWorldbaselineprofile/build/outputs/connected_android_test_additional_output/
@@ -44,56 +44,62 @@ class StartupBenchmarks {
 
     @Test
     fun warmStartCompilationBaselineProfiles() = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.WARM,
         iterations = 10,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = { startActivityAndWait() },
     )
 
     @Test
     fun hotStartCompilationBaselineProfiles() = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.HOT,
         iterations = 10,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = { startActivityAndWait() },
     )
 
     @Test
     fun scrollListFrameTiming() = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(FrameTimingMetric()),
         compilationMode = CompilationMode.Partial(BaselineProfileMode.Require),
         startupMode = StartupMode.WARM,
         iterations = 5,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = {
             startActivityAndWait()
-            Thread.sleep(1_000)
-            val list = device.findObject(By.scrollable(true))
-            if (list != null) {
-                list.setGestureMargin(device.displayWidth / 5)
-                repeat(3) { list.fling(Direction.DOWN) }
-            }
+            waitForRecent()
+            val list = device.findObject(By.res("recent_list")) ?: error("Recent list missing")
+            list.setGestureMargin(device.displayWidth / 5)
+            repeat(3) { list.fling(Direction.DOWN) }
         },
     )
 
     private fun startupBenchmark(compilationMode: CompilationMode) = rule.measureRepeated(
-        packageName = PACKAGE_NAME,
+        packageName = targetAppId,
         metrics = listOf(StartupTimingMetric()),
         compilationMode = compilationMode,
         startupMode = StartupMode.COLD,
         iterations = 10,
-        setupBlock = { pressHome() },
+        setupBlock = {
+            grantNotificationPermission()
+            pressHome()
+        },
         measureBlock = { startActivityAndWait() },
     )
-
-    companion object {
-        private const val PACKAGE_NAME = "com.programmersbox.novelworld"
-    }
 }

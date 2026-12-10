@@ -5,6 +5,8 @@ import android.view.WindowManager
 import com.programmersbox.uiviews.BaseMainActivity
 
 class MainActivity : BaseMainActivity() {
+    override val showExamples: Boolean = BuildConfig.SHOW_EXAMPLES
+    override val skipOnboarding: Boolean = BuildConfig.SKIP_ONBOARDING
 
     override fun onCreate() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.runComposeUiTest
@@ -76,5 +77,29 @@ class PageIndicatorOverlayTest {
         val bounds = onNodeWithContentDescription("Page 5 of 24").fetchSemanticsNode().touchBoundsInRoot
         val minPx = with(density) { 48.dp.toPx() }
         check(bounds.width >= minPx - 1 && bounds.height >= minPx - 1) { "touch bounds $bounds smaller than 48dp" }
+    }
+
+    private val pageInfo = SemanticsMatcher.keyIsDefined(SemanticsProperties.Text) or
+        SemanticsMatcher.keyIsDefined(SemanticsProperties.ContentDescription)
+
+    @Test
+    fun classicShowsPageChipAfterATurn() = runComposeUiTest {
+        show(PageIndicatorStyle.Classic, currentPage = 4, pages = 24, showItems = false)
+        waitForIdle()
+        check(onAllNodes(pageInfo).fetchSemanticsNodes().isNotEmpty()) { "Classic showed no page info" }
+    }
+
+    @Test
+    fun noneShowsNoPageInfo() = runComposeUiTest {
+        show(PageIndicatorStyle.None, currentPage = 4, pages = 24, showItems = false)
+        waitForIdle()
+        onAllNodes(pageInfo).assertCountEquals(0)
+    }
+
+    @Test
+    fun noneShowsNoPageInfoWithBarsOpen() = runComposeUiTest {
+        show(PageIndicatorStyle.None, currentPage = 4, pages = 24, showItems = true)
+        waitForIdle()
+        onAllNodes(pageInfo).assertCountEquals(0)
     }
 }

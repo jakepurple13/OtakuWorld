@@ -109,6 +109,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoods
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -157,6 +158,15 @@ internal fun ListHeroHeader(
     modifier: Modifier = Modifier,
     suggestAvailable: Boolean = false,
     onWriteDescription: () -> Unit = {},
+    moods: ListMoods? = null,
+    customMoods: List<String> = emptyList(),
+    canSuggestMoods: Boolean = false,
+    suggestingMoods: Boolean = false,
+    onPinMood: (String) -> Unit = {},
+    onRemoveMood: (String) -> Unit = {},
+    onToggleMood: (String) -> Unit = {},
+    onCreateMood: (String) -> Unit = {},
+    onSuggestMoods: () -> Unit = {},
 ) {
     Box(modifier = modifier.fillMaxWidth()) {
         ImageLoaderChoice(
@@ -238,6 +248,20 @@ internal fun ListHeroHeader(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                             maxLines = 3,
                             overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                    if (moods != null) {
+                        ListMoodRow(
+                            moods = moods,
+                            customMoods = customMoods,
+                            canSuggest = canSuggestMoods,
+                            suggesting = suggestingMoods,
+                            listName = customList.item.name,
+                            onPin = onPinMood,
+                            onRemove = onRemoveMood,
+                            onToggle = onToggleMood,
+                            onCreate = onCreateMood,
+                            onSuggest = onSuggestMoods,
                         )
                     }
                     Text(

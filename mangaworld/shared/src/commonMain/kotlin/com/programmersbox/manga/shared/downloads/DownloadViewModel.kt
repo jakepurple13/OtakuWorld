@@ -3,11 +3,18 @@ package com.programmersbox.manga.shared.downloads
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -21,6 +28,7 @@ data object DownloadRoute : NavKey
 class DownloadViewModel(
     private val downloadedMediaHandler: DownloadedMediaHandler,
     private val mangaDownloadManager: MangaDownloadManager,
+    private val favoritesRepository: FavoritesRepository,
 ) : ViewModel() {
 
     val fileList = downloadedMediaHandler
@@ -63,6 +71,49 @@ class DownloadViewModel(
             initialValue = emptyMap()
         )
 
+    // Sidecars only change when a folder is added, so each folder is read once.
+    private val sidecarCache = mutableMapOf<String, DownloadSidecar?>()
+
+    /** Each chapter folder's sidecar, or null when it has none. */
+    val sidecars: StateFlow<Map<String, DownloadSidecar?>> = fileList
+        .map { downloaded ->
+            downloaded.values
+                .flatMap { it.keys }
+                .associateWith { folder ->
+                    sidecarCache.getOrPut(folder) {
+                        runCatching { mangaDownloadManager.readSidecar(folder) }.getOrNull()
+                    }
+                }
+        }
+        .distinctUntilChanged()
+        .flowOn(Dispatchers.IO)
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
+        )
+
+    /** Read state per chapter folder, live from the same rows the Details screen reads. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val readStates: StateFlow<Map<String, ChapterReadState>> = sidecars
+        .flatMapLatest { sidecars ->
+            val itemUrls = sidecars.values.mapNotNullTo(mutableSetOf()) { it?.itemUrl }
+            val readUrls = if (itemUrls.isEmpty()) {
+                flowOf(emptySet<String>())
+            } else {
+                combine(itemUrls.map { favoritesRepository.getChapters(it) }) { lists ->
+                    lists.flatMapTo(mutableSetOf()) { list -> list.map { it.url } }
+                }
+            }
+            readUrls.map { readStates(sidecars, it) }
+        }
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
+        )
+
     val activeDownloads = mangaDownloadManager
         .observeDownloads()
         .stateIn(
@@ -74,6 +125,25 @@ class DownloadViewModel(
     init {
         downloadedMediaHandler.init("")
     }
+
+    /** Marks the chapter in [chapterFolder] read or unread, like Details does, unless it can't be tracked. */
+    internal suspend fun setRead(chapterFolder: String, read: Boolean): ReadToggle {
+        val sidecar = sidecars.value[chapterFolder] ?: return ReadToggle.Untracked
+        if (favoritesRepository.isIncognito(sidecar.source)) return ReadToggle.Incognito
+        val watched = sidecar.toChapterWatched()
+        if (read) favoritesRepository.addWatched(watched, stampReadTime = false) else favoritesRepository.removeWatched(watched)
+        return ReadToggle.Marked
+    }
+
+    /**
+     * Marks each of [chapterFolders] read or unread, [staggerMillis] apart so their rows fade one
+     * after another. Returns the folders actually changed, for Undo.
+     */
+    internal suspend fun setReadAll(chapterFolders: List<String>, read: Boolean, staggerMillis: Long = 0): List<String> =
+        chapterFolders.filterIndexed { index, folder ->
+            if (index > 0 && staggerMillis > 0) delay(staggerMillis)
+            setRead(folder, read) == ReadToggle.Marked
+        }
 
     fun refresh() {
         downloadedMediaHandler.refresh()

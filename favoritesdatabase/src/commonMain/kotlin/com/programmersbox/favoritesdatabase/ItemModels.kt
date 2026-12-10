@@ -192,3 +192,18 @@ data class MoodTagRow(
     @ColumnInfo(name = "updated_at")
     val updatedAt: Long,
 )
+
+/**
+ * The moods a custom list has, on this device only (never synced or backed up). [moods] is a JSON array of
+ * mood names, like [MoodTagRow]. A list with no moods has no row.
+ */
+@Entity(tableName = "list_moods")
+data class ListMoodRow(
+    @PrimaryKey
+    @ColumnInfo(name = "list_uuid")
+    val listUuid: String,
+    @ColumnInfo(name = "moods")
+    val moods: String,
+    @ColumnInfo(name = "updated_at")
+    val updatedAt: Long,
+)

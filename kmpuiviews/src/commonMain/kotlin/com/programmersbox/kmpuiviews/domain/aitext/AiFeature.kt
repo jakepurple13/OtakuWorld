@@ -153,6 +153,27 @@ sealed class AiFeature<in I>(
             .joinToString("\n")
     }
 
+    /** Suggests up to 3 moods for a custom list from the built-in moods plus the user's own. */
+    data object ListMoods : AiFeature<ListMoodInput>(
+        system = "You tag a user's list of manga, anime or novels with moods. Pick 1 to 3 moods from the given " +
+                "list that best fit the list, one per line, written exactly as in the list. No other words.",
+    ) {
+        override val toggle = AiToggle.MoodTags
+        override fun prepare(input: ListMoodInput) =
+            "List: ${input.name}\nDescription: ${input.description.take(MAX_MOOD_DESCRIPTION_CHARS)}\n" +
+                    "Titles: ${input.titles.take(MAX_LIST_MOOD_TITLES).joinToString(", ")}\n" +
+                    "Moods to choose from: ${input.choices.joinToString(", ")}"
+
+        override fun finish(raw: String) = MoodTags.finish(raw)
+    }
+
+    /** The [MoodTags] pick for an untagged title, run so the add-to-list sheet can suggest a list. */
+    data object SuggestedListMoods : AiFeature<MoodInput>(system = MoodTags.system) {
+        override val toggle = AiToggle.SuggestedLists
+        override fun prepare(input: MoodInput) = MoodTags.prepare(input)
+        override fun finish(raw: String) = MoodTags.finish(raw)
+    }
+
     /** Explains an update-check failure that has no fixed explanation. */
     data object ExplainError : AiFeature<ErrorDetails>(
         system = "You explain why an app couldn't check a manga, anime or novel source for new chapters. " +
@@ -188,6 +209,9 @@ sealed class AiFeature<in I>(
 /** A favorite to tag: its title, description and the moods the AI may pick from. */
 data class MoodInput(val title: String, val description: String, val choices: List<String>)
 
+/** A custom list to tag: its name, description, some of its titles and the moods the AI may pick from. */
+data class ListMoodInput(val name: String, val description: String, val titles: List<String>, val choices: List<String>)
+
 /** A failed update check: the source's display name and the error detail (message and top stack lines). */
 data class ErrorDetails(val sourceName: String, val detail: String)
 
@@ -196,6 +220,7 @@ private const val MAX_DIGEST_LINES = 20
 private const val MAX_UPDATE_LINES = 25
 private const val MAX_DESCRIBE_CHARS = 300
 private const val MAX_KEYWORDS = 6
+private const val MAX_LIST_MOOD_TITLES = 10
 private const val MAX_MOOD_DESCRIPTION_CHARS = 1_500
 private val listMarker = Regex("""^\s*(?:[-•*]|\d+[.)])\s*""")
 private val keywordsLabel = Regex("""^\s*keywords?\s*:\s*""", RegexOption.IGNORE_CASE)
@@ -228,6 +253,8 @@ val AiFeature<*>.telemetryName: String
         AiFeature.UpdateSummary -> "update_summary"
         AiFeature.SearchKeywords -> "search_keywords"
         AiFeature.MoodTags -> "mood_tags"
+        AiFeature.ListMoods -> "list_moods"
+        AiFeature.SuggestedListMoods -> "suggested_list_moods"
         AiFeature.ExplainError -> "explain_error"
         AiFeature.ExplainException -> "explain_exception"
         AiFeature.ExceptionDigest -> "exception_digest"

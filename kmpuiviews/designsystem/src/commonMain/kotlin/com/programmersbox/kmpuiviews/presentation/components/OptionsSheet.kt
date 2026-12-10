@@ -76,6 +76,7 @@ import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.domain.moodtags.TitleRef
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.components.textflow.TextFlow
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
@@ -598,7 +599,7 @@ private fun <T : OptionsSheetValues> OptionsSheetScope.NewOptionsItems(
             sheetState = listState
         ) {
             ListChoiceScreen(
-                urls = setOf(url),
+                titles = listOf(TitleRef(url, title, description)),
                 subtitle = title,
                 onConfirm = { lists ->
                     scope.launch {

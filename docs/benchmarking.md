@@ -2,9 +2,9 @@
 
 How to generate, verify, and measure performance for MangaWorld, AnimeWorld, and NovelWorld.
 
-> **TL;DR** — generate profiles: `./gradlew :<app>:generateNoFirebaseReleaseBaselineProfile`.
+> **TL;DR** — generate profiles: `./gradlew :<app>:generateBaselineProfile`.
 > Measure:
-`./gradlew :<BenchmarkModule>:connectedNoFirebaseReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark`
+`./gradlew :<BenchmarkModule>:connectedNoFirebaseBenchmarkReleaseAndroidTest -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark`
 
 ---
 
@@ -27,21 +27,21 @@ tree.
 
 ```bash
 # MangaWorld
-./gradlew :mangaworld:generateNoFirebaseReleaseBaselineProfile
+./gradlew :mangaworld:generateBaselineProfile
 
 # AnimeWorld
-./gradlew :animeworld:generateNoFirebaseReleaseBaselineProfile
+./gradlew :animeworld:generateBaselineProfile
 
 # NovelWorld
-./gradlew :novelworld:generateNoFirebaseReleaseBaselineProfile
+./gradlew :novelworld:generateBaselineProfile
 ```
 
-**Output location** (AGP writes variant-specific path):
+**Output location** (`mergeIntoMain = true`, generated from the `noFirebase` variant; ships with every flavor):
 
 ```
-mangaworld/src/release/generated/baselineProfiles/baseline-prof.txt
-animeworld/src/release/generated/baselineProfiles/baseline-prof.txt
-novelworld/src/release/generated/baselineProfiles/baseline-prof.txt
+mangaworld/src/main/generated/baselineProfiles/baseline-prof.txt
+animeworld/src/main/generated/baselineProfiles/baseline-prof.txt
+novelworld/src/main/generated/baselineProfiles/baseline-prof.txt
 ```
 
 Commit these files. ART reads them on install to AOT-compile the listed methods.
@@ -77,22 +77,22 @@ Macrobenchmarks measure startup and scroll performance against the real compiled
 
 ```bash
 # MangaWorld
-./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest \
+./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
 
 # AnimeWorld
-./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest \
+./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
 
 # NovelWorld
-./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest \
+./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
 ```
 
 ### Run a single test class
 
 ```bash
-./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest \
+./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest \
   -Pandroid.testInstrumentationRunnerArguments.class=com.programmersbox.mangaworldbaselineprofile.StartupBenchmarks \
   -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
 ```
@@ -158,17 +158,33 @@ The `.github/workflows/baseline-profiles.yml` workflow runs on pushes to `develo
 touch app or benchmark code, and can also be triggered manually via **Actions → Baseline Profiles &
 Macrobenchmarks → Run workflow**.
 
+Pull requests run profile generation only (no profile PR, no macrobenchmarks) when they change the
+profile setup itself: the `*baselineprofile` modules, this workflow, `BenchmarkPlugin.kt`,
+`ProfileTags.kt`, `ExampleService.kt` or the bundled `example_*.js` scripts. A PR that only moves a
+`testTag(ProfileTags.*)` call in app code does not trigger it; the next `develop` push catches that.
+
 ### What it does
 
 1. **generate-baseline-profiles** job:
     - Starts an API 34 x86_64 emulator per app (3 sequential runs)
-    - Runs `generateNoFirebaseReleaseBaselineProfile` for each app
-    - Commits generated `baseline-prof.txt` files back to the branch with `[skip ci]`
-    - Uploads profiles as a **baseline-profiles** artifact (30-day retention)
+    - Runs `:<app>:generateBaselineProfile` for each app
+    - On `develop` only, pushes `chore/baseline-profiles` and opens (or updates) a PR into `develop`
+      with the regenerated `baseline-prof.txt` / `startup-prof.txt` files
+    - On a branch dispatch, only generates the profiles and uploads them as the **baseline-profiles**
+      artifact (30-day retention); no PR is opened
+    - Merging the profile PR does not retrigger the workflow (generated paths are excluded)
 
-2. **macrobenchmarks** job (runs after profiles are committed):
+2. **macrobenchmarks** job (manual `workflow_dispatch` only, after profile generation):
     - Runs all `StartupBenchmarks` tests for each app
     - Uploads JSON results as per-app artifacts (**90-day retention**)
+    - Measures the profile in the checked-out tree, not one that only exists in an open profile PR
+
+### Profile PR notes
+
+- The repo setting **Allow Actions to create and approve pull requests**
+  (Settings > Actions > General > Workflow permissions) must be on.
+- PRs opened with the default workflow token do not trigger other workflows, so the required checks
+  will not start by themselves. Close and reopen the PR, or merge as an admin.
 
 ### Artifacts
 
@@ -212,7 +228,7 @@ Checklist:
 
 - `id("androidx.baselineprofile")` present in the app's plugins block
 - `baselineProfile(projects.<module>)` present in the app's `dependencies` block
-- Profile `.txt` file committed to `src/release/generated/baselineProfiles/`
+- Profile `.txt` file committed to `src/main/generated/baselineProfiles/`
 
 ### Fling intercepted by system gesture area
 

@@ -3,6 +3,7 @@ package com.programmersbox.kmpmodels
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ExampleServiceTest {
 
@@ -39,5 +40,30 @@ class ExampleServiceTest {
         val info = ExampleService.getSourceInformation()
         assertEquals("com.example", info.packageName)
         assertEquals("Example", info.name)
+    }
+
+    @Test fun `anime chapterInfo returns the bundled video`() = runTest {
+        val anime = ExampleService("anime")
+        val chapter = anime.itemInfo(anime.recent(1)[0]).chapters.first()
+        val storage = anime.chapterInfo(chapter)
+        assertEquals(1, storage.size)
+        assertEquals(ExampleService.EXAMPLE_VIDEO_URI, storage[0].link)
+        assertEquals("asset:///example_video.mp4", ExampleService.EXAMPLE_VIDEO_URI)
+    }
+
+    @Test fun `novel chapterInfo returns sample text`() = runTest {
+        val novel = ExampleService("novel")
+        val chapter = novel.itemInfo(novel.recent(1)[0]).chapters.first()
+        val storage = novel.chapterInfo(chapter)
+        assertEquals(1, storage.size)
+        assertEquals(ExampleService.EXAMPLE_NOVEL_TEXT, storage[0].link)
+        assertTrue(ExampleService.EXAMPLE_NOVEL_TEXT.contains("&"))
+        assertTrue(ExampleService.EXAMPLE_NOVEL_TEXT.contains("\""))
+    }
+
+    @Test fun `getSourceInformation carries the source type`() = runTest {
+        val info = ExampleService.getSourceInformation("novel")
+        val chapter = info.apiService.itemInfo(info.apiService.recent(1)[0]).chapters.first()
+        assertEquals(ExampleService.EXAMPLE_NOVEL_TEXT, info.apiService.chapterInfo(chapter).single().link)
     }
 }

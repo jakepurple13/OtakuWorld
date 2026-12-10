@@ -1,0 +1,496 @@
+<title>List Moods Mockups</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&family=Roboto+Mono:wght@400;500&display=swap">
+<style>
+/* Layout: doc column of decision sections; each section = option cards holding live phone frames (M3, app look) */
+:root{
+  --bg:#f6f4fa; --fg:#1b1b21; --muted:#5d5c69; --line:#d9d6e3;
+  --surface:#fdfbff; --sc:#efecf6; --sch:#e6e2f0;
+  --primary:#5b4fc4; --on-primary:#fff; --pc:#e3dfff; --on-pc:#1a0f6b;
+  --tc:#ffd8ec; --on-tc:#3b0a27; --sc2:#e2e0f5; --on-sc2:#1d1a33;
+  --ai1:#7b6cf6; --ai2:#e46ab5; --ai3:#4fb4e8;
+  --shadow:0 1px 2px rgba(20,16,50,.08),0 8px 24px rgba(20,16,50,.08);
+  --font:"Roboto Flex",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --mono:"Roboto Mono",ui-monospace,Menlo,monospace;
+  --slow:1;
+}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){
+  --bg:#121118; --fg:#e5e1ec; --muted:#aaa6b8; --line:#33313f;
+  --surface:#18171f; --sc:#211f2a; --sch:#2b2936;
+  --primary:#c5bfff; --on-primary:#2b1f8f; --pc:#4337a8; --on-pc:#e3dfff;
+  --tc:#6b2a4f; --on-tc:#ffd8ec; --sc2:#3a3754; --on-sc2:#e2e0f5;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#121118; --fg:#e5e1ec; --muted:#aaa6b8; --line:#33313f;
+  --surface:#18171f; --sc:#211f2a; --sch:#2b2936;
+  --primary:#c5bfff; --on-primary:#2b1f8f; --pc:#4337a8; --on-pc:#e3dfff;
+  --tc:#6b2a4f; --on-tc:#ffd8ec; --sc2:#3a3754; --on-sc2:#e2e0f5;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35); color-scheme:dark}
+body{background:var(--bg);color:var(--fg);font-family:var(--font);font-size:15px;line-height:1.5}
+.wrap{max-width:1180px;margin:0 auto;padding-block:28px 64px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+header.top{display:flex;flex-wrap:wrap;gap:16px;align-items:end;justify-content:space-between;margin-bottom:8px}
+h1{font-size:30px;margin:0;font-weight:700;letter-spacing:-.01em;text-wrap:balance}
+h2{font-size:21px;margin:0 0 4px;font-weight:650;text-wrap:balance}
+h3{font-size:16px;margin:0;font-weight:650}
+p{margin:0}
+.lede{color:var(--muted);max-width:70ch;margin-top:6px}
+.ctrls{display:flex;gap:8px;flex-wrap:wrap}
+.btn{font:inherit;font-size:13px;font-weight:600;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);padding:7px 14px;cursor:pointer}
+.btn[aria-pressed="true"]{background:var(--pc);color:var(--on-pc);border-color:transparent}
+.btn:focus-visible,.tap:focus-visible{outline:2px solid var(--primary);outline-offset:2px}
+section.dec{margin-top:40px}
+.dec-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap}
+.qtag{font-family:var(--mono);font-size:12px;color:var(--primary);font-weight:500;letter-spacing:.04em}
+.opts{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:20px;margin-top:16px}
+.opt{background:var(--surface);border:1px solid var(--line);border-radius:20px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.opt.rec{border-color:var(--primary)}
+.opt-h{display:flex;justify-content:space-between;gap:8px;align-items:start}
+.letter{font-family:var(--mono);font-weight:500;font-size:13px;background:var(--sc);border-radius:8px;padding:2px 8px}
+.rec-pill{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--on-pc);background:var(--pc);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.desc{color:var(--muted);font-size:14px}
+.tradeoffs{font-size:13px;display:grid;gap:4px;padding:0;margin:0;list-style:none}
+.tradeoffs li{padding-left:18px;position:relative}
+.tradeoffs li::before{position:absolute;left:0;font-weight:700}
+.tradeoffs .pro::before{content:"+";color:#2f8f5b}
+.tradeoffs .con::before{content:"–";color:#c2473b}
+.play{align-self:flex-start}
+
+/* ---------- phone ---------- */
+.phone{width:300px;max-width:100%;height:560px;margin:0 auto;border-radius:34px;background:var(--surface);border:8px solid #0d0c12;box-shadow:var(--shadow);position:relative;overflow:hidden;display:flex;flex-direction:column;font-size:13px;color:var(--fg)}
+.sbar{height:22px;flex:none;display:flex;justify-content:space-between;align-items:center;padding:0 16px;font-size:11px;font-weight:600;color:var(--muted)}
+.appbar{display:flex;align-items:center;gap:10px;padding:6px 10px 8px;flex:none}
+.appbar .t{font-size:17px;font-weight:600;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ic{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;color:var(--fg);flex:none}
+.ic svg{width:20px;height:20px;fill:currentColor}
+.scroll{flex:1;overflow:auto;position:relative;scrollbar-width:none}
+.scroll::-webkit-scrollbar{display:none}
+.tap{cursor:pointer}
+
+.chiprow{display:flex;flex-wrap:wrap;gap:6px}
+.chip{display:inline-flex;align-items:center;gap:4px;height:28px;padding:0 10px;border-radius:8px;border:1px solid var(--line);font-size:12px;font-weight:500;background:var(--surface);color:var(--fg);white-space:nowrap;transition:background calc(.2s*var(--slow)),color calc(.2s*var(--slow)),border-color calc(.2s*var(--slow))}
+.chip.fill{background:var(--sc2);color:var(--on-sc2);border-color:transparent}
+.chip.match{background:var(--tc);color:var(--on-tc);border-color:transparent}
+.chip.derived{border-style:dashed;color:var(--muted)}
+.chip.sm{height:22px;font-size:11px;padding:0 7px;border-radius:6px}
+.chip .n{font-family:var(--mono);font-size:10px;opacity:.7}
+.chip.ai{border:none;background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(90deg,var(--ai1),var(--ai2),var(--ai3)) border-box;border:1.5px solid transparent;font-weight:600}
+.chip.ph{width:74px;border:none;background:var(--sc);position:relative;overflow:hidden}
+.chip.ph::after,.shim::after{content:"";position:absolute;inset:0;background:linear-gradient(100deg,transparent 20%,color-mix(in srgb,var(--ai1) 30%,transparent) 45%,color-mix(in srgb,var(--ai2) 28%,transparent) 55%,transparent 80%);background-size:200% 100%;animation:shim calc(1.2s*var(--slow)) linear infinite}
+@keyframes shim{from{background-position:150% 0}to{background-position:-50% 0}}
+.pop{animation:pop calc(.32s*var(--slow)) cubic-bezier(.3,1.6,.5,1)}
+@keyframes pop{0%{transform:scale(.6);opacity:0}100%{transform:scale(1);opacity:1}}
+.spark{background:linear-gradient(90deg,var(--ai1),var(--ai2));-webkit-background-clip:text;background-clip:text;color:transparent;font-weight:700}
+
+/* list detail */
+.lhead{padding:4px 16px 12px;display:grid;gap:10px}
+.covers{display:flex;gap:-10px}
+.covers .cv{width:46px;height:64px;border-radius:8px;margin-right:-14px;border:2px solid var(--surface);box-shadow:0 2px 6px rgba(0,0,0,.15)}
+.lname{font-size:20px;font-weight:700}
+.lmeta{color:var(--muted);font-size:12px}
+.secl{font-size:11px;font-weight:700;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);display:flex;justify-content:space-between;align-items:center}
+.secl .note{font-weight:500;letter-spacing:0;text-transform:none}
+.row{display:flex;gap:10px;align-items:center;padding:8px 16px}
+.row .cv{width:36px;height:50px;border-radius:6px;flex:none}
+.row .tt{font-weight:600;font-size:13px}
+.row .st{color:var(--muted);font-size:11px}
+.bars{display:grid;gap:4px}
+.bar{display:grid;grid-template-columns:86px 1fr 22px;gap:6px;align-items:center;font-size:11px}
+.bar i{display:block;height:6px;border-radius:3px;background:var(--primary);transform-origin:left;animation:grow calc(.6s*var(--slow)) cubic-bezier(.2,0,0,1) both}
+.bar span:last-child{font-family:var(--mono);color:var(--muted);text-align:right}
+@keyframes grow{from{transform:scaleX(0)}}
+
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.32);opacity:0;transition:opacity calc(.25s*var(--slow));pointer-events:none}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;max-height:84%;background:var(--sc);border-radius:24px 24px 0 0;transform:translateY(105%);transition:transform calc(.42s*var(--slow)) cubic-bezier(.2,.9,.25,1.08);display:flex;flex-direction:column}
+.sheet.on{transform:translateY(0)}
+.grab{width:32px;height:4px;border-radius:2px;background:var(--muted);opacity:.4;margin:10px auto 4px;flex:none}
+.sh-h{padding:2px 16px 8px;flex:none}
+.sh-h .t{font-size:16px;font-weight:600}
+.sh-h .s{font-size:11px;color:var(--muted)}
+.sh-body{overflow:auto;flex:1;padding:0 8px 8px;scrollbar-width:none}
+.sh-foot{display:flex;align-items:center;gap:8px;padding:10px 16px 14px;border-top:1px solid var(--line);flex:none}
+.sh-foot .h{flex:1;color:var(--muted);font-size:12px}
+.fbtn{font:inherit;font-size:12px;font-weight:600;border:none;border-radius:999px;background:var(--primary);color:var(--on-primary);padding:8px 14px;cursor:pointer}
+.fbtn[disabled]{opacity:.38;cursor:default}
+.obtn{font:inherit;font-size:12px;font-weight:600;border:1px solid var(--line);border-radius:999px;background:transparent;color:var(--fg);padding:7px 12px;cursor:pointer}
+.li{display:flex;gap:10px;align-items:center;padding:8px 10px;border-radius:14px;cursor:pointer;background:transparent;transition:background calc(.2s*var(--slow))}
+.li:hover{background:var(--sch)}
+.li .nm{font-weight:600;font-size:13px}
+.li .sub{font-size:11px;color:var(--muted)}
+.li .cnt{font-family:var(--mono);font-size:11px;color:var(--muted)}
+.li .mid{flex:1;min-width:0;display:grid;gap:3px}
+.cb{width:18px;height:18px;border-radius:4px;border:2px solid var(--muted);flex:none;display:grid;place-items:center;transition:all calc(.15s*var(--slow))}
+.cb.on{background:var(--primary);border-color:var(--primary)}
+.cb.on::after{content:"";width:9px;height:5px;border-left:2px solid var(--on-primary);border-bottom:2px solid var(--on-primary);transform:rotate(-45deg) translate(1px,-1px);animation:pop calc(.25s*var(--slow)) cubic-bezier(.3,1.6,.5,1)}
+.sugbox{margin:2px 2px 8px;border-radius:16px;padding:6px 4px 4px;background:linear-gradient(var(--surface),var(--surface)) padding-box,linear-gradient(120deg,var(--ai1),var(--ai2),var(--ai3)) border-box;border:1.5px solid transparent}
+.sugbox .lab{font-size:11px;font-weight:700;padding:2px 10px 2px;display:flex;gap:6px;align-items:center}
+.why{font-size:11px;color:var(--muted)}
+.why b{color:var(--on-tc);background:var(--tc);font-weight:600;border-radius:4px;padding:0 4px}
+.badge{font-size:10px;font-weight:700;border-radius:999px;padding:1px 7px;background:var(--tc);color:var(--on-tc);white-space:nowrap}
+.divl{font-size:11px;font-weight:700;color:var(--muted);padding:8px 10px 4px;letter-spacing:.05em;text-transform:uppercase}
+.newbtn{display:flex;justify-content:center;gap:6px;align-items:center;border:1px solid var(--line);border-radius:999px;padding:7px;margin:4px 6px 8px;font-weight:600;font-size:12px;cursor:pointer}
+.shim{position:relative;overflow:hidden;background:var(--sch);border-radius:14px;height:46px;margin:4px 2px}
+
+/* details screen */
+.dhero{height:150px;flex:none;position:relative;background:linear-gradient(160deg,#5f7c9b,#2f3b52)}
+.dhero .cv{position:absolute;left:16px;bottom:-34px;width:78px;height:110px;border-radius:10px;box-shadow:0 6px 16px rgba(0,0,0,.3)}
+.dbody{padding:42px 16px 12px;display:grid;gap:10px}
+.dtitle{font-size:18px;font-weight:700;line-height:1.2}
+.actions{display:flex;gap:6px;flex-wrap:wrap}
+.snack{position:absolute;left:12px;right:12px;bottom:14px;background:#2f2d38;color:#f0eef8;border-radius:10px;padding:10px 12px;font-size:12px;display:flex;gap:8px;align-items:center;transform:translateY(140%);transition:transform calc(.35s*var(--slow)) cubic-bezier(.2,.9,.25,1.1)}
+.snack.on{transform:translateY(0)}
+.snack .a{color:#c5bfff;font-weight:700;margin-left:auto;cursor:pointer;white-space:nowrap}
+.snack .mid{flex:1;min-width:0}
+
+/* lists overview */
+.lcard{margin:6px 12px;padding:12px;border-radius:16px;background:var(--sc);display:grid;gap:8px}
+.lcard .top{display:flex;gap:10px;align-items:center}
+.lcard .cv{width:34px;height:46px;border-radius:6px;flex:none}
+.filters{display:flex;gap:6px;overflow-x:auto;padding:0 12px 8px;scrollbar-width:none}
+
+/* flow */
+.flowbar{display:flex;gap:6px;flex-wrap:wrap;margin-top:12px}
+.step{font-size:12px;font-family:var(--mono);border-radius:8px;padding:4px 10px;background:var(--sc);color:var(--muted)}
+.step.on{background:var(--pc);color:var(--on-pc)}
+.flowgrid{display:grid;grid-template-columns:minmax(0,320px) minmax(0,1fr);gap:24px;margin-top:16px;align-items:start}
+@media (max-width:760px){.flowgrid{grid-template-columns:1fr}}
+.flowtext{display:grid;gap:10px;min-width:0}
+.flowtext ol{margin:0;padding-left:20px;display:grid;gap:6px;font-size:14px}
+.flowtext li.on{font-weight:650;color:var(--primary)}
+
+/* tables */
+.tbl{overflow-x:auto;margin-top:14px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+table{border-collapse:collapse;width:100%;font-size:13px;min-width:640px}
+th,td{text-align:left;padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
+tr:last-child td{border-bottom:none}
+code{font-family:var(--mono);font-size:12px;background:var(--sc);padding:1px 5px;border-radius:5px}
+.qs{display:grid;gap:10px;margin-top:14px;counter-reset:q}
+.q{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px 14px;font-size:14px}
+.q b{display:block;margin-bottom:2px}
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* round 2 */
+.picked{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.picked span{font-size:12px;border-radius:8px;padding:3px 10px;background:var(--pc);color:var(--on-pc);font-weight:600}
+.mtext{font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.mtext b{color:var(--fg);font-weight:600}
+.mtext.m b{color:var(--on-tc);background:var(--tc);border-radius:4px;padding:0 4px}
+.tp{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:999px;font-size:10.5px;font-weight:500;background:var(--sch);color:var(--muted);white-space:nowrap}
+.tp.hit{background:var(--tc);color:var(--on-tc);font-weight:600}
+.pills{display:flex;gap:4px;flex-wrap:nowrap;overflow:hidden}
+.dots{display:flex;gap:4px;align-items:center;flex:none}
+.dots i{width:8px;height:8px;border-radius:50%;display:block}
+.dots i.ring{box-shadow:0 0 0 2px var(--surface),0 0 0 3.5px currentColor}
+.dotline{display:flex;gap:7px;align-items:center;font-size:11px;color:var(--muted);min-width:0}
+.dotline span:last-child{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.share{font-size:10px;font-weight:700;border-radius:999px;padding:2px 7px;background:var(--tc);color:var(--on-tc);white-space:nowrap}
+.lc{margin:6px 10px;padding:10px 12px;border-radius:16px;background:var(--sc);display:flex;gap:10px;align-items:flex-start}
+.lc .cv{width:40px;height:56px;border-radius:8px;flex:none}
+.lc .mid{flex:1;min-width:0;display:grid;gap:3px}
+.lc .ov{font-size:10.5px;color:var(--muted)}
+.lc .nm{font-size:14px;font-weight:600}
+.lc .ds{font-size:11.5px;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.lc .ds.one{-webkit-line-clamp:1}
+.lc .ti{font-size:11.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lc .cnt{font-size:12px;color:var(--muted);font-family:var(--mono)}
+.lc .stack{display:flex;margin-top:2px}
+.lc .stack .cv{width:22px;height:30px;border-radius:5px;margin-right:-7px;border:1.5px solid var(--sc)}
+.lc .stack .more{font-size:10.5px;color:var(--muted);margin-left:12px;align-self:center}
+.lc.big{flex-direction:column;gap:8px}
+.lc.big .hd{display:flex;gap:10px;align-items:center;width:100%}
+.lc.big .mtext{width:100%}
+</style>
+
+<div class="wrap">
+  <header class="top">
+    <div>
+      <div class="qtag">CUSTOM LISTS · MOODS · ROUND 2</div>
+      <h1>Moods on custom lists</h1>
+      <p class="lede">Your picks so far: Q1 C (pinned moods plus moods from titles), Q2 A and B together, Q3 B with a new list card. This round: how moods look on sheet rows, and the new list card. Pick one R and one L.</p>
+      <div class="picked"><span>Q1 · C</span><span>Q2 · A + B</span><span>Q3 · B, new card</span></div>
+    </div>
+    <div class="ctrls"><button class="btn" id="slowBtn" aria-pressed="false">Slow motion ×4</button></div>
+  </header>
+
+  <section class="dec">
+    <div class="dec-head"><span class="qtag">PICKED</span><h2>R2 sheet + L1 card without titles</h2></div>
+    <p class="lede">The list card drops titles completely: updated-at, name, description (up to 2 lines), mood pills matching the sheet. A list with neither shows just its name. The toggle still shows the text-line version for comparison.</p>
+    <div class="ctrls" style="margin-top:12px"><button class="btn" id="cardLine" aria-pressed="true">Card moods: line</button><button class="btn" id="cardPills" aria-pressed="false">Card moods: pills</button></div>
+    <div class="opts">
+      <div class="opt rec">
+        <div class="opt-h"><h3>Add-to-list sheet</h3><span class="letter">R2</span></div>
+        <div class="phone" id="p2"></div><button class="btn play" data-play="p2">Play</button>
+      </div>
+      <div class="opt rec">
+        <div class="opt-h"><h3>Lists screen</h3><span class="letter">L1</span></div>
+        <div class="phone" id="l5"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="dec">
+    <div class="dec-head"><span class="qtag">A + B</span><h2>Sheet: suggested box, rows rise into it</h2></div>
+    <p class="lede">The sheet opens with lists in their normal order and a shimmering Suggested box on top. When matching finishes, the 2 best lists lift out of the list and slide up into the box; the rows below close the gap. Other matching lists stay where they are but still show their shared moods. All four phones below use this; only the row style differs. Press Play to replay.</p>
+  </section>
+
+  <section class="dec">
+    <div class="dec-head"><span class="qtag">R</span><h2>How moods look on a sheet row</h2></div>
+    <p class="lede">Adding <b>Frieren</b> (bittersweet, thoughtful, found family). A row shows the list's pinned moods, then moods from its titles. Moods shared with Frieren are highlighted.</p>
+    <div class="opts">
+      <div class="opt rec">
+        <div class="opt-h"><h3>Mood line</h3><span style="display:flex;gap:6px"><span class="rec-pill">Recommended</span><span class="letter">R1</span></span></div>
+        <p class="desc">One quiet text line under the name, joined with dots. Shared moods get a small tint. Row height stays the same as a two-line row today.</p>
+        <ul class="tradeoffs"><li class="pro">Calmest; fits long mood names</li><li class="con">Match is quieter than a pill</li></ul>
+        <div class="phone" id="r1"></div><button class="btn play" data-play="r1">Play</button>
+      </div>
+      <div class="opt">
+        <div class="opt-h"><h3>Soft pills</h3><span class="letter">R2</span></div>
+        <p class="desc">Small filled pills, no outline, one row: shared moods first, at most 2, then "+n".</p>
+        <ul class="tradeoffs"><li class="pro">Reads as tags at a glance</li><li class="con">Long names push "+n" off; hides some moods</li></ul>
+        <div class="phone" id="r2"></div><button class="btn play" data-play="r2">Play</button>
+      </div>
+      <div class="opt">
+        <div class="opt-h"><h3>Color dots</h3><span class="letter">R3</span></div>
+        <p class="desc">Each built-in mood gets a fixed color. A row shows one dot per mood, shared ones ringed, and names only the shared moods.</p>
+        <ul class="tradeoffs"><li class="pro">Compact, scannable</li><li class="con">20 colors to learn; custom moods need a color rule</li></ul>
+        <div class="phone" id="r3"></div><button class="btn play" data-play="r3">Play</button>
+      </div>
+      <div class="opt">
+        <div class="opt-h"><h3>Matches only</h3><span class="letter">R4</span></div>
+        <p class="desc">No moods unless they match. A matching row shows "2 shared" on the right and the shared moods under its name. Other rows look like today.</p>
+        <ul class="tradeoffs"><li class="pro">Cleanest sheet</li><li class="con">Can't see what other lists are about</li></ul>
+        <div class="phone" id="r4"></div><button class="btn play" data-play="r4">Play</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="dec">
+    <div class="dec-head"><span class="qtag">L</span><h2>List card on the Lists screen</h2></div>
+    <p class="lede">Today a card shows its first 3 titles. Each option swaps some of that for the description and moods. Every phone shows the same 4 lists: For Later (no description, no moods), Comfy Reads (both), Hype Fights (moods only), Cry Later (long description).</p>
+    <div class="opts">
+      <div class="opt">
+        <div class="opt-h"><h3>Today</h3><span class="letter">now</span></div>
+        <p class="desc">For reference: updated-at overline, name, count, first 3 titles.</p>
+        <div class="phone" id="l0"></div>
+      </div>
+      <div class="opt rec">
+        <div class="opt-h"><h3>Description, moods, 1 title line</h3><span style="display:flex;gap:6px"><span class="rec-pill">Recommended</span><span class="letter">L1</span></span></div>
+        <p class="desc">Description (1 line), mood line, then titles squeezed into one line: "Laid-Back Camp, Frieren +10". Missing a description or moods: titles fill the space.</p>
+        <ul class="tradeoffs"><li class="pro">Keeps titles; same height as today</li><li class="con">Description cut to 1 line</li></ul>
+        <div class="phone" id="l1"></div>
+      </div>
+      <div class="opt">
+        <div class="opt-h"><h3>Cover stack</h3><span class="letter">L2</span></div>
+        <p class="desc">Description up to 2 lines, soft mood pills, and a row of small covers with "+8" instead of title text.</p>
+        <ul class="tradeoffs"><li class="pro">Most visual</li><li class="con">Taller card; more images to load</li></ul>
+        <div class="phone" id="l2"></div>
+      </div>
+      <div class="opt">
+        <div class="opt-h"><h3>Moods up front</h3><span class="letter">L3</span></div>
+        <p class="desc">Mood chips right under the name (pinned filled, from-titles dashed), description 2 lines, titles only when both are missing.</p>
+        <ul class="tradeoffs"><li class="pro">Moods are the headline</li><li class="con">Drops titles; dashed chips add noise</li></ul>
+        <div class="phone" id="l3"></div>
+      </div>
+      <div class="opt">
+        <div class="opt-h"><h3>Header card</h3><span class="letter">L4</span></div>
+        <p class="desc">Cover, name and count on top; description and mood line under it at full width. Titles only when there is no description.</p>
+        <ul class="tradeoffs"><li class="pro">Room for long descriptions</li><li class="con">Fewer lists per screen</li></ul>
+        <div class="phone" id="l4"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="dec">
+    <div class="dec-head"><span class="qtag">MOTION</span><h2>Animations and Compose APIs</h2></div>
+    <div class="tbl"><table>
+      <thead><tr><th>Moment</th><th>What you see</th><th>Compose</th><th>Timing</th></tr></thead>
+      <tbody>
+        <tr><td>Sheet open</td><td>sheet rises; Suggested box shimmers</td><td><code>ModalBottomSheet</code> (skip partial), <code>aiShimmer()</code></td><td>stock</td></tr>
+        <tr><td>Rows rise into box</td><td>2 best rows lift (shadow) and slide up into the box; rows below close the gap</td><td>one <code>LazyColumn</code>; box header + suggested rows are items keyed by list uuid that move from the "all" section to the "suggested" section; <code>Modifier.animateItem()</code> moves them</td><td>defaultSpatial</td></tr>
+        <tr><td>Lift shadow</td><td>moving rows get a shadow that fades as they land</td><td><code>animateDpAsState</code> on shadow elevation while the item's placement animates</td><td>defaultEffects</td></tr>
+        <tr><td>Shared mood tint</td><td>tint fades in after rows land</td><td><code>animateColorAsState</code></td><td>defaultEffects, short delay</td></tr>
+        <tr><td>Check + count</td><td>checkbox pops, "Add to N lists" rolls</td><td>stock Checkbox, <code>AnimatedContent</code> slide-vertical</td><td>fastSpatial</td></tr>
+      </tbody>
+    </table></div>
+    <p class="desc" style="margin-top:10px">Round 1 (Q1 A/B/C, Q2 C, the Details flow) is the previous version of this page.</p>
+  </section>
+</div>
+
+<script>
+(() => {
+  const $ = (s, r = document) => r.querySelector(s);
+  const S = () => (document.documentElement.style.getPropertyValue('--slow') === '4' ? 4 : 1);
+  const wait = ms => new Promise(r => setTimeout(r, ms * S()));
+  const runs = {};
+  const token = id => (runs[id] = (runs[id] || 0) + 1);
+  const alive = (id, t) => runs[id] === t;
+  $('#slowBtn').addEventListener('click', e => {
+    const on = e.currentTarget.getAttribute('aria-pressed') !== 'true';
+    e.currentTarget.setAttribute('aria-pressed', on);
+    document.documentElement.style.setProperty('--slow', on ? '4' : '1');
+  });
+
+  const grad = ['#c8a2c8,#6d5a8c', '#f2b880,#b0563f', '#7fb3a8,#2f5d62', '#9bb5e0,#3b4f7a', '#e8a0a8,#8c3f52', '#b8c77a,#55693a', '#a8a3d9,#433d78', '#e3c07a,#86662b'];
+  const cv = (i, cls = 'cv') => `<div class="${cls}" style="background:linear-gradient(150deg,${grad[i % grad.length]})"></div>`;
+  const ic = {
+    back: '<svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>',
+    add: '<svg viewBox="0 0 24 24"><path d="M19 13h-6v6h-2v-6H5v-2h6V5h2v6h6z"/></svg>',
+    clock: '<svg viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm4.2 14.2L11 13V7h1.5v5.2l4.5 2.7z"/></svg>',
+  };
+  const MOODCOL = { 'cozy': '#e0a458', 'wholesome': '#7cc47f', 'found family': '#e07a9a', 'bittersweet': '#b08ad8', 'melancholy': '#6f8fcf', 'thoughtful': '#4fb4b0', 'action packed': '#e5634d', 'epic': '#e3b23c', 'high stakes': '#c94f7c', 'spooky': '#8c7bd1', 'mysterious': '#5a76a8', 'dark': '#6b6b7a', 'funny': '#f0c84a' };
+
+  const LISTS = [
+    { id: 'later', name: 'For Later', n: 31, moods: [], derived: [] },
+    { id: 'hype', name: 'Hype Fights', n: 18, moods: ['action packed', 'epic'], derived: ['high stakes'] },
+    { id: 'comfy', name: 'Comfy Reads', n: 12, moods: ['cozy', 'wholesome'], derived: ['found family'] },
+    { id: 'spooky', name: 'Spooky Season', n: 5, moods: ['spooky', 'mysterious'], derived: ['dark'] },
+    { id: 'cry', name: 'Cry Later', n: 7, moods: ['bittersweet', 'melancholy'], derived: ['thoughtful'] },
+    { id: 'found', name: 'Found Family Faves', n: 9, moods: ['found family'], derived: ['funny'] },
+  ];
+  const TM = ['bittersweet', 'thoughtful', 'found family'];
+  const all = l => [...l.moods, ...l.derived];
+  const shared = l => all(l).filter(m => TM.includes(m));
+  const SUG = LISTS.filter(l => shared(l).length).sort((a, b) => shared(b).length - shared(a).length || a.n - b.n).slice(0, 2).map(l => l.id);
+
+  function moodsHTML(l, style) {
+    const ms = all(l), sh = shared(l);
+    if (!ms.length) return '';
+    if (style === 'r1') return `<div class="mtext m">${ms.map(m => sh.includes(m) ? `<b>${m}</b>` : m).join(' · ')}</div>`;
+    if (style === 'r2' || style === 'p2') {
+      const order = [...sh, ...ms.filter(m => !sh.includes(m))];
+      const vis = order.slice(0, 2), rest = order.length - vis.length;
+      return `<div class="pills">${vis.map(m => `<span class="tp ${sh.includes(m) ? 'hit' : ''}">${m}</span>`).join('')}${rest > 0 ? `<span class="tp">+${rest}</span>` : ''}</div>`;
+    }
+    if (style === 'r3') {
+      const dots = ms.map(m => `<i class="${sh.includes(m) ? 'ring' : ''}" style="background:${MOODCOL[m] || '#999'};color:${MOODCOL[m] || '#999'}"></i>`).join('');
+      return `<div class="dotline"><span class="dots">${dots}</span>${sh.length ? `<span>${sh.join(', ')}</span>` : ''}</div>`;
+    }
+    if (style === 'r4') return sh.length ? `<div class="mtext m">${sh.map(m => `<b>${m}</b>`).join(' · ')}</div>` : '';
+  }
+  function rowHTML(l, st) {
+    const sh = shared(l);
+    const trail = st.style === 'r4' && sh.length ? `<span class="share">${sh.length} shared</span>` : `<span class="cnt">${l.n}</span>`;
+    return `<div class="li" data-id="${l.id}"><span class="cb ${st.picked.has(l.id) ? 'on' : ''}"></span>
+      <div class="mid"><div class="nm">${l.name}</div>${moodsHTML(l, st.style)}</div>${trail}</div>`;
+  }
+  function render(st) {
+    const body = $('.sh-body', st.el);
+    const inBox = st.phase === 'done' ? LISTS.filter(l => SUG.includes(l.id)) : [];
+    const rest = LISTS.filter(l => !inBox.includes(l));
+    body.innerHTML = `<div class="sugbox"><div class="lab"><span class="spark">✦</span> ${st.phase === 'done' ? 'Suggested for this title' : 'Finding matching lists…'}</div>
+        ${st.phase === 'done' ? inBox.map(l => rowHTML(l, st)).join('') : '<div class="shim"></div><div class="shim"></div>'}</div>
+      <div class="newbtn">＋ New list</div><div class="divl">All lists</div>` + rest.map(l => rowHTML(l, st)).join('');
+    body.querySelectorAll('.li').forEach(r => r.onclick = () => {
+      const id = r.dataset.id; st.picked.has(id) ? st.picked.delete(id) : st.picked.add(id);
+      $('.cb', r).classList.toggle('on', st.picked.has(id)); foot(st);
+    });
+  }
+  function foot(st) {
+    const n = st.picked.size, b = $('.sh-foot .fbtn', st.el), h = $('.sh-foot .h', st.el);
+    b.disabled = !n;
+    const txt = n ? `Add to ${n} list${n > 1 ? 's' : ''}` : 'Add to lists';
+    if (b.textContent !== txt) { b.textContent = txt; b.animate([{ transform: 'translateY(40%)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220 * S(), easing: 'cubic-bezier(.2,.9,.3,1)' }); }
+    h.textContent = n ? `${n} selected` : 'Pick lists';
+  }
+
+  async function sheetPhone(id) {
+    const t = token(id), el = $('#' + id);
+    el.innerHTML = `<div class="sbar"><span>9:41</span><span>● ● ▮</span></div>
+      <div class="dhero" style="height:120px"></div>
+      <div class="scrim"></div>
+      <div class="sheet"><div class="grab"></div>
+        <div class="sh-h"><div class="t">Add to lists</div><div class="s">Frieren: Beyond Journey's End</div></div>
+        <div class="sh-body"></div>
+        <div class="sh-foot"><span class="h">Pick lists</span><button class="fbtn" disabled>Add to lists</button></div></div>`;
+    const st = { el, style: id, picked: new Set(), phase: 'loading' };
+    render(st);
+    requestAnimationFrame(() => { $('.scrim', el).classList.add('on'); $('.sheet', el).classList.add('on'); });
+    await wait(1500); if (!alive(id, t)) return;
+    const body = $('.sh-body', el);
+    const key = n => n.dataset.id || n.className;
+    const sel = '.li, .divl, .newbtn';
+    const first = new Map([...body.querySelectorAll(sel)].map(n => [key(n), n.getBoundingClientRect()]));
+    st.phase = 'done'; render(st);
+    body.querySelectorAll(sel).forEach(n => {
+      const a = first.get(key(n)), b = n.getBoundingClientRect(); if (!a) return;
+      const dy = a.top - b.top; if (!dy) return;
+      const mover = SUG.includes(n.dataset.id);
+      n.style.position = 'relative'; n.style.zIndex = mover ? 3 : 1;
+      const anim = n.animate(mover
+        ? [{ transform: `translateY(${dy}px) scale(1)`, boxShadow: '0 0 0 rgba(0,0,0,0)', background: 'var(--sch)' },
+           { transform: `translateY(${dy}px) scale(1.03)`, boxShadow: '0 8px 20px rgba(0,0,0,.22)', background: 'var(--sch)', offset: .15 },
+           { transform: 'translateY(0) scale(1.02)', boxShadow: '0 6px 16px rgba(0,0,0,.18)', background: 'var(--sch)', offset: .8 },
+           { transform: 'none', boxShadow: '0 0 0 rgba(0,0,0,0)', background: 'transparent' }]
+        : [{ transform: `translateY(${dy}px)` }, { transform: 'none' }],
+        { duration: (mover ? 700 : 460) * S(), easing: 'cubic-bezier(.2,.9,.25,1.02)', delay: mover ? 0 : 120 * S() });
+      anim.onfinish = () => { n.style.zIndex = ''; };
+    });
+    body.querySelectorAll('.sugbox b, .sugbox .tp.hit, .sugbox .share, .sugbox .ring').forEach(n =>
+      n.animate([{ opacity: .25 }, { opacity: .25, offset: .7 }, { opacity: 1 }], { duration: 900 * S() }));
+  }
+
+  /* ---------- list cards ---------- */
+  const CARDS = [
+    { name: 'For Later', n: 31, upd: 'Dec 7', desc: '', moods: [], derived: [], titles: ['One Piece', 'Vinland Saga', 'Blue Period', 'Dungeon Meshi'], icon: true },
+    { name: 'Comfy Reads', n: 12, upd: 'Dec 6', desc: 'Things to read on a rainy evening with tea.', moods: ['cozy', 'wholesome'], derived: ['found family'], titles: ['Laid-Back Camp', "Frieren: Beyond Journey's End", 'Barakamon', 'Spy x Family'] },
+    { name: 'Hype Fights', n: 18, upd: 'Dec 3', desc: '', moods: ['action packed', 'epic'], derived: ['high stakes'], titles: ['Jujutsu Kaisen', 'Chainsaw Man', 'Kaiju No. 8', 'Sakamoto Days'] },
+    { name: 'Cry Later', n: 7, upd: 'Nov 28', desc: 'Save for when I want to feel something. Do not read these on the bus, learned that the hard way.', moods: ['bittersweet', 'melancholy'], derived: [], titles: ['Your Lie in April', 'Clannad', 'Oyasumi Punpun', 'Orange'] },
+  ];
+  const lead = (c, i) => c.icon ? `<span class="ic" style="width:40px;height:56px;border-radius:8px;background:var(--sch)">${ic.clock}</span>` : cv(i + 1);
+  const moodsOf = c => [...c.moods, ...c.derived];
+  const moodLine = c => moodsOf(c).length ? `<div class="mtext">${[...c.moods.map(m => `<b>${m}</b>`), ...c.derived].join(' · ')}</div>` : '';
+  const squeeze = (c, k = 2) => `${c.titles.slice(0, k).join(', ')}${c.n > k ? ` +${c.n - k}` : ''}`;
+  const titleLines = (c, k) => c.titles.slice(0, k).map(t => `<div class="ti">${t}</div>`).join('');
+  const head = c => `<div class="ov">Updated ${c.upd}</div><div class="nm">${c.name}</div>`;
+  const cardFns = {
+    l0: (c, i) => `<div class="lc">${lead(c, i)}<div class="mid">${head(c)}${titleLines(c, 3)}</div><span class="cnt">(${c.n})</span></div>`,
+    l1: (c, i) => {
+      const filler = 3 - (c.desc ? 1 : 0) - (moodsOf(c).length ? 1 : 0);
+      const titles = filler >= 2 ? titleLines(c, filler) : `<div class="ti">${squeeze(c)}</div>`;
+      return `<div class="lc">${lead(c, i)}<div class="mid">${head(c)}${c.desc ? `<div class="ds one">${c.desc}</div>` : ''}${moodLine(c)}${titles}</div><span class="cnt">(${c.n})</span></div>`;
+    },
+    l5: (c, i) => {
+      const ms = moodsOf(c);
+      const moods = !ms.length ? '' : cardPills
+        ? `<div class="pills" style="flex-wrap:wrap">${ms.map(m => `<span class="tp">${m}</span>`).join('')}</div>`
+        : moodLine(c);
+      return `<div class="lc">${lead(c, i)}<div class="mid">${head(c)}${c.desc ? `<div class="ds">${c.desc}</div>` : ''}${moods}</div><span class="cnt">(${c.n})</span></div>`;
+    },
+    l2: (c, i) => `<div class="lc">${lead(c, i)}<div class="mid">${head(c)}
+        ${c.desc ? `<div class="ds">${c.desc}</div>` : ''}
+        ${moodsOf(c).length ? `<div class="pills">${moodsOf(c).slice(0, 3).map(m => `<span class="tp">${m}</span>`).join('')}</div>` : ''}
+        <div class="stack">${c.titles.slice(0, 4).map((_, k) => cv(k + i + 2)).join('')}<span class="more">${c.n > 4 ? `+${c.n - 4}` : ''}</span></div>
+      </div><span class="cnt">(${c.n})</span></div>`,
+    l3: (c, i) => {
+      const ms = [...c.moods.map(m => [m, 1]), ...c.derived.map(m => [m, 0])];
+      return `<div class="lc">${lead(c, i)}<div class="mid">${head(c)}
+        ${ms.length ? `<div class="chiprow" style="gap:4px">${ms.map(([m, p]) => `<span class="chip sm ${p ? 'fill' : 'derived'}">${m}</span>`).join('')}</div>` : ''}
+        ${c.desc ? `<div class="ds">${c.desc}</div>` : (ms.length ? '' : titleLines(c, 3))}
+      </div><span class="cnt">(${c.n})</span></div>`;
+    },
+    l4: (c, i) => `<div class="lc big"><div class="hd">${lead(c, i)}<div class="mid">${head(c)}<div class="ti">${c.n} titles</div></div></div>
+        ${c.desc ? `<div class="ds" style="font-size:12px">${c.desc}</div>` : `<div class="ti" style="width:100%">${squeeze(c, 3)}</div>`}
+        ${moodLine(c)}</div>`,
+  };
+  function listsPhone(id) {
+    $('#' + id).innerHTML = `<div class="sbar"><span>9:41</span><span>● ● ▮</span></div>
+      <div class="appbar"><span class="ic">${ic.back}</span><span class="t">Custom Lists</span><span class="ic">${ic.add}</span></div>
+      <div class="scroll">${CARDS.map((c, i) => cardFns[id](c, i)).join('')}</div>`;
+  }
+
+  let cardPills = false;
+  const setCard = p => {
+    cardPills = p;
+    $('#cardLine').setAttribute('aria-pressed', !p); $('#cardPills').setAttribute('aria-pressed', p);
+    listsPhone('l5');
+    document.querySelectorAll('#l5 .lc').forEach((n, i) => n.animate([{ opacity: .4, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 260 * S(), delay: i * 40 * S(), fill: 'backwards' }));
+  };
+  $('#cardLine').onclick = () => setCard(false);
+  $('#cardPills').onclick = () => setCard(true);
+  ['p2', 'r1', 'r2', 'r3', 'r4'].forEach(sheetPhone);
+  setCard(true);
+  ['l0', 'l1', 'l2', 'l3', 'l4'].forEach(listsPhone);
+  document.querySelectorAll('[data-play]').forEach(b => b.addEventListener('click', () => sheetPhone(b.dataset.play)));
+})();
+</script>

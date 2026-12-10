@@ -29,6 +29,9 @@ import org.koin.android.ext.android.inject
 
 class MainActivity : BaseMainActivity() {
 
+    override val showExamples: Boolean = BuildConfig.SHOW_EXAMPLES
+    override val skipOnboarding: Boolean = BuildConfig.SKIP_ONBOARDING
+
     val animeDataStoreHandling by inject<AnimeDataStoreHandling>()
     private val castController by inject<CastController>()
     private val navigationActions by inject<NavigationActions>()

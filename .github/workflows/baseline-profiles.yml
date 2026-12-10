@@ -15,6 +15,22 @@ on:
       - 'AnimeWorldbaselineprofile/**'
       - 'MangaWorldbaselineprofile/**'
       - 'NovelWorldbaselineprofile/**'
+      # Merging the profile PR must not retrigger this workflow (regeneration loop); negations must come last.
+      - '!mangaworld/src/main/generated/baselineProfiles/**'
+      - '!animeworld/src/main/generated/baselineProfiles/**'
+      - '!novelworld/src/main/generated/baselineProfiles/**'
+  # PRs that change the profile setup itself: journeys, example sources, test tags, this workflow.
+  # Generate only (the profile PR step is develop-only, macrobenchmarks are dispatch-only).
+  pull_request:
+    paths:
+      - 'MangaWorldbaselineprofile/**'
+      - 'AnimeWorldbaselineprofile/**'
+      - 'NovelWorldbaselineprofile/**'
+      - '.github/workflows/baseline-profiles.yml'
+      - 'buildSrc/src/main/kotlin/plugins/BenchmarkPlugin.kt'
+      - 'kmpuiviews/src/commonMain/kotlin/com/programmersbox/kmpuiviews/presentation/ProfileTags.kt'
+      - 'kmpmodels/src/commonMain/kotlin/com/programmersbox/kmpmodels/ExampleService.kt'
+      - 'sharedutils/jsextensionloader/src/androidMain/res/raw/example_*.js'
 
 # Cancel in-progress runs on the same branch — profile generation is slow
 concurrency:
@@ -25,17 +41,20 @@ jobs:
   generate-baseline-profiles:
     name: Generate Baseline Profiles
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
     timeout-minutes: 120
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup JDK 17
+      - name: Setup JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Set Java Options
         run: echo "JAVA_OPTS=-Xmx8g" >> $GITHUB_ENV
@@ -52,9 +71,26 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Compile everything before any emulator starts. Compiling while the emulator runs starved the
+      # 16 GB runner (the job died mid-dex with no Gradle error). The generate steps below then only
+      # install and run the journeys; their compile tasks are up to date. Stop both daemons and give
+      # the emulator steps a small Gradle heap so the emulator isn't OOM-killed mid-journey.
+      - name: Build apps and profile journeys
+        run: >
+          ./gradlew
+          :mangaworld:assembleNoFirebaseNonMinifiedRelease :MangaWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
+          :animeworld:assembleNoFirebaseNonMinifiedRelease :AnimeWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
+          :novelworld:assembleNoFirebaseNonMinifiedRelease :NovelWorldbaselineprofile:assembleNoFirebaseNonMinifiedRelease
+          && ./gradlew --stop
+          && (pkill -f KotlinCompileDaemon || true)
+
+      # -gpu guest renders inside the emulator. With swiftshader_indirect the emulator host process
+      # died silently right after the app's first heavy (blurred) frame, failing the startup journey.
       # Generate profiles for all three apps in one emulator session.
       # useConnectedDevices = true in BenchmarkPlugin — the emulator runner provides the device.
-      # noFirebase flavor: no google-services.json needed; CI sets no applicationIdSuffix.
+      # mergeIntoMain = true leaves only the global generateBaselineProfile task; each app limits it to the
+      # noFirebase variant (baselineProfile.variants in <app>/build.gradle.kts).
+      # noFirebase flavor: no google-services.json needed. App id = <base>.noFirebase; tests read it from androidx.benchmark.targetPackageName.
       - name: Generate Baseline Profiles (MangaWorld)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -62,9 +98,13 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :mangaworld:generateNoFirebaseReleaseBaselineProfile
+          script: |
+            nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-mangaworld.txt" 2>&1 &
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :mangaworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (AnimeWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -73,9 +113,13 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :animeworld:generateNoFirebaseReleaseBaselineProfile
+          script: |
+            nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-animeworld.txt" 2>&1 &
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :animeworld:generateBaselineProfile
 
       - name: Generate Baseline Profiles (NovelWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -84,25 +128,61 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: ./gradlew :novelworld:generateNoFirebaseReleaseBaselineProfile
+          script: |
+            nohup adb logcat -v threadtime > "$RUNNER_TEMP/logcat-novelworld.txt" 2>&1 &
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :novelworld:generateBaselineProfile
 
-      # Commit generated baseline-prof.txt files back to the branch.
-      # The plugin writes to: <app>/src/release/generated/baselineProfiles/baseline-prof.txt
-      - name: Commit generated profiles
+      # If a generate step dies, show whether the kernel OOM-killed the emulator or Gradle.
+      - name: Memory diagnostics
+        if: failure()
         run: |
+          free -m
+          sudo dmesg | grep -iE "killed process|out of memory" | tail -20 || true
+
+      - name: Upload failure diagnostics
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: baseline-profile-diagnostics
+          path: |
+            ${{ runner.temp }}/logcat-*.txt
+            */build/reports/androidTests/
+            */build/outputs/androidTest-results/
+            /tmp/android-runner/
+          retention-days: 14
+
+      # Land generated baseline-prof.txt files via a PR (develop is protected, direct push is not allowed).
+      # The plugin writes to: <app>/src/main/generated/baselineProfiles/baseline-prof.txt
+      # Requires the repo setting "Allow GitHub Actions to create and approve pull requests"
+      # (Settings > Actions > General > Workflow permissions) to be on.
+      # Branch dispatch runs only generate + upload the artifact.
+      - name: Open PR with generated profiles
+        if: github.ref == 'refs/heads/develop'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          PATHS="mangaworld/src/main/generated/baselineProfiles/ animeworld/src/main/generated/baselineProfiles/ novelworld/src/main/generated/baselineProfiles/"
+          if [ -z "$(git status --porcelain -- $PATHS)" ]; then
+            echo "No profile changes to commit."
+            exit 0
+          fi
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add \
-            mangaworld/src/*/generated/baselineProfiles/ \
-            animeworld/src/*/generated/baselineProfiles/ \
-            novelworld/src/*/generated/baselineProfiles/
-          if git diff --staged --quiet; then
-            echo "No profile changes to commit."
+          git checkout -B chore/baseline-profiles
+          git add $PATHS
+          git commit -m "chore(perf): regenerate baseline profiles"
+          git push -f origin chore/baseline-profiles
+          STATE=$(gh pr view chore/baseline-profiles --json state -q .state 2>/dev/null || true)
+          if [ "$STATE" = "OPEN" ]; then
+            echo "Open PR already exists; branch updated."
           else
-            git commit -m "chore(perf): regenerate baseline profiles [skip ci]"
-            git push
+            gh pr create --base develop --head chore/baseline-profiles \
+              --title "chore(perf): regenerate baseline profiles" \
+              --body "Regenerated baseline profiles for MangaWorld, AnimeWorld and NovelWorld. Note: PRs opened by GITHUB_TOKEN do not trigger the required APK checks. Close and reopen this PR to start them, or merge as admin."
           fi
 
       - name: Upload generated profiles as artifact
@@ -111,27 +191,30 @@ jobs:
         with:
           name: baseline-profiles
           path: |
-            mangaworld/src/*/generated/baselineProfiles/
-            animeworld/src/*/generated/baselineProfiles/
-            novelworld/src/*/generated/baselineProfiles/
+            mangaworld/src/main/generated/baselineProfiles/
+            animeworld/src/main/generated/baselineProfiles/
+            novelworld/src/main/generated/baselineProfiles/
           retention-days: 30
 
   macrobenchmarks:
     name: Macrobenchmarks
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     timeout-minutes: 120
-    # Run after profiles are generated so we measure the freshly-committed profile
+    # On demand only; runs after profile generation
+    if: github.event_name == 'workflow_dispatch'
     needs: generate-baseline-profiles
 
     steps:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Setup JDK 17
+      - name: Setup JDK 21
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: 17
+          java-version: 21
 
       - name: Set Java Options
         run: echo "JAVA_OPTS=-Xmx8g" >> $GITHUB_ENV
@@ -147,6 +230,16 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # Same as the generate job: compile before any emulator starts, or R8 starves the runner.
+      - name: Build apps and benchmarks
+        run: >
+          ./gradlew
+          :mangaworld:assembleNoFirebaseBenchmarkRelease :MangaWorldbaselineprofile:assembleNoFirebaseBenchmarkRelease
+          :animeworld:assembleNoFirebaseBenchmarkRelease :AnimeWorldbaselineprofile:assembleNoFirebaseBenchmarkRelease
+          :novelworld:assembleNoFirebaseBenchmarkRelease :NovelWorldbaselineprofile:assembleNoFirebaseBenchmarkRelease
+          && ./gradlew --stop
+          && (pkill -f KotlinCompileDaemon || true)
+
       - name: Run Macrobenchmarks (MangaWorld)
         uses: reactivecircus/android-emulator-runner@v2
         with:
@@ -154,11 +247,14 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :MangaWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :MangaWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
       - name: Run Macrobenchmarks (AnimeWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -167,11 +263,14 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :AnimeWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :AnimeWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
       - name: Run Macrobenchmarks (NovelWorld)
         uses: reactivecircus/android-emulator-runner@v2
@@ -180,11 +279,14 @@ jobs:
           arch: x86_64
           profile: pixel_6
           target: default
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          ram-size: 4096M
+          cores: 4
+          emulator-options: -no-snapshot-save -no-window -gpu guest -noaudio -no-boot-anim -camera-back none
           disable-animations: true
           script: >
-            ./gradlew :NovelWorldbaselineprofile:connectedNoFirebaseReleaseAndroidTest
+            ./gradlew -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m" :NovelWorldbaselineprofile:connectedNoFirebaseBenchmarkReleaseAndroidTest
             -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.enabledRules=Macrobenchmark
+            -Pandroid.testInstrumentationRunnerArguments.androidx.benchmark.suppressErrors=EMULATOR
 
       # Results JSON land here; upload even on failure to preserve regression data
       - name: Upload MangaWorld benchmark results
