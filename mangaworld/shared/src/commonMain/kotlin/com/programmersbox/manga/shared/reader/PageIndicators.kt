@@ -94,11 +94,12 @@ internal val PageIndicatorStyle.label: String
         PageIndicatorStyle.Ring -> "Progress ring"
         PageIndicatorStyle.Wavy -> "Wavy line"
         PageIndicatorStyle.Dots -> "Dot window"
+        PageIndicatorStyle.None -> "None"
     }
 
 /**
- * Everything the reader draws to show the current page: the top progress line (every style; Segments splits it
- * per page) plus the chosen [style]'s overlay. Tapping an indicator calls [onOpenPages]; the scrubber and the
+ * Everything the reader draws to show the current page: the top progress line (every style but None; Segments
+ * splits it per page) plus the chosen [style]'s overlay. [PageIndicatorStyle.None] draws nothing. Tapping an indicator calls [onOpenPages]; the scrubber and the
  * rail jump with [onJumpToPage] (0-based, within the chapter).
  *
  * [pageThumbnail] draws a page (0-based) for the scrubber's drag bubble.
@@ -131,6 +132,8 @@ internal fun PageIndicatorOverlay(
         }
     }
     val active = showItems || recentlyTurned
+
+    if (style == PageIndicatorStyle.None) return
 
     Box(modifier.fillMaxSize()) {
         if (style == PageIndicatorStyle.Segments && usesSegments(pages)) {
@@ -249,7 +252,7 @@ internal fun PageIndicatorOverlay(
             )
 
             PageIndicatorStyle.Classic, PageIndicatorStyle.Segments, PageIndicatorStyle.LineOnly,
-            PageIndicatorStyle.Wavy -> Unit
+            PageIndicatorStyle.Wavy, PageIndicatorStyle.None -> Unit
         }
     }
 }

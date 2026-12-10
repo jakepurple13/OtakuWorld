@@ -49,4 +49,5 @@ enum PageIndicatorStyle {
   Ring = 8;
   Wavy = 9;
   Dots = 10;
+  None = 11;
 }

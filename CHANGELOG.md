@@ -257,6 +257,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   top progress line that ripples while you turn pages and lies flat when you stop. **Dot window**
   shows about 7 dots that slide as you read; the current dot stretches into a pill with the page
   number ([#2735](https://github.com/jakepurple13/OtakuWorld/pull/2735))
+- Reader: a **None** page number style hides every page indicator, top progress line included.
+  The floating bar's Pages item still follows its own switch
 
 #### Improvements
 
