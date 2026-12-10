@@ -6,6 +6,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -28,6 +29,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
+import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import kotlin.test.Test
@@ -225,16 +227,50 @@ class TranslateOptionsUiTest {
 
     @Test
     fun retranslatePage_callsWithVisibleUrl_andSaysEditsAreLost() = runComposeUiTest {
-        val fake = FakeTranslation(enabled = true)
+        val fake = FakeTranslation(enabled = true).apply { state("p3").value = PageStage.NoText }
         setContent { TranslateOptionsContent(fake, visibleUrl = { "p3" }) }
         onNodeWithText("Reads this page again. Edits on it are lost.").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Button))
         onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).performClick()
         assertEquals("retranslatePage:p3", fake.calls.last())
     }
 
     @Test
+    fun retranslatePage_tap_dismissesThePopover() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p3").value = PageStage.SameLanguage }
+        var dismissed = 0
+        setContent { TranslateOptionsContent(fake, visibleUrl = { "p3" }, onDismiss = { dismissed++ }) }
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).performClick()
+        assertEquals("retranslatePage:p3", fake.calls.last())
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun retranslatePage_disabledWhileTheVisiblePageRuns() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p3").value = PageStage.Finding }
+        var dismissed = 0
+        setContent { TranslateOptionsContent(fake, visibleUrl = { "p3" }, onDismiss = { dismissed++ }) }
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).assertIsNotEnabled()
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).performClick()
+        assertTrue(fake.calls.none { it.startsWith("retranslatePage") })
+        assertEquals(0, dismissed)
+
+        fake.state("p3").value = PageStage.Failed("offline")
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun rememberSub_saysWhatItKeeps() = runComposeUiTest {
+        val fake = FakeTranslation()
+        fake.languages.value = PageLanguages("ja", "en", "en", null, true)
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithText("Keeps Japanese \u2192 English here").assertIsDisplayed()
+    }
+
+    @Test
     fun retranslateAndShowOriginal_disabledWhileOff() = runComposeUiTest {
-        val fake = FakeTranslation(enabled = false)
+        val fake = FakeTranslation(enabled = false).apply { state("p3").value = PageStage.NoText }
         setContent { TranslateOptionsContent(fake, visibleUrl = { "p3" }) }
         onNodeWithTag(TRANSLATE_RETRANSLATE_PAGE_TAG).assertIsNotEnabled()
         onNodeWithTag(TRANSLATE_SHOW_ORIGINAL_TAG).assertIsNotEnabled()

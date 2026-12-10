@@ -50,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,10 +63,12 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.builtInReaderLanguages
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -113,7 +116,7 @@ internal fun TranslateOptionsPopup(translation: ReaderTranslation, visibleUrl: (
                 alpha = p
             }
         ) {
-            TranslateOptionsContent(translation, visibleUrl = visibleUrl)
+            TranslateOptionsContent(translation, visibleUrl = visibleUrl, onDismiss = onDismiss)
         }
     }
 }
@@ -148,6 +151,8 @@ internal fun TranslateOptionsContent(
     translation: ReaderTranslation,
     modifier: Modifier = Modifier,
     visibleUrl: () -> String? = { null },
+    /** Closes the popover after Retranslate page, so the page's scan sweep shows. */
+    onDismiss: () -> Unit = {},
 ) {
     val languages = translation.languages.collectAsState().value ?: return
     val style = translation.style.collectAsState().value ?: LetterStyle()
@@ -249,7 +254,7 @@ internal fun TranslateOptionsContent(
         }
         OptionSwitchRow(
             title = "Remember for this title",
-            sub = "${languages.source?.let(::languageName) ?: "Auto-detect"} \u2192 ${languages.target?.let(::languageName) ?: "Not set"}",
+            sub = "Keeps ${languages.source?.let(::languageName) ?: "Auto-detect"} \u2192 ${languages.target?.let(::languageName) ?: "Not set"} here",
             checked = rememberTitle,
             // Only changes how the next pick is kept; the controller saves or forgets the pair.
             onCheckedChange = {
@@ -266,13 +271,20 @@ internal fun TranslateOptionsContent(
             tag = TRANSLATE_SHOW_ORIGINAL_TAG,
             enabled = on,
         )
+        val pageUrl = visibleUrl()
+        val pageStage by remember(pageUrl) { pageUrl?.let(translation::pageState) ?: MutableStateFlow(null) }.collectAsState()
+        // Only a finished page can be read again; the controller ignores it otherwise.
+        val canRetranslate = on && pageUrl != null && pageStage.isFinished()
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clickable(enabled = on) { visibleUrl()?.let(translation::retranslatePage) }
+                .clickable(enabled = canRetranslate, role = Role.Button) {
+                    translation.retranslatePage(pageUrl ?: return@clickable)
+                    onDismiss()
+                }
                 .testTag(TRANSLATE_RETRANSLATE_PAGE_TAG),
         ) {
-            val alpha = if (on) 1f else .38f
+            val alpha = if (canRetranslate) 1f else .38f
             Text(
                 "Retranslate page",
                 style = MaterialTheme.typography.bodyMedium,
@@ -285,6 +297,11 @@ internal fun TranslateOptionsContent(
             )
         }
     }
+}
+
+private fun PageStage?.isFinished() = when (this) {
+    is PageStage.Done, PageStage.NoText, PageStage.SameLanguage, is PageStage.Failed -> true
+    else -> false
 }
 
 @Composable
