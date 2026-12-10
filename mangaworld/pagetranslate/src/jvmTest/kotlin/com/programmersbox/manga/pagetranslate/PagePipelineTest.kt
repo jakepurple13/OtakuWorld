@@ -11,9 +11,17 @@ import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import com.programmersbox.manga.pagetranslate.stage.TextDetector
 import com.programmersbox.manga.pagetranslate.stage.TextReader
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.runTest
 import kotlin.io.path.createTempDirectory
+import kotlin.time.Duration.Companion.minutes
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
@@ -27,12 +35,14 @@ class PagePipelineTest {
         val detected: String? = null,
         val fail: Throwable? = null,
         val reply: (String) -> String = { "T:$it" },
+        val hang: Boolean = false,
     ) : TranslationHandler {
         val calls = mutableListOf<Triple<String, String, String>>()
         override fun translateDescription(textToTranslate: String, progress: (Boolean) -> Unit, translatedText: (String) -> Unit) = Unit
         override suspend fun translate(textToTranslate: String) = textToTranslate
         override suspend fun translate(text: String, source: String, target: String): String {
             calls += Triple(text, source, target)
+            if (hang) awaitCancellation()
             fail?.let { throw it }
             return reply(text)
         }
@@ -72,6 +82,20 @@ class PagePipelineTest {
         }
 
         override fun close() = Unit
+    }
+
+    private class Packs(val missing: List<String>, val onDownload: suspend (String) -> Unit = {}) : LanguagePacks {
+        val asked = mutableListOf<Pair<String, String>>()
+        val downloads = mutableListOf<String>()
+        override suspend fun missing(source: String, target: String): List<String> {
+            asked += source to target
+            return missing
+        }
+
+        override suspend fun download(code: String) {
+            downloads += code
+            onDownload(code)
+        }
     }
 
     private fun reads(vararg texts: String) = { _: SourceScript, b: List<Bubble> ->
@@ -312,5 +336,76 @@ class PagePipelineTest {
         val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(reply = { "" }), cache())
             .run("u", img, "fr", "en").toList()
         assertEquals("", assertIs<PageStage.Done>(out.last()).result.bubbles.single().translation)
+    }
+
+    @Test
+    fun packMissing_downloadsOnce_beforeTranslating() = runTest {
+        val packs = Packs(listOf("ja"))
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val out = PagePipeline(stages, Translator(), cache(), packs, StandardTestDispatcher(testScheduler))
+            .run("u", img, "ja", "en-US").toList()
+        val found = assertIs<PageStage.Found>(out[1])
+        assertEquals(
+            listOf(
+                PageStage.Finding,
+                found,
+                PageStage.DownloadingPack("ja"),
+                PageStage.Translating(found.bubbles, 2, 2, done = 0, total = 1),
+                PageStage.Translating(found.bubbles, 2, 2, done = 1, total = 1),
+                PageStage.Lettering,
+            ),
+            out.dropLast(1),
+        )
+        assertIs<PageStage.Done>(out.last())
+        assertEquals(listOf("ja" to "en"), packs.asked)
+        assertEquals(listOf("ja"), packs.downloads)
+    }
+
+    @Test
+    fun packPresent_noDownloadStage_andNoDownload() = runTest {
+        val packs = Packs(emptyList())
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(), cache(), packs, StandardTestDispatcher(testScheduler))
+            .run("u", img, "fr", "en").toList()
+        assertTrue(out.none { it is PageStage.DownloadingPack })
+        assertIs<PageStage.Done>(out.last())
+        assertTrue(packs.downloads.isEmpty())
+    }
+
+    @Test
+    fun packDownloadNeverFinishes_failsRetryable_afterPackTimeout() = runTest {
+        val tr = Translator()
+        val packs = Packs(listOf("ja")) { awaitCancellation() }
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("あ")), tr, cache(), packs, StandardTestDispatcher(testScheduler))
+            .run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.DownloadingPack("ja"), out[out.size - 2])
+        assertEquals(
+            PageStage.Failed("Couldn't download the Japanese pack. Check your connection and retry.", retryable = true),
+            out.last(),
+        )
+        assertEquals(PagePipeline.PACK_TIMEOUT.inWholeMilliseconds, currentTime)
+        assertTrue(tr.calls.isEmpty())
+    }
+
+    @Test
+    fun translateCallHangs_failsRetryable_afterTranslateTimeout() = runTest {
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("a")), Translator(hang = true), cache(), dispatcher = StandardTestDispatcher(testScheduler))
+            .run("u", img, "fr", "en").toList()
+        assertEquals(PageStage.Failed("Translation timed out", retryable = true), out.last())
+        assertEquals(PagePipeline.TRANSLATE_TIMEOUT.inWholeMilliseconds, currentTime)
+    }
+
+    @Test
+    fun cancelledDuringPackDownload_emitsNoFailed() = runTest {
+        val packs = Packs(listOf("ja")) { awaitCancellation() }
+        val out = mutableListOf<PageStage>()
+        val job = launch {
+            PagePipeline(Stages(listOf(bubble(0)), reads("あ")), Translator(), cache(), packs, StandardTestDispatcher(testScheduler))
+                .run("u", img, "ja", "en").toList(out)
+        }
+        advanceTimeBy(1.minutes)
+        assertEquals(PageStage.DownloadingPack("ja"), out.last())
+        job.cancelAndJoin()
+        advanceUntilIdle()
+        assertTrue(out.none { it is PageStage.Failed })
     }
 }

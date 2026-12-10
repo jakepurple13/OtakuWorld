@@ -1,0 +1,25 @@
+package com.programmersbox.manga.pagetranslate
+
+import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+
+/**
+ * The translator's offline language packs (ML Kit on Android). [PagePipeline] downloads missing
+ * packs as their own step before translating. Engines without packs (desktop Ollama and Custom)
+ * use [NoLanguagePacks].
+ */
+interface LanguagePacks {
+    /** Primary subtags out of [source] and [target] whose pack isn't on the device, in that order. */
+    suspend fun missing(source: String, target: String): List<String>
+
+    /** Downloads [code]'s pack and returns once it is on the device. Throws if the download fails. */
+    suspend fun download(code: String)
+}
+
+/** Nothing to download. */
+object NoLanguagePacks : LanguagePacks {
+    override suspend fun missing(source: String, target: String): List<String> = emptyList()
+    override suspend fun download(code: String) = Unit
+}
+
+/** English name for a pack's [code] (e.g. "ja" -> "Japanese"), or the code when it isn't known. */
+fun packLanguageName(code: String): String = TranslationLanguages.byCode(code)?.englishName ?: code

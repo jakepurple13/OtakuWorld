@@ -160,6 +160,8 @@ private fun TranslateOverlay(url: String, stage: PageStage?, modifier: Modifier)
     val last = remember(url) { arrayOfNulls<BubbleProgress>(1) }
     val outlines = when (stage) {
         is PageStage.Found -> BubbleProgress(stage.bubbles, stage.width, stage.height, done = null)
+        // The pack downloads between Found and Translating: keep the found outlines meanwhile.
+        is PageStage.DownloadingPack -> last[0]
         is PageStage.Translating -> BubbleProgress(stage.bubbles, stage.width, stage.height, stage.done)
         PageStage.Lettering -> last[0]?.let { it.copy(done = it.bubbles.size) }
         else -> null

@@ -35,6 +35,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
@@ -73,6 +74,12 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
     is PageStage.Found -> ChipMessage(
         "Reading ${stage.bubbles.size} ${if (stage.bubbles.size == 1) "bubble" else "bubbles"}",
         ChipProgress(ChipStep.Read),
+    )
+
+    // ML Kit reports no download progress: the Translate segment runs indeterminate.
+    is PageStage.DownloadingPack -> ChipMessage(
+        "Downloading ${packLanguageName(stage.language)} pack",
+        ChipProgress(ChipStep.Translate),
     )
 
     is PageStage.Translating -> ChipMessage(

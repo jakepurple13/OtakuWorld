@@ -39,6 +39,19 @@ class TranslateChipTest {
     }
 
     @Test
+    fun downloadingPack_namesLanguage_onIndeterminateTranslateStep() {
+        assertEquals(
+            ChipMessage("Downloading Japanese pack", ChipProgress(ChipStep.Translate)),
+            chipMessage(PageStage.DownloadingPack("ja"), 3, emptyList()),
+        )
+        // Unknown codes show as they are.
+        assertEquals(
+            ChipMessage("Downloading xx pack", ChipProgress(ChipStep.Translate)),
+            chipMessage(PageStage.DownloadingPack("xx"), 3, emptyList()),
+        )
+    }
+
+    @Test
     fun noText_hasNoSteps() {
         assertEquals(ChipMessage("No text on this page", autoHide = true), chipMessage(PageStage.NoText, 3, emptyList()))
     }

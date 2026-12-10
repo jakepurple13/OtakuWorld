@@ -10,6 +10,8 @@ sealed interface PageStage {
      * [sourceLang] is the language the text was read as (primary subtag), stated or detected.
      */
     data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int, val sourceLang: String? = null) : PageStage
+    /** The translator's pack for [language] (a primary subtag, e.g. "ja") is downloading; comes before [Translating]. */
+    data class DownloadingPack(val language: String) : PageStage
     /**
      * [bubbles] are being translated in order: the first [done] of [total] have their translation.
      * Emitted once at 0 and again after each bubble. Same boxes and image size as [Found].

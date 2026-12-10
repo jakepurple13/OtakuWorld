@@ -1,5 +1,7 @@
 package com.programmersbox.manga.pagetranslate.di
 
+import com.programmersbox.manga.pagetranslate.LanguagePacks
+import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
@@ -45,7 +47,8 @@ fun pageTranslateModule(
 internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
     single<PageTranslationControllerFactory> {
         val koinScope = this
-        val pipeline = PagePipeline(get<StageFactory>(), get(), get())
+        // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
+        val pipeline = PagePipeline(get<StageFactory>(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks)
         val loader = get<PageImageLoader>()
         PageTranslationControllerFactory { scope, headers ->
             PageTranslationController(
