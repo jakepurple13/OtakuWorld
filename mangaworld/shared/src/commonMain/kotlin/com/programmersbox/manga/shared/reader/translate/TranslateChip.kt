@@ -79,7 +79,7 @@ internal fun TranslateStatusChip(
     val enabled by translation.enabled.collectAsState()
     val url = pages.getOrNull(currentPage)
     val message = if (enabled && url != null) {
-        val stage by remember(url) { translation.pageState(url) }.collectAsState()
+        val stage by remember(translation, url) { translation.pageState(url) }.collectAsState()
         val ahead = remember(pages, currentPage) { pages.drop(currentPage + 1).take(2) }
         val aheadDone by remember(ahead) {
             if (ahead.isEmpty()) flowOf(emptyList())
@@ -92,11 +92,12 @@ internal fun TranslateStatusChip(
         null
     }
 
-    var hidden by remember { mutableStateOf<ChipMessage?>(null) }
-    LaunchedEffect(message) {
+    // Hidden per page: an equal message on another page shows again.
+    var hidden by remember { mutableStateOf<Pair<String?, ChipMessage>?>(null) }
+    LaunchedEffect(url, message) {
         if (message?.autoHide == true) {
             delay(CHIP_HIDE_MILLIS)
-            hidden = message
+            hidden = url to message
         }
     }
     // Keeps the last message on screen while the chip animates out.
@@ -105,7 +106,7 @@ internal fun TranslateStatusChip(
     val rise = with(LocalDensity.current) { 10.dp.roundToPx() }
 
     AnimatedVisibility(
-        visible = message != null && message != hidden,
+        visible = message != null && hidden != (url to message),
         enter = fadeIn(tween(CHIP_RISE_MILLIS)) + slideInVertically(tween(CHIP_RISE_MILLIS)) { rise },
         exit = fadeOut(tween(CHIP_RISE_MILLIS)),
         modifier = modifier,

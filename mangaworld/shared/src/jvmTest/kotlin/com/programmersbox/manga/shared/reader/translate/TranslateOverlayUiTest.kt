@@ -4,7 +4,17 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.painter.ColorPainter
+import androidx.compose.ui.graphics.painter.Painter
+import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.Box as PageBox
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
@@ -32,14 +42,26 @@ class TranslateOverlayUiTest {
 
     private fun done(url: String) = PageStage.Done(PageResult(url, 10, 10, "ja", "en", emptyList()), "/r.png", "/c.png")
 
-    /** A page whose image slot shows the URL it was given, plus the chip for page 3. */
-    @androidx.compose.runtime.Composable
-    private fun Reader(translation: ReaderTranslation, onTap: () -> Unit = {}) {
-        Box(Modifier.clickable(onClick = onTap)) {
-            TranslatedPage(url = "p2", translation = translation, headers = emptyMap(), zoomed = { false }) { shown ->
+    /**
+     * Page 3 whose image slot shows the URL it was given, plus the chip for [currentPage].
+     * [rendered] stands in for decoding the lettered page; null = not decoded yet.
+     */
+    @Composable
+    private fun Reader(
+        translation: ReaderTranslation,
+        rendered: () -> Painter? = { ColorPainter(Color.Red) },
+        currentPage: () -> Int = { 2 },
+    ) {
+        Box {
+            TranslatedPage(
+                url = "p2",
+                translation = translation,
+                zoomed = { false },
+                renderedPainter = { rendered() },
+            ) { shown, _ ->
                 Box(Modifier.size(200.dp).testTag("page")) { Text("image:$shown") }
             }
-            TranslateStatusChip(translation = translation, pages = pages, currentPage = 2)
+            TranslateStatusChip(translation = translation, pages = pages, currentPage = currentPage())
         }
     }
 
@@ -71,7 +93,7 @@ class TranslateOverlayUiTest {
         var taps = 0
         setContent {
             Box(Modifier.clickable { taps++ }) {
-                TranslatedPage(url = "p2", translation = fake, headers = emptyMap(), zoomed = { false }) { shown ->
+                TranslatedPage(url = "p2", translation = fake, zoomed = { false }) { shown, _ ->
                     Box(Modifier.size(200.dp).testTag("page")) { Text("image:$shown") }
                 }
             }
@@ -125,6 +147,69 @@ class TranslateOverlayUiTest {
         mainClock.advanceTimeBy(500)
         onNodeWithText("image:rendered:p2").assertIsDisplayed()
         onNodeWithText("Translated · pages 4 and 5 ready").assertIsDisplayed()
+    }
+
+    @Test
+    fun done_keepsOriginalUntilLetteredPageDecoded_thenWipesAndSwaps() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.Finding }
+        var decoded by mutableStateOf<Painter?>(null)
+        setContent { Reader(fake, rendered = { decoded }) }
+        mainClock.advanceTimeBy(100)
+
+        fake.state("p2").value =
+            PageStage.Done(PageResult("p2", 10, 10, "ja", "en", listOf(bubble, bubble.copy(id = 1))), "/r.png", "/c.png")
+        mainClock.advanceTimeBy(2_000)
+        // Not decoded: the original stays, nothing is drawn over it.
+        onNodeWithText("image:p2").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+
+        decoded = ColorPainter(Color.Red)
+        mainClock.advanceTimeBy(200)
+        // Wiping: the lettered page is drawn over the original, which is still loaded underneath.
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("image:p2").assertIsDisplayed()
+
+        // 120 ms stagger + 350 ms wipe for the second bubble, then the swap.
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        // The overlay keeps covering until the loader reports the lettered page shown.
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun overlayLeaves_whenLoaderReportsLetteredPageShown() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = done("p2") }
+        setContent {
+            TranslatedPage(url = "p2", translation = fake, zoomed = { false }, renderedPainter = { ColorPainter(Color.Red) }) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp)) { Text("image:$shown") }
+            }
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun chip_showsAgain_forEqualMessageOnAnotherPage() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val fake = FakeTranslation(enabled = true).apply {
+            state("p2").value = PageStage.NoText
+            state("p3").value = PageStage.NoText
+        }
+        var page by mutableStateOf(2)
+        setContent { Reader(fake, currentPage = { page }) }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("No text on this page").assertIsDisplayed()
+        mainClock.advanceTimeBy(4_000)
+        onNodeWithText("No text on this page").assertDoesNotExist()
+
+        page = 3
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("No text on this page").assertIsDisplayed()
     }
 
     @Test

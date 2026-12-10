@@ -167,11 +167,8 @@ private fun ModelsStep(missing: List<ModelFile>, translation: ReaderTranslation)
                     when (it) {
                         is ModelDownload.Progress -> progress[it.file] = it.fraction
                         is ModelDownload.Failed -> error = "${it.file}: ${it.message}"
-                        ModelDownload.Done -> {
-                            missing.forEach { file -> progress[file.name] = 1f }
-                            // Models were the last thing missing: turn translation on.
-                            translation.toggle()
-                        }
+                        // The controller turns translation on and closes this sheet itself.
+                        ModelDownload.Done -> missing.forEach { file -> progress[file.name] = 1f }
                     }
                 }
                 running = false

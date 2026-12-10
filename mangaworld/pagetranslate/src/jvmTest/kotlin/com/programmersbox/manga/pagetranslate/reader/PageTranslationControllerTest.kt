@@ -23,6 +23,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -435,5 +436,33 @@ class PageTranslationControllerTest {
         c.toggle()
         runCurrent()
         assertEquals("file:///Users/me/Library/Application%20Support/r-p0.png", c.displayUrl("p0"))
+    }
+
+    @Test
+    fun downloadDone_fromSetup_turnsTranslationOn_evenIfCollectorStopsAtDone() = runTest {
+        val runner = Runner()
+        val c = controller(runner, modelsDir = tmp())
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertIs<SetupNeed.Models>(c.needsSetup.value)
+
+        // The setup sheet's scope goes away as soon as Done arrives.
+        c.downloadModels().first { it == ModelDownload.Done }
+        runCurrent()
+        assertNull(c.needsSetup.value)
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+    }
+
+    @Test
+    fun downloadDone_withoutSetup_doesNotTurnOn() = runTest {
+        val c = controller(Runner(), modelsDir = tmp())
+        c.open("item", "ja")
+        runCurrent()
+        c.downloadModels().toList()
+        runCurrent()
+        assertFalse(c.enabled.value)
     }
 }

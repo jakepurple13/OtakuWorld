@@ -272,11 +272,11 @@ private fun ZoomableImage(
         TranslatedPage(
             url = painter,
             translation = translationHost?.translation,
-            headers = headers,
             zoomed = translationHost?.zoomed ?: { false },
             modifier = Modifier.align(Alignment.Center),
-        ) { shown ->
-            key(retry) {
+        ) { shown, onShown ->
+            // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded
+            key(retry, shown) {
                 imageLoaderType.Composed(
                     painter = shown,
                     colorFilter = colorFilter,
@@ -284,8 +284,9 @@ private fun ZoomableImage(
                     contentScale = contentScale,
                     headers = headers,
                     aspectRatio = aspectRatio,
-                    // The lettered page has the same size; only the original's ratio is recorded
-                    onAspectRatio = { if (shown == painter) onAspectRatio(it) },
+                    // The lettered page has the same size; only the original's ratio is recorded.
+                    // Only the Kamel loader reports a load; with others the overlay keeps covering.
+                    onAspectRatio = { if (shown == painter) onAspectRatio(it) else onShown() },
                 )
             }
         }

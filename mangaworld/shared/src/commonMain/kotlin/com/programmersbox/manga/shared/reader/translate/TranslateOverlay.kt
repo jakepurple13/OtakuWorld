@@ -18,9 +18,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -29,15 +27,14 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.drawscope.scale
 import androidx.compose.ui.graphics.drawscope.translate
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
@@ -50,81 +47,102 @@ import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import io.kamel.core.Resource
 import io.kamel.image.asyncPainterResource
-import io.ktor.client.request.header
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.math.min
 import com.programmersbox.manga.pagetranslate.model.Box as PageBox
 
 internal const val TRANSLATE_SWEEP_TAG = "translateSweep"
 internal const val TRANSLATE_OUTLINES_TAG = "translateOutlines"
+internal const val TRANSLATE_REVEAL_TAG = "translateReveal"
 
 // Motion from the approved mockup.
 private const val SWEEP_MILLIS = 1500
 private const val POP_MILLIS = 350
 private const val REVEAL_MILLIS = 350
 private const val STAGGER_MILLIS = 120L
-
-/** How long to wait for the original image before giving up on the reveal and just swapping. */
-private const val REVEAL_IMAGE_WAIT_MILLIS = 150L
 private val Amber = Color(0xFFE0A800)
 private val CssEaseInOut = CubicBezierEasing(0.42f, 0f, 0.58f, 1f)
+
+/** CSS `ease`, the mockup's wipe timing. */
+private val CssEase = CubicBezierEasing(0.25f, 0.1f, 0.25f, 1f)
 
 /** The reader's translation for its pages; null (the default) leaves pages exactly as they were. */
 internal class PageTranslationHost(val translation: ReaderTranslation, val zoomed: () -> Boolean)
 
 internal val LocalPageTranslation = staticCompositionLocalOf<PageTranslationHost?> { null }
 
+/** Decodes the lettered page (a local file) through Kamel, so the reader's Kamel loader later hits its memory cache. */
+internal val kamelRenderedPainter: @Composable (String) -> Painter? = { url ->
+    (asyncPainterResource(url) as? Resource.Success)?.value
+}
+
 /**
- * A reader page with translation. [content] gets the URL to load: the original, or the lettered
- * page once it is done and translation is on. While it is off nothing here touches [translation]
- * beyond its on/off state, and nothing takes taps.
+ * A reader page with translation. [content] gets the URL to load and a callback to report that
+ * URL as shown. While translation is off nothing here touches [translation] beyond its on/off
+ * state, and nothing takes taps.
+ *
+ * A finished page keeps the original in [content] until [renderedPainter] has decoded the
+ * lettered page. The overlay then draws the lettered page over the original (wiping each bubble,
+ * or all at once for a page that was already done or when zoomed in), and only then is [content]
+ * switched. The overlay stays until [content] reports the lettered page shown, so the loader's
+ * skeleton or fade-in is never seen.
  */
 @Composable
 internal fun TranslatedPage(
     url: String,
     translation: ReaderTranslation?,
-    headers: Map<String, String>,
     zoomed: () -> Boolean,
     modifier: Modifier = Modifier,
-    content: @Composable BoxScope.(String) -> Unit,
+    renderedPainter: @Composable (String) -> Painter? = kamelRenderedPainter,
+    content: @Composable BoxScope.(url: String, onShown: () -> Unit) -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
         val enabled = translation?.enabled?.collectAsState()?.value == true
+        val stage = if (translation != null && enabled) {
+            remember(translation, url) { translation.pageState(url) }.collectAsState().value
+        } else {
+            null
+        }
+        val done = stage as? PageStage.Done
+        val renderedUrl = if (translation != null && done != null) remember(done) { translation.displayUrl(url) } else null
+        // A page already done when it first shows gets no wipe, only the hidden swap.
+        val doneWhenShown = remember(url) { done != null }
+        // The overlay draws the whole lettered page: content may switch to it.
+        var swapped by remember(url, renderedUrl) { mutableStateOf(false) }
+        // content has drawn the lettered page itself: the overlay can go.
+        var contentShowsRendered by remember(url, renderedUrl) { mutableStateOf(false) }
+        val shown = if (renderedUrl != null && swapped) renderedUrl else url
         // One call site for content, so turning translation on or off never recreates the image loader.
-        val stage = if (translation != null && enabled) translation.pageState(url).collectAsState().value else null
-        val shown = if (translation != null && enabled) remember(stage) { translation.displayUrl(url) } else url
-        content(shown)
-        if (enabled) TranslateOverlay(url, stage, headers, zoomed, Modifier.matchParentSize())
+        content(shown) { if (shown == renderedUrl) contentShowsRendered = true }
+        if (enabled) {
+            TranslateOverlay(url, stage, Modifier.matchParentSize())
+            if (done != null && renderedUrl != null && !contentShowsRendered) {
+                renderedPainter(renderedUrl)?.let { painter ->
+                    RevealRendered(
+                        painter = painter,
+                        done = done,
+                        animate = !doneWhenShown && !zoomed(),
+                        onCovered = { swapped = true },
+                        modifier = Modifier.matchParentSize(),
+                    )
+                }
+            }
+        }
     }
 }
 
+/** Scan sweep and bubble outlines while the page is worked on. */
 @Composable
-private fun TranslateOverlay(
-    url: String,
-    stage: PageStage?,
-    headers: Map<String, String>,
-    zoomed: () -> Boolean,
-    modifier: Modifier,
-) {
+private fun TranslateOverlay(url: String, stage: PageStage?, modifier: Modifier) {
     // Lettering keeps the outlines of the bubbles it found.
     val lastFound = remember(url) { arrayOfNulls<PageStage.Found>(1) }
     if (stage is PageStage.Found) lastFound[0] = stage
-    // A page that was already done when shown just shows; the reveal is for pages finishing now.
-    val doneWhenShown = remember(url) { stage is PageStage.Done }
-    var revealed by remember(url) { mutableStateOf(doneWhenShown) }
-
     when (stage) {
         PageStage.Finding -> ScanSweep(modifier)
         is PageStage.Found -> BubbleOutlines(stage, modifier)
         PageStage.Lettering -> lastFound[0]?.let { BubbleOutlines(it, modifier) }
-        is PageStage.Done -> if (!revealed) {
-            RevealOriginal(url, headers, stage, zoomed, onFinished = { revealed = true }, modifier)
-        }
-
         else -> Unit
     }
 }
@@ -211,53 +229,51 @@ private fun BubbleOutlines(found: PageStage.Found, modifier: Modifier) {
 }
 
 /**
- * Underneath, the lettered page is already showing. This draws the original over it and wipes
- * each bubble's box away top to bottom, staggered, then calls [onFinished] so the overlay leaves.
- * Zoomed in, or if the original isn't decoded right away, it skips straight to the lettered page.
+ * Draws the lettered page ([painter]) over the original, as the mockup's wipe: in each bubble the
+ * original clips away bottom-up while fading out, 350 ms with CSS `ease`, staggered 120 ms.
+ * Without [animate] it covers the page at once. Once every bubble is done it keeps drawing the
+ * whole lettered page and calls [onCovered], so the page underneath can switch without showing.
  */
 @Composable
-private fun RevealOriginal(
-    url: String,
-    headers: Map<String, String>,
+private fun RevealRendered(
+    painter: Painter,
     done: PageStage.Done,
-    zoomed: () -> Boolean,
-    onFinished: () -> Unit,
+    animate: Boolean,
+    onCovered: () -> Unit,
     modifier: Modifier,
 ) {
-    val resource = asyncPainterResource(url) {
-        requestBuilder { headers.forEach { (k, v) -> header(k, v) } }
-    }
-    val latest by rememberUpdatedState(resource)
     val bubbles = done.result.bubbles
     val wipes = remember(done) { bubbles.map { Animatable(0f) } }
+    var covered by remember(done) { mutableStateOf(!animate) }
     LaunchedEffect(done) {
-        if (zoomed()) return@LaunchedEffect onFinished()
-        withTimeoutOrNull(REVEAL_IMAGE_WAIT_MILLIS) { snapshotFlow { latest }.first { it !is Resource.Loading } }
-        if (latest !is Resource.Success) return@LaunchedEffect onFinished()
-        wipes.mapIndexed { i, wipe ->
-            launch {
-                delay(i * STAGGER_MILLIS)
-                wipe.animateTo(1f, tween(REVEAL_MILLIS))
-            }
-        }.joinAll()
-        onFinished()
+        if (animate) {
+            wipes.mapIndexed { i, wipe ->
+                launch {
+                    delay(i * STAGGER_MILLIS)
+                    wipe.animateTo(1f, tween(REVEAL_MILLIS, easing = CssEase))
+                }
+            }.joinAll()
+        }
+        covered = true
+        onCovered()
     }
-    // Drawn as soon as it is decoded, so the lettered page underneath never flashes first.
-    val painter = (resource as? Resource.Success)?.value ?: return
-    Canvas(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }) {
-        if (zoomed()) return@Canvas
+    Canvas(modifier.testTag(TRANSLATE_REVEAL_TAG)) {
         val w = done.result.width
         val h = done.result.height
         val fit = fitRect(w, h, size)
-        translate(fit.left, fit.top) { with(painter) { draw(fit.size) } }
+        fun drawPage(alpha: Float) = translate(fit.left, fit.top) { with(painter) { draw(fit.size, alpha = alpha) } }
+        if (covered) {
+            drawPage(1f)
+            return@Canvas
+        }
         bubbles.forEachIndexed { i, bubble ->
+            val p = wipes[i].value
+            if (p <= 0f) return@forEachIndexed
             val r = bubble.area().toScreen(fit, w, h)
-            drawRect(
-                color = Color.Black,
-                topLeft = r.topLeft,
-                size = Size(r.width, r.height * wipes[i].value),
-                blendMode = BlendMode.Clear,
-            )
+            // The original's remaining top part fades out; the uncovered bottom part is fully lettered.
+            val edge = r.bottom - r.height * p
+            clipRect(r.left, r.top, r.right, edge) { drawPage(p) }
+            clipRect(r.left, edge, r.right, r.bottom) { drawPage(1f) }
         }
     }
 }

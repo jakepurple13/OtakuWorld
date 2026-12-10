@@ -209,7 +209,10 @@ class PageTranslationController internal constructor(
         if (_enabled.value) runWindow()
     }
 
-    /** Downloads the models the current title needs. Two collectors never download at the same time. */
+    /**
+     * Downloads the models the current title needs. Two collectors never download at the same time.
+     * If setup was waiting for them ([SetupNeed.Models]), success closes setup and turns translation on.
+     */
     override fun downloadModels(): Flow<ModelDownload> {
         val title = title
         val defaultSource = defaultSource
@@ -223,10 +226,20 @@ class PageTranslationController internal constructor(
                     }
                     if (failed) return@withLock
                 }
+                // Launched on [scope] before Done is emitted, so a collector that stops at Done
+                // (the setup sheet closing) can't cancel turning translation on.
+                scope.launch { finishModelSetup() }
                 emit(ModelDownload.Done)
-                if (_needsSetup.value is SetupNeed.Models) _needsSetup.value = null
             }
         }.flowOn(io)
+    }
+
+    /** Models arrived while setup asked for them: close setup and turn translation on. */
+    private fun finishModelSetup() {
+        if (closed || _needsSetup.value !is SetupNeed.Models) return
+        _needsSetup.value = null
+        val item = itemUrl ?: return
+        if (!_enabled.value && toggleJob?.isActive != true) turnOn(item, confirmed = true)
     }
 
     /** Cancels everything. Late results are dropped and later calls are ignored. */
