@@ -11,24 +11,59 @@ import com.programmersbox.manga.pagetranslate.models.ModelFile
 import java.io.File
 import kotlin.math.min
 
-/** One [OrtEnvironment] and a lazily created [OrtSession] per model file. */
-class OnnxSessions(private val modelPath: (ModelFile) -> String) : AutoCloseable {
+/**
+ * One [OrtEnvironment] and a lazily created [OrtSession] per model file.
+ *
+ * ONNX Runtime's native library loads on first use, not when the reader opens. If it can't
+ * load on this device, the [LinkageError] becomes an [IllegalStateException] here, now and on
+ * every later call, so a page fails like any other stage error instead of crashing the app.
+ */
+class OnnxSessions internal constructor(
+    private val loadEnvironment: () -> OrtEnvironment,
+    private val modelPath: (ModelFile) -> String,
+) : AutoCloseable {
 
-    // Lazy: loading ONNX Runtime's native library waits for the first page, not the reader opening.
-    val environment: OrtEnvironment by lazy { OrtEnvironment.getEnvironment() }
+    constructor(modelPath: (ModelFile) -> String) : this({ OrtEnvironment.getEnvironment() }, modelPath)
+
+    private val lock = Any()
+    private var loaded: OrtEnvironment? = null
+    private var loadFailure: Throwable? = null
+
+    val environment: OrtEnvironment
+        get() = synchronized(lock) {
+            loaded ?: run {
+                loadFailure?.let { throw unsupported(it) }
+                native { loadEnvironment() }.also { loaded = it }
+            }
+        }
 
     private val threads = min(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
     private val sessions = HashMap<String, OrtSession>()
 
     fun session(file: ModelFile): OrtSession = synchronized(sessions) {
         sessions.getOrPut(file.name) {
-            OrtSession.SessionOptions().use { options ->
-                options.setIntraOpNumThreads(threads)
-                options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
-                environment.createSession(modelPath(file), options)
+            val env = environment
+            native {
+                OrtSession.SessionOptions().use { options ->
+                    options.setIntraOpNumThreads(threads)
+                    options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT)
+                    env.createSession(modelPath(file), options)
+                }
             }
         }
     }
+
+    /** Runs [block], remembering a native-load failure and rethrowing it as an exception. */
+    private inline fun <T> native(block: () -> T): T =
+        try {
+            block()
+        } catch (e: LinkageError) { // UnsatisfiedLinkError, ExceptionInInitializerError, NoClassDefFoundError
+            synchronized(lock) { if (loadFailure == null) loadFailure = e }
+            throw unsupported(e)
+        }
+
+    private fun unsupported(cause: Throwable) =
+        IllegalStateException("Page translation isn't supported on this device", cause)
 
     /** A non-ONNX model file (a vocabulary or dictionary), read as UTF-8 text. */
     fun text(file: ModelFile): String = File(modelPath(file)).readText()
