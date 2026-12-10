@@ -17,6 +17,7 @@ import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasTestTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -38,7 +39,7 @@ class TranslateCompareTest {
     private val moves = mutableListOf<Float>()
 
     // A finished square page: the lettered page is blue, the original red.
-    private fun ComposeUiTest.page(enabled: Boolean = true, original: Boolean = false) {
+    private fun ComposeUiTest.page(enabled: Boolean = true, original: Boolean = false, loaded: Boolean = true) {
         val fake = FakeTranslation(enabled = enabled).apply { state("p1").value = done }
         mainClock.autoAdvance = false
         setContent {
@@ -49,7 +50,7 @@ class TranslateCompareTest {
                     zoomed = { false },
                     renderedPainter = { ColorPainter(Color.Blue) },
                     original = { original },
-                    originalPainter = { ColorPainter(Color.Red) },
+                    originalPainter = { if (loaded) ColorPainter(Color.Red) else null },
                     compare = { compare },
                     onCompare = {
                         moves += it
@@ -121,5 +122,26 @@ class TranslateCompareTest {
         page(enabled = false)
         onNode(hasTestTag(TRANSLATE_COMPARE_HANDLE_TAG), useUnmergedTree = true).assertDoesNotExist()
         assertEquals(Color.Green, pixel(0.25f, 0.75f))
+    }
+
+    @Test
+    fun compare_labelsOriginalLeftAndTranslatedRight() = runComposeUiTest {
+        page()
+        val width = pageWidth()
+        val original = onNodeWithText("Original").fetchSemanticsNode().boundsInRoot
+        val translated = onNodeWithText("Translated").fetchSemanticsNode().boundsInRoot
+        assertTrue(original.right < width / 2, "Original at $original")
+        assertTrue(translated.left > width / 2, "Translated at $translated")
+        compare = null
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("Original").assertDoesNotExist()
+        onNodeWithText("Translated").assertDoesNotExist()
+    }
+
+    @Test
+    fun compare_originalNotLoaded_keepsRings() = runComposeUiTest {
+        page(loaded = false)
+        onNode(hasTestTag(TRANSLATE_COMPARE_HANDLE_TAG), useUnmergedTree = true).assertDoesNotExist()
+        onNode(hasTestTag(TRANSLATE_RING_TAG + 0), useUnmergedTree = true).assertExists()
     }
 }

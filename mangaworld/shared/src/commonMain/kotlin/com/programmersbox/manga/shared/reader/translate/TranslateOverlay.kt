@@ -13,6 +13,7 @@ import androidx.compose.material.icons.filled.SwapHoriz
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -261,8 +262,9 @@ internal fun TranslatedPage(
             // Read here only as on/off, so dragging the divider never recomposes the page.
             val compareOn by remember { derivedStateOf { currentCompare() != null } }
             // Compare: the divider owns the page, so its rings and bubble taps go.
-            val comparing = done != null && compareOn
-            val originalNow = if (wantsOriginal || comparing) originalPainter(url) else null
+            val originalNow = if (wantsOriginal || (done != null && compareOn)) originalPainter(url) else null
+            // Only once the original has loaded: until then the page keeps its rings and taps.
+            val comparing = done != null && compareOn && originalNow != null
             // Kept after the original is let go of, so it can fade out.
             var heldOriginal by remember(url) { mutableStateOf<Painter?>(null) }
             if (originalNow != null) heldOriginal = originalNow
@@ -682,7 +684,30 @@ private fun CompareLayer(painter: Painter, done: PageStage.Done, fraction: () ->
         ) {
             Icon(Icons.Default.SwapHoriz, contentDescription = "Drag to compare", tint = Color.Black, modifier = Modifier.size(16.dp))
         }
+        val density = LocalDensity.current
+        Box(
+            Modifier
+                .offset { IntOffset(fit.left.roundToInt(), fit.top.roundToInt()) }
+                .size(with(density) { fit.width.toDp() }, with(density) { fit.height.toDp() })
+                .padding(8.dp)
+        ) {
+            ComparePill("Original", Modifier.align(Alignment.TopStart))
+            ComparePill("Translated", Modifier.align(Alignment.TopEnd))
+        }
     }
+}
+
+@Composable
+private fun ComparePill(text: String, modifier: Modifier) {
+    Text(
+        text,
+        color = Color.White,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 private fun Bubble.area(): PageBox = balloon ?: text
