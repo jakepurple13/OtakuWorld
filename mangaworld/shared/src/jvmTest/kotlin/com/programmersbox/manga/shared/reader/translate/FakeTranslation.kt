@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.reader.translate
 
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.reader.BubbleWork
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
@@ -57,4 +58,23 @@ internal class FakeTranslation(
     override fun bubbleWork(url: String) = work(url)
     override fun editBubble(url: String, index: Int, text: String?) { calls += "edit:$url:$index:$text" }
     override fun retranslateBubble(url: String, index: Int) { calls += "retranslate:$url:$index" }
+
+    override val style = MutableStateFlow<LetterStyle?>(LetterStyle())
+    override fun setStyle(style: LetterStyle) {
+        calls += "style:${style.size}:${style.sfx}"
+        this.style.value = style
+    }
+
+    override fun setRemember(remember: Boolean) {
+        calls += "remember:$remember"
+        languages.value = languages.value?.copy(remember = remember)
+    }
+
+    override val showOriginal = MutableStateFlow(false)
+    override fun setShowOriginal(show: Boolean) {
+        calls += "showOriginal:$show"
+        showOriginal.value = show
+    }
+
+    override fun retranslatePage(url: String) { calls += "retranslatePage:$url" }
 }

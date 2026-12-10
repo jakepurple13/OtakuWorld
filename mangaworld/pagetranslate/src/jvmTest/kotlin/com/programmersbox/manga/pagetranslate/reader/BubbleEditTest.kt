@@ -135,10 +135,10 @@ class BubbleEditTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val pipeline = PagePipeline(stages, translator, PageCache(cacheDir), dispatcher = dispatcher)
         return PageTranslationController(
-            runPage = { url, image, source, chapterLang, target, fresh -> pipeline.run(url, image, source, target, chapterLang = chapterLang, fresh = fresh) },
-            reletterPage = { url, source, target -> pipeline.reletter(url, source, target, LetterStyle()) { images.getValue(url) } },
+            runPage = { url, image, source, chapterLang, target, style, fresh -> pipeline.run(url, image, source, target, style, chapterLang, fresh) },
+            reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { images.getValue(url) } },
             editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
-            retranslatePage = { url, index -> pipeline.retranslateBubble(url, index) },
+            retranslateBubbleAt = { url, index -> pipeline.retranslateBubble(url, index) },
             packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
@@ -392,6 +392,25 @@ class BubbleEditTest {
         c.editBubble("p3", 0, "x")
         runCurrent()
         assertEquals(calls, translator.calls.size)
+        assertNull(c.bubbleWork("p0").value)
+    }
+
+    @Test
+    fun retranslatePage_dropsThisPagesEdits_keepsOthers_newFileName() = runTest {
+        val c = translated()
+        c.editBubble("p0", 1, "Mine")
+        c.editBubble("p1", 0, "Yours")
+        runCurrent()
+        val before = c.done("p0")
+        assertEquals("Mine", before.result.bubbles[1].edit)
+
+        c.retranslatePage("p0")
+        runCurrent()
+        val after = c.done("p0")
+        assertEquals(listOf(null, null), after.result.bubbles.map { it.edit })
+        assertEquals(listOf("en:あ", "en:い"), after.result.bubbles.map { it.lettering })
+        assertNotEquals(before.renderedPath, after.renderedPath)
+        assertEquals("Yours", c.done("p1").result.bubbles[0].edit)
         assertNull(c.bubbleWork("p0").value)
     }
 }

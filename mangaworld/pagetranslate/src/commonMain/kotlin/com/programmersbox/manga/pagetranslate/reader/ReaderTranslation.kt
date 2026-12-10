@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate.reader
 
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -54,6 +55,24 @@ interface ReaderTranslation {
 
     /** Translates bubble [index] of the Done page [url] again and re-letters it, dropping any edit. */
     fun retranslateBubble(url: String, index: Int)
+
+    /** The open title's lettering style; null until a title is open. */
+    val style: StateFlow<LetterStyle?>
+
+    /** Saves [style] for the title and re-letters translated pages in it (the window now, others when visible). */
+    fun setStyle(style: LetterStyle)
+
+    /** The Remember switch: true saves the current From/To for the title, false clears the title's From/To but keeps them for this reader. */
+    fun setRemember(remember: Boolean)
+
+    /** True shows the original pages for this reader session; translation keeps running underneath. */
+    val showOriginal: StateFlow<Boolean>
+
+    /** Ignored while translation is off; turning translation off or opening another title sets it false. */
+    fun setShowOriginal(show: Boolean)
+
+    /** Reads the visible page [url] again without the cache, dropping its edits. Ignored unless it is the visible page and finished. */
+    fun retranslatePage(url: String)
 }
 
 /** Bubble [index] is being edited or retranslated; with [failure] set, that last attempt failed. */

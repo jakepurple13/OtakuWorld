@@ -72,15 +72,15 @@ sealed interface SetupNeed {
 class PageTranslationController internal constructor(
     /**
      * `chapterLang`: the language auto-detect last found in this page's chapter, or null.
-     * `fresh`: skip the cache, the user picked another From.
+     * `fresh`: skip the cache, the user picked another From or Retranslate page.
      */
-    private val runPage: (url: String, image: PixelImage, source: String?, chapterLang: String?, target: String, fresh: Boolean) -> Flow<PageStage>,
-    /** Letters a page for a new target from its cached reading; null when it has none ([PagePipeline.reletter]). */
-    private val reletterPage: suspend (url: String, source: String?, target: String) -> Flow<PageStage>?,
+    private val runPage: (url: String, image: PixelImage, source: String?, chapterLang: String?, target: String, style: LetterStyle, fresh: Boolean) -> Flow<PageStage>,
+    /** Letters a page for a new target or style from its cached reading; null when it has none ([PagePipeline.reletter]). */
+    private val reletterPage: suspend (url: String, source: String?, target: String, style: LetterStyle) -> Flow<PageStage>?,
     /** [PagePipeline.editBubble]. */
     private val editPage: suspend (url: String, index: Int, text: String?) -> PageStage.Done?,
     /** [PagePipeline.retranslateBubble]. */
-    private val retranslatePage: suspend (url: String, index: Int) -> PageStage.Done?,
+    private val retranslateBubbleAt: suspend (url: String, index: Int) -> PageStage.Done?,
     private val packs: LanguagePacks,
     private val models: ModelStore,
     private val prefs: TitlePrefs,
@@ -104,12 +104,12 @@ class PageTranslationController internal constructor(
         loadImage: suspend (url: String) -> PixelImage,
         packs: LanguagePacks = NoLanguagePacks,
     ) : this(
-        runPage = { url, image, source, chapterLang, target, fresh ->
-            pipeline.run(url, image, source, target, chapterLang = chapterLang, fresh = fresh)
+        runPage = { url, image, source, chapterLang, target, style, fresh ->
+            pipeline.run(url, image, source, target, style, chapterLang = chapterLang, fresh = fresh)
         },
-        reletterPage = { url, source, target -> pipeline.reletter(url, source, target, LetterStyle()) { loadImage(url) } },
+        reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { loadImage(url) } },
         editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
-        retranslatePage = { url, index -> pipeline.retranslateBubble(url, index) },
+        retranslateBubbleAt = { url, index -> pipeline.retranslateBubble(url, index) },
         packs = packs,
         models = models,
         prefs = prefs,
@@ -132,6 +132,15 @@ class PageTranslationController internal constructor(
 
     private val _languages = MutableStateFlow<PageLanguages?>(null)
     override val languages: StateFlow<PageLanguages?> = _languages.asStateFlow()
+
+    private val _style = MutableStateFlow<LetterStyle?>(null)
+    override val style: StateFlow<LetterStyle?> = _style.asStateFlow()
+
+    /** The style new pages are lettered in. */
+    private val currentStyle get() = _style.value ?: LetterStyle()
+
+    private val _showOriginal = MutableStateFlow(false)
+    override val showOriginal: StateFlow<Boolean> = _showOriginal.asStateFlow()
 
     private val pages = mutableMapOf<String, MutableStateFlow<PageStage?>>()
     private val jobs = mutableMapOf<String, Job>()
@@ -159,10 +168,10 @@ class PageTranslationController internal constructor(
     private var remember = true
     private var globalTarget: String? = null
 
-    /** Done pages lettered for an older target, kept on screen until they are re-lettered from their cached reading. */
+    /** Done pages lettered for an older target or style, kept on screen until they are re-lettered from their cached reading. */
     private val stale = mutableMapOf<String, PageStage.Done>()
 
-    /** Pages to read again without the cache: From changed while they were in the window. */
+    /** Pages to read again without the cache: From changed while they were in the window, or Retranslate page. */
     private val fresh = mutableSetOf<String>()
 
     /**
@@ -210,6 +219,8 @@ class PageTranslationController internal constructor(
         _enabled.value = false
         _needsSetup.value = null
         _languages.value = null
+        _style.value = null
+        _showOriginal.value = false
         this.itemUrl = itemUrl
         defaultSource = sourceLang
         title = null
@@ -227,6 +238,8 @@ class PageTranslationController internal constructor(
         openJob = scope.launch {
             val saved = withContext(io) { prefs.get(itemUrl) }
             title = saved
+            remember = saved?.remember ?: true
+            _style.value = saved?.style ?: LetterStyle()
             val l = resolveLangs(saved, sourceLang)
             publishLanguages(l)
             if (saved?.enabled == true && setupNeed(l) == null) enable(l)
@@ -242,6 +255,7 @@ class PageTranslationController internal constructor(
         if (closed || item == null || toggleJob?.isActive == true) return
         if (_enabled.value) {
             _enabled.value = false
+            _showOriginal.value = false
             stopAll()
             persist(item, false)
             return
@@ -275,7 +289,7 @@ class PageTranslationController internal constructor(
         changeBubble(url, index, "Couldn't save this edit.") { editPage(url, index, text) }
 
     override fun retranslateBubble(url: String, index: Int) =
-        changeBubble(url, index, "Couldn't retranslate this bubble.") { retranslatePage(url, index) }
+        changeBubble(url, index, "Couldn't retranslate this bubble.") { retranslateBubbleAt(url, index) }
 
     /**
      * Runs [change] under [runLock], after the page jobs asked for before it, so it never races
@@ -372,8 +386,8 @@ class PageTranslationController internal constructor(
             this@PageTranslationController.remember = remember
             if (remember) {
                 choice = null
-                val saved = (title ?: TitleTranslation(enabled = _enabled.value, source = null, target = null))
-                    .copy(source = picked.source ?: TitleTranslation.AUTO_DETECT, target = pickedTarget)
+                val saved = (title ?: newTitle(enabled = _enabled.value))
+                    .copy(source = picked.source ?: TitleTranslation.AUTO_DETECT, target = pickedTarget, remember = true)
                 title = saved
                 save(item, saved)
             } else {
@@ -384,6 +398,79 @@ class PageTranslationController internal constructor(
             changeLangs(l)
             publishLanguages(l)
         }
+    }
+
+    /**
+     * Saved for the title whether or not Remember is on (a title never saved keeps it until it
+     * is). Done pages stay on screen until they are re-lettered from their cached reading: the
+     * window now if translation is on, other pages when they become visible.
+     */
+    override fun setStyle(style: LetterStyle) {
+        val item = itemUrl
+        if (closed || item == null) return
+        val previous = langJob
+        val toggling = toggleJob
+        langJob = scope.launch {
+            previous?.join()
+            openJob?.join()
+            toggling?.join()
+            val old = currentStyle
+            _style.value = style
+            title?.let { saved -> title = saved.copy(style = style).also { save(item, it) } }
+            val l = langs ?: return@launch // nothing translated yet
+            if (old == style) return@launch
+            stopAll()
+            markStale(l.target, sfxTurnedOn = !old.sfx && style.sfx)
+            if (_enabled.value) runWindow()
+        }
+    }
+
+    /**
+     * On saves the current From/To for the title; off clears the title's From/To but keeps the
+     * current pair for this reader, so nothing on screen changes.
+     */
+    override fun setRemember(remember: Boolean) {
+        val item = itemUrl
+        if (closed || item == null) return
+        val previous = langJob
+        val toggling = toggleJob
+        langJob = scope.launch {
+            previous?.join()
+            openJob?.join()
+            toggling?.join()
+            val l = resolveLangs(title, defaultSource)
+            this@PageTranslationController.remember = remember
+            val base = title ?: newTitle(enabled = _enabled.value)
+            val saved = if (remember) {
+                choice = null
+                base.copy(source = l.source ?: TitleTranslation.AUTO_DETECT, target = l.target, remember = true)
+            } else {
+                choice = l
+                base.copy(source = null, target = null, remember = false)
+            }
+            title = saved
+            save(item, saved)
+            publishLanguages(l)
+        }
+    }
+
+    override fun setShowOriginal(show: Boolean) {
+        if (closed || (show && !_enabled.value)) return
+        _showOriginal.value = show
+    }
+
+    /**
+     * Reads the visible page again without the cache (a new reading, so its edits are dropped)
+     * and letters it into a new file. Queued behind the page work already asked for.
+     */
+    override fun retranslatePage(url: String) {
+        if (closed || !_enabled.value || url != window.firstOrNull() || !state(url).value.isTerminal()) return
+        jobs.remove(url)?.cancel() // a re-letter for a new target or style
+        stale.remove(url)
+        work(url).value = null
+        state(url).value = null
+        fresh += url
+        runWindow()
     }
 
     override suspend fun recentTargets(): List<String> = withContext(io) { prefs.recentTargets() }
@@ -432,6 +519,7 @@ class PageTranslationController internal constructor(
         stopAll()
         bubbleJobs.cancel()
         _enabled.value = false
+        _showOriginal.value = false
     }
 
     private fun state(url: String) = pages.getOrPut(url) { MutableStateFlow(null) }
@@ -469,17 +557,27 @@ class PageTranslationController internal constructor(
             fromChanged = true
             readSinceFromChange.clear()
         } else {
-            for ((url, s) in pages) {
-                when (val stage = s.value) {
-                    is PageStage.Done ->
-                        if (stage.result.targetLang == l.target) stale.remove(url) else stale.getOrPut(url) { stage }
-                    PageStage.NoText -> Unit // no text whatever the target
-                    else -> s.value = null
-                }
-            }
+            markStale(l.target, sfxTurnedOn = false)
         }
         langs = l
         if (_enabled.value) runWindow()
+    }
+
+    /**
+     * Done pages lettered for another target than [target] or another style than the current one
+     * are kept on screen as [stale] until they are re-lettered; other unfinished pages start over.
+     * [sfxTurnedOn]: a NoText page may have sound effects to letter now, so it starts over too.
+     */
+    private fun markStale(target: String?, sfxTurnedOn: Boolean) {
+        val style = currentStyle
+        for ((url, s) in pages) {
+            when (val stage = s.value) {
+                is PageStage.Done ->
+                    if (stage.result.targetLang == target && stage.result.style == style) stale.remove(url) else stale.getOrPut(url) { stage }
+                PageStage.NoText -> if (sfxTurnedOn) s.value = null // else no text whatever the target or size
+                else -> s.value = null
+            }
+        }
     }
 
     private suspend fun setupNeed(l: Langs): SetupNeed? {
@@ -509,10 +607,13 @@ class PageTranslationController internal constructor(
     }
 
     private fun persist(item: String, enabled: Boolean) {
-        val value = (title ?: TitleTranslation(enabled = false, source = null, target = null)).copy(enabled = enabled)
+        val value = (title ?: newTitle(enabled = false)).copy(enabled = enabled)
         title = value
         save(item, value)
     }
+
+    /** A title saved for the first time keeps the style picked before it was. */
+    private fun newTitle(enabled: Boolean) = TitleTranslation(enabled = enabled, source = null, target = null, style = currentStyle)
 
     private fun save(item: String, value: TitleTranslation) = writeInOrder { prefs.set(item, value) }
 
@@ -538,7 +639,7 @@ class PageTranslationController internal constructor(
             if (jobs[url]?.isActive == true) continue
             val reletter = url in stale
             if (!reletter && state(url).value.isTerminal()) continue
-            jobs[url] = launchPage(url, l.source, target, reletter)
+            jobs[url] = launchPage(url, l.source, target, currentStyle, reletter)
         }
     }
 
@@ -554,8 +655,8 @@ class PageTranslationController internal constructor(
         if (!s.value.isTerminal()) s.value = stale[url]
     }
 
-    /** [reletter]: letter the page for [target] from its cached reading, if it still has one. */
-    private fun launchPage(url: String, source: String?, target: String, reletter: Boolean): Job = scope.launch {
+    /** [reletter]: letter the page for [target] in [style] from its cached reading, if it still has one. */
+    private fun launchPage(url: String, source: String?, target: String, style: LetterStyle, reletter: Boolean): Job = scope.launch {
         val state = state(url)
         val chapterKey = chapter
         var finished = false
@@ -563,12 +664,12 @@ class PageTranslationController internal constructor(
             runLock.withLock {
                 running += url
                 try {
-                    val stages = (if (reletter) reletterPage(url, source, target) else null) ?: run {
+                    val stages = (if (reletter) reletterPage(url, source, target, style) else null) ?: run {
                         val image = withContext(io) { loadImage(url) }
                         // Looked up under runLock, so the page that ran before this one has already taught it.
                         val chapterLang = chapterKey?.let { chapterLangs[it] }
                         val readAgain = url in fresh || (source == null && fromChanged && url !in readSinceFromChange)
-                        runPage(url, image, source, chapterLang, target, readAgain)
+                        runPage(url, image, source, chapterLang, target, style, readAgain)
                     }
                     var pack: String? = null
                     stages.transformWhile { stage ->

@@ -11,6 +11,7 @@ import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import kotlin.test.assertNotNull
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
@@ -83,19 +84,26 @@ class PageTranslationControllerTest {
         /** When set, each page emits whatever is sent here after Finding, until a Done. */
         var feed: Channel<PageStage>? = null
 
-        fun done(url: String, target: String = "en") =
+        fun done(url: String, target: String = "en", style: LetterStyle = LetterStyle()) =
             PageStage.Done(
-                PageResult(url, 1, 1, lang, target, emptyList()),
+                PageResult(url, 1, 1, lang, target, emptyList(), style = style),
                 if (target == "en") "$dir/r-$url.png" else "$dir/r-$url-$target.png",
                 "$dir/c-$url.png",
             )
 
-        fun reletter(url: String, source: String?, target: String): Flow<PageStage>? {
+        /** Pages whose only text is outside balloons: with the SFX switch off, re-lettering leaves nothing. */
+        val onlySfx = mutableSetOf<String>()
+
+        /** The style each [reletter] was asked for, in order. */
+        val reletterStyles = mutableListOf<LetterStyle>()
+
+        fun reletter(url: String, source: String?, target: String, style: LetterStyle): Flow<PageStage>? {
             if (url !in cachedReadings) return null
             return flow {
                 reletters += url to target
+                reletterStyles += style
                 emit(PageStage.Translating(emptyList(), 1, 1, done = 0, total = 0))
-                emit(done(url, target))
+                emit(if (!style.sfx && url in onlySfx) PageStage.NoText else done(url, target, style))
             }
         }
 
@@ -105,6 +113,7 @@ class PageTranslationControllerTest {
         val found = mutableMapOf<String, Pair<String, Boolean>>()
 
         val targets = mutableListOf<String>()
+        val runStyles = mutableListOf<LetterStyle>()
         val freshRuns = mutableListOf<String>()
 
         /** Pages re-lettered from their cached reading, and the target each got. */
@@ -113,8 +122,9 @@ class PageTranslationControllerTest {
         /** Pages with a cached reading, so [reletter] can re-letter them. */
         val cachedReadings = mutableSetOf<String>()
 
-        fun run(url: String, image: PixelImage, source: String?, chapterLang: String?, target: String, fresh: Boolean): Flow<PageStage> = flow {
+        fun run(url: String, image: PixelImage, source: String?, chapterLang: String?, target: String, style: LetterStyle, fresh: Boolean): Flow<PageStage> = flow {
             started += url
+            runStyles += style
             targets += target
             if (fresh) freshRuns += url
             sources += source
@@ -129,7 +139,7 @@ class PageTranslationControllerTest {
                     if (stage is PageStage.Done) return@flow
                 }
             }
-            emit(if (hold) gates.getOrPut(url) { CompletableDeferred() }.await() else done(url, target))
+            emit(if (hold) gates.getOrPut(url) { CompletableDeferred() }.await() else done(url, target, style))
         }
     }
 
@@ -158,7 +168,7 @@ class PageTranslationControllerTest {
             runPage = runner::run,
             reletterPage = runner::reletter,
             editPage = { _, _, _ -> null },
-            retranslatePage = { _, _ -> null },
+            retranslateBubbleAt = { _, _ -> null },
             packs = packs,
             models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
@@ -878,5 +888,252 @@ class PageTranslationControllerTest {
         for (url in urls.take(3)) {
             assertEquals("es", assertIs<PageStage.Done>(c.pageState(url).value).result.targetLang)
         }
+    }
+
+    // --- Lettering style, Remember, Show original, Retranslate page ---
+
+    @Test
+    fun setStyle_size_reLettersWindowFromCache_noRunPage() = runTest {
+        val runner = Runner().apply { cachedReadings += urls }
+        val c = translatedWindow(runner)
+        c.onPageVisible(urls, 1) // p3 is translated too
+        runCurrent()
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2", "p3"), runner.started)
+
+        c.setStyle(LetterStyle(size = 0.6f))
+        runCurrent()
+        assertEquals(0.6f, c.style.value?.size)
+        assertEquals(listOf("p0", "p1", "p2", "p3"), runner.started) // nothing read again
+        assertEquals(listOf("p0", "p1", "p2"), runner.reletters.map { it.first })
+        assertEquals(List(3) { LetterStyle(size = 0.6f) }, runner.reletterStyles)
+        for (url in urls.take(3)) assertEquals(0.6f, assertIs<PageStage.Done>(c.pageState(url).value).result.style.size)
+        // p3 is out of the window: it keeps its old lettering until it is visible.
+        assertEquals(LetterStyle(), assertIs<PageStage.Done>(c.pageState("p3").value).result.style)
+
+        c.onPageVisible(urls, 1)
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2", "p3"), runner.reletters.map { it.first })
+        assertEquals(0.6f, assertIs<PageStage.Done>(c.pageState("p3").value).result.style.size)
+        assertEquals(listOf("p0", "p1", "p2", "p3"), runner.started)
+    }
+
+    @Test
+    fun setStyle_newPagesAreRunWithIt() = runTest {
+        val runner = Runner()
+        val c = translatedWindow(runner)
+        c.setStyle(LetterStyle(size = 0.5f, sfx = false))
+        runCurrent()
+        c.onPageVisible(urls, 3)
+        runCurrent()
+        assertEquals(List(3) { LetterStyle(size = 0.5f, sfx = false) }, runner.runStyles.takeLast(3))
+    }
+
+    @Test
+    fun setStyle_isSavedForTheTitle_andLoadedOnOpen() = runTest {
+        val prefs = seenPrefs()
+        val c = controller(Runner(), prefs = prefs)
+        assertNull(c.style.value)
+        c.open("item", "ja")
+        runCurrent()
+        assertEquals(LetterStyle(), c.style.value)
+        c.setStyle(LetterStyle(size = 0.6f, sfx = false))
+        runCurrent()
+        assertEquals(LetterStyle(size = 0.6f, sfx = false), prefs.get("item")?.style)
+
+        val reopened = controller(Runner(), prefs = prefs)
+        reopened.open("item", "ja")
+        runCurrent()
+        assertEquals(0.6f, reopened.style.value?.size)
+        assertEquals(false, reopened.style.value?.sfx)
+
+        // Another title has its own style.
+        reopened.open("item2", "ja")
+        runCurrent()
+        assertEquals(LetterStyle(), reopened.style.value)
+    }
+
+    @Test
+    fun setStyle_whileOff_savesButRunsNothing() = runTest {
+        val prefs = seenPrefs()
+        val runner = Runner().apply { cachedReadings += urls }
+        val c = translatedWindow(runner, prefs)
+        c.toggle()
+        runCurrent()
+        assertFalse(c.enabled.value)
+
+        c.setStyle(LetterStyle(size = 0.6f))
+        runCurrent()
+        assertEquals(0.6f, prefs.get("item")?.style?.size)
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+        assertEquals(emptyList(), runner.reletters)
+
+        // Turned back on, the window is re-lettered in the new size.
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2"), runner.reletters.map { it.first })
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+    }
+
+    @Test
+    fun setStyle_sfxOff_pageWithNothingLeftToLetter_showsTheOriginal() = runTest {
+        val runner = Runner().apply { cachedReadings += urls; onlySfx += "p0" }
+        val c = translatedWindow(runner)
+        assertEquals("file:///tmp/r-p0.png", c.displayUrl("p0"))
+
+        c.setStyle(LetterStyle(sfx = false))
+        runCurrent()
+        assertEquals(PageStage.NoText, c.pageState("p0").value)
+        assertEquals("p0", c.displayUrl("p0")) // not the old lettering
+
+        // Moving away and back doesn't bring the old lettering back either.
+        c.onPageVisible(urls, 3)
+        runCurrent()
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertEquals(PageStage.NoText, c.pageState("p0").value)
+        assertEquals("p0", c.displayUrl("p0"))
+
+        // SFX back on: the page has text to letter again.
+        c.setStyle(LetterStyle(sfx = true))
+        runCurrent()
+        assertIs<PageStage.Done>(c.pageState("p0").value)
+        assertEquals("file:///tmp/r-p0.png", c.displayUrl("p0"))
+    }
+
+    @Test
+    fun remember_off_clearsTheTitlesPair_keepsTheSessionPair() = runTest {
+        val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
+            runBlocking { set("item", TitleTranslation(enabled = true, source = "ko", target = "de")) }
+        }
+        val runner = Runner()
+        val c = controller(runner, prefs = prefs)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        val started = runner.started.toList()
+
+        c.setRemember(false)
+        runCurrent()
+        assertEquals(TitleTranslation(enabled = true, source = null, target = null, remember = false), prefs.get("item"))
+        assertEquals(PageLanguages("ko", "de", "en", "ja", false), c.languages.value) // p0 was read as Japanese
+        assertEquals(started, runner.started) // nothing on screen changes
+
+        // Reopened: back to the source's language and the global target.
+        val reopened = controller(Runner(), prefs = prefs)
+        reopened.open("item", "ja")
+        runCurrent()
+        assertEquals(PageLanguages("ja", "en", "en", null, false), reopened.languages.value)
+    }
+
+    @Test
+    fun remember_on_savesTheCurrentPair() = runTest {
+        val prefs = seenPrefs()
+        val c = controller(Runner(), prefs = prefs)
+        c.open("item", "ja")
+        runCurrent()
+        c.setLanguages(null, "es", remember = false)
+        runCurrent()
+        assertEquals(TitleTranslation(enabled = false, source = null, target = null), prefs.get("item"))
+
+        c.setRemember(true)
+        runCurrent()
+        assertEquals(TitleTranslation(enabled = false, source = TitleTranslation.AUTO_DETECT, target = "es", remember = true), prefs.get("item"))
+        assertEquals(PageLanguages(null, "es", "en", null, true), c.languages.value)
+
+        c.setLanguages("ko", "de", remember = false)
+        runCurrent()
+        c.setRemember(true)
+        runCurrent()
+        assertEquals("ko" to "de", prefs.get("item")?.let { it.source to it.target })
+    }
+
+    @Test
+    fun remember_isLoadedOnOpen() = runTest {
+        val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
+            runBlocking {
+                set("off", TitleTranslation(enabled = false, source = null, target = null, remember = false))
+                set("on", TitleTranslation(enabled = false, source = null, target = null))
+            }
+        }
+        val c = controller(Runner(), prefs = prefs)
+        c.open("off", "ja")
+        runCurrent()
+        assertEquals(false, c.languages.value?.remember)
+        c.open("on", "ja")
+        runCurrent()
+        assertEquals(true, c.languages.value?.remember)
+    }
+
+    @Test
+    fun showOriginal_ignoredWhileOff_andResetByToggleOffAndOpen() = runTest {
+        val c = controller(Runner())
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        c.setShowOriginal(true)
+        assertFalse(c.showOriginal.value) // translation is off
+
+        c.toggle()
+        runCurrent()
+        c.setShowOriginal(true)
+        assertTrue(c.showOriginal.value)
+        c.setShowOriginal(false)
+        assertFalse(c.showOriginal.value)
+
+        c.setShowOriginal(true)
+        c.toggle() // off
+        assertFalse(c.showOriginal.value)
+
+        c.toggle()
+        runCurrent()
+        c.setShowOriginal(true)
+        c.open("item2", "ja")
+        assertFalse(c.showOriginal.value)
+
+        runCurrent()
+        c.toggle()
+        runCurrent()
+        c.setShowOriginal(true)
+        c.close()
+        assertFalse(c.showOriginal.value)
+    }
+
+    @Test
+    fun retranslatePage_runsTheVisiblePageFresh() = runTest {
+        val runner = Runner().apply { cachedReadings += urls }
+        val c = translatedWindow(runner)
+        c.retranslatePage("p0")
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2", "p0"), runner.started)
+        assertEquals(listOf("p0"), runner.freshRuns)
+        assertEquals(emptyList(), runner.reletters)
+        assertIs<PageStage.Done>(c.pageState("p0").value)
+    }
+
+    @Test
+    fun retranslatePage_ignoredForNonVisibleOrRunningPage() = runTest {
+        val runner = Runner().apply { hold = true }
+        val c = translatedWindow(runner)
+        assertEquals(PageStage.Finding, c.pageState("p0").value)
+
+        c.retranslatePage("p0") // still running
+        runCurrent()
+        assertEquals(listOf("p0"), runner.started)
+
+        for (url in urls.take(3)) {
+            runner.gates.getValue(url).complete(runner.done(url))
+            runCurrent()
+        }
+        c.retranslatePage("p1") // not the visible page
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+        assertEquals(emptyList(), runner.freshRuns)
+
+        c.toggle() // off
+        c.retranslatePage("p0")
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
     }
 }

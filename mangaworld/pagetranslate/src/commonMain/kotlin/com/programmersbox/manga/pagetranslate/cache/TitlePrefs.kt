@@ -1,5 +1,6 @@
 package com.programmersbox.manga.pagetranslate.cache
 
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -8,9 +9,19 @@ import kotlinx.serialization.builtins.MapSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
 
-/** [source] null = the source's own language; [AUTO_DETECT] = detect it even when the source states one. */
+/**
+ * [source] null = the source's own language; [AUTO_DETECT] = detect it even when the source states one.
+ * [style] is always saved for the title; [remember] says whether [source] and [target] are (the
+ * reader's Remember switch). Old files without them read as the defaults.
+ */
 @Serializable
-data class TitleTranslation(val enabled: Boolean, val source: String?, val target: String?) {
+data class TitleTranslation(
+    val enabled: Boolean,
+    val source: String?,
+    val target: String?,
+    val style: LetterStyle = LetterStyle(),
+    val remember: Boolean = true,
+) {
     companion object {
         /** The user picked Auto-detect for this title. */
         const val AUTO_DETECT = "auto"
