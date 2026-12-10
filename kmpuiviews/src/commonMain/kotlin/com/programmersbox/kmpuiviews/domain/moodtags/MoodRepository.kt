@@ -35,6 +35,9 @@ class MoodRepository(
     // Every edit is read-modify-write; without this, fast taps overwrite each other
     private val writeLock = Mutex()
 
+    private val matchingLock = Mutex()
+    private val matchingCache = mutableMapOf<String, List<String>>()
+
     fun moods(url: String): Flow<List<String>> = dao.moodsFlow(url).map { decode(it?.moods) }
 
     /** url → moods, current favorites only. */
@@ -78,23 +81,39 @@ class MoodRepository(
      * Returns false when there's no engine, the AI fails, or it picks nothing from the list.
      */
     suspend fun suggest(url: String, title: String, description: String): Boolean {
+        val picked = ask(title, description)
+        if (picked.isNullOrEmpty()) return false
+        // Read the moods again under the lock: the user may have edited them while the AI worked
+        update(url) { current -> current + picked.filter { pick -> current.none { it.equals(pick, ignoreCase = true) } } }
+        analytics.log(MoodTagAdded(MoodTagAdded.AI))
+        return true
+    }
+
+    /**
+     * Same AI pick as [suggest], but nothing is saved. Cached by [url] for the app session; empty on failure
+     * (not cached).
+     */
+    suspend fun pickForMatching(url: String, title: String, description: String): List<String> {
+        matchingLock.withLock { matchingCache[url] }?.let { return it }
+        val picked = ask(title, description) ?: return emptyList()
+        matchingLock.withLock { matchingCache[url] = picked }
+        return picked
+    }
+
+    /** Up to 3 moods the AI picked from the built-in and custom ones; null when the AI fails. */
+    private suspend fun ask(title: String, description: String): List<String>? {
         val choices = Moods.builtIn + customMoods.first()
         val raw = try {
             aiText.run(AiFeature.MoodTags, MoodInput(title, description, choices)).fold("") { acc, delta -> acc + delta }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
-            return false
+            return null
         }
-        val picked = AiFeature.MoodTags.finish(raw).lines()
+        return AiFeature.MoodTags.finish(raw).lines()
             .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
             .distinct()
             .take(MAX_SUGGESTED)
-        if (picked.isEmpty()) return false
-        // Read the moods again under the lock: the user may have edited them while the AI worked
-        update(url) { current -> current + picked.filter { pick -> current.none { it.equals(pick, ignoreCase = true) } } }
-        analytics.log(MoodTagAdded(MoodTagAdded.AI))
-        return true
     }
 
     private suspend fun update(url: String, change: (List<String>) -> List<String>) = writeLock.withLock {
