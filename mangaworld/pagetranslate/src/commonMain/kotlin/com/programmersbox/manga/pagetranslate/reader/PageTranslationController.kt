@@ -96,6 +96,7 @@ class PageTranslationController internal constructor(
 
     private val pages = mutableMapOf<String, MutableStateFlow<PageStage?>>()
     private val jobs = mutableMapOf<String, Job>()
+    private val running = mutableSetOf<String>() // pages whose job holds runLock
     private val runLock = Mutex() // fair: pipelines run in request order
     private val downloadLock = Mutex() // ModelStore writes fixed `.part` names
 
@@ -250,6 +251,9 @@ class PageTranslationController internal constructor(
         val l = langs ?: return
         val target = l.target ?: return
         jobs.keys.filter { it !in window }.forEach(::cancelPage)
+        // Requeue jobs still waiting for runLock so they line up in window order: the visible
+        // page then waits at most for the run in progress, never behind queued prefetch.
+        window.filter { it in jobs && it !in running }.forEach(::cancelPage)
         for (url in window) {
             if (jobs[url]?.isActive == true || state(url).value.isTerminal()) continue
             jobs[url] = launchPage(url, l.source, target)
@@ -270,11 +274,16 @@ class PageTranslationController internal constructor(
         var finished = false
         try {
             runLock.withLock {
-                val image = withContext(io) { loadImage(url) }
-                runPage(url, image, source, target).collect { stage ->
-                    currentCoroutineContext().ensureActive()
-                    state.value = stage
-                    finished = stage.isTerminal()
+                running += url
+                try {
+                    val image = withContext(io) { loadImage(url) }
+                    runPage(url, image, source, target).collect { stage ->
+                        currentCoroutineContext().ensureActive()
+                        state.value = stage
+                        finished = stage.isTerminal()
+                    }
+                } finally {
+                    running -= url
                 }
             }
         } catch (e: CancellationException) {

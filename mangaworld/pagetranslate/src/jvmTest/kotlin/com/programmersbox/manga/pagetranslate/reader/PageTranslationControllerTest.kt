@@ -141,6 +141,28 @@ class PageTranslationControllerTest {
     }
 
     @Test
+    fun movingBack_visibleRunsBeforeQueuedPrefetch() = runTest {
+        val runner = Runner().apply { hold = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 3)
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf("p3"), runner.started)
+
+        // p4 is queued; going back puts p2 on screen and it must run next.
+        c.onPageVisible(urls, 2)
+        runCurrent()
+        runner.gates.getValue("p3").complete(runner.done("p3"))
+        runCurrent()
+        assertEquals(listOf("p3", "p2"), runner.started)
+
+        runner.gates.getValue("p2").complete(runner.done("p2"))
+        runCurrent()
+        assertEquals(listOf("p3", "p2", "p4"), runner.started)
+    }
+
+    @Test
     fun visiblePageAlreadyRunning_isNotStartedTwice() = runTest {
         val runner = Runner().apply { hold = true }
         val c = controller(runner)
