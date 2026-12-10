@@ -329,6 +329,7 @@ fun ListChoiceScreen(
 private fun SuggestedHeader(loading: Boolean, closed: Boolean, modifier: Modifier = Modifier) {
     Column(
         modifier
+            .fillMaxWidth()
             .aiOutlineSegment(top = true, bottom = closed)
             .padding(start = 4.dp, end = 4.dp, top = 6.dp, bottom = if (closed) 4.dp else 0.dp)
     ) {
