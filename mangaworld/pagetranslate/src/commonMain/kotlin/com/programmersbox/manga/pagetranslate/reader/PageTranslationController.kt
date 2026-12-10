@@ -384,6 +384,7 @@ class PageTranslationController internal constructor(
     override fun onPageVisible(urls: List<String>, index: Int) {
         if (closed) return
         val wasVisible = window.firstOrNull()
+        val wasChapter = chapter
         window = urls.drop(index).take(1 + PREFETCH)
         chapter = urls.firstOrNull()
         val visible = window.firstOrNull()
@@ -395,7 +396,34 @@ class PageTranslationController internal constructor(
         // A bubble failure is told on its page only while that page is the visible one.
         for ((url, work) in bubbleWorks) if (url != visible && work.value?.failure != null) work.value = null
         langs?.let(::publishLanguages)
-        if (_enabled.value) runWindow() else chapter?.let { autoEnableIfTranslated(it) }
+        val firstPage = chapter
+        when {
+            // Translation that a translated chapter turned on ends with that chapter's run.
+            _enabled.value && sessionOnly && firstPage != null && firstPage != wasChapter -> keepOnIfTranslated(firstPage)
+            _enabled.value -> runWindow()
+            firstPage != null -> autoEnableIfTranslated(firstPage)
+        }
+    }
+
+    /**
+     * The visible chapter changed while translation is on only because a translated chapter turned
+     * it on: it stays on for another translated chapter and goes off for any other. Nothing runs
+     * for the new chapter until this is known. Neither [userTurnedOff] nor the title's prefs change.
+     */
+    private fun keepOnIfTranslated(firstPage: String) {
+        autoChecked += firstPage
+        autoOnJob?.cancel()
+        autoOnJob = scope.launch {
+            if (withContext(io) { isTranslatedChapterPage(firstPage) }) {
+                if (_enabled.value) runWindow()
+                return@launch
+            }
+            if (closed) return@launch
+            sessionOnly = false
+            _enabled.value = false
+            _showOriginal.value = false
+            stopAll()
+        }
     }
 
     /**

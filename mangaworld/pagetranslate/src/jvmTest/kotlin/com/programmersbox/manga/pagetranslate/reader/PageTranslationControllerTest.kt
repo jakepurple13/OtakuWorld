@@ -204,6 +204,55 @@ class PageTranslationControllerTest {
     }
 
     @Test
+    fun autoOn_endsInAnUntranslatedChapter_andComesBackInAnotherTranslatedOne() = runTest {
+        val runner = Runner()
+        val prefs = seenPrefs()
+        val c = controller(runner, prefs = prefs, isTranslatedChapterPage = { it == "p0" || it == "r0" })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        runner.started.clear()
+        c.onPageVisible(listOf("q0", "q1"), 0) // untranslated
+        runCurrent()
+        assertFalse(c.enabled.value)
+        assertTrue(runner.started.isEmpty())
+        assertNull(c.pageState("q0").value)
+        assertFalse(runBlocking { prefs.get("item") }!!.enabled)
+        c.onPageVisible(listOf("r0", "r1"), 0) // another translated chapter
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("r0", "r1"), runner.started)
+    }
+
+    @Test
+    fun autoOn_staysOnInAnotherTranslatedChapter() = runTest {
+        val runner = Runner()
+        val c = controller(runner, isTranslatedChapterPage = { it == "p0" || it == "r0" })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        c.onPageVisible(listOf("r0", "r1"), 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("p0", "p1", "p2", "r0", "r1"), runner.started)
+    }
+
+    @Test
+    fun userToggledOn_staysOnAcrossChapters() = runTest {
+        val runner = Runner()
+        val c = controller(runner) // no chapter is translated
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        c.onPageVisible(listOf("q0", "q1"), 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals("q1", runner.started.last())
+    }
+
+    @Test
     fun translatedChapterPage_isAskedOncePerChapter() = runTest {
         val asked = mutableListOf<String>()
         val c = controller(Runner(), isTranslatedChapterPage = { asked += it; false })
