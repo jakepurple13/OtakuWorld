@@ -12,6 +12,7 @@ import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelFile
@@ -121,7 +122,7 @@ class PackDownloadTest {
         }
         return PageTranslationController(
             runPage = { url, image, source, chapterLang, target, fresh -> pipeline.run(url, image, source, target, chapterLang = chapterLang, fresh = fresh) },
-            reletterPage = { url, source, target -> pipeline.reletter(url, source, target) },
+            reletterPage = { url, source, target -> pipeline.reletter(url, source, target, LetterStyle()) { error("unused") } },
             editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
             retranslatePage = { url, index -> pipeline.retranslateBubble(url, index) },
             packs = packs,

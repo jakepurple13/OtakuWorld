@@ -4,6 +4,7 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
@@ -63,6 +64,7 @@ class PagePipelineTest {
     ) : StageFactory {
         val log = mutableListOf<String>()
         val scripts = mutableListOf<SourceScript>()
+        val sizes = mutableListOf<Float>()
         override suspend fun detector() = object : TextDetector {
             override suspend fun detect(image: PixelImage): List<Bubble> {
                 log += "detect"; return found
@@ -83,7 +85,7 @@ class PagePipelineTest {
 
         override fun letterer() = object : Letterer {
             override suspend fun letter(clean: PixelImage, bubbles: List<Bubble>, sizeFraction: Float): PixelImage {
-                log += "letter"; return clean
+                log += "letter"; sizes += sizeFraction; return clean
             }
         }
 
@@ -436,6 +438,67 @@ class PagePipelineTest {
     }
 
     @Test
+    fun styleChange_sameTarget_lettersAgain_withoutTranslatorOrStages() = runTest {
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val tr = Translator()
+        val pipeline = PagePipeline(stages, tr, cache())
+        pipeline.run("u", img, "ja", "en").toList()
+        stages.log.clear(); stages.sizes.clear()
+        val translatorCalls = tr.calls.size
+
+        val out = pipeline.run("u", img, "ja", "en", style = LetterStyle(0.6f)).toList()
+        assertTrue(out.dropLast(2).all { it is PageStage.Translating })
+        assertEquals(PageStage.Lettering, out[out.size - 2])
+        val done = assertIs<PageStage.Done>(out.last())
+        assertEquals(translatorCalls, tr.calls.size)
+        assertEquals(listOf("letter"), stages.log)
+        assertEquals(listOf(0.6f), stages.sizes)
+        assertEquals(0.6f, done.result.style.size)
+        assertEquals("T:こんにちは", done.result.bubbles.single().translation)
+    }
+
+    @Test
+    fun cachedHit_requiresSameStyle() = runTest {
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val pipeline = PagePipeline(stages, Translator(), cache())
+        pipeline.run("u", img, "ja", "en", style = LetterStyle(0.7f)).toList()
+        stages.log.clear()
+
+        val out = pipeline.run("u", img, "ja", "en", style = LetterStyle(0.7f)).toList()
+        assertEquals(1, out.size)
+        assertIs<PageStage.Done>(out.single())
+        assertTrue(stages.log.isEmpty())
+    }
+
+    @Test
+    fun reletter_sizeOnly_neverCallsImage() = runTest {
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val tr = Translator()
+        val pipeline = PagePipeline(stages, tr, cache())
+        pipeline.run("u", img, "ja", "en").toList()
+        val translatorCalls = tr.calls.size
+        var imageCalls = 0
+
+        val out = assertNotNull(pipeline.reletter("u", null, "en", LetterStyle(0.5f)) { imageCalls++; img }).toList()
+        assertEquals(0, imageCalls)
+        assertEquals(translatorCalls, tr.calls.size)
+        assertEquals(0.5f, assertIs<PageStage.Done>(out.last()).result.style.size)
+    }
+
+    @Test
+    fun targetChange_stillTranslatesEveryUneditedBubble() = runTest {
+        val stages = Stages(listOf(bubble(0), bubble(1)), reads("a", "b"))
+        val tr = Translator()
+        val pipeline = PagePipeline(stages, tr, cache())
+        pipeline.run("u", img, "ja", "en").toList()
+        tr.calls.clear()
+
+        val done = assertIs<PageStage.Done>(pipeline.run("u", img, "ja", "es").toList().last())
+        assertEquals(listOf("a", "b"), tr.calls.map { it.first })
+        assertEquals(listOf("T:a", "T:b"), done.result.bubbles.map { it.translation })
+    }
+
+    @Test
     fun reletter_newTarget_translatesAndLetters_fromTheCachedReading() = runTest {
         val c = cache()
         val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
@@ -444,7 +507,7 @@ class PagePipelineTest {
         pipeline.run("u", img, "ja", "en").toList()
         stages.log.clear()
 
-        val out = assertNotNull(pipeline.reletter("u", null, "es")).toList()
+        val out = assertNotNull(pipeline.reletter("u", null, "es", LetterStyle()) { img }).toList()
         assertEquals(listOf("letter"), stages.log) // no detect, read or clean
         assertEquals(Triple("こんにちは", "ja", "es"), tr.calls.last())
         val done = assertIs<PageStage.Done>(out.last())
@@ -457,10 +520,10 @@ class PagePipelineTest {
     fun reletter_nothingCached_orReadAsAnotherLanguage_isNull() = runTest {
         val c = cache()
         val pipeline = PagePipeline(Stages(listOf(bubble(0)), reads("hola")), Translator(), c)
-        assertNull(pipeline.reletter("u", null, "en"))
+        assertNull(pipeline.reletter("u", null, "en", LetterStyle()) { img })
         pipeline.run("u", img, "es", "en").toList()
-        assertNull(pipeline.reletter("u", "fr", "de"))
-        assertNotNull(pipeline.reletter("u", "es", "de"))
+        assertNull(pipeline.reletter("u", "fr", "de", LetterStyle()) { img })
+        assertNotNull(pipeline.reletter("u", "es", "de", LetterStyle()) { img })
     }
 
     @Test

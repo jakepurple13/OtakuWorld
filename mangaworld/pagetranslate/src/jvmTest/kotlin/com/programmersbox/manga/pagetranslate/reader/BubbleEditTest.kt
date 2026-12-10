@@ -11,6 +11,7 @@ import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.model.lettering
@@ -85,6 +86,7 @@ class BubbleEditTest {
     private inner class Stages : StageFactory {
         /** The lettering of each page the letterer drew, in order. */
         val lettered = mutableListOf<List<String>>()
+        val sizes = mutableListOf<Float>()
         override suspend fun detector() = object : TextDetector {
             override suspend fun detect(image: PixelImage) = listOf(0, 1).map { Bubble(it, Box(0f, 0f, 1f, 1f), null, isSfx = false, vertical = false) }
         }
@@ -103,6 +105,7 @@ class BubbleEditTest {
         override fun letterer() = object : Letterer {
             override suspend fun letter(clean: PixelImage, bubbles: List<Bubble>, sizeFraction: Float): PixelImage {
                 lettered += bubbles.map { it.lettering }
+                sizes += sizeFraction
                 return PixelImage(clean.width, clean.height, clean.argb.copyOf())
             }
         }
@@ -133,7 +136,7 @@ class BubbleEditTest {
         val pipeline = PagePipeline(stages, translator, PageCache(cacheDir), dispatcher = dispatcher)
         return PageTranslationController(
             runPage = { url, image, source, chapterLang, target, fresh -> pipeline.run(url, image, source, target, chapterLang = chapterLang, fresh = fresh) },
-            reletterPage = { url, source, target -> pipeline.reletter(url, source, target) },
+            reletterPage = { url, source, target -> pipeline.reletter(url, source, target, LetterStyle()) { images.getValue(url) } },
             editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
             retranslatePage = { url, index -> pipeline.retranslateBubble(url, index) },
             packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
@@ -181,6 +184,21 @@ class BubbleEditTest {
         assertEquals(listOf("en:あ", "Mine"), reopened.done().result.bubbles.map { it.lettering })
         assertEquals(edited.renderedPath, reopened.displayUrl("p0").removePrefix("file://").replace("%20", " "))
         assertEquals(calls, translator.calls.size)
+    }
+
+    @Test
+    fun edit_lettersAtThePagesOwnSize() = runTest {
+        val c = translated()
+        // The page was lettered at 0.7: put that style on the cached page.
+        val cache = PageCache(cacheDir)
+        val (result, cleaned) = cache.reading("p0")!!
+        cache.put(result.copy(style = LetterStyle(0.7f)), cleaned, cleaned)
+        stages.sizes.clear()
+
+        c.editBubble("p0", 1, "Mine")
+        runCurrent()
+        assertEquals(listOf(0.7f), stages.sizes)
+        assertEquals(0.7f, c.done().result.style.size)
     }
 
     @Test
