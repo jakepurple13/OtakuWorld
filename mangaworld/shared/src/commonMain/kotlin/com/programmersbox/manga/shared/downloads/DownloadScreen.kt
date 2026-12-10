@@ -115,7 +115,7 @@ import androidx.compose.ui.util.fastForEach
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
-import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
+import androidx.compose.material3.Scaffold
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.stateSwapTransition
 import com.programmersbox.manga.shared.ChapterHolder
@@ -213,7 +213,8 @@ fun DownloadScreen(
         dissolving = null
     }
 
-    OtakuScaffold(
+    // Plain Scaffold: the app nav bar is hidden here, so the content and snackbar take the system bar insets
+    Scaffold(
         modifier = Modifier.nestedScroll(scrollBehavior.nestedScrollConnection),
         snackbarHost = { SnackbarHost(snackbarHostState) },
         topBar = {
