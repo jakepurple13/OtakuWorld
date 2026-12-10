@@ -34,6 +34,8 @@ import com.programmersbox.kmpuiviews.utils.dispatchIo
 import com.programmersbox.manga.shared.ChapterHolder
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.manga.shared.pageeditor.PageEditorState
+import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
+import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.list
 import io.github.vinceglb.filekit.name
@@ -639,8 +641,27 @@ class ReadViewModel(
         }
     }
 
+    /** Page translation for this reader; null when the app has none, then the reader is unchanged. */
+    var translation: ReaderTranslation? = null
+        private set
+
+    /** Creates this reader's controller once, on [viewModelScope], and opens the title. */
+    fun attachTranslation(factory: PageTranslationControllerFactory?): ReaderTranslation? {
+        if (translation == null && factory != null) {
+            translation = factory.create(viewModelScope).also {
+                it.open(
+                    itemUrl = mangaUrl.ifEmpty { directFilePath ?: title },
+                    // Downloaded chapters have no source: auto-detect.
+                    sourceLang = list.firstOrNull()?.source?.language,
+                )
+            }
+        }
+        return translation
+    }
+
     override fun onCleared() {
         super.onCleared()
+        translation?.close()
         analytics.log(readingSession.event())
         chapterHolder.chapterModel = null
         chapterHolder.chapters = null

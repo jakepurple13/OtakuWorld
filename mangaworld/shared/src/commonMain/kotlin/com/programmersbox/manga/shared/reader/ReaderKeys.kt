@@ -30,6 +30,7 @@ internal enum class ReaderKeyAction {
     Settings,
     ShortcutsList,
     EditPage,
+    Translate,
     Escape,
 }
 
@@ -68,6 +69,7 @@ internal fun readerKeyAction(
         Key.F -> ReaderKeyAction.Fullscreen
         Key.Comma -> ReaderKeyAction.Settings
         Key.E -> ReaderKeyAction.EditPage
+        Key.T -> ReaderKeyAction.Translate
         Key.Escape -> ReaderKeyAction.Escape
         else -> null
     }
@@ -94,6 +96,11 @@ internal class ReaderPlatformActions(
     val openShortcuts: (() -> Unit)?,
     /** Desktop: pencil in the top bar, `E` and the right-click menu offer Copy image. */
     val showEditPageButton: Boolean,
+    /**
+     * Desktop: 文A sits in the top bar with its `T` hint and shows even with no translator set up,
+     * so setup can link to the Translation page. Elsewhere it is in the bottom bar, only when available.
+     */
+    val translateInToolbar: Boolean = false,
 )
 
 @Composable

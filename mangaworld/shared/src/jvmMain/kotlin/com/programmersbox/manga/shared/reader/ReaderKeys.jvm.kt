@@ -35,6 +35,7 @@ internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions {
             exitFullscreen = { fullscreen.exit() },
             openShortcuts = quickActions::openShortcuts,
             showEditPageButton = true,
+            translateInToolbar = true,
         )
     }
 }
@@ -55,6 +56,7 @@ internal val ReaderShortcuts = listOf(
     ShortcutEntry(listOf("F"), "Fullscreen"),
     ShortcutEntry(listOf(","), "Reader settings"),
     ShortcutEntry(listOf("E"), "Edit page"),
+    ShortcutEntry(listOf("T"), "Translate page"),
     ShortcutEntry(listOf("?"), "This list", listLabel = "Reader shortcuts"),
     ShortcutEntry(listOf("Esc"), "Close / leave reader"),
 )

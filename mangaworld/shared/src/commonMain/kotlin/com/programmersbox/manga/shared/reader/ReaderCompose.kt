@@ -99,7 +99,15 @@ import kotlinx.coroutines.launch
 import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomableWithScroll
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
+import androidx.compose.runtime.CompositionLocalProvider
+import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
+import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
+import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
+import com.programmersbox.manga.shared.reader.translate.TranslateSetupSheet
+import com.programmersbox.manga.shared.reader.translate.TranslateStatusChip
+import com.programmersbox.manga.shared.reader.translate.translateButtonState
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.focusable
@@ -437,6 +445,39 @@ private fun ReadViewContent(
     }
 
     val platformActions = rememberReaderPlatformActions()
+
+    // Page translation: no factory registered means no controller, and the reader is unchanged.
+    val translationFactory = getKoin().getOrNull<PageTranslationControllerFactory>()
+    val translation = remember(viewModel, translationFactory) { viewModel.attachTranslation(translationFactory) }
+    val translateOn = translateButtonState(translation, alwaysShow = platformActions.translateInToolbar)
+    val chapterPageUrls by remember {
+        derivedStateOf {
+            viewModel.pageItems
+                .filterIsInstance<PageItem.Page>()
+                .filter { it.chapterListIndex == viewModel.currentChapter }
+                .map { it.url }
+        }
+    }
+    if (translation != null) {
+        LaunchedEffect(translation, chapterPageUrls, currentPage) {
+            translation.onPageVisible(chapterPageUrls, currentPage)
+        }
+        val setupNeed by translation.needsSetup.collectAsStateWithLifecycle()
+        setupNeed?.let { need ->
+            TranslateSetupSheet(
+                translation = translation,
+                need = need,
+                onOpenTranslationSettings = {
+                    translation.dismissSetup()
+                    navActions.translationSettings()
+                },
+            )
+        }
+    }
+    val translationHost = remember(translation, zoomState) {
+        translation?.let { PageTranslationHost(it) { zoomState.scale != 1f } }
+    }
+
     val readerFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         // The focus target may not be attached during the navigation transition, so retry for a few frames
@@ -505,6 +546,7 @@ private fun ReadViewContent(
             ReaderKeyAction.Settings -> settingsPopup = true
             ReaderKeyAction.ShortcutsList -> platformActions.openShortcuts?.invoke() ?: return false
             ReaderKeyAction.EditPage -> editCurrentPage()
+            ReaderKeyAction.Translate -> if (translateOn != null) translation?.toggle() else return false
             ReaderKeyAction.Escape -> when {
                 drawerState.isOpen -> scope.launch { drawerState.close() }
                 platformActions.exitFullscreen() -> Unit
@@ -591,6 +633,8 @@ private fun ReadViewContent(
                         allowBookmark = !viewModel.currentChapterIsDownloaded,
                         windowInsets = if (includeInsets) TopAppBarDefaults.windowInsets else WindowInsets(0.dp),
                         onEditPageClick = if (platformActions.showEditPageButton) ::editCurrentPage else null,
+                        translateOn = translateOn.takeIf { platformActions.translateInToolbar },
+                        onTranslateClick = { translation?.toggle() },
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -628,6 +672,8 @@ private fun ReadViewContent(
                             previousButtonEnabled = viewModel.currentChapter < viewModel.chapterCount - 1 && viewModel.chapterCount > 1,
                             nextButtonEnabled = viewModel.currentChapter > 0 && viewModel.chapterCount > 1,
                             showPageNumber = showPageNumberInBar,
+                            translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
+                            onTranslateClick = { translation?.toggle() },
                             modifier = Modifier
                                 .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
                                 .padding(16.dp)
@@ -657,6 +703,8 @@ private fun ReadViewContent(
                             vm = viewModel,
                             showFloatBar = showFloatBar,
                             onShowFloatBarChange = { showFloatBar = it },
+                            translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
+                            onTranslateClick = { translation?.toggle() },
                         )
                     }
                 }
@@ -716,6 +764,7 @@ private fun ReadViewContent(
                     val modeFadeIn = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                     val modeFadeOut = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                     val boundsSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Rect>()
+                    CompositionLocalProvider(LocalPageTranslation provides translationHost) {
                     SharedTransitionLayout {
                     readerTypeTransition.AnimatedContent(
                         transitionSpec = { fadeIn(modeFadeIn) togetherWith fadeOut(modeFadeOut) },
@@ -812,6 +861,7 @@ private fun ReadViewContent(
                         }
                     }
                     }
+                    }
 
                     pageMenu?.let { menu ->
                         when (menu.style) {
@@ -898,6 +948,17 @@ private fun ReadViewContent(
                         }
                     },
                 )
+
+                if (translation != null) {
+                    TranslateStatusChip(
+                        translation = translation,
+                        pages = chapterPageUrls,
+                        currentPage = currentPage,
+                        modifier = Modifier
+                            .align(Alignment.TopCenter)
+                            .padding(top = p.calculateTopPadding() + 8.dp)
+                    )
+                }
 
                 ChapterBanner(
                     state = chapterBanner,

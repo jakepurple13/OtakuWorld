@@ -86,6 +86,14 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.manga.shared.reader.translate.Lemon
+import com.programmersbox.manga.shared.reader.translate.OnLemon
+import com.programmersbox.manga.shared.reader.translate.TRANSLATE_BUTTON_TAG
+import com.programmersbox.manga.shared.reader.translate.TRANSLATE_LABEL
+import com.programmersbox.manga.shared.reader.translate.TranslateIconButton
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 
 @OptIn(ExperimentalMaterial3Api::class)
 @ExperimentalAnimationApi
@@ -102,6 +110,9 @@ fun ReaderTopBar(
     onAddToDictionaryClick: () -> Unit = {},
     windowInsets: WindowInsets = TopAppBarDefaults.windowInsets,
     onEditPageClick: (() -> Unit)? = null,
+    /** Desktop: null hides 文A, else whether translation is on. */
+    translateOn: Boolean? = null,
+    onTranslateClick: () -> Unit = {},
 ) {
     TopAppBar(
         windowInsets = windowInsets,
@@ -125,6 +136,9 @@ fun ReaderTopBar(
                 IconButton(
                     onClick = onEditPageClick,
                 ) { Icon(Icons.Default.Edit, contentDescription = "Edit page") }
+            }
+            if (translateOn != null) {
+                TranslateIconButton(on = translateOn, onClick = onTranslateClick, keyHint = "T")
             }
             IconButton(
                 onClick = onRefreshClick,
@@ -155,6 +169,9 @@ internal fun FloatingFloatingActionButton(
     showFloatBar: Boolean = true,
     onShowFloatBarChange: (Boolean) -> Unit = {},
     exitAlwaysScrollBehavior: FloatingToolbarScrollBehavior? = null,
+    /** Null hides 文A, else whether translation is on. */
+    translateOn: Boolean? = null,
+    onTranslateClick: () -> Unit = {},
 ) {
     //TODO: Maybe have a setting to choose between vertical and horizontal?
     VerticalFloatingToolbar(
@@ -206,6 +223,10 @@ internal fun FloatingFloatingActionButton(
         IconButton(
             onClick = onChapterShow,
         ) { Icon(Icons.Default.Numbers, null) }
+
+        if (translateOn != null) {
+            TranslateIconButton(on = translateOn, onClick = onTranslateClick)
+        }
 
         IconButton(
             onClick = onSettingsClick,
@@ -404,6 +425,9 @@ fun FloatingBottomBar(
         .contentColorFor(containerColor)
         .takeOrElse { MaterialTheme.colorScheme.onSurface },
     tonalElevation: Dp = NavigationBarDefaults.Elevation,
+    /** Null hides 文A, else whether translation is on. */
+    translateOn: Boolean? = null,
+    onTranslateClick: () -> Unit = {},
 ) {
     FloatingNavigationBar(
         modifier = modifier,
@@ -456,6 +480,25 @@ fun FloatingBottomBar(
                 },
                 label = { Text("Pages") },
                 colors = navBarColors
+            )
+        }
+
+        if (translateOn != null) {
+            NavigationBarItem(
+                selected = translateOn,
+                onClick = onTranslateClick,
+                icon = { Text(TRANSLATE_LABEL, fontWeight = if (translateOn) FontWeight.Bold else null) },
+                label = { Text(if (translateOn) "On" else "Translate") },
+                colors = NavigationBarItemDefaults.colors(
+                    selectedIconColor = OnLemon,
+                    selectedTextColor = contentColor,
+                    indicatorColor = Lemon,
+                    unselectedIconColor = contentColor,
+                    unselectedTextColor = contentColor,
+                ),
+                modifier = Modifier
+                    .testTag(TRANSLATE_BUTTON_TAG)
+                    .semantics { contentDescription = if (translateOn) "Turn off page translation" else "Translate page" },
             )
         }
 

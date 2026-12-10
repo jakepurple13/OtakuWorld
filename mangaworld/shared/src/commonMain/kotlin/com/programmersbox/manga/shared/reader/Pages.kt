@@ -46,6 +46,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
+import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
+import com.programmersbox.manga.shared.reader.translate.TranslatedPage
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -265,18 +267,27 @@ private fun ZoomableImage(
     ) {
         // Bumping the key recreates the loader, which requests the page again
         var retry by remember { mutableIntStateOf(0) }
+        val translationHost = LocalPageTranslation.current
 
-        key(retry) {
-            imageLoaderType.Composed(
-                painter = painter,
-                colorFilter = colorFilter,
-                onRefresh = { retry++ },
-                contentScale = contentScale,
-                headers = headers,
-                aspectRatio = aspectRatio,
-                onAspectRatio = onAspectRatio,
-                modifier = Modifier.align(Alignment.Center)
-            )
+        TranslatedPage(
+            url = painter,
+            translation = translationHost?.translation,
+            headers = headers,
+            zoomed = translationHost?.zoomed ?: { false },
+            modifier = Modifier.align(Alignment.Center),
+        ) { shown ->
+            key(retry) {
+                imageLoaderType.Composed(
+                    painter = shown,
+                    colorFilter = colorFilter,
+                    onRefresh = { retry++ },
+                    contentScale = contentScale,
+                    headers = headers,
+                    aspectRatio = aspectRatio,
+                    // The lettered page has the same size; only the original's ratio is recorded
+                    onAspectRatio = { if (shown == painter) onAspectRatio(it) },
+                )
+            }
         }
     }
 }
