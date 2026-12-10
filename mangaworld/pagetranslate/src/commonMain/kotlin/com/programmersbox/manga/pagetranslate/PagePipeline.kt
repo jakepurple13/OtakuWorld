@@ -1,0 +1,335 @@
+package com.programmersbox.manga.pagetranslate
+
+import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
+import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.PageResult
+import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.model.scriptFor
+import com.programmersbox.manga.pagetranslate.stage.StageFactory
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * detect -> read -> translate -> clean -> letter -> cache, as one cancellable [Flow].
+ * Only extracted text reaches [translator]; the page image never leaves the device.
+ */
+class PagePipeline(
+    private val stages: StageFactory,
+    private val translator: TranslationHandler,
+    private val cache: PageCache,
+    private val packs: LanguagePacks = NoLanguagePacks,
+    /** Where the pipeline runs; tests pass a test dispatcher so the timeouts use virtual time. */
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+) {
+    fun run(
+        pageUrl: String,
+        image: PixelImage,
+        source: String?,
+        target: String,
+        sizeFraction: Float = 0.9f,
+        chapterLang: String? = null,
+        /** Skip the cache: the user picked another source language, so the page is read again. */
+        fresh: Boolean = false,
+    ): Flow<PageStage> = flow {
+        val targetLang = target.normalizeLang()
+        val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        val remembered = chapterLang?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        // Unknown language: Paddle's dictionary (kana, kanji, Latin) reads enough to detect on.
+        val firstScript = (requested ?: remembered)?.let(::scriptFor) ?: SourceScript.PaddleBuiltIn
+
+        // A page cached as another language than the one asked for is read again.
+        val cached = if (fresh) null else cache.get(pageUrl, targetLang)
+        if (cached != null && (requested == null || cached.result.sourceLang == requested)) {
+            emit(cached)
+            return@flow
+        }
+        // Cached for another target (a retry, a reopen or a re-enable after a target change):
+        // letter from the cached reading, as [reletter] does, so the reader's edits are kept.
+        if (cached == null && !fresh) {
+            val reading = cache.reading(pageUrl)
+            if (reading != null && (requested == null || reading.first.sourceLang == requested)) {
+                letterFromReading(pageUrl, reading.first, reading.second, targetLang, sizeFraction)
+                return@flow
+            }
+        }
+
+        // Webtoon strips need slicing first; detection on the whole strip is useless and can run out of memory.
+        val longSide = maxOf(image.width, image.height).toLong()
+        val shortSide = minOf(image.width, image.height).toLong()
+        if (longSide > MAX_ASPECT * shortSide) {
+            emit(PageStage.Failed("Long-strip pages aren't supported yet.", retryable = false))
+            return@flow
+        }
+
+        emit(PageStage.Finding)
+        val found = guarded {
+            val detected = stages.detector().detect(image)
+            if (detected.isEmpty()) return@guarded emptyList()
+            currentCoroutineContext().ensureActive()
+            stages.reader(firstScript).read(image, detected)
+        }.getOrElse { emit(it.failed()); return@flow }
+        if (found.isEmpty()) {
+            emit(PageStage.NoText)
+            return@flow
+        }
+
+        var bubbles = found
+        var sourceLang = requested
+        var detectedHere = false
+        if (sourceLang == null) {
+            val joined = bubbles.mapNotNull { it.normalizedText("") }.joinToString(" ")
+            if (joined.isEmpty()) {
+                emit(PageStage.NoText)
+                return@flow
+            }
+            val detected = guarded { translator.detectLanguage(joined) }
+                .getOrElse { emit(it.failed()); return@flow }
+                ?.normalizeLang()?.primaryLang()?.ifEmpty { null }
+            // Kana only appears in Japanese; the detector can call short kanji-heavy text zh.
+            val real = (if (joined.any { it.isKana() }) "ja" else detected)
+            detectedHere = real != null
+            sourceLang = real ?: remembered
+            if (sourceLang == null) {
+                emit(PageStage.Failed("Couldn't tell what language this page is in.", retryable = false))
+                return@flow
+            }
+            // Paddle mangles vertical Japanese: re-read with the reader for the language found.
+            if (scriptFor(sourceLang) != firstScript) {
+                bubbles = guarded { stages.reader(scriptFor(sourceLang)).read(image, bubbles) }
+                    .getOrElse { emit(it.failed()); return@flow }
+            }
+        }
+
+        emit(PageStage.Found(bubbles, image.width, image.height, sourceLang, detectedHere))
+        if (bubbles.none { it.normalizedText(sourceLang) != null }) {
+            emit(PageStage.NoText)
+            return@flow
+        }
+        translateAndLetter(pageUrl, image.width, image.height, bubbles, sourceLang, targetLang, sizeFraction) { translated ->
+            stages.cleaner().clean(image, translated)
+        }
+    }.flowOn(dispatcher)
+
+    /**
+     * Letters [pageUrl] for [target] from its cached reading: translate -> letter -> cache, with
+     * no detect, read or clean. Null when the page has no cached reading, or it was read as
+     * another language than [source] (null = any), so the caller runs the full [run] instead.
+     * Bubbles the reader edited keep their edit and are not translated again.
+     */
+    suspend fun reletter(pageUrl: String, source: String?, target: String, sizeFraction: Float = 0.9f): Flow<PageStage>? {
+        val targetLang = target.normalizeLang()
+        val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        val (result, cleaned) = withContext(dispatcher) { cache.reading(pageUrl) } ?: return null
+        if (requested != null && result.sourceLang != requested) return null
+        return flow {
+            if (result.targetLang == targetLang) cache.get(pageUrl, targetLang)?.let { emit(it); return@flow }
+            letterFromReading(pageUrl, result, cleaned, targetLang, sizeFraction)
+        }.flowOn(dispatcher)
+    }
+
+    /** Translates and letters a cached reading for [targetLang]; edited bubbles keep their edit. */
+    private suspend fun FlowCollector<PageStage>.letterFromReading(
+        pageUrl: String,
+        result: PageResult,
+        cleaned: PixelImage,
+        targetLang: String,
+        sizeFraction: Float,
+    ) {
+        val bubbles = result.bubbles.map { it.copy(translation = "") }
+        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, sizeFraction) { cleaned }
+    }
+
+    /**
+     * Re-letters bubble [index] of [pageUrl]'s cached page with the reader's [text]. Null or blank
+     * restores the machine translation, translating it first when the page was re-lettered for
+     * another target since the edit. Null when the page has no cached reading or no such bubble.
+     * Throws when the translator fails or times out.
+     */
+    suspend fun editBubble(pageUrl: String, index: Int, text: String?, sizeFraction: Float = 0.9f): PageStage.Done? =
+        withContext(dispatcher) {
+            val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
+            val bubble = result.bubbles.getOrNull(index) ?: return@withContext null
+            val edit = text?.trim()?.ifEmpty { null }
+            val updated = when {
+                edit != null -> bubble.copy(edit = edit)
+                bubble.translation.isNotBlank() -> bubble.copy(edit = null)
+                else -> bubble.copy(edit = null, translation = translateBubble(bubble, result))
+            }
+            reletterBubble(result, cleaned, index, updated, sizeFraction)
+        }
+
+    /**
+     * Translates bubble [index] of [pageUrl]'s cached page again with the page's pair and
+     * re-letters it, dropping any edit. Null when the page has no cached reading or no such
+     * bubble. Throws when the bubble has no source text, or the translator fails or times out.
+     */
+    suspend fun retranslateBubble(pageUrl: String, index: Int, sizeFraction: Float = 0.9f): PageStage.Done? =
+        withContext(dispatcher) {
+            val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
+            val bubble = result.bubbles.getOrNull(index) ?: return@withContext null
+            // No source text to translate: fail rather than blank the bubble's lettering.
+            if (bubble.normalizedText(result.sourceLang) == null) throw IllegalStateException("Bubble $index has no text to translate.")
+            val updated = bubble.copy(edit = null, translation = translateBubble(bubble, result))
+            reletterBubble(result, cleaned, index, updated, sizeFraction)
+        }
+
+    private suspend fun translateBubble(bubble: Bubble, result: PageResult): String {
+        val text = bubble.normalizedText(result.sourceLang) ?: return ""
+        return withTimeoutOrNull(TRANSLATE_TIMEOUT) { translator.translate(text, result.sourceLang, result.targetLang) }
+            ?: throw IllegalStateException("Translation timed out.")
+    }
+
+    /** Letters the cleaned page again with [updated] in place of bubble [index]: only that bubble's pixels change. */
+    private suspend fun reletterBubble(
+        result: PageResult,
+        cleaned: PixelImage,
+        index: Int,
+        updated: Bubble,
+        sizeFraction: Float,
+    ): PageStage.Done {
+        val bubbles = result.bubbles.toMutableList().apply { set(index, updated) }
+        currentCoroutineContext().ensureActive()
+        val rendered = stages.letterer().letter(cleaned, bubbles, sizeFraction)
+        currentCoroutineContext().ensureActive()
+        return cache.put(result.copy(bubbles = bubbles), rendered, cleaned = null)
+    }
+
+    /** Packs, then each bubble's translation, then [clean] and letter, then the cache. */
+    private suspend fun FlowCollector<PageStage>.translateAndLetter(
+        pageUrl: String,
+        width: Int,
+        height: Int,
+        bubbles: List<Bubble>,
+        sourceLang: String,
+        targetLang: String,
+        sizeFraction: Float,
+        clean: suspend (translated: List<Bubble>) -> PixelImage,
+    ) {
+        if (sourceLang == targetLang.primaryLang()) {
+            emit(PageStage.SameLanguage)
+            return
+        }
+
+        // Packs download as their own step: inside translate() they wait silently, maybe forever.
+        val missingPacks = guarded { packs.missing(sourceLang, targetLang.primaryLang()) }
+            .getOrElse { emit(it.failed()); return }
+        for (code in missingPacks) {
+            emit(PageStage.DownloadingPack(code))
+            val downloaded = guarded { withTimeoutOrNull(PACK_TIMEOUT) { packs.download(code) } }
+                .getOrElse { emit(it.failed()); return }
+            if (downloaded == null) {
+                emit(PageStage.Failed(packTimeoutMessage(code)))
+                return
+            }
+        }
+
+        // One bubble at a time, in order; blank and reader-edited bubbles count as done straight away.
+        val total = bubbles.size
+        emit(PageStage.Translating(bubbles, width, height, done = 0, total = total))
+        val translated = ArrayList<Bubble>(total)
+        for (bubble in bubbles) {
+            currentCoroutineContext().ensureActive()
+            val text = bubble.normalizedText(sourceLang)
+            translated += if (text == null || bubble.edit != null) {
+                bubble
+            } else {
+                val translation = guarded { withTimeoutOrNull(TRANSLATE_TIMEOUT) { translator.translate(text, sourceLang, targetLang) } }
+                    .getOrElse { emit(it.failed()); return }
+                if (translation == null) {
+                    emit(PageStage.Failed("Translation timed out."))
+                    return
+                }
+                bubble.copy(translation = translation)
+            }
+            emit(PageStage.Translating(bubbles, width, height, done = translated.size, total = total))
+        }
+
+        emit(PageStage.Lettering)
+        val done = guarded {
+            currentCoroutineContext().ensureActive()
+            val cleaned = clean(translated)
+            currentCoroutineContext().ensureActive()
+            val rendered = stages.letterer().letter(cleaned, translated, sizeFraction)
+            currentCoroutineContext().ensureActive()
+            cache.put(PageResult(pageUrl, width, height, sourceLang, targetLang, translated), rendered, cleaned)
+        }.getOrElse { emit(it.failed()); return }
+        emit(done)
+    }
+
+    internal companion object {
+        /** Pages longer than this many times their width (or wider than tall) are long strips. */
+        private const val MAX_ASPECT = 3
+
+        /** One language pack download. ML Kit waits for Wi-Fi without saying so. */
+        val PACK_TIMEOUT = 3.minutes
+
+        /** One translate call, once the packs are on the device. Covers every engine. */
+        val TRANSLATE_TIMEOUT = 90.seconds
+    }
+}
+
+/**
+ * Runs [block], turning every exception except cancellation into a failed [Result]. An
+ * [OutOfMemoryError] (a huge page) fails the page too; other errors still propagate.
+ */
+private suspend inline fun <T> guarded(block: () -> T): Result<T> =
+    try {
+        Result.success(block())
+    } catch (e: TimeoutCancellationException) {
+        // A timeout some stage set for itself, not our cancellation: fail the page. A real cancel still rethrows.
+        if (!currentCoroutineContext().isActive) throw e
+        Result.failure(e)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Result.failure(e)
+    } catch (e: OutOfMemoryError) {
+        Result.failure(e)
+    }
+
+private fun Throwable.failed(): PageStage.Failed {
+    println("pagetranslate: page failed: $this")
+    return when (this) {
+        is TimeoutCancellationException -> PageStage.Failed("Translation timed out.")
+        is OutOfMemoryError -> PageStage.Failed("This page is too large to translate.")
+        is PageTranslationUnsupported -> PageStage.Failed("Page translation isn't supported on this device.", retryable = false)
+        else -> PageStage.Failed("Couldn't translate this page.")
+    }
+}
+
+/** Mihon's languages for multi-language sources, blank, and the reader's explicit Auto-detect: the page language is detected instead. */
+internal fun String.isAutoDetect() = isEmpty() || this == "all" || this == "other" || this == "multi" || this == TitleTranslation.AUTO_DETECT
+
+private fun Char.isKana() = this in '\u3040'..'\u30FF'
+
+/** Lowercase BCP-47 with `-` separators, e.g. " JA_jp " -> "ja-jp". */
+internal fun String.normalizeLang() = trim().lowercase().replace('_', '-')
+
+internal fun String.primaryLang() = substringBefore('-')
+
+/**
+ * OCR joins lines with `\n`. CJK text has no spaces between lines, other scripts do.
+ * Returns null for a blank bubble so it is skipped. [lang] is a primary subtag.
+ */
+private fun Bubble.normalizedText(lang: String?): String? {
+    val separator = if (lang == "ja" || lang == "zh") "" else " "
+    return source.lines().map { it.trim() }.filter { it.isNotEmpty() }
+        .joinToString(separator).replace(Regex("\\s+"), " ").trim()
+        .ifEmpty { null }
+}

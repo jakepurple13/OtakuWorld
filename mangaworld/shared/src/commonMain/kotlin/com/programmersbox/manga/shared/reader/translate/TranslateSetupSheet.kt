@@ -1,0 +1,247 @@
+package com.programmersbox.manga.shared.reader.translate
+
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowDropDown
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.manga.pagetranslate.reader.PageLanguages
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.models.ModelFile
+import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
+import com.programmersbox.manga.pagetranslate.reader.SetupNeed
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+
+/** What has to happen before translation can turn on: languages, models, or a translator. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+internal fun TranslateSetupSheet(
+    translation: ReaderTranslation,
+    need: SetupNeed,
+    onOpenTranslationSettings: () -> Unit,
+) {
+    ModalBottomSheet(
+        onDismissRequest = translation::dismissSetup,
+        sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+        TranslateSetupContent(
+            need = need,
+            translation = translation,
+            onOpenTranslationSettings = onOpenTranslationSettings,
+            modifier = Modifier.navigationBarsPadding(),
+        )
+    }
+}
+
+@Composable
+internal fun TranslateSetupContent(
+    need: SetupNeed,
+    translation: ReaderTranslation,
+    onOpenTranslationSettings: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 24.dp)
+            .padding(bottom = 24.dp),
+    ) {
+        when (need) {
+            is SetupNeed.FirstRun -> LanguageStep(need, translation)
+            is SetupNeed.Models -> ModelsStep(need.missing, translation)
+            SetupNeed.NoEngine -> TranslationSettingsStep(
+                title = "No translator set up",
+                body = "Pick Ollama or a custom server on the Translation page. Page text is sent there; images stay on this device.",
+                onOpenTranslationSettings = onOpenTranslationSettings,
+            )
+
+            SetupNeed.Language -> TranslationSettingsStep(
+                title = "No language to translate to",
+                body = "Pick one on the Translation page.",
+                onOpenTranslationSettings = onOpenTranslationSettings,
+            )
+        }
+    }
+}
+
+@Composable
+private fun SheetTitle(text: String) = Text(text, style = MaterialTheme.typography.titleLarge)
+
+@Composable
+private fun LabelledField(label: String, value: String) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedCard(modifier = Modifier.fillMaxWidth()) {
+            Text(value, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun LemonButton(text: String, onClick: () -> Unit, enabled: Boolean = true) = Button(
+    onClick = onClick,
+    enabled = enabled,
+    colors = ButtonDefaults.buttonColors(containerColor = Lemon, contentColor = OnLemon),
+    modifier = Modifier.fillMaxWidth(),
+) { Text(text) }
+
+/**
+ * Step 1: From (tap to pick: auto-detect or a built-in reader language) and To (the global
+ * target, changed elsewhere). A From pick is held here and goes through
+ * [ReaderTranslation.setLanguages] (remembered) only on Start/Next: dismissing the sheet saves
+ * nothing, so the next toggle asks again.
+ */
+@Composable
+private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslation) {
+    var source by remember(need) { mutableStateOf(need.source) }
+    var picking by remember { mutableStateOf(false) }
+    SheetTitle("Translate pages")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text("From", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        OutlinedCard(
+            onClick = { picking = !picking },
+            modifier = Modifier.fillMaxWidth().testTag(TRANSLATE_FROM_TAG),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(12.dp)) {
+                Text(
+                    source?.let(::languageName) ?: "Auto-detect",
+                    style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.weight(1f),
+                )
+                Icon(Icons.Default.ArrowDropDown, contentDescription = null)
+            }
+        }
+        AnimatedVisibility(picking) {
+            FromList(PageLanguages(source, need.target, need.target, null, true)) { code ->
+                source = code
+                picking = false
+            }
+        }
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LabelledField("To", languageName(need.target))
+        Text(
+            "Change in Translation models",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+    LemonButton(
+        if (need.missing.isEmpty()) "Start" else "Next",
+        onClick = {
+            if (source != need.source) translation.setLanguages(source, need.target, remember = true)
+            translation.start()
+        },
+    )
+}
+
+/** Step 2: one row per missing model with its size, licence and download progress. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+private fun ModelsStep(missing: List<ModelFile>, translation: ReaderTranslation) {
+    val total = remember(missing) { fileSize(missing.sumOf { it.bytes }) }
+    val progress = remember { mutableStateMapOf<String, Float>() }
+    var running by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
+    val scope = rememberCoroutineScope()
+
+    SheetTitle("Getting page models · $total")
+    missing.forEach { file ->
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(file.name, style = MaterialTheme.typography.bodyMedium)
+            Text(
+                "${fileSize(file.bytes)} · ${file.licence}",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LinearWavyProgressIndicator(
+                progress = { progress[file.name] ?: 0f },
+                color = Lemon,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+    }
+    Text(
+        "Downloaded once from Hugging Face and checked before use. Pages are read on this device.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    error?.let { Text("Couldn't download $it", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+    LemonButton(
+        text = if (error != null) "Try again" else "Download · $total",
+        enabled = !running,
+        onClick = {
+            running = true
+            error = null
+            scope.launch {
+                translation.downloadModels().throttled().collect {
+                    when (it) {
+                        is ModelDownload.Progress -> progress[it.file] = it.fraction
+                        is ModelDownload.Failed -> error = "${it.file}: ${it.message}"
+                        // The controller turns translation on and closes this sheet itself.
+                        ModelDownload.Done -> missing.forEach { file -> progress[file.name] = 1f }
+                    }
+                }
+                running = false
+            }
+        },
+    )
+}
+
+@Composable
+private fun TranslationSettingsStep(title: String, body: String, onOpenTranslationSettings: () -> Unit) {
+    SheetTitle("Translate pages")
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Text(title, style = MaterialTheme.typography.titleSmall)
+        Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+    LemonButton("Open Translation settings", onClick = onOpenTranslationSettings)
+}
+
+/** Progress at most once per whole percent per file, so the sheet doesn't recompose per byte. */
+internal fun Flow<ModelDownload>.throttled(): Flow<ModelDownload> =
+    distinctUntilChanged { old, new ->
+        old is ModelDownload.Progress && new is ModelDownload.Progress &&
+            old.file == new.file && (old.fraction * 100).toInt() == (new.fraction * 100).toInt()
+    }.conflate()
+
+internal fun languageName(code: String): String =
+    (TranslationLanguages.byCode(code) ?: TranslationLanguages.byCode(code.substringBefore('-')))?.englishName ?: code
+
+/** Decimal size: "10.5 MB", or "49 KB" under 0.1 MB. */
+internal fun fileSize(bytes: Long): String {
+    if (bytes < 100_000) return "${(bytes + 500) / 1000} KB"
+    val tenths = (bytes + 50_000) / 100_000
+    return "${tenths / 10}.${tenths % 10} MB"
+}

@@ -12,6 +12,7 @@ import kotlinx.coroutines.withTimeout
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class DesktopTranslationHandlerTest {
@@ -191,5 +192,40 @@ class DesktopTranslationHandlerTest {
         withTimeout(5_000) { done.await() }
         assertEquals(false, progress.last())
         assertEquals("hola", out)
+    }
+
+    @Test
+    fun pairTranslate_usesGivenLanguages_withoutDetection() = runBlocking {
+        val engine = FakeEngine(EngineKind.Ollama)
+        val detector = object : LanguageDetector {
+            var called = false
+            override fun detect(text: String): String? {
+                called = true
+                return "xx"
+            }
+        }
+        val h = DesktopTranslationHandler(
+            engines = mapOf(EngineKind.Ollama to engine),
+            detector = detector,
+            settings = settings,
+            appSettings = appSettings,
+            notifier = notifier,
+        )
+        assertEquals("T:konnichiwa", h.translate("konnichiwa", "ja", "es"))
+        assertEquals(listOf(Triple("konnichiwa", "ja", "es")), engine.calls)
+        assertTrue(!detector.called)
+    }
+
+    @Test
+    fun pairTranslate_propagatesEngineFailure() = runBlocking {
+        notifier.dismissAll()
+        val engine = FakeEngine(EngineKind.Ollama) { throw TranslationUnavailable("No model") }
+        assertFailsWith<TranslationUnavailable> { handler("ja", engine).translate("hola", "ja", "es") }
+        assertTrue(notifier.banners.value.isEmpty())
+    }
+
+    @Test
+    fun detectLanguage_returnsDetectorResult() = runBlocking {
+        assertEquals("ja", handler("ja").detectLanguage("konnichiwa"))
     }
 }

@@ -102,6 +102,7 @@
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":mangaworld",
+                ":mangaworld:pagetranslate",
                 ":mangaworld:shared",
                 ":mihonsupport",
                 ":sharedcomponents",
@@ -140,6 +141,7 @@
                 ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":mangaworld:desktop",
+                ":mangaworld:pagetranslate",
                 ":mangaworld:shared",
                 ":mihonsupport",
                 ":sharedcomponents",
@@ -2045,8 +2047,76 @@
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":mangaworld:desktop",
+                        ":mangaworld:pagetranslate",
                         ":mangaworld:shared",
                         ":mihonsupport",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
+        ":mangaworld:pagetranslate": {
+            "dir": "mangaworld/pagetranslate",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:koogintegration",
+                        ":mangaworld:pagetranslate",
                         ":sharedcomponents",
                         ":sharedtools",
                         ":sharedutils:jsextensionloader",
@@ -2127,6 +2197,7 @@
                         ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":kmpuiviews:testing",
+                        ":mangaworld:pagetranslate",
                         ":mangaworld:shared",
                         ":sharedcomponents",
                         ":sharedtools",

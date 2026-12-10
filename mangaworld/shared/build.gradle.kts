@@ -38,6 +38,7 @@ kotlin {
             implementation(projects.datastore)
             implementation(projects.datastore.mangasettings)
             implementation(projects.kmpmodels)
+            implementation(projects.mangaworld.pagetranslate)
             implementation(commonLibs.bundles.datastoreLibs)
 
             implementation(commonLibs.androidx.navigation3.runtime)

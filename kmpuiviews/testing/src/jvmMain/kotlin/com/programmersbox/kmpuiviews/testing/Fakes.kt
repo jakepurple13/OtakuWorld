@@ -231,6 +231,8 @@ class FakeTranslationHandler : TranslationHandler {
     }
 
     override suspend fun translate(textToTranslate: String): String = textToTranslate
+    override suspend fun translate(text: String, source: String, target: String): String = text
+    override suspend fun detectLanguage(text: String): String? = null
     override fun clear() {}
 }
 

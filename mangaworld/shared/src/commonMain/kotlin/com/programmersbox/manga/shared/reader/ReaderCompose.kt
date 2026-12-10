@@ -23,6 +23,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -101,7 +102,19 @@ import kotlinx.coroutines.launch
 import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 import net.engawapg.lib.zoomable.rememberZoomState
 import net.engawapg.lib.zoomable.zoomableWithScroll
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
+import androidx.compose.runtime.CompositionLocalProvider
+import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
+import com.programmersbox.manga.shared.reader.translate.BubbleRef
+import com.programmersbox.manga.shared.reader.translate.BubbleSheet
+import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
+import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
+import com.programmersbox.manga.shared.reader.translate.TranslateOptionsPopup
+import com.programmersbox.manga.shared.reader.translate.TranslateSetupSheet
+import com.programmersbox.manga.shared.reader.translate.TranslateStatusChip
+import com.programmersbox.manga.shared.reader.translate.translateButtonState
+import com.programmersbox.manga.shared.reader.translate.translateTargetLabel
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.focusable
@@ -439,6 +452,73 @@ private fun ReadViewContent(
     }
 
     val platformActions = rememberReaderPlatformActions()
+
+    // Page translation: no factory registered means no controller, and the reader is unchanged.
+    val translationFactory = getKoin().getOrNull<PageTranslationControllerFactory>()
+    val translation = remember(viewModel, translationFactory) { viewModel.attachTranslation(translationFactory) }
+    val translateOn = translateButtonState(translation, alwaysShow = platformActions.translateInToolbar)
+    val translateLabel = translateTargetLabel(translation)
+    // The From / To popover; it opens whether translation is on or not.
+    var translateOptionsOpen by remember { mutableStateOf(false) }
+    // Shift+T shows the bars so the popover has its anchor; closing it puts them back as they were.
+    var barsBeforeOptions by remember { mutableStateOf<Boolean?>(null) }
+    // The popover lives in the bars: hiding them closes it, so it doesn't come back when they show again.
+    LaunchedEffect(showItems) {
+        if (!showItems) {
+            translateOptionsOpen = false
+            barsBeforeOptions = null
+        }
+    }
+    val translateOptions: @Composable () -> Unit = {
+        if (translateOptionsOpen && translation != null) {
+            TranslateOptionsPopup(
+                translation,
+                onDismiss = {
+                    translateOptionsOpen = false
+                    barsBeforeOptions?.let { viewModel.showInfo = it }
+                    barsBeforeOptions = null
+                },
+            )
+        }
+    }
+    val chapterPageUrls by remember {
+        derivedStateOf {
+            viewModel.pageItems
+                .filterIsInstance<PageItem.Page>()
+                .filter { it.chapterListIndex == viewModel.currentChapter }
+                .map { it.url }
+        }
+    }
+    // The tapped bubble's sheet (translation on only: bubbles take taps only then).
+    var bubbleSheet by remember { mutableStateOf<BubbleRef?>(null) }
+    if (translation != null) {
+        LaunchedEffect(translation, chapterPageUrls, currentPage) {
+            translation.onPageVisible(chapterPageUrls, currentPage)
+        }
+        bubbleSheet?.let { BubbleSheet(translation, it, onDismiss = { bubbleSheet = null }) }
+        val setupNeed by translation.needsSetup.collectAsStateWithLifecycle()
+        setupNeed?.let { need ->
+            TranslateSetupSheet(
+                translation = translation,
+                need = need,
+                onOpenTranslationSettings = {
+                    translation.dismissSetup()
+                    navActions.translationSettings()
+                },
+            )
+        }
+    }
+    val translationHost = remember(translation, zoomState) {
+        translation?.let {
+            PageTranslationHost(
+                translation = it,
+                zoomed = { zoomState.scale != 1f },
+                onBubbleTap = { url, index -> bubbleSheet = BubbleRef(url, index) },
+                selected = { bubbleSheet },
+            )
+        }
+    }
+
     val readerFocus = remember { FocusRequester() }
     LaunchedEffect(Unit) {
         // The focus target may not be attached during the navigation transition, so retry for a few frames
@@ -507,6 +587,15 @@ private fun ReadViewContent(
             ReaderKeyAction.Settings -> settingsPopup = true
             ReaderKeyAction.ShortcutsList -> platformActions.openShortcuts?.invoke() ?: return false
             ReaderKeyAction.EditPage -> editCurrentPage()
+            ReaderKeyAction.Translate -> if (translateOn != null) translation?.toggle() else return false
+            ReaderKeyAction.TranslateOptions -> if (translateOn != null) {
+                // The popover anchors to 文A, which is only there while the bars are.
+                if (!translateOptionsOpen) barsBeforeOptions = viewModel.showInfo
+                viewModel.showInfo = true
+                translateOptionsOpen = true
+            } else {
+                return false
+            }
             ReaderKeyAction.Escape -> when {
                 drawerState.isOpen -> scope.launch { drawerState.close() }
                 platformActions.exitFullscreen() -> Unit
@@ -594,6 +683,11 @@ private fun ReadViewContent(
                         allowBookmark = !viewModel.currentChapterIsDownloaded,
                         windowInsets = if (includeInsets) TopAppBarDefaults.windowInsets else WindowInsets(0.dp),
                         onEditPageClick = if (platformActions.showEditPageButton) ::editCurrentPage else null,
+                        translateOn = translateOn.takeIf { platformActions.translateInToolbar },
+                        onTranslateClick = { translation?.toggle() },
+                        translateLabel = translateLabel,
+                        onTranslateOptions = { translateOptionsOpen = true },
+                        translateOptions = translateOptions,
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -631,6 +725,11 @@ private fun ReadViewContent(
                             previousButtonEnabled = viewModel.currentChapter < viewModel.chapterCount - 1 && viewModel.chapterCount > 1,
                             nextButtonEnabled = viewModel.currentChapter > 0 && viewModel.chapterCount > 1,
                             showPageNumber = showPageNumberInBar,
+                            translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
+                            onTranslateClick = { translation?.toggle() },
+                            translateLabel = translateLabel,
+                            onTranslateOptions = { translateOptionsOpen = true },
+                            translateOptions = translateOptions,
                             modifier = Modifier
                                 .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
                                 .padding(16.dp)
@@ -660,6 +759,11 @@ private fun ReadViewContent(
                             vm = viewModel,
                             showFloatBar = showFloatBar,
                             onShowFloatBarChange = { showFloatBar = it },
+                            translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
+                            onTranslateClick = { translation?.toggle() },
+                            translateLabel = translateLabel,
+                            onTranslateOptions = { translateOptionsOpen = true },
+                            translateOptions = translateOptions,
                         )
                     }
                 }
@@ -719,6 +823,7 @@ private fun ReadViewContent(
                     val modeFadeIn = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
                     val modeFadeOut = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
                     val boundsSpec = MaterialTheme.motionScheme.defaultSpatialSpec<Rect>()
+                    CompositionLocalProvider(LocalPageTranslation provides translationHost) {
                     SharedTransitionLayout {
                     readerTypeTransition.AnimatedContent(
                         transitionSpec = { fadeIn(modeFadeIn) togetherWith fadeOut(modeFadeOut) },
@@ -815,6 +920,7 @@ private fun ReadViewContent(
                         }
                     }
                     }
+                    }
 
                     pageMenu?.let { menu ->
                         when (menu.style) {
@@ -902,13 +1008,27 @@ private fun ReadViewContent(
                     },
                 )
 
-                ChapterBanner(
-                    state = chapterBanner,
-                    pageCount = loadedPagesInCurrentChapter.takeUnless { viewModel.isLoadingPages },
+                // Stacked so the translate chip never covers the chapter banner. Hidden ones take no space.
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = p.calculateTopPadding() + 8.dp)
-                )
+                ) {
+                    ChapterBanner(
+                        state = chapterBanner,
+                        pageCount = loadedPagesInCurrentChapter.takeUnless { viewModel.isLoadingPages },
+                    )
+
+                    if (translation != null) {
+                        TranslateStatusChip(
+                            translation = translation,
+                            pages = chapterPageUrls,
+                            currentPage = currentPage,
+                        )
+                    }
+                }
             }
         }
 

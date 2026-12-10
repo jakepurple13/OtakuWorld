@@ -42,17 +42,26 @@ class DesktopTranslationHandler(
             val target = appSettings.translationTargetLanguage.get()
             val source = withContext(Dispatchers.Default) { detector.detect(textToTranslate) }
             if (source == null || source == target) return textToTranslate
-            val kind = runCatching { EngineKind.valueOf(settings.engine.get()) }
-                .getOrDefault(EngineKind.Ollama)
-            val engine = engines[kind]
-                ?: throw TranslationUnavailable("Pick a translation engine in Settings → Translation")
-            engine.translate(textToTranslate, source, target)
+            selectedEngine().translate(textToTranslate, source, target)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             fail(e)
             textToTranslate
         }
+    }
+
+    override suspend fun translate(text: String, source: String, target: String): String =
+        selectedEngine().translate(text, source, target)
+
+    override suspend fun detectLanguage(text: String): String? =
+        withContext(Dispatchers.Default) { detector.detect(text) }
+
+    private suspend fun selectedEngine(): TranslationEngine {
+        val kind = runCatching { EngineKind.valueOf(settings.engine.get()) }
+            .getOrDefault(EngineKind.Ollama)
+        return engines[kind]
+            ?: throw TranslationUnavailable("Pick a translation engine in Settings → Translation")
     }
 
     private fun fail(e: Exception) {

@@ -1,5 +1,6 @@
 [versions]
 apksig = "9.5.1"
+onnxruntime = "1.32.0"
 accompanist = "0.37.3"
 activity = "1.13.0"
 arcore = "1.0.0"
@@ -48,6 +49,7 @@ zoomimageComposeGlide = "1.7.0"
 
 [libraries]
 apksig = { module = "com.android.tools.build:apksig", version.ref = "apksig" }
+onnxruntime-android = { module = "com.microsoft.onnxruntime:onnxruntime-android", version.ref = "onnxruntime" }
 # Accompanist
 adaptive = { module = "com.google.accompanist:accompanist-adaptive", version.ref = "accompanist" }
 drawablePainter = { module = "com.google.accompanist:accompanist-drawablepainter", version.ref = "accompanist" }

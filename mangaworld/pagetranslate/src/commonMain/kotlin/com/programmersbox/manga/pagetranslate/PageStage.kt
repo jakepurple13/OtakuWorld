@@ -1,0 +1,30 @@
+package com.programmersbox.manga.pagetranslate
+
+import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.PageResult
+
+sealed interface PageStage {
+    data object Finding : PageStage
+    /**
+     * [width] and [height] are the page image's, the space [bubbles] boxes are in.
+     * [sourceLang] is the language the text was read as (primary subtag), stated or detected.
+     * [detected] is true only when the language came from real detection on this page, not a stated or remembered one.
+     */
+    data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int, val sourceLang: String? = null, val detected: Boolean = false) : PageStage
+    /** The translator's pack for [language] (a primary subtag, e.g. "ja") is downloading; comes before [Translating]. */
+    data class DownloadingPack(val language: String) : PageStage
+    /**
+     * [bubbles] are being translated in order: the first [done] of [total] have their translation.
+     * Emitted once at 0 and again after each bubble. Same boxes and image size as [Found].
+     */
+    data class Translating(val bubbles: List<Bubble>, val width: Int, val height: Int, val done: Int, val total: Int) : PageStage
+    data object Lettering : PageStage
+    data class Done(val result: PageResult, val renderedPath: String, val cleanedPath: String) : PageStage
+    data object NoText : PageStage
+    data object SameLanguage : PageStage
+    /** [retryable] false: trying again gives the same result (long strip, unsupported device, unknown language). */
+    data class Failed(val message: String, val retryable: Boolean = true) : PageStage
+}
+
+/** Page translation can't run here at all, e.g. ONNX Runtime won't load on this device. Not retryable. */
+open class PageTranslationUnsupported(message: String, cause: Throwable? = null) : IllegalStateException(message, cause)

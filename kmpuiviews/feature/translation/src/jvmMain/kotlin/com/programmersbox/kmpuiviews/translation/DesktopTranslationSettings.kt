@@ -34,4 +34,11 @@ class DesktopTranslationSettings {
         key = stringPreferencesKey("translationCustomServerKey"),
         defaultValue = ""
     )
+
+    /** True when the selected engine has a model picked, the minimum it needs to translate. */
+    suspend fun isEngineConfigured(): Boolean =
+        when (runCatching { EngineKind.valueOf(engine.get()) }.getOrDefault(EngineKind.Ollama)) {
+            EngineKind.Ollama -> ollamaModel.get().isNotBlank()
+            EngineKind.Custom -> customServerModel.get().isNotBlank()
+        }
 }
