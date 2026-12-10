@@ -36,6 +36,9 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import io.kamel.core.Resource
+import io.kamel.image.asyncPainterResource
+import io.ktor.client.request.header
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -281,6 +284,10 @@ private fun ZoomableImage(
             zoomed = translationHost?.zoomed ?: { false },
             onBubbleTap = translationHost?.let { host -> { index -> host.onBubbleTap(painter, index) } },
             selectedBubble = selectedBubble,
+            original = { translationHost?.let { it.original(painter) || it.translation.showOriginal.value } == true },
+            originalPainter = { u ->
+                (asyncPainterResource(u) { requestBuilder { headers.forEach { (k, v) -> header(k, v) } } } as? Resource.Success)?.value
+            },
             modifier = Modifier.align(Alignment.Center),
         ) { shown, onShown ->
             // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded

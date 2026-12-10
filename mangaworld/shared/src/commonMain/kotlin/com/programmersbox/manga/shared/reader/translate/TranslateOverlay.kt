@@ -94,6 +94,7 @@ internal const val TRANSLATE_SWEEP_TAG = "translateSweep"
 internal const val TRANSLATE_OUTLINES_TAG = "translateOutlines"
 internal const val TRANSLATE_REVEAL_TAG = "translateReveal"
 internal const val TRANSLATE_BUBBLES_TAG = "translateBubbles"
+internal const val TRANSLATE_ORIGINAL_TAG = "translateOriginal"
 
 /** Followed by the bubble's index: its ring (carrying [RingStateKey]) and its badge. */
 internal const val TRANSLATE_RING_TAG = "translateRing:"
@@ -106,6 +107,7 @@ internal const val BUBBLE_TARGET_TAG = "translateBubble:"
 private const val SWEEP_MILLIS = 1500
 private const val POP_MILLIS = 350
 private const val REVEAL_MILLIS = 350
+private const val ORIGINAL_MILLIS = 150
 private const val STAGGER_MILLIS = 120L
 /** A translated bubble's dashes grow together into a solid ring. */
 private const val CLOSE_MILLIS = 600
@@ -135,6 +137,10 @@ internal class PageTranslationHost(
     val zoomed: () -> Boolean,
     val onBubbleTap: (url: String, index: Int) -> Unit = { _, _ -> },
     val selected: () -> BubbleRef? = { null },
+    /** Whether the original shows for this page url: the peek, Show original, or Alt. */
+    val original: (url: String) -> Boolean = { false },
+    val compare: () -> Float? = { null },
+    val onCompare: (Float) -> Unit = {},
 )
 
 internal val LocalPageTranslation = staticCompositionLocalOf<PageTranslationHost?> { null }
@@ -168,6 +174,8 @@ internal fun TranslatedPage(
     renderedPainter: @Composable (String) -> Painter? = kamelRenderedPainter,
     onBubbleTap: ((index: Int) -> Unit)? = null,
     selectedBubble: () -> Int? = { null },
+    original: () -> Boolean = { false },
+    originalPainter: @Composable (String) -> Painter? = { null },
     content: @Composable BoxScope.(url: String, onShown: () -> Unit) -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -234,16 +242,36 @@ internal fun TranslatedPage(
                     )
                 }
             }
+            val wantsOriginal = done != null && original()
+            val originalNow = if (wantsOriginal) originalPainter(url) else null
+            // Kept after the original is let go of, so it can fade out.
+            var heldOriginal by remember(url) { mutableStateOf<Painter?>(null) }
+            if (originalNow != null) heldOriginal = originalNow
+            val originalAlpha = remember(url) { Animatable(0f) }
+            val reduced = rememberReducedMotion()
+            val originalShown = originalNow != null
+            LaunchedEffect(originalShown, reduced) {
+                val target = if (originalShown) 1f else 0f
+                if (reduced) originalAlpha.snapTo(target) else originalAlpha.animateTo(target, tween(ORIGINAL_MILLIS, easing = FastOutSlowInEasing))
+            }
+            // Rings go once the original covers them.
+            val ringsHidden by remember { derivedStateOf { originalShown && originalAlpha.value >= 1f } }
             // Over the reveal, so a finished page keeps its rings while the lettering wipes in.
-            TranslateOverlay(
-                url = url,
-                stage = stage,
-                working = work?.takeIf { it.failure == null }?.index,
-                selected = selectedBubble,
-                landing = landing,
-                modifier = Modifier.matchParentSize(),
-            )
-            if (done != null && onBubbleTap != null) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
+            if (!ringsHidden) {
+                TranslateOverlay(
+                    url = url,
+                    stage = stage,
+                    working = work?.takeIf { it.failure == null }?.index,
+                    selected = selectedBubble,
+                    landing = landing,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            if (done != null && onBubbleTap != null && !originalShown) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
+            val layer = heldOriginal
+            if (done != null && layer != null && (originalShown || originalAlpha.value > 0f)) {
+                OriginalLayer(layer, done, { originalAlpha.value }, Modifier.matchParentSize())
+            }
         }
     }
 }
@@ -576,6 +604,15 @@ private fun RevealRendered(
     }
 }
 
+/** The original page over everything in the page's [fitRect]; taps pass through it. */
+@Composable
+private fun OriginalLayer(painter: Painter, done: PageStage.Done, alpha: () -> Float, modifier: Modifier) {
+    Canvas(modifier.testTag(TRANSLATE_ORIGINAL_TAG)) {
+        val fit = fitRect(done.result.width, done.result.height, size)
+        translate(fit.left, fit.top) { with(painter) { draw(fit.size, alpha = alpha()) } }
+    }
+}
+
 private fun Bubble.area(): PageBox = balloon ?: text
 
 /**
@@ -621,9 +658,12 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
     }
 }
 
-/** Whether [this] bubble, drawn at [screen], gets a tap target and a ring: it has text and some size. */
-private fun Bubble.hasTarget(screen: Rect): Boolean =
-    screen.width > 0f && screen.height > 0f && !(source.isBlank() && lettering.isBlank())
+/**
+ * Whether [this] bubble, drawn at [screen], gets a tap target and a ring: it has text, some size,
+ * and its text was not left as art ([Bubble.keepOriginal]).
+ */
+internal fun Bubble.hasTarget(screen: Rect): Boolean =
+    !keepOriginal && screen.width > 0f && screen.height > 0f && !(source.isBlank() && lettering.isBlank())
 
 private suspend fun PointerInputScope.detectBubbleTap(onTap: () -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)
