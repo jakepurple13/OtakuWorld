@@ -7,6 +7,8 @@ import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.favoritesdatabase.ListDatabase
 import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.favoritesdatabase.MoodTagRow
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
+import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
@@ -106,6 +108,40 @@ class ListSuggesterTest {
         val result = suggester.ready(listOf(title("u1")))
         assertEquals(listOf(cozy), assertIs<ListSuggestions.Ready>(result).lists.map { it.uuid })
         assertEquals(1, ai.runs.size)
+    }
+
+    @Test
+    fun `untagged title uses the SuggestedListMoods feature`() = runTest {
+        newList("A", "bittersweet")
+        val ai = FakeAiText(output = { _, _ -> flowOf("bittersweet") })
+        suggester(ai).ready(listOf(title("u1")))
+        assertEquals(AiFeature.SuggestedListMoods, ai.runs.single().first)
+    }
+
+    private fun switchOff(toggle: AiToggle) = FakeAiText(
+        engineRule = { f, _ -> if (f.toggle == toggle) null else FakeAiText.ENGINE },
+        output = { _, _ -> flowOf("bittersweet") },
+    )
+
+    @Test
+    fun `suggested lists switch off skips the AI for untagged titles`() = runTest {
+        newList("A", "bittersweet")
+        val ai = switchOff(AiToggle.SuggestedLists)
+        assertEquals(ListSuggestions.None, suggester(ai).ready(listOf(title("u1"))))
+        assertTrue(ai.runs.isEmpty())
+    }
+
+    @Test
+    fun `suggested lists switch off still matches saved moods`() = runTest {
+        newList("A", "bittersweet")
+        tag("u1", "bittersweet")
+        assertIs<ListSuggestions.Ready>(suggester(switchOff(AiToggle.SuggestedLists)).ready(listOf(title("u1"))))
+    }
+
+    @Test
+    fun `mood tags switch off does not block the sheet AI`() = runTest {
+        newList("A", "bittersweet")
+        assertIs<ListSuggestions.Ready>(suggester(switchOff(AiToggle.MoodTags)).ready(listOf(title("u1"))))
     }
 
     @Test

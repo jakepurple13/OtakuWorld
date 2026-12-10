@@ -48,7 +48,7 @@ class ListSuggester(
         val saved = titles.map { moods.moods(it.url).first() }
         if (titles.size != 1) return sharedTitleMoods(saved)
         return saved.single().takeIf { it.isNotEmpty() }
-            ?: emptyList<String>().takeIf { aiText.availability(AiFeature.MoodTags).first() == null }
+            ?: emptyList<String>().takeIf { aiText.availability(AiFeature.SuggestedListMoods).first() == null }
     }
 
     private suspend fun pick(title: TitleRef) = moods.pickForMatching(title.url, title.title, title.description)

@@ -167,6 +167,13 @@ sealed class AiFeature<in I>(
         override fun finish(raw: String) = MoodTags.finish(raw)
     }
 
+    /** The [MoodTags] pick for an untagged title, run so the add-to-list sheet can suggest a list. */
+    data object SuggestedListMoods : AiFeature<MoodInput>(system = MoodTags.system) {
+        override val toggle = AiToggle.SuggestedLists
+        override fun prepare(input: MoodInput) = MoodTags.prepare(input)
+        override fun finish(raw: String) = MoodTags.finish(raw)
+    }
+
     /** Explains an update-check failure that has no fixed explanation. */
     data object ExplainError : AiFeature<ErrorDetails>(
         system = "You explain why an app couldn't check a manga, anime or novel source for new chapters. " +
@@ -247,6 +254,7 @@ val AiFeature<*>.telemetryName: String
         AiFeature.SearchKeywords -> "search_keywords"
         AiFeature.MoodTags -> "mood_tags"
         AiFeature.ListMoods -> "list_moods"
+        AiFeature.SuggestedListMoods -> "suggested_list_moods"
         AiFeature.ExplainError -> "explain_error"
         AiFeature.ExplainException -> "explain_exception"
         AiFeature.ExceptionDigest -> "exception_digest"

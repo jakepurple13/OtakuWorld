@@ -95,22 +95,26 @@ class MoodRepository(
      */
     suspend fun pickForMatching(url: String, title: String, description: String): List<String> {
         matchingLock.withLock { matchingCache[url] }?.let { return it }
-        val picked = ask(title, description) ?: return emptyList()
+        val picked = ask(title, description, AiFeature.SuggestedListMoods) ?: return emptyList()
         matchingLock.withLock { matchingCache[url] = picked }
         return picked
     }
 
     /** Up to 3 moods the AI picked from the built-in and custom ones; null when the AI fails. */
-    private suspend fun ask(title: String, description: String): List<String>? {
+    private suspend fun ask(
+        title: String,
+        description: String,
+        feature: AiFeature<MoodInput> = AiFeature.MoodTags,
+    ): List<String>? {
         val choices = Moods.builtIn + customMoods.first()
         val raw = try {
-            aiText.run(AiFeature.MoodTags, MoodInput(title, description, choices)).fold("") { acc, delta -> acc + delta }
+            aiText.run(feature, MoodInput(title, description, choices)).fold("") { acc, delta -> acc + delta }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             return null
         }
-        return AiFeature.MoodTags.finish(raw).lines()
+        return feature.finish(raw).lines()
             .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
             .distinct()
             .take(MAX_SUGGESTED)
