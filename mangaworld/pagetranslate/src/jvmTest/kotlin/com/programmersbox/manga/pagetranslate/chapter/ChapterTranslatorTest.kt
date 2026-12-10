@@ -1,0 +1,342 @@
+package com.programmersbox.manga.pagetranslate.chapter
+
+import androidx.datastore.core.DataStore
+import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.Settings
+import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.manga.pagetranslate.LanguagePacks
+import com.programmersbox.manga.pagetranslate.NoLanguagePacks
+import com.programmersbox.manga.pagetranslate.PagePipeline
+import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.cache.ChapterStore
+import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
+import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
+import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
+import com.programmersbox.manga.pagetranslate.model.Box
+import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
+import com.programmersbox.manga.pagetranslate.model.PageResult
+import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.models.ModelFile
+import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
+import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.reader.SetupNeed
+import com.programmersbox.manga.pagetranslate.stage.Cleaner
+import com.programmersbox.manga.pagetranslate.stage.Letterer
+import com.programmersbox.manga.pagetranslate.stage.StageFactory
+import com.programmersbox.manga.pagetranslate.stage.TextDetector
+import com.programmersbox.manga.pagetranslate.stage.TextReader
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.currentTime
+import kotlinx.coroutines.test.runTest
+import java.io.File
+import kotlin.io.path.createTempDirectory
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ChapterTranslatorTest {
+    private fun tmp() = createTempDirectory("ct").toFile().also { it.deleteOnExit() }
+
+    private class MemoryStore(target: String) : DataStore<Settings> {
+        private val state = MutableStateFlow(Settings(translationTargetLanguage = target))
+        override val data: Flow<Settings> = state
+        override suspend fun updateData(transform: suspend (t: Settings) -> Settings): Settings =
+            transform(state.value).also { state.value = it }
+    }
+
+    /** One bubble per page; its text is the page's entry in [texts]. */
+    private class Stages(val texts: () -> Map<PixelImage, String>) : StageFactory {
+        var detects = 0
+        val scripts = mutableListOf<SourceScript>()
+        val log = mutableListOf<String>()
+        override suspend fun detector() = object : TextDetector {
+            override suspend fun detect(image: PixelImage): List<Bubble> {
+                detects++; log += "detect"
+                return listOf(Bubble(0, Box(0f, 0f, 1f, 1f), Box(0f, 0f, 2f, 2f), false, false, ""))
+            }
+        }
+
+        override suspend fun reader(script: SourceScript) = object : TextReader {
+            override suspend fun read(image: PixelImage, bubbles: List<Bubble>): List<Bubble> {
+                scripts += script; log += "read"
+                val text = texts().entries.first { it.key === image }.value
+                return bubbles.map { it.copy(source = text) }
+            }
+        }
+
+        override suspend fun cleaner() = object : Cleaner {
+            override suspend fun clean(image: PixelImage, bubbles: List<Bubble>): PixelImage {
+                log += "clean"; return image
+            }
+        }
+
+        override fun letterer() = object : Letterer {
+            override suspend fun letter(clean: PixelImage, bubbles: List<Bubble>, sizeFraction: Float): PixelImage {
+                log += "letter"; return clean
+            }
+        }
+
+        override fun close() = Unit
+    }
+
+    private class Translator(var detected: String? = null, var failOn: Set<String> = emptySet()) : TranslationHandler {
+        val calls = mutableListOf<String>()
+        override fun translateDescription(textToTranslate: String, progress: (Boolean) -> Unit, translatedText: (String) -> Unit) = Unit
+        override suspend fun translate(textToTranslate: String) = textToTranslate
+        override suspend fun translate(text: String, source: String, target: String): String {
+            calls += text
+            if (text in failOn) error("translator down")
+            return "$target:$text"
+        }
+
+        override suspend fun detectLanguage(text: String) = detected
+        override fun clear() = Unit
+    }
+
+    /** Missing until downloaded; [hang] makes a download never finish. */
+    private class Packs(missing: List<String>, val hang: Boolean = false) : LanguagePacks {
+        val missing = missing.toMutableList()
+        val downloads = mutableListOf<String>()
+        override suspend fun missing(source: String, target: String) = missing.filter { it == source || it == target }
+        override suspend fun download(code: String) {
+            downloads += code
+            if (hang) awaitCancellation()
+            missing -= code
+        }
+    }
+
+    // One byte "a" per file; its SHA-256 is fixed.
+    private val shaA = "ca978112ca1bbdcafac231b39a23dc4da786eff8147c4e72b9807785afee48bb"
+    private fun file(name: String) = ModelFile(name, 1, shaA, "test")
+    private val manifest = ModelManifestSpec(
+        detector = listOf(file("det.onnx")),
+        bubbles = listOf(file("bub.onnx")),
+        japaneseReader = listOf(file("ja.onnx")),
+        paddleReader = listOf(file("paddle.onnx")),
+        cleaner = listOf(file("clean.onnx")),
+    )
+
+    /** A downloaded chapter folder with spaces in its path, and its pages' `file://` URLs. */
+    private class Chapter(root: File, count: Int) {
+        val folder = File(root, "My Manga/Ch 1").apply { mkdirs() }
+        val pages = (0 until count).map { "file://" + File(folder, "%03d.png".format(it)).absolutePath.replace(" ", "%20") }
+        val store get() = ChapterStore(folder.absolutePath)
+        fun request(sourceLang: String? = "ja") = ChapterRequest(folder.absolutePath, pages, "chapter", "item", sourceLang)
+    }
+
+    private inner class Setup(
+        val scope: TestScope,
+        texts: List<String>,
+        val translator: Translator = Translator(),
+        val packs: LanguagePacks = NoLanguagePacks,
+        /** Pages listed here are long strips (not retryable). */
+        strips: Set<Int> = emptySet(),
+        val prefs: TitlePrefs = TitlePrefs(File(tmp(), "titles.json").absolutePath),
+        globalTarget: String = "en",
+        modelFiles: List<String> = listOf("det", "bub", "ja", "paddle", "clean"),
+    ) {
+        val chapter = Chapter(tmp(), texts.size)
+        val images = chapter.pages.mapIndexed { i, url ->
+            url to if (i in strips) PixelImage(1, 10, IntArray(10) { i }) else PixelImage(2, 2, IntArray(4) { i })
+        }.toMap()
+        val textByImage = chapter.pages.indices.associate { images.getValue(chapter.pages[it]) to texts[it] }
+        val stages = Stages { textByImage }
+        val cache = PageCache(tmp().absolutePath)
+        val stores = PageStores(cache)
+        val loads = mutableListOf<String>()
+        val io = StandardTestDispatcher(scope.testScheduler)
+        val pipeline = PagePipeline(stages, translator, stores, packs, io)
+        val modelsDir = tmp().also { dir -> modelFiles.forEach { File(dir, "$it.onnx").writeText("a") } }
+        val translatorUnderTest = ChapterTranslator(
+            pipeline = pipeline,
+            stores = stores,
+            models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
+            prefs = prefs,
+            settings = NewSettingsHandling(MemoryStore(globalTarget)),
+            loadImage = { url -> loads += url; images.getValue(url) },
+            io = io,
+        )
+
+        fun translate(
+            pair: ChapterPair = ChapterPair("ja", "en", LetterStyle()),
+            sourceLang: String? = "ja",
+            canDownloadPacks: suspend () -> Boolean = { true },
+        ) = translatorUnderTest.translate(chapter.request(sourceLang), pair, canDownloadPacks)
+    }
+
+    @Test
+    fun translatesEveryPage_inOrder_progressCounts_thenStoreComplete() = runTest {
+        val s = Setup(this, listOf("あ", "い", "う"))
+        val out = s.translate().toList()
+        assertEquals(
+            listOf(ChapterProgress.Pages(1, 3), ChapterProgress.Pages(2, 3), ChapterProgress.Pages(3, 3), ChapterProgress.Done("en", emptyList())),
+            out,
+        )
+        assertEquals(s.chapter.pages, s.loads)
+        assertEquals(listOf("あ", "い", "う"), s.translator.calls)
+        val info = assertNotNull(s.chapter.store.info())
+        assertTrue(info.complete)
+        assertEquals("en", info.target)
+        assertEquals("ja", info.source)
+        assertEquals(3, info.pages)
+        assertEquals("chapter", info.chapterUrl)
+        assertEquals("item", info.itemUrl)
+        s.chapter.pages.forEach { assertNotNull(s.chapter.store.cache.get(it, "en")) }
+        s.chapter.pages.forEach { assertNull(s.cache.reading(it)) } // never in the app cache
+        assertTrue(File(s.chapter.folder, ".translated/.nomedia").exists())
+    }
+
+    @Test
+    fun resume_skipsPagesAlreadyInStore() = runTest {
+        val s = Setup(this, listOf("あ", "fail", "う"), translator = Translator(failOn = setOf("fail")))
+        assertEquals(ChapterProgress.Failed("Couldn't translate this page.", 1), s.translate().toList().last())
+        assertEquals(2, s.stages.detects)
+
+        s.translator.failOn = emptySet()
+        s.stages.detects = 0
+        val out = s.translate().toList()
+        assertEquals(
+            listOf(ChapterProgress.Pages(1, 3), ChapterProgress.Pages(2, 3), ChapterProgress.Pages(3, 3), ChapterProgress.Done("en", emptyList())),
+            out,
+        )
+        assertEquals(2, s.stages.detects) // pages 2 and 3 only: page 1 came from the store
+        assertTrue(assertNotNull(s.chapter.store.info()).complete)
+    }
+
+    @Test
+    fun retryableFailure_stops_keepsFinishedPages_storeIncomplete() = runTest {
+        val s = Setup(this, listOf("あ", "fail", "う"), translator = Translator(failOn = setOf("fail")))
+        val out = s.translate().toList()
+        assertEquals(listOf(ChapterProgress.Pages(1, 3), ChapterProgress.Failed("Couldn't translate this page.", 1)), out)
+        assertEquals(s.chapter.pages.take(2), s.loads) // page 3 never started
+        assertNotNull(s.chapter.store.cache.get(s.chapter.pages[0], "en"))
+        val info = assertNotNull(s.chapter.store.info())
+        assertFalse(info.complete)
+    }
+
+    @Test
+    fun nonRetryableFailure_skipsPage_chapterCompletes_withSkipped() = runTest {
+        val s = Setup(this, listOf("あ", "い", "う"), strips = setOf(1))
+        val out = s.translate().toList()
+        assertEquals(
+            listOf(ChapterProgress.Pages(1, 3), ChapterProgress.Pages(2, 3), ChapterProgress.Pages(3, 3), ChapterProgress.Done("en", listOf(1))),
+            out,
+        )
+        val info = assertNotNull(s.chapter.store.info())
+        assertTrue(info.complete)
+        assertEquals(listOf(1), info.skipped)
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun missingPack_metered_waitsForWifi_withoutTimeout() = runTest {
+        val s = Setup(this, listOf("あ", "い"), packs = Packs(listOf("ja"), hang = true))
+        val out = s.translate(canDownloadPacks = { false }).toList()
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.WaitingForWifi("ja")), out)
+        assertEquals(0L, currentTime)
+        assertEquals(listOf(s.chapter.pages[0]), s.loads)
+        assertFalse(assertNotNull(s.chapter.store.info()).complete)
+    }
+
+    @Test
+    fun missingPack_unmetered_downloadsAndContinues() = runTest {
+        val packs = Packs(listOf("ja"))
+        val s = Setup(this, listOf("あ", "い"), packs = packs)
+        val out = s.translate(canDownloadPacks = { true }).toList()
+        assertEquals(listOf(ChapterProgress.Pages(1, 2), ChapterProgress.Pages(2, 2), ChapterProgress.Done("en", emptyList())), out)
+        assertEquals(listOf("ja"), packs.downloads)
+    }
+
+    @Test
+    fun autoDetect_firstPageLanguage_usedForLaterPages() = runTest {
+        // Kana: the pipeline calls it Japanese, then re-reads page 1 with the Japanese reader.
+        val s = Setup(this, listOf("あ", "い"))
+        val out = s.translate(pair = ChapterPair(null, "en", LetterStyle()), sourceLang = null).toList()
+        assertEquals(ChapterProgress.Done("en", emptyList()), out.last())
+        assertEquals(listOf(SourceScript.PaddleBuiltIn, SourceScript.Japanese, SourceScript.Japanese), s.stages.scripts)
+        assertNull(assertNotNull(s.chapter.store.info()).source)
+    }
+
+    @Test
+    fun newTarget_reLettersFromStoredReading_noDetectOrRead_storeTargetUpdated() = runTest {
+        val s = Setup(this, listOf("あ", "い"))
+        s.translate().toList()
+        s.stages.log.clear()
+        s.translator.calls.clear()
+
+        val out = s.translate(pair = ChapterPair("ja", "es", LetterStyle())).toList()
+        assertEquals(ChapterProgress.Done("es", emptyList()), out.last())
+        assertEquals(listOf("letter", "letter"), s.stages.log)
+        assertEquals(listOf("あ", "い"), s.translator.calls)
+        val info = assertNotNull(s.chapter.store.info())
+        assertEquals("es", info.target)
+        assertTrue(info.complete)
+        s.chapter.pages.forEach {
+            assertEquals("es:" + if (it == s.chapter.pages[0]) "あ" else "い", s.chapter.store.cache.get(it, "es")?.result?.bubbles?.single()?.translation)
+            assertNull(s.cache.reading(it))
+        }
+    }
+
+    @Test
+    fun begin_dropsAppCacheEntriesForTheTarget_soTheStoreIsNotShadowed() = runTest {
+        val s = Setup(this, listOf("あ", "い"))
+        val img = PixelImage(2, 2, IntArray(4))
+        // Cached by the reader before the chapter store existed: page 1 for English, page 2 for Spanish.
+        s.cache.put(PageResult(s.chapter.pages[0], 2, 2, "ja", "en", emptyList()), img, img)
+        s.cache.put(PageResult(s.chapter.pages[1], 2, 2, "ja", "es", emptyList()), img, img)
+
+        s.translate().toList()
+        assertNull(s.cache.reading(s.chapter.pages[0])) // English dropped: the store holds English
+        assertEquals("es", s.cache.reading(s.chapter.pages[1])?.first?.targetLang) // another target stays
+        // Page 1 was read again, not lettered from the stale English entry (which has no bubbles);
+        // page 2 was lettered from its Spanish reading, so it has no text either way.
+        assertEquals(1, s.stages.detects)
+        assertNotNull(s.chapter.store.cache.get(s.chapter.pages[0], "en"))
+    }
+
+    @Test
+    fun pairFor_usesRememberedTitlePair_elseSourceLang_elseGlobalTarget() = runTest {
+        val s = Setup(this, listOf("あ"), globalTarget = "EN_us")
+        val style = LetterStyle(size = 0.6f, sfx = false)
+        s.prefs.set("remembered", TitleTranslation(enabled = true, source = "KO", target = "es", style = style))
+        s.prefs.set("auto", TitleTranslation(enabled = false, source = TitleTranslation.AUTO_DETECT, target = "fr"))
+        s.prefs.set("notRemembered", TitleTranslation(enabled = false, source = null, target = null, style = style, remember = false))
+
+        assertEquals(ChapterPair("ko", "es", style), s.translatorUnderTest.pairFor("remembered", "ja"))
+        assertEquals(ChapterPair(null, "fr", LetterStyle()), s.translatorUnderTest.pairFor("auto", "ja"))
+        assertEquals(ChapterPair("ja", "en-us", style), s.translatorUnderTest.pairFor("notRemembered", "ja"))
+        assertEquals(ChapterPair("ja", "en-us", LetterStyle()), s.translatorUnderTest.pairFor("unknown", "ja"))
+        // Mihon's multi-language sources: auto-detect.
+        assertEquals(ChapterPair(null, "en-us", LetterStyle()), s.translatorUnderTest.pairFor("unknown", "all"))
+        assertEquals(ChapterPair(null, "en-us", LetterStyle()), s.translatorUnderTest.pairFor("unknown", null))
+    }
+
+    @Test
+    fun setupNeed_missingModels_listsThem() = runTest {
+        val s = Setup(this, listOf("あ"), modelFiles = listOf("det", "paddle"))
+        assertEquals(SetupNeed.Models(listOf(file("bub.onnx"), file("ja.onnx"), file("clean.onnx"))), s.translatorUnderTest.setupNeed("item", "ja"))
+        // Auto-detect may need either reader.
+        assertEquals(
+            SetupNeed.Models(listOf(file("bub.onnx"), file("ja.onnx"), file("clean.onnx"))),
+            s.translatorUnderTest.setupNeed("item", null),
+        )
+        val ready = Setup(this, listOf("あ"))
+        assertNull(ready.translatorUnderTest.setupNeed("item", "ja"))
+    }
+}

@@ -51,4 +51,12 @@ class TitlePrefsTest {
         val read = TitlePrefs(f.absolutePath).get("u1")
         assertEquals(TitleTranslation(true, "ja", "en", style = LetterStyle(), remember = true), read)
     }
+
+    @Test
+    fun pageTranslatePrefs_chapterPromptSeen_defaultsFalse_persists() = runTest {
+        val f = file()
+        assertEquals(false, PageTranslatePrefs(f.absolutePath).chapterPromptSeen())
+        PageTranslatePrefs(f.absolutePath).setChapterPromptSeen()
+        assertEquals(true, PageTranslatePrefs(f.absolutePath).chapterPromptSeen())
+    }
 }

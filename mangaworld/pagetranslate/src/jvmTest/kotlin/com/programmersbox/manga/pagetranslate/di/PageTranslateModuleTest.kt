@@ -7,6 +7,8 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
+import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
@@ -88,6 +90,9 @@ class PageTranslateModuleTest {
             assertIs<OnnxStageFactory>(koin.get<StageFactory>())
             // One session cache for the app's lifetime.
             assertSame(koin.get<OnnxSessions>(), koin.get<OnnxSessions>())
+            // Chapters and the reader share one pipeline.
+            assertSame(koin.get<PagePipeline>(), koin.get<PagePipeline>())
+            koin.get<ChapterTranslator>()
         } finally {
             scope.cancel()
         }

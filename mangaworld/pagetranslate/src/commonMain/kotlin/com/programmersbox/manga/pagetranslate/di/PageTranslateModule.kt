@@ -5,7 +5,9 @@ import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
+import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
+import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.reader.PageImageLoader
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationController
@@ -41,17 +43,27 @@ fun pageTranslateModule(
     single { PageCache("${cacheDir().trimEnd('/', '\\')}/pagetranslate/pages") }
     single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }
+    single { PageTranslatePrefs("${dir()}/prefs.json") }
     single { PageImageLoader(get(PageTranslateHttp)) }
     platformPageTranslate(available, engineReady)
 }
 
-/** The reader's controller factory over the bound [StageFactory]; called by platforms that have one. */
+/**
+ * The reader's controller factory and the [ChapterTranslator], over one [PagePipeline] on the
+ * bound [StageFactory]; called by platforms that have one.
+ */
 internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
+    // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
+    single { PagePipeline(get<StageFactory>(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
+    single {
+        val loader = get<PageImageLoader>()
+        // Chapter pages are downloaded files: no request headers.
+        ChapterTranslator(get(), get(), get(), get(), get(), loadImage = { url -> loader.load(url, emptyMap()) })
+    }
     single<PageTranslationControllerFactory> {
         val koinScope = this
-        // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
         val packs = getOrNull<LanguagePacks>() ?: NoLanguagePacks
-        val pipeline = PagePipeline(get<StageFactory>(), get(), get(), packs)
+        val pipeline = get<PagePipeline>()
         val loader = get<PageImageLoader>()
         PageTranslationControllerFactory { scope, headers ->
             PageTranslationController(

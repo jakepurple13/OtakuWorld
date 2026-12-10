@@ -596,11 +596,6 @@ class PageTranslationController internal constructor(
         return if (missing.isEmpty()) null else SetupNeed.Models(missing)
     }
 
-    /** Auto-detect may need either reader. */
-    private fun scriptsFor(source: String?): List<SourceScript> =
-        if (source == null) listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn)
-        else listOf(scriptFor(source.primaryLang()))
-
     private fun enable(l: Langs) {
         if (closed) return
         if (langs != l) {
@@ -753,3 +748,8 @@ class PageTranslationController internal constructor(
         const val PREFETCH = 2
     }
 }
+
+/** The readers a [source] (normalized, null = auto-detect) may need; auto-detect may need either. */
+internal fun scriptsFor(source: String?): List<SourceScript> =
+    if (source == null) listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn)
+    else listOf(scriptFor(source.primaryLang()))
