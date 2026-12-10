@@ -313,7 +313,8 @@ class PageTranslationController internal constructor(
                 null
             }
             if (updated == null) {
-                work.value = BubbleWork(index, failure)
+                // A Retranslate page asked for after this change cleared its work: no stale chip.
+                if (work.value == BubbleWork(index)) work.value = BubbleWork(index, failure)
                 return@launch
             }
             val state = state(url)
@@ -420,7 +421,7 @@ class PageTranslationController internal constructor(
             val l = langs ?: return@launch // nothing translated yet
             if (old == style) return@launch
             stopAll()
-            markStale(l.target, sfxTurnedOn = !old.sfx && style.sfx)
+            markStale(l.target, sfxTurnedOn = !old.sfx && style.sfx, targetChanged = false)
             if (_enabled.value) runWindow()
         }
     }
@@ -557,7 +558,7 @@ class PageTranslationController internal constructor(
             fromChanged = true
             readSinceFromChange.clear()
         } else {
-            markStale(l.target, sfxTurnedOn = false)
+            markStale(l.target, sfxTurnedOn = false, targetChanged = true)
         }
         langs = l
         if (_enabled.value) runWindow()
@@ -567,14 +568,16 @@ class PageTranslationController internal constructor(
      * Done pages lettered for another target than [target] or another style than the current one
      * are kept on screen as [stale] until they are re-lettered; other unfinished pages start over.
      * [sfxTurnedOn]: a NoText page may have sound effects to letter now, so it starts over too.
+     * [targetChanged]: a SameLanguage page is only kept when the target is the same.
      */
-    private fun markStale(target: String?, sfxTurnedOn: Boolean) {
+    private fun markStale(target: String?, sfxTurnedOn: Boolean, targetChanged: Boolean) {
         val style = currentStyle
         for ((url, s) in pages) {
             when (val stage = s.value) {
                 is PageStage.Done ->
                     if (stage.result.targetLang == target && stage.result.style == style) stale.remove(url) else stale.getOrPut(url) { stage }
                 PageStage.NoText -> if (sfxTurnedOn) s.value = null // else no text whatever the target or size
+                PageStage.SameLanguage -> if (targetChanged) s.value = null // else still nothing to translate
                 else -> s.value = null
             }
         }

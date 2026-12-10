@@ -413,4 +413,23 @@ class BubbleEditTest {
         assertEquals("Yours", c.done("p1").result.bubbles[0].edit)
         assertNull(c.bubbleWork("p0").value)
     }
+
+    @Test
+    fun bubbleFailure_afterRetranslatePageWasAsked_showsNoChip() = runTest {
+        val c = translated()
+        // The bubble change holds runLock on its translation; Retranslate page queues behind it.
+        val gate = CompletableDeferred<Unit>()
+        translator.gates["あ"] = gate
+        translator.fail = true
+        c.retranslateBubble("p0", 0)
+        runCurrent()
+        assertEquals(BubbleWork(0), c.bubbleWork("p0").value)
+
+        c.retranslatePage("p0")
+        assertNull(c.bubbleWork("p0").value)
+        gate.complete(Unit)
+        runCurrent()
+        // The page is being read again: the failed bubble change leaves no chip on it.
+        assertNull(c.bubbleWork("p0").value)
+    }
 }

@@ -920,6 +920,25 @@ class PageTranslationControllerTest {
     }
 
     @Test
+    fun setStyle_keepsSameLanguagePages_noNewRun() = runTest {
+        val runner = Runner().apply { hold = true; cachedReadings += urls }
+        val c = translatedWindow(runner)
+        runner.gates.getValue("p0").complete(PageStage.SameLanguage)
+        runCurrent()
+        runner.gates.getValue("p1").complete(runner.done("p1"))
+        runCurrent()
+        runner.gates.getValue("p2").complete(runner.done("p2"))
+        runCurrent()
+        assertEquals(PageStage.SameLanguage, c.pageState("p0").value)
+
+        c.setStyle(LetterStyle(size = 0.6f))
+        runCurrent()
+        assertEquals(PageStage.SameLanguage, c.pageState("p0").value)
+        assertEquals(listOf("p0", "p1", "p2"), runner.started) // nothing read again
+        assertEquals(listOf("p1", "p2"), runner.reletters.map { it.first })
+    }
+
+    @Test
     fun setStyle_newPagesAreRunWithIt() = runTest {
         val runner = Runner()
         val c = translatedWindow(runner)
