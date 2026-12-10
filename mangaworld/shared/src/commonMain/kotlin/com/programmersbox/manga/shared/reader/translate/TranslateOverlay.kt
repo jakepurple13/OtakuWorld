@@ -255,7 +255,7 @@ internal fun TranslatedPage(
                 if (reduced) originalAlpha.snapTo(target) else originalAlpha.animateTo(target, tween(ORIGINAL_MILLIS, easing = FastOutSlowInEasing))
             }
             // Rings go once the original covers them.
-            val ringsHidden by remember { derivedStateOf { originalShown && originalAlpha.value >= 1f } }
+            val ringsHidden by remember(originalShown) { derivedStateOf { originalShown && originalAlpha.value >= 1f } }
             // Over the reveal, so a finished page keeps its rings while the lettering wipes in.
             if (!ringsHidden) {
                 TranslateOverlay(
@@ -269,7 +269,8 @@ internal fun TranslatedPage(
             }
             if (done != null && onBubbleTap != null && !originalShown) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
             val layer = heldOriginal
-            if (done != null && layer != null && (originalShown || originalAlpha.value > 0f)) {
+            val layerVisible by remember(originalShown) { derivedStateOf { originalShown || originalAlpha.value > 0f } }
+            if (done != null && layer != null && layerVisible) {
                 OriginalLayer(layer, done, { originalAlpha.value }, Modifier.matchParentSize())
             }
         }

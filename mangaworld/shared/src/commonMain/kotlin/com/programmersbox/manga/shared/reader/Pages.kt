@@ -30,15 +30,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import io.kamel.core.Resource
-import io.kamel.image.asyncPainterResource
-import io.ktor.client.request.header
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -52,6 +50,9 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
 import com.programmersbox.manga.shared.reader.translate.TranslatedPage
+import io.kamel.core.Resource
+import io.kamel.image.asyncPainterResource
+import io.ktor.client.request.header
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -277,6 +278,8 @@ private fun ZoomableImage(
             derivedStateOf { translationHost?.selected?.invoke()?.takeIf { it.url == painter }?.index }
         }
         val selectedBubble = remember(selectedForPage) { { selectedForPage.value } }
+        // Collected, so toggling Show original recomposes the page.
+        val showOriginal = translationHost?.translation?.showOriginal?.collectAsState()?.value == true
 
         TranslatedPage(
             url = painter,
@@ -284,7 +287,7 @@ private fun ZoomableImage(
             zoomed = translationHost?.zoomed ?: { false },
             onBubbleTap = translationHost?.let { host -> { index -> host.onBubbleTap(painter, index) } },
             selectedBubble = selectedBubble,
-            original = { translationHost?.let { it.original(painter) || it.translation.showOriginal.value } == true },
+            original = { translationHost?.original?.invoke(painter) == true || showOriginal },
             originalPainter = { u ->
                 (asyncPainterResource(u) { requestBuilder { headers.forEach { (k, v) -> header(k, v) } } } as? Resource.Success)?.value
             },

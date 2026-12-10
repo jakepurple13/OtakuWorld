@@ -6,10 +6,12 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
@@ -18,12 +20,11 @@ import com.programmersbox.manga.pagetranslate.model.Box as PageBox
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performTouchInput
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.programmersbox.manga.pagetranslate.PageStage
@@ -481,5 +482,34 @@ class TranslateOverlayUiTest {
         waitForIdle()
         onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertDoesNotExist()
         onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun original_startsOff_thenOn_hidesRingsAndTargets() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        var showOriginal by mutableStateOf(false)
+        setContent { OriginalReader(fake, { showOriginal }) }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertExists()
+        showOriginal = true
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun original_showOriginalFlow_flippedAfterComposition_showsTheOriginal() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        // Collected like ZoomableImage does.
+        setContent {
+            val show = fake.showOriginal.collectAsState().value
+            OriginalReader(fake, { show })
+        }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        fake.setShowOriginal(true)
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
     }
 }
