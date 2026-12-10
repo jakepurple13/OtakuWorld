@@ -278,6 +278,21 @@ class BubbleEditTest {
     }
 
     @Test
+    fun fromChangedToAuto_thenTargetOnly_keepsTheEdit() = runTest {
+        val c = translated()
+        c.setLanguages(null, "en", remember = true)
+        runCurrent()
+        c.editBubble("p0", 1, "Mine")
+        runCurrent()
+
+        c.setLanguages(null, "es", remember = true)
+        runCurrent()
+        val done = c.done()
+        assertEquals("es", done.result.targetLang)
+        assertEquals(listOf("es:あ", "Mine"), done.result.bubbles.map { it.lettering })
+    }
+
+    @Test
     fun edit_waitsForThePageJobAheadOfIt() = runTest {
         // p1's second bubble holds its job, and so runLock, mid-translation.
         val gate = CompletableDeferred<Unit>()

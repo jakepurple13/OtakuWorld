@@ -725,6 +725,43 @@ class PageTranslationControllerTest {
     }
 
     @Test
+    fun fromChangedToAuto_pagesBeyondTheWindow_areReadAgainToo() = runTest {
+        val runner = Runner().apply { cachedReadings += urls }
+        val c = translatedWindow(runner)
+        assertEquals(emptyList(), runner.freshRuns)
+
+        c.setLanguages(null, "en", remember = true)
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2"), runner.freshRuns)
+
+        // p3..p5 were cached (read as Japanese, the old From) but never in the window: read again too.
+        c.onPageVisible(urls, 3)
+        runCurrent()
+        assertEquals(urls, runner.freshRuns)
+
+        // A target-only change after that re-letters from the cached reading, so edits are kept.
+        c.setLanguages(null, "es", remember = true)
+        runCurrent()
+        assertEquals(urls, runner.freshRuns)
+        assertEquals(listOf("p3", "p4", "p5"), runner.reletters.map { it.first })
+    }
+
+    @Test
+    fun fromChangedToAuto_isForgotten_whenAnotherTitleOpens() = runTest {
+        val runner = Runner()
+        val c = translatedWindow(runner)
+        c.setLanguages(null, "en", remember = true)
+        runCurrent()
+        val freshRuns = runner.freshRuns.toList()
+
+        c.open("item2", null)
+        c.onPageVisible(urls, 3)
+        c.toggle()
+        runCurrent()
+        assertEquals(freshRuns, runner.freshRuns)
+    }
+
+    @Test
     fun remember_writesTitlePrefs_andSessionPickDoesNot() = runTest {
         val prefs = seenPrefs()
         val c = translatedWindow(Runner(), prefs)

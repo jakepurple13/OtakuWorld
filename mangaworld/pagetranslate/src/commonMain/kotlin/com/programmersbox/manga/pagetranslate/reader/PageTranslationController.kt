@@ -164,6 +164,13 @@ class PageTranslationController internal constructor(
     /** Pages to read again without the cache: From changed while they were in the window. */
     private val fresh = mutableSetOf<String>()
 
+    /**
+     * From changed in this reader. Under auto-detect a cached reading may have been forced to the
+     * old From, so every page not read since ([readSinceFromChange]) is read again, not just the window.
+     */
+    private var fromChanged = false
+    private val readSinceFromChange = mutableSetOf<String>()
+
     /** The language each page was read as. */
     private val pageLangs = mutableMapOf<String, String>()
 
@@ -212,6 +219,8 @@ class PageTranslationController internal constructor(
         remember = true
         stale.clear()
         fresh.clear()
+        fromChanged = false
+        readSinceFromChange.clear()
         pageLangs.clear()
         failedPacks.clear()
         openJob = scope.launch {
@@ -456,6 +465,8 @@ class PageTranslationController internal constructor(
             stale.clear()
             pageLangs.clear()
             fresh += window
+            fromChanged = true
+            readSinceFromChange.clear()
         } else {
             for ((url, s) in pages) {
                 when (val stage = s.value) {
@@ -555,7 +566,8 @@ class PageTranslationController internal constructor(
                         val image = withContext(io) { loadImage(url) }
                         // Looked up under runLock, so the page that ran before this one has already taught it.
                         val chapterLang = chapterKey?.let { chapterLangs[it] }
-                        runPage(url, image, source, chapterLang, target, url in fresh)
+                        val readAgain = url in fresh || (source == null && fromChanged && url !in readSinceFromChange)
+                        runPage(url, image, source, chapterLang, target, readAgain)
                     }
                     var pack: String? = null
                     stages.transformWhile { stage ->
@@ -580,6 +592,8 @@ class PageTranslationController internal constructor(
                         if (finished) {
                             stale.remove(url)
                             fresh.remove(url)
+                            // A failed page may not have reached the cache: it is read again on retry.
+                            if (stage !is PageStage.Failed) readSinceFromChange += url
                         }
                     }
                 } finally {
