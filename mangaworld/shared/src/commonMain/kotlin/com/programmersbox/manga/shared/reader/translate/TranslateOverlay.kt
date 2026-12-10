@@ -145,7 +145,8 @@ internal fun TranslatedPage(
             else -> url
         }
         SideEffect {
-            if (!enabled) lettered = null
+            // Read again from scratch (new From, retry): the old lettering is gone, not held.
+            if (!enabled || stage == null || stage == PageStage.Finding || stage is PageStage.Found) lettered = null
             else if (renderedUrl != null && swapped) lettered = renderedUrl
         }
         // One call site for content, so turning translation on or off never recreates the image loader.

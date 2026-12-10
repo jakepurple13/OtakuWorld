@@ -129,7 +129,7 @@ class PageTranslationControllerTest {
                     if (stage is PageStage.Done) return@flow
                 }
             }
-            emit(if (hold) gates.getOrPut(url) { CompletableDeferred() }.await() else done(url))
+            emit(if (hold) gates.getOrPut(url) { CompletableDeferred() }.await() else done(url, target))
         }
     }
 
@@ -799,5 +799,26 @@ class PageTranslationControllerTest {
         }
         val c = controller(Runner(), packs = packs)
         assertEquals(setOf("es"), c.packsNeeded(listOf("en", "es", "de")))
+    }
+
+    @Test
+    fun pickWhileTurningOn_isNotOverriddenByTheToggle() = runTest {
+        val engine = CompletableDeferred<Boolean>()
+        val runner = Runner()
+        val c = controller(runner, engineReady = { engine.await() })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle() // resolves en, then waits on the engine check
+        runCurrent()
+        c.setLanguages("ja", "es", remember = false)
+        runCurrent()
+        engine.complete(true)
+        runCurrent()
+
+        assertTrue(c.enabled.value)
+        assertEquals("es", c.languages.value?.target)
+        for (url in urls.take(3)) {
+            assertEquals("es", assertIs<PageStage.Done>(c.pageState(url).value).result.targetLang)
+        }
     }
 }

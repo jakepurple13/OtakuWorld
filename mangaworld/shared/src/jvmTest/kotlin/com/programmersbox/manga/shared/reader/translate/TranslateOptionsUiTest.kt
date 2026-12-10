@@ -96,6 +96,28 @@ class TranslateOptionsUiTest {
     }
 
     @Test
+    fun swap_isDisabled_whenNoBuiltInReaderReadsTheTarget() = runComposeUiTest {
+        val fake = FakeTranslation().apply { languages.value = PageLanguages("ja", "ko", "en", null, true) }
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithTag(TRANSLATE_SWAP_TAG).assertIsNotEnabled()
+        fake.languages.value = PageLanguages("ja", "es-MX".lowercase(), "en", null, true)
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_SWAP_TAG).assertIsEnabled()
+    }
+
+    @Test
+    fun fromList_withoutATarget_isDisabled_andSaysSo() = runComposeUiTest {
+        val fake = FakeTranslation().apply { languages.value = PageLanguages(null, null, null, null, true) }
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
+        waitForIdle()
+        onNodeWithText("Set a target first").assertIsDisplayed()
+        onNodeWithTag(FROM_OPTION_TAG + "zh").assertIsNotEnabled()
+        onNodeWithTag(FROM_OPTION_TAG + "zh").performClick()
+        assertTrue(fake.calls.none { it.startsWith("setLanguages") })
+    }
+
+    @Test
     fun toList_recentFirst_searchFilters_andMarksPacksNeeded() = runComposeUiTest {
         val fake = FakeTranslation().apply {
             recent = listOf("fr", "de")

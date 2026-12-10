@@ -50,7 +50,7 @@ class PagePipeline(
         val targetLang = target.normalizeLang()
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
         val remembered = chapterLang?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
-        // Unknown language: Paddle reads Latin, Cyrillic, Chinese and kana well enough to detect on.
+        // Unknown language: Paddle's dictionary (kana, kanji, Latin) reads enough to detect on.
         val firstScript = (requested ?: remembered)?.let(::scriptFor) ?: SourceScript.PaddleBuiltIn
 
         // A page cached as another language than the one asked for is read again.

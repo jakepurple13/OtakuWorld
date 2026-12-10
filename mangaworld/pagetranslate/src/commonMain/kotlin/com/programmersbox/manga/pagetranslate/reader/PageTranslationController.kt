@@ -238,8 +238,11 @@ class PageTranslationController internal constructor(
 
     /** [confirmed]: the first-run step was answered (or isn't needed because the title is saved). */
     private fun turnOn(item: String, confirmed: Boolean) {
+        // A pick made before this toggle lands first. Captured now, so it never waits on itself.
+        val picking = langJob
         toggleJob = scope.launch {
             openJob?.join()
+            picking?.join()
             val l = resolveLangs(title, defaultSource)
             publishLanguages(l)
             val need = setupNeed(l)
@@ -276,9 +279,12 @@ class PageTranslationController internal constructor(
         val pickedTarget = target.normalizeLang().ifEmpty { return }
         val picked = Langs(source?.normalizeLang()?.takeUnless { it.isAutoDetect() }, pickedTarget)
         val previous = langJob
+        // A toggle still resolving would enable() the old languages after this pick: let it finish first.
+        val toggling = toggleJob
         langJob = scope.launch {
             previous?.join()
             openJob?.join()
+            toggling?.join()
             this@PageTranslationController.remember = remember
             if (remember) {
                 choice = null

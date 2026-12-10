@@ -158,9 +158,11 @@ internal fun TranslateOptionsContent(translation: ReaderTranslation, modifier: M
                 modifier = Modifier.weight(1f),
             )
             val swapFrom = languages.source ?: languages.detected
+            // The old target becomes From, so a built-in reader has to read it.
+            val targetReadable = languages.target?.substringBefore('-') in builtInReaderLanguages
             IconButton(
                 onClick = { pick(languages.target, swapFrom) },
-                enabled = swapFrom != null && languages.target != null,
+                enabled = swapFrom != null && targetReadable,
                 modifier = Modifier
                     .testTag(TRANSLATE_SWAP_TAG)
                     .semantics { contentDescription = "Swap languages" },
@@ -223,24 +225,38 @@ private fun LanguageButton(label: String, value: String, tag: String, onClick: (
 @Composable
 private fun FromList(languages: PageLanguages, onPick: (String?) -> Unit) {
     val codes = remember { builtInReaderLanguages.sortedBy(::languageName) }
-    LazyColumn(Modifier.heightIn(max = 240.dp)) {
-        item(key = AUTO_DETECT_KEY) {
-            OptionRow(
-                text = "Auto-detect",
-                selected = languages.source == null,
-                tag = FROM_OPTION_TAG + AUTO_DETECT_KEY,
-                onClick = { onPick(null) },
-                modifier = Modifier.animateItem(),
+    // A pick is applied together with a target; without one there is nothing to apply it to.
+    val enabled = languages.target != null
+    Column {
+        if (!enabled) {
+            Text(
+                "Set a target first",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
-        items(codes, key = { it }) { code ->
-            OptionRow(
-                text = languageName(code),
-                selected = languages.source == code,
-                tag = FROM_OPTION_TAG + code,
-                onClick = { onPick(code) },
-                modifier = Modifier.animateItem(),
-            )
+        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+            item(key = AUTO_DETECT_KEY) {
+                OptionRow(
+                    text = "Auto-detect",
+                    selected = languages.source == null,
+                    tag = FROM_OPTION_TAG + AUTO_DETECT_KEY,
+                    onClick = { onPick(null) },
+                    enabled = enabled,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            items(codes, key = { it }) { code ->
+                OptionRow(
+                    text = languageName(code),
+                    selected = languages.source == code,
+                    tag = FROM_OPTION_TAG + code,
+                    onClick = { onPick(code) },
+                    enabled = enabled,
+                    modifier = Modifier.animateItem(),
+                )
+            }
         }
     }
 }
@@ -333,19 +349,24 @@ private fun OptionRow(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     trailing: String? = null,
+    enabled: Boolean = true,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick)
+            .clickable(enabled = enabled, onClick = onClick)
             .testTag(tag)
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
         Text(
             text,
             style = MaterialTheme.typography.bodyMedium,
-            color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+            color = when {
+                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                selected -> MaterialTheme.colorScheme.primary
+                else -> MaterialTheme.colorScheme.onSurface
+            },
             modifier = Modifier.weight(1f),
         )
         if (trailing != null) {

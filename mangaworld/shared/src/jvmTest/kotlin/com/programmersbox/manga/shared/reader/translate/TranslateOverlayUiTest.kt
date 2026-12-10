@@ -224,6 +224,35 @@ class TranslateOverlayUiTest {
     }
 
     @Test
+    fun readAgain_dropsTheOldLettering_insteadOfHoldingIt() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        val fake = FakeTranslation(enabled = true).apply {
+            state("p2").value = PageStage.Done(PageResult("p2", 10, 10, "ja", "en", listOf(bubble)), "/r.png", "/c.png")
+        }
+        setContent {
+            TranslatedPage(url = "p2", translation = fake, zoomed = { false }, renderedPainter = { ColorPainter(Color.Red) }) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp)) { Text("image:$shown") }
+            }
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+
+        // New From (or retry): reset, then read from scratch. Translating must not bring the old lettering back.
+        fake.state("p2").value = null
+        mainClock.advanceTimeBy(100)
+        fake.state("p2").value = PageStage.Finding
+        mainClock.advanceTimeBy(100)
+        fake.state("p2").value = PageStage.Found(listOf(bubble), 10, 10, "ko")
+        mainClock.advanceTimeBy(100)
+        fake.state("p2").value = PageStage.Translating(listOf(bubble), 10, 10, done = 0, total = 1)
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("image:p2").assertIsDisplayed()
+        onNodeWithText("image:rendered:p2").assertDoesNotExist()
+    }
+
+    @Test
     fun chip_showsAgain_forEqualMessageOnAnotherPage() = runComposeUiTest {
         mainClock.autoAdvance = false
         val fake = FakeTranslation(enabled = true).apply {
