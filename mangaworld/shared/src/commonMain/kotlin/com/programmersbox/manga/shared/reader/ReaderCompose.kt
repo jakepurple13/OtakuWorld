@@ -21,6 +21,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -949,24 +950,27 @@ private fun ReadViewContent(
                     },
                 )
 
-                if (translation != null) {
-                    TranslateStatusChip(
-                        translation = translation,
-                        pages = chapterPageUrls,
-                        currentPage = currentPage,
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .padding(top = p.calculateTopPadding() + 8.dp)
-                    )
-                }
-
-                ChapterBanner(
-                    state = chapterBanner,
-                    pageCount = loadedPagesInCurrentChapter.takeUnless { viewModel.isLoadingPages },
+                // Stacked so the translate chip never covers the chapter banner. Hidden ones take no space.
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = p.calculateTopPadding() + 8.dp)
-                )
+                ) {
+                    ChapterBanner(
+                        state = chapterBanner,
+                        pageCount = loadedPagesInCurrentChapter.takeUnless { viewModel.isLoadingPages },
+                    )
+
+                    if (translation != null) {
+                        TranslateStatusChip(
+                            translation = translation,
+                            pages = chapterPageUrls,
+                            currentPage = currentPage,
+                        )
+                    }
+                }
             }
         }
 

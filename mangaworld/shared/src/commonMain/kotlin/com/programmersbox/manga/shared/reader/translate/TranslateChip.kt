@@ -26,6 +26,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.programmersbox.manga.pagetranslate.PageStage
@@ -34,7 +35,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOf
 
-/** "Translated" and "No text" chips go away after this; work-in-progress and failure stay. */
+/** "Translated", "No text" and same-language chips go away after this; work-in-progress and failure stay. */
 private const val CHIP_HIDE_MILLIS = 3_000L
 private const val CHIP_RISE_MILLIS = 350
 private val ChipColor = Color(0xF016181D)
@@ -64,8 +65,13 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
     )
 
     PageStage.NoText -> ChipMessage("No text on this page", autoHide = true)
-    is PageStage.Failed -> ChipMessage("Couldn't translate ·", retry = true)
-    PageStage.SameLanguage, null -> null
+    // Permanent failures (long strip, unsupported device) show the reason only: retrying can't help.
+    is PageStage.Failed ->
+        if (stage.retryable) ChipMessage("Couldn't translate: ${stage.message} ·", retry = true)
+        else ChipMessage(stage.message)
+
+    PageStage.SameLanguage -> ChipMessage("Page is already in the target language", autoHide = true)
+    null -> null
 }
 
 /** Top-centre status chip for the visible page ([currentPage] is 0-based in [pages]). Only while translation is on. */
@@ -121,7 +127,7 @@ internal fun TranslateStatusChip(
                 if (shown.spinner) {
                     CircularProgressIndicator(color = Lemon, strokeWidth = 2.dp, modifier = Modifier.size(12.dp))
                 }
-                Text(shown.text, fontSize = 12.5.sp)
+                Text(shown.text, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (shown.retry && url != null) {
                     Text(
                         "Retry",
