@@ -191,5 +191,10 @@ class TranslationItemHandler(
         }
     }
 
+    override suspend fun translate(text: String, source: String, target: String): String =
+        translateItems.translate(text, source, target)
+
+    override suspend fun detectLanguage(text: String): String? = translateItems.detect(text)
+
     override fun clear() = translateItems.clear()
 }

@@ -50,6 +50,34 @@ class TranslateItems {
         }
     }
 
+    /** Translates with an explicit pair; throws on failure or unsupported languages. */
+    suspend fun translate(text: String, source: String, target: String): String {
+        val sourceTag = TranslateLanguage.fromLanguageTag(source)
+            ?: throw IllegalArgumentException("Unsupported source language: $source")
+        val targetTag = TranslateLanguage.fromLanguageTag(target)
+            ?: throw IllegalArgumentException("Unsupported target language: $target")
+        return mutex.withLock {
+            val key = sourceTag to targetTag
+            if (translatorKey != key) {
+                translator?.close()
+                translator = Translation.getClient(
+                    TranslatorOptions.Builder()
+                        .setSourceLanguage(sourceTag)
+                        .setTargetLanguage(targetTag)
+                        .build()
+                )
+                translatorKey = key
+            }
+            val current = translator!!
+            current.downloadModelIfNeeded(DownloadConditions.Builder().requireWifi().build()).await()
+            current.translate(text).await()
+        }
+    }
+
+    /** BCP-47 code of [text], or null when ML Kit reports "und". */
+    suspend fun detect(text: String): String? =
+        languageIdentifier.identifyLanguage(text).await().takeIf { it != "und" }
+
     /** Closes the cached translator once any in-flight translation releases the lock. */
     fun clear() {
         scope.launch {
