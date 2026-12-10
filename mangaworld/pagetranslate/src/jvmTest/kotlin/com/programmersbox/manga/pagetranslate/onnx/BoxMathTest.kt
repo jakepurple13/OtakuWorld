@@ -61,12 +61,12 @@ class BoxMathTest {
     }
 
     @Test
-    fun merge_linksSmallestBalloon_flagsSfx_andOrdersTopThenRightToLeft() {
+    fun merge_linksSmallestBalloon_neverGuessesSfx_andOrdersTopThenRightToLeft() {
         val bigBalloon = Box(0f, 0f, 400f, 400f)
         val smallBalloon = Box(200f, 20f, 380f, 300f)
         val inSmall = Box(260f, 60f, 300f, 200f) // tall: vertical
         val inBig = Box(40f, 60f, 160f, 100f) // same top band, further left
-        val outside = Box(500f, 500f, 600f, 540f) // no balloon: SFX
+        val outside = Box(500f, 500f, 600f, 540f) // no balloon
         val bubbles = StageMerge.bubbles(listOf(outside, inBig, inSmall), listOf(bigBalloon, smallBalloon))
 
         assertEquals(listOf(0, 1, 2), bubbles.map { it.id })
@@ -77,7 +77,14 @@ class BoxMathTest {
         assertNull(bubbles[2].balloon)
         assertTrue(bubbles[0].vertical)
         assertFalse(bubbles[1].vertical)
-        assertFalse(bubbles[0].isSfx)
-        assertTrue(bubbles[2].isSfx)
+        assertTrue(bubbles.none { it.isSfx })
+    }
+
+    @Test
+    fun merge_verticalAtLemonRatio() {
+        val exact = StageMerge.bubbles(listOf(Box(0f, 0f, 100f, 115f)), emptyList()).single()
+        val under = StageMerge.bubbles(listOf(Box(0f, 0f, 100f, 114f)), emptyList()).single()
+        assertTrue(exact.vertical)
+        assertFalse(under.vertical)
     }
 }

@@ -13,13 +13,13 @@ import com.programmersbox.manga.pagetranslate.model.Box
 /** Turns the text detector's boxes and the bubble detector's balloons into [Bubble]s. */
 internal object StageMerge {
 
-    /** A box this much taller than wide is read as a vertical column. */
-    const val VERTICAL_RATIO = 1.3f
+    /** A box at least this much taller than wide is read as a vertical column (LemonMTL's rule). */
+    const val VERTICAL_RATIO = 1.15f
 
     /**
      * Links every text box to the smallest balloon that contains its centre; a box
-     * outside every balloon gets null and is treated as a sound effect. Bubbles are
-     * numbered from 0 in reading order: top first, then right to left.
+     * outside every balloon gets null. Bubbles are numbered from 0 in reading order:
+     * top first, then right to left.
      */
     fun bubbles(texts: List<Box>, balloons: List<Box>): List<Bubble> =
         texts
@@ -32,8 +32,9 @@ internal object StageMerge {
                     id = index,
                     text = text,
                     balloon = balloon,
-                    isSfx = balloon == null,
-                    vertical = text.height > text.width * VERTICAL_RATIO,
+                    // SFX detection needs LemonMTL's layout model (deferred), so v1 never guesses.
+                    isSfx = false,
+                    vertical = text.height >= text.width * VERTICAL_RATIO,
                 )
             }
 }
