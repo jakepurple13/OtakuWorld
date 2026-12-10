@@ -65,6 +65,21 @@ interface ItemDao {
     @Query("SELECT * FROM mood_tags")
     fun allMoodRows(): Flow<List<MoodTagRow>>
 
+    @Query("SELECT * FROM mood_tags WHERE url IN (:urls)")
+    suspend fun moodRowsFor(urls: List<String>): List<MoodTagRow>
+
+    @Query("SELECT * FROM list_moods")
+    fun listMoodsFlow(): Flow<List<ListMoodRow>>
+
+    @Query("SELECT * FROM list_moods WHERE list_uuid = :uuid")
+    suspend fun listMoodsOnce(uuid: String): ListMoodRow?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertListMoods(row: ListMoodRow)
+
+    @Query("DELETE FROM list_moods WHERE list_uuid = :uuid")
+    suspend fun deleteListMoods(uuid: String)
+
     // Includes soft-deleted rows; sync and backup need them.
     @Query("SELECT * FROM FavoriteItem")
     suspend fun getAllFavoritesSync(): List<DbModel>
