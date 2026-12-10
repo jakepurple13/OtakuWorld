@@ -85,7 +85,9 @@ class PagePipelineTest {
         val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
         val out = PagePipeline(stages, Translator(), cache()).run("u", img, "ja", "en").toList()
         assertEquals(PageStage.Finding, out[0])
-        assertIs<PageStage.Found>(out[1])
+        val found = assertIs<PageStage.Found>(out[1])
+        // The reader maps bubble boxes through these to screen space.
+        assertEquals(2 to 2, found.width to found.height)
         assertEquals(PageStage.Lettering, out[2])
         val done = assertIs<PageStage.Done>(out[3])
         assertEquals(4, out.size)

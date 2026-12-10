@@ -5,6 +5,8 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
+import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
+import kotlin.test.assertNotNull
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
@@ -67,9 +69,10 @@ class PageTranslationControllerTest {
         val gates = mutableMapOf<String, CompletableDeferred<PageStage>>()
         var hold = false
         var throwCancel = false
+        var dir = "/tmp"
 
         fun done(url: String) =
-            PageStage.Done(PageResult(url, 1, 1, "ja", "en", emptyList()), "/tmp/r-$url.png", "/tmp/c-$url.png")
+            PageStage.Done(PageResult(url, 1, 1, "ja", "en", emptyList()), "$dir/r-$url.png", "$dir/c-$url.png")
 
         fun run(url: String, image: PixelImage, source: String?, target: String): Flow<PageStage> = flow {
             started += url
@@ -82,10 +85,16 @@ class PageTranslationControllerTest {
 
     private var requests = 0
 
+    /** Prefs where the test titles were already confirmed, so the first toggle skips the first-run step. */
+    private fun seenPrefs(vararg titles: String = arrayOf("item", "item2", "A", "B")) =
+        TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
+            titles.forEach { set(it, TitleTranslation(enabled = false, source = null, target = null)) }
+        }
+
     private fun TestScope.controller(
         runner: Runner,
         modelsDir: File = tmp().also { dir -> listOf("det", "bub", "ja", "paddle", "clean").forEach { File(dir, "$it.onnx").writeText("a") } },
-        prefs: TitlePrefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath),
+        prefs: TitlePrefs = seenPrefs(),
         available: Boolean = true,
         target: String = "en",
     ): PageTranslationController {
@@ -318,7 +327,7 @@ class PageTranslationControllerTest {
 
     @Test
     fun enabledIsRememberedPerTitle() = runTest {
-        val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath)
+        val prefs = seenPrefs()
         val c = controller(Runner(), prefs = prefs)
         c.open("A", "ja")
         c.toggle()
@@ -333,5 +342,98 @@ class PageTranslationControllerTest {
         c2.open("B", "ja")
         runCurrent()
         assertFalse(c2.enabled.value)
+    }
+
+    @Test
+    fun firstToggle_withoutSavedTitle_asksToConfirm_thenStartEnables() = runTest {
+        val runner = Runner()
+        val prefs = seenPrefs()
+        val c = controller(runner, prefs = prefs)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.FirstRun(source = "ja", target = "en", missing = emptyList()), c.needsSetup.value)
+        assertFalse(c.enabled.value)
+        assertTrue(runner.started.isEmpty())
+
+        c.start()
+        runCurrent()
+        assertNull(c.needsSetup.value)
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+        assertNotNull(prefs.get("new"))
+    }
+
+    @Test
+    fun firstRun_withMissingModels_startMovesToModels_andIsAskedOnce() = runTest {
+        val prefs = seenPrefs()
+        val c = controller(Runner(), modelsDir = tmp(), prefs = prefs, available = true)
+        c.open("new", null)
+        c.toggle()
+        runCurrent()
+        val missing = listOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx", "paddle.onnx").map(::file)
+        assertEquals(SetupNeed.FirstRun(source = null, target = "en", missing = missing), c.needsSetup.value)
+
+        c.start()
+        runCurrent()
+        assertEquals(SetupNeed.Models(missing), c.needsSetup.value)
+        assertFalse(c.enabled.value)
+        assertNotNull(prefs.get("new"))
+
+        c.dismissSetup()
+        assertNull(c.needsSetup.value)
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.Models(missing), c.needsSetup.value)
+    }
+
+    @Test
+    fun firstRun_noEngineComesFirst() = runTest {
+        val c = controller(Runner(), prefs = seenPrefs(), available = false)
+        c.open("new", "ja")
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.NoEngine, c.needsSetup.value)
+    }
+
+    @Test
+    fun retry_rerunsFailedPageInWindow_only() = runTest {
+        val runner = Runner().apply { throwCancel = true }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls.take(1), 0)
+        c.toggle()
+        runCurrent()
+        assertIs<PageStage.Failed>(c.pageState("p0").value)
+
+        runner.throwCancel = false
+        c.retry("p0")
+        runCurrent()
+        assertEquals(listOf("p0", "p0"), runner.started)
+        assertIs<PageStage.Done>(c.pageState("p0").value)
+
+        // Outside the window: reset, but not run until it is visible.
+        runner.throwCancel = true
+        c.onPageVisible(urls, 4)
+        runCurrent()
+        assertIs<PageStage.Failed>(c.pageState("p4").value)
+        runner.throwCancel = false
+        c.onPageVisible(urls, 0)
+        c.retry("p4")
+        runCurrent()
+        assertNull(c.pageState("p4").value)
+        assertEquals(1, runner.started.count { it == "p4" })
+    }
+
+    @Test
+    fun displayUrl_encodesSpaces() = runTest {
+        val runner = Runner().apply { dir = "/Users/me/Library/Application Support" }
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls.take(1), 0)
+        c.toggle()
+        runCurrent()
+        assertEquals("file:///Users/me/Library/Application%20Support/r-p0.png", c.displayUrl("p0"))
     }
 }

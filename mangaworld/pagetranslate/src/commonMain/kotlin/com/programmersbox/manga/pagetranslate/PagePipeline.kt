@@ -70,7 +70,7 @@ class PagePipeline(
             }
         }
 
-        emit(PageStage.Found(bubbles))
+        emit(PageStage.Found(bubbles, image.width, image.height))
         if (bubbles.none { it.normalizedText(sourceLang) != null }) {
             emit(PageStage.NoText)
             return@flow

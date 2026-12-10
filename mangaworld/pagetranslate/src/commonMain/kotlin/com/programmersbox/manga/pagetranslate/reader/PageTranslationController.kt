@@ -44,6 +44,12 @@ sealed interface SetupNeed {
 
     /** No translator is available on this build. */
     data object NoEngine : SetupNeed
+
+    /**
+     * First toggle for a title with nothing saved: confirm From ([source], null = auto-detect) and
+     * To ([target]) before anything runs. [missing] models are asked for after [PageTranslationController.start].
+     */
+    data class FirstRun(val source: String?, val target: String, val missing: List<ModelFile>) : SetupNeed
 }
 
 /**
@@ -62,10 +68,10 @@ class PageTranslationController internal constructor(
     private val settings: NewSettingsHandling,
     private val scope: CoroutineScope,
     /** Android: `TranslationModelHandler.isAvailable`; desktop: true. False means [SetupNeed.NoEngine]. */
-    val available: Boolean,
+    override val available: Boolean,
     private val loadImage: suspend (url: String) -> PixelImage,
     private val io: CoroutineDispatcher,
-) {
+) : ReaderTranslation {
     constructor(
         pipeline: PagePipeline,
         models: ModelStore,
@@ -89,10 +95,10 @@ class PageTranslationController internal constructor(
     private data class Langs(val source: String?, val target: String?)
 
     private val _enabled = MutableStateFlow(false)
-    val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
+    override val enabled: StateFlow<Boolean> = _enabled.asStateFlow()
 
     private val _needsSetup = MutableStateFlow<SetupNeed?>(null)
-    val needsSetup: StateFlow<SetupNeed?> = _needsSetup.asStateFlow()
+    override val needsSetup: StateFlow<SetupNeed?> = _needsSetup.asStateFlow()
 
     private val pages = mutableMapOf<String, MutableStateFlow<PageStage?>>()
     private val jobs = mutableMapOf<String, Job>()
@@ -110,18 +116,19 @@ class PageTranslationController internal constructor(
     private var persistJob: Job? = null
     private var closed = false
 
-    fun pageState(url: String): StateFlow<PageStage?> = state(url).asStateFlow()
+    override fun pageState(url: String): StateFlow<PageStage?> = state(url).asStateFlow()
 
     /** The lettered page as a `file://` URL when [url] is translated and translation is on, else [url]. */
-    fun displayUrl(url: String): String {
+    override fun displayUrl(url: String): String {
         if (closed || !_enabled.value) return url
         val done = pages[url]?.value as? PageStage.Done ?: return url
-        val path = done.renderedPath.replace('\\', '/')
+        // Spaces encoded like the reader's downloaded pages, e.g. macOS "Application Support".
+        val path = done.renderedPath.replace('\\', '/').replace(" ", "%20")
         return if (path.startsWith("/")) "file://$path" else "file:///$path"
     }
 
     /** Starts a title. [sourceLang] is the source's language (`KmpApiService.language`). */
-    fun open(itemUrl: String, sourceLang: String?) {
+    override fun open(itemUrl: String, sourceLang: String?) {
         if (closed) return
         openJob?.cancel()
         toggleJob?.cancel()
@@ -147,7 +154,7 @@ class PageTranslationController internal constructor(
      * Off: cancels all pages and shows originals. On: if setup is needed, [needsSetup] says what
      * and translation stays off; otherwise runs the visible window. Either way it is remembered for the title.
      */
-    fun toggle() {
+    override fun toggle() {
         val item = itemUrl
         if (closed || item == null || toggleJob?.isActive == true) return
         if (_enabled.value) {
@@ -156,26 +163,54 @@ class PageTranslationController internal constructor(
             persist(item, false)
             return
         }
+        turnOn(item, confirmed = false)
+    }
+
+    override fun start() {
+        val item = itemUrl
+        if (closed || item == null || toggleJob?.isActive == true || _needsSetup.value !is SetupNeed.FirstRun) return
+        persist(item, false)
+        turnOn(item, confirmed = true)
+    }
+
+    override fun dismissSetup() {
+        _needsSetup.value = null
+    }
+
+    override fun retry(url: String) {
+        if (closed || pages[url]?.value !is PageStage.Failed) return
+        jobs.remove(url)?.cancel()
+        state(url).value = null
+        if (_enabled.value && url in window) runWindow()
+    }
+
+    /** [confirmed]: the first-run step was answered (or isn't needed because the title is saved). */
+    private fun turnOn(item: String, confirmed: Boolean) {
         toggleJob = scope.launch {
             openJob?.join()
             val l = resolveLangs(title, defaultSource)
             val need = setupNeed(l)
-            _needsSetup.value = need
-            if (need != null) return@launch
+            val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && l.target != null
+            _needsSetup.value = if (firstRun) {
+                SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty())
+            } else {
+                need
+            }
+            if (firstRun || need != null) return@launch
             enable(l)
             persist(item, true)
         }
     }
 
     /** [urls] are the chapter's pages and [index] the visible one; runs it and the next [PREFETCH]. */
-    fun onPageVisible(urls: List<String>, index: Int) {
+    override fun onPageVisible(urls: List<String>, index: Int) {
         if (closed) return
         window = urls.drop(index).take(1 + PREFETCH)
         if (_enabled.value) runWindow()
     }
 
     /** Downloads the models the current title needs. Two collectors never download at the same time. */
-    fun downloadModels(): Flow<ModelDownload> {
+    override fun downloadModels(): Flow<ModelDownload> {
         val title = title
         val defaultSource = defaultSource
         return flow {
@@ -195,7 +230,7 @@ class PageTranslationController internal constructor(
     }
 
     /** Cancels everything. Late results are dropped and later calls are ignored. */
-    fun close() {
+    override fun close() {
         closed = true
         openJob?.cancel()
         toggleJob?.cancel()
