@@ -29,6 +29,7 @@ class OnnxTextDetector(sessions: OnnxSessions) : TextDetector {
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
+            println("pagetranslate: bubble detection failed, continuing without balloons: $e")
             emptyList()
         }
         ensureActive()

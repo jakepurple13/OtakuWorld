@@ -54,6 +54,22 @@ class DetectionModelTest {
         assertTrue(bubbles.size >= 2, "expected at least 2 bubbles, got $bubbles")
         assertNotNull(bubbles.firstOrNull { it.text.inside(first) }, "no text box inside the first balloon: $bubbles")
         assertNotNull(bubbles.firstOrNull { it.text.inside(second) }, "no text box inside the second balloon: $bubbles")
+        // The bubble model must have run: a text box in each ellipse is linked to a balloon around its centre.
+        assertNotNull(
+            bubbles.firstOrNull { it.text.inside(first) && it.balloon.coversCentreOf(first) },
+            "no balloon found around the first ellipse: $bubbles",
+        )
+        assertNotNull(
+            bubbles.firstOrNull { it.text.inside(second) && it.balloon.coversCentreOf(second) },
+            "no balloon found around the second ellipse: $bubbles",
+        )
+    }
+
+    private fun Box?.coversCentreOf(oval: Rect): Boolean {
+        if (this == null) return false
+        val cx = (oval.left + oval.right) / 2f
+        val cy = (oval.top + oval.bottom) / 2f
+        return cx in left..right && cy in top..bottom
     }
 
     /** The text box's centre is inside the ellipse and its edges stay within the ellipse's bounds. */
