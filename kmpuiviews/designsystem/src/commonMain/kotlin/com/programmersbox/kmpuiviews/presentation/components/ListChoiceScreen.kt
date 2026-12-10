@@ -60,6 +60,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListItem
@@ -147,15 +148,17 @@ fun ListChoiceScreen(
                 .toSet() + listOfNotNull(currentListUuid)
         }
     }
+    // Null until the suggester reports, so the box doesn't flash on every open
     val suggestions by remember(titles, exclude) {
-        exclude?.let { suggester.suggestions(titles, it) } ?: flowOf(ListSuggestions.Loading)
-    }.collectAsStateWithLifecycle(ListSuggestions.Loading)
+        exclude?.let { suggester.suggestions(titles, it) } ?: flowOf(null)
+    }.collectAsStateWithLifecycle(null)
     val (suggested, rest) = sheetSections(lists, suggestions)
     val titleMoods = (suggestions as? ListSuggestions.Ready)?.titleMoods.orEmpty()
-    val showBox = suggestions is ListSuggestions.Loading || suggested.isNotEmpty()
+    val showBox = showSuggestedBox(suggestions, suggested)
+    val lifting = rememberLifting(suggested.map { it.item.uuid }, rest.map { it.item.uuid })
 
     @Composable
-    fun ChoiceRow(list: CustomList, inBox: Boolean) {
+    fun ChoiceRow(list: CustomList, lifted: Boolean) {
         ListChoiceRow(
             list = list,
             urls = urls,
@@ -163,7 +166,7 @@ fun ListChoiceScreen(
             checked = list.item.uuid in picked,
             moods = moodsByList[list.item.uuid]?.takeUnless { it.locked || list.item.useBiometric }?.all.orEmpty(),
             titleMoods = titleMoods,
-            inBox = inBox,
+            lifted = lifted,
             onCheckedChange = { if (it) picked.add(list.item.uuid) else picked.remove(list.item.uuid) },
         )
     }
@@ -205,12 +208,14 @@ fun ListChoiceScreen(
 
             itemsIndexed(suggested, key = { _, list -> list.item.uuid }) { index, list ->
                 val last = index == suggested.lastIndex
+                val lifted = list.item.uuid in lifting
                 Box(
                     Modifier
+                        .zIndex(if (lifted) 1f else 0f)
                         .animateItem()
                         .aiOutlineSegment(top = false, bottom = last, gap = RowGap)
                         .padding(start = 4.dp, end = 4.dp, bottom = if (last) 4.dp else 0.dp)
-                ) { ChoiceRow(list, inBox = true) }
+                ) { ChoiceRow(list, lifted = lifted) }
             }
 
             item(key = "new list") {
@@ -276,7 +281,7 @@ fun ListChoiceScreen(
             }
 
             items(rest, key = { it.item.uuid }) { list ->
-                Box(Modifier.animateItem()) { ChoiceRow(list, inBox = false) }
+                Box(Modifier.animateItem()) { ChoiceRow(list, lifted = false) }
             }
         }
 
@@ -365,11 +370,35 @@ private fun SuggestedHeader(loading: Boolean, closed: Boolean, modifier: Modifie
 }
 
 /**
+ * The uuids of rows moving up from [rest] into [suggested], lifted for about the length of
+ * `animateItem`'s move (lazy items can't expose their placement animation). Rows already in the box
+ * when the sheet shows them don't lift. Kept here, not in the row: a row's remembered state is lost
+ * when it moves between the two lazy sections.
+ */
+@Composable
+internal fun rememberLifting(suggested: List<String>, rest: List<String>): Set<String> {
+    val lifting = remember { SnapshotStateSet<String>() }
+    val previousRest = remember { mutableSetOf<String>() }
+    LaunchedEffect(suggested, rest) {
+        val moved = suggested.filter { it in previousRest }
+        previousRest.clear()
+        previousRest += rest
+        if (moved.isEmpty()) return@LaunchedEffect
+        lifting += moved
+        try {
+            delay(LiftMillis)
+        } finally {
+            lifting -= moved.toSet()
+        }
+    }
+    return lifting
+}
+
+/**
  * One list in the sheet. Shows the "already here" or "current list" note when it applies, else the
  * list's mood pills with the ones shared with the title tinted.
  *
- * A row moving into the box lifts with a shadow that fades as it lands. Lazy items can't expose their
- * placement animation, so the lift runs for about the length of `animateItem`'s move instead.
+ * A [lifted] row, one moving into the box, shows a shadow that fades as it lands.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -380,19 +409,9 @@ private fun ListChoiceRow(
     checked: Boolean,
     moods: List<String>,
     titleMoods: List<String>,
-    inBox: Boolean,
+    lifted: Boolean,
     onCheckedChange: (Boolean) -> Unit,
 ) {
-    // Only rows that were on screen before they moved lift, not ones composed already in the box
-    val startedInBox = remember { inBox }
-    var lifted by remember { mutableStateOf(false) }
-    LaunchedEffect(inBox) {
-        if (inBox && !startedInBox) {
-            lifted = true
-            delay(LiftMillis)
-            lifted = false
-        }
-    }
     val elevation by animateDpAsState(
         if (lifted) 6.dp else 0.dp,
         MaterialTheme.motionScheme.defaultEffectsSpec(),
@@ -417,7 +436,7 @@ private fun ListChoiceRow(
         },
         trailingContent = { Text("${list.list.size}") },
         content = { Text(list.item.name) },
-        modifier = Modifier.shadow(elevation, RoundedCornerShape(16.dp)),
+        modifier = Modifier.shadow(elevation, RoundedCornerShape(16.dp), clip = false),
     )
 }
 
