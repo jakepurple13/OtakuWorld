@@ -92,6 +92,12 @@ class PageTranslationController internal constructor(
     private val engineReady: suspend () -> Boolean,
     private val loadImage: suspend (url: String) -> PixelImage,
     private val io: CoroutineDispatcher,
+    /** True when [url] is a page of a downloaded chapter that was translated whole ([com.programmersbox.manga.pagetranslate.cache.PageStores.isTranslatedChapterPage]). */
+    private val isTranslatedChapterPage: suspend (url: String) -> Boolean,
+    /** Trims the page cache; [close] runs it on [trimScope]. */
+    private val trimCache: suspend () -> Unit,
+    /** Outlives the reader, so the trim [close] asks for is not cancelled with it. */
+    private val trimScope: CoroutineScope,
 ) : ReaderTranslation {
     constructor(
         pipeline: PagePipeline,
@@ -103,6 +109,9 @@ class PageTranslationController internal constructor(
         engineReady: suspend () -> Boolean,
         loadImage: suspend (url: String) -> PixelImage,
         packs: LanguagePacks = NoLanguagePacks,
+        isTranslatedChapterPage: suspend (url: String) -> Boolean,
+        trimCache: suspend () -> Unit,
+        trimScope: CoroutineScope,
     ) : this(
         runPage = { url, image, source, chapterLang, target, style, fresh ->
             pipeline.run(url, image, source, target, style, chapterLang = chapterLang, fresh = fresh)
@@ -119,6 +128,9 @@ class PageTranslationController internal constructor(
         engineReady = engineReady,
         loadImage = loadImage,
         io = Dispatchers.IO,
+        isTranslatedChapterPage = isTranslatedChapterPage,
+        trimCache = trimCache,
+        trimScope = trimScope,
     )
 
     /** Source (null = auto-detect) and target, both normalized. */
@@ -193,7 +205,17 @@ class PageTranslationController internal constructor(
     private var openJob: Job? = null
     private var toggleJob: Job? = null
     private var persistJob: Job? = null
+    private var autoOnJob: Job? = null
     private var closed = false
+
+    /** The user turned translation off in this reader: a translated chapter no longer turns it on. */
+    private var userTurnedOff = false
+
+    /** Chapters (by first page) already checked for [isTranslatedChapterPage], so each is asked once. */
+    private val autoChecked = mutableSetOf<String>()
+
+    /** Translation is on only for this reader (a translated chapter turned it on), so nothing saves it as on. */
+    private var sessionOnly = false
 
     override fun pageState(url: String): StateFlow<PageStage?> = state(url).asStateFlow()
 
@@ -212,11 +234,15 @@ class PageTranslationController internal constructor(
         openJob?.cancel()
         toggleJob?.cancel()
         langJob?.cancel()
+        autoOnJob?.cancel()
         stopAll()
         bubbleJobs.cancelChildren()
         bubbleWorks.values.forEach { it.value = null }
         pages.values.forEach { it.value = null }
         _enabled.value = false
+        userTurnedOff = false
+        sessionOnly = false
+        autoChecked.clear()
         _needsSetup.value = null
         _languages.value = null
         _style.value = null
@@ -253,7 +279,9 @@ class PageTranslationController internal constructor(
     override fun toggle() {
         val item = itemUrl
         if (closed || item == null || toggleJob?.isActive == true) return
+        sessionOnly = false
         if (_enabled.value) {
+            userTurnedOff = true
             _enabled.value = false
             _showOriginal.value = false
             stopAll()
@@ -367,7 +395,29 @@ class PageTranslationController internal constructor(
         // A bubble failure is told on its page only while that page is the visible one.
         for ((url, work) in bubbleWorks) if (url != visible && work.value?.failure != null) work.value = null
         langs?.let(::publishLanguages)
-        if (_enabled.value) runWindow()
+        if (_enabled.value) runWindow() else chapter?.let { autoEnableIfTranslated(it) }
+    }
+
+    /**
+     * A chapter translated whole (downloaded, translated ahead) opens translated, for this reader
+     * only: it is not saved for the title. Stays off after the user turned it off here, and when
+     * setup is needed. Asked once per chapter.
+     */
+    private fun autoEnableIfTranslated(firstPage: String) {
+        if (userTurnedOff || !autoChecked.add(firstPage)) return
+        val open = openJob
+        val toggling = toggleJob
+        autoOnJob = scope.launch {
+            open?.join()
+            toggling?.join()
+            if (_enabled.value || userTurnedOff) return@launch
+            if (!withContext(io) { isTranslatedChapterPage(firstPage) }) return@launch
+            val l = resolveLangs(title, defaultSource)
+            publishLanguages(l)
+            if (setupNeed(l) != null || _enabled.value || userTurnedOff || closed) return@launch
+            sessionOnly = true
+            enable(l)
+        }
     }
 
     /**
@@ -521,10 +571,12 @@ class PageTranslationController internal constructor(
         openJob?.cancel()
         toggleJob?.cancel()
         langJob?.cancel()
+        autoOnJob?.cancel()
         stopAll()
         bubbleJobs.cancel()
         _enabled.value = false
         _showOriginal.value = false
+        trimScope.launch(io) { trimCache() }
     }
 
     private fun state(url: String) = pages.getOrPut(url) { MutableStateFlow(null) }
@@ -615,7 +667,7 @@ class PageTranslationController internal constructor(
     }
 
     /** A title saved for the first time keeps the style picked before it was. */
-    private fun newTitle(enabled: Boolean) = TitleTranslation(enabled = enabled, source = null, target = null, style = currentStyle)
+    private fun newTitle(enabled: Boolean) = TitleTranslation(enabled = enabled && !sessionOnly, source = null, target = null, style = currentStyle)
 
     private fun save(item: String, value: TitleTranslation) = writeInOrder { prefs.set(item, value) }
 

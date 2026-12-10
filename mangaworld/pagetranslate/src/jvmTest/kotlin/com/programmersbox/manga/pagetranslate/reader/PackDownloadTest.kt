@@ -134,6 +134,9 @@ class PackDownloadTest {
             engineReady = { true },
             loadImage = { images.getValue(it) },
             io = dispatcher,
+            isTranslatedChapterPage = { false },
+            trimCache = {},
+            trimScope = backgroundScope,
         )
     }
 

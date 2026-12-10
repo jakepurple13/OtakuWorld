@@ -194,4 +194,45 @@ class PageCacheTest {
         assertNull(cache.get("b", "en"))
         assertEquals(setOf("a", "c"), dir.list()!!.toSet())
     }
+
+    private val plenty = { Long.MAX_VALUE }
+
+    @Test
+    fun trimIfNeeded_underCap_noop() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        cache.trimIfNeeded(capBytes = cache.sizeBytes(), freeSpace = plenty)
+        assertEquals(setOf("a", "b", "c"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun trimIfNeeded_overCap_to80Percent() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        val one = cache.sizeBytes() / 3
+        val cap = one * 5 / 2 // three pages are over it; 80 % of it holds two
+        cache.trimIfNeeded(capBytes = cap, freeSpace = plenty)
+        assertTrue(cache.sizeBytes() <= cap * 8 / 10)
+        assertEquals(setOf("a", "c"), dir.list()!!.toSet())
+    }
+
+    @Test
+    fun trimIfNeeded_lowSpace_toHalfCap() {
+        val dir = tmp()
+        val cache = threePages(dir)
+        val one = cache.sizeBytes() / 3
+        val cap = one * 5 // under it, but half of it holds two
+        cache.trimIfNeeded(capBytes = cap, freeSpace = { PageCache.LOW_SPACE - 1 })
+        assertEquals(setOf("a", "c"), dir.list()!!.toSet())
+        cache.trimIfNeeded(capBytes = cap, freeSpace = { PageCache.LOW_SPACE })
+        assertEquals(setOf("a", "c"), dir.list()!!.toSet()) // enough free space and under the cap: nothing more
+    }
+
+    @Test
+    fun trimIfNeeded_keepsPagesUsedInTheLast5Minutes() {
+        val dir = tmp()
+        val cache = threePages(dir) // now = 4000 s; a was used then, c at 3000 s (> 5 minutes ago)
+        cache.trimIfNeeded(capBytes = 1, freeSpace = plenty)
+        assertEquals(setOf("a"), dir.list()!!.toSet())
+    }
 }

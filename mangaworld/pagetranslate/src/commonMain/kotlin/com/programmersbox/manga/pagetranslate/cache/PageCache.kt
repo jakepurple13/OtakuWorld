@@ -6,6 +6,7 @@ import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.decodePng
 import com.programmersbox.manga.pagetranslate.model.encodePng
 import kotlinx.serialization.json.Json
+import kotlin.time.Duration.Companion.minutes
 
 /**
  * On-disk cache of translated pages: `<dir>/<keyOf(pageUrl)>/{page.json, clean.png, <target>.png}`.
@@ -107,5 +108,25 @@ class PageCache(
         }
     }
 
+    /**
+     * Keeps the cache bounded: over [capBytes] it trims to 80 % of it, and with less than
+     * [LOW_SPACE] free it trims to half of it. A page used in the last [PROTECT] stays.
+     */
+    fun trimIfNeeded(capBytes: Long = CAP_BYTES, freeSpace: () -> Long = { usableSpace(dir) }) {
+        val size = sizeBytes()
+        val target = when {
+            freeSpace() < LOW_SPACE -> capBytes / 2
+            size > capBytes -> capBytes * 8 / 10
+            else -> return
+        }
+        if (size > target) trim(target, protectAfter = now() - PROTECT.inWholeMilliseconds)
+    }
+
     fun clearAll() = deleteRecursively(dir)
+
+    companion object {
+        const val CAP_BYTES = 300L shl 20
+        const val LOW_SPACE = 1L shl 30
+        val PROTECT = 5.minutes
+    }
 }

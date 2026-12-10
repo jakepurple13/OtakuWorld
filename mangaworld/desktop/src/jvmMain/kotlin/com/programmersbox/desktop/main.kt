@@ -30,6 +30,7 @@ import com.programmersbox.manga.shared.downloads.DownloadedMediaHandler
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
+import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.manga.shared.reader.readerShortcutSection
@@ -40,6 +41,7 @@ import dev.nucleusframework.systeminfo.SystemInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import org.koin.core.module.dsl.factoryOf
@@ -49,6 +51,12 @@ import org.koin.dsl.navigation3.navigation
 import java.io.File
 
 fun main(args: Array<String>) {
+    val appDirs = AppDirs {
+        appName = "MangaWorld"
+        appAuthor = "jakepurple13"
+    }
+    // Keeps the translated-page cache under its cap, off the main thread.
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { trimPageCacheAtStart(appDirs.getUserCacheDir()) }
     desktopSetup(
         args = args,
         name = "MangaWorld",
@@ -62,10 +70,7 @@ fun main(args: Array<String>) {
         },
         jvmAppLogo = { JvmAppLogo(Res.drawable.app_icon) },
         genericInfo = { singleOf(::GenericMangaDesktop) },
-        appDirs = AppDirs {
-            appName = "MangaWorld"
-            appAuthor = "jakepurple13"
-        },
+        appDirs = appDirs,
         moduleBlock = {
             factoryOf(::DownloadedMediaHandler)
             single {

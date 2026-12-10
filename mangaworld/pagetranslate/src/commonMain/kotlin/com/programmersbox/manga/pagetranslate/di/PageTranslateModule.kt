@@ -14,12 +14,21 @@ import com.programmersbox.manga.pagetranslate.reader.PageTranslationController
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
 private val PageTranslateHttp = named("pageTranslateHttp")
+
+private fun pageCacheDir(cacheDir: String) = "${cacheDir.trimEnd('/', '\\')}/pagetranslate/pages"
+
+/** Trims the page cache at app start; blocking, so call it off the main thread. [cacheDir] is the `cacheDir` given to [pageTranslateModule]. */
+fun trimPageCacheAtStart(cacheDir: String) = PageCache(pageCacheDir(cacheDir)).trimIfNeeded()
 
 /**
  * Page translation for one app. `models/` and `titles.json` live under `<rootDir>/pagetranslate`;
@@ -40,7 +49,7 @@ fun pageTranslateModule(
     val dir: Scope.() -> String = { "${rootDir().trimEnd('/', '\\')}/pagetranslate" }
     single(PageTranslateHttp) { pageTranslateHttpClient() }
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
-    single { PageCache("${cacheDir().trimEnd('/', '\\')}/pagetranslate/pages") }
+    single { PageCache(pageCacheDir(cacheDir())) }
     single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }
     single { PageTranslatePrefs("${dir()}/prefs.json") }
@@ -65,6 +74,10 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineRead
         val packs = getOrNull<LanguagePacks>() ?: NoLanguagePacks
         val pipeline = get<PagePipeline>()
         val loader = get<PageImageLoader>()
+        val stores = get<PageStores>()
+        val cache = get<PageCache>()
+        // Outlives every reader: the trim a closing reader asks for finishes after it is gone.
+        val trimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         PageTranslationControllerFactory { scope, headers ->
             PageTranslationController(
                 pipeline = pipeline,
@@ -76,6 +89,9 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineRead
                 engineReady = { koinScope.engineReady() },
                 loadImage = { url -> loader.load(url, headers()) },
                 packs = packs,
+                isTranslatedChapterPage = stores::isTranslatedChapterPage,
+                trimCache = { cache.trimIfNeeded() },
+                trimScope = trimScope,
             )
         }
     }
