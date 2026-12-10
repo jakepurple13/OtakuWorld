@@ -19,6 +19,13 @@ class MlKitLanguagePacks(private val models: TranslationModelHandler) : Language
         return wanted.filter { it !in downloaded }
     }
 
+    /** One look at the downloaded packs for the whole list. */
+    override suspend fun missingOf(codes: List<String>): Set<String> {
+        if (!TranslatorUtils.isAvailable) return emptySet()
+        val downloaded = TranslatorUtils.downloadedCodes()
+        return codes.filterTo(mutableSetOf()) { it != "en" && TranslationLanguages.byCode(it) != null && it !in downloaded }
+    }
+
     /** The same Wi-Fi-only download the Translation models screen uses; then that screen's list is refreshed. */
     override suspend fun download(code: String) {
         TranslatorUtils.download(code)

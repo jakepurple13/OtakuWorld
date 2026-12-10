@@ -31,6 +31,7 @@ internal enum class ReaderKeyAction {
     ShortcutsList,
     EditPage,
     Translate,
+    TranslateOptions,
     Escape,
 }
 
@@ -69,7 +70,7 @@ internal fun readerKeyAction(
         Key.F -> ReaderKeyAction.Fullscreen
         Key.Comma -> ReaderKeyAction.Settings
         Key.E -> ReaderKeyAction.EditPage
-        Key.T -> ReaderKeyAction.Translate
+        Key.T -> if (shift) ReaderKeyAction.TranslateOptions else ReaderKeyAction.Translate
         Key.Escape -> ReaderKeyAction.Escape
         else -> null
     }

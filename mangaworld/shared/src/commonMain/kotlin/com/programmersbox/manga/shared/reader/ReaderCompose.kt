@@ -106,9 +106,11 @@ import androidx.compose.runtime.CompositionLocalProvider
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
 import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
 import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
+import com.programmersbox.manga.shared.reader.translate.TranslateOptionsPopup
 import com.programmersbox.manga.shared.reader.translate.TranslateSetupSheet
 import com.programmersbox.manga.shared.reader.translate.TranslateStatusChip
 import com.programmersbox.manga.shared.reader.translate.translateButtonState
+import com.programmersbox.manga.shared.reader.translate.translateTargetLabel
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.focusable
@@ -451,6 +453,14 @@ private fun ReadViewContent(
     val translationFactory = getKoin().getOrNull<PageTranslationControllerFactory>()
     val translation = remember(viewModel, translationFactory) { viewModel.attachTranslation(translationFactory) }
     val translateOn = translateButtonState(translation, alwaysShow = platformActions.translateInToolbar)
+    val translateLabel = translateTargetLabel(translation)
+    // The From / To popover; it opens whether translation is on or not.
+    var translateOptionsOpen by remember { mutableStateOf(false) }
+    val translateOptions: @Composable () -> Unit = {
+        if (translateOptionsOpen && translation != null) {
+            TranslateOptionsPopup(translation, onDismiss = { translateOptionsOpen = false })
+        }
+    }
     val chapterPageUrls by remember {
         derivedStateOf {
             viewModel.pageItems
@@ -548,6 +558,13 @@ private fun ReadViewContent(
             ReaderKeyAction.ShortcutsList -> platformActions.openShortcuts?.invoke() ?: return false
             ReaderKeyAction.EditPage -> editCurrentPage()
             ReaderKeyAction.Translate -> if (translateOn != null) translation?.toggle() else return false
+            ReaderKeyAction.TranslateOptions -> if (translateOn != null) {
+                // The popover anchors to 文A, which is only there while the bars are.
+                viewModel.showInfo = true
+                translateOptionsOpen = true
+            } else {
+                return false
+            }
             ReaderKeyAction.Escape -> when {
                 drawerState.isOpen -> scope.launch { drawerState.close() }
                 platformActions.exitFullscreen() -> Unit
@@ -636,6 +653,9 @@ private fun ReadViewContent(
                         onEditPageClick = if (platformActions.showEditPageButton) ::editCurrentPage else null,
                         translateOn = translateOn.takeIf { platformActions.translateInToolbar },
                         onTranslateClick = { translation?.toggle() },
+                        translateLabel = translateLabel,
+                        onTranslateOptions = { translateOptionsOpen = true },
+                        translateOptions = translateOptions,
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -675,6 +695,9 @@ private fun ReadViewContent(
                             showPageNumber = showPageNumberInBar,
                             translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
                             onTranslateClick = { translation?.toggle() },
+                            translateLabel = translateLabel,
+                            onTranslateOptions = { translateOptionsOpen = true },
+                            translateOptions = translateOptions,
                             modifier = Modifier
                                 .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
                                 .padding(16.dp)
@@ -706,6 +729,9 @@ private fun ReadViewContent(
                             onShowFloatBarChange = { showFloatBar = it },
                             translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
                             onTranslateClick = { translation?.toggle() },
+                            translateLabel = translateLabel,
+                            onTranslateOptions = { translateOptionsOpen = true },
+                            translateOptions = translateOptions,
                         )
                     }
                 }

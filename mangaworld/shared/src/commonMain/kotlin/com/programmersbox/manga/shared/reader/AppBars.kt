@@ -33,10 +33,12 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowCircleLeft
+import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowCircleRight
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowForward
@@ -90,7 +92,9 @@ import com.programmersbox.manga.shared.reader.translate.Lemon
 import com.programmersbox.manga.shared.reader.translate.OnLemon
 import com.programmersbox.manga.shared.reader.translate.TRANSLATE_BUTTON_TAG
 import com.programmersbox.manga.shared.reader.translate.TRANSLATE_LABEL
+import com.programmersbox.manga.shared.reader.translate.TranslateAnchor
 import com.programmersbox.manga.shared.reader.translate.TranslateIconButton
+import com.programmersbox.manga.shared.reader.translate.onHold
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -113,6 +117,12 @@ fun ReaderTopBar(
     /** Desktop: null hides 文A, else whether translation is on. */
     translateOn: Boolean? = null,
     onTranslateClick: () -> Unit = {},
+    /** The title's own target code (e.g. "ES") in place of 文A, or null. */
+    translateLabel: String? = null,
+    /** Hold 文A (desktop also its ▾): open the options popover. */
+    onTranslateOptions: () -> Unit = {},
+    /** The options popover, placed next to 文A so it anchors there. */
+    translateOptions: @Composable () -> Unit = {},
 ) {
     TopAppBar(
         windowInsets = windowInsets,
@@ -138,7 +148,21 @@ fun ReaderTopBar(
                 ) { Icon(Icons.Default.Edit, contentDescription = "Edit page") }
             }
             if (translateOn != null) {
-                TranslateIconButton(on = translateOn, onClick = onTranslateClick, keyHint = "T")
+                TranslateAnchor(popover = translateOptions) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        TranslateIconButton(
+                            on = translateOn,
+                            onClick = onTranslateClick,
+                            keyHint = "T",
+                            label = translateLabel,
+                            onHold = onTranslateOptions,
+                        )
+                        IconButton(
+                            onClick = onTranslateOptions,
+                            modifier = Modifier.width(24.dp),
+                        ) { Icon(Icons.Default.ArrowDropDown, contentDescription = "Translation options (Shift+T)") }
+                    }
+                }
             }
             IconButton(
                 onClick = onRefreshClick,
@@ -172,6 +196,12 @@ internal fun FloatingFloatingActionButton(
     /** Null hides 文A, else whether translation is on. */
     translateOn: Boolean? = null,
     onTranslateClick: () -> Unit = {},
+    /** The title's own target code (e.g. "ES") in place of 文A, or null. */
+    translateLabel: String? = null,
+    /** Hold 文A (desktop also its ▾): open the options popover. */
+    onTranslateOptions: () -> Unit = {},
+    /** The options popover, placed next to 文A so it anchors there. */
+    translateOptions: @Composable () -> Unit = {},
 ) {
     //TODO: Maybe have a setting to choose between vertical and horizontal?
     VerticalFloatingToolbar(
@@ -225,7 +255,9 @@ internal fun FloatingFloatingActionButton(
         ) { Icon(Icons.Default.Numbers, null) }
 
         if (translateOn != null) {
-            TranslateIconButton(on = translateOn, onClick = onTranslateClick)
+            TranslateAnchor(popover = translateOptions) {
+                TranslateIconButton(on = translateOn, onClick = onTranslateClick, label = translateLabel, onHold = onTranslateOptions)
+            }
         }
 
         IconButton(
@@ -428,6 +460,12 @@ fun FloatingBottomBar(
     /** Null hides 文A, else whether translation is on. */
     translateOn: Boolean? = null,
     onTranslateClick: () -> Unit = {},
+    /** The title's own target code (e.g. "ES") in place of 文A, or null. */
+    translateLabel: String? = null,
+    /** Hold 文A (desktop also its ▾): open the options popover. */
+    onTranslateOptions: () -> Unit = {},
+    /** The options popover, placed next to 文A so it anchors there. */
+    translateOptions: @Composable () -> Unit = {},
 ) {
     FloatingNavigationBar(
         modifier = modifier,
@@ -487,7 +525,11 @@ fun FloatingBottomBar(
             NavigationBarItem(
                 selected = translateOn,
                 onClick = onTranslateClick,
-                icon = { Text(TRANSLATE_LABEL, fontWeight = if (translateOn) FontWeight.Bold else null) },
+                icon = {
+                    TranslateAnchor(popover = translateOptions) {
+                        Text(translateLabel ?: TRANSLATE_LABEL, fontWeight = if (translateOn) FontWeight.Bold else null)
+                    }
+                },
                 label = { Text(if (translateOn) "On" else "Translate") },
                 colors = NavigationBarItemDefaults.colors(
                     selectedIconColor = OnLemon,
@@ -498,6 +540,7 @@ fun FloatingBottomBar(
                 ),
                 modifier = Modifier
                     .testTag(TRANSLATE_BUTTON_TAG)
+                    .onHold(onTranslateOptions)
                     .semantics { contentDescription = if (translateOn) "Turn off page translation" else "Translate page" },
             )
         }

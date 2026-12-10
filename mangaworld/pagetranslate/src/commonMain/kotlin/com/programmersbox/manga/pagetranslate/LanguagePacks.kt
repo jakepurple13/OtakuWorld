@@ -13,12 +13,16 @@ interface LanguagePacks {
 
     /** Downloads [code]'s pack and returns once it is on the device. Throws if the download fails. */
     suspend fun download(code: String)
+
+    /** Primary subtags out of [codes] whose pack isn't on the device, for the reader's To list. */
+    suspend fun missingOf(codes: List<String>): Set<String> = codes.filterTo(mutableSetOf()) { missing(it, it).isNotEmpty() }
 }
 
 /** Nothing to download. */
 object NoLanguagePacks : LanguagePacks {
     override suspend fun missing(source: String, target: String): List<String> = emptyList()
     override suspend fun download(code: String) = Unit
+    override suspend fun missingOf(codes: List<String>): Set<String> = emptySet()
 }
 
 /** English name for a pack's [code] (e.g. "ja" -> "Japanese"), or the code when it isn't known. */

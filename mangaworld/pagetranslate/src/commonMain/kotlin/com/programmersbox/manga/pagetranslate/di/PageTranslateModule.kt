@@ -48,7 +48,8 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineRead
     single<PageTranslationControllerFactory> {
         val koinScope = this
         // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
-        val pipeline = PagePipeline(get<StageFactory>(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks)
+        val packs = getOrNull<LanguagePacks>() ?: NoLanguagePacks
+        val pipeline = PagePipeline(get<StageFactory>(), get(), get(), packs)
         val loader = get<PageImageLoader>()
         PageTranslationControllerFactory { scope, headers ->
             PageTranslationController(
@@ -60,6 +61,7 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineRead
                 available = koinScope.available(),
                 engineReady = { koinScope.engineReady() },
                 loadImage = { url -> loader.load(url, headers()) },
+                packs = packs,
             )
         }
     }

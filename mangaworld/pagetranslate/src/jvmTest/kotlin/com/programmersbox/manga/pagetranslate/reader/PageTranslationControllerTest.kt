@@ -3,6 +3,8 @@ package com.programmersbox.manga.pagetranslate.reader
 import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
+import com.programmersbox.manga.pagetranslate.LanguagePacks
+import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
@@ -81,16 +83,40 @@ class PageTranslationControllerTest {
         /** When set, each page emits whatever is sent here after Finding, until a Done. */
         var feed: Channel<PageStage>? = null
 
-        fun done(url: String) =
-            PageStage.Done(PageResult(url, 1, 1, lang, "en", emptyList()), "$dir/r-$url.png", "$dir/c-$url.png")
+        fun done(url: String, target: String = "en") =
+            PageStage.Done(
+                PageResult(url, 1, 1, lang, target, emptyList()),
+                if (target == "en") "$dir/r-$url.png" else "$dir/r-$url-$target.png",
+                "$dir/c-$url.png",
+            )
+
+        fun reletter(url: String, source: String?, target: String): Flow<PageStage>? {
+            if (url !in cachedReadings) return null
+            return flow {
+                reletters += url to target
+                emit(PageStage.Translating(emptyList(), 1, 1, done = 0, total = 0))
+                emit(done(url, target))
+            }
+        }
 
         val chapterLangs = mutableListOf<String?>()
 
         /** Per page: the language its Found stage reports, and whether it was really detected. Pages not listed emit no Found. */
         val found = mutableMapOf<String, Pair<String, Boolean>>()
 
-        fun run(url: String, image: PixelImage, source: String?, chapterLang: String?, target: String): Flow<PageStage> = flow {
+        val targets = mutableListOf<String>()
+        val freshRuns = mutableListOf<String>()
+
+        /** Pages re-lettered from their cached reading, and the target each got. */
+        val reletters = mutableListOf<Pair<String, String>>()
+
+        /** Pages with a cached reading, so [reletter] can re-letter them. */
+        val cachedReadings = mutableSetOf<String>()
+
+        fun run(url: String, image: PixelImage, source: String?, chapterLang: String?, target: String, fresh: Boolean): Flow<PageStage> = flow {
             started += url
+            targets += target
+            if (fresh) freshRuns += url
             sources += source
             chapterLangs += chapterLang
             emit(PageStage.Finding)
@@ -122,6 +148,7 @@ class PageTranslationControllerTest {
         available: Boolean = true,
         target: String = "en",
         engineReady: suspend () -> Boolean = { available },
+        packs: LanguagePacks = NoLanguagePacks,
     ): PageTranslationController {
         val client = HttpClient(MockEngine {
             requests++
@@ -129,6 +156,8 @@ class PageTranslationControllerTest {
         })
         return PageTranslationController(
             runPage = runner::run,
+            reletterPage = runner::reletter,
+            packs = packs,
             models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
             settings = NewSettingsHandling(MemoryStore(target)),
@@ -611,5 +640,164 @@ class PageTranslationControllerTest {
         c.downloadModels().toList()
         runCurrent()
         assertFalse(c.enabled.value)
+    }
+
+    // --- From / To popover (setLanguages) ---
+
+    /** Turns translation on for "item" (source ja, target en) and lets p0..p2 finish. */
+    private fun TestScope.translatedWindow(runner: Runner, prefs: TitlePrefs = seenPrefs()): PageTranslationController {
+        val c = controller(runner, prefs = prefs)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        return c
+    }
+
+    @Test
+    fun newTarget_reletterDonePages_fromCache_withoutReadingAgain() = runTest {
+        val runner = Runner().apply { cachedReadings += listOf("p0", "p1", "p2") }
+        val c = translatedWindow(runner)
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+
+        c.setLanguages("ja", "es", remember = true)
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2"), runner.started) // no detect or read
+        assertEquals(listOf("p0" to "es", "p1" to "es", "p2" to "es"), runner.reletters)
+        assertEquals("es", assertIs<PageStage.Done>(c.pageState("p0").value).result.targetLang)
+        assertEquals("file:///tmp/r-p0-es.png", c.displayUrl("p0"))
+        assertTrue(c.enabled.value)
+    }
+
+    @Test
+    fun newTarget_keepsOldLettering_untilThePageIsReletteredWhenVisible() = runTest {
+        val runner = Runner().apply { cachedReadings += urls }
+        val c = translatedWindow(runner)
+        c.onPageVisible(urls, 3)
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2", "p3", "p4", "p5"), runner.started)
+
+        c.setLanguages("ja", "es", remember = false)
+        runCurrent()
+        // p0 is out of the window: it keeps the English page until it is visible again.
+        assertEquals("file:///tmp/r-p0.png", c.displayUrl("p0"))
+        assertEquals(listOf("p3", "p4", "p5"), runner.reletters.map { it.first })
+
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertEquals(listOf("p3", "p4", "p5", "p0", "p1", "p2"), runner.reletters.map { it.first })
+        assertEquals("file:///tmp/r-p0-es.png", c.displayUrl("p0"))
+    }
+
+    @Test
+    fun newTarget_withoutCachedReading_runsThePageAgain() = runTest {
+        val runner = Runner()
+        val c = translatedWindow(runner)
+        c.setLanguages("ja", "es", remember = true)
+        runCurrent()
+        assertEquals(listOf("p0", "p1", "p2", "p0", "p1", "p2"), runner.started)
+        assertEquals(listOf("en", "en", "en", "es", "es", "es"), runner.targets)
+        assertEquals(emptyList(), runner.freshRuns)
+    }
+
+    @Test
+    fun newSource_cancelsAndRereadsTheWindow_withoutTheCache() = runTest {
+        val runner = Runner().apply { hold = true; cachedReadings += urls }
+        val c = translatedWindow(runner)
+        assertEquals(listOf("p0"), runner.started)
+        assertEquals(PageStage.Finding, c.pageState("p0").value)
+
+        c.setLanguages("ko", "en", remember = true)
+        runCurrent()
+        assertEquals(listOf("p0", "p0"), runner.started)
+        assertEquals(listOf<String?>("ja", "ko"), runner.sources)
+        assertEquals(listOf("p0"), runner.freshRuns)
+        assertEquals(emptyList(), runner.reletters)
+
+        runner.gates.getValue("p0").complete(runner.done("p0"))
+        runCurrent()
+        runner.gates.getValue("p1").complete(runner.done("p1"))
+        runCurrent()
+        assertEquals(listOf("p0", "p0", "p1", "p2"), runner.started)
+        assertEquals(listOf("p0", "p1", "p2"), runner.freshRuns)
+    }
+
+    @Test
+    fun remember_writesTitlePrefs_andSessionPickDoesNot() = runTest {
+        val prefs = seenPrefs()
+        val c = translatedWindow(Runner(), prefs)
+
+        c.setLanguages("ko", "es", remember = false)
+        runCurrent()
+        assertEquals(TitleTranslation(enabled = true, source = null, target = null), prefs.get("item"))
+        assertEquals("es", c.languages.value?.target)
+        assertEquals(false, c.languages.value?.remember)
+
+        c.setLanguages(null, "de", remember = true)
+        runCurrent()
+        assertEquals(TitleTranslation(enabled = true, source = TitleTranslation.AUTO_DETECT, target = "de"), prefs.get("item"))
+        assertNull(c.languages.value?.source)
+        assertEquals("de", c.languages.value?.target)
+        assertEquals(listOf("de", "es"), c.recentTargets())
+    }
+
+    @Test
+    fun explicitFrom_clearsTheChaptersDetectedLanguage() = runTest {
+        val runner = Runner().apply { lang = "es"; found["p0"] = "es" to true }
+        val c = controller(runner)
+        c.open("item", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf(null, "es", "es"), runner.chapterLangs)
+        assertEquals("es", c.languages.value?.detected)
+
+        c.setLanguages("fr", "en", remember = false)
+        runCurrent()
+        // Back to auto-detect: detection starts over instead of reusing "es".
+        runner.found.clear()
+        c.setLanguages(null, "en", remember = false)
+        runCurrent()
+        assertEquals(listOf(null, null, null, "fr", "fr", "fr", null, null, null), runner.sources)
+        assertEquals(listOf<String?>(null, null, null), runner.chapterLangs.takeLast(3))
+    }
+
+    @Test
+    fun languagePrecedence_pick_thenTitle_thenSource_thenAutoDetect() = runTest {
+        val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
+            runBlocking {
+                set("saved", TitleTranslation(enabled = false, source = "ko", target = "de"))
+                set("plain", TitleTranslation(enabled = false, source = null, target = null))
+            }
+        }
+        val c = controller(Runner(), prefs = prefs, target = "en")
+
+        c.open("plain", null)
+        runCurrent()
+        assertEquals(PageLanguages(null, "en", "en", null, true), c.languages.value) // auto-detect, global target
+
+        c.open("plain", "ja")
+        runCurrent()
+        assertEquals("ja", c.languages.value?.source) // the source's language
+
+        c.open("saved", "ja")
+        runCurrent()
+        assertEquals("ko" to "de", c.languages.value?.let { it.source to it.target }) // the title's prefs
+
+        c.setLanguages("zh", "fr", remember = false)
+        runCurrent()
+        assertEquals("zh" to "fr", c.languages.value?.let { it.source to it.target }) // the pick
+        assertEquals("en", c.languages.value?.globalTarget)
+        assertEquals(TitleTranslation(enabled = false, source = "ko", target = "de"), prefs.get("saved"))
+    }
+
+    @Test
+    fun packsNeeded_asksTheTranslatorsPacks() = runTest {
+        val packs = object : LanguagePacks {
+            override suspend fun missing(source: String, target: String) = listOf(source).filter { it == "es" }
+            override suspend fun download(code: String) = Unit
+        }
+        val c = controller(Runner(), packs = packs)
+        assertEquals(setOf("es"), c.packsNeeded(listOf("en", "es", "de")))
     }
 }

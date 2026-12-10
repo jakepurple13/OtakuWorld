@@ -33,6 +33,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -133,7 +134,20 @@ internal fun TranslatedPage(
         var swapped by remember(url, renderedUrl) { mutableStateOf(false) }
         // content has drawn the lettered page itself: the overlay can go.
         var contentShowsRendered by remember(url, renderedUrl) { mutableStateOf(false) }
-        val shown = if (renderedUrl != null && swapped) renderedUrl else url
+        // The lettered page content last switched to. A new target re-letters the page: the old
+        // lettering stays while it works and the new one wipes in over it, never the original.
+        var lettered by remember(url) { mutableStateOf<String?>(null) }
+        val relettering = stage is PageStage.DownloadingPack || stage is PageStage.Translating || stage == PageStage.Lettering
+        val held = lettered?.takeIf { enabled && (relettering || (done != null && it != renderedUrl)) }
+        val shown = when {
+            renderedUrl != null && swapped -> renderedUrl
+            held != null -> held
+            else -> url
+        }
+        SideEffect {
+            if (!enabled) lettered = null
+            else if (renderedUrl != null && swapped) lettered = renderedUrl
+        }
         // One call site for content, so turning translation on or off never recreates the image loader.
         content(shown) { if (shown == renderedUrl) contentShowsRendered = true }
         if (enabled) {
@@ -143,7 +157,7 @@ internal fun TranslatedPage(
                     RevealRendered(
                         painter = painter,
                         done = done,
-                        animate = !doneWhenShown && !zoomed(),
+                        animate = (!doneWhenShown || held != null) && !zoomed(),
                         onCovered = { swapped = true },
                         modifier = Modifier.matchParentSize(),
                     )

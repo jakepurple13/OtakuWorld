@@ -100,7 +100,7 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
     PageStage.NoText -> ChipMessage("No text on this page", autoHide = true)
     // Permanent failures (long strip, unsupported device) show the reason only: retrying can't help.
     is PageStage.Failed ->
-        if (stage.retryable) ChipMessage("${stage.message} ·", retry = true)
+        if (stage.retryable) ChipMessage(stage.message, retry = true)
         else ChipMessage(stage.message)
 
     PageStage.SameLanguage -> ChipMessage("Page is already in the target language", autoHide = true)

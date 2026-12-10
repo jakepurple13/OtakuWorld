@@ -91,4 +91,11 @@ class ReaderKeysTest {
         assertEquals(ReaderKeyAction.Translate, action(Key.T))
         assertNull(action(Key.T, appModifier = true))
     }
+
+    @Test
+    fun shiftT_opensTranslationOptions_andTStillToggles() {
+        assertEquals(ReaderKeyAction.TranslateOptions, action(Key.T, shift = true))
+        assertEquals(ReaderKeyAction.Translate, action(Key.T))
+        assertNull(action(Key.T, shift = true, appModifier = true))
+    }
 }

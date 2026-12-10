@@ -59,7 +59,7 @@ class TranslateChipTest {
     @Test
     fun failed_showsReason_andRetryOnlyWhenRetryable() {
         assertEquals(
-            ChipMessage("Couldn't translate this page. ·", retry = true),
+            ChipMessage("Couldn't translate this page.", retry = true),
             chipMessage(PageStage.Failed("Couldn't translate this page."), 3, emptyList()),
         )
         assertEquals(

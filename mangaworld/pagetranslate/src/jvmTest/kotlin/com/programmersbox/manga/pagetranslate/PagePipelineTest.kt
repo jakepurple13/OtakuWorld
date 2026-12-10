@@ -27,6 +27,8 @@ import kotlin.time.Duration.Companion.seconds
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class PagePipelineTest {
@@ -431,5 +433,50 @@ class PagePipelineTest {
         job.cancelAndJoin()
         advanceUntilIdle()
         assertTrue(out.none { it is PageStage.Failed })
+    }
+
+    @Test
+    fun reletter_newTarget_translatesAndLetters_fromTheCachedReading() = runTest {
+        val c = cache()
+        val stages = Stages(listOf(bubble(0)), reads("こんにちは"))
+        val tr = Translator()
+        val pipeline = PagePipeline(stages, tr, c)
+        pipeline.run("u", img, "ja", "en").toList()
+        stages.log.clear()
+
+        val out = assertNotNull(pipeline.reletter("u", null, "es")).toList()
+        assertEquals(listOf("letter"), stages.log) // no detect, read or clean
+        assertEquals(Triple("こんにちは", "ja", "es"), tr.calls.last())
+        val done = assertIs<PageStage.Done>(out.last())
+        assertEquals("es", done.result.targetLang)
+        assertEquals("T:こんにちは", done.result.bubbles.single().translation)
+        assertEquals(done.renderedPath, c.get("u", "es")?.renderedPath)
+    }
+
+    @Test
+    fun reletter_nothingCached_orReadAsAnotherLanguage_isNull() = runTest {
+        val c = cache()
+        val pipeline = PagePipeline(Stages(listOf(bubble(0)), reads("hola")), Translator(), c)
+        assertNull(pipeline.reletter("u", null, "en"))
+        pipeline.run("u", img, "es", "en").toList()
+        assertNull(pipeline.reletter("u", "fr", "de"))
+        assertNotNull(pipeline.reletter("u", "es", "de"))
+    }
+
+    @Test
+    fun fresh_orAnotherStatedSource_readsAgainInsteadOfTheCache() = runTest {
+        val c = cache()
+        val stages = Stages(listOf(bubble(0)), reads("hola"))
+        val pipeline = PagePipeline(stages, Translator(), c)
+        pipeline.run("u", img, "es", "en").toList()
+        stages.log.clear()
+
+        assertIs<PageStage.Done>(pipeline.run("u", img, "es", "en").toList().single()) // cache hit
+        assertEquals(emptyList(), stages.log)
+        pipeline.run("u", img, "es", "en", fresh = true).toList()
+        assertEquals(listOf("detect", "read", "clean", "letter"), stages.log)
+        stages.log.clear()
+        pipeline.run("u", img, "pt", "en").toList()
+        assertEquals(listOf("detect", "read", "clean", "letter"), stages.log)
     }
 }

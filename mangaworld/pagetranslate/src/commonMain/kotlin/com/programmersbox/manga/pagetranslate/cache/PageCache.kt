@@ -3,6 +3,7 @@ package com.programmersbox.manga.pagetranslate.cache
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.decodePng
 import com.programmersbox.manga.pagetranslate.model.encodePng
 import kotlinx.serialization.json.Json
 
@@ -29,6 +30,19 @@ class PageCache(private val dir: String) {
         val cleaned = "$base/clean.png"
         if (!fileExists(rendered) || !fileExists(cleaned)) return null
         return PageStage.Done(result, rendered, cleaned)
+    }
+
+    /**
+     * The page's last reading (bubbles with their source text, any target) and its cleaned image,
+     * so it can be lettered for another target without reading it again. Null when not cached.
+     */
+    fun reading(pageUrl: String): Pair<PageResult, PixelImage>? {
+        val base = pageDir(pageUrl)
+        val result = runCatching {
+            json.decodeFromString(PageResult.serializer(), readFileBytes("$base/page.json")?.decodeToString() ?: return null)
+        }.getOrNull() ?: return null
+        val cleaned = runCatching { readFileBytes("$base/clean.png")?.let(::decodePng) }.getOrNull() ?: return null
+        return result to cleaned
     }
 
     fun put(result: PageResult, rendered: PixelImage, cleaned: PixelImage): PageStage.Done {

@@ -194,6 +194,36 @@ class TranslateOverlayUiTest {
     }
 
     @Test
+    fun newTarget_keepsOldLettering_whileRelettering_thenWipesTheNewOneIn() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val bubble = Bubble(0, PageBox(1f, 1f, 4f, 4f), null, isSfx = false, vertical = false)
+        fun done(target: String) = PageStage.Done(PageResult("p2", 10, 10, "ja", target, listOf(bubble)), "/r-$target.png", "/c.png")
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = done("en") }
+        setContent {
+            TranslatedPage(url = "p2", translation = fake, zoomed = { false }, renderedPainter = { ColorPainter(Color.Red) }) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp)) { Text("image:$shown") }
+            }
+        }
+        mainClock.advanceTimeBy(500)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+
+        // Re-lettering for Spanish: the English page stays, never the original.
+        fake.state("p2").value = PageStage.Translating(listOf(bubble), 10, 10, done = 0, total = 1)
+        mainClock.advanceTimeBy(200)
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        onNodeWithText("image:p2").assertDoesNotExist()
+
+        // The Spanish page wipes in over the English one, then content swaps to it.
+        fake.state("p2").value = done("es")
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag(TRANSLATE_REVEAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("image:rendered:p2").assertIsDisplayed()
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("image:rendered:p2:es").assertIsDisplayed()
+    }
+
+    @Test
     fun chip_showsAgain_forEqualMessageOnAnotherPage() = runComposeUiTest {
         mainClock.autoAdvance = false
         val fake = FakeTranslation(enabled = true).apply {

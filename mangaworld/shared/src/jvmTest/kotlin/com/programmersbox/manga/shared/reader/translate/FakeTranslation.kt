@@ -2,6 +2,7 @@ package com.programmersbox.manga.shared.reader.translate
 
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import com.programmersbox.manga.pagetranslate.reader.SetupNeed
 import kotlinx.coroutines.flow.Flow
@@ -21,8 +22,13 @@ internal class FakeTranslation(
     fun state(url: String) = states.getOrPut(url) { MutableStateFlow(null) }
 
     override fun pageState(url: String) = state(url).also { calls += "pageState:$url" }
-    override fun displayUrl(url: String) =
-        if (enabled.value && state(url).value is PageStage.Done) "rendered:$url" else url
+    /** "rendered:<url>", with ":<target>" added for targets other than English. */
+    override fun displayUrl(url: String): String {
+        val done = state(url).value as? PageStage.Done
+        if (!enabled.value || done == null) return url
+        val target = done.result.targetLang
+        return if (target == "en") "rendered:$url" else "rendered:$url:$target"
+    }
 
     override fun open(itemUrl: String, sourceLang: String?) { calls += "open" }
     override fun toggle() { calls += "toggle" }
@@ -32,4 +38,16 @@ internal class FakeTranslation(
     override fun onPageVisible(urls: List<String>, index: Int) { calls += "visible:$index" }
     override fun downloadModels(): Flow<ModelDownload> = emptyFlow<ModelDownload>().also { calls += "download" }
     override fun close() { calls += "close" }
+
+    override val languages = MutableStateFlow<PageLanguages?>(PageLanguages(null, "en", "en", null, true))
+    var recent = emptyList<String>()
+    var packs = emptySet<String>()
+
+    override fun setLanguages(source: String?, target: String, remember: Boolean) {
+        calls += "setLanguages:$source:$target:$remember"
+        languages.value = languages.value?.copy(source = source, target = target, remember = remember)
+    }
+
+    override suspend fun recentTargets() = recent
+    override suspend fun packsNeeded(codes: List<String>) = packs.intersect(codes.toSet())
 }

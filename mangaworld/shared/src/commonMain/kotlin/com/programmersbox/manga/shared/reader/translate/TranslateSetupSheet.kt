@@ -194,7 +194,7 @@ internal fun Flow<ModelDownload>.throttled(): Flow<ModelDownload> =
             old.file == new.file && (old.fraction * 100).toInt() == (new.fraction * 100).toInt()
     }.conflate()
 
-private fun languageName(code: String): String =
+internal fun languageName(code: String): String =
     (TranslationLanguages.byCode(code) ?: TranslationLanguages.byCode(code.substringBefore('-')))?.englishName ?: code
 
 /** Decimal size: "10.5 MB", or "49 KB" under 0.1 MB. */

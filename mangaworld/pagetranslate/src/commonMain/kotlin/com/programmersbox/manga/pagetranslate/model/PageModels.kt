@@ -37,6 +37,18 @@ enum class SourceScript { Japanese, PaddleBuiltIn }
 fun scriptFor(lang: String): SourceScript =
     if (lang == "ja") SourceScript.Japanese else SourceScript.PaddleBuiltIn
 
+/**
+ * Languages the built-in readers can read, for the reader's From list: Japanese ([SourceScript.Japanese]),
+ * and Chinese plus Latin-script languages ([SourceScript.PaddleBuiltIn], whose dictionary holds kana,
+ * kanji and Latin). Other scripts (Korean, Cyrillic, ...) need reader packs, which come later.
+ */
+val builtInReaderLanguages: List<String> = listOf(
+    "ja", "zh",
+    "af", "sq", "ca", "hr", "cs", "da", "nl", "en", "eo", "et", "fi", "fr", "gl", "de", "ht", "hu", "is",
+    "id", "ga", "it", "lv", "lt", "ms", "mt", "no", "pl", "pt", "ro", "sk", "sl", "es", "sw", "sv", "tl",
+    "tr", "vi", "cy",
+)
+
 expect fun PixelImage.toImageBitmap(): ImageBitmap
 
 expect fun PixelImage.encodePng(): ByteArray

@@ -32,4 +32,14 @@ class TitlePrefsTest {
         p.set("u1", v)
         assertEquals(v, TitlePrefs(f.absolutePath).get("u1"))
     }
+
+    @Test
+    fun recentTargets_mostRecentFirst_noDuplicates_lastFive_persisted() = runTest {
+        val f = file()
+        val p = TitlePrefs(f.absolutePath)
+        listOf("es", "de", "fr", "es", "it", "pt", "ko").forEach { p.addRecentTarget(it) }
+        assertEquals(listOf("ko", "pt", "it", "es", "fr"), TitlePrefs(f.absolutePath).recentTargets())
+        // Kept apart from the titles.
+        assertNull(p.get("ko"))
+    }
 }
