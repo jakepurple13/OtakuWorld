@@ -10,6 +10,10 @@ kotlin {
 
     android {
         namespace = "com.programmersbox.manga.pagetranslate"
+        optimization {
+            consumerKeepRules.publish = true
+            consumerKeepRules.files.add(project.file("consumer-rules.pro"))
+        }
     }
 
     sourceSets {
