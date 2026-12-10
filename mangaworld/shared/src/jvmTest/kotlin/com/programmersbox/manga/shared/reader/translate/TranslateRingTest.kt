@@ -178,4 +178,18 @@ class TranslateRingTest {
         onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assert(ringIs(RingState.Solid(faint = true)))
         onNodeWithTag(TRANSLATE_BADGE_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
     }
+
+    @Test
+    fun keptBubble_hasNoRing_orTarget() = runComposeUiTest {
+        mainClock.autoAdvance = false
+        val kept = bubbles[1].copy(keepOriginal = true)
+        val page = PageStage.Done(PageResult("p2", 100, 100, "ja", "en", listOf(bubble, kept)), "/r.png", "/c.png")
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = page }
+        setContent { Page(fake) }
+        mainClock.advanceTimeBy(100)
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertExists()
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).assertExists()
+        onNodeWithTag(TRANSLATE_RING_TAG + 1, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(BUBBLE_TARGET_TAG + 1, useUnmergedTree = true).assertDoesNotExist()
+    }
 }

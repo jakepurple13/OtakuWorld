@@ -58,6 +58,7 @@ internal val ReaderShortcuts = listOf(
     ShortcutEntry(listOf("E"), "Edit page"),
     ShortcutEntry(listOf("T"), "Translate page"),
     ShortcutEntry(listOf("Shift+T"), "Translation languages"),
+    ShortcutEntry(listOf("Alt (hold)"), "Peek at the original"),
     ShortcutEntry(listOf("?"), "This list", listLabel = "Reader shortcuts"),
     ShortcutEntry(listOf("Esc"), "Close / leave reader"),
 )

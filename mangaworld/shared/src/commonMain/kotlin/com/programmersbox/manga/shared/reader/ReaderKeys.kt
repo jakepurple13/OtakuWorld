@@ -1,13 +1,17 @@
 package com.programmersbox.manga.shared.reader
 
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.isAltPressed
 import androidx.compose.ui.input.key.isCtrlPressed
 import androidx.compose.ui.input.key.isMetaPressed
 import androidx.compose.ui.input.key.isShiftPressed
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import com.programmersbox.datastore.mangasettings.ReaderType
 
@@ -84,6 +88,25 @@ internal fun KeyEvent.readerKeyAction(readerType: ReaderType): ReaderKeyAction? 
     readerType = readerType,
 )
 
+/** true on Alt down, false on Alt up, null for any other key event. */
+internal fun altPeek(key: Key, type: KeyEventType): Boolean? = when {
+    key != Key.AltLeft && key != Key.AltRight -> null
+    type == KeyEventType.KeyDown -> true
+    type == KeyEventType.KeyUp -> false
+    else -> null
+}
+
+/** true on Alt down, false on Alt up, null for any other key event. */
+internal fun KeyEvent.altPeek(): Boolean? = altPeek(key, type)
+
+/**
+ * Whether the desktop Alt peek shows: the reader saw Alt go down ([sawAltDown]) and the window
+ * still has it held ([altHeld]), so a popup that swallowed the key up can't leave it stuck.
+ * Never while a bubble panel field is open ([panelEditing]): macOS Option types accents there.
+ */
+internal fun altPeekShown(sawAltDown: Boolean, altHeld: Boolean, panelEditing: Boolean): Boolean =
+    sawAltDown && altHeld && !panelEditing
+
 private val ReaderTypeCycle = listOf(ReaderType.List, ReaderType.Pager, ReaderType.FlipPager, ReaderType.CurlPager)
 
 internal fun ReaderType.nextReaderType(): ReaderType =
@@ -106,3 +129,7 @@ internal class ReaderPlatformActions(
 
 @Composable
 internal expect fun rememberReaderPlatformActions(): ReaderPlatformActions
+
+/** The reader's key handling, off while [enabled] is false (a panel field is open). */
+internal fun Modifier.readerKeys(enabled: () -> Boolean, onKey: (KeyEvent) -> Boolean): Modifier =
+    onPreviewKeyEvent { enabled() && onKey(it) }

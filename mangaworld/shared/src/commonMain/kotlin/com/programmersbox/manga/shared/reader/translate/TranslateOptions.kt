@@ -17,6 +17,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
@@ -29,6 +31,8 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Switch
 import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
@@ -37,6 +41,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -45,6 +50,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -57,9 +63,14 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.builtInReaderLanguages
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 internal const val TRANSLATE_OPTIONS_TAG = "translateOptions"
 internal const val TRANSLATE_FROM_TAG = "translateFrom"
@@ -67,6 +78,10 @@ internal const val TRANSLATE_TO_TAG = "translateTo"
 internal const val TRANSLATE_SWAP_TAG = "translateSwap"
 internal const val TRANSLATE_SEARCH_TAG = "translateSearch"
 internal const val TRANSLATE_REMEMBER_TAG = "translateRemember"
+internal const val TRANSLATE_SFX_TAG = "translateSfx"
+internal const val TRANSLATE_SIZE_TAG = "translateSize"
+internal const val TRANSLATE_RETRANSLATE_PAGE_TAG = "translateRetranslatePage"
+internal const val TRANSLATE_SHOW_ORIGINAL_TAG = "translateShowOriginal"
 internal const val FROM_OPTION_TAG = "fromOption:"
 internal const val TO_OPTION_TAG = "toOption:"
 internal const val AUTO_DETECT_KEY = "auto"
@@ -78,11 +93,11 @@ private const val INITIAL_SCALE = .85f
 
 /**
  * The 文A options popover, anchored to the button it is placed next to (see [TranslateAnchor]):
- * From ⇄ To and *Remember for this title*. It grows from the button's corner. Picks apply at
+ * From ⇄ To, sound effects, lettering size, *Remember for this title*, *Retranslate page* and *Show original*. It grows from the button's corner. Picks apply at
  * once through [ReaderTranslation.setLanguages] and never turn translation on.
  */
 @Composable
-internal fun TranslateOptionsPopup(translation: ReaderTranslation, onDismiss: () -> Unit) {
+internal fun TranslateOptionsPopup(translation: ReaderTranslation, visibleUrl: () -> String? = { null }, onDismiss: () -> Unit) {
     val origin = remember { mutableStateOf(TransformOrigin(1f, 0f)) }
     val positioner = remember { AnchoredPositionProvider(origin) }
     val grow = remember { Animatable(0f) }
@@ -101,7 +116,7 @@ internal fun TranslateOptionsPopup(translation: ReaderTranslation, onDismiss: ()
                 alpha = p
             }
         ) {
-            TranslateOptionsContent(translation)
+            TranslateOptionsContent(translation, visibleUrl = visibleUrl, onDismiss = onDismiss)
         }
     }
 }
@@ -132,8 +147,17 @@ private class AnchoredPositionProvider(private val origin: MutableState<Transfor
 private enum class OpenList { None, From, To }
 
 @Composable
-internal fun TranslateOptionsContent(translation: ReaderTranslation, modifier: Modifier = Modifier) {
+internal fun TranslateOptionsContent(
+    translation: ReaderTranslation,
+    modifier: Modifier = Modifier,
+    visibleUrl: () -> String? = { null },
+    /** Closes the popover after Retranslate page, so the page's scan sweep shows. */
+    onDismiss: () -> Unit = {},
+) {
     val languages = translation.languages.collectAsState().value ?: return
+    val style = translation.style.collectAsState().value ?: LetterStyle()
+    val on by translation.enabled.collectAsState()
+    val showOriginal by translation.showOriginal.collectAsState()
     var rememberTitle by remember { mutableStateOf(languages.remember) }
     var open by remember { mutableStateOf(OpenList.None) }
 
@@ -147,6 +171,8 @@ internal fun TranslateOptionsContent(translation: ReaderTranslation, modifier: M
         modifier = modifier
             .testTag(TRANSLATE_OPTIONS_TAG)
             .width(320.dp)
+            .heightIn(max = 560.dp)
+            .verticalScroll(rememberScrollState())
             .padding(16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -197,16 +223,110 @@ internal fun TranslateOptionsContent(translation: ReaderTranslation, modifier: M
             }
         }
         HorizontalDivider()
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Remember for this title", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Switch(
-                checked = rememberTitle,
-                // Only changes how the next pick is kept; nothing is saved by flipping it.
-                onCheckedChange = { rememberTitle = it },
-                colors = SwitchDefaults.colors(checkedTrackColor = Lemon, checkedThumbColor = OnLemon),
-                modifier = Modifier.testTag(TRANSLATE_REMEMBER_TAG),
+        OptionSwitchRow(
+            title = "Translate sound effects",
+            sub = "Text outside the bubbles",
+            checked = style.sfx,
+            onCheckedChange = { translation.setStyle(style.copy(sfx = it)) },
+            tag = TRANSLATE_SFX_TAG,
+        )
+        var dragSize by remember(style.size) { mutableFloatStateOf(style.size) }
+        Column {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Lettering size", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                Text(
+                    "${(dragSize * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Slider(
+                value = dragSize,
+                // Snapped to the nearest size so float noise never reads as a change.
+                onValueChange = { v -> dragSize = LetterStyle.SIZES.minBy { abs(it - v) } },
+                // Applied on release only: each change re-letters the pages.
+                onValueChangeFinished = { if (dragSize != style.size) translation.setStyle(style.copy(size = dragSize)) },
+                valueRange = 0.5f..1f,
+                steps = 4,
+                colors = SliderDefaults.colors(thumbColor = Lemon, activeTrackColor = Lemon),
+                modifier = Modifier.testTag(TRANSLATE_SIZE_TAG),
             )
         }
+        OptionSwitchRow(
+            title = "Remember for this title",
+            sub = "Keeps ${languages.source?.let(::languageName) ?: "Auto-detect"} \u2192 ${languages.target?.let(::languageName) ?: "Not set"} here",
+            checked = rememberTitle,
+            // Only changes how the next pick is kept; the controller saves or forgets the pair.
+            onCheckedChange = {
+                rememberTitle = it
+                translation.setRemember(it)
+            },
+            tag = TRANSLATE_REMEMBER_TAG,
+        )
+        OptionSwitchRow(
+            title = "Show original",
+            sub = null,
+            checked = showOriginal,
+            onCheckedChange = { translation.setShowOriginal(it) },
+            tag = TRANSLATE_SHOW_ORIGINAL_TAG,
+            enabled = on,
+        )
+        val pageUrl = visibleUrl()
+        val pageStage by remember(pageUrl) { pageUrl?.let(translation::pageState) ?: MutableStateFlow(null) }.collectAsState()
+        // Only a finished page can be read again; the controller ignores it otherwise.
+        val canRetranslate = on && pageUrl != null && pageStage.isFinished()
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(enabled = canRetranslate, role = Role.Button) {
+                    translation.retranslatePage(pageUrl ?: return@clickable)
+                    onDismiss()
+                }
+                .testTag(TRANSLATE_RETRANSLATE_PAGE_TAG),
+        ) {
+            val alpha = if (canRetranslate) 1f else .38f
+            Text(
+                "Retranslate page",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurface.copy(alpha = alpha),
+            )
+            Text(
+                "Reads this page again. Edits on it are lost.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = alpha),
+            )
+        }
+    }
+}
+
+private fun PageStage?.isFinished() = when (this) {
+    is PageStage.Done, PageStage.NoText, PageStage.SameLanguage, is PageStage.Failed -> true
+    else -> false
+}
+
+@Composable
+private fun OptionSwitchRow(
+    title: String,
+    sub: String?,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    tag: String,
+    enabled: Boolean = true,
+) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyMedium)
+            if (sub != null) {
+                Text(sub, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        Switch(
+            checked = checked,
+            onCheckedChange = onCheckedChange,
+            enabled = enabled,
+            colors = SwitchDefaults.colors(checkedTrackColor = Lemon, checkedThumbColor = OnLemon),
+            modifier = Modifier.testTag(tag),
+        )
     }
 }
 

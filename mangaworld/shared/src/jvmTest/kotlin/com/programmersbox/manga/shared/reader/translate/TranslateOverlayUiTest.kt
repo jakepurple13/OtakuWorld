@@ -6,11 +6,16 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.toPixelMap
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.graphics.painter.ColorPainter
 import androidx.compose.ui.graphics.painter.Painter
 import com.programmersbox.manga.pagetranslate.model.Bubble
@@ -18,9 +23,12 @@ import com.programmersbox.manga.pagetranslate.model.Box as PageBox
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.programmersbox.manga.pagetranslate.PageStage
@@ -401,5 +409,164 @@ class TranslateOverlayUiTest {
         }.throttled().toList()
         assertTrue(out.size <= 102, "got ${out.size}")
         assertEquals(ModelDownload.Done, out.last())
+    }
+
+    // A done page whose bubble 0 sits at 20..80 dp of a 200 dp slot.
+    private val originalBubble = Bubble(0, PageBox(10f, 10f, 40f, 40f), null, isSfx = false, vertical = false, source = "おい", translation = "Hey")
+    private fun doneWithBubble() =
+        PageStage.Done(PageResult("p2", 100, 100, "ja", "en", listOf(originalBubble)), "/r.png", "/c.png")
+
+    @Composable
+    private fun OriginalReader(
+        fake: ReaderTranslation,
+        original: () -> Boolean,
+        originalPainter: Painter? = ColorPainter(Color.Red),
+        onReaderTap: () -> Unit = {},
+        onBubbleTap: (Int) -> Unit = {},
+        peeking: () -> Boolean = { false },
+        colorFilter: ColorFilter? = null,
+    ) {
+        Box(Modifier.clickable(onClick = onReaderTap)) {
+            TranslatedPage(
+                url = "p2",
+                translation = fake,
+                zoomed = { false },
+                renderedPainter = { ColorPainter(Color.Blue) },
+                onBubbleTap = onBubbleTap,
+                original = original,
+                peeking = peeking,
+                originalPainter = { originalPainter },
+                colorFilter = colorFilter,
+            ) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp).testTag("page"))
+            }
+        }
+    }
+
+    @Test
+    fun original_onDonePage_drawsOriginal_hidesRings_andTapsReachTheReader() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        var showOriginal by mutableStateOf(true)
+        var readerTaps = 0
+        var bubbleTaps = 0
+        setContent { OriginalReader(fake, { showOriginal }, onReaderTap = { readerTaps++ }, onBubbleTap = { bubbleTaps++ }) }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(TRANSLATE_BADGE_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag("page", useUnmergedTree = true).performTouchInput { click(Offset(50.dp.toPx(), 50.dp.toPx())) }
+        assertEquals(1, readerTaps)
+        assertEquals(0, bubbleTaps)
+    }
+
+    @Test
+    fun original_off_againShowsRingsAndTargets() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        var showOriginal by mutableStateOf(true)
+        setContent { OriginalReader(fake, { showOriginal }) }
+        waitForIdle()
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+        showOriginal = false
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertExists()
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun original_whileNotDone_drawsNothing() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.Finding }
+        setContent { OriginalReader(fake, { true }) }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun original_painterLoading_keepsTheLetteredPage() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        setContent { OriginalReader(fake, { true }, originalPainter = null) }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun original_startsOff_thenOn_hidesRingsAndTargets() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        var showOriginal by mutableStateOf(false)
+        setContent { OriginalReader(fake, { showOriginal }) }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertExists()
+        showOriginal = true
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(TRANSLATE_RING_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun original_showOriginalFlow_flippedAfterComposition_showsTheOriginal() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        // Collected like ZoomableImage does.
+        setContent {
+            val show = fake.showOriginal.collectAsState().value
+            OriginalReader(fake, { show })
+        }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertDoesNotExist()
+        fake.setShowOriginal(true)
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun original_peek_showsTheOriginalPill_showOriginalDoesNot() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        var peeking by mutableStateOf(true)
+        setContent { OriginalReader(fake, { true }, peeking = { peeking }) }
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_PEEK_PILL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithText("Original", useUnmergedTree = true).assertExists()
+        // Show original (or Alt let go of while Show original is on): no pill.
+        peeking = false
+        waitForIdle()
+        onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).assertExists()
+        onNodeWithTag(TRANSLATE_PEEK_PILL_TAG, useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun original_drawsWithTheReadersColorFilter() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        setContent { OriginalReader(fake, { true }, colorFilter = ColorFilter.tint(Color.Green)) }
+        waitForIdle()
+        val pixels = onNodeWithTag(TRANSLATE_ORIGINAL_TAG, useUnmergedTree = true).captureToImage().toPixelMap()
+        assertEquals(Color.Green, pixels[pixels.width / 2, pixels.height / 2])
+    }
+
+    @Test
+    fun pageBubbleHover_reportsToHost() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = doneWithBubble() }
+        val reports = mutableListOf<Int?>()
+        setContent {
+            TranslatedPage(
+                url = "p2",
+                translation = fake,
+                zoomed = { false },
+                renderedPainter = { ColorPainter(Color.Blue) },
+                onBubbleTap = {},
+                onBubbleHover = { reports += it },
+            ) { shown, onShown ->
+                if (shown != "p2") LaunchedEffect(shown) { onShown() }
+                Box(Modifier.size(200.dp).testTag("page"))
+            }
+        }
+        onNodeWithTag(BUBBLE_TARGET_TAG + 0, useUnmergedTree = true).performMouseInput {
+            enter(center)
+            exit()
+        }
+        waitForIdle()
+        assertEquals(listOf(0, null), reports)
     }
 }

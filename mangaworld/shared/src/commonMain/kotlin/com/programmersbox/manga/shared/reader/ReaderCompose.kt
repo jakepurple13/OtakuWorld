@@ -10,11 +10,13 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.BoundsTransform
 import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.updateTransition
 import androidx.compose.animation.togetherWith
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.ExperimentalAnimationApi
+import androidx.compose.animation.core.animate
 import androidx.compose.animation.core.animateIntAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -73,6 +75,7 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -81,6 +84,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.components.OtakuPullToRefreshBox
+import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKindSource
@@ -98,6 +102,7 @@ import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import dev.chrisbanes.haze.HazeProgressive
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.engawapg.lib.zoomable.ExperimentalZoomableApi
 import net.engawapg.lib.zoomable.rememberZoomState
@@ -107,14 +112,25 @@ import org.koin.compose.koinInject
 import androidx.compose.runtime.CompositionLocalProvider
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
 import com.programmersbox.manga.shared.reader.translate.BubbleRef
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.programmersbox.manga.shared.reader.translate.BubblePanel
 import com.programmersbox.manga.shared.reader.translate.BubbleSheet
 import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
 import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
 import com.programmersbox.manga.shared.reader.translate.TranslateOptionsPopup
 import com.programmersbox.manga.shared.reader.translate.TranslateSetupSheet
 import com.programmersbox.manga.shared.reader.translate.TranslateStatusChip
+import com.programmersbox.manga.shared.reader.translate.peekable
 import com.programmersbox.manga.shared.reader.translate.translateButtonState
 import com.programmersbox.manga.shared.reader.translate.translateTargetLabel
+import com.programmersbox.manga.shared.reader.translate.twoFingerPeek
 import org.koin.compose.viewmodel.koinViewModel
 import kotlin.math.absoluteValue
 import androidx.compose.foundation.focusable
@@ -127,6 +143,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.isAltPressed
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.graphics.TransformOrigin
@@ -469,6 +486,14 @@ private fun ReadViewContent(
             barsBeforeOptions = null
         }
     }
+    val chapterPageUrls by remember {
+        derivedStateOf {
+            viewModel.pageItems
+                .filterIsInstance<PageItem.Page>()
+                .filter { it.chapterListIndex == viewModel.currentChapter }
+                .map { it.url }
+        }
+    }
     val translateOptions: @Composable () -> Unit = {
         if (translateOptionsOpen && translation != null) {
             TranslateOptionsPopup(
@@ -478,20 +503,67 @@ private fun ReadViewContent(
                     barsBeforeOptions?.let { viewModel.showInfo = it }
                     barsBeforeOptions = null
                 },
+                visibleUrl = { chapterPageUrls.getOrNull(currentPage) },
             )
-        }
-    }
-    val chapterPageUrls by remember {
-        derivedStateOf {
-            viewModel.pageItems
-                .filterIsInstance<PageItem.Page>()
-                .filter { it.chapterListIndex == viewModel.currentChapter }
-                .map { it.url }
         }
     }
     // The tapped bubble's sheet (translation on only: bubbles take taps only then).
     var bubbleSheet by remember { mutableStateOf<BubbleRef?>(null) }
+    // The translated page a two-finger hold is peeking at; it shows its original until release.
+    var peekUrl by remember { mutableStateOf<String?>(null) }
+    // Desktop: held Alt peeks at the original of every visible page.
+    var altPeek by remember { mutableStateOf(false) }
+    // Desktop: the bubble panel, open by default whenever translation is on; the top bar hides it for the session.
+    var bubblePanelOpen by rememberSaveable { mutableStateOf(true) }
+    // A panel field is open: the reader's keys go to it.
+    var panelEditing by remember { mutableStateOf(false) }
+    // The bubble the mouse is over, on the page or in the panel.
+    var hoveredBubble by remember { mutableStateOf<BubbleRef?>(null) }
+    // Read only when a press comes in, to leave presses in the panel to its open field.
+    val scaffoldCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    val panelCoords = remember { arrayOfNulls<LayoutCoordinates>(1) }
+    // Desktop Compare: the divider's fraction of the page width, or null when off.
+    var compareAt by remember { mutableStateOf<Float?>(null) }
+    // On / off only, so dragging the divider never recomposes the reader.
+    val compareOn by remember { derivedStateOf { compareAt != null } }
+    var compareSlide by remember { mutableStateOf<Job?>(null) }
+    val reducedMotion = rememberReducedMotion()
+    fun moveCompare(fraction: Float?) {
+        compareSlide?.cancel()
+        compareSlide = null
+        compareAt = fraction
+    }
+    // Turning on slides the divider in from the right edge.
+    fun toggleCompare() {
+        if (compareAt != null || reducedMotion) {
+            moveCompare(if (compareAt != null) null else COMPARE_START)
+            return
+        }
+        moveCompare(1f)
+        compareSlide = scope.launch {
+            animate(1f, COMPARE_START, animationSpec = tween(COMPARE_SLIDE_MILLIS)) { value, _ -> compareAt = value }
+        }
+    }
+    // Alt+Tab never leaves the peek stuck.
+    val windowInfo = LocalWindowInfo.current
+    val windowFocused = windowInfo.isWindowFocused
+    LaunchedEffect(windowFocused) { if (!windowFocused) altPeek = false }
+    // A popup, sheet or drawer takes the keys, so the reader may never see Alt go up.
+    val popupOpen = translateOptionsOpen || bubbleSheet != null || pageMenu != null || settingsPopup ||
+            showBottomSheet || drawerState.targetValue == DrawerValue.Open
+    LaunchedEffect(popupOpen) { if (popupOpen) altPeek = false }
+    // The window's live modifiers end the peek even when a popup took the Alt key up.
+    val altShown = { altPeekShown(altPeek, windowInfo.keyboardModifiers.isAltPressed, panelEditing) }
     if (translation != null) {
+        LaunchedEffect(translation) {
+            translation.enabled.collect {
+                if (!it) {
+                    peekUrl = null
+                    altPeek = false
+                    moveCompare(null)
+                }
+            }
+        }
         LaunchedEffect(translation, chapterPageUrls, currentPage) {
             translation.onPageVisible(chapterPageUrls, currentPage)
         }
@@ -515,6 +587,13 @@ private fun ReadViewContent(
                 zoomed = { zoomState.scale != 1f },
                 onBubbleTap = { url, index -> bubbleSheet = BubbleRef(url, index) },
                 selected = { bubbleSheet },
+                original = { url -> url == peekUrl || altShown() },
+                peeking = { url -> url == peekUrl || altShown() },
+                compare = { compareAt },
+                onCompare = { moveCompare(it) },
+                hovered = { hoveredBubble },
+                // Desktop only: Android with a mouse or S-Pen gets no hover rings.
+                onBubbleHover = if (platformActions.translateInToolbar) { ref -> hoveredBubble = ref } else null,
             )
         }
     }
@@ -585,7 +664,11 @@ private fun ReadViewContent(
             ReaderKeyAction.ToggleBars -> viewModel.showInfo = !viewModel.showInfo
             ReaderKeyAction.Fullscreen -> platformActions.toggleFullscreen?.invoke() ?: return false
             ReaderKeyAction.Settings -> settingsPopup = true
-            ReaderKeyAction.ShortcutsList -> platformActions.openShortcuts?.invoke() ?: return false
+            ReaderKeyAction.ShortcutsList -> {
+                // The shortcuts dialog takes the keys, so Alt up may never reach the reader.
+                altPeek = false
+                platformActions.openShortcuts?.invoke() ?: return false
+            }
             ReaderKeyAction.EditPage -> editCurrentPage()
             ReaderKeyAction.Translate -> if (translateOn != null) translation?.toggle() else return false
             ReaderKeyAction.TranslateOptions -> if (translateOn != null) {
@@ -642,16 +725,31 @@ private fun ReadViewContent(
 
         Scaffold(
             modifier = Modifier
-                // Any press puts the keyboard back on the reader, e.g. after a bar button took focus
+                .onGloballyPositioned { scaffoldCoords[0] = it }
+                // Any press puts the keyboard back on the reader, e.g. after a bar button took focus.
+                // Not a press in the bubble panel while its field is open: the panel handles those.
                 .pointerInput(Unit) {
                     awaitPointerEventScope {
                         while (true) {
                             val event = awaitPointerEvent(PointerEventPass.Initial)
-                            if (event.type == PointerEventType.Press) readerFocus.requestFocus()
+                            if (event.type != PointerEventType.Press) continue
+                            val panel = panelCoords[0]
+                            val scaffold = scaffoldCoords[0]
+                            val inPanel = panelEditing && panel != null && scaffold != null && panel.isAttached &&
+                                    scaffold.localBoundingBoxOf(panel).contains(event.changes.first().position)
+                            if (!inPanel) readerFocus.requestFocus()
                         }
                     }
                 }
                 .onPreviewKeyEvent { event ->
+                    // Alt passes through. Its key up always ends the peek, whatever else is on.
+                    event.altPeek()?.let { down ->
+                        // Not while a panel field is open: macOS Option types accents there.
+                        altPeek = down && !panelEditing && platformActions.translateInToolbar && translation?.enabled?.value == true
+                    }
+                    false
+                }
+                .readerKeys({ !panelEditing }) { event ->
                     event.type == KeyEventType.KeyDown &&
                             event.readerKeyAction(readerType)?.let(::onReaderKey) == true
                 }
@@ -688,6 +786,10 @@ private fun ReadViewContent(
                         translateLabel = translateLabel,
                         onTranslateOptions = { translateOptionsOpen = true },
                         translateOptions = translateOptions,
+                        compareOn = compareOn.takeIf { platformActions.translateInToolbar && translateOn == true },
+                        onCompareClick = ::toggleCompare,
+                        bubblePanelOpen = bubblePanelOpen.takeIf { platformActions.translateInToolbar && translateOn == true },
+                        onBubblePanelClick = { bubblePanelOpen = !bubblePanelOpen },
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -771,8 +873,10 @@ private fun ReadViewContent(
         ) { p ->
             val density = LocalDensity.current
             var readerContainerWidth by remember { mutableStateOf(0.dp) }
+            Row(Modifier.fillMaxSize()) {
             Box(
                 modifier = Modifier
+                    .weight(1f)
                     .setBlurKindSource(blurKind)
                     .onSizeChanged {
                         readerContainerWidth = with(density) { it.width.toDp() }
@@ -837,6 +941,11 @@ private fun ReadViewContent(
                                 .onSecondaryPress { pos ->
                                     readerPageAt(pos.y)?.let { pageMenu = PageMenuRequest(it, pos, PageMenuStyle.Menu) }
                                 }
+                                .twoFingerPeek(
+                                    enabled = { translation?.enabled?.value == true },
+                                    onPeek = { pos -> peekUrl = translation?.peekable(readerPageAt(pos.y)?.url) },
+                                    onEnd = { peekUrl = null },
+                                )
                                 .zoomableWithScroll(
                                     zoomState = zoomState,
                                     enableOneFingerZoom = false,
@@ -1029,6 +1138,34 @@ private fun ReadViewContent(
                         )
                     }
                 }
+            }
+            // Desktop: the visible page's bubbles, at the end of the reader.
+            AnimatedVisibility(
+                visible = translation != null && platformActions.translateInToolbar && translateOn == true && bubblePanelOpen,
+                enter = slideInHorizontally { it } + fadeIn(),
+                exit = slideOutHorizontally { it } + fadeOut(),
+            ) {
+                if (translation != null) {
+                    val panelPadding = p.animate()
+                    BubblePanel(
+                        translation = translation,
+                        url = chapterPageUrls.getOrNull(currentPage),
+                        hovered = hoveredBubble,
+                        onHover = { hoveredBubble = it },
+                        onEditingChange = { editing ->
+                            // Closing the field gives the keys back to the reader.
+                            if (panelEditing && !editing) readerFocus.requestFocus()
+                            panelEditing = editing
+                        },
+                        modifier = Modifier
+                            .width(320.dp)
+                            .fillMaxHeight()
+                            .padding(top = panelPadding.calculateTopPadding(), bottom = panelPadding.calculateBottomPadding())
+                            // After the padding: a press on the top bar over the panel is outside it, so it ends the edit.
+                            .onGloballyPositioned { panelCoords[0] = it },
+                    )
+                }
+            }
             }
         }
 
@@ -1247,6 +1384,10 @@ private fun LazyListScope.reader(
 
 private const val PREFETCH_AHEAD = 3
 private const val READER_FOCUS_ATTEMPTS = 5
+
+/** Compare turning on: the divider slides in from the right edge to here. */
+private const val COMPARE_START = 0.5f
+private const val COMPARE_SLIDE_MILLIS = 300
 
 /** PgDn/PgUp scroll this share of the screen, leaving a little overlap to keep your place. */
 private const val SCREEN_SCROLL_FRACTION = 0.85f

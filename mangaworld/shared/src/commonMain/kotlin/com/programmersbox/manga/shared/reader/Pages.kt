@@ -30,6 +30,7 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -47,8 +48,12 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
+import com.programmersbox.manga.shared.reader.translate.BubbleRef
 import com.programmersbox.manga.shared.reader.translate.LocalPageTranslation
 import com.programmersbox.manga.shared.reader.translate.TranslatedPage
+import io.kamel.core.Resource
+import io.kamel.image.asyncPainterResource
+import io.ktor.client.request.header
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -269,11 +274,16 @@ private fun ZoomableImage(
         // Bumping the key recreates the loader, which requests the page again
         var retry by remember { mutableIntStateOf(0) }
         val translationHost = LocalPageTranslation.current
-        // Only the overlay reads this, and only a change for this page wakes it.
+        // Only the overlay reads this, and only a change for this page wakes it. The open sheet's bubble, else the hovered one.
         val selectedForPage = remember(translationHost, painter) {
-            derivedStateOf { translationHost?.selected?.invoke()?.takeIf { it.url == painter }?.index }
+            derivedStateOf {
+                val host = translationHost ?: return@derivedStateOf null
+                (host.selected() ?: host.hovered())?.takeIf { it.url == painter }?.index
+            }
         }
         val selectedBubble = remember(selectedForPage) { { selectedForPage.value } }
+        // Collected, so toggling Show original recomposes the page.
+        val showOriginal = translationHost?.translation?.showOriginal?.collectAsState()?.value == true
 
         TranslatedPage(
             url = painter,
@@ -281,6 +291,16 @@ private fun ZoomableImage(
             zoomed = translationHost?.zoomed ?: { false },
             onBubbleTap = translationHost?.let { host -> { index -> host.onBubbleTap(painter, index) } },
             selectedBubble = selectedBubble,
+            original = { translationHost?.original?.invoke(painter) == true || showOriginal },
+            // Show original is not a peek: no pill.
+            peeking = { !showOriginal && translationHost?.peeking?.invoke(painter) == true },
+            originalPainter = { u ->
+                (asyncPainterResource(u) { requestBuilder { headers.forEach { (k, v) -> header(k, v) } } } as? Resource.Success)?.value
+            },
+            colorFilter = colorFilter,
+            compare = translationHost?.compare ?: { null },
+            onCompare = translationHost?.onCompare ?: {},
+            onBubbleHover = translationHost?.onBubbleHover?.let { hover -> { index -> hover(index?.let { BubbleRef(painter, it) }) } },
             modifier = Modifier.align(Alignment.Center),
         ) { shown, onShown ->
             // Keyed on the URL too, so a swap to the lettered page reports in once it has loaded

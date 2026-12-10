@@ -32,8 +32,8 @@ internal object StageMerge {
                     id = index,
                     text = text,
                     balloon = balloon,
-                    // SFX detection needs LemonMTL's layout model (deferred), so v1 never guesses.
-                    isSfx = false,
+                    // LemonMTL's layout model (deferred) would tell sound effects apart; v1 counts all text outside every balloon as one.
+                    isSfx = balloon == null,
                     vertical = text.height >= text.width * VERTICAL_RATIO,
                 )
             }

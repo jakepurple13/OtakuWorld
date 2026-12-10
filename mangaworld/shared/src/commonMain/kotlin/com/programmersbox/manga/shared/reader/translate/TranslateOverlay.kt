@@ -5,8 +5,18 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.hoverable
+import androidx.compose.foundation.interaction.HoverInteraction
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
@@ -54,6 +64,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
@@ -71,6 +82,7 @@ import com.programmersbox.manga.pagetranslate.model.lettering
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.runtime.key
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.input.pointer.PointerInputScope
 import androidx.compose.ui.input.pointer.PointerType
@@ -94,6 +106,9 @@ internal const val TRANSLATE_SWEEP_TAG = "translateSweep"
 internal const val TRANSLATE_OUTLINES_TAG = "translateOutlines"
 internal const val TRANSLATE_REVEAL_TAG = "translateReveal"
 internal const val TRANSLATE_BUBBLES_TAG = "translateBubbles"
+internal const val TRANSLATE_ORIGINAL_TAG = "translateOriginal"
+internal const val TRANSLATE_COMPARE_HANDLE_TAG = "translateCompareHandle"
+internal const val TRANSLATE_PEEK_PILL_TAG = "translatePeekPill"
 
 /** Followed by the bubble's index: its ring (carrying [RingStateKey]) and its badge. */
 internal const val TRANSLATE_RING_TAG = "translateRing:"
@@ -106,6 +121,11 @@ internal const val BUBBLE_TARGET_TAG = "translateBubble:"
 private const val SWEEP_MILLIS = 1500
 private const val POP_MILLIS = 350
 private const val REVEAL_MILLIS = 350
+private const val ORIGINAL_MILLIS = 150
+
+private val COMPARE_LINE = 2.dp
+private val COMPARE_OUTLINE = 1.dp
+private val COMPARE_HANDLE = 24.dp
 private const val STAGGER_MILLIS = 120L
 /** A translated bubble's dashes grow together into a solid ring. */
 private const val CLOSE_MILLIS = 600
@@ -135,6 +155,16 @@ internal class PageTranslationHost(
     val zoomed: () -> Boolean,
     val onBubbleTap: (url: String, index: Int) -> Unit = { _, _ -> },
     val selected: () -> BubbleRef? = { null },
+    /** Whether the original shows for this page url: the peek, Show original, or Alt. */
+    val original: (url: String) -> Boolean = { false },
+    /** Whether this page url is held to peek at its original (two-finger hold or desktop Alt); it gets the "Original" pill. */
+    val peeking: (url: String) -> Boolean = { false },
+    val compare: () -> Float? = { null },
+    val onCompare: (Float) -> Unit = {},
+    /** The bubble the mouse is over, on the page or in the desktop panel; its ring shows full strength. */
+    val hovered: () -> BubbleRef? = { null },
+    /** Null where pages report no hover (only the desktop reader, which has the bubble panel). */
+    val onBubbleHover: ((BubbleRef?) -> Unit)? = null,
 )
 
 internal val LocalPageTranslation = staticCompositionLocalOf<PageTranslationHost?> { null }
@@ -168,6 +198,15 @@ internal fun TranslatedPage(
     renderedPainter: @Composable (String) -> Painter? = kamelRenderedPainter,
     onBubbleTap: ((index: Int) -> Unit)? = null,
     selectedBubble: () -> Int? = { null },
+    original: () -> Boolean = { false },
+    /** The original shows because it is held to peek: an "Original" pill marks it. */
+    peeking: () -> Boolean = { false },
+    originalPainter: @Composable (String) -> Painter? = { null },
+    /** The reader's page filter, also drawn on the original and Compare so a peek never flashes an unfiltered page. */
+    colorFilter: ColorFilter? = null,
+    compare: () -> Float? = { null },
+    onCompare: (Float) -> Unit = {},
+    onBubbleHover: ((index: Int?) -> Unit)? = null,
     content: @Composable BoxScope.(url: String, onShown: () -> Unit) -> Unit,
 ) {
     Box(modifier, contentAlignment = Alignment.Center) {
@@ -234,16 +273,53 @@ internal fun TranslatedPage(
                     )
                 }
             }
+            val wantsOriginal = done != null && original()
+            val currentCompare by rememberUpdatedState(compare)
+            val currentOnCompare by rememberUpdatedState(onCompare)
+            // Read here only as on/off, so dragging the divider never recomposes the page.
+            val compareOn by remember { derivedStateOf { currentCompare() != null } }
+            // Compare: the divider owns the page, so its rings and bubble taps go.
+            val originalNow = if (wantsOriginal || (done != null && compareOn)) originalPainter(url) else null
+            // Only once the original has loaded: until then the page keeps its rings and taps.
+            val comparing = done != null && compareOn && originalNow != null
+            // Kept after the original is let go of, so it can fade out.
+            var heldOriginal by remember(url) { mutableStateOf<Painter?>(null) }
+            if (originalNow != null) heldOriginal = originalNow
+            val originalAlpha = remember(url) { Animatable(0f) }
+            val reduced = rememberReducedMotion()
+            val originalShown = wantsOriginal && originalNow != null
+            LaunchedEffect(originalShown, reduced) {
+                val target = if (originalShown) 1f else 0f
+                if (reduced) originalAlpha.snapTo(target) else originalAlpha.animateTo(target, tween(ORIGINAL_MILLIS, easing = FastOutSlowInEasing))
+            }
+            // Rings go once the original covers them.
+            val ringsHidden by remember(originalShown) { derivedStateOf { originalShown && originalAlpha.value >= 1f } }
             // Over the reveal, so a finished page keeps its rings while the lettering wipes in.
-            TranslateOverlay(
-                url = url,
-                stage = stage,
-                working = work?.takeIf { it.failure == null }?.index,
-                selected = selectedBubble,
-                landing = landing,
-                modifier = Modifier.matchParentSize(),
-            )
-            if (done != null && onBubbleTap != null) BubbleTargets(done, onBubbleTap, Modifier.matchParentSize())
+            if (!ringsHidden && !comparing) {
+                TranslateOverlay(
+                    url = url,
+                    stage = stage,
+                    working = work?.takeIf { it.failure == null }?.index,
+                    selected = selectedBubble,
+                    landing = landing,
+                    modifier = Modifier.matchParentSize(),
+                )
+            }
+            if (done != null && onBubbleTap != null && !originalShown && !comparing) {
+                BubbleTargets(done, onBubbleTap, onBubbleHover, Modifier.matchParentSize())
+            }
+            // Under the original, so Show original and the peek win over Compare.
+            if (done != null && comparing && originalNow != null && !ringsHidden) {
+                CompareLayer(originalNow, done, colorFilter, { currentCompare() }, { currentOnCompare(it) }, Modifier.matchParentSize())
+            }
+            val layer = heldOriginal
+            val layerVisible by remember(originalShown) { derivedStateOf { originalShown || originalAlpha.value > 0f } }
+            if (done != null && layer != null && layerVisible) {
+                OriginalLayer(layer, done, colorFilter, { originalAlpha.value }, Modifier.matchParentSize())
+            }
+            if (done != null && originalShown && peeking()) {
+                PeekPill(done, { originalAlpha.value }, Modifier.matchParentSize())
+            }
         }
     }
 }
@@ -576,6 +652,105 @@ private fun RevealRendered(
     }
 }
 
+/** The original page over everything in the page's [fitRect]; taps pass through it. */
+@Composable
+private fun OriginalLayer(painter: Painter, done: PageStage.Done, colorFilter: ColorFilter?, alpha: () -> Float, modifier: Modifier) {
+    Canvas(modifier.testTag(TRANSLATE_ORIGINAL_TAG)) {
+        val fit = fitRect(done.result.width, done.result.height, size)
+        translate(fit.left, fit.top) { with(painter) { draw(fit.size, alpha = alpha(), colorFilter = colorFilter) } }
+    }
+}
+
+/** "Original" at the top centre of the page's [fitRect] while it is peeked at, in the Compare pill style. */
+@Composable
+private fun PeekPill(done: PageStage.Done, alpha: () -> Float, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val fit = fitRect(done.result.width, done.result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+        if (fit.width <= 0f) return@BoxWithConstraints
+        val density = LocalDensity.current
+        Box(
+            Modifier
+                .offset { IntOffset(fit.left.roundToInt(), fit.top.roundToInt()) }
+                .size(with(density) { fit.width.toDp() }, with(density) { fit.height.toDp() })
+                .padding(8.dp)
+                .graphicsLayer { this.alpha = alpha() },
+        ) {
+            ComparePill("Original", Modifier.align(Alignment.TopCenter).testTag(TRANSLATE_PEEK_PILL_TAG))
+        }
+    }
+}
+
+/**
+ * Compare: the original left of the divider at [fraction] of the page's [fitRect] width, the
+ * lettered page right of it. Only the round handle takes drags; the rest of the page pans and
+ * zooms as before.
+ */
+@Composable
+private fun CompareLayer(painter: Painter, done: PageStage.Done, colorFilter: ColorFilter?, fraction: () -> Float?, onMove: (Float) -> Unit, modifier: Modifier) {
+    BoxWithConstraints(modifier) {
+        val result = done.result
+        val fit = fitRect(result.width, result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
+        if (fit.width <= 0f) return@BoxWithConstraints
+        fun dividerX() = fit.left + fit.width * (fraction() ?: 1f)
+        Canvas(Modifier.matchParentSize()) {
+            val x = dividerX()
+            clipRect(fit.left, fit.top, x, fit.bottom) {
+                translate(fit.left, fit.top) { with(painter) { draw(fit.size, colorFilter = colorFilter) } }
+            }
+            val line = COMPARE_LINE.toPx()
+            val outline = COMPARE_OUTLINE.toPx()
+            drawRect(Color.Black, Offset(x - line / 2 - outline, fit.top), Size(line + outline * 2, fit.height))
+            drawRect(Color.White, Offset(x - line / 2, fit.top), Size(line, fit.height))
+        }
+        val handle = with(LocalDensity.current) { COMPARE_HANDLE.toPx() }
+        // Where the drag has the divider; read only while dragging.
+        val dragX = remember { mutableFloatStateOf(0f) }
+        Box(
+            Modifier
+                .offset { IntOffset((dividerX() - handle / 2).roundToInt(), (fit.center.y - handle / 2).roundToInt()) }
+                .size(COMPARE_HANDLE)
+                .testTag(TRANSLATE_COMPARE_HANDLE_TAG)
+                .draggable(
+                    state = rememberDraggableState { delta ->
+                        dragX.floatValue += delta
+                        onMove(((dragX.floatValue - fit.left) / fit.width).coerceIn(0f, 1f))
+                    },
+                    orientation = Orientation.Horizontal,
+                    startDragImmediately = true,
+                    onDragStarted = { dragX.floatValue = dividerX() },
+                )
+                .background(Color.White, CircleShape)
+                .border(COMPARE_OUTLINE, Color.Black, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(Icons.Default.SwapHoriz, contentDescription = "Drag to compare", tint = Color.Black, modifier = Modifier.size(16.dp))
+        }
+        val density = LocalDensity.current
+        Box(
+            Modifier
+                .offset { IntOffset(fit.left.roundToInt(), fit.top.roundToInt()) }
+                .size(with(density) { fit.width.toDp() }, with(density) { fit.height.toDp() })
+                .padding(8.dp)
+        ) {
+            ComparePill("Original", Modifier.align(Alignment.TopStart))
+            ComparePill("Translated", Modifier.align(Alignment.TopEnd))
+        }
+    }
+}
+
+@Composable
+private fun ComparePill(text: String, modifier: Modifier) {
+    Text(
+        text,
+        color = Color.White,
+        fontSize = 11.sp,
+        fontWeight = FontWeight.Bold,
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.6f), CircleShape)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+    )
+}
+
 private fun Bubble.area(): PageBox = balloon ?: text
 
 /**
@@ -592,12 +767,13 @@ internal fun changedBubbles(old: PageStage.Done?, new: PageStage.Done): Set<Int>
 /**
  * A tap target over each bubble of [done] (its balloon, else its text box), with "Bubble N: text"
  * semantics. Only a short primary tap counts: a long press stays the reader's (its page menu), and
- * a drag goes on to scroll or turn the page.
+ * a drag goes on to scroll or turn the page. [onHover] gets the bubble the mouse enters, null as it leaves.
  */
 @Composable
-private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: Modifier) {
+private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, onHover: ((Int?) -> Unit)?, modifier: Modifier) {
     val result = done.result
     val currentOnTap by rememberUpdatedState(onTap)
+    val currentOnHover by rememberUpdatedState(onHover)
     BoxWithConstraints(modifier.testTag(TRANSLATE_BUBBLES_TAG)) {
         val fit = fitRect(result.width, result.height, Size(constraints.maxWidth.toFloat(), constraints.maxHeight.toFloat()))
         val density = LocalDensity.current
@@ -605,6 +781,7 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
             val r = bubble.area().toScreen(fit, result.width, result.height)
             if (!bubble.hasTarget(r)) return@forEachIndexed
             val label = "Bubble ${i + 1}: ${bubble.lettering}"
+            val hover = key(i) { rememberHoverReport { on -> currentOnHover?.invoke(if (on) i else null) } }
             Box(
                 Modifier
                     .offset { IntOffset(r.left.roundToInt(), r.top.roundToInt()) }
@@ -616,14 +793,51 @@ private fun BubbleTargets(done: PageStage.Done, onTap: (Int) -> Unit, modifier: 
                         onClick { currentOnTap(i); true }
                     }
                     .pointerInput(i) { detectBubbleTap { currentOnTap(i) } }
+                    .hoverable(hover)
             )
         }
     }
 }
 
-/** Whether [this] bubble, drawn at [screen], gets a tap target and a ring: it has text and some size. */
-private fun Bubble.hasTarget(screen: Rect): Boolean =
-    screen.width > 0f && screen.height > 0f && !(source.isBlank() && lettering.isBlank())
+/**
+ * Whether [this] bubble, drawn at [screen], gets a tap target and a ring: it has text, some size,
+ * and its text was not left as art ([Bubble.keepOriginal]).
+ */
+internal fun Bubble.hasTarget(screen: Rect): Boolean = isLettered && screen.width > 0f && screen.height > 0f
+
+/** Has text and was not left as art: it gets a ring, a tap target and a panel row. */
+internal val Bubble.isLettered: Boolean get() = !keepOriginal && !(source.isBlank() && lettering.isBlank())
+
+/**
+ * An interaction source for `hoverable` that reports the mouse entering (true) and leaving (false).
+ * Leaving the composition while hovered reports false too, so a hover never sticks.
+ */
+@Composable
+internal fun rememberHoverReport(onHover: (Boolean) -> Unit): MutableInteractionSource {
+    val source = remember { MutableInteractionSource() }
+    val current by rememberUpdatedState(onHover)
+    LaunchedEffect(source) {
+        var on = false
+        try {
+            source.interactions.collect {
+                when (it) {
+                    is HoverInteraction.Enter -> {
+                        on = true
+                        current(true)
+                    }
+
+                    is HoverInteraction.Exit -> {
+                        on = false
+                        current(false)
+                    }
+                }
+            }
+        } finally {
+            if (on) current(false)
+        }
+    }
+    return source
+}
 
 private suspend fun PointerInputScope.detectBubbleTap(onTap: () -> Unit) = awaitEachGesture {
     val down = awaitFirstDown(requireUnconsumed = false)

@@ -19,10 +19,24 @@ data class Bubble(
     val translation: String = "",
     /** The reader's own wording, kept over [translation] for the chapter (and across targets); null = not edited. */
     val edit: String? = null,
+    /** Left as the page's own art: not cleaned, lettered, ringed or tappable. */
+    val keepOriginal: Boolean = false,
 )
 
 /** The text lettered into the bubble: the reader's edit, else the machine translation. */
 val Bubble.lettering: String get() = edit ?: translation
+
+/** Text outside every balloon (a sound effect, signature or caption). Old caches have `isSfx = false`, so a missing balloon counts too. */
+val Bubble.outsideBalloon: Boolean get() = isSfx || balloon == null
+
+/** How a page is lettered: [size] scales the fitted text size, [sfx] says whether sound effects are lettered. */
+@Serializable
+data class LetterStyle(val size: Float = DEFAULT_SIZE, val sfx: Boolean = true) {
+    companion object {
+        const val DEFAULT_SIZE = 0.9f
+        val SIZES = listOf(0.5f, 0.6f, 0.7f, 0.8f, 0.9f, 1.0f)
+    }
+}
 
 @Serializable
 data class PageResult(
@@ -34,6 +48,8 @@ data class PageResult(
     val bubbles: List<Bubble>,
     /** Set by [com.programmersbox.manga.pagetranslate.cache.PageCache.put], bumped on every put, so each render gets a new file (image loaders cache by URL). */
     val revision: Int = 0,
+    /** The style this render used; old files without one read as the default. */
+    val style: LetterStyle = LetterStyle(),
 )
 
 /** Packed ARGB pixels, row-major. */

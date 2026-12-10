@@ -1,10 +1,13 @@
 package com.programmersbox.manga.shared.reader
 
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
 import com.programmersbox.datastore.mangasettings.ReaderType
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class ReaderKeysTest {
 
@@ -97,5 +100,31 @@ class ReaderKeysTest {
         assertEquals(ReaderKeyAction.TranslateOptions, action(Key.T, shift = true))
         assertEquals(ReaderKeyAction.Translate, action(Key.T))
         assertNull(action(Key.T, shift = true, appModifier = true))
+    }
+
+    @Test
+    fun altDown_peeks_altUp_ends_otherKeysNull() {
+        assertEquals(true, altPeek(Key.AltLeft, KeyEventType.KeyDown))
+        assertEquals(true, altPeek(Key.AltRight, KeyEventType.KeyDown))
+        assertEquals(false, altPeek(Key.AltLeft, KeyEventType.KeyUp))
+        assertEquals(false, altPeek(Key.AltRight, KeyEventType.KeyUp))
+        assertNull(altPeek(Key.T, KeyEventType.KeyDown))
+        assertNull(altPeek(Key.T, KeyEventType.KeyUp))
+    }
+
+    @Test
+    fun altPeekShown_needsAltStillHeld_andNoOpenPanelField() {
+        assertTrue(altPeekShown(sawAltDown = true, altHeld = true, panelEditing = false))
+        // A popup took the Alt key up: the window's live modifiers end the peek.
+        assertFalse(altPeekShown(sawAltDown = true, altHeld = false, panelEditing = false))
+        // Alt held while typing in a panel field (macOS Option accents): no peek.
+        assertFalse(altPeekShown(sawAltDown = true, altHeld = true, panelEditing = true))
+        // Alt held while a popup had the keys: the reader never saw it go down.
+        assertFalse(altPeekShown(sawAltDown = false, altHeld = true, panelEditing = false))
+    }
+
+    @Test
+    fun altWithT_isStillNotATranslateKey() {
+        assertNull(action(Key.T, appModifier = true))
     }
 }

@@ -11,6 +11,7 @@ import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.model.lettering
@@ -85,8 +86,9 @@ class BubbleEditTest {
     private inner class Stages : StageFactory {
         /** The lettering of each page the letterer drew, in order. */
         val lettered = mutableListOf<List<String>>()
+        val sizes = mutableListOf<Float>()
         override suspend fun detector() = object : TextDetector {
-            override suspend fun detect(image: PixelImage) = listOf(0, 1).map { Bubble(it, Box(0f, 0f, 1f, 1f), null, isSfx = false, vertical = false) }
+            override suspend fun detect(image: PixelImage) = listOf(0, 1).map { Bubble(it, Box(0f, 0f, 1f, 1f), Box(0f, 0f, 2f, 2f), isSfx = false, vertical = false) }
         }
 
         override suspend fun reader(script: SourceScript) = object : TextReader {
@@ -103,6 +105,7 @@ class BubbleEditTest {
         override fun letterer() = object : Letterer {
             override suspend fun letter(clean: PixelImage, bubbles: List<Bubble>, sizeFraction: Float): PixelImage {
                 lettered += bubbles.map { it.lettering }
+                sizes += sizeFraction
                 return PixelImage(clean.width, clean.height, clean.argb.copyOf())
             }
         }
@@ -132,10 +135,10 @@ class BubbleEditTest {
         val dispatcher = StandardTestDispatcher(testScheduler)
         val pipeline = PagePipeline(stages, translator, PageCache(cacheDir), dispatcher = dispatcher)
         return PageTranslationController(
-            runPage = { url, image, source, chapterLang, target, fresh -> pipeline.run(url, image, source, target, chapterLang = chapterLang, fresh = fresh) },
-            reletterPage = { url, source, target -> pipeline.reletter(url, source, target) },
+            runPage = { url, image, source, chapterLang, target, style, fresh -> pipeline.run(url, image, source, target, style, chapterLang, fresh) },
+            reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { images.getValue(url) } },
             editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
-            retranslatePage = { url, index -> pipeline.retranslateBubble(url, index) },
+            retranslateBubbleAt = { url, index -> pipeline.retranslateBubble(url, index) },
             packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
@@ -181,6 +184,21 @@ class BubbleEditTest {
         assertEquals(listOf("en:あ", "Mine"), reopened.done().result.bubbles.map { it.lettering })
         assertEquals(edited.renderedPath, reopened.displayUrl("p0").removePrefix("file://").replace("%20", " "))
         assertEquals(calls, translator.calls.size)
+    }
+
+    @Test
+    fun edit_lettersAtThePagesOwnSize() = runTest {
+        val c = translated()
+        // The page was lettered at 0.7: put that style on the cached page.
+        val cache = PageCache(cacheDir)
+        val (result, cleaned) = cache.reading("p0")!!
+        cache.put(result.copy(style = LetterStyle(0.7f)), cleaned, cleaned)
+        stages.sizes.clear()
+
+        c.editBubble("p0", 1, "Mine")
+        runCurrent()
+        assertEquals(listOf(0.7f), stages.sizes)
+        assertEquals(0.7f, c.done().result.style.size)
     }
 
     @Test
@@ -374,6 +392,44 @@ class BubbleEditTest {
         c.editBubble("p3", 0, "x")
         runCurrent()
         assertEquals(calls, translator.calls.size)
+        assertNull(c.bubbleWork("p0").value)
+    }
+
+    @Test
+    fun retranslatePage_dropsThisPagesEdits_keepsOthers_newFileName() = runTest {
+        val c = translated()
+        c.editBubble("p0", 1, "Mine")
+        c.editBubble("p1", 0, "Yours")
+        runCurrent()
+        val before = c.done("p0")
+        assertEquals("Mine", before.result.bubbles[1].edit)
+
+        c.retranslatePage("p0")
+        runCurrent()
+        val after = c.done("p0")
+        assertEquals(listOf(null, null), after.result.bubbles.map { it.edit })
+        assertEquals(listOf("en:あ", "en:い"), after.result.bubbles.map { it.lettering })
+        assertNotEquals(before.renderedPath, after.renderedPath)
+        assertEquals("Yours", c.done("p1").result.bubbles[0].edit)
+        assertNull(c.bubbleWork("p0").value)
+    }
+
+    @Test
+    fun bubbleFailure_afterRetranslatePageWasAsked_showsNoChip() = runTest {
+        val c = translated()
+        // The bubble change holds runLock on its translation; Retranslate page queues behind it.
+        val gate = CompletableDeferred<Unit>()
+        translator.gates["あ"] = gate
+        translator.fail = true
+        c.retranslateBubble("p0", 0)
+        runCurrent()
+        assertEquals(BubbleWork(0), c.bubbleWork("p0").value)
+
+        c.retranslatePage("p0")
+        assertNull(c.bubbleWork("p0").value)
+        gate.complete(Unit)
+        runCurrent()
+        // The page is being read again: the failed bubble change leaves no chip on it.
         assertNull(c.bubbleWork("p0").value)
     }
 }

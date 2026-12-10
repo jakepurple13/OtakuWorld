@@ -1,5 +1,6 @@
 package com.programmersbox.manga.pagetranslate.cache
 
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import kotlinx.coroutines.test.runTest
 import java.io.File
 import kotlin.io.path.createTempDirectory
@@ -41,5 +42,13 @@ class TitlePrefsTest {
         assertEquals(listOf("ko", "pt", "it", "es", "fr"), TitlePrefs(f.absolutePath).recentTargets())
         // Kept apart from the titles.
         assertNull(p.get("ko"))
+    }
+
+    @Test
+    fun oldFileWithoutStyleOrRemember_readsDefaults() = runTest {
+        val f = file()
+        f.writeText("""{"u1":{"enabled":true,"source":"ja","target":"en"}}""")
+        val read = TitlePrefs(f.absolutePath).get("u1")
+        assertEquals(TitleTranslation(true, "ja", "en", style = LetterStyle(), remember = true), read)
     }
 }

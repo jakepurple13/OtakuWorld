@@ -98,6 +98,7 @@ class ComposeLetterer(
         sizeFraction: Float,
         measurer: TextMeasurer = newMeasurer(),
     ): BubbleLayout? {
+        if (bubble.keepOriginal) return null
         val text = bubble.lettering.trim().uppercase()
         if (text.isEmpty()) return null
         val target = bubble.balloon?.let { scaleAboutCentre(it, BALLOON_SCALE) } ?: bubble.text
