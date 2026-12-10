@@ -10,6 +10,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -136,6 +137,21 @@ class DownloadCoreTest {
         assertFalse(File(dest, ".translated").exists())
         assertTrue(File(dest, INCOMPLETE_MARKER).isFile)
         assertTrue(File(dest, "000.png").exists())
+    }
+
+    @Test
+    fun startChapterFolder_translationDeleteFails_markerStillWritten() = runTest {
+        val dest = File(createTempDirectory().toFile(), "Title/Ch 1")
+        val translated = File(dest, ".translated").apply { File(this, "000").mkdirs() }
+        File(translated, "000/page.json").writeText("{}")
+        // A read-only folder can't have its children removed, so the recursive delete fails
+        File(translated, "000").setWritable(false)
+        try {
+            assertFails { startChapterFolder(dest.absolutePath) }
+            assertTrue(File(dest, INCOMPLETE_MARKER).isFile)
+        } finally {
+            File(translated, "000").setWritable(true)
+        }
     }
 
     @Test

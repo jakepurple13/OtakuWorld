@@ -54,17 +54,18 @@ object DownloadSidecars {
 
     /**
      * Deletes sidecars whose pages/video are gone, and chapter folders (`root/<title>/<chapter>`)
-     * left with only dot-entries, at least one of them a directory: dot-directories are companions
-     * of the pages (e.g. a translation store). A folder holding an [IN_PROGRESS] marker is kept.
-     * Links are never followed. Returns the number of sidecars and folders deleted.
+     * left with only dot-entries whose directories are all [companions] holding their manifest
+     * (e.g. a translation store). A folder holding an [IN_PROGRESS] marker is kept. Links are never
+     * followed. Returns the number of sidecars and folders deleted.
      */
-    fun sweep(roots: List<File>): Int = roots.filter { it.isDirectory }.sumOf { sweepDir(it, 0) }
+    fun sweep(roots: List<File>, companions: List<DownloadCompanion> = emptyList()): Int =
+        roots.filter { it.isDirectory }.sumOf { sweepDir(it, 0, companions) }
 
-    private fun sweepDir(dir: File, depth: Int): Int {
+    private fun sweepDir(dir: File, depth: Int, companions: List<DownloadCompanion>): Int {
         val children = dir.listFiles() ?: return 0
         var deleted = 0
         if (depth < MAX_DEPTH) {
-            for (f in children) if (f.isDirectory && !f.isLink()) deleted += sweepDir(f, depth + 1)
+            for (f in children) if (f.isDirectory && !f.isLink()) deleted += sweepDir(f, depth + 1, companions)
         }
         for (f in children) {
             if (!f.isFile) continue
@@ -83,14 +84,17 @@ object DownloadSidecars {
                 if (base.isNotEmpty() && !hasVideo && f.delete()) deleted++
             }
         }
-        if (depth == CHAPTER_DEPTH && onlyCompanionsLeft(dir) && deleteNoFollow(dir)) deleted++
+        if (depth == CHAPTER_DEPTH && onlyCompanionsLeft(dir, companions) && deleteNoFollow(dir)) deleted++
         return deleted
     }
 
-    private fun onlyCompanionsLeft(dir: File): Boolean {
+    private fun onlyCompanionsLeft(dir: File, companions: List<DownloadCompanion>): Boolean {
+        if (companions.isEmpty()) return false
         val entries = dir.listFiles() ?: return false
-        return entries.all { it.name.startsWith(".") && it.name !in IN_PROGRESS } &&
-            entries.any { it.isDirectory }
+        val dirs = entries.filter { it.isDirectory }
+        return dirs.isNotEmpty() &&
+            entries.all { it.name.startsWith(".") && it.name !in IN_PROGRESS } &&
+            dirs.all { d -> !d.isLink() && companions.any { it.dir == d.name && File(d, it.manifest).isFile } }
     }
 
     /** Deletes [file] and, for a real directory, its contents; a link is removed, not followed. */

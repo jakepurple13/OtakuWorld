@@ -13,6 +13,7 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
@@ -63,8 +64,11 @@ val appModule = module {
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     singleOf(::MangaDownloadManager)
     single {
-        DownloadSidecarRoots {
-            listOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MangaWorld").absolutePath)
+        object : DownloadSidecarRoots {
+            override fun roots() =
+                listOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MangaWorld").absolutePath)
+
+            override fun companions() = listOf(ChapterStore.COMPANION)
         }
     }
     workerOf(::DownloadChapterWorker)

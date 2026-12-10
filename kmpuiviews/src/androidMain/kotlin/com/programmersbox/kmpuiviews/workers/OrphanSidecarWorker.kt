@@ -19,7 +19,7 @@ class OrphanSidecarWorker(
         koinCrashReporter().setKey("last_worker", "OrphanSidecarWorker")
         val roots = getKoin().getOrNull<DownloadSidecarRoots>() ?: return Result.success()
         // Unreadable roots (no storage access) are skipped by the sweep
-        runCatching { DownloadSidecars.sweep(roots.roots().map(::File)) }
+        runCatching { DownloadSidecars.sweep(roots.roots().map(::File), roots.companions()) }
         return Result.success()
     }
 }

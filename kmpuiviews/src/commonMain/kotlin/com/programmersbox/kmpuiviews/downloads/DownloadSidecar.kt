@@ -15,4 +15,13 @@ data class DownloadSidecar(
 /** Download root folders to sweep for orphaned sidecars. */
 fun interface DownloadSidecarRoots {
     fun roots(): List<String>
+
+    /**
+     * Dot-directories this app writes into chapter folders beside the pages. The sweep removes a
+     * pageless chapter folder only when every directory left in it is one of these.
+     */
+    fun companions(): List<DownloadCompanion> = emptyList()
 }
+
+/** A dot-directory named [dir] that the app owns, recognised by the [manifest] file inside it. */
+data class DownloadCompanion(val dir: String, val manifest: String)

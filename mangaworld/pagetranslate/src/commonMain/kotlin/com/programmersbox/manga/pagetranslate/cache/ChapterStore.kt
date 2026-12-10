@@ -1,5 +1,6 @@
 package com.programmersbox.manga.pagetranslate.cache
 
+import com.programmersbox.kmpuiviews.downloads.DownloadCompanion
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -27,7 +28,7 @@ data class ChapterTranslationInfo(
  */
 class ChapterStore(val folder: String) {
     private val dir = "$folder/$DIR"
-    private val infoPath = "$dir/chapter.json"
+    private val infoPath = "$dir/$INFO"
 
     val cache: PageCache = PageCache(dir, keyOf = { pageUrl -> (filePathOf(pageUrl) ?: pageUrl).substringAfterLast('/').substringBeforeLast('.') })
 
@@ -51,6 +52,10 @@ class ChapterStore(val folder: String) {
 
     companion object {
         const val DIR = ".translated"
+        const val INFO = "chapter.json"
+
+        /** Registered with the download sweep, so a deleted chapter's store goes with it. */
+        val COMPANION = DownloadCompanion(DIR, INFO)
 
         private val json = Json {
             ignoreUnknownKeys = true

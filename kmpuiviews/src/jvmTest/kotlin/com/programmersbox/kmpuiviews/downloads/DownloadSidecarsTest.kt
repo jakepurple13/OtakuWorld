@@ -154,11 +154,14 @@ class DownloadSidecarsTest {
         assertEquals(0, DownloadSidecars.sweep(listOf(File("/nope"))))
     }
 
-    /** `root/Title/Ch1` holding a translation store `.translated/000/page.json`. */
-    private fun translatedChapter(root: File): File = File(root, "Title/Ch1").apply {
+    /** The companion MangaWorld registers: its translation store. */
+    private val store = listOf(DownloadCompanion(".translated", "chapter.json"))
+
+    /** `root/Title/Ch1` holding a translation store `.translated/000/page.json` + `chapter.json`. */
+    private fun translatedChapter(root: File, manifest: Boolean = true): File = File(root, "Title/Ch1").apply {
         File(this, ".translated/000").mkdirs()
         File(this, ".translated/000/page.json").writeText("{}")
-        File(this, ".translated/chapter.json").writeText("{}")
+        if (manifest) File(this, ".translated/chapter.json").writeText("{}")
     }
 
     @Test
@@ -166,7 +169,7 @@ class DownloadSidecarsTest {
         val root = tmp()
         val folder = translatedChapter(root)
         DownloadSidecars.write(DownloadSidecars.chapterFile(folder), sidecar)
-        assertEquals(2, DownloadSidecars.sweep(listOf(root)))
+        assertEquals(2, DownloadSidecars.sweep(listOf(root), store))
         assertFalse(folder.exists())
         assertTrue(File(root, "Title").exists())
     }
@@ -175,7 +178,8 @@ class DownloadSidecarsTest {
     fun sweep_pagesGone_noSidecar_companionOnly_removed() {
         val root = tmp()
         val folder = translatedChapter(root)
-        assertEquals(1, DownloadSidecars.sweep(listOf(root)))
+        File(folder, ".translated/.nomedia").writeText("")
+        assertEquals(1, DownloadSidecars.sweep(listOf(root), store))
         assertFalse(folder.exists())
     }
 
@@ -185,7 +189,7 @@ class DownloadSidecarsTest {
         val folder = translatedChapter(root)
         File(folder, "000.png").writeText("x")
         DownloadSidecars.write(DownloadSidecars.chapterFile(folder), sidecar)
-        assertEquals(0, DownloadSidecars.sweep(listOf(root)))
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
         assertTrue(File(folder, "000.png").exists())
         assertTrue(File(folder, ".translated/000/page.json").exists())
         assertTrue(DownloadSidecars.chapterFile(folder).exists())
@@ -197,7 +201,7 @@ class DownloadSidecarsTest {
         val folder = translatedChapter(root)
         File(folder, ".downloading").writeText("")
         DownloadSidecars.write(DownloadSidecars.chapterFile(folder), sidecar)
-        assertEquals(0, DownloadSidecars.sweep(listOf(root)))
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
         assertTrue(File(folder, ".downloading").exists())
         assertTrue(File(folder, ".translated/000/page.json").exists())
         assertTrue(DownloadSidecars.chapterFile(folder).exists())
@@ -208,7 +212,7 @@ class DownloadSidecarsTest {
         val root = tmp()
         val folder = translatedChapter(root)
         File(folder, ".incomplete").writeText("")
-        assertEquals(0, DownloadSidecars.sweep(listOf(root)))
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
         assertTrue(File(folder, ".translated/000/page.json").exists())
     }
 
@@ -217,8 +221,53 @@ class DownloadSidecarsTest {
         val root = tmp()
         val title = File(root, "Title").apply { File(this, ".translated/000").mkdirs() }
         File(title, ".translated/000/page.json").writeText("{}")
-        assertEquals(0, DownloadSidecars.sweep(listOf(root)))
+        File(title, ".translated/chapter.json").writeText("{}")
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
         assertTrue(File(title, ".translated/000/page.json").exists())
+    }
+
+    @Test
+    fun sweep_unregisteredDotDir_keepsFolder() {
+        val root = tmp()
+        val folder = File(root, "Projects/newrepo").apply { File(this, ".git").mkdirs() }
+        File(folder, ".git/HEAD").writeText("ref")
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".git/HEAD").exists())
+    }
+
+    @Test
+    fun sweep_companionBesideUnregisteredDotDir_keepsFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        File(folder, ".git").mkdirs()
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".translated/chapter.json").exists())
+        assertTrue(File(folder, ".git").exists())
+    }
+
+    @Test
+    fun sweep_companionWithoutManifest_keepsFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root, manifest = false)
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".translated/000/page.json").exists())
+    }
+
+    @Test
+    fun sweep_noRegisteredCompanions_keepsFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        assertEquals(0, DownloadSidecars.sweep(listOf(root)))
+        assertTrue(File(folder, ".translated/chapter.json").exists())
+    }
+
+    @Test
+    fun sweep_dotFilesOnly_noDotDir_keepsFolder() {
+        val root = tmp()
+        val folder = File(root, "Title/Ch1").apply { mkdirs() }
+        File(folder, ".nomedia").writeText("")
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".nomedia").exists())
     }
 
     @Test
@@ -227,20 +276,21 @@ class DownloadSidecarsTest {
         val root = File(parent, "root").apply { mkdirs() }
         val outside = translatedChapter(File(parent, "elsewhere"))
         translatedChapter(root)
-        assertEquals(1, DownloadSidecars.sweep(listOf(root)))
+        assertEquals(1, DownloadSidecars.sweep(listOf(root), store))
         assertTrue(File(outside, ".translated/000/page.json").exists())
     }
 
     @Test
-    fun sweep_companionRule_doesNotFollowLinks() {
+    fun sweep_companionLink_keptAndNotFollowed() {
         val parent = tmp()
         val root = File(parent, "root").apply { mkdirs() }
         val target = File(parent, "target").apply { mkdirs() }
+        File(target, "chapter.json").writeText("{}")
         File(target, "keep.png").writeText("x")
         val folder = File(root, "Title/Ch1").apply { mkdirs() }
         Files.createSymbolicLink(File(folder, ".translated").toPath(), target.toPath())
-        assertEquals(1, DownloadSidecars.sweep(listOf(root)))
-        assertFalse(folder.exists())
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(Files.isSymbolicLink(File(folder, ".translated").toPath()))
         assertTrue(File(target, "keep.png").exists())
     }
 

@@ -44,6 +44,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
@@ -75,7 +76,10 @@ fun main(args: Array<String>) {
             factoryOf(::DownloadedMediaHandler)
             single {
                 val settings = get<MangaDesktopSettings>()
-                DownloadSidecarRoots { listOf(runBlocking { settings.downloadsDirectory.get() }) }
+                object : DownloadSidecarRoots {
+                    override fun roots() = listOf(runBlocking { settings.downloadsDirectory.get() })
+                    override fun companions() = listOf(ChapterStore.COMPANION)
+                }
             }
             single { DownloadsDestination(DownloadRoute) }
             // Every page this app adds, so saved tabs showing them restore on the next launch.

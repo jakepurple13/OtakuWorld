@@ -372,7 +372,7 @@ private fun NucleusApplicationScope.InternalDesktopUi(
                 if (sidecarRoots == null) return@LaunchedEffect
                 withContext(Dispatchers.IO) {
                     delay(5_000)
-                    runCatching { DownloadSidecars.sweep(sidecarRoots.roots().map(::File)) }
+                    runCatching { DownloadSidecars.sweep(sidecarRoots.roots().map(::File), sidecarRoots.companions()) }
                         .onFailure { it.printStackTrace() }
                 }
             }

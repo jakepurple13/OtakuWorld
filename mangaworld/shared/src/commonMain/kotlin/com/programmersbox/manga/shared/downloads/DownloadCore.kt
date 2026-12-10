@@ -80,12 +80,13 @@ internal fun isCompleteChapter(fileNames: Array<String>?): Boolean =
     fileNames != null && INCOMPLETE_MARKER !in fileNames && fileNames.any { !it.startsWith(".") }
 
 /**
- * Readies [destDir] for a (re-)download: creates it, drops any old translation store (it belongs to
- * the old pages), and writes the [INCOMPLETE_MARKER].
+ * Readies [destDir] for a (re-)download: creates it, writes the [INCOMPLETE_MARKER], then drops any
+ * old translation store (it belongs to the old pages). The marker goes first, so a failed delete
+ * still leaves the folder marked and the sweep never sees it pageless and unmarked.
  */
 internal suspend fun startChapterFolder(destDir: String) {
     val dir = PlatformFile(destDir)
     dir.createDirectories()
-    (dir / ChapterStore.DIR).delete(mustExist = false, recursively = true)
     (dir / INCOMPLETE_MARKER).write(ByteArray(0))
+    (dir / ChapterStore.DIR).delete(mustExist = false, recursively = true)
 }
