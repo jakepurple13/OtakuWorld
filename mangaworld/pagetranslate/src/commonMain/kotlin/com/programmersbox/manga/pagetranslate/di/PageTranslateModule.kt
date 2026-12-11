@@ -54,7 +54,25 @@ fun pageTranslateModule(
     single { TitlePrefs("${dir()}/titles.json") }
     single { PageTranslatePrefs("${dir()}/prefs.json") }
     single { PageImageLoader(get(PageTranslateHttp)) }
+    single {
+        val koinScope = this
+        PageTranslateAvailability(available = { koinScope.available() }, engineReady = { koinScope.engineReady() })
+    }
     platformPageTranslate(available, engineReady)
+}
+
+/**
+ * The same flags the reader reads, for the rest of the app: [isAvailable] is whether this build
+ * translates pages at all (false on noFirebase Android); [engineReady] is whether a translator is
+ * set up (desktop: an engine on the Translation page).
+ */
+class PageTranslateAvailability(
+    private val available: () -> Boolean,
+    private val engineReady: suspend () -> Boolean,
+) {
+    val isAvailable: Boolean get() = available()
+
+    suspend fun engineReady(): Boolean = engineReady.invoke()
 }
 
 /**

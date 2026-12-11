@@ -8,6 +8,7 @@ import io.ktor.http.isSuccess
 import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.flow
 
 sealed interface ModelDownload {
@@ -30,24 +31,35 @@ class ModelStore(
 
     fun ensure(script: SourceScript): Flow<ModelDownload> = flow {
         makeDirs(dir)
-        for (file in missing(script)) {
-            val target = path(file)
-            val part = "$target.part"
-            try {
-                emit(ModelDownload.Progress(file.name, 0f))
-                download(file, part) { emit(ModelDownload.Progress(file.name, it)) }
-                if (sha256Hex(part) != file.sha256) error("Checksum mismatch")
-                moveAtomically(part, target)
-            } catch (e: CancellationException) {
-                deleteFile(part)
-                throw e
-            } catch (e: Throwable) {
-                deleteFile(part)
-                emit(ModelDownload.Failed(file.name, e.message ?: e::class.simpleName.orEmpty()))
-                return@flow
-            }
-        }
+        for (file in missing(script)) if (!fetch(file)) return@flow
         emit(ModelDownload.Done)
+    }
+
+    /** Downloads one [file] unless it is already there: Progress, then Done or Failed. */
+    fun download(file: ModelFile): Flow<ModelDownload> = flow {
+        makeDirs(dir)
+        if (fileLength(path(file)) != file.bytes && !fetch(file)) return@flow
+        emit(ModelDownload.Done)
+    }
+
+    /** Streams [file] into place; false after emitting Failed. */
+    private suspend fun FlowCollector<ModelDownload>.fetch(file: ModelFile): Boolean {
+        val target = path(file)
+        val part = "$target.part"
+        try {
+            emit(ModelDownload.Progress(file.name, 0f))
+            download(file, part) { emit(ModelDownload.Progress(file.name, it)) }
+            if (sha256Hex(part) != file.sha256) error("Checksum mismatch")
+            moveAtomically(part, target)
+            return true
+        } catch (e: CancellationException) {
+            deleteFile(part)
+            throw e
+        } catch (e: Throwable) {
+            deleteFile(part)
+            emit(ModelDownload.Failed(file.name, e.message ?: e::class.simpleName.orEmpty()))
+            return false
+        }
     }
 
     private suspend fun download(file: ModelFile, part: String, onProgress: suspend (Float) -> Unit) {

@@ -33,6 +33,7 @@ import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.manga.shared.reader.ReadViewModel
 import com.programmersbox.manga.shared.translate.ChapterTranslateQueue
+import com.programmersbox.manga.shared.translate.chapterTranslateRequests
 import com.programmersbox.manga.shared.translate.ChapterTranslateStore
 import com.programmersbox.manga.shared.translate.MarkChapterReadyWorker
 import com.programmersbox.manga.shared.translate.TranslateChapterWorker
@@ -85,6 +86,7 @@ val appModule = module {
     )
     single { ChapterTranslateStore(File(androidContext().noBackupFilesDir, "chapter_translate_queue.json")) }
     single<ChapterTranslateQueue> { WorkManagerChapterTranslateQueue(androidContext(), get(), get(), get()) }
+    chapterTranslateRequests()
     workerOf(::TranslateChapterWorker)
     workerOf(::MarkChapterReadyWorker)
     workerDisplay(

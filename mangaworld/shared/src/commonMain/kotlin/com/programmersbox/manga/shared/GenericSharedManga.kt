@@ -41,6 +41,7 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.painterLogo
@@ -67,16 +68,21 @@ import com.programmersbox.manga.shared.settings.ImageLoaderSettings
 import com.programmersbox.manga.shared.settings.ImageLoaderSettingsRoute
 import com.programmersbox.manga.shared.settings.ReaderSettings
 import com.programmersbox.manga.shared.settings.ReaderSettingsScreen
+import com.programmersbox.manga.shared.translate.ChapterTranslatePromptHost
+import com.programmersbox.manga.shared.translate.ChapterTranslateRequests
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
+import org.koin.core.component.KoinComponent
 import org.koin.core.parameter.parametersOf
 import kotlin.reflect.KClass
 
@@ -86,9 +92,48 @@ abstract class GenericSharedManga(
     val appConfig: AppConfig,
     protected val navigationActions: NavigationActions,
     protected val mangaDownloadManager: MangaDownloadManager,
-) : KmpGenericInfo {
+) : KmpGenericInfo, KoinComponent {
 
     override val sourceType: String get() = "manga"
+
+    /** Bound where the app has a chapter queue and page translation (Android, desktop); null on iOS. */
+    private val chapterTranslation: ChapterTranslateRequests? by lazy { getKoin().getOrNull() }
+
+    /** The first-time Translate chapter prompt is a dialog (desktop) instead of a bottom sheet. */
+    protected open val chapterPromptAsDialog: Boolean get() = false
+
+    override val supportsChapterTranslation: Flow<Boolean>
+        get() = flow { emit(chapterTranslation?.available == true) }.flowOn(Dispatchers.IO)
+
+    override fun observeChapterTranslationStates(
+        chapters: List<KmpChapterModel>,
+        mangaTitle: String,
+    ): Flow<Map<String, ChapterTranslationUiState>> {
+        val requests = chapterTranslation ?: return flowOf(emptyMap())
+        // Stores are read again when a download starts, ends or is deleted, as the download states.
+        val diskChanges = mangaDownloadManager.observeDownloads()
+            .map { list -> list.map { it.chapterUrl to it.state::class } }
+            .distinctUntilChanged()
+        return requests.observeStates(chapters, mangaTitle, diskChanges)
+    }
+
+    override fun translateChapters(chapters: List<KmpChapterModel>, infoModel: KmpInfoModel) {
+        chapterTranslation?.request(chapters, infoModel.title.ifBlank { infoModel.url }, infoModel.url, infoModel.source.language)
+    }
+
+    override fun cancelChapterTranslation(chapter: KmpChapterModel) {
+        chapterTranslation?.cancel(chapter.url)
+    }
+
+    @Composable
+    override fun DialogSetups() {
+        val requests = chapterTranslation ?: return
+        ChapterTranslatePromptHost(
+            requests = requests,
+            asDialog = chapterPromptAsDialog,
+            onOpenTranslationSettings = navigationActions::translationSettings,
+        )
+    }
 
     override val apkString: AppUpdate.AppUpdates.() -> String?
         get() = {

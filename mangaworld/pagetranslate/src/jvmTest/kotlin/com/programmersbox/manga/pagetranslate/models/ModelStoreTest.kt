@@ -109,4 +109,19 @@ class ModelStoreTest {
         store.ensure(SourceScript.Japanese).toList()
         assertTrue(store.missing(SourceScript.Japanese).isEmpty())
     }
+
+    @Test
+    fun download_oneFile_installsOnlyIt_thenDoneWithoutRefetch() = runTest {
+        var requests = 0
+        val counting = HttpClient(MockEngine { req ->
+            requests++
+            val body = mapOf("a.onnx" to bytesA, "b.json" to bytesB)[req.url.encodedPath.substringAfterLast('/')]!!
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, body.size.toString()))
+        })
+        val store = ModelStore(counting, tmp().path, manifest)
+        assertEquals(ModelDownload.Done, store.download(fileB).toList().last())
+        assertEquals(listOf("a.onnx"), store.missing(SourceScript.Japanese).map { it.name })
+        assertEquals(listOf<ModelDownload>(ModelDownload.Done), store.download(fileB).toList())
+        assertEquals(1, requests)
+    }
 }

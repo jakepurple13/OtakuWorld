@@ -1,0 +1,70 @@
+package com.programmersbox.manga.shared.translate
+
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpuiviews.testing.FakeApiService
+import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
+import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.models.ModelFile
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.transformWhile
+
+internal val chapterSource = FakeApiService()
+internal val jaEn = ChapterPair(source = "ja", target = "en", style = LetterStyle())
+
+internal fun chapter(n: Int) = KmpChapterModel("Chapter $n", "https://m/$n", "", "https://m", chapterSource)
+
+internal fun modelFile(name: String) = ModelFile(name, 2_000_000, "sha", "Apache-2.0")
+
+/** Rows are set by the test; enqueue and cancel are recorded. */
+internal class FakeChapterQueue : ChapterTranslateQueue {
+    val rows = MutableStateFlow<List<ChapterTranslateProgress>>(emptyList())
+    val enqueued = mutableListOf<Pair<List<String>, ChapterPair>>()
+    val cancelled = mutableListOf<String>()
+
+    override fun enqueue(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String, pair: ChapterPair) {
+        enqueued += chapters.map { it.url } to pair
+    }
+
+    override fun cancel(chapterUrl: String) {
+        cancelled += chapterUrl
+    }
+
+    override fun clearFinished() = Unit
+
+    override fun observe(): Flow<List<ChapterTranslateProgress>> = rows
+}
+
+/** Setup facts the test sets; a model download runs until the test sends Done or Failed for it. */
+internal class FakeChapterSetup(
+    var pair: ChapterPair? = jaEn,
+    var missing: List<ModelFile> = emptyList(),
+    var engine: Boolean = true,
+    var seen: Boolean = true,
+    var stored: Map<String, String> = emptyMap(),
+) : ChapterTranslateSetup {
+    override var available = true
+    var storedReads = 0
+    val downloads = MutableSharedFlow<ModelDownload>(extraBufferCapacity = 16)
+
+    override suspend fun pairFor(itemUrl: String, sourceLang: String?) = pair
+    override suspend fun missingModels(itemUrl: String, sourceLang: String?) = missing
+    override suspend fun engineReady() = engine
+    override suspend fun promptSeen() = seen
+    override suspend fun markPromptSeen() {
+        seen = true
+    }
+
+    override fun download(file: ModelFile): Flow<ModelDownload> =
+        downloads.transformWhile {
+            emit(it)
+            it is ModelDownload.Progress
+        }
+
+    override fun storedTargets(chapters: List<KmpChapterModel>, mangaTitle: String): Map<String, String> {
+        storedReads++
+        return stored.filterKeys { url -> chapters.any { it.url == url } }
+    }
+}

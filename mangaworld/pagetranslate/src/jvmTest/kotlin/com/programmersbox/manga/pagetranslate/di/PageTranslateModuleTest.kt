@@ -78,8 +78,11 @@ class PageTranslateModuleTest {
         try {
             val factory = koin.get<PageTranslationControllerFactory>()
             assertFalse(factory.create(scope) { emptyMap() }.available)
+            // The app reads the same flag, each time.
+            assertFalse(koin.get<PageTranslateAvailability>().isAvailable)
             available = true
             assertTrue(factory.create(scope) { emptyMap() }.available)
+            assertTrue(koin.get<PageTranslateAvailability>().isAvailable)
 
             val detector = ModelManifest.detector.single()
             assertEquals("${root.absolutePath}/pagetranslate/models/${detector.name}", koin.get<ModelStore>().path(detector))

@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared.reader.translate
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -20,6 +21,7 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
@@ -167,7 +169,6 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
 }
 
 /** Step 2: one row per missing model with its size, licence and download progress. */
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 private fun ModelsStep(missing: List<ModelFile>, translation: ReaderTranslation) {
     val total = remember(missing) { fileSize(missing.sumOf { it.bytes }) }
@@ -177,21 +178,7 @@ private fun ModelsStep(missing: List<ModelFile>, translation: ReaderTranslation)
     val scope = rememberCoroutineScope()
 
     SheetTitle("Getting page models · $total")
-    missing.forEach { file ->
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(file.name, style = MaterialTheme.typography.bodyMedium)
-            Text(
-                "${fileSize(file.bytes)} · ${file.licence}",
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-            LinearWavyProgressIndicator(
-                progress = { progress[file.name] ?: 0f },
-                color = Lemon,
-                modifier = Modifier.fillMaxWidth(),
-            )
-        }
-    }
+    ModelRows(missing, progress)
     Text(
         "Downloaded once from Hugging Face and checked before use. Pages are read on this device.",
         style = MaterialTheme.typography.bodySmall,
@@ -218,6 +205,61 @@ private fun ModelsStep(missing: List<ModelFile>, translation: ReaderTranslation)
         },
     )
 }
+
+/**
+ * One row per missing model file: its name, size and licence, and its download progress
+ * ([progress] by file name, 0..1). With [onDownload] each row starts its own download: a row
+ * not started yet shows a Download button, then its bar and percent. Without it every row shows
+ * its bar (the reader's sheet downloads them all from one button).
+ */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ModelRows(
+    missing: List<ModelFile>,
+    progress: Map<String, Float>,
+    onDownload: ((ModelFile) -> Unit)? = null,
+) {
+    missing.forEach { file ->
+        val fraction = progress[file.name]
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(file.name, style = MaterialTheme.typography.bodyMedium)
+                    Text(
+                        "${fileSize(file.bytes)} · ${file.licence}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                if (onDownload != null) {
+                    AnimatedContent(fraction == null, label = "modelRow") { notStarted ->
+                        if (notStarted) {
+                            OutlinedButton(
+                                onClick = { onDownload(file) },
+                                modifier = Modifier.testTag(MODEL_DOWNLOAD_TAG + file.name),
+                            ) { Text("Download") }
+                        } else {
+                            Text(
+                                "${((fraction ?: 0f) * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+            if (onDownload == null || fraction != null) {
+                LinearWavyProgressIndicator(
+                    progress = { fraction ?: 0f },
+                    color = Lemon,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+    }
+}
+
+internal const val MODEL_DOWNLOAD_TAG = "modelDownload:"
 
 @Composable
 private fun TranslationSettingsStep(title: String, body: String, onOpenTranslationSettings: () -> Unit) {
