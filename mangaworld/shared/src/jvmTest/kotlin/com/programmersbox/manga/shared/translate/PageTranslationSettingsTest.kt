@@ -35,8 +35,17 @@ import com.programmersbox.manga.pagetranslate.stage.TextDetector
 import com.programmersbox.manga.pagetranslate.stage.TextReader
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
 import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import java.security.MessageDigest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -91,11 +100,37 @@ class PageTranslationSettingsTest {
 
     private fun install(vararg files: ModelFile) = files.forEach { File(models.path(it)).writeBytes(ByteArray(it.bytes.toInt())) }
 
-    private fun cachePage(bytes: Int) = File(cacheDir, "page1/clean.png").apply { parentFile.mkdirs() }.writeBytes(ByteArray(bytes))
+    /** A cached page dir of [bytes]; [usedAt] dates its page.json (none: a put still writing, dated by the dir). */
+    private fun cachePage(name: String, bytes: Int, usedAt: Long?) {
+        val dir = File(cacheDir, name).apply { mkdirs() }
+        File(dir, "clean.png").writeBytes(ByteArray(bytes))
+        if (usedAt != null) {
+            File(dir, "page.json").apply { writeText("{}") }.setLastModified(usedAt)
+            dir.setLastModified(usedAt)
+        }
+    }
 
-    private fun TestScope.viewModel(queue: ChapterTranslateQueue? = null): PageTranslationSettingsViewModel {
+    private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val notifier = DefaultInAppNotifier(notifierScope)
+    private fun banners() = notifier.banners.value.map { it.title }
+
+    /** Serves [bodies] by file name (404 otherwise) on the test scheduler. */
+    private fun TestScope.store(bodies: Map<String, ByteArray>) = ModelStore(
+        HttpClient(MockEngine(MockEngineConfig().apply {
+            dispatcher = StandardTestDispatcher(testScheduler)
+            addHandler { req ->
+                val body = bodies[req.url.encodedPath.substringAfterLast('/')]
+                if (body == null) respond("", HttpStatusCode.NotFound)
+                else respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, body.size.toString()))
+            }
+        })),
+        modelDir.path,
+        manifest,
+    )
+
+    private fun TestScope.viewModel(queue: ChapterTranslateQueue? = null, store: ModelStore = models): PageTranslationSettingsViewModel {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        return PageTranslationSettingsViewModel(models, stages, cache, queue, io = StandardTestDispatcher(testScheduler))
+        return PageTranslationSettingsViewModel(store, stages, cache, queue, notifier, io = StandardTestDispatcher(testScheduler))
             .also { viewModelStore.put("vm", it) }
     }
 
@@ -103,6 +138,7 @@ class PageTranslationSettingsTest {
     fun tearDown() {
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
+        notifierScope.cancel()
     }
 
     private fun PageTranslationSettingsViewModel.row(id: String) = state.value.groups.single { it.group.id == id }
@@ -206,8 +242,70 @@ class PageTranslationSettingsTest {
     }
 
     @Test
+    fun delete_doubleTap_deletesOnce() = runTest {
+        install(detector)
+        val vm = viewModel()
+        advanceUntilIdle()
+        val group = vm.row("detector").group
+
+        vm.delete(group)
+        vm.delete(group)
+        advanceUntilIdle()
+
+        assertEquals(1, stages.released.size)
+        assertEquals(listOf("Text finder deleted"), banners())
+        assertFalse(vm.row("detector").installed)
+    }
+
+    @Test
+    fun download_progressWeightedBySize_thenInstalled() = runTest {
+        val bodies = japanese.associate { it.name to ByteArray(it.bytes.toInt()) { 7 } }
+        val reader = ModelGroup("japaneseReader", "Japanese reader", japanese.map { it.copy(sha256 = sha(bodies.getValue(it.name))) })
+        val store = store(bodies)
+        val vm = viewModel(store = store)
+        advanceUntilIdle()
+        val seen = mutableListOf<Float?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            vm.state.collect { s -> s.groups.firstOrNull { it.group.id == "japaneseReader" }?.progress.let { if (seen.lastOrNull() != it || seen.isEmpty()) seen += it } }
+        }
+
+        vm.download(reader)
+        advanceUntilIdle()
+
+        // ja.onnx is 20 of the 25 bytes: done with it is 80 %.
+        assertEquals(listOf(null, 0f, 0.8f, 1f, null), seen)
+        assertTrue(store.installed(reader))
+        assertTrue(vm.row("japaneseReader").installed)
+        assertTrue(banners().isEmpty())
+    }
+
+    @Test
+    fun download_failed_showsBanner_andClearsProgress() = runTest {
+        val vm = viewModel(store = store(emptyMap()))
+        advanceUntilIdle()
+
+        vm.download(vm.row("detector").group)
+        advanceUntilIdle()
+
+        assertEquals(listOf("Couldn't download Text finder"), banners())
+        assertNull(vm.row("detector").progress)
+        assertFalse(vm.row("detector").installed)
+    }
+
+    @Test
+    fun groupFraction_weightsBySize() {
+        val group = ModelGroup("g", "G", listOf(ModelFile("a", 30, "", ""), ModelFile("b", 10, "", "")))
+        assertEquals(0f, groupFraction(group, emptyMap()))
+        assertEquals(0.375f, groupFraction(group, mapOf("a" to 0.5f)))
+        assertEquals(0.875f, groupFraction(group, mapOf("a" to 1f, "b" to 0.5f)))
+    }
+
+    @Test
     fun clear_needsConfirm_thenEmptiesCacheOnly() = runTest {
-        cachePage(4096)
+        val now = System.currentTimeMillis()
+        cachePage("old", 4 shl 20, usedAt = now - 60 * 60_000)
+        cachePage("onScreen", 1000, usedAt = now)
+        cachePage("writing", 500, usedAt = null)
         val chapter = ChapterStore(tmp().path).apply {
             begin(ChapterTranslationInfo(chapterUrl = "c", itemUrl = "i", source = "ja", target = "en", pages = 1))
             this.cache.put(
@@ -218,12 +316,13 @@ class PageTranslationSettingsTest {
         }
         val vm = viewModel()
         advanceUntilIdle()
-        assertEquals(4096L, vm.state.value.cacheBytes)
+        val before = vm.state.value.cacheBytes
+        assertTrue(before > 4 shl 20)
 
         vm.askClear()
         assertTrue(vm.state.value.confirmingClear)
         advanceUntilIdle()
-        assertTrue(cacheDir.exists(), "asking clears nothing")
+        assertTrue(File(cacheDir, "old").exists(), "asking clears nothing")
         vm.cancelClear()
         assertFalse(vm.state.value.confirmingClear)
 
@@ -232,11 +331,20 @@ class PageTranslationSettingsTest {
         advanceUntilIdle()
 
         assertFalse(vm.state.value.confirmingClear)
-        assertEquals(0L, vm.state.value.cacheBytes)
-        assertFalse(cacheDir.exists())
+        assertFalse(File(cacheDir, "old").exists())
+        assertTrue(File(cacheDir, "onScreen/clean.png").exists(), "a page used within PROTECT stays")
+        assertTrue(File(cacheDir, "writing/clean.png").exists(), "a put in flight stays")
+        assertEquals(cache.sizeBytes(), vm.state.value.cacheBytes)
+        assertTrue(vm.state.value.cacheBytes in 1500L..before - (4 shl 20))
+        assertEquals(listOf("Cleared 4 MB · translated chapters stay"), banners())
         assertEquals("en", chapter.info()?.target, "the chapter's store stays")
         assertTrue(chapter.cache.get("file:///x/000.png", "en") != null)
+    }
 
+    @Test
+    fun clear_nothingCached_noConfirm() = runTest {
+        val vm = viewModel()
+        advanceUntilIdle()
         vm.askClear()
         assertFalse(vm.state.value.confirmingClear, "nothing to clear")
     }
@@ -287,6 +395,17 @@ class PageTranslationSettingsTest {
         onNodeWithText("0 MB").assertDoesNotExist()
         mainClock.advanceTimeBy(700)
         onNodeWithText("0 MB").assertIsDisplayed()
+
+        // Pages kept by a clear: it counts down to what is left, not to 0.
+        state = state.copy(cacheBytes = 142L shl 20)
+        mainClock.advanceTimeBy(50) // growth snaps; a frame for the effect, one to draw it
+        onNodeWithText("142 MB").assertIsDisplayed()
+        state = state.copy(cacheBytes = 12L shl 20)
+        mainClock.advanceTimeBy(300)
+        onNodeWithText("142 MB").assertDoesNotExist()
+        onNodeWithText("12 MB").assertDoesNotExist()
+        mainClock.advanceTimeBy(700)
+        onNodeWithText("12 MB").assertIsDisplayed()
     }
 
     @Composable
@@ -313,4 +432,6 @@ class PageTranslationSettingsTest {
         assertFalse(vm.state.value.chapterRunning)
         assertNull(vm.row("cleaner").progress)
     }
+
+    private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }
 }

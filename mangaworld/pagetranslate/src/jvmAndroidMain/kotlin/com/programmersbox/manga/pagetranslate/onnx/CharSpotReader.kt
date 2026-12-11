@@ -7,7 +7,6 @@
 package com.programmersbox.manga.pagetranslate.onnx
 
 import ai.onnxruntime.OnnxTensor
-import ai.onnxruntime.OrtSession
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelFile
@@ -59,12 +58,11 @@ class CharSpotReader(
 
     override suspend fun read(image: PixelImage, bubbles: List<Bubble>): List<Bubble> = withContext(Dispatchers.Default) {
         if (bubbles.isEmpty()) return@withContext bubbles
-        val graph = sessions.session(model)
         val vocab = vocabulary
         bubbles.map { bubble ->
             ensureActive()
             val text = try {
-                readOne(graph, vocab, image, bubble)
+                readOne(vocab, image, bubble)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -87,22 +85,24 @@ class CharSpotReader(
         return COMBO.getOrElse(index - vocabPad) { "" }
     }
 
-    private fun readOne(graph: OrtSession, vocab: List<String>, source: PixelImage, bubble: Bubble): String {
+    private fun readOne(vocab: List<String>, source: PixelImage, bubble: Bubble): String {
         val crop = source.crop(bubble.text, minSide = 2) ?: return ""
         val grid = gridFor(crop.width, crop.height)
         val input = preprocess(crop, grid)
         val shape = longArrayOf(1, 3, grid.height.toLong(), grid.width.toLong())
-        return OnnxTensor.createTensor(sessions.environment, input, shape).use { tensor ->
-            graph.run(mapOf(graph.inputNames.first() to tensor)).use { output ->
-                val ids = (output.get(IDS_SLOT) as OnnxTensor).longBuffer
-                val order = (output.get(ORDER_SLOT) as OnnxTensor).longBuffer
-                val text = StringBuilder(order.remaining())
-                while (order.hasRemaining()) {
-                    val slot = order.get()
-                    if (slot < 0 || slot >= ids.capacity()) continue
-                    text.append(character(vocab, ids.get(slot.toInt())))
+        return sessions.withSession(model) { graph ->
+            OnnxTensor.createTensor(sessions.environment, input, shape).use { tensor ->
+                graph.run(mapOf(graph.inputNames.first() to tensor)).use { output ->
+                    val ids = (output.get(IDS_SLOT) as OnnxTensor).longBuffer
+                    val order = (output.get(ORDER_SLOT) as OnnxTensor).longBuffer
+                    val text = StringBuilder(order.remaining())
+                    while (order.hasRemaining()) {
+                        val slot = order.get()
+                        if (slot < 0 || slot >= ids.capacity()) continue
+                        text.append(character(vocab, ids.get(slot.toInt())))
+                    }
+                    text.toString().trim()
                 }
-                text.toString().trim()
             }
         }
     }

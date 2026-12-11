@@ -16,6 +16,8 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
 import java.io.ByteArrayOutputStream
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import kotlin.concurrent.thread
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -87,6 +89,41 @@ class OnnxSessionsTest {
         assertEquals(listOf(1f), second.runIdentity(real))
         assertEquals(listOf("identity.onnx", "identity.onnx"), opened)
         real.evict(ModelManifest.cleaner.single()) // never opened: nothing to do
+        real.close()
+    }
+
+    @Test
+    fun evict_waitsForRunInProgress_thenCloses() {
+        val model = File(createTempDirectory("osw").toFile().also { it.deleteOnExit() }, "identity.onnx")
+        model.writeBytes(identityModel())
+        val file = ModelFile("identity.onnx", model.length(), "", "test")
+        val real = OnnxSessions { model.path }
+        val entered = CountDownLatch(1)
+        val finish = CountDownLatch(1)
+        var during: List<Float>? = null
+        var used: OrtSession? = null
+
+        val run = thread(isDaemon = true) {
+            real.withSession(file) { session ->
+                used = session
+                entered.countDown()
+                finish.await()
+                during = session.runIdentity(real) // evict is waiting: the session is still open
+            }
+        }
+        entered.await()
+        val evicting = thread(isDaemon = true) { real.evict(file) }
+        // Parked on the write lock while the run holds the read lock.
+        while (evicting.isAlive && evicting.state != Thread.State.WAITING) Thread.onSpinWait()
+        assertTrue(evicting.isAlive, "evict returned while a run held the session")
+
+        finish.countDown()
+        run.join()
+        evicting.join()
+
+        assertEquals(listOf(1f), during)
+        assertFailsWith<IllegalStateException> { used!!.runIdentity(real) }
+        assertEquals(listOf(1f), real.withSession(file) { it.runIdentity(real) }, "the next use opens it again")
         real.close()
     }
 

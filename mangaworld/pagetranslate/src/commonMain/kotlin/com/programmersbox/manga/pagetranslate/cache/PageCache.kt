@@ -124,6 +124,9 @@ class PageCache(
 
     fun clearAll() = deleteRecursively(dir)
 
+    /** Deletes every page except those used in the last [PROTECT] (on screen in a reader, or still being written). */
+    fun clearUnused() = trim(0, protectAfter = now() - PROTECT.inWholeMilliseconds)
+
     companion object {
         const val CAP_BYTES = 300L shl 20
         const val LOW_SPACE = 1L shl 30

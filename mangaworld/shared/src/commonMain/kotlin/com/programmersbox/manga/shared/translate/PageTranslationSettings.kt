@@ -63,6 +63,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -91,7 +92,8 @@ data class PageTranslationSettingsState(
 /**
  * Settings › Translation models › Page translation: the page models (Download / Delete) and the
  * translated-pages cache (Clear). Delete is refused while a chapter is queued or translating;
- * Clear empties the app's page cache only, never a chapter's own store.
+ * Clear empties the app's page cache only (pages used in the last few minutes stay), never a
+ * chapter's own store.
  */
 class PageTranslationSettingsViewModel(
     private val models: ModelStore,
@@ -103,6 +105,9 @@ class PageTranslationSettingsViewModel(
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(PageTranslationSettingsState())
+
+    /** Groups being deleted, so a second tap doesn't delete (and announce) again. */
+    private val deleting = mutableSetOf<String>()
     val state: StateFlow<PageTranslationSettingsState> = _state.asStateFlow()
 
     init {
@@ -133,12 +138,11 @@ class PageTranslationSettingsViewModel(
         setRow(group) { it.copy(progress = 0f) }
         viewModelScope.launch {
             val fractions = mutableMapOf<String, Float>()
-            models.download(group).throttled().collect { event ->
+            models.download(group).throttled().flowOn(io).collect { event ->
                 when (event) {
                     is ModelDownload.Progress -> {
                         fractions[event.file] = event.fraction
-                        val done = group.files.sumOf { (fractions[it.name] ?: 0f).toDouble() * it.bytes }
-                        setRow(group) { it.copy(progress = (done / group.bytes).toFloat()) }
+                        setRow(group) { it.copy(progress = groupFraction(group, fractions)) }
                     }
 
                     is ModelDownload.Failed -> notifier?.error("Couldn't download ${group.label}", event.message)
@@ -153,14 +157,19 @@ class PageTranslationSettingsViewModel(
     /** No confirm step; refused while a chapter is translating or the model downloads. */
     fun delete(group: ModelGroup) {
         val row = row(group) ?: return
-        if (_state.value.chapterRunning || row.progress != null || !row.installed) return
+        if (_state.value.chapterRunning || row.progress != null || !row.installed || !deleting.add(group.id)) return
         viewModelScope.launch {
-            withContext(io) {
-                stages.release(group.files)
-                models.delete(group)
+            try {
+                withContext(io) {
+                    // Waits for any page still running on these models.
+                    stages.release(group.files)
+                    models.delete(group)
+                }
+                setRow(group) { it.copy(installed = false) }
+                notifier?.info("${group.label} deleted")
+            } finally {
+                deleting.remove(group.id)
             }
-            setRow(group) { it.copy(installed = false) }
-            notifier?.info("${group.label} deleted")
         }
     }
 
@@ -169,15 +178,15 @@ class PageTranslationSettingsViewModel(
     fun cancelClear() = _state.update { it.copy(confirmingClear = false) }
 
     fun confirmClear() {
-        val cleared = _state.value.cacheBytes
         _state.update { it.copy(confirmingClear = false) }
         viewModelScope.launch {
-            val left = withContext(io) {
-                cache.clearAll()
-                cache.sizeBytes()
+            val (before, left) = withContext(io) {
+                val before = cache.sizeBytes()
+                cache.clearUnused()
+                before to cache.sizeBytes()
             }
             _state.update { it.copy(cacheBytes = left) }
-            notifier?.info("Cleared ${cacheMb(cleared)} MB · translated chapters stay")
+            notifier?.info("Cleared ${cacheMb(before - left)} MB · translated chapters stay")
         }
     }
 
@@ -186,6 +195,10 @@ class PageTranslationSettingsViewModel(
     private fun setRow(group: ModelGroup, change: (GroupRow) -> GroupRow) =
         _state.update { s -> s.copy(groups = s.groups.map { if (it.group.id == group.id) change(it) else it }) }
 }
+
+/** How much of [group] is downloaded, weighted by file size; [fractions] by file name. */
+internal fun groupFraction(group: ModelGroup, fractions: Map<String, Float>): Float =
+    (group.files.sumOf { (fractions[it.name] ?: 0f).toDouble() * it.bytes } / group.bytes).toFloat()
 
 /** Whole MB as the cap counts them (MiB), rounded. */
 internal fun cacheMb(bytes: Long): Long = (bytes + (1L shl 19)) shr 20
@@ -416,11 +429,11 @@ private fun CacheCard(
     onConfirmClear: () -> Unit,
     modifier: Modifier,
 ) {
-    // Counts down to 0 after a clear; any other change shows at once.
+    // Counts down after a clear (to what stays); growth shows at once.
     val shown = remember { Animatable(state.cacheBytes.toFloat()) }
     LaunchedEffect(state.cacheBytes) {
-        if (state.cacheBytes == 0L && shown.value > 0f) shown.animateTo(0f, tween(800, easing = EaseOutCubic))
-        else shown.snapTo(state.cacheBytes.toFloat())
+        val target = state.cacheBytes.toFloat()
+        if (target < shown.value) shown.animateTo(target, tween(800, easing = EaseOutCubic)) else shown.snapTo(target)
     }
     val shownBytes = shown.value.toLong()
     Surface(

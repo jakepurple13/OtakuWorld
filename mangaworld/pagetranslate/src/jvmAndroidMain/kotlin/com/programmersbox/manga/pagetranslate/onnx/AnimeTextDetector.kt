@@ -36,7 +36,6 @@ internal class AnimeTextDetector(
 ) {
 
     fun detect(source: PixelImage): List<Box> {
-        val graph = sessions.session(file)
         val side = sideFor(source.width, source.height)
         val scale = min(side.toFloat() / source.width, side.toFloat() / source.height)
         val scaledWidth = (source.width * scale).roundToInt().coerceAtLeast(1)
@@ -46,16 +45,18 @@ internal class AnimeTextDetector(
         val input = nchwInput(source, side, padX, padY, scaledWidth, scaledHeight, PAD)
 
         val shape = longArrayOf(1, 3, side.toLong(), side.toLong())
-        val hits = OnnxTensor.createTensor(sessions.environment, input, shape).use { tensor ->
-            graph.run(mapOf(graph.inputNames.first() to tensor)).use { output ->
-                val value = output.get(0) as OnnxTensor
-                val shapeOut = value.info.shape
-                // [1, 4 + classes, anchors]
-                val channels = shapeOut[1].toInt()
-                val anchors = shapeOut[2].toInt()
-                val data = FloatArray(channels * anchors)
-                value.floatBuffer.get(data)
-                decode(data, anchors, scale, padX, padY, source.width, source.height)
+        val hits = sessions.withSession(file) { graph ->
+            OnnxTensor.createTensor(sessions.environment, input, shape).use { tensor ->
+                graph.run(mapOf(graph.inputNames.first() to tensor)).use { output ->
+                    val value = output.get(0) as OnnxTensor
+                    val shapeOut = value.info.shape
+                    // [1, 4 + classes, anchors]
+                    val channels = shapeOut[1].toInt()
+                    val anchors = shapeOut[2].toInt()
+                    val data = FloatArray(channels * anchors)
+                    value.floatBuffer.get(data)
+                    decode(data, anchors, scale, padX, padY, source.width, source.height)
+                }
             }
         }
         return if (dropCombinedBoxes) dropDuplicates(hits) else hits

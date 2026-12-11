@@ -32,28 +32,29 @@ internal class ComicBubbleDetector(
 ) {
 
     fun detect(source: PixelImage): List<Box> {
-        val graph = sessions.session(file)
         val env = sessions.environment
         val input = nchwInput(source, SIDE, 0, 0, SIDE, SIDE, pad = 0)
-        OnnxTensor.createTensor(env, input, longArrayOf(1, 3, SIDE.toLong(), SIDE.toLong())).use { tensor ->
-            OnnxTensor.createTensor(
-                env,
-                LongBuffer.wrap(longArrayOf(source.width.toLong(), source.height.toLong())),
-                longArrayOf(1, 2),
-            ).use { sizes ->
-                graph.run(mapOf("images" to tensor, "orig_target_sizes" to sizes)).use { output ->
-                    // The graph's outputs are ordered labels, boxes, scores.
-                    val labels = (output.get(0) as OnnxTensor).longBuffer
-                    val boxes = (output.get(1) as OnnxTensor).floatBuffer
-                    val scores = (output.get(2) as OnnxTensor).floatBuffer
-                    val count = scores.remaining()
-                    val labelData = LongArray(count)
-                    val boxData = FloatArray(count * 4)
-                    val scoreData = FloatArray(count)
-                    labels.get(labelData)
-                    boxes.get(boxData)
-                    scores.get(scoreData)
-                    return collect(labelData, boxData, scoreData, source.width, source.height)
+        return sessions.withSession(file) { graph ->
+            OnnxTensor.createTensor(env, input, longArrayOf(1, 3, SIDE.toLong(), SIDE.toLong())).use { tensor ->
+                OnnxTensor.createTensor(
+                    env,
+                    LongBuffer.wrap(longArrayOf(source.width.toLong(), source.height.toLong())),
+                    longArrayOf(1, 2),
+                ).use { sizes ->
+                    graph.run(mapOf("images" to tensor, "orig_target_sizes" to sizes)).use { output ->
+                        // The graph's outputs are ordered labels, boxes, scores.
+                        val labels = (output.get(0) as OnnxTensor).longBuffer
+                        val boxes = (output.get(1) as OnnxTensor).floatBuffer
+                        val scores = (output.get(2) as OnnxTensor).floatBuffer
+                        val count = scores.remaining()
+                        val labelData = LongArray(count)
+                        val boxData = FloatArray(count * 4)
+                        val scoreData = FloatArray(count)
+                        labels.get(labelData)
+                        boxes.get(boxData)
+                        scores.get(scoreData)
+                        collect(labelData, boxData, scoreData, source.width, source.height)
+                    }
                 }
             }
         }
