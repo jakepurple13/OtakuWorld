@@ -53,17 +53,18 @@ data class StagedReader(
 /** The response validators of a download, for later update checks. */
 internal class Fetched(val etag: String?, val lastModified: String?, val bytes: Long)
 
-internal fun tooBig(name: String) = "$name is over ${MAX_READER_FILE_BYTES shr 20} MB."
+internal fun tooBig(name: String, max: Long) = "$name is over ${max shr 20} MB."
 
 /**
  * Streams [url] into [target] through `<target>.part`, reporting bytes to [onBytes]. Throws with
- * a message to show on HTTP errors and files over [MAX_READER_FILE_BYTES]; the part file is
- * deleted on any failure or cancellation.
+ * a message to show on HTTP errors and files over [max] bytes; the part file is deleted on any
+ * failure or cancellation.
  */
 internal suspend fun HttpClient.fetchTo(
     url: String,
     name: String,
     target: String,
+    max: Long,
     onBytes: suspend (done: Long, total: Long?) -> Unit,
 ): Fetched {
     val part = "$target.part"
@@ -71,9 +72,9 @@ internal suspend fun HttpClient.fetchTo(
         val fetched = prepareGet(url).execute { response ->
             if (!response.status.isSuccess()) error("Download failed (HTTP ${response.status.value}).")
             val total = response.contentLength()
-            if (total != null && total > MAX_READER_FILE_BYTES) error(tooBig(name))
+            if (total != null && total > max) error(tooBig(name, max))
             val channel = response.bodyAsChannel()
-            val done = openSink(part).copyFrom(name, total, onBytes) { buf -> channel.readAvailable(buf, 0, buf.size) }
+            val done = openSink(part).copyFrom(name, total, max, onBytes) { buf -> channel.readAvailable(buf, 0, buf.size) }
             Fetched(response.headers[HttpHeaders.ETag], response.headers[HttpHeaders.LastModified], done)
         }
         moveAtomically(part, target)
@@ -89,13 +90,14 @@ internal suspend fun PlatformFile.copyTo(
     name: String,
     target: String,
     total: Long?,
+    max: Long,
     onBytes: suspend (done: Long, total: Long?) -> Unit,
 ) {
-    if (total != null && total > MAX_READER_FILE_BYTES) error(tooBig(name))
+    if (total != null && total > max) error(tooBig(name, max))
     val part = "$target.part"
     try {
         source().buffered().use { input ->
-            openSink(part).copyFrom(name, total, onBytes) { buf -> input.readAtMostTo(buf, 0, buf.size) }
+            openSink(part).copyFrom(name, total, max, onBytes) { buf -> input.readAtMostTo(buf, 0, buf.size) }
         }
         moveAtomically(part, target)
     } catch (e: Throwable) {
@@ -104,10 +106,11 @@ internal suspend fun PlatformFile.copyTo(
     }
 }
 
-/** Writes what [read] gives (-1 at the end) into this sink in 64 KiB steps, then closes it; returns the byte count. */
+/** Writes what [read] gives (-1 at the end) into this sink in 64 KiB steps, up to [max] bytes, then closes it; returns the byte count. */
 private suspend fun ByteSink.copyFrom(
     name: String,
     total: Long?,
+    max: Long,
     onBytes: suspend (done: Long, total: Long?) -> Unit,
     read: suspend (ByteArray) -> Int,
 ): Long {
@@ -120,7 +123,7 @@ private suspend fun ByteSink.copyFrom(
             if (n < 0) break
             if (n == 0) continue
             done += n
-            if (done > MAX_READER_FILE_BYTES) error(tooBig(name))
+            if (done > max) error(tooBig(name, max))
             write(buf, 0, n)
             onBytes(done, total)
         }

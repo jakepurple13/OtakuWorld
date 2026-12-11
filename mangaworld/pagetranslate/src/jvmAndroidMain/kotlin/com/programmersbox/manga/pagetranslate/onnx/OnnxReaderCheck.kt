@@ -61,9 +61,10 @@ class OnnxReaderCheck(private val letterer: Letterer) : ReaderCheck {
     private fun readBlankLine(sessions: OnnxSessions, session: OrtSession): Array<FloatArray> {
         val inputShape = (session.inputInfo.values.first().info as? TensorInfo)?.shape
         val height = inputShape?.getOrNull(2)?.takeIf { it > 0 } ?: PaddleReader.HEIGHT.toLong()
-        val shape = longArrayOf(1, 3, height, BLANK_WIDTH)
+        val width = inputShape?.getOrNull(3)?.takeIf { it > 0 } ?: BLANK_WIDTH
+        val shape = longArrayOf(1, 3, height, width)
         // White, after the reader's (x / 255 - 0.5) / 0.5.
-        val input = FloatArray((3 * height * BLANK_WIDTH).toInt()) { 1f }
+        val input = FloatArray((3 * height * width).toInt()) { 1f }
         return OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
             session.run(mapOf(session.inputNames.first() to tensor)).use { result ->
                 @Suppress("UNCHECKED_CAST")

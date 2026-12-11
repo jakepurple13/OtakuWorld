@@ -46,3 +46,6 @@ const val READER_FILES_MISSING = "Reader files are missing. Add the reader again
 
 /** Largest model or dictionary file a reader may use. */
 const val MAX_READER_FILE_BYTES = 300L shl 20
+
+/** Largest dictionary file a reader may use; real ones are well under 1 MB. */
+const val MAX_DICTIONARY_BYTES = 16L shl 20

@@ -51,14 +51,25 @@ class UserReaderInstaller(
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
+    /**
+     * Staging (`*.tmp`) and replaced (`*.old`) folders an earlier run left behind (the app quit
+     * mid-add or mid-replace), deleted once on first use, before this installer stages anything.
+     */
+    private val sweepOnce: Unit by lazy {
+        listDirNames("$modelsDir/readers")
+            .filter { it.endsWith(".tmp") || it.endsWith(".old") }
+            .forEach { deleteRecursively("$modelsDir/readers/$it") }
+    }
+
     /** What [url] holds: a Hugging Face folder's files, one `.onnx` model, or why it can't be used. */
     suspend fun lookUp(url: String): LinkLookup {
-        val hf = parseHfLink(url)
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("https://")) return LinkLookup.Failed("Use an https link.")
+        val hf = parseHfLink(trimmed)
         if (hf == null || !hf.isFolder) {
-            val fileUrl = hf?.resolveUrl(hf.path) ?: url.trim()
+            val fileUrl = hf?.resolveUrl(hf.path) ?: trimmed
             val name = fileName(hf?.path ?: fileUrl.substringBefore('#').substringBefore('?'))
-            val isWebLink = fileUrl.startsWith("https://") || fileUrl.startsWith("http://")
-            return if (isWebLink && name.endsWith(".onnx", ignoreCase = true)) {
+            return if (name.endsWith(".onnx", ignoreCase = true)) {
                 LinkLookup.SingleModel(RemoteFile(name, fileUrl, null))
             } else {
                 LinkLookup.Failed(NOT_A_READER_LINK)
@@ -83,17 +94,9 @@ class UserReaderInstaller(
 
     /** Downloads [model] and [dictionary] into a new staging folder: Bytes per file, then Staged or Failed. */
     fun download(model: RemoteFile, dictionary: RemoteFile): Flow<InstallProgress> = stage(model.name, dictionary.name) { dir ->
-        for (file in listOf(model, dictionary)) {
-            if ((file.bytes ?: 0) > MAX_READER_FILE_BYTES) error(tooBig(file.name))
-        }
-        val modelName = safeName(model.name)
-        val fetched = client.fetchTo(model.url, model.name, "$dir/$modelName") { done, total ->
-            emit(InstallProgress.Bytes(model.name, done, total ?: model.bytes))
-        }
-        val dictionaryName = safeName(dictionary.name)
-        client.fetchTo(dictionary.url, dictionary.name, "$dir/$dictionaryName") { done, total ->
-            emit(InstallProgress.Bytes(dictionary.name, done, total ?: dictionary.bytes))
-        }
+        if ((dictionary.bytes ?: 0) > MAX_DICTIONARY_BYTES) error(tooBig(dictionary.name, MAX_DICTIONARY_BYTES))
+        val (modelName, fetched) = fetch(model, dir, MAX_READER_FILE_BYTES)
+        val (dictionaryName, _) = fetch(dictionary, dir, MAX_DICTIONARY_BYTES)
         StagedReader(
             dir = dir,
             model = modelName,
@@ -103,17 +106,77 @@ class UserReaderInstaller(
         )
     }
 
+    /**
+     * Downloads [model] and copies a picked [dictionary] into a new staging folder, like [download].
+     * The reader's link has no dictionary URL (empty): an update downloads the model only.
+     */
+    fun download(model: RemoteFile, dictionary: PlatformFile): Flow<InstallProgress> = stage(model.name, dictionary.name) { dir ->
+        val dictionaryName = copy(dictionary, dir, MAX_DICTIONARY_BYTES)
+        val (modelName, fetched) = fetch(model, dir, MAX_READER_FILE_BYTES)
+        StagedReader(
+            dir = dir,
+            model = modelName,
+            dictionary = dictionaryName,
+            source = ReaderSource.Link(model.url, dictionaryUrl = "", fetched.etag, fetched.lastModified, fetched.bytes),
+            guessedLanguages = guessLanguages(model.name, dictionary.name, model.url.substringAfter("://").substringAfter('/')),
+        )
+    }
+
     /** Copies picked files into a new staging folder (the originals are untouched), like [download]. */
     fun import(model: PlatformFile, dictionary: PlatformFile): Flow<InstallProgress> = stage(model.name, dictionary.name) { dir ->
-        val modelName = safeName(model.name)
-        model.copyTo(model.name, "$dir/$modelName", model.size()) { done, total ->
-            emit(InstallProgress.Bytes(model.name, done, total))
-        }
-        val dictionaryName = safeName(dictionary.name)
-        dictionary.copyTo(dictionary.name, "$dir/$dictionaryName", dictionary.size()) { done, total ->
-            emit(InstallProgress.Bytes(dictionary.name, done, total))
-        }
+        val modelName = copy(model, dir, MAX_READER_FILE_BYTES)
+        val dictionaryName = copy(dictionary, dir, MAX_DICTIONARY_BYTES)
         StagedReader(dir, modelName, dictionaryName, ReaderSource.Files, guessLanguages(model.name, dictionary.name))
+    }
+
+    /** Streams [file] into [dir] under a safe name, at most [max] bytes; returns the name and the response validators. */
+    private suspend fun FlowCollector<InstallProgress>.fetch(file: RemoteFile, dir: String, max: Long): Pair<String, Fetched> {
+        if ((file.bytes ?: 0) > max) error(tooBig(file.name, max))
+        val name = safeName(file.name)
+        val fetched = client.fetchTo(file.url, file.name, "$dir/$name", max) { done, total ->
+            emit(InstallProgress.Bytes(file.name, done, total ?: file.bytes))
+        }
+        return name to fetched
+    }
+
+    /** Copies a picked [file] into [dir] under a safe name, at most [max] bytes; returns the name. */
+    private suspend fun FlowCollector<InstallProgress>.copy(file: PlatformFile, dir: String, max: Long): String {
+        val name = safeName(file.name)
+        file.copyTo(file.name, "$dir/$name", file.size(), max) { done, total ->
+            emit(InstallProgress.Bytes(file.name, done, total))
+        }
+        return name
+    }
+
+    /**
+     * A dictionary link (`.txt` or `.json`, https only; Hugging Face file pages resolve to the
+     * file) with its size from a HEAD request when the server gives one. Null for other links.
+     */
+    suspend fun remoteFile(url: String): RemoteFile? {
+        val trimmed = url.trim()
+        if (!trimmed.startsWith("https://")) return null
+        val hf = parseHfLink(trimmed)
+        if (hf != null && hf.isFolder) return null
+        val fileUrl = hf?.resolveUrl(hf.path) ?: trimmed
+        val name = fileName(hf?.path ?: trimmed.substringBefore('#').substringBefore('?'))
+        if (!name.isDictionaryName()) return null
+        val bytes = try {
+            client.head(fileUrl).takeIf { it.status.isSuccess() }?.contentLength()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            null
+        }
+        return RemoteFile(name, fileUrl, bytes)
+    }
+
+    /**
+     * Deletes [reader]: its sessions are released first, then its metadata and files removed
+     * under the same lock.
+     */
+    suspend fun delete(reader: UserReader) = withContext(Dispatchers.IO) {
+        sweepOnce
+        release(listOf(reader.modelFile, reader.dictionaryFile)) { store.delete(reader.id) }
     }
 
     /** Runs the [ReaderCheck]s on [staged]'s files. */
@@ -129,6 +192,7 @@ class UserReaderInstaller(
      */
     suspend fun commit(staged: StagedReader, name: String, languages: List<String>, replacing: String? = null): UserReader =
         withContext(Dispatchers.IO) {
+            sweepOnce
             val old = replacing?.let { id -> store.readers.value.first { it.id == id } }
             val id = old?.id ?: staged.dir.substringAfterLast('/').removeSuffix(".tmp")
             val now = clock()
@@ -161,9 +225,9 @@ class UserReaderInstaller(
                         throw e
                     }
                 }
-                deleteRecursively(previous)
             }
             store.save(reader)
+            if (old != null) deleteRecursively("$target.old")
             reader
         }
 
@@ -172,7 +236,7 @@ class UserReaderInstaller(
 
     /**
      * Asks a link reader's model URL (HEAD) whether it changed since it was saved: the ETag,
-     * Last-Modified or size differs. The new model, or null when unchanged or not a link reader.
+     * Last-Modified or size differs (a weak `W/` ETag compares as its strong form). The new model, or null when unchanged or not a link reader.
      * Throws on network and HTTP errors.
      */
     suspend fun checkForUpdate(reader: UserReader): RemoteFile? {
@@ -180,7 +244,7 @@ class UserReaderInstaller(
         val response = client.head(source.modelUrl)
         if (!response.status.isSuccess()) error("Update check failed (HTTP ${response.status.value}).")
         val length = response.contentLength()
-        val changed = differs(source.etag, response.headers[HttpHeaders.ETag]) ||
+        val changed = differs(source.etag?.removePrefix("W/"), response.headers[HttpHeaders.ETag]?.removePrefix("W/")) ||
             differs(source.lastModified, response.headers[HttpHeaders.LastModified]) ||
             differs(source.modelBytes, length)
         return if (changed) RemoteFile(fileName(source.modelUrl.substringBefore('?')), source.modelUrl, length) else null
@@ -197,6 +261,7 @@ class UserReaderInstaller(
         dictionaryName: String,
         fill: suspend FlowCollector<InstallProgress>.(dir: String) -> StagedReader,
     ): Flow<InstallProgress> = flow {
+        sweepOnce
         val dir = "$modelsDir/readers/${store.newId()}.tmp"
         val reader = try {
             if (!modelName.endsWith(".onnx", ignoreCase = true)) error("Pick an .onnx model.")

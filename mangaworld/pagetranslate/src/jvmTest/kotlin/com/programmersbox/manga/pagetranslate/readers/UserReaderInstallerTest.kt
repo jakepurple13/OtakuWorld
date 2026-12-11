@@ -13,6 +13,7 @@ import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.writeFully
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.last
@@ -306,5 +307,129 @@ class UserReaderInstallerTest {
         assertEquals("https://example.com/korean/rec.onnx", changed.url)
 
         assertNull(serving(mapOf("rec.onnx" to modelBytes), etag = "\"a\"").checkForUpdate(reader))
+        // A weak ETag for the same file is no update.
+        assertNull(serving(mapOf("rec.onnx" to modelBytes), etag = "W/\"a\"").checkForUpdate(reader))
+    }
+
+    @Test
+    fun deleteReleasesSessionsBeforeRemovingFiles() = runTest {
+        val first = serving(mapOf("rec.onnx" to modelBytes, "dict.txt" to dictText.encodeToByteArray()))
+        val reader = first.commit(
+            assertIs<InstallProgress.Staged>(first.download(remote("rec.onnx"), remote("dict.txt")).last()).reader,
+            "Korean", listOf("ko"),
+        )
+        val seen = mutableListOf<String>()
+        val installer = UserReaderInstaller(
+            store, HttpClient(MockEngine { error("no request expected") }), PassingCheck, modelsDir,
+            release = { files, then ->
+                seen += "release ${files.map { it.name }}, files there: ${store.hasFiles(reader)}"
+                then()
+                seen += "after, files there: ${store.hasFiles(reader)}"
+            },
+        )
+
+        installer.delete(reader)
+
+        assertEquals(
+            listOf("release [${reader.model}, ${reader.dictionary}], files there: true", "after, files there: false"),
+            seen,
+        )
+        assertTrue(store.readers.value.isEmpty())
+        assertEquals(emptyList(), readerDirs())
+    }
+
+    @Test
+    fun remoteFileAcceptsOnlyHttpsDictionaryLinks() = runTest {
+        var headed: String? = null
+        val installer = installer { req ->
+            headed = req.url.toString()
+            assertEquals(HttpMethod.Head, req.method)
+            respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "47451"))
+        }
+
+        val dict = assertNotNull(installer.remoteFile("https://huggingface.co/someone/ppocr-onnx/blob/main/korean/dict.txt"))
+        assertEquals(RemoteFile("dict.txt", "https://huggingface.co/someone/ppocr-onnx/resolve/main/korean/dict.txt", 47451), dict)
+        assertEquals(dict.url, headed)
+        assertEquals("keys.json", installer.remoteFile("https://example.com/x/keys.json?x=1")?.name)
+
+        assertNull(installer.remoteFile("https://example.com/x/rec.onnx"))
+        assertNull(installer.remoteFile("http://example.com/x/dict.txt"))
+        assertNull(installer.remoteFile("https://huggingface.co/someone/ppocr-onnx/tree/main/korean"))
+    }
+
+    @Test
+    fun lookUpRejectsNonHttpsLinks() = runTest {
+        val installer = installer { error("no request expected") }
+        assertEquals(LinkLookup.Failed("Use an https link."), installer.lookUp("http://example.com/x/rec.onnx"))
+        assertEquals(LinkLookup.Failed("Use an https link."), installer.lookUp("file:///tmp/rec.onnx"))
+    }
+
+    @Test
+    fun linkModelWithPickedDictionaryStagesBoth() = runTest {
+        val src = createTempDirectory("src").toFile().apply { deleteOnExit() }
+        val dict = File(src, "ppocrv5_korean_dict.txt").apply { writeText(dictText) }
+        val installer = serving(mapOf("rec.onnx" to modelBytes))
+
+        val staged = assertIs<InstallProgress.Staged>(installer.download(remote("rec.onnx"), PlatformFile(dict)).last()).reader
+
+        assertContentEquals(modelBytes, File(staged.dir, staged.model).readBytes())
+        assertEquals(dictText, File(staged.dir, staged.dictionary).readText())
+        assertEquals(dictText, dict.readText())
+        val source = assertIs<ReaderSource.Link>(staged.source)
+        assertEquals("https://example.com/korean/rec.onnx", source.modelUrl)
+        assertEquals("", source.dictionaryUrl)
+        assertEquals(listOf("ko"), staged.guessedLanguages)
+    }
+
+    @Test
+    fun leftoverStagingFoldersAreSweptOnFirstUse() = runTest {
+        val readers = File(dir, "readers")
+        File(readers, "abc.tmp").mkdirs()
+        File(readers, "abc.tmp/rec.onnx").writeBytes(modelBytes)
+        File(readers, "def.old").mkdirs()
+        File(readers, "keep").mkdirs()
+        val installer = serving(mapOf("rec.onnx" to modelBytes, "dict.txt" to dictText.encodeToByteArray()))
+
+        val staged = assertIs<InstallProgress.Staged>(installer.download(remote("rec.onnx"), remote("dict.txt")).last()).reader
+
+        assertEquals(listOf("keep", File(staged.dir).name).sorted(), readerDirs().sorted())
+    }
+
+    @Test
+    fun bodyWithoutLengthPastTheCapFailsAndLeavesNothing() = runTest {
+        val big = ByteArray((MAX_DICTIONARY_BYTES + 1).toInt())
+        val installer = installer { req ->
+            if (req.url.encodedPath.endsWith("rec.onnx")) {
+                respond(modelBytes, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, modelBytes.size.toString()))
+            } else {
+                // No Content-Length: only the streamed byte count can catch it.
+                respond(ByteReadChannel(big), HttpStatusCode.OK)
+            }
+        }
+
+        val out = installer.download(remote("rec.onnx"), remote("dict.txt")).toList()
+
+        val failed = assertIs<InstallProgress.Failed>(out.last())
+        assertEquals("dict.txt is over 16 MB.", failed.message)
+        assertEquals(emptyList(), readerDirs())
+    }
+
+    @Test
+    fun listingNamesAreSanitised() = runTest {
+        val tree = """[{"type":"file","oid":"4","size":5000,"path":"korean/..\\..\\evil.onnx"}]"""
+        val installer = installer { req ->
+            if (req.url.encodedPath.startsWith("/api/")) respond(tree, HttpStatusCode.OK)
+            else respond(if (req.url.encodedPath.endsWith(".onnx")) modelBytes else dictText.encodeToByteArray(), HttpStatusCode.OK)
+        }
+        val folder = assertIs<LinkLookup.Folder>(installer.lookUp("https://huggingface.co/someone/ppocr-onnx/tree/main/korean"))
+
+        val staged = assertIs<InstallProgress.Staged>(
+            installer.download(folder.models.single(), RemoteFile("../../dict.txt", "https://example.com/dict.txt", null)).last(),
+        ).reader
+
+        for (name in listOf(staged.model, staged.dictionary)) {
+            assertTrue('/' !in name && '\\' !in name && name != "..", name)
+            assertEquals(File(staged.dir).canonicalFile, File(staged.dir, name).canonicalFile.parentFile)
+        }
     }
 }
