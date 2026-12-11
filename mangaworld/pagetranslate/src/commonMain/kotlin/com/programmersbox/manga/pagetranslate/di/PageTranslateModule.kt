@@ -9,6 +9,10 @@ import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderCheck
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderInstaller
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.reader.PageImageLoader
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationController
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
@@ -49,6 +53,19 @@ fun pageTranslateModule(
     val dir: Scope.() -> String = { "${rootDir().trimEnd('/', '\\')}/pagetranslate" }
     single(PageTranslateHttp) { pageTranslateHttpClient() }
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
+    single { UserReaderStore("${dir()}/models") }
+    single { ReaderLookup(get()) }
+    // ReaderCheck is bound by platforms with ONNX stages; iOS shows no reader screens.
+    single {
+        val koinScope = this
+        UserReaderInstaller(
+            store = get(),
+            client = get(PageTranslateHttp),
+            check = get<ReaderCheck>(),
+            modelsDir = "${dir()}/models",
+            release = { files, then -> koinScope.getOrNull<StageFactory>()?.release(files, then) ?: then() },
+        )
+    }
     single { PageCache(pageCacheDir(cacheDir())) }
     single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }
@@ -81,11 +98,11 @@ class PageTranslateAvailability(
  */
 internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
     // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
-    single { PagePipeline(get<StageFactory>(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
+    single { PagePipeline(get<StageFactory>(), get(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
     single {
         val loader = get<PageImageLoader>()
         // Chapter pages are downloaded files: no request headers.
-        ChapterTranslator(get(), get(), get(), get(), get(), loadImage = { url -> loader.load(url, emptyMap()) })
+        ChapterTranslator(get(), get(), get(), get(), get(), get(), loadImage = { url -> loader.load(url, emptyMap()) })
     }
     single<PageTranslationControllerFactory> {
         val koinScope = this
@@ -100,6 +117,7 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineRead
             PageTranslationController(
                 pipeline = pipeline,
                 models = get(),
+                lookup = get(),
                 prefs = get(),
                 settings = get(),
                 scope = scope,

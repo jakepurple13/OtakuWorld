@@ -165,6 +165,31 @@ class ChapterTranslatePromptTest {
     }
 
     @Test
+    fun noReader_saysSo_translateDisabled_andAddAReaderOpensSettings() = runComposeUiTest {
+        val queue = FakeChapterQueue()
+        val requests = requests(FakeChapterSetup(pair = ChapterPair("ko", "en", LetterStyle()), noReader = setOf("ko")), queue)
+        var added = 0
+        setContent {
+            ChapterTranslatePromptHost(
+                requests,
+                asDialog = false,
+                onOpenTranslationSettings = {},
+                onOpenTranslationModels = {},
+                onAddReader = { added++ },
+            )
+        }
+        requests.request(listOf(chapter(1)), "M", "https://m")
+
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+        onNode(hasText("Translate")).assertIsNotEnabled()
+        onNodeWithText("Add a reader").performClick()
+        waitForIdle()
+        assertEquals(1, added)
+        assertNull(requests.prompt.value)
+        assertTrue(queue.enqueued.isEmpty())
+    }
+
+    @Test
     fun noEngine_onDesktop_linksToTranslationModels() = runComposeUiTest {
         val requests = requests(FakeChapterSetup(engine = false))
         var settings = 0

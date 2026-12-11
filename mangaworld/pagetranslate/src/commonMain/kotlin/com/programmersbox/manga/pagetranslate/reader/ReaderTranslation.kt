@@ -3,6 +3,7 @@ package com.programmersbox.manga.pagetranslate.reader
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.readers.FromRow
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,6 +32,9 @@ interface ReaderTranslation {
 
     /** The From and To in use for the open title, for the options popover; null until a title is open. */
     val languages: StateFlow<PageLanguages?>
+
+    /** The From list's languages: each language a reader reads, with the user reader that owns it. Follows reader changes. */
+    val fromRows: StateFlow<List<FromRow>>
 
     /**
      * The popover's pick. [source] null = auto-detect. [remember] true saves it for the title,
@@ -82,7 +86,8 @@ data class BubbleWork(val index: Int, val failure: String? = null)
  * [source] null = auto-detect; [target] null when no target is set anywhere. [globalTarget] is
  * the app-wide target from Translation settings. [detected] is the language the visible page
  * (or its chapter) was read as, for swapping when [source] is auto-detect. [remember]: the
- * last pick was saved for the title.
+ * last pick was saved for the title. [titleSource] is the language the title's source states
+ * (primary subtag), if any.
  */
 data class PageLanguages(
     val source: String?,
@@ -90,6 +95,7 @@ data class PageLanguages(
     val globalTarget: String?,
     val detected: String?,
     val remember: Boolean,
+    val titleSource: String? = null,
 )
 
 /**

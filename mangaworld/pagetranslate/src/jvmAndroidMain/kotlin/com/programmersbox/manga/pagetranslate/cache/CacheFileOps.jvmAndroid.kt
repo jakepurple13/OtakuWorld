@@ -46,3 +46,5 @@ internal actual fun usableSpace(path: String): Long =
 internal actual fun lastModified(path: String): Long = File(path).lastModified()
 
 internal actual fun listDirNames(dir: String): List<String> = File(dir).listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty()
+
+internal actual fun <T> synchronizedOn(lock: Any, block: () -> T): T = synchronized(lock, block)

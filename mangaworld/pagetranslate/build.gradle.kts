@@ -27,6 +27,8 @@ kotlin {
             implementation(commonLibs.kotlinxSerialization)
             implementation(commonLibs.coroutinesCore)
             implementation(commonLibs.ktorCore)
+            // User readers are imported from picked files.
+            implementation(commonLibs.filekit.core)
             // NewSettingsHandling's handlers expose DataStore types.
             implementation(commonLibs.datastore)
             // Convention plugin adds Koin unversioned; BOM supplies the version.

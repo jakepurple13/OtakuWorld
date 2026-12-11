@@ -8,6 +8,7 @@ import com.programmersbox.kmpuiviews.isRunning
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
+import com.programmersbox.manga.pagetranslate.chapter.ChapterReadiness
 import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
 import com.programmersbox.manga.pagetranslate.chapter.pickedPair
 import com.programmersbox.manga.pagetranslate.di.PageTranslateAvailability
@@ -15,6 +16,9 @@ import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.FromRow
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.statedLanguage
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.manga.shared.reader.translate.languageName
 import com.programmersbox.manga.shared.reader.translate.throttled
@@ -44,11 +48,17 @@ interface ChapterTranslateSetup {
     /** This build translates pages: the flag the reader reads. */
     val available: Boolean
 
-    /** The pair a run starts from: auto-detect to the default target. Null when no target is set. */
-    suspend fun defaultPair(itemUrl: String): ChapterPair?
+    /**
+     * The pair a run starts from: auto-detect to the default target, or from [stated] (the chapters'
+     * shared source language) when no built-in reader reads it. Null when no target is set.
+     */
+    suspend fun defaultPair(itemUrl: String, stated: String? = null): ChapterPair?
 
-    /** Page models still missing to read [source] (null = auto-detect). */
-    suspend fun missingModels(source: String?): List<ModelFile>
+    /** Whether a reader reads [source] (null = auto-detect), and the page models still missing. */
+    suspend fun readiness(source: String?): ChapterReadiness
+
+    /** The From list's languages, with the user reader that owns each. */
+    fun fromRows(): List<FromRow>
 
     /** True when a tap opens the prompt (Ask every time) instead of translating at once (Hold to pick). */
     suspend fun askEveryTime(): Boolean
@@ -73,12 +83,15 @@ class DefaultChapterTranslateSetup(
     private val availability: PageTranslateAvailability,
     private val downloads: MangaDownloadManager,
     private val settings: NewSettingsHandling,
+    private val lookup: ReaderLookup,
 ) : ChapterTranslateSetup {
     override val available: Boolean get() = availability.isAvailable
 
-    override suspend fun defaultPair(itemUrl: String) = translator.defaultPair(itemUrl)
+    override suspend fun defaultPair(itemUrl: String, stated: String?) = translator.defaultPair(itemUrl, stated)
 
-    override suspend fun missingModels(source: String?) = translator.missingFor(source)
+    override suspend fun readiness(source: String?) = translator.readiness(source)
+
+    override fun fromRows() = lookup.fromRows()
 
     override suspend fun askEveryTime() = settings.chapterLanguageMode.get() == ChapterLanguageMode.AskEveryTime
 
@@ -123,7 +136,9 @@ data class ChapterGroup(val chapters: List<KmpChapterModel>, val mangaTitle: Str
  * [pair]'s target; [pair] null = no language to translate to. [defaultTarget] is the target the
  * run started from; [downloaded] says the request came from Downloads; [skipped] counts the
  * chapters left out (already in the target, running, or with no source info). [checking] is true
- * while the models for a newly picked pair are checked again.
+ * while the models for a newly picked pair are checked again. [noReader] is the pair's source
+ * language when no reader reads it, or ([readerFilesMissing]) when its user reader's files are gone.
+ * [fromRows] fill the From list.
  */
 data class ChapterPrompt(
     val groups: List<ChapterGroup>,
@@ -134,12 +149,28 @@ data class ChapterPrompt(
     val downloaded: Boolean,
     val skipped: Int,
     val checking: Boolean = false,
+    val noReader: String? = null,
+    val readerFilesMissing: Boolean = false,
+    val fromRows: List<FromRow> = emptyList(),
 ) {
     val chapterCount: Int get() = groups.sumOf { it.chapters.size }
 
     /** Nothing is missing, so Translate can run. */
-    val ready: Boolean get() = pair != null && engineReady && missing.isEmpty() && !checking
+    val ready: Boolean get() = pair != null && engineReady && missing.isEmpty() && noReader == null && !checking
 }
+
+/** The models [ChapterReadiness] says are missing. */
+private val ChapterReadiness.missing: List<ModelFile> get() = (this as? ChapterReadiness.Missing)?.files.orEmpty()
+
+/** The language no reader reads, if [ChapterReadiness] says so. */
+private val ChapterReadiness.noReader: String? get() = (this as? ChapterReadiness.NoReader)?.language
+
+/** True when [ChapterReadiness] says the user reader's files are gone. */
+private val ChapterReadiness.readerFilesMissing: Boolean get() = (this as? ChapterReadiness.NoReader)?.filesMissing == true
+
+/** The language every chapter's source states (normalized primary subtag), when they share one. */
+internal fun List<ChapterGroup>.statedSource(): String? =
+    flatMap { g -> g.chapters.map { statedLanguage(it.source.language) } }.distinct().singleOrNull()
 
 /**
  * Translate chapter from Details and Downloads: drops chapters already queued or running and
@@ -209,7 +240,7 @@ class ChapterTranslateRequests(
 
     private suspend fun handle(groups: List<ChapterGroup>, pick: Boolean, downloaded: Boolean, skippedNoSource: Int) {
         if (groups.isEmpty()) return
-        val pair = setup.defaultPair(groups.first().itemUrl)
+        val pair = setup.defaultPair(groups.first().itemUrl, groups.statedSource())
         val running = queue.observe().first().filter { it.state.isRunning }.map { it.chapterUrl }.toSet()
         val stored = withContext(io) {
             groups.fold(emptyMap<String, String>()) { acc, g -> acc + setup.storedTargets(g.chapters, g.mangaTitle) }
@@ -230,8 +261,13 @@ class ChapterTranslateRequests(
             return
         }
         if (run.waiting.all { it.chapters.isEmpty() }) return
-        val missing = if (pair == null) emptyList() else setup.missingModels(pair.source)
-        val prompt = ChapterPrompt(rest, pair, pair?.target, missing, setup.engineReady(), downloaded, run.skipped(done.size))
+        val readiness = if (pair == null) ChapterReadiness.Ready else setup.readiness(pair.source)
+        val prompt = ChapterPrompt(
+            rest, pair, pair?.target, readiness.missing, setup.engineReady(), downloaded, run.skipped(done.size),
+            noReader = readiness.noReader,
+            readerFilesMissing = readiness.readerFilesMissing,
+            fromRows = setup.fromRows(),
+        )
         if (!pick && prompt.ready && !setup.askEveryTime() && setup.promptSeen()) {
             start(rest, pair!!, prompt.skipped)
         } else {
@@ -259,8 +295,10 @@ class ChapterTranslateRequests(
         _prompt.update { it?.copy(groups = rest, pair = pair, skipped = run.skipped(done.size), checking = true) }
         scope.launch {
             try {
-                val missing = setup.missingModels(pair.source)
-                _prompt.update { if (it?.pair == pair) it.copy(missing = missing, checking = false) else it }
+                val readiness = setup.readiness(pair.source)
+                _prompt.update {
+                    if (it?.pair == pair) it.copy(missing = readiness.missing, noReader = readiness.noReader, readerFilesMissing = readiness.readerFilesMissing, checking = false) else it
+                }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -320,8 +358,8 @@ class ChapterTranslateRequests(
                 }
                 failed?.let { _modelError.value = "Couldn't download ${file.name}: $it" }
                 _prompt.value?.pair?.let { pair ->
-                    val missing = setup.missingModels(pair.source)
-                    _prompt.update { if (it?.pair == pair) it.copy(missing = missing) else it }
+                    val readiness = setup.readiness(pair.source)
+                    _prompt.update { if (it?.pair == pair) it.copy(missing = readiness.missing, noReader = readiness.noReader, readerFilesMissing = readiness.readerFilesMissing) else it }
                 }
             } finally {
                 _modelProgress.update { it - file.name }
@@ -412,7 +450,7 @@ fun Module.chapterTranslateRequests() {
     single {
         ChapterTranslateRequests(
             queue = get(),
-            setup = DefaultChapterTranslateSetup(get(), get(), get(), get(), get(), get()),
+            setup = DefaultChapterTranslateSetup(get(), get(), get(), get(), get(), get(), get()),
             notifier = get(),
             scope = chapterTranslateScope("ChapterTranslateRequests"),
         )

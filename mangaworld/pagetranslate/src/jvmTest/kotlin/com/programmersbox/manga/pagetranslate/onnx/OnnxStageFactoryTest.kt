@@ -3,6 +3,8 @@ package com.programmersbox.manga.pagetranslate.onnx
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.readers.ReaderSource
+import com.programmersbox.manga.pagetranslate.readers.UserReader
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -24,6 +26,11 @@ class OnnxStageFactoryTest {
         assertIs<OnnxTextDetector>(factory.detector())
         assertIs<CharSpotReader>(factory.reader(SourceScript.Japanese))
         assertIs<PaddleReader>(factory.reader(SourceScript.PaddleBuiltIn))
+        val reader = UserReader(
+            id = "r", name = "Mine", languages = listOf("ko"), model = "readers/r/m.onnx", dictionary = "readers/r/d.txt",
+            modelBytes = 1, dictionaryBytes = 1, modelSha256 = "", source = ReaderSource.Files, addedAt = 1, updatedAt = 1,
+        )
+        assertIs<PaddleReader>(factory.reader(SourceScript.User(reader)))
         assertIs<HayaiCleaner>(factory.cleaner())
         assertSame(letterer, factory.letterer())
         factory.close()

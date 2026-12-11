@@ -13,6 +13,8 @@ import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
@@ -75,7 +77,8 @@ class AutoDetectModelTest {
         val guess = ScriptGuess()
         var reading: RealReading? = null
         val out = OnnxSessions(store::path).use { sessions ->
-            PagePipeline(RealReading(OnnxStageFactory(sessions, NoLetterer)).also { reading = it }, guess, PageStores(cache))
+            val readers = UserReaderStore(createTempDirectory("autodetect-readers").toFile().also { it.deleteOnExit() }.absolutePath)
+            PagePipeline(RealReading(OnnxStageFactory(sessions, NoLetterer)).also { reading = it }, guess, PageStores(cache), ReaderLookup(readers))
                 .run("$lang-01", image, null, "en").toList()
         }
         val found = assertNotNull(out.filterIsInstance<PageStage.Found>().lastOrNull(), "no Found stage: ${out.last()}")
@@ -101,7 +104,7 @@ class AutoDetectModelTest {
         val client = HttpClient(OkHttp)
         val store = ModelStore(client, dir, manifest)
         client.use {
-            for (script in SourceScript.entries) assertEquals(ModelDownload.Done, store.ensure(script).last())
+            for (script in listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn)) assertEquals(ModelDownload.Done, store.ensure(script).last())
         }
         return store
     }

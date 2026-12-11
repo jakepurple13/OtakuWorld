@@ -32,6 +32,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.reader.PageLanguages
+import com.programmersbox.manga.pagetranslate.readers.FromRow
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
@@ -381,6 +383,47 @@ class TranslateOverlayUiTest {
         assertEquals(listOf("setLanguages:zh:en:true", "start"), fake.calls.filter { it.startsWith("setLanguages") || it == "start" })
     }
 
+
+    @Test
+    fun setup_noReader_addAReaderOpensSettings() = runComposeUiTest {
+        var added = 0
+        setContent {
+            TranslateSetupContent(
+                need = SetupNeed.NoReader("ko"),
+                translation = FakeTranslation(),
+                onOpenTranslationSettings = {},
+                onOpenTranslationModels = {},
+                onAddReader = { added++ },
+            )
+        }
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+        onNodeWithText("Add a reader").performClick()
+        assertEquals(1, added)
+    }
+
+    @Test
+    fun chip_noReader_staysWithAddAReader() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.NoReader("ko") }
+        var added = 0
+        setContent { TranslateStatusChip(translation = fake, pages = pages, currentPage = 2, onAddReader = { added++ }) }
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+        onNodeWithText("Add a reader").performClick()
+        assertEquals(1, added)
+        // Not auto-hidden: the action stays reachable.
+        mainClock.advanceTimeBy(5_000)
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+    }
+
+    @Test
+    fun chip_noText_onAUserReaderPage_namesTheTextFinder() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply {
+            fromRows.value = fromRows.value + FromRow("ko", "Korean reader")
+            languages.value = PageLanguages("ko", "en", "en", null, true)
+            state("p2").value = PageStage.NoText
+        }
+        setContent { TranslateStatusChip(translation = fake, pages = pages, currentPage = 2) }
+        onNodeWithText(NO_TEXT_USER_READER).assertIsDisplayed()
+    }
 
     @Test
     fun setup_noEngine_linksToTranslationModels() = runComposeUiTest {

@@ -9,6 +9,8 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import com.programmersbox.manga.pagetranslate.packLanguageName
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,6 +28,7 @@ import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -54,6 +57,7 @@ internal fun TranslateSetupSheet(
     need: SetupNeed,
     onOpenTranslationSettings: () -> Unit,
     onOpenTranslationModels: () -> Unit,
+    onAddReader: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = translation::dismissSetup,
@@ -64,6 +68,7 @@ internal fun TranslateSetupSheet(
             translation = translation,
             onOpenTranslationSettings = onOpenTranslationSettings,
             onOpenTranslationModels = onOpenTranslationModels,
+            onAddReader = onAddReader,
             modifier = Modifier.navigationBarsPadding(),
         )
     }
@@ -75,6 +80,8 @@ internal fun TranslateSetupContent(
     translation: ReaderTranslation,
     onOpenTranslationSettings: () -> Unit,
     onOpenTranslationModels: () -> Unit,
+    /** Opens Manga page translation in Settings, where readers are added. */
+    onAddReader: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -85,7 +92,7 @@ internal fun TranslateSetupContent(
             .padding(bottom = 24.dp),
     ) {
         when (need) {
-            is SetupNeed.FirstRun -> LanguageStep(need, translation)
+            is SetupNeed.FirstRun -> LanguageStep(need, translation, onAddReader)
             is SetupNeed.Models -> ModelsStep(need.missing, translation)
             SetupNeed.NoEngine -> TranslationSettingsStep(
                 title = "No translator set up",
@@ -93,6 +100,15 @@ internal fun TranslateSetupContent(
                 button = "Open Translation models",
                 onClick = onOpenTranslationModels,
             )
+
+            is SetupNeed.NoReader -> {
+                SheetTitle("Translate pages")
+                Text(
+                    if (need.filesMissing) READER_FILES_MISSING else "No reader for ${packLanguageName(need.language)}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+                LemonButton("Add a reader", onClick = onAddReader)
+            }
 
             SetupNeed.Language -> TranslationSettingsStep(
                 title = "No language to translate to",
@@ -132,8 +148,9 @@ private fun LemonButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
  * nothing, so the next toggle asks again.
  */
 @Composable
-private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslation) {
+private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslation, onAddReader: () -> Unit) {
     var source by remember(need) { mutableStateOf(need.source) }
+    val readers by translation.fromRows.collectAsState()
     var picking by remember { mutableStateOf(false) }
     SheetTitle("Translate pages")
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -152,7 +169,7 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
             }
         }
         AnimatedVisibility(picking) {
-            FromList(PageLanguages(source, need.target, need.target, null, true)) { code ->
+            FromList(PageLanguages(source, need.target, need.target, null, true), readers, onAddReader = onAddReader) { code ->
                 source = code
                 picking = false
             }
