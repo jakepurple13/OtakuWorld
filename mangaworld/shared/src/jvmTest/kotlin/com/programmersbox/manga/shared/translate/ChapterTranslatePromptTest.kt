@@ -283,6 +283,24 @@ class ChapterTranslatePromptTest {
     }
 
     @Test
+    fun requestGroups_allAlreadyTranslated_noticeCountsNoSourceSkips() {
+        val queue = FakeChapterQueue()
+        val notifier = notifier()
+        val stored = mapOf(chapter(1).url to "en", chapter(2).url to "en")
+        val requests = requests(FakeChapterSetup(pair = autoEn, stored = stored), queue, notifier)
+
+        requests.requestGroups(
+            listOf(ChapterGroup(listOf(chapter(1), chapter(2)), "M", "https://m")),
+            pick = false,
+            downloaded = true,
+            skippedNoSource = 3,
+        )
+
+        assertTrue(queue.enqueued.isEmpty())
+        assertEquals(listOf("2 chapters are already in English · skipped 3" to null), notifier.shown(BannerKind.Info))
+    }
+
+    @Test
     fun requestGroups_enqueuesOncePerTitle_toastCountsSkips() {
         val queue = FakeChapterQueue()
         val notifier = notifier()

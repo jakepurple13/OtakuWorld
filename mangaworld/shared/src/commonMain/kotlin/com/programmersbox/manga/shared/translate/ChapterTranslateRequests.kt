@@ -199,7 +199,10 @@ class ChapterTranslateRequests(
     fun request(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String, pick: Boolean = false) =
         requestGroups(listOf(ChapterGroup(chapters, mangaTitle, itemUrl)), pick, downloaded = false, skippedNoSource = 0)
 
-    /** Chapters of one or more titles; [skippedNoSource] counts chapters left out before (no source info). */
+    /**
+     * Chapters of one or more titles; [skippedNoSource] counts chapters left out before (no source info).
+     * A mixed-title run uses the first title's lettering style for every group.
+     */
     fun requestGroups(groups: List<ChapterGroup>, pick: Boolean, downloaded: Boolean, skippedNoSource: Int) {
         scope.launch { handle(groups.filter { it.chapters.isNotEmpty() }, pick, downloaded, skippedNoSource) }
     }
@@ -220,7 +223,10 @@ class ChapterTranslateRequests(
         val (rest, done) = run.split(pair?.target)
         if (rest.isEmpty() && !pick) {
             // Only when every requested chapter is done; "next 5" and mixed picks skip silently.
-            if (pair != null && done.size == run.total) notifier.info(alreadyTranslated(done, pair.target))
+            if (pair != null && done.size == run.total) {
+                val notice = alreadyTranslated(done, pair.target)
+                notifier.info(if (skippedNoSource > 0) "$notice · skipped $skippedNoSource" else notice)
+            }
             return
         }
         if (run.waiting.all { it.chapters.isEmpty() }) return
