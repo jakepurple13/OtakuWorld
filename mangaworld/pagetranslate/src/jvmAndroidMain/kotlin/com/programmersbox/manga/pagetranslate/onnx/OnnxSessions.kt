@@ -76,6 +76,15 @@ class OnnxSessions internal constructor(
         Unit
     }
 
+    /**
+     * [evict]s [files] and runs [then] (deleting them) under one write lock, so no run can open a
+     * session on a file between its evict and its delete. Blocking: call off the main thread.
+     */
+    fun evictThen(files: List<ModelFile>, then: () -> Unit) = inUse.write {
+        files.forEach(::evict)
+        then()
+    }
+
     /** Runs [block], remembering a native-load failure and rethrowing it as an exception. */
     private inline fun <T> native(block: () -> T): T =
         try {

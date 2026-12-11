@@ -170,9 +170,8 @@ class PageTranslationSettingsViewModel(
         viewModelScope.launch {
             try {
                 withContext(io) {
-                    // Waits for any page still running on these models.
-                    stages.release(group.files)
-                    models.delete(group)
+                    // Waits for any page still running on these models; none opens them again until they're gone.
+                    stages.release(group.files) { models.delete(group) }
                 }
                 setRow(group) { it.copy(installed = false) }
                 notifier?.info("${group.label} deleted")

@@ -24,7 +24,7 @@ class OnnxStageFactory(
 
     override fun letterer(): Letterer = letterer
 
-    override fun release(files: List<ModelFile>) = files.forEach(sessions::evict)
+    override fun release(files: List<ModelFile>, then: () -> Unit) = sessions.evictThen(files, then)
 
     override fun close() = sessions.close()
 }

@@ -31,8 +31,11 @@ interface StageFactory {
     suspend fun cleaner(): Cleaner
     fun letterer(): Letterer
 
-    /** Lets go of anything open on [files] (they are about to be deleted); the next use opens them again. */
-    fun release(files: List<ModelFile>) = Unit
+    /**
+     * Lets go of anything open on [files], then runs [then] (which deletes them); the next use
+     * opens them again.
+     */
+    fun release(files: List<ModelFile>, then: () -> Unit = {}) = then()
 
     fun close()
 }

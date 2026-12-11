@@ -127,6 +127,29 @@ class OnnxSessionsTest {
         real.close()
     }
 
+    @Test
+    fun evictThen_runStartingBeforeTheDelete_neverCachesTheDeletedFile() {
+        val model = File(createTempDirectory("osd").toFile().also { it.deleteOnExit() }, "identity.onnx")
+        model.writeBytes(identityModel())
+        val file = ModelFile("identity.onnx", model.length(), "", "test")
+        val real = OnnxSessions { model.path }
+        real.session(file)
+        var racing: Thread? = null
+        var raced: Result<List<Float>>? = null
+
+        real.evictThen(listOf(file)) {
+            // A reader page starts between the evict and the delete.
+            racing = thread(isDaemon = true) { raced = runCatching { real.withSession(file) { it.runIdentity(real) } } }
+            while (racing!!.isAlive && racing!!.state != Thread.State.WAITING) Thread.onSpinWait()
+            model.delete()
+        }
+        racing!!.join()
+
+        assertTrue(raced!!.isFailure, "the run opened the model before it was deleted: $raced")
+        assertFailsWith<Exception> { real.session(file) } // no session left cached for the deleted file
+        real.close()
+    }
+
     private fun OrtSession.runIdentity(sessions: OnnxSessions): List<Float> =
         OnnxTensor.createTensor(sessions.environment, floatArrayOf(1f)).use { x ->
             run(mapOf("x" to x)).use { (it[0].value as FloatArray).toList() }

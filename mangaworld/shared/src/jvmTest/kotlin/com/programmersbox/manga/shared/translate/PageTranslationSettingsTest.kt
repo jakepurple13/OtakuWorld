@@ -91,8 +91,9 @@ class PageTranslationSettingsTest {
         override suspend fun reader(script: SourceScript): TextReader = error("unused")
         override suspend fun cleaner(): Cleaner = error("unused")
         override fun letterer(): Letterer = error("unused")
-        override fun release(files: List<ModelFile>) {
+        override fun release(files: List<ModelFile>, then: () -> Unit) {
             released += files.map { it.name } to files.all { File(models.path(it)).exists() }
+            then()
         }
 
         override fun close() = Unit
