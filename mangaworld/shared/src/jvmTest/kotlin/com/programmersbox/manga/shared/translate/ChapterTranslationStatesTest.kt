@@ -255,6 +255,32 @@ class ChapterTranslationStatesTest {
     }
 
     @Test
+    fun modelError_clearedOnDismiss_andOnANewPrompt() = runTest {
+        val det = modelFile("det.onnx")
+        val setup = FakeChapterSetup(missing = listOf(det))
+        val rig = Rig(this, setup)
+        suspend fun failDownload() {
+            rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+            runCurrent()
+            rig.requests.download(det)
+            runCurrent()
+            setup.downloads.emit(ModelDownload.Failed(det.name, "HTTP 503"))
+            runCurrent()
+            assertNotNull(rig.requests.modelError.value)
+        }
+
+        failDownload()
+        rig.requests.dismiss()
+        assertNull(rig.requests.modelError.value)
+
+        failDownload()
+        rig.requests.request(listOf(chapter(2)), "M", "https://m", "ja")
+        runCurrent()
+        assertEquals(listOf(chapter(2)), assertNotNull(rig.requests.prompt.value).chapters)
+        assertNull(rig.requests.modelError.value)
+    }
+
+    @Test
     fun chapterTranslateScope_failureIsLogged_scopeKeepsWorking() = runTest {
         val scope = chapterTranslateScope("test")
         scope.launch { error("boom") }.join()

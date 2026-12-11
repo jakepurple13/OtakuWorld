@@ -163,8 +163,12 @@ class ChapterTranslateRequests(
         }
         val missing = if (pair == null) emptyList() else setup.missingModels(itemUrl, sourceLang)
         val prompt = ChapterPrompt(rest, mangaTitle, itemUrl, sourceLang, pair, missing, setup.engineReady())
-        if (prompt.ready && setup.promptSeen()) queue.enqueue(rest, mangaTitle, itemUrl, prompt.pair!!)
-        else _prompt.value = prompt
+        if (prompt.ready && setup.promptSeen()) {
+            queue.enqueue(rest, mangaTitle, itemUrl, prompt.pair!!)
+        } else {
+            _modelError.value = null
+            _prompt.value = prompt
+        }
     }
 
     /** Translate in the prompt: enqueues its chapters and stops showing the prompt when ready. */
@@ -177,6 +181,7 @@ class ChapterTranslateRequests(
 
     fun dismiss() {
         _prompt.value = null
+        _modelError.value = null
     }
 
     fun cancel(chapterUrl: String) = queue.cancel(chapterUrl)
