@@ -314,20 +314,39 @@ class ChapterTranslatorTest {
     }
 
     @Test
-    fun begin_dropsAppCacheEntriesForTheTarget_soTheStoreIsNotShadowed() = runTest {
+    fun begin_movesAppCacheEntriesForTheTarget_intoTheStore_keepingEdits() = runTest {
         val s = Setup(this, listOf("あ", "い"))
         val img = PixelImage(2, 2, IntArray(4))
-        // Cached by the reader before the chapter store existed: page 1 for English, page 2 for Spanish.
-        s.cache.put(PageResult(s.chapter.pages[0], 2, 2, "ja", "en", emptyList()), img, img)
+        val cleaned = PixelImage(2, 2, IntArray(4) { 0xFF112233.toInt() })
+        val edited = Bubble(0, Box(0f, 0f, 1f, 1f), Box(0f, 0f, 2f, 2f), false, false, "あ", "en:あ", edit = "my words")
+        // Cached by the reader before the chapter store existed: page 1 edited for English, page 2 for Spanish.
+        s.cache.put(PageResult(s.chapter.pages[0], 2, 2, "ja", "en", listOf(edited)), img, cleaned)
         s.cache.put(PageResult(s.chapter.pages[1], 2, 2, "ja", "es", emptyList()), img, img)
 
-        s.translate().toList()
-        assertNull(s.cache.reading(s.chapter.pages[0])) // English dropped: the store holds English
+        assertEquals(ChapterProgress.Done("en", emptyList()), s.translate().toList().last())
+        assertNull(s.cache.reading(s.chapter.pages[0])) // moved out of the app cache
         assertEquals("es", s.cache.reading(s.chapter.pages[1])?.first?.targetLang) // another target stays
-        // Page 1 was read again, not lettered from the stale English entry (which has no bubbles);
-        // page 2 was lettered from its Spanish reading, so it has no text either way.
-        assertEquals(1, s.stages.detects)
-        assertNotNull(s.chapter.store.cache.get(s.chapter.pages[0], "en"))
+        // Page 1 came from the moved entry, page 2 was lettered from its Spanish reading: nothing detected.
+        assertEquals(0, s.stages.detects)
+        val stored = assertNotNull(s.chapter.store.cache.get(s.chapter.pages[0], "en"))
+        assertEquals("my words", stored.result.bubbles.single().edit)
+        assertEquals(0xFF112233.toInt(), s.chapter.store.cache.reading(s.chapter.pages[0])?.second?.argb?.first())
+    }
+
+    @Test
+    fun begin_dropsAppCacheEntriesTheStoreAlreadyHolds() = runTest {
+        val s = Setup(this, listOf("あ"))
+        s.translate().toList()
+        val inStore = assertNotNull(s.chapter.store.cache.get(s.chapter.pages[0], "en"))
+        val img = PixelImage(2, 2, IntArray(4))
+        // A stale English entry next to the store's page (it would shadow the store's reading).
+        s.cache.put(PageResult(s.chapter.pages[0], 2, 2, "ja", "en", emptyList()), img, img)
+        s.stages.detects = 0
+
+        s.translate().toList()
+        assertNull(s.cache.reading(s.chapter.pages[0]))
+        assertEquals(inStore.result.bubbles, s.chapter.store.cache.get(s.chapter.pages[0], "en")?.result?.bubbles)
+        assertEquals(0, s.stages.detects)
     }
 
     @Test

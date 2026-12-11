@@ -101,8 +101,8 @@ class ChapterTranslator(
             if (store.info()?.target != target) {
                 store.begin(ChapterTranslationInfo(chapterUrl = request.chapterUrl, itemUrl = request.itemUrl, source = source, target = target, pages = request.pages.size))
             }
-            // Cached for this target before the store held it: it would shadow the store's page.
-            for (url in request.pages) if (stores.cache.storedResult(url)?.targetLang == target) stores.cache.remove(url)
+            // Cached for this target before the store held it: moved in (keeping reader edits), so it can't shadow the store's page.
+            for (url in request.pages) stores.adoptCached(url, target)
         }
 
         val total = request.pages.size

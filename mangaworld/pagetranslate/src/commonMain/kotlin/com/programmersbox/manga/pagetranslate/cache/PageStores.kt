@@ -3,6 +3,7 @@ package com.programmersbox.manga.pagetranslate.cache
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.model.decodePng
 
 /**
  * Routes each page between its chapter's [ChapterStore] and the app [cache]. A downloaded page
@@ -38,6 +39,22 @@ class PageStores(val cache: PageCache) {
         val done = store.cache.put(result, rendered, cleaned ?: if (moving) cache.reading(result.pageUrl)?.second else null)
         if (moving) cache.remove(result.pageUrl)
         return done
+    }
+
+    /**
+     * Moves the page's app-cache entry for [target] (a reader edit, say) into its chapter store
+     * when the store holds [target] but not this page for it yet; then drops the cache entry, so
+     * it never shadows the store's page. No-op when the page's store doesn't hold [target].
+     */
+    fun adoptCached(pageUrl: String, target: String) {
+        val cached = cache.storedResult(pageUrl)?.takeIf { it.targetLang == target } ?: return
+        val store = storeFor(pageUrl, target) ?: return
+        if (store.cache.storedResult(pageUrl)?.targetLang != target) {
+            val rendered = cache.get(pageUrl, target)?.let { readFileBytes(it.renderedPath) }?.let(::decodePng)
+            val cleaned = cache.reading(pageUrl)?.second
+            if (rendered != null && cleaned != null) store.cache.put(cached, rendered, cleaned)
+        }
+        cache.remove(pageUrl)
     }
 
     fun isTranslatedChapterPage(pageUrl: String): Boolean = ChapterStore.forPage(pageUrl)?.info()?.complete == true
