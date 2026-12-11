@@ -159,6 +159,8 @@ class PageTranslationControllerTest {
         target: String = "en",
         engineReady: suspend () -> Boolean = { available },
         packs: LanguagePacks = NoLanguagePacks,
+        isTranslatedChapterPage: suspend (String) -> Boolean = { false },
+        trimCache: suspend () -> Unit = {},
     ): PageTranslationController {
         val client = HttpClient(MockEngine {
             requests++
@@ -167,8 +169,8 @@ class PageTranslationControllerTest {
         return PageTranslationController(
             runPage = runner::run,
             reletterPage = runner::reletter,
-            editPage = { _, _, _ -> null },
-            retranslateBubbleAt = { _, _ -> null },
+            editPage = { _, _, _, _ -> null },
+            retranslateBubbleAt = { _, _, _ -> null },
             packs = packs,
             models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
@@ -178,7 +180,144 @@ class PageTranslationControllerTest {
             engineReady = engineReady,
             loadImage = { PixelImage(1, 1, IntArray(1)) },
             io = StandardTestDispatcher(testScheduler),
+            isTranslatedChapterPage = isTranslatedChapterPage,
+            trimCache = trimCache,
+            trimScope = backgroundScope,
         )
+    }
+
+    @Test
+    fun translatedChapterPage_turnsOnForTheSession_notSaved() = runTest {
+        val runner = Runner()
+        val prefs = seenPrefs("another") // "item" has no saved title yet
+        val c = controller(runner, prefs = prefs, isTranslatedChapterPage = { it == "p0" })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("p0", "p1", "p2"), runner.started)
+        assertNull(runBlocking { prefs.get("item") })
+        // Saving the pair for the title does not save "on" either.
+        c.setLanguages("ja", "en", remember = true)
+        runCurrent()
+        assertFalse(runBlocking { prefs.get("item") }!!.enabled)
+    }
+
+    @Test
+    fun autoOn_endsInAnUntranslatedChapter_andComesBackInAnotherTranslatedOne() = runTest {
+        val runner = Runner()
+        val prefs = seenPrefs()
+        val c = controller(runner, prefs = prefs, isTranslatedChapterPage = { it == "p0" || it == "r0" })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        runner.started.clear()
+        c.onPageVisible(listOf("q0", "q1"), 0) // untranslated
+        runCurrent()
+        assertFalse(c.enabled.value)
+        assertTrue(runner.started.isEmpty())
+        assertNull(c.pageState("q0").value)
+        assertFalse(runBlocking { prefs.get("item") }!!.enabled)
+        c.onPageVisible(listOf("r0", "r1"), 0) // another translated chapter
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("r0", "r1"), runner.started)
+    }
+
+    @Test
+    fun autoOn_staysOnInAnotherTranslatedChapter() = runTest {
+        val runner = Runner()
+        val c = controller(runner, isTranslatedChapterPage = { it == "p0" || it == "r0" })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        c.onPageVisible(listOf("r0", "r1"), 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals(listOf("p0", "p1", "p2", "r0", "r1"), runner.started)
+    }
+
+    @Test
+    fun userToggledOn_staysOnAcrossChapters() = runTest {
+        val runner = Runner()
+        val c = controller(runner) // no chapter is translated
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        c.onPageVisible(listOf("q0", "q1"), 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        assertEquals("q1", runner.started.last())
+    }
+
+    @Test
+    fun translatedChapterPage_isAskedOncePerChapter() = runTest {
+        val asked = mutableListOf<String>()
+        val c = controller(Runner(), isTranslatedChapterPage = { asked += it; false })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        c.onPageVisible(urls, 1)
+        c.onPageVisible(urls, 2)
+        runCurrent()
+        assertEquals(listOf("p0"), asked)
+        c.onPageVisible(listOf("q0", "q1"), 0)
+        runCurrent()
+        assertEquals(listOf("p0", "q0"), asked)
+    }
+
+    @Test
+    fun translatedChapterPage_afterUserToggledOff_staysOff() = runTest {
+        val runner = Runner()
+        val c = controller(runner, isTranslatedChapterPage = { it == "p0" || it == "q0" })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertTrue(c.enabled.value)
+        c.toggle()
+        runCurrent()
+        assertFalse(c.enabled.value)
+        c.onPageVisible(listOf("q0", "q1"), 0) // another translated chapter
+        runCurrent()
+        assertFalse(c.enabled.value)
+    }
+
+    @Test
+    fun translatedChapterPage_setupNeeded_staysOff() = runTest {
+        val noModels = tmp() // no model files: they would have to be downloaded
+        val runner = Runner()
+        val c = controller(runner, modelsDir = noModels, isTranslatedChapterPage = { true })
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertFalse(c.enabled.value)
+        assertTrue(runner.started.isEmpty())
+    }
+
+    @Test
+    fun ordinaryPage_neverTurnsOn() = runTest {
+        val runner = Runner()
+        val c = controller(runner)
+        c.open("item", "ja")
+        c.onPageVisible(urls, 0)
+        runCurrent()
+        assertFalse(c.enabled.value)
+        assertTrue(runner.started.isEmpty())
+        assertNull(c.pageState("p0").value)
+    }
+
+    @Test
+    fun close_trimsCache() = runTest {
+        var trims = 0
+        val c = controller(Runner(), trimCache = { trims++ })
+        c.open("item", "ja")
+        runCurrent()
+        assertEquals(0, trims)
+        c.close()
+        runCurrent()
+        assertEquals(1, trims)
     }
 
     @Test

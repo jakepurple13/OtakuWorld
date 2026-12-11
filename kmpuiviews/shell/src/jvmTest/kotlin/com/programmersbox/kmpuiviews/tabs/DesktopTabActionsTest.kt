@@ -1,9 +1,11 @@
 package com.programmersbox.kmpuiviews.tabs
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
@@ -14,11 +16,16 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.test.withKeyDown
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalTabActions
+import com.programmersbox.kmpuiviews.utils.TabMenuEntry
 import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import net.thauvin.erik.urlencoder.UrlEncoderUtil
@@ -138,15 +145,26 @@ class DesktopTabActionsTest {
         source = source,
     )
 
-    /** Right-clicks an item target for raw url "u" from source "s" in the Home tab. */
-    private fun ComposeUiTest.rightClickItem() {
+    /** Shows an item target for raw url "u" from source "s" in the Home tab, with [extra] menu entries. */
+    private fun ComposeUiTest.showItem(extra: List<TabMenuEntry> = emptyList()) {
         val actions = DesktopTabActions(controller, homeId)
         setContent {
             CompositionLocalProvider(LocalTabActions provides actions) {
-                Box(Modifier.size(100.dp).testTag("item").tabTarget({}, item = SharedItemKey("u", "s")))
+                Box(
+                    Modifier
+                        .size(100.dp)
+                        .testTag("item")
+                        .tabTarget({}, item = SharedItemKey("u", "s"), extra = extra)
+                        .focusable()
+                )
             }
             actions.Menu()
         }
+    }
+
+    /** Right-clicks an item target for raw url "u" from source "s" in the Home tab. */
+    private fun ComposeUiTest.rightClickItem(extra: List<TabMenuEntry> = emptyList()) {
+        showItem(extra)
         onNodeWithTag("item").performMouseInput {
             press(MouseButton.Secondary)
             release(MouseButton.Secondary)
@@ -198,5 +216,74 @@ class DesktopTabActionsTest {
 
         assertEquals(controller.windowOf(torn).id, controller.focusedWindow)
         assertEquals(torn, controller.windowOf(torn).activeId.value)
+    }
+
+    private val openEntries = listOf("Open", "Open in new tab", "Open in new tab and switch", "Open in new window")
+
+    @Test
+    fun rightClick_withoutExtras_menuUnchanged() = runComposeUiTest {
+        rightClickItem()
+
+        openEntries.forEach { onNodeWithText(it).assertIsDisplayed() }
+        onNodeWithTag(TAB_MENU_EXTRAS_DIVIDER_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun rightClick_extras_shownAfterDivider_clickRunsAndCloses() = runComposeUiTest {
+        val clicks = mutableListOf<String>()
+        rightClickItem(
+            extra = listOf(
+                TabMenuEntry("Translate this chapter", { clicks += "one" }),
+                TabMenuEntry("Translate next 5 chapters", { clicks += "five" }),
+            )
+        )
+
+        openEntries.forEach { onNodeWithText(it).assertIsDisplayed() }
+        val lastOpen = onNodeWithText(openEntries.last()).getBoundsInRoot()
+        val divider = onNodeWithTag(TAB_MENU_EXTRAS_DIVIDER_TAG).assertExists().getBoundsInRoot()
+        val first = onNodeWithText("Translate this chapter").assertIsDisplayed().getBoundsInRoot()
+        val second = onNodeWithText("Translate next 5 chapters").assertIsDisplayed().getBoundsInRoot()
+        assertTrue(lastOpen.bottom <= divider.top, "divider follows the open entries")
+        assertTrue(divider.bottom <= first.top, "entries follow the divider")
+        assertTrue(first.top < second.top, "entries keep their order")
+
+        onNodeWithText("Translate next 5 chapters").performClick()
+        waitForIdle()
+
+        assertEquals(listOf("five"), clicks)
+        onNodeWithText("Translate next 5 chapters").assertDoesNotExist()
+        onNodeWithText("Open in new tab").assertDoesNotExist()
+    }
+
+    @Test
+    fun shiftF10_opensMenu() = runComposeUiTest {
+        showItem(extra = listOf(TabMenuEntry("Translate this chapter", {})))
+        onNodeWithTag("item").requestFocus()
+        onNodeWithTag("item").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.F10) } }
+        waitForIdle()
+
+        onNodeWithText("Open in new tab").assertIsDisplayed()
+        onNodeWithText("Translate this chapter").assertIsDisplayed()
+    }
+
+    @Test
+    fun shiftF10_withoutExtras_doesNothing() = runComposeUiTest {
+        showItem()
+        onNodeWithTag("item").requestFocus()
+        onNodeWithTag("item").performKeyInput { withKeyDown(Key.ShiftLeft) { pressKey(Key.F10) } }
+        waitForIdle()
+
+        onNodeWithText("Open in new tab").assertDoesNotExist()
+    }
+
+    @Test
+    fun contextMenuKey_opensMenu() = runComposeUiTest {
+        showItem(extra = listOf(TabMenuEntry("Translate this chapter", {})))
+        onNodeWithTag("item").requestFocus()
+        onNodeWithTag("item").performKeyInput { pressKey(Key(java.awt.event.KeyEvent.VK_CONTEXT_MENU)) }
+        waitForIdle()
+
+        onNodeWithText("Open in new tab").assertIsDisplayed()
+        onNodeWithText("Translate this chapter").assertIsDisplayed()
     }
 }

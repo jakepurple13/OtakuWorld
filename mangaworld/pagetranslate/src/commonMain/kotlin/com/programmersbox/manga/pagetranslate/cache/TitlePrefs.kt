@@ -68,3 +68,29 @@ class TitlePrefs(
         const val MAX_RECENT = 5
     }
 }
+
+/** App-wide page-translation prefs. Old files without newer fields read as the defaults. */
+@Serializable
+data class PageTranslateSettings(
+    /** The first Translate chapter was confirmed, so a ready setup enqueues without the prompt. */
+    val chapterPromptSeen: Boolean = false,
+)
+
+/** [PageTranslateSettings] in one JSON file, `<rootDir>/pagetranslate/prefs.json`. Blocking file IO; call from Dispatchers.IO. */
+class PageTranslatePrefs(private val file: String) {
+    private val json = Json {
+        ignoreUnknownKeys = true
+        encodeDefaults = true
+    }
+    private val lock = Mutex()
+
+    private fun read(): PageTranslateSettings = runCatching {
+        json.decodeFromString(PageTranslateSettings.serializer(), readFileBytes(file)?.decodeToString() ?: return PageTranslateSettings())
+    }.getOrDefault(PageTranslateSettings())
+
+    suspend fun chapterPromptSeen(): Boolean = lock.withLock { read().chapterPromptSeen }
+
+    suspend fun setChapterPromptSeen(seen: Boolean = true) = lock.withLock {
+        writeFileAtomically(file, json.encodeToString(PageTranslateSettings.serializer(), read().copy(chapterPromptSeen = seen)).encodeToByteArray())
+    }
+}

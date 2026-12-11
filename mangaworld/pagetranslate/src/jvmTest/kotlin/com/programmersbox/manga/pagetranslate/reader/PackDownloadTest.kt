@@ -8,6 +8,7 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Box
@@ -115,15 +116,15 @@ class PackDownloadTest {
 
     private fun TestScope.controller(): PageTranslationController {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val pipeline = PagePipeline(Stages(), Translator, PageCache(tmp().absolutePath), packs, dispatcher)
+        val pipeline = PagePipeline(Stages(), Translator, PageStores(PageCache(tmp().absolutePath)), packs, dispatcher)
         val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
             runBlocking { set("item", TitleTranslation(enabled = false, source = null, target = null)) }
         }
         return PageTranslationController(
             runPage = { url, image, source, chapterLang, target, style, fresh -> pipeline.run(url, image, source, target, style, chapterLang, fresh) },
             reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { error("unused") } },
-            editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
-            retranslateBubbleAt = { url, index -> pipeline.retranslateBubble(url, index) },
+            editPage = { url, index, text, target -> pipeline.editBubble(url, index, text, target) },
+            retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
             packs = packs,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
@@ -133,6 +134,9 @@ class PackDownloadTest {
             engineReady = { true },
             loadImage = { images.getValue(it) },
             io = dispatcher,
+            isTranslatedChapterPage = { false },
+            trimCache = {},
+            trimScope = backgroundScope,
         )
     }
 

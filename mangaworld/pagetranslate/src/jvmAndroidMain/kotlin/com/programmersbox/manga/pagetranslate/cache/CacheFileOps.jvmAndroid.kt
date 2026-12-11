@@ -31,3 +31,18 @@ internal actual fun sha1Hex(text: String): String =
     MessageDigest.getInstance("SHA-1").digest(text.toByteArray()).joinToString("") { "%02x".format(it) }
 
 internal actual fun listFileNames(dir: String): List<String> = File(dir).listFiles()?.filter { it.isFile }?.map { it.name }.orEmpty()
+
+internal actual fun currentTimeMillis(): Long = System.currentTimeMillis()
+
+internal actual fun touch(path: String, millis: Long) {
+    File(path).setLastModified(millis)
+}
+
+internal actual fun totalBytes(dir: String): Long = File(dir).walkBottomUp().filter { it.isFile }.sumOf { it.length() }
+
+internal actual fun usableSpace(path: String): Long =
+    generateSequence(File(path).absoluteFile) { it.parentFile }.firstOrNull { it.exists() }?.usableSpace ?: 0L
+
+internal actual fun lastModified(path: String): Long = File(path).lastModified()
+
+internal actual fun listDirNames(dir: String): List<String> = File(dir).listFiles()?.filter { it.isDirectory }?.map { it.name }.orEmpty()

@@ -4,6 +4,12 @@ import com.programmersbox.manga.pagetranslate.model.SourceScript
 
 data class ModelFile(val name: String, val bytes: Long, val sha256: String, val licence: String)
 
+/** One model as Settings and the first-time prompt show it: [label] over the [files] it needs. */
+data class ModelGroup(val id: String, val label: String, val files: List<ModelFile>) {
+    val bytes: Long get() = files.sumOf { it.bytes }
+    val licences: List<String> get() = files.map { it.licence }.distinct()
+}
+
 /** Model groups; [ModelManifest] is the shipped instance, tests build their own. */
 open class ModelManifestSpec(
     val detector: List<ModelFile>,
@@ -16,6 +22,18 @@ open class ModelManifestSpec(
         SourceScript.Japanese -> detector + bubbles + japaneseReader + cleaner
         SourceScript.PaddleBuiltIn -> detector + bubbles + paddleReader + cleaner
     }
+
+    /** Every model, in pipeline order; groups without files are left out. */
+    fun groups(): List<ModelGroup> = listOf(
+        ModelGroup("detector", "Text finder", detector),
+        ModelGroup("bubbles", "Bubble finder", bubbles),
+        ModelGroup("japaneseReader", "Japanese reader", japaneseReader),
+        ModelGroup("paddleReader", "Chinese and Latin reader", paddleReader),
+        ModelGroup("cleaner", "Cleaner", cleaner),
+    ).filter { it.files.isNotEmpty() }
+
+    /** The group holding [file] (matched by name); null for a file not in this manifest. */
+    fun groupOf(file: ModelFile): ModelGroup? = groups().firstOrNull { g -> g.files.any { it.name == file.name } }
 }
 
 /** Files are downloaded on request from LemonMTL's model repo, never bundled. */

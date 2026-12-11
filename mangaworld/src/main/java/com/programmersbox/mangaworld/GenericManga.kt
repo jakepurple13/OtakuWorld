@@ -13,6 +13,7 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
@@ -31,6 +32,13 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.manga.shared.reader.ReadViewModel
+import com.programmersbox.manga.shared.translate.ChapterTranslateQueue
+import com.programmersbox.manga.shared.translate.chapterTranslateRequests
+import com.programmersbox.manga.shared.translate.pageTranslationSettings
+import com.programmersbox.manga.shared.translate.ChapterTranslateStore
+import com.programmersbox.manga.shared.translate.MarkChapterReadyWorker
+import com.programmersbox.manga.shared.translate.TranslateChapterWorker
+import com.programmersbox.manga.shared.translate.WorkManagerChapterTranslateQueue
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
 import com.programmersbox.mihon.mihonModule
@@ -63,8 +71,11 @@ val appModule = module {
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     singleOf(::MangaDownloadManager)
     single {
-        DownloadSidecarRoots {
-            listOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MangaWorld").absolutePath)
+        object : DownloadSidecarRoots {
+            override fun roots() =
+                listOf(File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "MangaWorld").absolutePath)
+
+            override fun companions() = listOf(ChapterStore.COMPANION)
         }
     }
     workerOf(::DownloadChapterWorker)
@@ -73,6 +84,18 @@ val appModule = module {
         "Download chapter",
         "Saves a chapter for offline reading.",
         WorkerIcon.Download,
+    )
+    single { ChapterTranslateStore(File(androidContext().noBackupFilesDir, "chapter_translate_queue.json")) }
+    single<ChapterTranslateQueue> { WorkManagerChapterTranslateQueue(androidContext(), get(), get(), get()) }
+    chapterTranslateRequests()
+    pageTranslationSettings(table = false)
+    workerOf(::TranslateChapterWorker)
+    workerOf(::MarkChapterReadyWorker)
+    workerDisplay(
+        TranslateChapterWorker::class.java,
+        "Translate chapter",
+        "Translates a downloaded chapter's pages, one chapter at a time.",
+        WorkerIcon.Generic,
     )
 
     navigation<Screen.SourcePreferences> { MihonPreferencesScreen(it.serviceName) }

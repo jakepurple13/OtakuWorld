@@ -10,6 +10,9 @@ import ai.onnxruntime.OrtSession
 import com.programmersbox.manga.pagetranslate.PageTranslationUnsupported
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import java.io.File
+import java.util.concurrent.locks.ReentrantReadWriteLock
+import kotlin.concurrent.read
+import kotlin.concurrent.write
 import kotlin.math.min
 
 /**
@@ -41,6 +44,10 @@ class OnnxSessions internal constructor(
     private val threads = min(4, Runtime.getRuntime().availableProcessors()).coerceAtLeast(1)
     private val sessions = HashMap<String, OrtSession>()
 
+    /** Runs hold the read lock, [evict] and [close] the write lock: a session is never closed mid-run. */
+    @PublishedApi
+    internal val inUse = ReentrantReadWriteLock()
+
     fun session(file: ModelFile): OrtSession = synchronized(sessions) {
         sessions.getOrPut(file.name) {
             val env = environment
@@ -52,6 +59,30 @@ class OnnxSessions internal constructor(
                 }
             }
         }
+    }
+
+    /**
+     * Runs [block] on [file]'s session; [evict] and [close] wait until it returns. Every
+     * `OrtSession.run` goes through here. [block] must not suspend.
+     */
+    inline fun <T> withSession(file: ModelFile, block: (OrtSession) -> T): T = inUse.read { block(session(file)) }
+
+    /**
+     * Closes and forgets [file]'s session, if open, after any run on it finishes (blocking: call off
+     * the main thread); the next use opens it again.
+     */
+    fun evict(file: ModelFile) = inUse.write {
+        synchronized(sessions) { sessions.remove(file.name) }?.let { runCatching { it.close() } }
+        Unit
+    }
+
+    /**
+     * [evict]s [files] and runs [then] (deleting them) under one write lock, so no run can open a
+     * session on a file between its evict and its delete. Blocking: call off the main thread.
+     */
+    fun evictThen(files: List<ModelFile>, then: () -> Unit) = inUse.write {
+        files.forEach(::evict)
+        then()
     }
 
     /** Runs [block], remembering a native-load failure and rethrowing it as an exception. */
@@ -69,8 +100,10 @@ class OnnxSessions internal constructor(
     /** A non-ONNX model file (a vocabulary or dictionary), read as UTF-8 text. */
     fun text(file: ModelFile): String = File(modelPath(file)).readText()
 
-    override fun close() = synchronized(sessions) {
-        sessions.values.forEach { runCatching { it.close() } }
-        sessions.clear()
+    override fun close() = inUse.write {
+        synchronized(sessions) {
+            sessions.values.forEach { runCatching { it.close() } }
+            sessions.clear()
+        }
     }
 }

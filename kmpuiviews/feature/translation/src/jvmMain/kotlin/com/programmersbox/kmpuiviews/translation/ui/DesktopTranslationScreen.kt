@@ -71,6 +71,8 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLab
 import com.programmersbox.kmpuiviews.presentation.components.settings.SmallChip
 import com.programmersbox.kmpuiviews.presentation.components.settings.formatModelSize
 import com.programmersbox.kmpuiviews.translation.EngineKind
+import com.programmersbox.kmpuiviews.translation.TranslationSettingsSection
+import com.programmersbox.kmpuiviews.translation.rememberTranslationSettingsSections
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Two columns side by side from this width; stacked below it. */
@@ -96,7 +98,10 @@ private val engineInfo = listOf(
 /** Settings › Integrations › Translation on desktop: target, storage, engine choice, the engine's models, and a test box. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun DesktopTranslationScreen(vm: DesktopTranslationViewModel = koinViewModel()) {
+fun DesktopTranslationScreen(
+    vm: DesktopTranslationViewModel = koinViewModel(),
+    sections: List<TranslationSettingsSection> = rememberTranslationSettingsSections(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
     RegisterPageRefresh(state.ollamaChecking, vm::checkOllama)
 
@@ -165,6 +170,9 @@ fun DesktopTranslationScreen(vm: DesktopTranslationViewModel = koinViewModel()) 
                 }
                 item(key = "try") {
                     TryIt(state, vm, wide, itemModifier.animateItem())
+                }
+                sections.forEachIndexed { i, section ->
+                    item(key = "section-$i") { section.Content(itemModifier.animateItem()) }
                 }
             }
         }

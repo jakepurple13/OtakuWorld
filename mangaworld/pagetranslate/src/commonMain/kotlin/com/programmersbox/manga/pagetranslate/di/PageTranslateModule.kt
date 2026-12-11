@@ -4,19 +4,31 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
+import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
+import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.reader.PageImageLoader
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationController
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import io.ktor.client.HttpClient
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.IO
+import kotlinx.coroutines.SupervisorJob
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
 import org.koin.core.scope.Scope
 import org.koin.dsl.module
 
 private val PageTranslateHttp = named("pageTranslateHttp")
+
+private fun pageCacheDir(cacheDir: String) = "${cacheDir.trimEnd('/', '\\')}/pagetranslate/pages"
+
+/** Trims the page cache at app start; blocking, so call it off the main thread. [cacheDir] is the `cacheDir` given to [pageTranslateModule]. */
+fun trimPageCacheAtStart(cacheDir: String) = PageCache(pageCacheDir(cacheDir)).trimIfNeeded()
 
 /**
  * Page translation for one app. `models/` and `titles.json` live under `<rootDir>/pagetranslate`;
@@ -37,20 +49,53 @@ fun pageTranslateModule(
     val dir: Scope.() -> String = { "${rootDir().trimEnd('/', '\\')}/pagetranslate" }
     single(PageTranslateHttp) { pageTranslateHttpClient() }
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
-    single { PageCache("${cacheDir().trimEnd('/', '\\')}/pagetranslate/pages") }
+    single { PageCache(pageCacheDir(cacheDir())) }
+    single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }
+    single { PageTranslatePrefs("${dir()}/prefs.json") }
     single { PageImageLoader(get(PageTranslateHttp)) }
+    single {
+        val koinScope = this
+        PageTranslateAvailability(available = { koinScope.available() }, engineReady = { koinScope.engineReady() })
+    }
     platformPageTranslate(available, engineReady)
 }
 
-/** The reader's controller factory over the bound [StageFactory]; called by platforms that have one. */
+/**
+ * The same flags the reader reads, for the rest of the app: [isAvailable] is whether this build
+ * translates pages at all (false on noFirebase Android); [engineReady] is whether a translator is
+ * set up (desktop: an engine on the Translation page).
+ */
+class PageTranslateAvailability(
+    private val available: () -> Boolean,
+    private val engineReady: suspend () -> Boolean,
+) {
+    val isAvailable: Boolean get() = available()
+
+    suspend fun engineReady(): Boolean = engineReady.invoke()
+}
+
+/**
+ * The reader's controller factory and the [ChapterTranslator], over one [PagePipeline] on the
+ * bound [StageFactory]; called by platforms that have one.
+ */
 internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
+    // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
+    single { PagePipeline(get<StageFactory>(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
+    single {
+        val loader = get<PageImageLoader>()
+        // Chapter pages are downloaded files: no request headers.
+        ChapterTranslator(get(), get(), get(), get(), get(), loadImage = { url -> loader.load(url, emptyMap()) })
+    }
     single<PageTranslationControllerFactory> {
         val koinScope = this
-        // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
         val packs = getOrNull<LanguagePacks>() ?: NoLanguagePacks
-        val pipeline = PagePipeline(get<StageFactory>(), get(), get(), packs)
+        val pipeline = get<PagePipeline>()
         val loader = get<PageImageLoader>()
+        val stores = get<PageStores>()
+        val cache = get<PageCache>()
+        // Outlives every reader: the trim a closing reader asks for finishes after it is gone.
+        val trimScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
         PageTranslationControllerFactory { scope, headers ->
             PageTranslationController(
                 pipeline = pipeline,
@@ -62,6 +107,9 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineRead
                 engineReady = { koinScope.engineReady() },
                 loadImage = { url -> loader.load(url, headers()) },
                 packs = packs,
+                isTranslatedChapterPage = stores::isTranslatedChapterPage,
+                trimCache = { cache.trimIfNeeded() },
+                trimScope = trimScope,
             )
         }
     }

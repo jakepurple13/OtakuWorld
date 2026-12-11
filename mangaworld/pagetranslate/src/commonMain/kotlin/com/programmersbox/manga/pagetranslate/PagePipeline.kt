@@ -1,7 +1,7 @@
 package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
-import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
@@ -33,7 +33,8 @@ import kotlin.time.Duration.Companion.seconds
 class PagePipeline(
     private val stages: StageFactory,
     private val translator: TranslationHandler,
-    private val cache: PageCache,
+    /** Pages of a translated downloaded chapter go to its store, the rest to the app cache. */
+    private val stores: PageStores,
     private val packs: LanguagePacks = NoLanguagePacks,
     /** Where the pipeline runs; tests pass a test dispatcher so the timeouts use virtual time. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -55,7 +56,7 @@ class PagePipeline(
         val firstScript = (requested ?: remembered)?.let(::scriptFor) ?: SourceScript.PaddleBuiltIn
 
         // A page cached as another language than the one asked for is read again.
-        val cached = if (fresh) null else cache.get(pageUrl, targetLang)?.takeIf { it.result.style == style }
+        val cached = if (fresh) null else stores.get(pageUrl, targetLang)?.takeIf { it.result.style == style }
         if (cached != null && (requested == null || cached.result.sourceLang == requested)) {
             emit(cached)
             return@flow
@@ -63,7 +64,7 @@ class PagePipeline(
         // Cached for another target or style (a retry, a reopen or a re-enable after a change):
         // letter from the cached reading, as [reletter] does, so the reader's edits are kept.
         if (cached == null && !fresh) {
-            val reading = cache.reading(pageUrl)
+            val reading = stores.reading(pageUrl, targetLang)
             if (reading != null && (requested == null || reading.first.sourceLang == requested)) {
                 letterFromReading(pageUrl, reading.first, reading.second, targetLang, style) { image }
                 return@flow
@@ -145,10 +146,10 @@ class PagePipeline(
     ): Flow<PageStage>? {
         val targetLang = target.normalizeLang()
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
-        val (result, cleaned) = withContext(dispatcher) { cache.reading(pageUrl) } ?: return null
+        val (result, cleaned) = withContext(dispatcher) { stores.reading(pageUrl, targetLang) } ?: return null
         if (requested != null && result.sourceLang != requested) return null
         return flow {
-            if (result.targetLang == targetLang && result.style == style) cache.get(pageUrl, targetLang)?.let { emit(it); return@flow }
+            if (result.targetLang == targetLang && result.style == style) stores.get(pageUrl, targetLang)?.let { emit(it); return@flow }
             letterFromReading(pageUrl, result, cleaned, targetLang, style, image)
         }.flowOn(dispatcher)
     }
@@ -191,9 +192,9 @@ class PagePipeline(
      * another target since the edit. Null when the page has no cached reading or no such bubble.
      * Throws when the translator fails or times out.
      */
-    suspend fun editBubble(pageUrl: String, index: Int, text: String?): PageStage.Done? =
+    suspend fun editBubble(pageUrl: String, index: Int, text: String?, target: String? = null): PageStage.Done? =
         withContext(dispatcher) {
-            val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
+            val (result, cleaned) = stores.reading(pageUrl, target) ?: return@withContext null
             val bubble = result.bubbles.getOrNull(index)?.takeUnless { it.keepOriginal } ?: return@withContext null
             val edit = text?.trim()?.ifEmpty { null }
             val updated = when {
@@ -209,9 +210,9 @@ class PagePipeline(
      * re-letters it, dropping any edit. Null when the page has no cached reading or no such
      * bubble. Throws when the bubble has no source text, or the translator fails or times out.
      */
-    suspend fun retranslateBubble(pageUrl: String, index: Int): PageStage.Done? =
+    suspend fun retranslateBubble(pageUrl: String, index: Int, target: String? = null): PageStage.Done? =
         withContext(dispatcher) {
-            val (result, cleaned) = cache.reading(pageUrl) ?: return@withContext null
+            val (result, cleaned) = stores.reading(pageUrl, target) ?: return@withContext null
             val bubble = result.bubbles.getOrNull(index)?.takeUnless { it.keepOriginal } ?: return@withContext null
             // No source text to translate: fail rather than blank the bubble's lettering.
             if (bubble.normalizedText(result.sourceLang) == null) throw IllegalStateException("Bubble $index has no text to translate.")
@@ -236,7 +237,7 @@ class PagePipeline(
         currentCoroutineContext().ensureActive()
         val rendered = stages.letterer().letter(cleaned, bubbles, result.style.size)
         currentCoroutineContext().ensureActive()
-        return cache.put(result.copy(bubbles = bubbles), rendered, cleaned = null)
+        return stores.put(result.copy(bubbles = bubbles), rendered, cleaned = null)
     }
 
     /**
@@ -305,7 +306,7 @@ class PagePipeline(
             currentCoroutineContext().ensureActive()
             val rendered = stages.letterer().letter(cleaned, translated, style.size)
             currentCoroutineContext().ensureActive()
-            cache.put(PageResult(pageUrl, width, height, sourceLang, targetLang, translated, style = style), rendered, cleaned)
+            stores.put(PageResult(pageUrl, width, height, sourceLang, targetLang, translated, style = style), rendered, cleaned)
         }.getOrElse { emit(it.failed()); return }
         emit(done)
     }

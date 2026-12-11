@@ -27,6 +27,8 @@ import androidx.compose.animation.core.tween
 import com.materialkolor.material3.ktx.animateColorScheme
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.updateTransition
@@ -70,6 +72,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Card
@@ -130,10 +133,13 @@ import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.motion.LocalNavStaggerPlayed
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
+import com.programmersbox.kmpuiviews.utils.TabMenuEntry
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
@@ -207,6 +213,7 @@ private fun DetailsScreenInternal(
     val dataStoreHandling = koinInject<DataStoreHandling>()
     val listDao = koinInject<ListRepository>()
     val notificationRepository = koinInject<NotificationRepository>()
+    val notifier = koinInject<InAppNotifier>()
 
     val showDownload by handling.rememberShowDownload()
     val usePalette by handling.rememberUsePalette()
@@ -366,6 +373,13 @@ private fun DetailsScreenInternal(
                                 onDeleteDownload = { model ->
                                     genericInfo.deleteDownloadedChapter(model, infoModel)
                                 },
+                                onTranslate = { chapters -> genericInfo.translateChapters(chapters, infoModel) },
+                                onTranslateNext = { from ->
+                                    val next = nextChaptersToTranslate(target.info.chapters, from, details.translationStates)
+                                    if (next.isEmpty()) notifier.info("Those chapters are already translated")
+                                    else genericInfo.translateChapters(next, infoModel)
+                                },
+                                onCancelTranslate = genericInfo::cancelChapterTranslation,
                                 shareChapter = {
                                     scope.launch {
                                         shareAnalytics.log(ItemShared(ItemShared.LINK))
@@ -459,6 +473,11 @@ data class DetailsActions(
     val bookmarkChapter: (KmpChapterModel) -> Unit = {},
     val bookmarkedChapterUrls: Set<String> = emptySet(),
     val selection: ChapterSelectionActions = ChapterSelectionActions(),
+    /** Translates whole chapters, in the order given. */
+    val onTranslate: (List<KmpChapterModel>) -> Unit = {},
+    val onCancelTranslate: (KmpChapterModel) -> Unit = {},
+    /** Translates this chapter and the next ones in reading order; the screen picks which. */
+    val onTranslateNext: (KmpChapterModel) -> Unit = {},
     /** Fetches the item again, skipping the cache (the overflow menu's Refresh). */
     val refresh: () -> Unit = {},
     /** Read in composition, so the menu and progress line follow it without recreating these actions. */
@@ -487,6 +506,7 @@ private fun DetailContent(
         .collectAsStateWithLifecycle(false)
 
     val tldrAvailable by details.tldrAvailable.collectAsStateWithLifecycle()
+    val canTranslate by details.canTranslate.collectAsStateWithLifecycle()
     val tldrState by details.tldr.collectAsStateWithLifecycle()
     val tldrTranslating by details.tldrTranslating.collectAsStateWithLifecycle()
     val tldrTranslated by details.tldrTranslated.collectAsStateWithLifecycle()
@@ -544,6 +564,8 @@ private fun DetailContent(
                 detailsActions = detailsActions,
                 notesVm = notesVm,
                 downloadStates = details.downloadStates,
+                translationStates = details.translationStates,
+                canTranslate = canTranslate,
                 tldr = tldr,
                 moods = moodUi,
             )
@@ -567,6 +589,8 @@ private fun DetailContent(
                 detailsActions = detailsActions,
                 notesVm = notesVm,
                 downloadStates = details.downloadStates,
+                translationStates = details.translationStates,
+                canTranslate = canTranslate,
                 tldr = tldr,
                 moods = moodUi,
             )
@@ -810,6 +834,8 @@ fun ChapterItem(
     swipeBehavior: DetailsChapterSwipeBehaviorHandle,
     detailsActions: DetailsActions,
     downloadUiState: ChapterDownloadUiState = ChapterDownloadUiState.None,
+    translationUiState: ChapterTranslationUiState = ChapterTranslationUiState.None,
+    canTranslate: Boolean = false,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
@@ -837,6 +863,22 @@ fun ChapterItem(
     }
 
     val dismissState = rememberSwipeToDismissBoxState()
+    // Apps without chapter translation skip the flash and the animated slot entirely
+    val finishFlash = if (canTranslate) rememberTranslationFinishFlash(translationUiState) else Color.Transparent
+    val translationStatusLine = if (canTranslate) translationUiState.statusLine() else null
+    // Desktop right-click entries; none without chapter translation, so the menu stays as before
+    val tabMenuEntries = remember(c, detailsActions, canTranslate) {
+        if (!canTranslate) emptyList()
+        else {
+            val icon: @Composable () -> Unit = {
+                Icon(Icons.Default.Translate, null, tint = translateArcColor(MaterialTheme.colorScheme.surface))
+            }
+            listOf(
+                TabMenuEntry("Translate this chapter", { detailsActions.onTranslate(listOf(c)) }, icon),
+                TabMenuEntry("Translate next 5 chapters", { detailsActions.onTranslateNext(c) }, icon),
+            )
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
@@ -861,7 +903,7 @@ fun ChapterItem(
             .fillMaxWidth()
             .trackRevealTap(revealTap)
             // Selection mode clicks toggle selection, so there is nothing to open in a tab
-            .then(if (selectionMode) Modifier else Modifier.tabTarget(::openChapter))
+            .then(if (selectionMode) Modifier else Modifier.tabTarget(::openChapter, extra = tabMenuEntries))
     ) {
         ListItem(
             onClick = { if (selectionMode) onToggleSelection() else openChapter() },
@@ -893,33 +935,48 @@ fun ChapterItem(
                     style = MaterialTheme.typography.bodyLarge
                 )
             },
-            overlineContent = c
-                .uploaded
+            overlineContent = (translationStatusLine ?: c.uploaded)
                 .takeIf { it.isNotEmpty() }
-                ?.let { { Text(it) } },
+                ?.let { line ->
+                    {
+                        Text(
+                            line,
+                            color = if (translationStatusLine == null) Color.Unspecified else when (translationUiState) {
+                                // Lemon text only reads on a dark surface
+                                is ChapterTranslationUiState.WaitingForWifi if MaterialTheme.colorScheme.surface.luminance() < 0.5f -> TranslateLemon
+                                is ChapterTranslationUiState.Failed -> MaterialTheme.colorScheme.error
+                                else -> Color.Unspecified
+                            }
+                        )
+                    }
+                },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    when (downloadUiState) {
-                        is ChapterDownloadUiState.Downloading -> CircularWavyProgressIndicator(
-                            progress = { downloadUiState.fraction },
-                            stroke = Stroke(width = 2f),
-                            modifier = Modifier.size(24.dp),
-                        )
+                    val downloadIndicator: @Composable () -> Unit = {
+                        when (downloadUiState) {
+                            is ChapterDownloadUiState.Downloading -> CircularWavyProgressIndicator(
+                                progress = { downloadUiState.fraction },
+                                stroke = Stroke(width = 2f),
+                                modifier = Modifier.size(24.dp),
+                            )
 
-                        ChapterDownloadUiState.Queued -> CircularWavyProgressIndicator(
-                            stroke = Stroke(width = 2f),
-                            modifier = Modifier.size(24.dp),
-                        )
+                            ChapterDownloadUiState.Queued -> CircularWavyProgressIndicator(
+                                stroke = Stroke(width = 2f),
+                                modifier = Modifier.size(24.dp),
+                            )
 
-                        ChapterDownloadUiState.Downloaded -> Icon(
-                            Icons.Default.DownloadDone,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                            ChapterDownloadUiState.Downloaded -> Icon(
+                                Icons.Default.DownloadDone,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
 
-                        ChapterDownloadUiState.None -> {}
+                            ChapterDownloadUiState.None -> {}
+                        }
                     }
+                    if (canTranslate) ChapterTrailingStatus(translationUiState, download = downloadIndicator)
+                    else downloadIndicator()
                     AnimatedVisibility(
                         visible = !selectionMode,
                         enter = fadeIn() + expandHorizontally(),
@@ -951,6 +1008,12 @@ fun ChapterItem(
             } else {
                 ListItemDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                )
+            }.let { colors ->
+                if (finishFlash.alpha == 0f) colors
+                else colors.copy(
+                    containerColor = finishFlash.compositeOver(colors.containerColor),
+                    selectedContainerColor = finishFlash.compositeOver(colors.selectedContainerColor),
                 )
             },
             modifier = Modifier

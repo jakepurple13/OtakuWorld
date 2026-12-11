@@ -6,7 +6,10 @@ import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.cache.ChapterStore
+import com.programmersbox.manga.pagetranslate.cache.ChapterTranslationInfo
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Box
@@ -53,6 +56,11 @@ class BubbleEditTest {
 
     private fun tmp() = createTempDirectory("bubble").toFile().also { it.deleteOnExit() }
 
+    /** A downloaded chapter folder and its one page, read only by [editOnStorePage_savedInStore]. */
+    private val storeFolder = File(tmp(), "My Manga/Ch 1").apply { mkdirs() }
+    private val storeUrl = "file://" + File(storeFolder, "000.png").absolutePath.replace(" ", "%20")
+    private val storeTexts = listOf("か", "き")
+
     private class MemoryStore(target: String) : DataStore<Settings> {
         private val state = MutableStateFlow(Settings(translationTargetLanguage = target))
         override val data: Flow<Settings> = state
@@ -81,7 +89,7 @@ class BubbleEditTest {
     }
 
     /** One image per page, so the reader knows which page it is reading. */
-    private val images = urls.associateWith { PixelImage(2, 2, IntArray(4)) }
+    private val images = (urls + storeUrl).associateWith { PixelImage(2, 2, IntArray(4)) }
 
     private inner class Stages : StageFactory {
         /** The lettering of each page the letterer drew, in order. */
@@ -94,7 +102,7 @@ class BubbleEditTest {
         override suspend fun reader(script: SourceScript) = object : TextReader {
             override suspend fun read(image: PixelImage, bubbles: List<Bubble>): List<Bubble> {
                 val page = images.entries.first { it.value === image }.key
-                return bubbles.mapIndexed { i, b -> b.copy(source = texts.getValue(page)[i]) }
+                return bubbles.mapIndexed { i, b -> b.copy(source = (texts[page] ?: storeTexts)[i]) }
             }
         }
 
@@ -133,12 +141,12 @@ class BubbleEditTest {
     /** A reader on [cacheDir]: a second one stands for reopening the chapter. */
     private fun TestScope.controller(target: String = "en"): PageTranslationController {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val pipeline = PagePipeline(stages, translator, PageCache(cacheDir), dispatcher = dispatcher)
+        val pipeline = PagePipeline(stages, translator, PageStores(PageCache(cacheDir)), dispatcher = dispatcher)
         return PageTranslationController(
             runPage = { url, image, source, chapterLang, target, style, fresh -> pipeline.run(url, image, source, target, style, chapterLang, fresh) },
             reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { images.getValue(url) } },
-            editPage = { url, index, text -> pipeline.editBubble(url, index, text) },
-            retranslateBubbleAt = { url, index -> pipeline.retranslateBubble(url, index) },
+            editPage = { url, index, text, target -> pipeline.editBubble(url, index, text, target) },
+            retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
             packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
             prefs = prefs,
@@ -148,6 +156,9 @@ class BubbleEditTest {
             engineReady = { true },
             loadImage = { images.getValue(it) },
             io = dispatcher,
+            isTranslatedChapterPage = { false },
+            trimCache = {},
+            trimScope = backgroundScope,
         )
     }
 
@@ -431,5 +442,53 @@ class BubbleEditTest {
         runCurrent()
         // The page is being read again: the failed bubble change leaves no chip on it.
         assertNull(c.bubbleWork("p0").value)
+    }
+
+    @Test
+    fun editOnStorePage_savedInStore() = runTest {
+        val store = ChapterStore(storeFolder.absolutePath)
+        store.begin(ChapterTranslationInfo(chapterUrl = "c", itemUrl = "item", source = "ja", target = "en", pages = 1))
+        val c = controller().apply {
+            open("item", "ja")
+            onPageVisible(listOf(storeUrl), 0)
+            toggle()
+            runCurrent()
+        }
+        assertEquals(listOf("en:か", "en:き"), c.done(storeUrl).result.bubbles.map { it.lettering })
+
+        c.editBubble(storeUrl, 1, "Mine")
+        runCurrent()
+        val edited = c.done(storeUrl)
+        assertEquals("Mine", edited.result.bubbles[1].edit)
+        assertTrue(edited.renderedPath.startsWith(File(storeFolder, ChapterStore.DIR).absolutePath + File.separator), edited.renderedPath)
+        assertEquals(edited, store.cache.get(storeUrl, "en"))
+        assertNull(PageCache(cacheDir).reading(storeUrl))
+    }
+
+    @Test
+    fun editOnStorePage_afterSwitchingBack_editsTheStorePage_cacheKeepsTheOtherTarget() = runTest {
+        val store = ChapterStore(storeFolder.absolutePath)
+        store.begin(ChapterTranslationInfo(chapterUrl = "c", itemUrl = "item", source = "ja", target = "en", pages = 1))
+        val c = controller().apply {
+            open("item", "ja")
+            onPageVisible(listOf(storeUrl), 0)
+            toggle()
+            runCurrent()
+        }
+        c.setLanguages("ja", "es", remember = true)
+        runCurrent()
+        val spanish = c.done(storeUrl)
+        assertEquals("es", spanish.result.targetLang)
+        c.setLanguages("ja", "en", remember = true)
+        runCurrent()
+        assertEquals("en", c.done(storeUrl).result.targetLang)
+
+        c.editBubble(storeUrl, 1, "Mine")
+        runCurrent()
+        val edited = c.done(storeUrl)
+        assertEquals("en", edited.result.targetLang)
+        assertEquals(listOf("en:か", "Mine"), edited.result.bubbles.map { it.lettering })
+        assertEquals(edited, store.cache.get(storeUrl, "en"))
+        assertEquals(spanish, PageCache(cacheDir).get(storeUrl, "es"))
     }
 }

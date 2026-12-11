@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.presentation.details
 import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -29,6 +30,8 @@ class ChapterSelectionStateTest {
         downloadStates: Map<String, ChapterDownloadUiState> = emptyMap(),
         canDownload: Boolean = true,
         supportsBatchDownload: Boolean = true,
+        translationStates: Map<String, ChapterTranslationUiState> = emptyMap(),
+        canTranslate: Boolean = true,
     ) = chapterSelectionUiState(
         selected = selected,
         totalChapters = chapters.size,
@@ -37,6 +40,8 @@ class ChapterSelectionStateTest {
         downloadStates = downloadStates,
         canDownload = canDownload,
         supportsBatchDownload = supportsBatchDownload,
+        translationStates = translationStates,
+        canTranslate = canTranslate,
     )
 
     @Test
@@ -123,5 +128,84 @@ class ChapterSelectionStateTest {
     @Test
     fun `selectAll disabled when everything selected`() {
         assertFalse(state(chapters).selectAllEnabled)
+    }
+
+    @Test
+    fun translateMode_hiddenWhenUnsupported() {
+        assertEquals(SelectionTranslateMode.Hidden, state(chapters.take(1), canTranslate = false).translateMode)
+        assertEquals(SelectionTranslateMode.Hidden, state(emptyList()).translateMode)
+    }
+
+    @Test
+    fun translateMode_cancelWhenAllRunning() {
+        val (a, b, c) = chapters.take(3)
+        val s = state(
+            listOf(a, b, c),
+            translationStates = mapOf(
+                a.url to ChapterTranslationUiState.Queued(downloading = true),
+                b.url to ChapterTranslationUiState.WaitingForWifi(done = 6, total = 19),
+                c.url to ChapterTranslationUiState.Translating(done = 7, total = 22),
+            ),
+        )
+        assertEquals(SelectionTranslateMode.Cancel, s.translateMode)
+    }
+
+    @Test
+    fun translateMode_translateOtherwise() {
+        val (a, b) = chapters.take(2)
+        val running = mapOf(a.url to ChapterTranslationUiState.Translating(done = 1, total = 5))
+        assertEquals(SelectionTranslateMode.Translate, state(listOf(a, b), translationStates = running).translateMode)
+        assertEquals(SelectionTranslateMode.Translate, state(listOf(b)).translateMode)
+        listOf(
+            ChapterTranslationUiState.Translated("en"),
+            ChapterTranslationUiState.Failed("Network timeout"),
+            ChapterTranslationUiState.None,
+        ).forEach { done ->
+            assertEquals(SelectionTranslateMode.Translate, state(listOf(a), translationStates = mapOf(a.url to done)).translateMode)
+        }
+    }
+
+    @Test
+    fun nextChaptersInReadingOrder_thisAndFourNewer_stopsAtEnd() {
+        // Index 0 is the newest chapter, so reading order runs toward index 0.
+        assertEquals(
+            listOf(7, 6, 5, 4, 3).map(chapters::get),
+            nextChaptersInReadingOrder(chapters, chapters[7]),
+        )
+        assertEquals(
+            listOf(2, 1, 0).map(chapters::get),
+            nextChaptersInReadingOrder(chapters, chapters[2]),
+        )
+        assertEquals(listOf(chapters[0]), nextChaptersInReadingOrder(chapters, chapters[0]))
+        assertEquals(
+            listOf(9, 8).map(chapters::get),
+            nextChaptersInReadingOrder(chapters, chapters[9], count = 2),
+        )
+    }
+
+    @Test
+    fun nextChaptersInReadingOrder_unknownChapter_isEmpty() {
+        val other = chapters[0].copy(url = "https://example.com/missing")
+        assertEquals(emptyList(), nextChaptersInReadingOrder(chapters, other))
+    }
+
+    @Test
+    fun nextChaptersToTranslate_dropsTranslated_withoutRefill() {
+        val states = mapOf(
+            chapters[5].url to ChapterTranslationUiState.Translated("en"),
+            chapters[2].url to ChapterTranslationUiState.Translated("en"),
+            chapters[6].url to ChapterTranslationUiState.Failed("timeout"),
+        )
+        // Window 7..3; 5 is dropped and 2 (outside the window) is not pulled in.
+        assertEquals(
+            listOf(7, 6, 4, 3).map(chapters::get),
+            nextChaptersToTranslate(chapters, chapters[7], states),
+        )
+    }
+
+    @Test
+    fun nextChaptersToTranslate_allTranslated_isEmpty() {
+        val states = (3..7).associate { chapters[it].url to ChapterTranslationUiState.Translated("en") }
+        assertEquals(emptyList(), nextChaptersToTranslate(chapters, chapters[7], states))
     }
 }

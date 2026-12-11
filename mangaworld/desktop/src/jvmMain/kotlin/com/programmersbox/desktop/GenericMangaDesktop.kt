@@ -43,6 +43,8 @@ class GenericMangaDesktop(
 
     override val sourceType: String get() = "manga"
 
+    override val chapterPromptAsDialog: Boolean get() = true
+
     override suspend fun chapterOnClick(
         model: KmpChapterModel,
         allChapters: List<KmpChapterModel>,

@@ -109,4 +109,77 @@ class ModelStoreTest {
         store.ensure(SourceScript.Japanese).toList()
         assertTrue(store.missing(SourceScript.Japanese).isEmpty())
     }
+
+    @Test
+    fun download_oneFile_installsOnlyIt_thenDoneWithoutRefetch() = runTest {
+        var requests = 0
+        val counting = HttpClient(MockEngine { req ->
+            requests++
+            val body = mapOf("a.onnx" to bytesA, "b.json" to bytesB)[req.url.encodedPath.substringAfterLast('/')]!!
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, body.size.toString()))
+        })
+        val store = ModelStore(counting, tmp().path, manifest)
+        assertEquals(ModelDownload.Done, store.download(fileB).toList().last())
+        assertEquals(listOf("a.onnx"), store.missing(SourceScript.Japanese).map { it.name })
+        assertEquals(listOf<ModelDownload>(ModelDownload.Done), store.download(fileB).toList())
+        assertEquals(1, requests)
+    }
+
+    @Test
+    fun groups_coverManifest() {
+        val groups = ModelManifest.groups()
+        assertEquals(
+            listOf("Text finder", "Bubble finder", "Japanese reader", "Chinese and Latin reader", "Cleaner"),
+            groups.map { it.label },
+        )
+        val grouped = groups.flatMap { g -> g.files.map { it.name } }
+        val required = (ModelManifest.required(SourceScript.Japanese) + ModelManifest.required(SourceScript.PaddleBuiltIn))
+            .map { it.name }.toSet()
+        assertEquals(required, grouped.toSet())
+        assertEquals(grouped.size, grouped.toSet().size, "a file is in one group only")
+        val reader = groups.single { it.label == "Japanese reader" }
+        assertEquals(6926056L + 48538L, reader.bytes)
+        assertEquals(listOf("CC BY-NC-SA 4.0"), reader.licences)
+        assertEquals("Text finder", ModelManifest.groupOf(ModelManifest.detector.single())?.label)
+        assertEquals(null, ModelManifest.groupOf(fileA))
+    }
+
+    @Test
+    fun delete_removesFiles_installedFalse() = runTest {
+        val dir = tmp()
+        val store = ModelStore(client(mapOf("a.onnx" to bytesA, "b.json" to bytesB)), dir.path, manifest)
+        store.ensure(SourceScript.Japanese).toList()
+        val (detector, reader) = store.groups()
+        assertTrue(store.installed(detector) && store.installed(reader))
+
+        store.delete(detector)
+
+        assertFalse(store.installed(detector))
+        assertFalse(File(store.path(fileA)).exists())
+        assertTrue(store.installed(reader), "other groups stay")
+        assertEquals(listOf("a.onnx"), store.missing(SourceScript.Japanese).map { it.name })
+    }
+
+    @Test
+    fun download_group_onlyItsFiles() = runTest {
+        val requested = mutableListOf<String>()
+        val recording = HttpClient(MockEngine { req ->
+            val name = req.url.encodedPath.substringAfterLast('/')
+            requested += name
+            val body = mapOf("a.onnx" to bytesA, "b.json" to bytesB).getValue(name)
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, body.size.toString()))
+        })
+        val store = ModelStore(recording, tmp().path, manifest)
+        val reader = store.groups().single { it.id == "japaneseReader" }
+
+        val out = store.download(reader).toList()
+
+        assertEquals(ModelDownload.Done, out.last())
+        assertTrue(out.filterIsInstance<ModelDownload.Progress>().all { it.file == "b.json" })
+        assertEquals(listOf("b.json"), requested)
+        assertTrue(store.installed(reader))
+        assertFalse(store.installed(store.groups().single { it.id == "detector" }))
+        assertEquals(listOf<ModelDownload>(ModelDownload.Done), store.download(reader).toList(), "installed: no refetch")
+        assertEquals(1, requested.size)
+    }
 }

@@ -76,6 +76,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.components.NormalOtakuScaffold
@@ -123,6 +124,8 @@ fun DetailsViewLandscape(
     detailsActions: DetailsActions,
     notesVm: DetailsNotesViewModel,
     downloadStates: Map<String, ChapterDownloadUiState>,
+    translationStates: Map<String, ChapterTranslationUiState>,
+    canTranslate: Boolean,
     tldr: TldrUi,
     moods: MoodUi,
 ) {
@@ -261,6 +264,8 @@ fun DetailsViewLandscape(
             showNoteSheet = showNoteSheet,
             onNoteSheetDismiss = { showNoteSheet = false },
             downloadStates = downloadStates,
+            translationStates = translationStates,
+            canTranslate = canTranslate,
             tldr = tldr,
             moods = moods,
             modifier = Modifier.padding(p)
@@ -294,6 +299,8 @@ private fun DetailsLandscapeContent(
     showNoteSheet: Boolean,
     onNoteSheetDismiss: () -> Unit,
     downloadStates: Map<String, ChapterDownloadUiState>,
+    translationStates: Map<String, ChapterTranslationUiState>,
+    canTranslate: Boolean,
     tldr: TldrUi,
     moods: MoodUi,
     modifier: Modifier = Modifier,
@@ -490,6 +497,8 @@ private fun DetailsLandscapeContent(
                             detailsActions = detailsActions,
                             swipeBehavior = swipeBehavior,
                             downloadUiState = downloadStates[c.url] ?: ChapterDownloadUiState.None,
+                            translationUiState = translationStates[c.url] ?: ChapterTranslationUiState.None,
+                            canTranslate = canTranslate,
                             selectionMode = isSelecting,
                             isSelected = c.url in selection.selectedUrls,
                             onToggleSelection = { selection.onToggle(c.url) },
@@ -508,6 +517,8 @@ private fun DetailsLandscapeContent(
                     detailsActions = detailsActions,
                     downloadStates = downloadStates,
                     canDownload = info.source.canDownload,
+                    translationStates = translationStates,
+                    canTranslate = canTranslate,
                     modifier = Modifier.align(Alignment.BottomCenter)
                 )
             }

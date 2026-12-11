@@ -71,9 +71,8 @@ class DownloadChapterWorker(
             ?: return Result.failure(workDataOf(KEY_ERROR to "External storage unavailable"))
 
         val destDir = File(externalDir, "MangaWorld/${mangaTitle.sanitize()}/${chapterName.sanitize()}")
-            .also { it.mkdirs() }
-        // Stays behind if the download is cancelled or fails part way, so the chapter isn't counted
-        runCatching { File(destDir, INCOMPLETE_MARKER).createNewFile() }
+        // The marker stays behind if the download is cancelled or fails part way, so the chapter isn't counted
+        runCatching { startChapterFolder(destDir.absolutePath) }
 
         val request = DownloadRequest(
             chapterUrl = chapterUrl,

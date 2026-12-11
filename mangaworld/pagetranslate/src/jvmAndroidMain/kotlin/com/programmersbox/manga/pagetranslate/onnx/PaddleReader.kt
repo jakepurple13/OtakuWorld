@@ -94,7 +94,6 @@ class PaddleReader(
      * its text, so the 48 px recogniser input became too narrow for its characters.
      */
     private fun detectLines(source: PixelImage): List<Box> {
-        val graph = sessions.session(detFile)
         val longest = max(source.width, source.height).coerceAtLeast(1)
         val scale = DETECT_SIDE / longest.toFloat()
         val inputWidth = (((source.width * scale).roundToInt() + 31) / 32 * 32).coerceAtLeast(32)
@@ -114,11 +113,13 @@ class PaddleReader(
             }
         }
         val shape = longArrayOf(1, 3, inputHeight.toLong(), inputWidth.toLong())
-        val output = OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
-            graph.run(mapOf(graph.inputNames.first() to tensor)).use { result ->
-                @Suppress("UNCHECKED_CAST")
-                val values = result[0].value as Array<Array<Array<FloatArray>>>
-                values[0][0]
+        val output = sessions.withSession(detFile) { graph ->
+            OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
+                graph.run(mapOf(graph.inputNames.first() to tensor)).use { result ->
+                    @Suppress("UNCHECKED_CAST")
+                    val values = result[0].value as Array<Array<Array<FloatArray>>>
+                    values[0][0]
+                }
             }
         }
         val mask = BooleanArray(plane)
@@ -198,13 +199,14 @@ class PaddleReader(
                 input[channel * plane + index] = (((color shr (16 - channel * 8)) and 0xFF) / 255f - 0.5f) / 0.5f
             }
         }
-        val graph = sessions.session(recFile)
         val shape = longArrayOf(1, 3, HEIGHT.toLong(), padded.toLong())
-        val output = OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
-            graph.run(mapOf(graph.inputNames.first() to tensor)).use { result ->
-                @Suppress("UNCHECKED_CAST")
-                val values = result[0].value as Array<Array<FloatArray>>
-                values[0]
+        val output = sessions.withSession(recFile) { graph ->
+            OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
+                graph.run(mapOf(graph.inputNames.first() to tensor)).use { result ->
+                    @Suppress("UNCHECKED_CAST")
+                    val values = result[0].value as Array<Array<FloatArray>>
+                    values[0]
+                }
             }
         }
         return decode(output, dict)

@@ -7,6 +7,8 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
+import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
@@ -76,8 +78,11 @@ class PageTranslateModuleTest {
         try {
             val factory = koin.get<PageTranslationControllerFactory>()
             assertFalse(factory.create(scope) { emptyMap() }.available)
+            // The app reads the same flag, each time.
+            assertFalse(koin.get<PageTranslateAvailability>().isAvailable)
             available = true
             assertTrue(factory.create(scope) { emptyMap() }.available)
+            assertTrue(koin.get<PageTranslateAvailability>().isAvailable)
 
             val detector = ModelManifest.detector.single()
             assertEquals("${root.absolutePath}/pagetranslate/models/${detector.name}", koin.get<ModelStore>().path(detector))
@@ -88,6 +93,9 @@ class PageTranslateModuleTest {
             assertIs<OnnxStageFactory>(koin.get<StageFactory>())
             // One session cache for the app's lifetime.
             assertSame(koin.get<OnnxSessions>(), koin.get<OnnxSessions>())
+            // Chapters and the reader share one pipeline.
+            assertSame(koin.get<PagePipeline>(), koin.get<PagePipeline>())
+            koin.get<ChapterTranslator>()
         } finally {
             scope.cancel()
         }

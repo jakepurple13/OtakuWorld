@@ -5,10 +5,15 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.test.runTest
+import java.io.File
+import kotlin.io.path.createTempDirectory
 import kotlin.test.Ignore
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFails
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class DownloadCoreTest {
 
@@ -120,9 +125,58 @@ class DownloadCoreTest {
     }
 
     @Test
+    fun startChapterFolder_deletesOldTranslation_writesMarker() = runTest {
+        val dest = File(createTempDirectory().toFile(), "Title/Ch 1")
+        File(dest, ".translated/000").mkdirs()
+        File(dest, ".translated/000/page.json").writeText("{}")
+        File(dest, ".translated/chapter.json").writeText("{}")
+        File(dest, "000.png").writeText("x")
+
+        startChapterFolder(dest.absolutePath)
+
+        assertFalse(File(dest, ".translated").exists())
+        assertTrue(File(dest, INCOMPLETE_MARKER).isFile)
+        assertTrue(File(dest, "000.png").exists())
+    }
+
+    @Test
+    fun startChapterFolder_translationDeleteFails_markerStillWritten() = runTest {
+        val dest = File(createTempDirectory().toFile(), "Title/Ch 1")
+        val translated = File(dest, ".translated").apply { File(this, "000").mkdirs() }
+        File(translated, "000/page.json").writeText("{}")
+        // A read-only folder can't have its children removed, so the recursive delete fails
+        File(translated, "000").setWritable(false)
+        try {
+            assertFails { startChapterFolder(dest.absolutePath) }
+            assertTrue(File(dest, INCOMPLETE_MARKER).isFile)
+        } finally {
+            File(translated, "000").setWritable(true)
+        }
+    }
+
+    @Test
+    fun startChapterFolder_createsMissingFolder() = runTest {
+        val dest = File(createTempDirectory().toFile(), "Title/Ch 1")
+
+        startChapterFolder(dest.absolutePath)
+
+        assertTrue(File(dest, INCOMPLETE_MARKER).isFile)
+    }
+
+    @Test
     fun `sanitize replaces illegal filename characters`() {
         assertEquals("manga_title", "manga/title".sanitize())
         assertEquals("ch_1_2", "ch:1\\2".sanitize())
         assertEquals("no change", "no change".sanitize())
+    }
+
+    @Test
+    fun `translation store files are inside a hidden folder, pages are not`() {
+        val root = "/storage/emulated/0/Download/MangaWorld/"
+        assertFalse(isInHiddenFolder(root + "Comic Girls/Ch. 41/000.png", root))
+        assertFalse(isInHiddenFolder(root + "Comic Girls/Ch. 41/.downloading", root))
+        assertTrue(isInHiddenFolder(root + "Comic Girls/Ch. 41/.translated/chapter.json", root))
+        assertTrue(isInHiddenFolder(root + "Comic Girls/Ch. 41/.translated/000/page.json", root))
+        assertTrue(isInHiddenFolder(root + "Comic Girls/Ch. 41/.translated/000", root))
     }
 }

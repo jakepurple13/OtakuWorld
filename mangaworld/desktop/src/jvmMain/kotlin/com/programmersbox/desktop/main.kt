@@ -30,7 +30,14 @@ import com.programmersbox.manga.shared.downloads.DownloadedMediaHandler
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
+import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.manga.shared.mangaSharedModule
+import com.programmersbox.manga.shared.translate.ChapterTranslateQueue
+import com.programmersbox.manga.shared.translate.chapterTranslateRequests
+import com.programmersbox.manga.shared.translate.pageTranslationSettings
+import com.programmersbox.manga.shared.translate.TranslateQueueToolbarExtra
+import com.programmersbox.manga.shared.translate.desktopChapterTranslateQueue
+import com.programmersbox.kmpuiviews.utils.ToolbarExtra
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.manga.shared.reader.readerShortcutSection
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
@@ -40,8 +47,10 @@ import dev.nucleusframework.systeminfo.SystemInfo
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.qualifier.named
@@ -49,6 +58,12 @@ import org.koin.dsl.navigation3.navigation
 import java.io.File
 
 fun main(args: Array<String>) {
+    val appDirs = AppDirs {
+        appName = "MangaWorld"
+        appAuthor = "jakepurple13"
+    }
+    // Keeps the translated-page cache under its cap, off the main thread.
+    CoroutineScope(SupervisorJob() + Dispatchers.IO).launch { trimPageCacheAtStart(appDirs.getUserCacheDir()) }
     desktopSetup(
         args = args,
         name = "MangaWorld",
@@ -62,15 +77,15 @@ fun main(args: Array<String>) {
         },
         jvmAppLogo = { JvmAppLogo(Res.drawable.app_icon) },
         genericInfo = { singleOf(::GenericMangaDesktop) },
-        appDirs = AppDirs {
-            appName = "MangaWorld"
-            appAuthor = "jakepurple13"
-        },
+        appDirs = appDirs,
         moduleBlock = {
             factoryOf(::DownloadedMediaHandler)
             single {
                 val settings = get<MangaDesktopSettings>()
-                DownloadSidecarRoots { listOf(runBlocking { settings.downloadsDirectory.get() }) }
+                object : DownloadSidecarRoots {
+                    override fun roots() = listOf(runBlocking { settings.downloadsDirectory.get() })
+                    override fun companions() = listOf(ChapterStore.COMPANION)
+                }
             }
             single { DownloadsDestination(DownloadRoute) }
             // Every page this app adds, so saved tabs showing them restore on the next launch.
@@ -135,6 +150,17 @@ fun main(args: Array<String>) {
                     readMarker = get(),
                 )
             }
+            // In memory: the queue isn't kept after quit.
+            single {
+                desktopChapterTranslateQueue(
+                    scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                    manager = get(),
+                    translator = get(),
+                )
+            } bind ChapterTranslateQueue::class
+            chapterTranslateRequests()
+            pageTranslationSettings(table = true)
+            single<ToolbarExtra>(named("translateQueue")) { TranslateQueueToolbarExtra(get()) }
             single {
                 MangaNewSettingsHandling(
                     createProtobuf(

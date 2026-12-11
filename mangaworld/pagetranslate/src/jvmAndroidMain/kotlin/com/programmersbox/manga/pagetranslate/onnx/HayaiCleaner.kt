@@ -10,6 +10,7 @@
 package com.programmersbox.manga.pagetranslate.onnx
 
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.OrtEnvironment
 import ai.onnxruntime.OrtSession
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
@@ -58,7 +59,6 @@ class HayaiCleaner(private val sessions: OnnxSessions) : Cleaner {
             val tiles = planTiles(labels.components, tileSize)
             if (tiles.isEmpty()) return@withContext image
 
-            val network = sessions.session(ModelManifest.cleaner.first())
             val out = image.argb.copyOf()
             for (group in tiles) {
                 ensureActive()
@@ -74,7 +74,6 @@ class HayaiCleaner(private val sessions: OnnxSessions) : Cleaner {
                 val tileLabels = BooleanArray(labels.components.size + 1)
                 for (label in group.labels) tileLabels[label] = true
                 val filled = runTile(
-                    network,
                     image.argb,
                     maskBits,
                     labels.labels,
@@ -108,7 +107,6 @@ class HayaiCleaner(private val sessions: OnnxSessions) : Cleaner {
      * where the lettering is, `rgb_comp` out.
      */
     private fun runTile(
-        engine: OrtSession,
         sourcePixels: IntArray,
         maskBits: BooleanArray,
         labels: IntArray,
@@ -142,6 +140,11 @@ class HayaiCleaner(private val sessions: OnnxSessions) : Cleaner {
         val env = sessions.environment
         val tileSide = tileSize.toLong()
         val result = IntArray(plane)
+        sessions.withSession(ModelManifest.cleaner.first()) { engine -> runModel(engine, env, rgb, hole, tileSide, result) }
+        return result
+    }
+
+    private fun runModel(engine: OrtSession, env: OrtEnvironment, rgb: FloatArray, hole: FloatArray, tileSide: Long, result: IntArray) {
         val names = engine.inputNames.toList()
         val imgName = names.firstOrNull { it.contains("img", ignoreCase = true) } ?: names[0]
         val holeName = names.firstOrNull { it.contains("mask", ignoreCase = true) } ?: names[1]
@@ -166,7 +169,6 @@ class HayaiCleaner(private val sessions: OnnxSessions) : Cleaner {
                 }
             }
         }
-        return result
     }
 
     private companion object {

@@ -4,6 +4,7 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.cache.PageCache
+import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
@@ -74,7 +75,7 @@ class AutoDetectModelTest {
         val guess = ScriptGuess()
         var reading: RealReading? = null
         val out = OnnxSessions(store::path).use { sessions ->
-            PagePipeline(RealReading(OnnxStageFactory(sessions, NoLetterer)).also { reading = it }, guess, cache)
+            PagePipeline(RealReading(OnnxStageFactory(sessions, NoLetterer)).also { reading = it }, guess, PageStores(cache))
                 .run("$lang-01", image, null, "en").toList()
         }
         val found = assertNotNull(out.filterIsInstance<PageStage.Found>().lastOrNull(), "no Found stage: ${out.last()}")

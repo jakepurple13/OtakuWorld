@@ -15,7 +15,6 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.util.fastAny
-import androidx.compose.ui.util.fastMap
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
@@ -36,10 +35,8 @@ import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.manga.shared.pageeditor.PageEditorState
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
-import io.github.vinceglb.filekit.PlatformFile
-import io.github.vinceglb.filekit.list
-import io.github.vinceglb.filekit.name
-import io.github.vinceglb.filekit.toKotlinxIoPath
+import com.programmersbox.manga.shared.translate.chapterPageUrls
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.IO
@@ -62,6 +59,29 @@ import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 
 private const val FAVORITE_CHECK = 2
+
+/**
+ * Pages of a chapter opened from the chapter list: read from its download folder when
+ * [findFolder] finds one (then [onDownloaded] runs), else from [network]. Finding the download can
+ * scan every sidecar, so it runs on [io].
+ */
+internal fun chapterPagesFlow(
+    findFolder: () -> String?,
+    network: () -> Flow<List<String>>,
+    onDownloaded: () -> Unit,
+    io: CoroutineDispatcher = Dispatchers.IO,
+): Flow<List<String>> = flow {
+    val folder = withContext(io) { findFolder() }
+    if (folder != null) {
+        onDownloaded()
+        flow { emit(chapterPageUrls(folder)) }
+            .catch { emit(emptyList()) }
+            .flowOn(io)
+            .let { emitAll(it) }
+    } else {
+        emitAll(network())
+    }
+}
 
 class ReadViewModel(
     mangaReader: MangaReader,
@@ -112,43 +132,21 @@ class ReadViewModel(
             .firstOrNull { it.chapterListIndex == currentChapter }
             ?.isDownloaded ?: false
 
-    // Finding the download can scan every sidecar, so it runs on IO
-    private fun chapterFlow(chapter: KmpChapterModel): Flow<List<String>> = flow {
-        val localPath = withContext(Dispatchers.IO) { mangaDownloadManager.getDownloadedChapterPath(chapter, title) }
-        if (localPath != null) {
-            addToFavorites = addToFavorites.copy(readDownloaded = true)
-            flow {
-                PlatformFile(localPath)
-                    .list()
-                    // Hidden files, like the download marker, aren't pages
-                    .filterNot { f -> f.name.startsWith(".") }
-                    .sortedBy { f -> f.name.split(".").first().toIntOrNull() ?: 0 }
-                    .fastMap { sanitizePath(it.toKotlinxIoPath().toString()) }
-                    .let { emit(it) }
-            }
-                .catch { emit(emptyList()) }
-                .flowOn(Dispatchers.IO)
-                .let { emitAll(it) }
-        } else {
+    private fun chapterFlow(chapter: KmpChapterModel): Flow<List<String>> = chapterPagesFlow(
+        findFolder = { mangaDownloadManager.getDownloadedChapterPath(chapter, title) },
+        network = {
             chapter
                 .getChapterInfo()
                 .map { storages ->
                     headers.putAll(storages.flatMap { h -> h.headers.toList() })
                     storages.mapNotNull(KmpStorage::link)
                 }
-                .let { emitAll(it) }
-        }
-    }
+        },
+        onDownloaded = { addToFavorites = addToFavorites.copy(readDownloaded = true) },
+    )
 
     private fun downloadedChapterFlow(filePath: String): Flow<List<String>> =
-        flow {
-            PlatformFile(filePath)
-                .list()
-                .filterNot { f -> f.name.startsWith(".") }
-                .sortedBy { f -> f.name.split(".").first().toIntOrNull() ?: 0 }
-                .fastMap { sanitizePath(it.toKotlinxIoPath().toString()) }
-                .let { emit(it) }
-        }
+        flow { emit(chapterPageUrls(filePath)) }
             .catch { e -> exceptionDao.insertException(e); emit(emptyList()) }
             .flowOn(Dispatchers.IO)
 

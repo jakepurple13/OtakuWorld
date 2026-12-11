@@ -128,6 +128,17 @@ fun createTestNewSettingsHandling(): NewSettingsHandling {
 class FakeKmpGenericInfo : KmpGenericInfo {
     override val apkString: AppUpdate.AppUpdates.() -> String? = { null }
 
+    /** Chapter translation calls, e.g. "translate:<url>,<url>" and "cancelTranslate:<url>". */
+    val calls = mutableListOf<String>()
+
+    override fun translateChapters(chapters: List<KmpChapterModel>, infoModel: KmpInfoModel) {
+        calls += "translate:" + chapters.joinToString(",") { it.url }
+    }
+
+    override fun cancelChapterTranslation(chapter: KmpChapterModel) {
+        calls += "cancelTranslate:${chapter.url}"
+    }
+
     override suspend fun chapterOnClick(
         model: KmpChapterModel,
         allChapters: List<KmpChapterModel>,

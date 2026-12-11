@@ -30,6 +30,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.style.TextOverflow
@@ -39,7 +40,9 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.updateCheck
 import com.programmersbox.kmpuiviews.updates.UpdateChip
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.kmpuiviews.utils.ToolbarExtra
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.getKoin
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.custom_lists_title
@@ -66,6 +69,9 @@ fun TabToolbar(
 ) {
     // Through the tab's own navigation, so each page joins this tab's history (an armed click still opens a new tab).
     val nav = tab.nav
+    // App items, bound with Koin (koinInject<List<…>> does not collect multi-bindings)
+    val koin = getKoin()
+    val extras = remember(koin) { koin.getAll<ToolbarExtra>() }
 
     Surface(color = MaterialTheme.colorScheme.surfaceContainer) {
         Column {
@@ -115,6 +121,8 @@ fun TabToolbar(
                         )
                     }
                 }
+
+                extras.forEach { it.Content(Modifier.padding(horizontal = 4.dp)) }
 
                 UpdateChip(modifier = Modifier.padding(horizontal = 4.dp))
 

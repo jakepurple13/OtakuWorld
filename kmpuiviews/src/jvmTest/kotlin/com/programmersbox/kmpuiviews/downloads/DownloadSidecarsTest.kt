@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.downloads
 
 import java.io.File
+import java.nio.file.Files
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -151,6 +152,146 @@ class DownloadSidecarsTest {
     @Test
     fun `sweep ignores missing root`() {
         assertEquals(0, DownloadSidecars.sweep(listOf(File("/nope"))))
+    }
+
+    /** The companion MangaWorld registers: its translation store. */
+    private val store = listOf(DownloadCompanion(".translated", "chapter.json"))
+
+    /** `root/Title/Ch1` holding a translation store `.translated/000/page.json` + `chapter.json`. */
+    private fun translatedChapter(root: File, manifest: Boolean = true): File = File(root, "Title/Ch1").apply {
+        File(this, ".translated/000").mkdirs()
+        File(this, ".translated/000/page.json").writeText("{}")
+        if (manifest) File(this, ".translated/chapter.json").writeText("{}")
+    }
+
+    @Test
+    fun sweep_pagesGone_removesCompanionDirAndFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        DownloadSidecars.write(DownloadSidecars.chapterFile(folder), sidecar)
+        assertEquals(2, DownloadSidecars.sweep(listOf(root), store))
+        assertFalse(folder.exists())
+        assertTrue(File(root, "Title").exists())
+    }
+
+    @Test
+    fun sweep_pagesGone_noSidecar_companionOnly_removed() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        File(folder, ".translated/.nomedia").writeText("")
+        assertEquals(1, DownloadSidecars.sweep(listOf(root), store))
+        assertFalse(folder.exists())
+    }
+
+    @Test
+    fun sweep_pagesPresent_keepsCompanion() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        File(folder, "000.png").writeText("x")
+        DownloadSidecars.write(DownloadSidecars.chapterFile(folder), sidecar)
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, "000.png").exists())
+        assertTrue(File(folder, ".translated/000/page.json").exists())
+        assertTrue(DownloadSidecars.chapterFile(folder).exists())
+    }
+
+    @Test
+    fun sweep_downloadingMarker_keepsFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        File(folder, ".downloading").writeText("")
+        DownloadSidecars.write(DownloadSidecars.chapterFile(folder), sidecar)
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".downloading").exists())
+        assertTrue(File(folder, ".translated/000/page.json").exists())
+        assertTrue(DownloadSidecars.chapterFile(folder).exists())
+    }
+
+    @Test
+    fun sweep_incompleteMarker_keepsCompanionFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        File(folder, ".incomplete").writeText("")
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".translated/000/page.json").exists())
+    }
+
+    @Test
+    fun sweep_titleFolderNeverRemovedByCompanionRule() {
+        val root = tmp()
+        val title = File(root, "Title").apply { File(this, ".translated/000").mkdirs() }
+        File(title, ".translated/000/page.json").writeText("{}")
+        File(title, ".translated/chapter.json").writeText("{}")
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(title, ".translated/000/page.json").exists())
+    }
+
+    @Test
+    fun sweep_unregisteredDotDir_keepsFolder() {
+        val root = tmp()
+        val folder = File(root, "Projects/newrepo").apply { File(this, ".git").mkdirs() }
+        File(folder, ".git/HEAD").writeText("ref")
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".git/HEAD").exists())
+    }
+
+    @Test
+    fun sweep_companionBesideUnregisteredDotDir_keepsFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        File(folder, ".git").mkdirs()
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".translated/chapter.json").exists())
+        assertTrue(File(folder, ".git").exists())
+    }
+
+    @Test
+    fun sweep_companionWithoutManifest_keepsFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root, manifest = false)
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".translated/000/page.json").exists())
+    }
+
+    @Test
+    fun sweep_noRegisteredCompanions_keepsFolder() {
+        val root = tmp()
+        val folder = translatedChapter(root)
+        assertEquals(0, DownloadSidecars.sweep(listOf(root)))
+        assertTrue(File(folder, ".translated/chapter.json").exists())
+    }
+
+    @Test
+    fun sweep_dotFilesOnly_noDotDir_keepsFolder() {
+        val root = tmp()
+        val folder = File(root, "Title/Ch1").apply { mkdirs() }
+        File(folder, ".nomedia").writeText("")
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(folder, ".nomedia").exists())
+    }
+
+    @Test
+    fun sweep_companionRule_neverTouchesOutsideTheRoots() {
+        val parent = tmp()
+        val root = File(parent, "root").apply { mkdirs() }
+        val outside = translatedChapter(File(parent, "elsewhere"))
+        translatedChapter(root)
+        assertEquals(1, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(File(outside, ".translated/000/page.json").exists())
+    }
+
+    @Test
+    fun sweep_companionLink_keptAndNotFollowed() {
+        val parent = tmp()
+        val root = File(parent, "root").apply { mkdirs() }
+        val target = File(parent, "target").apply { mkdirs() }
+        File(target, "chapter.json").writeText("{}")
+        File(target, "keep.png").writeText("x")
+        val folder = File(root, "Title/Ch1").apply { mkdirs() }
+        Files.createSymbolicLink(File(folder, ".translated").toPath(), target.toPath())
+        assertEquals(0, DownloadSidecars.sweep(listOf(root), store))
+        assertTrue(Files.isSymbolicLink(File(folder, ".translated").toPath()))
+        assertTrue(File(target, "keep.png").exists())
     }
 
     private fun chapterDir(root: File, title: String, name: String, url: String? = null): File =

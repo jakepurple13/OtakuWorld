@@ -16,6 +16,7 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -45,10 +46,12 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -62,11 +65,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
+import com.programmersbox.kmpuiviews.isRunning
 import com.programmersbox.kmpuiviews.presentation.components.AnimatedSelectedText
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import org.jetbrains.compose.resources.stringResource
@@ -76,6 +84,8 @@ import otakuworld.kmpuiviews.generated.resources.clear_selection
 
 enum class SelectionDownloadMode { Hidden, Download, Delete }
 
+enum class SelectionTranslateMode { Hidden, Translate, Cancel }
+
 data class ChapterSelectionUiState(
     val count: Int,
     val showSingleActions: Boolean,
@@ -84,6 +94,7 @@ data class ChapterSelectionUiState(
     val downloadMode: SelectionDownloadMode,
     val chaptersToDownload: List<KmpChapterModel>,
     val selectAllEnabled: Boolean,
+    val translateMode: SelectionTranslateMode = SelectionTranslateMode.Hidden,
 )
 
 fun chapterSelectionUiState(
@@ -94,6 +105,8 @@ fun chapterSelectionUiState(
     downloadStates: Map<String, ChapterDownloadUiState>,
     canDownload: Boolean,
     supportsBatchDownload: Boolean,
+    translationStates: Map<String, ChapterTranslationUiState> = emptyMap(),
+    canTranslate: Boolean = false,
 ): ChapterSelectionUiState {
     val count = selected.size
     val toDownload = selected.filter { (downloadStates[it.url] ?: ChapterDownloadUiState.None) == ChapterDownloadUiState.None }
@@ -103,6 +116,11 @@ fun chapterSelectionUiState(
         selected.all { downloadStates[it.url] == ChapterDownloadUiState.Downloaded } -> SelectionDownloadMode.Delete
         else -> SelectionDownloadMode.Download
     }
+    val translateMode = when {
+        !canTranslate || count == 0 -> SelectionTranslateMode.Hidden
+        selected.all { translationStates[it.url]?.isRunning == true } -> SelectionTranslateMode.Cancel
+        else -> SelectionTranslateMode.Translate
+    }
     return ChapterSelectionUiState(
         count = count,
         showSingleActions = count == 1,
@@ -111,8 +129,30 @@ fun chapterSelectionUiState(
         downloadMode = downloadMode,
         chaptersToDownload = toDownload,
         selectAllEnabled = count < totalChapters,
+        translateMode = translateMode,
     )
 }
+
+/**
+ * [from] and the chapters read after it, at most [count] in all, in reading order. [all] lists the newest chapter
+ * first, so reading order runs toward index 0. Empty when [from] is not in [all].
+ */
+fun nextChaptersInReadingOrder(all: List<KmpChapterModel>, from: KmpChapterModel, count: Int = 5): List<KmpChapterModel> {
+    val start = all.indexOfFirst { it.url == from.url }
+    if (start < 0) return emptyList()
+    return (start downTo maxOf(0, start - count + 1)).map(all::get)
+}
+
+/**
+ * The chapters "Translate next 5" queues: [nextChaptersInReadingOrder] without those already translated. Skipped
+ * chapters are not replaced by later ones, so the window stays [from] and the 4 after it. Empty when all are done.
+ */
+fun nextChaptersToTranslate(
+    all: List<KmpChapterModel>,
+    from: KmpChapterModel,
+    translationStates: Map<String, ChapterTranslationUiState>,
+): List<KmpChapterModel> = nextChaptersInReadingOrder(all, from)
+    .filter { translationStates[it.url] !is ChapterTranslationUiState.Translated }
 
 data class ChapterSelectionActions(
     val selectedUrls: Set<String> = emptySet(),
@@ -232,8 +272,10 @@ fun ChapterSelectionToolbarHost(
     downloadStates: Map<String, ChapterDownloadUiState>,
     canDownload: Boolean,
     modifier: Modifier = Modifier,
+    translationStates: Map<String, ChapterTranslationUiState> = emptyMap(),
+    canTranslate: Boolean = false,
+    notifier: InAppNotifier = koinInject(),
 ) {
-    val notifier = koinInject<InAppNotifier>()
     val selection = detailsActions.selection
     val selected = chapters.filter { it.url in selection.selectedUrls }
     val readUrls = remember(read) { read.map { it.url }.toSet() }
@@ -246,6 +288,8 @@ fun ChapterSelectionToolbarHost(
         downloadStates = downloadStates,
         canDownload = canDownload,
         supportsBatchDownload = selection.supportsBatchDownload,
+        translationStates = translationStates,
+        canTranslate = canTranslate,
     )
     val state = rememberLastNonEmpty(liveState, selected.isEmpty())
 
@@ -282,18 +326,53 @@ fun ChapterSelectionToolbarHost(
                     enter = expandHorizontally() + fadeIn(),
                     exit = shrinkHorizontally() + fadeOut()
                 ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Button(
-                            onClick = {
-                                val chapter = selected.singleOrNull() ?: return@Button
-                                selection.onClear()
-                                detailsActions.onClick(chapter)
-                            }
-                        ) {
-                            Icon(Icons.Default.PlayArrow, null)
-                            Spacer(Modifier.width(4.dp))
-                            Text("Read")
+                    Button(
+                        onClick = {
+                            val chapter = selected.singleOrNull() ?: return@Button
+                            selection.onClear()
+                            detailsActions.onClick(chapter)
                         }
+                    ) {
+                        Icon(Icons.Default.PlayArrow, null)
+                        Spacer(Modifier.width(4.dp))
+                        Text("Read")
+                    }
+                }
+
+                AnimatedVisibility(
+                    visible = state.translateMode != SelectionTranslateMode.Hidden,
+                    enter = expandHorizontally() + fadeIn(),
+                    exit = shrinkHorizontally() + fadeOut()
+                ) {
+                    TranslateSelectionButton(
+                        mode = state.translateMode,
+                        count = state.count,
+                        onClick = {
+                            if (selected.isEmpty()) return@TranslateSelectionButton
+                            when (state.translateMode) {
+                                SelectionTranslateMode.Translate -> detailsActions.onTranslate(selected)
+                                SelectionTranslateMode.Cancel -> {
+                                    selected.forEach(detailsActions.onCancelTranslate)
+                                    showMessage(
+                                        if (selected.size == 1) "Translation cancelled · finished pages kept"
+                                        else "${selected.size} translations cancelled"
+                                    )
+                                }
+
+                                SelectionTranslateMode.Hidden -> Unit
+                            }
+                            selection.onClear()
+                        },
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                }
+
+                AnimatedVisibility(
+                    visible = state.showSingleActions,
+                    enter = expandHorizontally() + fadeIn(),
+                    exit = shrinkHorizontally() + fadeOut()
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
                         IconButton(
                             onClick = {
                                 val chapter = selected.singleOrNull() ?: return@IconButton
@@ -390,6 +469,51 @@ fun ChapterSelectionToolbarHost(
                     Icon(Icons.Default.Flip, "Invert selection")
                 }
             }
+        }
+    }
+}
+
+private val CancelTranslateContainer = Color(0xFF3A3524)
+
+/** Lemon 文A, as on the reader's button; becomes a close icon when every selected chapter is already running. */
+@Composable
+private fun TranslateSelectionButton(
+    mode: SelectionTranslateMode,
+    count: Int,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val cancel = mode == SelectionTranslateMode.Cancel
+    val container by animateColorAsState(
+        if (cancel) CancelTranslateContainer else TranslateLemon,
+        label = "translateContainer"
+    )
+    val content by animateColorAsState(
+        if (cancel) TranslateLemon else TranslateLemonInk,
+        label = "translateContent"
+    )
+    val label = when {
+        cancel -> "Cancel translation"
+        count > 1 -> "Translate $count chapters"
+        else -> "Translate chapter"
+    }
+    FilledIconButton(
+        onClick = onClick,
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
+        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
+    ) {
+        AnimatedContent(
+            targetState = cancel,
+            transitionSpec = {
+                // Cancel rises in from below; Translate drops back from above
+                val direction = if (targetState) 1 else -1
+                slideInVertically { direction * it } + fadeIn() togetherWith
+                    slideOutVertically { -direction * it } + fadeOut()
+            },
+            label = "translateMode",
+        ) { isCancel ->
+            if (isCancel) Icon(Icons.Default.Close, null)
+            else Text("文A", fontWeight = FontWeight.Bold)
         }
     }
 }
