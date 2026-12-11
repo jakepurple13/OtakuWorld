@@ -224,9 +224,10 @@ private val CapMb = cacheMb(PageCache.CAP_BYTES)
 
 /**
  * The page translation section: page models, Your readers, then the translated-pages cache, in one
- * list padded by [contentPadding]. [table] is the desktop layout (Model / Size / Licence columns).
+ * list padded by [contentPadding]. [table] is the desktop layout (Model / Size / Licence columns,
+ * and adding a reader in one dialog instead of the phone's sheet and pages).
  */
-class PageTranslationSettingsSection(private val table: Boolean) {
+class PageTranslationSettingsSection(val table: Boolean) {
     @Composable
     fun Content(contentPadding: PaddingValues, readers: UserReadersState, readersVm: UserReadersViewModel) {
         val vm = koinViewModel<PageTranslationSettingsViewModel>()

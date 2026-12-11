@@ -16,6 +16,7 @@ import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.plus
+import com.programmersbox.manga.shared.translate.readers.AddReaderDialog
 import com.programmersbox.manga.shared.translate.readers.AddReaderFlow
 import com.programmersbox.manga.shared.translate.readers.UserReadersViewModel
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
@@ -47,6 +48,6 @@ fun MangaPageTranslationScreen() {
         ) { padding ->
             section.Content(padding + PaddingValues(horizontal = 16.dp), readers, readersVm)
         }
-        AddReaderFlow(readers, readersVm)
+        if (section.table) AddReaderDialog(readers, readersVm, onDismiss = readersVm::cancel) else AddReaderFlow(readers, readersVm)
     }
 }

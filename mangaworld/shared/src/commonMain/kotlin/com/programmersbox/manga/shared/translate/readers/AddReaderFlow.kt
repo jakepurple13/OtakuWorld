@@ -156,7 +156,7 @@ private fun SheetOption(icon: androidx.compose.ui.graphics.vector.ImageVector, t
 }
 
 /** Forward order of the steps; a lower target slides back. */
-private fun AddStep.order(): Int = when (this) {
+internal fun AddStep.order(): Int = when (this) {
     AddStep.Choose -> 0
     is AddStep.Link -> if (lookup == null) 1 else 2
     is AddStep.Files -> 2
