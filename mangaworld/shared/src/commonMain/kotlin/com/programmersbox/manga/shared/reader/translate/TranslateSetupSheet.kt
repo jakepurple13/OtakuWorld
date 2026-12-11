@@ -27,6 +27,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -37,6 +38,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
+import com.programmersbox.manga.pagetranslate.models.ModelManifest
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import com.programmersbox.manga.pagetranslate.reader.SetupNeed
 import kotlinx.coroutines.flow.Flow
@@ -207,10 +209,11 @@ private fun ModelsStep(missing: List<ModelFile>, translation: ReaderTranslation)
 }
 
 /**
- * One row per missing model file: its name, size and licence, and its download progress
- * ([progress] by file name, 0..1). With [onDownload] each row starts its own download: a row
- * not started yet shows a Download button, then its bar and percent. Without it every row shows
- * its bar (the reader's sheet downloads them all from one button).
+ * One row per missing model, named as Settings names it ("Text finder"; a file outside the
+ * manifest is its own row), with its size, licence and download progress ([progress] by file
+ * name, 0..1, weighted by size). With [onDownload] each row starts its own download (every
+ * missing file of that model): a row not started yet shows a Download button, then its bar and
+ * percent. Without it every row shows its bar (the reader's sheet downloads them all from one button).
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -219,41 +222,45 @@ internal fun ModelRows(
     progress: Map<String, Float>,
     onDownload: ((ModelFile) -> Unit)? = null,
 ) {
-    missing.forEach { file ->
-        val fraction = progress[file.name]
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text(file.name, style = MaterialTheme.typography.bodyMedium)
-                    Text(
-                        "${fileSize(file.bytes)} · ${file.licence}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                }
-                if (onDownload != null) {
-                    AnimatedContent(fraction == null, label = "modelRow") { notStarted ->
-                        if (notStarted) {
-                            OutlinedButton(
-                                onClick = { onDownload(file) },
-                                modifier = Modifier.testTag(MODEL_DOWNLOAD_TAG + file.name),
-                            ) { Text("Download") }
-                        } else {
-                            Text(
-                                "${((fraction ?: 0f) * 100).toInt()}%",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            )
+    missing.groupBy { ModelManifest.groupOf(it)?.label ?: it.name }.forEach { (label, files) ->
+        key(label) {
+            val bytes = files.sumOf { it.bytes }
+            val fraction = if (files.none { progress[it.name] != null }) null
+            else (files.sumOf { (progress[it.name] ?: 0f).toDouble() * it.bytes } / bytes).toFloat()
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text(label, style = MaterialTheme.typography.bodyMedium)
+                        Text(
+                            "${fileSize(bytes)} · ${files.map { it.licence }.distinct().joinToString(", ")}",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    if (onDownload != null) {
+                        AnimatedContent(fraction == null, label = "modelRow") { notStarted ->
+                            if (notStarted) {
+                                OutlinedButton(
+                                    onClick = { files.forEach(onDownload) },
+                                    modifier = Modifier.testTag(MODEL_DOWNLOAD_TAG + files.first().name),
+                                ) { Text("Download") }
+                            } else {
+                                Text(
+                                    "${((fraction ?: 0f) * 100).toInt()}%",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
                         }
                     }
                 }
-            }
-            if (onDownload == null || fraction != null) {
-                LinearWavyProgressIndicator(
-                    progress = { fraction ?: 0f },
-                    color = Lemon,
-                    modifier = Modifier.fillMaxWidth(),
-                )
+                if (onDownload == null || fraction != null) {
+                    LinearWavyProgressIndicator(
+                        progress = { fraction ?: 0f },
+                        color = Lemon,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
             }
         }
     }

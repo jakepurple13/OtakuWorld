@@ -42,6 +42,20 @@ class ModelStore(
         emit(ModelDownload.Done)
     }
 
+    fun groups(): List<ModelGroup> = manifest.groups()
+
+    fun installed(group: ModelGroup): Boolean = group.files.all { fileLength(path(it)) == it.bytes }
+
+    /** Downloads the files of [group] not already there, in order: Progress per file, then Done or Failed. */
+    fun download(group: ModelGroup): Flow<ModelDownload> = flow {
+        makeDirs(dir)
+        for (file in group.files) if (fileLength(path(file)) != file.bytes && !fetch(file)) return@flow
+        emit(ModelDownload.Done)
+    }
+
+    /** Deletes [group]'s files. Release their stages first ([com.programmersbox.manga.pagetranslate.stage.StageFactory.release]). */
+    fun delete(group: ModelGroup) = group.files.forEach { deleteFile(path(it)) }
+
     /** Streams [file] into place; false after emitting Failed. */
     private suspend fun FlowCollector<ModelDownload>.fetch(file: ModelFile): Boolean {
         val target = path(file)

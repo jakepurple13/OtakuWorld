@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.manga.pagetranslate.models.ModelManifest
 import com.programmersbox.manga.shared.reader.translate.MODEL_DOWNLOAD_TAG
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
@@ -107,6 +108,24 @@ class ChapterTranslatePromptTest {
         onNode(hasText("Translate")).assertIsEnabled().performClick()
         waitForIdle()
         assertEquals(listOf(listOf(chapter(1).url) to jaEn), queue.enqueued)
+    }
+
+    @Test
+    fun missingModels_namedAsInSettings_oneRowPerModel() = runComposeUiTest {
+        val setup = FakeChapterSetup(missing = ModelManifest.detector + ModelManifest.japaneseReader)
+        val requests = requests(setup)
+        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
+        requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+
+        onNodeWithText("Text finder").assertIsDisplayed()
+        onNodeWithText("10.5 MB · GPL-3.0").assertIsDisplayed()
+        onNodeWithText("Japanese reader").assertIsDisplayed()
+        onNodeWithText("7.0 MB · CC BY-NC-SA 4.0").assertIsDisplayed()
+        onNodeWithText("charspot_nano.onnx").assertDoesNotExist()
+
+        // One Download fetches every file of the model.
+        onNodeWithTag(MODEL_DOWNLOAD_TAG + ModelManifest.japaneseReader.first().name).performClick()
+        waitUntil { setup.downloads.subscriptionCount.value == 2 }
     }
 
     @Test

@@ -3,6 +3,7 @@ package com.programmersbox.manga.pagetranslate.stage
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.models.ModelFile
 
 /** Finds text boxes, balloons, SFX flags and writing direction. */
 interface TextDetector {
@@ -29,5 +30,9 @@ interface StageFactory {
     suspend fun reader(script: SourceScript): TextReader
     suspend fun cleaner(): Cleaner
     fun letterer(): Letterer
+
+    /** Lets go of anything open on [files] (they are about to be deleted); the next use opens them again. */
+    fun release(files: List<ModelFile>) = Unit
+
     fun close()
 }

@@ -41,6 +41,8 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.programmersbox.kmpuiviews.translation.TranslationSettingsSection
+import com.programmersbox.kmpuiviews.translation.rememberTranslationSettingsSections
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -85,7 +87,10 @@ fun showTranslationScreen(): MutableState<Boolean> {
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun TranslationScreen(vm: TranslationViewModel = koinViewModel()) {
+fun TranslationScreen(
+    vm: TranslationViewModel = koinViewModel(),
+    sections: List<TranslationSettingsSection> = rememberTranslationSettingsSections(),
+) {
     val state by vm.state.collectAsStateWithLifecycle()
 
     BackHandler(
@@ -121,7 +126,7 @@ fun TranslationScreen(vm: TranslationViewModel = koinViewModel()) {
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                MainList(state = state, vm = vm, listState = listState)
+                MainList(state = state, vm = vm, listState = listState, sections = sections)
             }
         }
 
@@ -143,6 +148,7 @@ private fun MainList(
     state: TranslationSheetState,
     vm: TranslationViewModel,
     listState: LazyListState,
+    sections: List<TranslationSettingsSection>,
 ) {
     val nowMillis = remember { Clock.System.now().toEpochMilliseconds() }
     val selectable = state.downloaded.filter { !it.required }.map { it.language.code }.toSet()
@@ -246,6 +252,14 @@ private fun MainList(
                     .animateItem()
                     .padding(top = if (i > 0) 3.dp else 0.dp)
                     .fillMaxWidth(),
+            )
+        }
+        itemsIndexed(sections, key = { i, _ -> "section-$i" }) { _, section ->
+            section.Content(
+                Modifier
+                    .animateItem()
+                    .padding(top = 22.dp)
+                    .fillMaxWidth()
             )
         }
     }

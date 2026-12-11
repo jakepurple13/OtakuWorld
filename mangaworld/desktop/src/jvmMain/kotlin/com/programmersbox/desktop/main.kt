@@ -34,6 +34,7 @@ import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.manga.shared.translate.ChapterTranslateQueue
 import com.programmersbox.manga.shared.translate.chapterTranslateRequests
+import com.programmersbox.manga.shared.translate.pageTranslationSettings
 import com.programmersbox.manga.shared.translate.TranslateQueueToolbarExtra
 import com.programmersbox.manga.shared.translate.desktopChapterTranslateQueue
 import com.programmersbox.kmpuiviews.utils.ToolbarExtra
@@ -158,6 +159,7 @@ fun main(args: Array<String>) {
                 )
             } bind ChapterTranslateQueue::class
             chapterTranslateRequests()
+            pageTranslationSettings(table = true)
             single<ToolbarExtra>(named("translateQueue")) { TranslateQueueToolbarExtra(get()) }
             single {
                 MangaNewSettingsHandling(

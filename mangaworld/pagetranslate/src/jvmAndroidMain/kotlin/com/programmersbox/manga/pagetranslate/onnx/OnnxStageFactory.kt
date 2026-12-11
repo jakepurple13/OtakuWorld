@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate.onnx
 
 import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
@@ -22,6 +23,8 @@ class OnnxStageFactory(
     override suspend fun cleaner(): Cleaner = HayaiCleaner(sessions)
 
     override fun letterer(): Letterer = letterer
+
+    override fun release(files: List<ModelFile>) = files.forEach(sessions::evict)
 
     override fun close() = sessions.close()
 }

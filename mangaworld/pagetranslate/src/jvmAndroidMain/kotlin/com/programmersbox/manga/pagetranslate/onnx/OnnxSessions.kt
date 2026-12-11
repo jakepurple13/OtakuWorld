@@ -54,6 +54,12 @@ class OnnxSessions internal constructor(
         }
     }
 
+    /** Closes and forgets [file]'s session, if open; the next [session] call opens it again. */
+    fun evict(file: ModelFile) = synchronized(sessions) {
+        sessions.remove(file.name)?.let { runCatching { it.close() } }
+        Unit
+    }
+
     /** Runs [block], remembering a native-load failure and rethrowing it as an exception. */
     private inline fun <T> native(block: () -> T): T =
         try {

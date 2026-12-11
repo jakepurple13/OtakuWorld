@@ -32,5 +32,12 @@ kotlin {
                 implementation(desktopLibs.language.detector)
             }
         }
+
+        jvmTest {
+            dependencies {
+                implementation(commonLibs.cmp.ui.test)
+                implementation(compose.desktop.currentOs)
+            }
+        }
     }
 }
