@@ -55,8 +55,11 @@ class PagePipeline(
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
         val remembered = chapterLang?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
         // Unknown language: Paddle's dictionary (kana, kanji, Latin) reads enough to detect on.
-        // A known one uses its reader; one no reader covers falls back to the built-in rule for now.
-        val firstScript = (requested ?: remembered)?.let { lookup.scriptFor(it) ?: lookup.builtInScriptFor(it) }
+        // A stated source uses its reader (built-in rule for one no reader covers, for now). Auto-detect
+        // reads with built-in readers only, even with a chapter language: a user reader for the wrong
+        // script would read garbage that detection then trusts. The re-read below switches readers.
+        val firstScript = requested?.let { lookup.scriptFor(it) ?: lookup.builtInScriptFor(it) }
+            ?: remembered?.let(lookup::builtInScriptFor)
             ?: SourceScript.PaddleBuiltIn
 
         // A page cached as another language than the one asked for is read again.

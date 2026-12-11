@@ -309,6 +309,15 @@ class PagePipelineTest {
     }
 
     @Test
+    fun autoDetect_chapterLanguageWithUserReader_readsBuiltInFirst() = runTest {
+        val (lookup, reader) = lookupWithReader("ko")
+        val stages = Stages(listOf(bubble(0)), reads("안녕"))
+        PagePipeline(stages, Translator(detected = "ko"), PageStores(cache()), lookup)
+            .run("u", img, null, "en", chapterLang = "ko").toList()
+        assertEquals(listOf(SourceScript.PaddleBuiltIn, SourceScript.User(reader)), stages.scripts)
+    }
+
+    @Test
     fun autoDetect_uncoveredLanguage_keepsTheFirstRead() = runTest {
         val stages = Stages(listOf(bubble(0)), reads("privet"))
         PagePipeline(stages, Translator(detected = "ru"), PageStores(cache()), lookup()).run("u", img, null, "en").toList()

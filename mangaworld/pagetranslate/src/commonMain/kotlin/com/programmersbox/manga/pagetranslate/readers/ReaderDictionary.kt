@@ -10,7 +10,7 @@ import kotlinx.serialization.json.Json
  * with one newline; none of these become entries. Throws on malformed JSON.
  */
 fun parseReaderDictionary(name: String, text: String): List<String> {
-    val body = text.removePrefix("﻿")
+    val body = text.removePrefix("\uFEFF")
     if (name.endsWith(".json", ignoreCase = true)) {
         return Json.decodeFromString(ListSerializer(String.serializer()), body)
     }

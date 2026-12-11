@@ -7,7 +7,7 @@ class ReaderDictionaryTest {
     @Test
     fun txtDictionaryIgnoresBomCrlfAndTrailingLine() {
         val clean = parseReaderDictionary("d.txt", "가\n나\n다")
-        assertEquals(clean, parseReaderDictionary("d.txt", "﻿가\r\n나\r\n다\r\n"))
+        assertEquals(clean, parseReaderDictionary("d.txt", "\uFEFF가\r\n나\r\n다\r\n"))
         assertEquals(3, clean.size)
     }
 
