@@ -44,11 +44,13 @@ class ChapterTranslateStore(private val file: File) {
             }
             val scope = Scope(state.value)
             val result = scope.block()
-            if (scope.entries != state.value) {
-                state.value = scope.entries
+            // Bounded: the file is rewritten on every page.
+            val next = scope.entries.prunedFinished()
+            if (next != state.value) {
+                state.value = next
                 file.parentFile?.mkdirs()
                 val tmp = File(file.path + ".tmp")
-                tmp.writeText(json.encodeToString(scope.entries))
+                tmp.writeText(json.encodeToString(next))
                 tmp.renameTo(file)
             }
             result

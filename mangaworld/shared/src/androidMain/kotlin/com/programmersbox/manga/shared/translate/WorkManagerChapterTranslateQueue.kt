@@ -12,8 +12,12 @@ import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import android.util.Log
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
@@ -38,11 +42,23 @@ class WorkManagerChapterTranslateQueue(
     private val notifications = NotificationManagerCompat.from(context)
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
 
-    private val downloadFacts: Flow<Map<String, DownloadFact>> =
+    private val workFacts: Flow<Map<String, DownloadFact>> =
         workManager.getWorkInfosByTagFlow(TranslateChapterWorker.TRANSLATE_TAG).map(::factsOf)
 
+    // Requests in the FIFO whose work isn't in WorkManager yet: not lost, just being queued.
+    private val settingUp = MutableStateFlow<Set<String>>(emptySet())
+
+    private val downloadFacts: Flow<Map<String, DownloadFact>> =
+        workFacts.combine(settingUp) { facts, pending -> pending.associateWith { DownloadFact(running = false) } + facts }
+
     init {
-        scope.launch { store.load() }
+        scope.launch {
+            store.load()
+            // A download failure is saved in its entry, so it stays after WorkManager prunes the work.
+            workFacts.collect { facts ->
+                if (facts.values.any { it.failure != null }) store.edit { entries = entries.withDownloadFailures(facts) }
+            }
+        }
     }
 
     override fun enqueue(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String, pair: ChapterPair) {
@@ -61,14 +77,17 @@ class WorkManagerChapterTranslateQueue(
                     style = pair.style,
                 )
             }
+            // Marked before the FIFO write, so the new entries never read as lost.
+            settingUp.update { it + requests.map { r -> r.runId } }
             val accepted = store.edit {
                 entries = entries.withEnqueued(requests, facts)
                 requests.filter { r -> entries.any { it.runId == r.runId } }
             }
+            settingUp.update { it - requests.filterNot { r -> r in accepted }.map { r -> r.runId }.toSet() }
             for (request in accepted) {
                 val chapter = chapters.first { it.url == request.chapterUrl }
                 val tags = listOf(TranslateChapterWorker.TRANSLATE_TAG, TranslateChapterWorker.runTag(request.runId))
-                runCatching {
+                val queued = runCatching {
                     downloads.enqueueChain(
                         chapter = chapter,
                         mangaTitle = mangaTitle,
@@ -78,23 +97,33 @@ class WorkManagerChapterTranslateQueue(
                     )
                 }.onFailure { e ->
                     store.edit { update(request.runId) { copy(phase = QueuePhase.Failed, error = e.message ?: "Couldn't load the chapter's pages.") } }
+                }.isSuccess
+                scope.launch {
+                    // Until WorkManager lists the request's work; if it never does, the request reads as lost (retryable).
+                    if (queued && withTimeoutOrNull(SETUP_WAIT_MS) { workFacts.first { request.runId in it } } == null) {
+                        Log.w(TAG, "Translate request ${request.runId} has no work")
+                    }
+                    settingUp.update { it - request.runId }
                 }
             }
         }
     }
 
     override fun cancel(chapterUrl: String) {
+        scope.launch { cancelNow(chapterUrl) }
+    }
+
+    /** [cancel], returning once the chapter is out of the FIFO and its work is cancelled. */
+    suspend fun cancelNow(chapterUrl: String) {
         notifications.cancel(TranslateChapterWorker.resultNotificationId(chapterUrl))
-        scope.launch {
-            val removed = store.edit {
-                val entry = entries.find { it.chapterUrl == chapterUrl }
-                entries = entries.withoutChapter(chapterUrl)
-                stopCurrent(chapterUrl)
-                entry
-            }
-            // This request's download and mark-ready work; a separate download of the chapter stays.
-            removed?.let { workManager.cancelAllWorkByTag(TranslateChapterWorker.runTag(it.runId)) }
+        val removed = store.edit {
+            val entry = entries.find { it.chapterUrl == chapterUrl }
+            entries = entries.withoutChapter(chapterUrl)
+            stopCurrent(chapterUrl)
+            entry
         }
+        // This request's download and mark-ready work; a separate download of the chapter stays.
+        removed?.let { workManager.cancelAllWorkByTag(TranslateChapterWorker.runTag(it.runId)) }
     }
 
     override fun clearFinished() {
@@ -108,6 +137,8 @@ class WorkManagerChapterTranslateQueue(
             .flowOn(Dispatchers.IO)
 
     private companion object {
+        const val TAG = "ChapterTranslateQueue"
+        const val SETUP_WAIT_MS = 30_000L
         const val MARK_READY_TAG = "manga_chapter_translate_ready"
 
         /** Per request (run tag): its download running, or how it ended without the chapter. */

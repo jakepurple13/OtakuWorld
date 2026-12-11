@@ -33,6 +33,7 @@ class ChapterTranslateFifoTest {
         val downloads = mapOf(
             "run1" to DownloadFact(running = true),
             "run2" to DownloadFact(running = false, failure = "Download failed: HTTP 404"),
+            "run3" to DownloadFact(running = false),
         )
         assertEquals(
             mapOf(
@@ -66,7 +67,7 @@ class ChapterTranslateFifoTest {
     fun cancelOfRetranslate_noOlderRunResurfaces() {
         // Chapter 1 was translated (run "old"), and its old download ended failed.
         val translated = listOf(entry(1, QueuePhase.Succeeded, run = "old", total = 20, translated = "en"))
-        val downloads = mapOf("old" to DownloadFact(running = false, failure = "Download failed: HTTP 500"))
+        val downloads = mapOf("old" to DownloadFact(running = false, failure = "Download failed: HTTP 500"), "new" to DownloadFact(running = false))
         val again = translated.withEnqueued(listOf(entry(1, QueuePhase.Downloading, run = "new")), downloads)
 
         assertEquals(listOf("new"), again.map { it.runId })
@@ -85,10 +86,52 @@ class ChapterTranslateFifoTest {
             entry(4, QueuePhase.Downloading),
             entry(5, QueuePhase.Failed),
         )
-        val downloads = mapOf("run4" to DownloadFact(false, "The download was cancelled."))
+        val downloads = mapOf("run3" to DownloadFact(false), "run4" to DownloadFact(false, "The download was cancelled."))
         val added = listOf(1, 2, 3, 4, 5, 6).map { entry(it, QueuePhase.Downloading, run = "new$it") }
         val after = entries.withEnqueued(added, downloads)
         assertEquals(listOf("run1", "run3", "new2", "new4", "new5", "new6"), after.map { it.runId })
+    }
+
+    @Test
+    fun downloadingWithNoWork_isFailedAndInactive_reEnqueueWorks() {
+        // WorkManager pruned the request's finished work, or the process died before it was queued.
+        val stuck = listOf(entry(1, QueuePhase.Downloading, run = "lost"))
+        assertEquals(mapOf("Chapter 1" to ChapterTranslationUiState.Failed("The download didn't finish. Try again.")), states(stuck))
+        assertFalse(stuck.single().isActive(emptyMap()))
+
+        val again = stuck.withEnqueued(listOf(entry(1, QueuePhase.Downloading, run = "retry")), emptyMap())
+        assertEquals(listOf("retry"), again.map { it.runId })
+        assertEquals(
+            mapOf("Chapter 1" to ChapterTranslationUiState.Queued(downloading = true)),
+            states(again, mapOf("retry" to DownloadFact(running = true))),
+        )
+    }
+
+    @Test
+    fun downloadFailure_isSavedInTheEntry_andOutlivesTheFacts() {
+        val entries = listOf(entry(1, QueuePhase.Downloading), entry(2, QueuePhase.Downloading), entry(3, QueuePhase.Queued))
+        val saved = entries.withDownloadFailures(
+            mapOf("run1" to DownloadFact(false, "Download failed: HTTP 404"), "run3" to DownloadFact(false, "old")),
+        )
+        assertEquals(listOf(QueuePhase.Failed, QueuePhase.Downloading, QueuePhase.Queued), saved.map { it.phase })
+        // After pruning (no facts) the row still says why.
+        assertEquals(ChapterTranslationUiState.Failed("Download failed: HTTP 404"), states(saved)["Chapter 1"])
+        assertFalse(saved.first().isActive(emptyMap()))
+    }
+
+    @Test
+    fun prunedFinished_keepsUnfinished_andTheLastFinished() {
+        val entries = listOf(
+            entry(1, QueuePhase.Succeeded),
+            entry(2, QueuePhase.Translating),
+            entry(3, QueuePhase.Failed),
+            entry(4, QueuePhase.WaitingForWifi),
+            entry(5, QueuePhase.Succeeded),
+            entry(6, QueuePhase.Downloading),
+        )
+        assertEquals(listOf(2, 4, 5, 6), entries.prunedFinished(keep = 1).map { it.chapterName.removePrefix("Chapter ").toInt() })
+        assertEquals(entries, entries.prunedFinished(keep = 3))
+        assertEquals(50, KEPT_FINISHED_CHAPTERS)
     }
 
     @Test

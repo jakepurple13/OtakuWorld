@@ -33,27 +33,58 @@ data class QueuedChapter(
 /** What WorkManager says about a request's download: still [running], or ended without the chapter ([failure]). */
 data class DownloadFact(val running: Boolean, val failure: String? = null)
 
+/** A Downloading request with no work behind it: its work was pruned or never queued (process died). */
+internal const val DOWNLOAD_LOST = "The download didn't finish. Try again."
+
+/** Why a Downloading request can't go on: its download failed, or nothing is known about its work. Null while it can. */
+private fun QueuedChapter.downloadFailure(downloads: Map<String, DownloadFact>): String? {
+    if (phase != QueuePhase.Downloading) return null
+    val fact = downloads[runId] ?: return DOWNLOAD_LOST
+    return fact.failure
+}
+
 /**
  * Pure: the queue's rows. A row exists only while its chapter is in the FIFO, so a cancelled
- * chapter has none; [downloads] is keyed by [QueuedChapter.runId].
+ * chapter has none; [downloads] is keyed by [QueuedChapter.runId]. A request still being queued
+ * needs a fact too (running = false), else it reads as lost.
  */
 fun queueRows(entries: List<QueuedChapter>, downloads: Map<String, DownloadFact>): List<ChapterTranslateProgress> =
     entries.map { e ->
-        val download = downloads[e.runId]
-        val state = if (e.phase == QueuePhase.Downloading && download?.failure != null) {
-            ChapterTranslationUiState.Failed(download.failure)
-        } else {
-            val phase = if (e.phase == QueuePhase.Downloading && download?.running != true) QueuePhase.Queued else e.phase
-            chapterTranslateState(phase, e.done, e.total, waitingPack = null, error = e.error, target = e.translatedTarget)
+        val failure = e.downloadFailure(downloads)
+        val state = when {
+            failure != null -> ChapterTranslationUiState.Failed(failure)
+            e.phase == QueuePhase.Downloading -> ChapterTranslationUiState.Queued(downloading = downloads[e.runId]?.running == true)
+            else -> chapterTranslateState(e.phase, e.done, e.total, waitingPack = null, error = e.error, target = e.translatedTarget)
         }
         ChapterTranslateProgress(e.chapterUrl, e.chapterName, e.mangaTitle, state, e.done, e.total)
     }
 
 /** True while the chapter still needs the runner (or its download): enqueueing it again changes nothing. */
 fun QueuedChapter.isActive(downloads: Map<String, DownloadFact>): Boolean = when (phase) {
-    QueuePhase.Downloading -> downloads[runId]?.failure == null
+    QueuePhase.Downloading -> downloadFailure(downloads) == null
     QueuePhase.Queued, QueuePhase.Translating, QueuePhase.WaitingForWifi -> true
     QueuePhase.Succeeded, QueuePhase.Failed, QueuePhase.Cancelled -> false
+}
+
+/**
+ * Pure: Downloading requests whose download failed become Failed, so the failure outlives
+ * WorkManager's pruning. A request with no facts is left alone: the facts may be older than it.
+ */
+fun List<QueuedChapter>.withDownloadFailures(downloads: Map<String, DownloadFact>): List<QueuedChapter> =
+    map { e ->
+        val failure = downloads[e.runId]?.failure
+        if (e.phase == QueuePhase.Downloading && failure != null) e.copy(phase = QueuePhase.Failed, error = failure) else e
+    }
+
+/** Terminal entries kept in the FIFO; older ones are dropped on each write. */
+const val KEPT_FINISHED_CHAPTERS = 50
+
+/** Pure: keeps every unfinished entry and only the last [keep] Succeeded or Failed ones (FIFO order). */
+fun List<QueuedChapter>.prunedFinished(keep: Int = KEPT_FINISHED_CHAPTERS): List<QueuedChapter> {
+    val terminal = filter { it.phase == QueuePhase.Succeeded || it.phase == QueuePhase.Failed }
+    if (terminal.size <= keep) return this
+    val dropped = terminal.take(terminal.size - keep).mapTo(mutableSetOf()) { it.runId }
+    return filterNot { it.runId in dropped }
 }
 
 /** Pure: [added] go to the end; an active chapter is left as it is, a finished or failed one is replaced. */

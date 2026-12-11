@@ -23,8 +23,9 @@ class MarkChapterReadyWorker(
         val runId = inputData.getString(KEY_RUN_ID) ?: return Result.failure()
         val start = get<ChapterTranslateStore>().edit {
             // A cancelled request is gone from the FIFO: nothing to do.
-            if (entries.none { it.runId == runId && it.phase == QueuePhase.Downloading }) return@edit false
-            update(runId) { copy(phase = QueuePhase.Queued) }
+            val entry = entries.find { it.runId == runId } ?: return@edit false
+            if (entry.phase == QueuePhase.Downloading) update(runId) { copy(phase = QueuePhase.Queued) }
+            // Already Queued when a previous attempt died before starting the runner: start it now (idempotent).
             !runnerActive
         }
         if (start) TranslateChapterWorker.enqueueRunner(applicationContext, unmetered = false, requiresCharging = inputData.getBoolean(KEY_CHARGING, false))
