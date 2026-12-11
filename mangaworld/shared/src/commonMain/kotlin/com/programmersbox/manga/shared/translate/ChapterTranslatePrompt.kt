@@ -2,6 +2,8 @@ package com.programmersbox.manga.shared.translate
 
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -136,6 +138,7 @@ internal fun ChapterTranslatePrompt(
                 modifier = Modifier
                     .testTag(CHAPTER_PROMPT_SHEET_TAG)
                     .navigationBarsPadding()
+                    .verticalScroll(rememberScrollState())
                     .fillMaxWidth()
                     .padding(horizontal = 24.dp)
                     .padding(bottom = 24.dp),
@@ -229,6 +232,9 @@ private enum class OpenList { From, To }
 @Composable
 private fun LanguagePair(prompt: ChapterPrompt, pair: ChapterPair, onLanguages: (source: String?, target: String) -> Unit) {
     var open by remember { mutableStateOf<OpenList?>(null) }
+    // The list shown while closing, so the exit animation keeps the same list.
+    var shown by remember { mutableStateOf(OpenList.From) }
+    open?.let { shown = it }
     val mixed = prompt.groups.size > 1
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         LanguageField(
@@ -248,7 +254,7 @@ private fun LanguagePair(prompt: ChapterPrompt, pair: ChapterPair, onLanguages: 
         )
     }
     AnimatedVisibility(open != null) {
-        when (open ?: OpenList.From) {
+        when (shown) {
             OpenList.From -> FromList(
                 PageLanguages(pair.source, pair.target, pair.target, null, false),
                 autoLabel = if (mixed) "Auto-detect (each chapter)" else "Auto-detect",
@@ -266,7 +272,7 @@ private fun LanguagePair(prompt: ChapterPrompt, pair: ChapterPair, onLanguages: 
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(
             if (pair.target == prompt.defaultTarget) "To is your default (Settings › Translation)"
-            else "Just this time · your default stays ${prompt.defaultTarget?.let(::languageName).orEmpty()}",
+            else prompt.defaultTarget?.let { "Just this time · your default stays ${languageName(it)}" } ?: "Just this time",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
