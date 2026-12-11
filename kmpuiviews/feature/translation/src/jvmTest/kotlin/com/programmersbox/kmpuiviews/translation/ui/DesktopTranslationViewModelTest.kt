@@ -158,10 +158,6 @@ class DesktopTranslationViewModelTest {
 
         vm.setEngine(EngineKind.Custom)
         vm.awaitState { it.engine == EngineKind.Custom && it.targets.toSet() == setOf("en", "fr") }
-
-        vm.setTarget("fr")
-        vm.awaitState { it.target == "fr" }
-        withTimeout(10_000) { while (appSettings.translationTargetLanguage.get() != "fr") delay(10) }
     }
 
     @Test
@@ -220,7 +216,7 @@ class DesktopTranslationViewModelTest {
             timeSource += 84.milliseconds
             "Il a tiré son épée."
         }
-        // Store the choice before vm2 loads its settings: setEngine/setTarget save asynchronously, so vm2's
+        // Store the choice before vm2 loads its settings: setEngine saves asynchronously, so vm2's
         // first settings emission could still carry Ollama/en and revert the state after this wait.
         settings.engine.set(EngineKind.Custom.name)
         appSettings.translationTargetLanguage.set("fr")

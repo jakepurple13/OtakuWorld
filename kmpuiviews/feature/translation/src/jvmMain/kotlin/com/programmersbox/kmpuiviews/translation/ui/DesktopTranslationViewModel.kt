@@ -156,12 +156,6 @@ class DesktopTranslationViewModel(
 
     // ---------- top ----------
 
-    fun setTarget(code: String) {
-        cancelTest()
-        _state.update { it.copy(target = code) }
-        viewModelScope.launch { appSettings.translationTargetLanguage.set(code) }
-    }
-
     fun setEngine(kind: EngineKind) {
         if (_state.value.engine == kind) return
         cancelTest()

@@ -61,6 +61,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.general.ThemeSettings
 import com.programmersbox.kmpuiviews.presentation.settings.incognito.IncognitoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.ai.AiSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.integrations.IntegrationsScreen
+import com.programmersbox.kmpuiviews.presentation.settings.translationhub.TranslationHubScreen
 import com.programmersbox.kmpuiviews.presentation.settings.library.LibraryScreen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListScreenStandAlone
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListView
@@ -374,6 +375,7 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.Settings.Discover> { DiscoverScreen() }
     detailEntry<Screen.Settings.Sources> { SourcesScreen() }
     detailEntry<Screen.Settings.Integrations> { IntegrationsScreen() }
+    detailEntry<Screen.Settings.Translation> { TranslationHubScreen() }
     detailEntry<Screen.Settings.Ai> { AiSettingsScreen() }
     detailEntry<Screen.Settings.Appearance> { AppearanceScreen() }
     detailEntry<Screen.Settings.Behavior> { BehaviorScreen() }

@@ -24,15 +24,11 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
-import androidx.compose.material3.SheetValue
+import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Text
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -41,8 +37,8 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.kmpuiviews.translation.TranslationSettingsSection
-import com.programmersbox.kmpuiviews.translation.rememberTranslationSettingsSections
+import com.programmersbox.kmpuiviews.presentation.components.BackButton
+import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -54,42 +50,32 @@ import kotlin.time.Clock
 import com.programmersbox.kmpuiviews.presentation.components.settings.groupShape
 import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLabel
 
+/** Settings > Translation > Translation models: storage, downloaded models and the ones available to download. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun showTranslationScreen(): MutableState<Boolean> {
-    val showTranslationScreen = remember { mutableStateOf(false) }
-
-    if (showTranslationScreen.value) {
-        val vm: TranslationViewModel = koinViewModel()
-        // The VM outlives the sheet (scoped to the screen), so reload models each time it opens.
-        LaunchedEffect(Unit) { vm.refresh() }
-        val sheetState = rememberModalBottomSheetState(
-            skipPartiallyExpanded = true,
-            // Swipe-down / scrim tap backs out of select mode, the picker or a confirm before closing.
-            confirmValueChange = { it != SheetValue.Hidden || !vm.onBack() },
-        )
-        ModalBottomSheet(
-            onDismissRequest = {
-                vm.exitSelect()
-                vm.closePicker()
-                vm.cancelDelete()
-                showTranslationScreen.value = false
-            },
-            sheetState = sheetState,
-            containerColor = MaterialTheme.colorScheme.surface,
-        ) {
+fun TranslationModelsScreen(
+    vm: TranslationViewModel = koinViewModel(),
+) {
+    // The VM outlives the page (scoped to the screen), so reload models each time it opens.
+    LaunchedEffect(Unit) { vm.refresh() }
+    OtakuScaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("Translation models") },
+                navigationIcon = { BackButton() },
+            )
+        },
+    ) { padding ->
+        Box(Modifier.padding(padding)) {
             TranslationScreen(vm)
         }
     }
-
-    return showTranslationScreen
 }
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun TranslationScreen(
-    vm: TranslationViewModel = koinViewModel(),
-    sections: List<TranslationSettingsSection> = rememberTranslationSettingsSections(),
+private fun TranslationScreen(
+    vm: TranslationViewModel,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -126,7 +112,7 @@ fun TranslationScreen(
                     modifier = Modifier.fillMaxSize(),
                 )
             } else {
-                MainList(state = state, vm = vm, listState = listState, sections = sections)
+                MainList(state = state, vm = vm, listState = listState)
             }
         }
 
@@ -148,7 +134,6 @@ private fun MainList(
     state: TranslationSheetState,
     vm: TranslationViewModel,
     listState: LazyListState,
-    sections: List<TranslationSettingsSection>,
 ) {
     val nowMillis = remember { Clock.System.now().toEpochMilliseconds() }
     val selectable = state.downloaded.filter { !it.required }.map { it.language.code }.toSet()
@@ -173,9 +158,6 @@ private fun MainList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-        }
-        item(key = "target") {
-            TargetLanguageCard(target = state.target, onClick = vm::openPicker, modifier = Modifier.animateItem())
         }
         item(key = "meter") {
             StorageMeter(
@@ -252,14 +234,6 @@ private fun MainList(
                     .animateItem()
                     .padding(top = if (i > 0) 3.dp else 0.dp)
                     .fillMaxWidth(),
-            )
-        }
-        itemsIndexed(sections, key = { i, _ -> "section-$i" }) { _, section ->
-            section.Content(
-                Modifier
-                    .animateItem()
-                    .padding(top = 22.dp)
-                    .fillMaxWidth()
             )
         }
     }

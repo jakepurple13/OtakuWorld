@@ -45,7 +45,6 @@ import androidx.lifecycle.viewModelScope
 import com.programmersbox.kmpuiviews.isRunning
 import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLabel
 import com.programmersbox.kmpuiviews.presentation.components.settings.groupShape
-import com.programmersbox.kmpuiviews.translation.TranslationSettingsSection
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelGroup
@@ -72,7 +71,6 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
-import org.koin.core.qualifier.named
 
 /** One model row: [progress] 0..1 while it downloads, else null. */
 data class GroupRow(
@@ -214,9 +212,9 @@ internal fun cacheMb(bytes: Long): Long = (bytes + (1L shl 19)) shr 20
 private val CapMb = cacheMb(PageCache.CAP_BYTES)
 
 /** The page translation section; [table] is the desktop layout (Model / Size / Licence columns). */
-class PageTranslationSettingsSection(private val table: Boolean) : TranslationSettingsSection {
+class PageTranslationSettingsSection(private val table: Boolean) {
     @Composable
-    override fun Content(modifier: Modifier) {
+    fun Content(modifier: Modifier) {
         val vm = koinViewModel<PageTranslationSettingsViewModel>()
         // The VM outlives the page (scoped to the screen), so read the disk again each time it shows.
         LaunchedEffect(Unit) { vm.refresh() }
@@ -237,7 +235,7 @@ class PageTranslationSettingsSection(private val table: Boolean) : TranslationSe
 /** Binds the section and its view model; both apps call it next to [chapterTranslateRequests]. */
 fun Module.pageTranslationSettings(table: Boolean) {
     viewModel { PageTranslationSettingsViewModel(get(), get(), get(), getOrNull(), getOrNull()) }
-    single<TranslationSettingsSection>(named("pageTranslation")) { PageTranslationSettingsSection(table) }
+    single { PageTranslationSettingsSection(table) }
 }
 
 internal const val CLEAR_PAGES_TAG = "clearTranslatedPages"

@@ -30,6 +30,7 @@ object SettingsScreenDisplayNames {
         Screen.Settings.Sources -> "Sources & Extensions"
         Screen.Settings.Integrations -> "Integrations"
         Screen.Settings.Translation -> "Translation"
+        Screen.Settings.TranslationModels -> "Translation models"
         Screen.Settings.Appearance -> "Appearance"
         Screen.Settings.Behavior -> "Behavior"
         Screen.Settings.Layout -> "Layout"
