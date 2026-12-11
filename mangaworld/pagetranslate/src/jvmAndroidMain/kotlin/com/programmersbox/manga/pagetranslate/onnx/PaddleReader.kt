@@ -7,6 +7,7 @@
 package com.programmersbox.manga.pagetranslate.onnx
 
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.TensorInfo
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
@@ -45,6 +46,8 @@ class PaddleReader(
     private val sessions: OnnxSessions,
     /** The CTC recogniser: Paddle's own, or a user reader's model. */
     private val model: ModelFile,
+    /** False reads each box whole without Paddle's line detector (the reader check's one-line sample). */
+    private val findLines: Boolean = true,
     /** The recogniser's dictionary, read on first use. */
     dictionary: () -> List<String>,
 ) : TextReader {
@@ -54,9 +57,16 @@ class PaddleReader(
 
     private val dictionary: List<String> by lazy(dictionary)
 
+    /** The recogniser's input height: the model's own when its input shape fixes one, else [HEIGHT]. */
+    private val recHeight: Int by lazy {
+        sessions.withSession(model) { graph ->
+            (graph.inputInfo.values.first().info as? TensorInfo)?.shape?.getOrNull(2)?.takeIf { it > 0 }?.toInt() ?: HEIGHT
+        }
+    }
+
     override suspend fun read(image: PixelImage, bubbles: List<Bubble>): List<Bubble> = withContext(Dispatchers.Default) {
         if (bubbles.isEmpty()) return@withContext bubbles
-        val lines = try {
+        val lines = if (!findLines) emptyList() else try {
             detectLines(image)
         } catch (e: CancellationException) {
             throw e
@@ -181,14 +191,15 @@ class PaddleReader(
         return boxes.take(MAX_LINES)
     }
 
-    /** One line: crop, turn a column upright, scale to 48 px, CTC decode. */
+    /** One line: crop, turn a column upright, scale to [recHeight], CTC decode. */
     private fun readLine(source: PixelImage, box: Box, dict: List<String>): String {
         val crop = source.crop(box, minSide = 4) ?: return ""
         val upright = if (crop.height > crop.width * 1.2f) crop.rotatedCounterClockwise() else crop
-        val width = ceil(48f * upright.width / upright.height).toInt().coerceIn(MIN_REC_WIDTH, MAX_REC_WIDTH)
+        val height = recHeight
+        val width = ceil(height.toFloat() * upright.width / upright.height).toInt().coerceIn(MIN_REC_WIDTH, MAX_REC_WIDTH)
         val padded = ((width + 7) / 8) * 8
-        val pixels = upright.resized(padded, HEIGHT).argb
-        val plane = padded * HEIGHT
+        val pixels = upright.resized(padded, height).argb
+        val plane = padded * height
         val input = FloatArray(3 * plane)
         for (index in 0 until plane) {
             val color = pixels[index]
@@ -196,7 +207,7 @@ class PaddleReader(
                 input[channel * plane + index] = (((color shr (16 - channel * 8)) and 0xFF) / 255f - 0.5f) / 0.5f
             }
         }
-        val shape = longArrayOf(1, 3, HEIGHT.toLong(), padded.toLong())
+        val shape = longArrayOf(1, 3, height.toLong(), padded.toLong())
         val output = sessions.withSession(model) { graph ->
             OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
                 graph.run(mapOf(graph.inputNames.first() to tensor)).use { result ->
@@ -254,7 +265,7 @@ class PaddleReader(
         const val MIN_SIDE = 4
         const val MAX_LINES = 3000
 
-        /** The recogniser's height, and the width it accepts. */
+        /** The recogniser's height when its model doesn't fix one, and the width it accepts. */
         const val HEIGHT = 48
         const val MIN_REC_WIDTH = 64
         const val MAX_REC_WIDTH = 3200

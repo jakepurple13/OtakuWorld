@@ -9,7 +9,9 @@ import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderCheck
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderInstaller
 import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.reader.PageImageLoader
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationController
@@ -53,6 +55,17 @@ fun pageTranslateModule(
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
     single { UserReaderStore("${dir()}/models") }
     single { ReaderLookup(get()) }
+    // ReaderCheck is bound by platforms with ONNX stages; iOS shows no reader screens.
+    single {
+        val koinScope = this
+        UserReaderInstaller(
+            store = get(),
+            client = get(PageTranslateHttp),
+            check = get<ReaderCheck>(),
+            modelsDir = "${dir()}/models",
+            release = { files, then -> koinScope.getOrNull<StageFactory>()?.release(files, then) ?: then() },
+        )
+    }
     single { PageCache(pageCacheDir(cacheDir())) }
     single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }

@@ -13,9 +13,12 @@ import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.onnx.OnnxReaderCheck
 import com.programmersbox.manga.pagetranslate.onnx.OnnxSessions
 import com.programmersbox.manga.pagetranslate.onnx.OnnxStageFactory
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
+import com.programmersbox.manga.pagetranslate.readers.ReaderCheck
+import com.programmersbox.manga.pagetranslate.readers.UserReaderInstaller
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +99,8 @@ class PageTranslateModuleTest {
             // Chapters and the reader share one pipeline.
             assertSame(koin.get<PagePipeline>(), koin.get<PagePipeline>())
             koin.get<ChapterTranslator>()
+            assertIs<OnnxReaderCheck>(koin.get<ReaderCheck>())
+            koin.get<UserReaderInstaller>()
         } finally {
             scope.cancel()
         }
