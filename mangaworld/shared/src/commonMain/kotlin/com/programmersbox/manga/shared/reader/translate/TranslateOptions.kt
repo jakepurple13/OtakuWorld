@@ -300,7 +300,7 @@ internal fun TranslateOptionsContent(
 }
 
 private fun PageStage?.isFinished() = when (this) {
-    is PageStage.Done, PageStage.NoText, PageStage.SameLanguage, is PageStage.Failed -> true
+    is PageStage.Done, PageStage.NoText, is PageStage.NoReader, PageStage.SameLanguage, is PageStage.Failed -> true
     else -> false
 }
 

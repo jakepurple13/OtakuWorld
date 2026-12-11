@@ -30,6 +30,9 @@ class ReaderLookup(private val store: UserReaderStore) {
         if (source == null) listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn)
         else scriptFor(source.primaryLang())?.let(::listOf)
 
+    /** False for a user reader whose files are gone from the disk; built-in readers always count as present. */
+    fun hasFiles(script: SourceScript): Boolean = (script as? SourceScript.User)?.let { store.hasFiles(it.reader) } ?: true
+
     /** Languages some reader reads: the built-in ones, then those user readers add. */
     fun covered(): List<String> =
         (builtInReaderLanguages + store.readers.value.flatMap { it.languages }).distinct()

@@ -21,6 +21,8 @@ sealed interface PageStage {
     data object Lettering : PageStage
     data class Done(val result: PageResult, val renderedPath: String, val cleanedPath: String) : PageStage
     data object NoText : PageStage
+    /** No reader covers [language] (a primary subtag), stated or detected: nothing more runs for the page. */
+    data class NoReader(val language: String) : PageStage
     data object SameLanguage : PageStage
     /** [retryable] false: trying again gives the same result (long strip, unsupported device, unknown language). */
     data class Failed(val message: String, val retryable: Boolean = true) : PageStage

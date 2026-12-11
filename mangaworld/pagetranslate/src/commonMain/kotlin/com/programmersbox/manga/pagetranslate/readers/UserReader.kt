@@ -41,5 +41,8 @@ sealed interface ReaderSource {
     data object Files : ReaderSource
 }
 
+/** A user reader's files are gone from the disk; they are never downloaded, only added again. */
+const val READER_FILES_MISSING = "Reader files are missing. Add the reader again in Settings."
+
 /** Largest model or dictionary file a reader may use. */
 const val MAX_READER_FILE_BYTES = 300L shl 20

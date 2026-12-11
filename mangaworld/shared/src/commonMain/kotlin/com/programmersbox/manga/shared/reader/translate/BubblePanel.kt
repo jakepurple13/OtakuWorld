@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.lettering
+import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 
 internal const val BUBBLE_PANEL_TAG = "bubblePanel"
@@ -170,6 +171,7 @@ internal fun BubblePanel(
                         StageLine("Translating this page…")
 
                     PageStage.NoText -> StageLine("No text on this page")
+                    is PageStage.NoReader -> StageLine("No reader for ${packLanguageName(s.language)}")
                     is PageStage.Failed -> StageLine(s.message)
                     PageStage.SameLanguage, null -> Unit
                 }

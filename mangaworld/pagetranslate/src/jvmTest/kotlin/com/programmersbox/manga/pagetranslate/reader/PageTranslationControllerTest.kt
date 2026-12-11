@@ -19,6 +19,8 @@ import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.ReaderSource
+import com.programmersbox.manga.pagetranslate.readers.UserReader
 import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -163,6 +165,7 @@ class PageTranslationControllerTest {
         packs: LanguagePacks = NoLanguagePacks,
         isTranslatedChapterPage: suspend (String) -> Boolean = { false },
         trimCache: suspend () -> Unit = {},
+        lookup: ReaderLookup = ReaderLookup(UserReaderStore(tmp().absolutePath)),
     ): PageTranslationController {
         val client = HttpClient(MockEngine {
             requests++
@@ -175,7 +178,7 @@ class PageTranslationControllerTest {
             retranslateBubbleAt = { _, _, _ -> null },
             packs = packs,
             models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
-            lookup = ReaderLookup(UserReaderStore(tmp().absolutePath)),
+            lookup = lookup,
             prefs = prefs,
             settings = NewSettingsHandling(MemoryStore(target)),
             scope = backgroundScope,
@@ -589,6 +592,46 @@ class PageTranslationControllerTest {
             SetupNeed.Models(listOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx", "paddle.onnx").map(::file)),
             c2.needsSetup.value,
         )
+    }
+
+    @Test
+    fun controllerSetupNeedNoReader() = runTest {
+        val runner = Runner()
+        val c = controller(runner)
+        c.open("item", "ko")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertFalse(c.enabled.value)
+        assertEquals(SetupNeed.NoReader("ko"), c.needsSetup.value)
+        assertTrue(runner.started.isEmpty())
+    }
+
+    @Test
+    fun setupNeedNoReader_beforeTheFirstRunStep() = runTest {
+        val c = controller(Runner(), prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath))
+        c.open("item", "ko")
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.NoReader("ko"), c.needsSetup.value)
+    }
+
+    @Test
+    fun setupNeedNoReader_whenTheUserReadersFilesAreMissing() = runTest {
+        val store = UserReaderStore(tmp().absolutePath)
+        store.save(
+            UserReader(
+                id = "r", name = "Mine", languages = listOf("ko"), model = "readers/r/m.onnx", dictionary = "readers/r/d.txt",
+                modelBytes = 1, dictionaryBytes = 1, modelSha256 = "0123456789abcdef", source = ReaderSource.Files,
+                addedAt = 1, updatedAt = 1,
+            ),
+        )
+        val c = controller(Runner(), lookup = ReaderLookup(store))
+        c.open("item", "ko")
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.NoReader("ko"), c.needsSetup.value)
+        assertEquals(0, requests)
     }
 
     @Test
@@ -1166,7 +1209,7 @@ class PageTranslationControllerTest {
     @Test
     fun remember_off_clearsTheTitlesPair_keepsTheSessionPair() = runTest {
         val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
-            runBlocking { set("item", TitleTranslation(enabled = true, source = "ko", target = "de")) }
+            runBlocking { set("item", TitleTranslation(enabled = true, source = "es", target = "de")) }
         }
         val runner = Runner()
         val c = controller(runner, prefs = prefs)
@@ -1178,7 +1221,7 @@ class PageTranslationControllerTest {
         c.setRemember(false)
         runCurrent()
         assertEquals(TitleTranslation(enabled = true, source = null, target = null, remember = false), prefs.get("item"))
-        assertEquals(PageLanguages("ko", "de", "en", "ja", false), c.languages.value) // p0 was read as Japanese
+        assertEquals(PageLanguages("es", "de", "en", "ja", false), c.languages.value) // p0 was read as Japanese
         assertEquals(started, runner.started) // nothing on screen changes
 
         // Reopened: back to the source's language and the global target.

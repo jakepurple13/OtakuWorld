@@ -15,6 +15,7 @@ import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
 import com.programmersbox.manga.pagetranslate.packTimeoutMessage
+import com.programmersbox.manga.pagetranslate.primaryLang
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -50,6 +51,9 @@ sealed interface SetupNeed {
 
     /** No translator is available on this build. */
     data object NoEngine : SetupNeed
+
+    /** No reader covers the source [language] (a primary subtag), or its user reader's files are gone. */
+    data class NoReader(val language: String) : SetupNeed
 
     /**
      * First toggle for a title with nothing saved: confirm From ([source], null = auto-detect) and
@@ -369,7 +373,7 @@ class PageTranslationController internal constructor(
             val l = resolveLangs(title, defaultSource)
             publishLanguages(l)
             val need = setupNeed(l)
-            val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && l.target != null
+            val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && need !is SetupNeed.NoReader && l.target != null
             _needsSetup.value = if (firstRun) {
                 SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty())
             } else {
@@ -662,6 +666,7 @@ class PageTranslationController internal constructor(
                 is PageStage.Done ->
                     if (stage.result.targetLang == target && stage.result.style == style) stale.remove(url) else stale.getOrPut(url) { stage }
                 PageStage.NoText -> if (sfxTurnedOn) s.value = null // else no text whatever the target or size
+                is PageStage.NoReader -> Unit // no reader whatever the target or style
                 PageStage.SameLanguage -> if (targetChanged) s.value = null // else still nothing to translate
                 else -> s.value = null
             }
@@ -671,9 +676,11 @@ class PageTranslationController internal constructor(
     private suspend fun setupNeed(l: Langs): SetupNeed? {
         if (!engineReady()) return SetupNeed.NoEngine
         if (l.target == null) return SetupNeed.Language
+        // Null when no reader covers the source, or its user reader's files are gone (never downloaded).
         val missing = withContext(io) {
-            (lookup.scriptsFor(l.source) ?: emptyList()).flatMap { models.missing(it) }.distinctBy { it.name }
-        }
+            lookup.scriptsFor(l.source)?.takeIf { it.all(lookup::hasFiles) }
+                ?.flatMap { models.missing(it) }?.distinctBy { it.name }
+        } ?: return SetupNeed.NoReader(l.source?.primaryLang().orEmpty())
         return if (missing.isEmpty()) null else SetupNeed.Models(missing)
     }
 
@@ -820,7 +827,7 @@ class PageTranslationController internal constructor(
     }
 
     private fun PageStage?.isTerminal() = when (this) {
-        is PageStage.Done, PageStage.NoText, PageStage.SameLanguage, is PageStage.Failed -> true
+        is PageStage.Done, PageStage.NoText, is PageStage.NoReader, PageStage.SameLanguage, is PageStage.Failed -> true
         else -> false
     }
 

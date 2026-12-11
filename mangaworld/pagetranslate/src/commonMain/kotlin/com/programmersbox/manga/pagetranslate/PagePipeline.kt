@@ -8,6 +8,8 @@ import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.model.readerId
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import kotlinx.coroutines.CancellationException
@@ -54,16 +56,10 @@ class PagePipeline(
         val targetLang = target.normalizeLang()
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
         val remembered = chapterLang?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
-        // Unknown language: Paddle's dictionary (kana, kanji, Latin) reads enough to detect on.
-        // A stated source uses its reader (built-in rule for one no reader covers, for now). Auto-detect
-        // reads with built-in readers only, even with a chapter language: a user reader for the wrong
-        // script would read garbage that detection then trusts. The re-read below switches readers.
-        val firstScript = requested?.let { lookup.scriptFor(it) ?: lookup.builtInScriptFor(it) }
-            ?: remembered?.let(lookup::builtInScriptFor)
-            ?: SourceScript.PaddleBuiltIn
 
-        // A page cached as another language than the one asked for is read again.
-        val cached = if (fresh) null else stores.get(pageUrl, targetLang)?.takeIf { it.result.style == style }
+        // A page cached as another language than the one asked for, or read by another reader than
+        // its language uses now, is read again.
+        val cached = if (fresh) null else stores.get(pageUrl, targetLang, ::readByCurrentReader)?.takeIf { it.result.style == style }
         if (cached != null && (requested == null || cached.result.sourceLang == requested)) {
             emit(cached)
             return@flow
@@ -71,11 +67,29 @@ class PagePipeline(
         // Cached for another target or style (a retry, a reopen or a re-enable after a change):
         // letter from the cached reading, as [reletter] does, so the reader's edits are kept.
         if (cached == null && !fresh) {
-            val reading = stores.reading(pageUrl, targetLang)
+            val reading = stores.reading(pageUrl, targetLang, ::readByCurrentReader)
             if (reading != null && (requested == null || reading.first.sourceLang == requested)) {
                 letterFromReading(pageUrl, reading.first, reading.second, targetLang, style) { image }
                 return@flow
             }
+        }
+
+        // A stated (or remembered) language no reader covers: nothing runs.
+        val stated = requested ?: remembered
+        if (stated != null && lookup.scriptFor(stated) == null) {
+            emit(PageStage.NoReader(stated))
+            return@flow
+        }
+        // Unknown language: Paddle's dictionary (kana, kanji, Latin) reads enough to detect on.
+        // A stated source uses its reader. Auto-detect reads with built-in readers only, even with a
+        // chapter language: a user reader for the wrong script would read garbage that detection
+        // then trusts. The re-read below switches readers.
+        val firstScript = requested?.let(lookup::scriptFor)
+            ?: remembered?.let(lookup::builtInScriptFor)
+            ?: SourceScript.PaddleBuiltIn
+        if (!lookup.hasFiles(firstScript)) {
+            emit(PageStage.Failed(READER_FILES_MISSING, retryable = false))
+            return@flow
         }
 
         // Webtoon strips need slicing first; detection on the whole strip is useless and can run out of memory.
@@ -100,6 +114,7 @@ class PagePipeline(
 
         var bubbles = found
         var sourceLang = requested
+        var readBy = firstScript
         var detectedHere = false
         if (sourceLang == null) {
             val joined = bubbles.mapNotNull { it.normalizedText("") }.joinToString(" ")
@@ -119,11 +134,19 @@ class PagePipeline(
                 return@flow
             }
             // Paddle mangles vertical Japanese: re-read with the reader for the language found.
-            // A language no reader covers keeps the first read.
             val script = lookup.scriptFor(sourceLang)
-            if (script != null && script != firstScript) {
+            if (script == null) {
+                emit(PageStage.NoReader(sourceLang))
+                return@flow
+            }
+            if (script != firstScript) {
+                if (!lookup.hasFiles(script)) {
+                    emit(PageStage.Failed(READER_FILES_MISSING, retryable = false))
+                    return@flow
+                }
                 bubbles = guarded { stages.reader(script).read(image, bubbles) }
                     .getOrElse { emit(it.failed()); return@flow }
+                readBy = script
             }
         }
 
@@ -134,10 +157,16 @@ class PagePipeline(
             emit(PageStage.NoText)
             return@flow
         }
-        translateAndLetter(pageUrl, image.width, image.height, bubbles, sourceLang, targetLang, style) { translated ->
+        translateAndLetter(pageUrl, image.width, image.height, bubbles, sourceLang, targetLang, style, readBy.readerId) { translated ->
             stages.cleaner().clean(image, translated.filterNot { it.keepOriginal })
         }
     }.flowOn(dispatcher)
+
+    /** Whether [result] was read by the reader its language uses now; old results without one were read by a built-in reader. */
+    private fun readByCurrentReader(result: PageResult): Boolean {
+        val now = lookup.scriptFor(result.sourceLang) ?: return false
+        return (result.reader ?: lookup.builtInScriptFor(result.sourceLang).readerId) == now.readerId
+    }
 
     /**
      * Letters [pageUrl] for [target] from its cached reading: translate -> letter -> cache, with
@@ -155,10 +184,10 @@ class PagePipeline(
     ): Flow<PageStage>? {
         val targetLang = target.normalizeLang()
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
-        val (result, cleaned) = withContext(dispatcher) { stores.reading(pageUrl, targetLang) } ?: return null
+        val (result, cleaned) = withContext(dispatcher) { stores.reading(pageUrl, targetLang, ::readByCurrentReader) } ?: return null
         if (requested != null && result.sourceLang != requested) return null
         return flow {
-            if (result.targetLang == targetLang && result.style == style) stores.get(pageUrl, targetLang)?.let { emit(it); return@flow }
+            if (result.targetLang == targetLang && result.style == style) stores.get(pageUrl, targetLang, ::readByCurrentReader)?.let { emit(it); return@flow }
             letterFromReading(pageUrl, result, cleaned, targetLang, style, image)
         }.flowOn(dispatcher)
     }
@@ -189,7 +218,7 @@ class PagePipeline(
             return
         }
         val cachedKept = result.bubbles.keptIndices()
-        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, style) { translated ->
+        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, style, result.reader) { translated ->
             if (translated.keptIndices() == cachedKept) cleaned
             else stages.cleaner().clean(image(), translated.filterNot { it.keepOriginal })
         }
@@ -261,6 +290,8 @@ class PagePipeline(
         sourceLang: String,
         targetLang: String,
         style: LetterStyle,
+        /** Recorded on the result: [SourceScript.readerId] of the reader that read [bubbles]. */
+        reader: String?,
         clean: suspend (translated: List<Bubble>) -> PixelImage,
     ) {
         if (sourceLang == targetLang.primaryLang()) {
@@ -315,7 +346,7 @@ class PagePipeline(
             currentCoroutineContext().ensureActive()
             val rendered = stages.letterer().letter(cleaned, translated, style.size)
             currentCoroutineContext().ensureActive()
-            stores.put(PageResult(pageUrl, width, height, sourceLang, targetLang, translated, style = style), rendered, cleaned)
+            stores.put(PageResult(pageUrl, width, height, sourceLang, targetLang, translated, style = style, reader = reader), rendered, cleaned)
         }.getOrElse { emit(it.failed()); return }
         emit(done)
     }

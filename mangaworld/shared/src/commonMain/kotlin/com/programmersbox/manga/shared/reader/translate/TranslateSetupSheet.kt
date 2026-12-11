@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -93,6 +94,18 @@ internal fun TranslateSetupContent(
                 button = "Open Translation models",
                 onClick = onOpenTranslationModels,
             )
+
+            is SetupNeed.NoReader -> {
+                SheetTitle("Translate pages")
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("No reader for ${packLanguageName(need.language)}", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Need another script? Add a reader in Settings",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
 
             SetupNeed.Language -> TranslationSettingsStep(
                 title = "No language to translate to",

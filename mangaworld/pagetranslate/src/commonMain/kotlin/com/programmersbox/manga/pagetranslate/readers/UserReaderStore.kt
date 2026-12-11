@@ -4,6 +4,7 @@ import com.programmersbox.manga.pagetranslate.cache.currentTimeMillis
 import com.programmersbox.manga.pagetranslate.cache.deleteRecursively
 import com.programmersbox.manga.pagetranslate.cache.readFileBytes
 import com.programmersbox.manga.pagetranslate.cache.writeFileAtomically
+import com.programmersbox.manga.pagetranslate.models.fileLength
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -62,6 +63,11 @@ class UserReaderStore(
     }
 
     fun readerDir(id: String): String = "$modelsDir/readers/$id"
+
+    /** True when [reader]'s model and dictionary are on the disk at their recorded sizes. */
+    fun hasFiles(reader: UserReader): Boolean =
+        fileLength("$modelsDir/${reader.model}") == reader.modelBytes &&
+            fileLength("$modelsDir/${reader.dictionary}") == reader.dictionaryBytes
 
     fun newId(): String = Random.nextBytes(8).joinToString("") { (it.toInt() and 0xff).toString(16).padStart(2, '0') }
 

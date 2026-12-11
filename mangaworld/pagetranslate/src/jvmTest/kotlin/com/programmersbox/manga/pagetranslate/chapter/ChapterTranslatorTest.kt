@@ -22,7 +22,10 @@ import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.ReaderSource
+import com.programmersbox.manga.pagetranslate.readers.UserReader
 import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
@@ -164,7 +167,8 @@ class ChapterTranslatorTest {
         val stores = PageStores(cache)
         val loads = mutableListOf<String>()
         val io = StandardTestDispatcher(scope.testScheduler)
-        val lookup = ReaderLookup(UserReaderStore(tmp().absolutePath))
+        val readers = UserReaderStore(tmp().absolutePath)
+        val lookup = ReaderLookup(readers)
         val pipeline = PagePipeline(stages, translator, stores, lookup, packs, io)
         val modelsDir = tmp().also { dir -> modelFiles.forEach { File(dir, "$it.onnx").writeText("a") } }
         val translatorUnderTest = ChapterTranslator(
@@ -375,6 +379,56 @@ class ChapterTranslatorTest {
             setOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx"),
             s.translatorUnderTest.missingFor("ja").map { it.name }.toSet(),
         )
+    }
+
+    @Test
+    fun chapterReadinessNoReader() = runTest {
+        val s = Setup(this, listOf("안녕"))
+        assertEquals(ChapterReadiness.NoReader("ko"), s.translatorUnderTest.readiness("ko"))
+        assertEquals(emptyList(), s.translatorUnderTest.missingFor("ko"))
+        assertEquals(ChapterReadiness.Ready, s.translatorUnderTest.readiness("ja"))
+        assertEquals(ChapterReadiness.Ready, s.translatorUnderTest.readiness(null))
+        val none = Setup(this, listOf("あ"), modelFiles = emptyList())
+        assertEquals(
+            ChapterReadiness.Missing(listOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx").map(::file)),
+            none.translatorUnderTest.readiness("ja"),
+        )
+    }
+
+    @Test
+    fun readiness_userReaderFilesMissing_isNoReader() = runTest {
+        val s = Setup(this, listOf("안녕"))
+        s.readers.save(koReader)
+        assertEquals(ChapterReadiness.NoReader("ko"), s.translatorUnderTest.readiness("ko"))
+    }
+
+    private val koReader = UserReader(
+        id = "r", name = "Mine", languages = listOf("ko"), model = "readers/r/m.onnx", dictionary = "readers/r/d.txt",
+        modelBytes = 1, dictionaryBytes = 1, modelSha256 = "0123456789abcdef", source = ReaderSource.Files,
+        addedAt = 1, updatedAt = 1,
+    )
+
+    @Test
+    fun queuedChapter_sourceNoLongerCovered_failsWithNoReader() = runTest {
+        val s = Setup(this, listOf("안녕", "안녕"))
+        val out = s.translate(pair = ChapterPair("ko", "en", LetterStyle()), sourceLang = "ko").toList()
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed("No reader for ${packLanguageName("ko")}", null)), out)
+        assertEquals(0, s.stages.detects)
+    }
+
+    @Test
+    fun queuedChapter_userReadersFilesGone_failsWithNoReader() = runTest {
+        val s = Setup(this, listOf("안녕"))
+        s.readers.save(koReader)
+        val out = s.translate(pair = ChapterPair("ko", "en", LetterStyle()), sourceLang = "ko").toList()
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed("No reader for ${packLanguageName("ko")}", null)), out)
+    }
+
+    @Test
+    fun autoDetect_pageInALanguageWithNoReader_failsTheChapter() = runTest {
+        val s = Setup(this, listOf("privet", "privet"), translator = Translator(detected = "ru"))
+        val out = s.translate(pair = ChapterPair(null, "en", LetterStyle()), sourceLang = null).toList()
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed("No reader for ${packLanguageName("ru")}", 0)), out)
     }
 
     @Test

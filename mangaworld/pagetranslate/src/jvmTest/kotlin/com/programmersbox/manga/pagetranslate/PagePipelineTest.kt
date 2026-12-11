@@ -281,12 +281,14 @@ class PagePipelineTest {
 
     /** A lookup where one user reader owns [lang]. */
     private fun lookupWithReader(lang: String): Pair<ReaderLookup, UserReader> {
-        val store = UserReaderStore(createTempDirectory("ur").toFile().also { it.deleteOnExit() }.absolutePath)
+        val dir = createTempDirectory("ur").toFile().also { it.deleteOnExit() }
+        val store = UserReaderStore(dir.absolutePath)
         val reader = UserReader(
             id = "r", name = "Mine", languages = listOf(lang), model = "readers/r/m.onnx", dictionary = "readers/r/d.txt",
             modelBytes = 1, dictionaryBytes = 1, modelSha256 = "0123456789abcdef", source = ReaderSource.Files,
             addedAt = 1, updatedAt = 1,
         )
+        listOf(reader.model, reader.dictionary).forEach { File(dir, it).apply { parentFile.mkdirs() }.writeText("a") }
         store.save(reader)
         return ReaderLookup(store) to reader
     }
@@ -315,13 +317,6 @@ class PagePipelineTest {
         PagePipeline(stages, Translator(detected = "ko"), PageStores(cache()), lookup)
             .run("u", img, null, "en", chapterLang = "ko").toList()
         assertEquals(listOf(SourceScript.PaddleBuiltIn, SourceScript.User(reader)), stages.scripts)
-    }
-
-    @Test
-    fun autoDetect_uncoveredLanguage_keepsTheFirstRead() = runTest {
-        val stages = Stages(listOf(bubble(0)), reads("privet"))
-        PagePipeline(stages, Translator(detected = "ru"), PageStores(cache()), lookup()).run("u", img, null, "en").toList()
-        assertEquals(listOf<SourceScript>(SourceScript.PaddleBuiltIn), stages.scripts)
     }
 
     @Test

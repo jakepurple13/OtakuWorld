@@ -51,6 +51,8 @@ data class PageResult(
     val revision: Int = 0,
     /** The style this render used; old files without one read as the default. */
     val style: LetterStyle = LetterStyle(),
+    /** The reader that read [bubbles] ([SourceScript.readerId]); old files without one were read by a built-in reader. */
+    val reader: String? = null,
 )
 
 /** Packed ARGB pixels, row-major. */
@@ -67,6 +69,14 @@ sealed interface SourceScript {
 
     data class User(val reader: UserReader) : SourceScript
 }
+
+/** What the page cache records as a page's reader: the user reader's revision, or which built-in reader. */
+val SourceScript.readerId: String
+    get() = when (this) {
+        SourceScript.Japanese -> "builtin:ja"
+        SourceScript.PaddleBuiltIn -> "builtin:paddle"
+        is SourceScript.User -> reader.revision
+    }
 
 /**
  * Languages the built-in readers can read, for the reader's From list: Japanese ([SourceScript.Japanese]),

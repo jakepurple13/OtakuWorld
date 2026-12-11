@@ -113,6 +113,7 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
     }
 
     PageStage.NoText -> ChipMessage("No text on this page", autoHide = true)
+    is PageStage.NoReader -> ChipMessage("No reader for ${packLanguageName(stage.language)}", autoHide = true)
     // Permanent failures (long strip, unsupported device) show the reason only: retrying can't help.
     is PageStage.Failed ->
         if (stage.retryable) ChipMessage(stage.message, retry = true)
