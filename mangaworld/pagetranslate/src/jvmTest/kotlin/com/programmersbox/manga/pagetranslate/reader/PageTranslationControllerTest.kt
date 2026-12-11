@@ -18,6 +18,8 @@ import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -173,6 +175,7 @@ class PageTranslationControllerTest {
             retranslateBubbleAt = { _, _, _ -> null },
             packs = packs,
             models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
+            lookup = ReaderLookup(UserReaderStore(tmp().absolutePath)),
             prefs = prefs,
             settings = NewSettingsHandling(MemoryStore(target)),
             scope = backgroundScope,

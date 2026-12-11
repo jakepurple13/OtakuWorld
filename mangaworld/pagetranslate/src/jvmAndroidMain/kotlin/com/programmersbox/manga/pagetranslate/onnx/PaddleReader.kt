@@ -17,9 +17,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import java.nio.FloatBuffer
 import kotlin.math.ceil
 import kotlin.math.max
@@ -46,16 +43,16 @@ import kotlin.math.roundToInt
  */
 class PaddleReader(
     private val sessions: OnnxSessions,
-    files: List<ModelFile> = ModelManifest.paddleReader,
+    /** The CTC recogniser: Paddle's own, or a user reader's model. */
+    private val model: ModelFile,
+    /** The recogniser's dictionary, read on first use. */
+    dictionary: () -> List<String>,
 ) : TextReader {
 
-    private val detFile = files.first { it.name.endsWith("_det.onnx") }
-    private val recFile = files.first { it.name.endsWith("_rec.onnx") }
-    private val dictFile = files.first { it.name.endsWith(".json") }
+    /** Paddle's line detector, used with every recogniser. */
+    private val detFile = ModelManifest.paddleReader.first { it.name.endsWith("_det.onnx") }
 
-    private val dictionary: List<String> by lazy {
-        Json.decodeFromString(ListSerializer(String.serializer()), sessions.text(dictFile))
-    }
+    private val dictionary: List<String> by lazy(dictionary)
 
     override suspend fun read(image: PixelImage, bubbles: List<Bubble>): List<Bubble> = withContext(Dispatchers.Default) {
         if (bubbles.isEmpty()) return@withContext bubbles
@@ -200,7 +197,7 @@ class PaddleReader(
             }
         }
         val shape = longArrayOf(1, 3, HEIGHT.toLong(), padded.toLong())
-        val output = sessions.withSession(recFile) { graph ->
+        val output = sessions.withSession(model) { graph ->
             OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
                 graph.run(mapOf(graph.inputNames.first() to tensor)).use { result ->
                     @Suppress("UNCHECKED_CAST")
@@ -212,28 +209,31 @@ class PaddleReader(
         return decode(output, dict)
     }
 
-    /** Greedy CTC: best class per step, repeats collapsed, blank 0 dropped. */
-    private fun decode(steps: Array<FloatArray>, dict: List<String>): String {
-        val text = StringBuilder()
-        var previous = -1
-        for (step in steps) {
-            var best = 0
-            for (index in 1 until step.size) {
-                if (step[index] > step[best]) best = index
-            }
-            if (best != 0 && best != previous) {
-                when {
-                    best <= dict.size -> text.append(dict[best - 1])
-                    // Paddle appends a space class after the dictionary.
-                    best == dict.size + 1 -> text.append(' ')
-                }
-            }
-            previous = best
-        }
-        return text.toString().trim()
-    }
-
     internal companion object {
+        /**
+         * Greedy CTC: best class per step, repeats collapsed, blank 0 dropped. Classes are blank,
+         * [dict], then a space; a [dict] already ending in a space entry reads it as any other entry.
+         */
+        fun decode(steps: Array<FloatArray>, dict: List<String>): String {
+            val text = StringBuilder()
+            var previous = -1
+            for (step in steps) {
+                var best = 0
+                for (index in 1 until step.size) {
+                    if (step[index] > step[best]) best = index
+                }
+                if (best != 0 && best != previous) {
+                    when {
+                        best <= dict.size -> text.append(dict[best - 1])
+                        // Paddle appends a space class after the dictionary.
+                        best == dict.size + 1 -> text.append(' ')
+                    }
+                }
+                previous = best
+            }
+            return text.toString().trim()
+        }
+
         /**
          * PaddleOCR's DBPostProcess unclip offset for a [width] x [height] region:
          * `area * ratio / perimeter`, applied to every side.

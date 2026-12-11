@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate.model
 
 import androidx.compose.ui.graphics.ImageBitmap
+import com.programmersbox.manga.pagetranslate.readers.UserReader
 import kotlinx.serialization.Serializable
 import org.jetbrains.compose.resources.decodeToImageBitmap
 
@@ -55,11 +56,17 @@ data class PageResult(
 /** Packed ARGB pixels, row-major. */
 class PixelImage(val width: Int, val height: Int, val argb: IntArray)
 
-/** v1 only: Japanese uses CharSpot, everything else uses the PaddleOCR built-in dictionary. */
-enum class SourceScript { Japanese, PaddleBuiltIn }
+/**
+ * The reader a page's text goes through: CharSpot for Japanese, PaddleOCR's built-in dictionary,
+ * or a reader the user added. [com.programmersbox.manga.pagetranslate.readers.ReaderLookup] picks one.
+ */
+sealed interface SourceScript {
+    data object Japanese : SourceScript
 
-fun scriptFor(lang: String): SourceScript =
-    if (lang == "ja") SourceScript.Japanese else SourceScript.PaddleBuiltIn
+    data object PaddleBuiltIn : SourceScript
+
+    data class User(val reader: UserReader) : SourceScript
+}
 
 /**
  * Languages the built-in readers can read, for the reader's From list: Japanese ([SourceScript.Japanese]),

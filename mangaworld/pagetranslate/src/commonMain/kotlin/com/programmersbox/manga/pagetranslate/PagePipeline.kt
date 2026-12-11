@@ -8,7 +8,7 @@ import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
-import com.programmersbox.manga.pagetranslate.model.scriptFor
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -35,6 +35,8 @@ class PagePipeline(
     private val translator: TranslationHandler,
     /** Pages of a translated downloaded chapter go to its store, the rest to the app cache. */
     private val stores: PageStores,
+    /** Picks the reader for a language: built-in for auto-detect's first read, any reader after. */
+    private val lookup: ReaderLookup,
     private val packs: LanguagePacks = NoLanguagePacks,
     /** Where the pipeline runs; tests pass a test dispatcher so the timeouts use virtual time. */
     private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
@@ -53,7 +55,9 @@ class PagePipeline(
         val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
         val remembered = chapterLang?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
         // Unknown language: Paddle's dictionary (kana, kanji, Latin) reads enough to detect on.
-        val firstScript = (requested ?: remembered)?.let(::scriptFor) ?: SourceScript.PaddleBuiltIn
+        // A known one uses its reader; one no reader covers falls back to the built-in rule for now.
+        val firstScript = (requested ?: remembered)?.let { lookup.scriptFor(it) ?: lookup.builtInScriptFor(it) }
+            ?: SourceScript.PaddleBuiltIn
 
         // A page cached as another language than the one asked for is read again.
         val cached = if (fresh) null else stores.get(pageUrl, targetLang)?.takeIf { it.result.style == style }
@@ -112,8 +116,10 @@ class PagePipeline(
                 return@flow
             }
             // Paddle mangles vertical Japanese: re-read with the reader for the language found.
-            if (scriptFor(sourceLang) != firstScript) {
-                bubbles = guarded { stages.reader(scriptFor(sourceLang)).read(image, bubbles) }
+            // A language no reader covers keeps the first read.
+            val script = lookup.scriptFor(sourceLang)
+            if (script != null && script != firstScript) {
+                bubbles = guarded { stages.reader(script).read(image, bubbles) }
                     .getOrElse { emit(it.failed()); return@flow }
             }
         }

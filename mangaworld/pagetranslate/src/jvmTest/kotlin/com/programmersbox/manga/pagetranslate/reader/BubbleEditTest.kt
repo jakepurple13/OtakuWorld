@@ -21,6 +21,8 @@ import com.programmersbox.manga.pagetranslate.model.lettering
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
@@ -141,7 +143,8 @@ class BubbleEditTest {
     /** A reader on [cacheDir]: a second one stands for reopening the chapter. */
     private fun TestScope.controller(target: String = "en"): PageTranslationController {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val pipeline = PagePipeline(stages, translator, PageStores(PageCache(cacheDir)), dispatcher = dispatcher)
+        val lookup = ReaderLookup(UserReaderStore(tmp().absolutePath))
+        val pipeline = PagePipeline(stages, translator, PageStores(PageCache(cacheDir)), lookup, dispatcher = dispatcher)
         return PageTranslationController(
             runPage = { url, image, source, chapterLang, target, style, fresh -> pipeline.run(url, image, source, target, style, chapterLang, fresh) },
             reletterPage = { url, source, target, style -> pipeline.reletter(url, source, target, style) { images.getValue(url) } },
@@ -149,6 +152,7 @@ class BubbleEditTest {
             retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
             packs = com.programmersbox.manga.pagetranslate.NoLanguagePacks,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
+            lookup = lookup,
             prefs = prefs,
             settings = NewSettingsHandling(MemoryStore(target)),
             scope = backgroundScope,

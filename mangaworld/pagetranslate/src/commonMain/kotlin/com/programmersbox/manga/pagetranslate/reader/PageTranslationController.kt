@@ -10,14 +10,12 @@ import com.programmersbox.manga.pagetranslate.isAutoDetect
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
-import com.programmersbox.manga.pagetranslate.model.SourceScript
-import com.programmersbox.manga.pagetranslate.model.scriptFor
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
 import com.programmersbox.manga.pagetranslate.packTimeoutMessage
-import com.programmersbox.manga.pagetranslate.primaryLang
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -83,6 +81,7 @@ class PageTranslationController internal constructor(
     private val retranslateBubbleAt: suspend (url: String, index: Int, target: String) -> PageStage.Done?,
     private val packs: LanguagePacks,
     private val models: ModelStore,
+    private val lookup: ReaderLookup,
     private val prefs: TitlePrefs,
     private val settings: NewSettingsHandling,
     private val scope: CoroutineScope,
@@ -102,6 +101,7 @@ class PageTranslationController internal constructor(
     constructor(
         pipeline: PagePipeline,
         models: ModelStore,
+        lookup: ReaderLookup,
         prefs: TitlePrefs,
         settings: NewSettingsHandling,
         scope: CoroutineScope,
@@ -121,6 +121,7 @@ class PageTranslationController internal constructor(
         retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
         packs = packs,
         models = models,
+        lookup = lookup,
         prefs = prefs,
         settings = settings,
         scope = scope,
@@ -569,7 +570,7 @@ class PageTranslationController internal constructor(
         val defaultSource = defaultSource
         return flow {
             downloadLock.withLock {
-                for (script in scriptsFor(resolveLangs(title, defaultSource).source)) {
+                for (script in lookup.scriptsFor(resolveLangs(title, defaultSource).source) ?: emptyList()) {
                     var failed = false
                     models.ensure(script).collect {
                         if (it is ModelDownload.Failed) failed = true
@@ -671,7 +672,7 @@ class PageTranslationController internal constructor(
         if (!engineReady()) return SetupNeed.NoEngine
         if (l.target == null) return SetupNeed.Language
         val missing = withContext(io) {
-            scriptsFor(l.source).flatMap { models.missing(it) }.distinctBy { it.name }
+            (lookup.scriptsFor(l.source) ?: emptyList()).flatMap { models.missing(it) }.distinctBy { it.name }
         }
         return if (missing.isEmpty()) null else SetupNeed.Models(missing)
     }
@@ -828,8 +829,3 @@ class PageTranslationController internal constructor(
         const val PREFETCH = 2
     }
 }
-
-/** The readers a [source] (normalized, null = auto-detect) may need; auto-detect may need either. */
-internal fun scriptsFor(source: String?): List<SourceScript> =
-    if (source == null) listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn)
-    else listOf(scriptFor(source.primaryLang()))

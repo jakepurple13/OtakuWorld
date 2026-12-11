@@ -22,6 +22,8 @@ import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
@@ -162,12 +164,14 @@ class ChapterTranslatorTest {
         val stores = PageStores(cache)
         val loads = mutableListOf<String>()
         val io = StandardTestDispatcher(scope.testScheduler)
-        val pipeline = PagePipeline(stages, translator, stores, packs, io)
+        val lookup = ReaderLookup(UserReaderStore(tmp().absolutePath))
+        val pipeline = PagePipeline(stages, translator, stores, lookup, packs, io)
         val modelsDir = tmp().also { dir -> modelFiles.forEach { File(dir, "$it.onnx").writeText("a") } }
         val translatorUnderTest = ChapterTranslator(
             pipeline = pipeline,
             stores = stores,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
+            lookup = lookup,
             prefs = prefs,
             settings = NewSettingsHandling(MemoryStore(globalTarget)),
             loadImage = { url ->

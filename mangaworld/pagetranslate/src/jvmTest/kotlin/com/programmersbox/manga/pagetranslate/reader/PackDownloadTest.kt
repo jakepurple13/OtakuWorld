@@ -18,6 +18,8 @@ import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
@@ -116,7 +118,8 @@ class PackDownloadTest {
 
     private fun TestScope.controller(): PageTranslationController {
         val dispatcher = StandardTestDispatcher(testScheduler)
-        val pipeline = PagePipeline(Stages(), Translator, PageStores(PageCache(tmp().absolutePath)), packs, dispatcher)
+        val lookup = ReaderLookup(UserReaderStore(tmp().absolutePath))
+        val pipeline = PagePipeline(Stages(), Translator, PageStores(PageCache(tmp().absolutePath)), lookup, packs, dispatcher)
         val prefs = TitlePrefs(File(tmp(), "prefs.json").absolutePath).apply {
             runBlocking { set("item", TitleTranslation(enabled = false, source = null, target = null)) }
         }
@@ -127,6 +130,7 @@ class PackDownloadTest {
             retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
             packs = packs,
             models = ModelStore(HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) }), modelsDir.absolutePath, manifest, "https://example.invalid/"),
+            lookup = lookup,
             prefs = prefs,
             settings = NewSettingsHandling(MemoryStore()),
             scope = backgroundScope,

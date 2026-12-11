@@ -10,6 +10,7 @@ import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.parseReaderDictionary
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.flow.last
@@ -60,7 +61,11 @@ class OcrModelTest {
         val width = font.measureTextWidth(text)
         val bubble = Bubble(0, Box(40f, 80f, 80f + width, 160f), balloon = null, isSfx = false, vertical = false)
 
-        val read = OnnxSessions(store::path).use { PaddleReader(it).read(page, listOf(bubble)) }
+        val rec = ModelManifest.paddleReader.first { it.name.endsWith("_rec.onnx") }
+        val dict = ModelManifest.paddleReader.first { it.name.endsWith(".json") }
+        val read = OnnxSessions(store::path).use { sessions ->
+            PaddleReader(sessions, rec) { parseReaderDictionary(dict.name, sessions.text(dict)) }.read(page, listOf(bubble))
+        }
 
         assertEquals(text, read.single().source.trimEnd())
     }

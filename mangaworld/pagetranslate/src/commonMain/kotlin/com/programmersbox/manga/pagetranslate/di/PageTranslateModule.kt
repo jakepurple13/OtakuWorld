@@ -9,6 +9,7 @@ import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.reader.PageImageLoader
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationController
@@ -51,6 +52,7 @@ fun pageTranslateModule(
     single(PageTranslateHttp) { pageTranslateHttpClient() }
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
     single { UserReaderStore("${dir()}/models") }
+    single { ReaderLookup(get()) }
     single { PageCache(pageCacheDir(cacheDir())) }
     single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }
@@ -83,11 +85,11 @@ class PageTranslateAvailability(
  */
 internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineReady: suspend Scope.() -> Boolean) {
     // Apps whose translator has packs (Android, ML Kit) bind LanguagePacks; desktop engines have none.
-    single { PagePipeline(get<StageFactory>(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
+    single { PagePipeline(get<StageFactory>(), get(), get(), get(), getOrNull<LanguagePacks>() ?: NoLanguagePacks) }
     single {
         val loader = get<PageImageLoader>()
         // Chapter pages are downloaded files: no request headers.
-        ChapterTranslator(get(), get(), get(), get(), get(), loadImage = { url -> loader.load(url, emptyMap()) })
+        ChapterTranslator(get(), get(), get(), get(), get(), get(), loadImage = { url -> loader.load(url, emptyMap()) })
     }
     single<PageTranslationControllerFactory> {
         val koinScope = this
@@ -102,6 +104,7 @@ internal fun Module.controllerFactory(available: Scope.() -> Boolean, engineRead
             PageTranslationController(
                 pipeline = pipeline,
                 models = get(),
+                lookup = get(),
                 prefs = get(),
                 settings = get(),
                 scope = scope,

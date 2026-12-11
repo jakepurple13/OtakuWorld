@@ -13,7 +13,7 @@ import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
-import com.programmersbox.manga.pagetranslate.reader.scriptsFor
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -62,6 +62,7 @@ class ChapterTranslator(
     private val pipeline: PagePipeline,
     private val stores: PageStores,
     private val models: ModelStore,
+    private val lookup: ReaderLookup,
     private val prefs: TitlePrefs,
     private val settings: NewSettingsHandling,
     private val loadImage: suspend (String) -> PixelImage,
@@ -79,7 +80,7 @@ class ChapterTranslator(
 
     /** Models still missing to read [source] (null = auto-detect, which may need every reader). */
     suspend fun missingFor(source: String?): List<ModelFile> =
-        withContext(io) { scriptsFor(source).flatMap { models.missing(it) }.distinctBy { it.name } }
+        withContext(io) { (lookup.scriptsFor(source) ?: emptyList()).flatMap { models.missing(it) }.distinctBy { it.name } }
 
     /**
      * Translates [request]'s pages in order for [pair]. A retryable page failure stops the
