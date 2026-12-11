@@ -185,6 +185,8 @@ abstract class GenericSharedManga(
         model: KmpChapterModel,
         infoModel: KmpInfoModel,
     ) {
+        // Its translation would only fail with "The chapter isn't downloaded".
+        chapterTranslation?.cancel(model.url)
         mangaDownloadManager.deleteChapter(model, infoModel.title.ifBlank { infoModel.url })
     }
 
