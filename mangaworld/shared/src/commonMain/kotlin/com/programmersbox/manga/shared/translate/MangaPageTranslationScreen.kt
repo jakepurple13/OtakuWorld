@@ -10,6 +10,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
@@ -39,6 +40,7 @@ fun MangaPageTranslationScreen() {
             Modifier
                 .verticalScroll(rememberScrollState())
                 .padding(padding)
+                .padding(horizontal = 16.dp)
                 .fillMaxWidth()
         )
     }
