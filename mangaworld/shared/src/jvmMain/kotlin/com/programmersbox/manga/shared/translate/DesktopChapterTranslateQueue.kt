@@ -142,7 +142,8 @@ class DesktopChapterTranslateQueue(
             if (!ended) update(id) { copy(phase = QueuePhase.Failed, error = CHAPTER_TRANSLATE_FAILED) }
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) {
+            // Errors too (e.g. out of memory): an uncaught one would end the single consumer and the queue with it.
             update(id) { copy(phase = QueuePhase.Failed, error = e.message ?: CHAPTER_TRANSLATE_FAILED) }
         }
     }

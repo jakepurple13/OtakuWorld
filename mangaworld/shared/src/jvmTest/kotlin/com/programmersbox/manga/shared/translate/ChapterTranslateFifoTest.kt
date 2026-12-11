@@ -1,0 +1,112 @@
+package com.programmersbox.manga.shared.translate
+
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class ChapterTranslateFifoTest {
+
+    private fun entry(n: Int, phase: QueuePhase, run: String = "run$n", done: Int = 0, total: Int = 0, error: String? = null, translated: String? = null) =
+        QueuedChapter(
+            runId = run, chapterUrl = "https://m/$n", chapterName = "Chapter $n", mangaTitle = "Starlight Witch", itemUrl = "https://m",
+            source = "ja", target = "en", phase = phase, done = done, total = total, error = error, translatedTarget = translated,
+        )
+
+    private fun states(entries: List<QueuedChapter>, downloads: Map<String, DownloadFact> = emptyMap()) =
+        queueRows(entries, downloads).associate { it.chapterName to it.state }
+
+    @Test
+    fun rows_mapEveryPhase_downloadFromItsOwnRequest() {
+        val entries = listOf(
+            entry(1, QueuePhase.Downloading),
+            entry(2, QueuePhase.Downloading),
+            entry(3, QueuePhase.Downloading),
+            entry(4, QueuePhase.Queued),
+            entry(5, QueuePhase.Translating, done = 7, total = 20),
+            entry(6, QueuePhase.WaitingForWifi, done = 6, total = 19),
+            entry(7, QueuePhase.Succeeded, done = 20, total = 20, translated = "en"),
+            entry(8, QueuePhase.Failed, error = "Network timeout"),
+        )
+        val downloads = mapOf(
+            "run1" to DownloadFact(running = true),
+            "run2" to DownloadFact(running = false, failure = "Download failed: HTTP 404"),
+        )
+        assertEquals(
+            mapOf(
+                "Chapter 1" to ChapterTranslationUiState.Queued(downloading = true),
+                "Chapter 2" to ChapterTranslationUiState.Failed("Download failed: HTTP 404"),
+                // Its download hasn't started (3 at a time): waiting, not downloading.
+                "Chapter 3" to ChapterTranslationUiState.Queued(downloading = false),
+                "Chapter 4" to ChapterTranslationUiState.Queued(),
+                "Chapter 5" to ChapterTranslationUiState.Translating(7, 20),
+                "Chapter 6" to ChapterTranslationUiState.WaitingForWifi(6, 19),
+                "Chapter 7" to ChapterTranslationUiState.Translated("en"),
+                "Chapter 8" to ChapterTranslationUiState.Failed("Network timeout"),
+            ),
+            states(entries, downloads),
+        )
+        // A download failure only matters while the chapter waits for it.
+        assertEquals(
+            ChapterTranslationUiState.Queued(),
+            states(listOf(entry(1, QueuePhase.Queued)), mapOf("run1" to DownloadFact(false, "gone")))["Chapter 1"],
+        )
+    }
+
+    @Test
+    fun cancelOfWaiting_dropsRow() {
+        val entries = listOf(entry(1, QueuePhase.WaitingForWifi, done = 6, total = 19), entry(2, QueuePhase.Queued))
+        val after = entries.withoutChapter("https://m/1")
+        assertEquals(listOf("Chapter 2"), queueRows(after, emptyMap()).map { it.chapterName })
+    }
+
+    @Test
+    fun cancelOfRetranslate_noOlderRunResurfaces() {
+        // Chapter 1 was translated (run "old"), and its old download ended failed.
+        val translated = listOf(entry(1, QueuePhase.Succeeded, run = "old", total = 20, translated = "en"))
+        val downloads = mapOf("old" to DownloadFact(running = false, failure = "Download failed: HTTP 500"))
+        val again = translated.withEnqueued(listOf(entry(1, QueuePhase.Downloading, run = "new")), downloads)
+
+        assertEquals(listOf("new"), again.map { it.runId })
+        // The new request is waiting, not failed by the old run's download.
+        assertEquals(mapOf("Chapter 1" to ChapterTranslationUiState.Queued()), states(again, downloads))
+        // Cancelled: no row, not the old Translated one either.
+        assertEquals(emptyList(), queueRows(again.withoutChapter("https://m/1"), downloads))
+    }
+
+    @Test
+    fun enqueue_keepsActive_replacesFinishedOrFailedAtTheEnd() {
+        val entries = listOf(
+            entry(1, QueuePhase.Translating),
+            entry(2, QueuePhase.Succeeded, translated = "en"),
+            entry(3, QueuePhase.Downloading),
+            entry(4, QueuePhase.Downloading),
+            entry(5, QueuePhase.Failed),
+        )
+        val downloads = mapOf("run4" to DownloadFact(false, "The download was cancelled."))
+        val added = listOf(1, 2, 3, 4, 5, 6).map { entry(it, QueuePhase.Downloading, run = "new$it") }
+        val after = entries.withEnqueued(added, downloads)
+        assertEquals(listOf("run1", "run3", "new2", "new4", "new5", "new6"), after.map { it.runId })
+    }
+
+    @Test
+    fun nextChapter_fifo_staleRunningFirst_parkedOnlyWhenPacksAllowed() {
+        val parkedFirst = listOf(entry(1, QueuePhase.WaitingForWifi), entry(2, QueuePhase.Downloading), entry(3, QueuePhase.Queued))
+        assertEquals("Chapter 3", nextChapter(parkedFirst, packsAllowed = false)?.chapterName)
+        assertEquals("Chapter 1", nextChapter(parkedFirst, packsAllowed = true)?.chapterName)
+        assertEquals("Chapter 2", nextChapter(listOf(entry(1, QueuePhase.Succeeded), entry(2, QueuePhase.Translating)), false)?.chapterName)
+        assertNull(nextChapter(listOf(entry(1, QueuePhase.WaitingForWifi), entry(2, QueuePhase.Failed)), packsAllowed = false))
+    }
+
+    @Test
+    fun canDownloadPacks_unmeteredRunAlways_elseUnlessReportedMetered() {
+        assertTrue(canDownloadPacks(startedUnmetered = true, activeNetworkMetered = true))
+        assertTrue(canDownloadPacks(startedUnmetered = true, activeNetworkMetered = null))
+        assertTrue(canDownloadPacks(startedUnmetered = false, activeNetworkMetered = false))
+        // No ConnectivityManager: not treated as metered, so a parked chapter can't loop.
+        assertTrue(canDownloadPacks(startedUnmetered = false, activeNetworkMetered = null))
+        assertFalse(canDownloadPacks(startedUnmetered = false, activeNetworkMetered = true))
+    }
+}

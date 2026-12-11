@@ -14,7 +14,6 @@ import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
-import androidx.work.Data
 import androidx.work.ExistingWorkPolicy
 import androidx.work.ForegroundInfo
 import androidx.work.NetworkType
@@ -26,31 +25,25 @@ import androidx.work.workDataOf
 import com.programmersbox.kmpuiviews.telemetry.koinCrashReporter
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
-import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
 import com.programmersbox.manga.pagetranslate.chapter.ChapterProgress
 import com.programmersbox.manga.pagetranslate.chapter.ChapterRequest
 import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
-import com.programmersbox.manga.pagetranslate.model.LetterStyle
-import com.programmersbox.manga.shared.downloads.DownloadChapterWorker
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.json.Json
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import java.util.Locale
 
-/** One chapter translates at a time, app-wide; the rest wait here, before going foreground. */
-private val chapterLock = Mutex()
-
 /**
- * Translates one downloaded chapter into its store as a dataSync foreground worker with a
- * progress notification. Queued in the chapter's download queue after its download (if any).
- * On a metered network a missing language pack re-queues the chapter for Wi-Fi.
+ * The translate runner: one unique dataSync foreground job that drains the [ChapterTranslateStore]
+ * FIFO chapter after chapter, so one chapter translates at a time and only one progress
+ * notification shows. A chapter that needs a language pack on a metered network is parked; when
+ * only parked chapters remain the runner ends and queues itself for an unmetered network.
  */
 class TranslateChapterWorker(
     context: Context,
@@ -59,172 +52,176 @@ class TranslateChapterWorker(
 
     private val notificationManager by lazy { NotificationManagerCompat.from(applicationContext) }
     private val smallIcon by lazy { getKoin().getOrNull<NotificationLogo>()?.notificationId ?: applicationContext.applicationInfo.icon }
+    private val connectivity by lazy { applicationContext.getSystemService(ConnectivityManager::class.java) }
+    private val startedUnmetered get() = inputData.getBoolean(KEY_UNMETERED, false)
 
-    private val chapterUrl get() = inputData.getString(KEY_CHAPTER_URL).orEmpty()
-    private val chapterName get() = inputData.getString(KEY_CHAPTER_NAME).orEmpty()
-    private val mangaTitle get() = inputData.getString(KEY_MANGA_TITLE).orEmpty()
+    private fun packsAllowed() = canDownloadPacks(startedUnmetered, connectivity?.isActiveNetworkMetered)
 
     override suspend fun doWork(): Result {
         // Literal name: class names are renamed by R8 in release builds
         koinCrashReporter().setKey("last_worker", "TranslateChapterWorker")
-        if (chapterUrl.isEmpty()) return Result.failure()
-        val itemUrl = inputData.getString(KEY_ITEM_URL).orEmpty()
-        val target = inputData.getString(KEY_TARGET) ?: return Result.failure()
-        val style = inputData.getString(KEY_STYLE)
-            ?.let { runCatching { Json.decodeFromString<LetterStyle>(it) }.getOrNull() }
-            ?: LetterStyle()
-        val pair = ChapterPair(inputData.getString(KEY_SOURCE), target, style)
-        val translator = getKoin().getOrNull<ChapterTranslator>() ?: return failed("Page translation isn't available.", 0)
-        val manager = get<MangaDownloadManager>()
+        val store = get<ChapterTranslateStore>()
+        // Another runner in this process is draining the FIFO already and sees what this one would.
+        if (!store.edit { if (runnerActive) false else true.also { runnerActive = true } }) return Result.success()
 
-        return chapterLock.withLock {
-            // A "Waiting for Wi-Fi" or earlier result for this chapter is replaced by its progress.
-            notificationManager.cancel(resultNotificationId(chapterUrl))
-            val foreground = runCatching { setForeground(getForegroundInfo()) }.exceptionOrNull()
+        var released = false
+        var foreground: Throwable? = null
+        try {
+            foreground = runCatching { setForeground(getForegroundInfo()) }.exceptionOrNull()
             if (foreground is CancellationException) throw foreground
-            // Without it the chapter may be stopped after ~10 minutes; it resumes from its store when rescheduled.
+            // Without it the runner may be stopped after ~10 minutes; it resumes from the FIFO and the stores.
             if (foreground != null) Log.w(TAG, "Could not start foreground translation", foreground)
-            try {
-                translate(translator, manager, itemUrl, pair)
-            } finally {
-                // Only needed when not foreground: then the progress notification is an ordinary one.
-                if (foreground != null) notificationManager.cancel(notificationId(chapterUrl))
+
+            while (true) {
+                val packs = packsAllowed()
+                val (next, parked) = store.edit {
+                    val next = nextChapter(entries, packs)
+                    if (next == null) {
+                        runnerActive = false
+                    } else {
+                        update(next.runId) { copy(phase = QueuePhase.Translating, error = null) }
+                    }
+                    next to entries.any { it.phase == QueuePhase.WaitingForWifi }
+                }
+                if (next == null) {
+                    released = true
+                    if (parked) enqueueRunner(applicationContext, unmetered = true, requiresCharging = tags.contains(TAG_CHARGING))
+                    break
+                }
+                translateOne(store, next)
             }
+        } finally {
+            if (!released) withContext(NonCancellable) { store.edit { runnerActive = false } }
+            // Only needed when not foreground: then the progress notification is an ordinary one.
+            if (foreground != null) notificationManager.cancel(RUNNER_NOTIFICATION_ID)
         }
+        return Result.success()
     }
 
-    private suspend fun translate(translator: ChapterTranslator, manager: MangaDownloadManager, itemUrl: String, pair: ChapterPair): Result {
-        val folder = withContext(Dispatchers.IO) { manager.downloadedChapterPath(chapterUrl, chapterName, mangaTitle) }
-            ?: return failed("The chapter isn't downloaded.", 0)
-        val pages = try {
-            withContext(Dispatchers.IO) { chapterPageUrls(folder) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            return failed("The chapter's pages couldn't be read.", 0)
+    /** Runs [entry] as a child job a cancel can stop; the runner then moves on. */
+    private suspend fun translateOne(store: ChapterTranslateStore, entry: QueuedChapter) = coroutineScope {
+        val job = launch { runChapter(store, entry) }
+        val gone = store.edit {
+            setCurrent(entry.chapterUrl, job)
+            entries.none { it.runId == entry.runId }
         }
-        val total = pages.size
-        var done = 0
-        report(done, total)
-        val connectivity = applicationContext.getSystemService(ConnectivityManager::class.java)
-        var result: Result? = null
+        if (gone) job.cancel()
+        job.join()
+        store.edit { setCurrent(null, null) }
+    }
+
+    private suspend fun runChapter(store: ChapterTranslateStore, entry: QueuedChapter) {
+        var done = entry.done
+        var total = entry.total
+        suspend fun end(transform: QueuedChapter.() -> QueuedChapter) = store.edit { update(entry.runId, transform) }
+        suspend fun fail(message: String) {
+            end { copy(phase = QueuePhase.Failed, error = message) }
+            notify(resultNotificationId(entry.chapterUrl), resultNotification("Translation failed", "${entry.chapterName}: $message"))
+        }
         try {
+            // A "Waiting for Wi-Fi" or earlier result for this chapter is replaced by its progress.
+            notificationManager.cancel(resultNotificationId(entry.chapterUrl))
+            val translator = getKoin().getOrNull<ChapterTranslator>() ?: return fail("Page translation isn't available.")
+            val folder = withContext(Dispatchers.IO) {
+                get<MangaDownloadManager>().downloadedChapterPath(entry.chapterUrl, entry.chapterName, entry.mangaTitle)
+            } ?: return fail("The chapter isn't downloaded.")
+            val pages = withContext(Dispatchers.IO) { chapterPageUrls(folder) }
+            total = pages.size
+            done = done.coerceAtMost(total)
+            end { copy(done = done, total = total) }
+            notify(RUNNER_NOTIFICATION_ID, progressNotification(entry, done, total, moreQueued(store, entry)))
+            var ended = false
             translator.translate(
-                ChapterRequest(folder, pages, chapterUrl, itemUrl, pair.source),
-                pair,
-                canDownloadPacks = { connectivity?.isActiveNetworkMetered == false },
+                ChapterRequest(folder, pages, entry.chapterUrl, entry.itemUrl, entry.source),
+                entry.pair,
+                canDownloadPacks = { packsAllowed() },
             ).collect { progress ->
                 when (progress) {
                     is ChapterProgress.Pages -> {
-                        done = progress.done
-                        report(done, total)
+                        // A resumed chapter counts its stored pages again; the count doesn't step back.
+                        done = maxOf(done, progress.done)
+                        end { copy(done = done, total = progress.total) }
+                        notify(RUNNER_NOTIFICATION_ID, progressNotification(entry, done, total, moreQueued(store, entry)))
                     }
 
-                    is ChapterProgress.WaitingForWifi -> result = waitForWifi(progress.pack, done, total)
+                    is ChapterProgress.WaitingForWifi -> {
+                        ended = true
+                        end { copy(phase = QueuePhase.WaitingForWifi) }
+                        notify(resultNotificationId(entry.chapterUrl), waitingNotification(entry, done, total))
+                    }
+
                     is ChapterProgress.Done -> {
-                        notify(resultNotificationId(chapterUrl), finishedNotification(progress.target))
-                        result = Result.success(
-                            output(PHASE_DONE, done = total, total = total, KEY_TARGET to progress.target),
-                        )
+                        ended = true
+                        end { copy(phase = QueuePhase.Succeeded, done = total, translatedTarget = progress.target) }
+                        notify(resultNotificationId(entry.chapterUrl), finishedNotification(entry, progress.target))
                     }
 
-                    is ChapterProgress.Failed -> result = failed(progress.message, done, total)
+                    is ChapterProgress.Failed -> {
+                        ended = true
+                        fail(progress.message)
+                    }
                 }
             }
+            if (!ended) fail(CHAPTER_TRANSLATE_FAILED)
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
-            return failed(e.message ?: CHAPTER_TRANSLATE_FAILED, done, total)
+        } catch (e: Throwable) {
+            // One chapter's failure doesn't stop the runner.
+            Log.w(TAG, "Chapter translation failed", e)
+            fail(e.message ?: CHAPTER_TRANSLATE_FAILED)
         }
-        return result ?: failed(CHAPTER_TRANSLATE_FAILED, done, total)
     }
 
-    /** Re-queues this chapter for Wi-Fi after this work ends; its finished pages stay in the store. */
-    private fun waitForWifi(pack: String, done: Int, total: Int): Result {
-        val next = buildRequest(
-            input = inputData,
-            requiresCharging = tags.contains(TAG_CHARGING),
-            wifi = done to total,
-            chapterTags = tags.filter { it.startsWith(PREFIX) },
-        )
-        WorkManager.getInstance(applicationContext)
-            .beginUniqueWork("${DownloadChapterWorker.DOWNLOAD_QUEUE}$chapterUrl", ExistingWorkPolicy.APPEND_OR_REPLACE, next)
-            .enqueue()
-        notify(resultNotificationId(chapterUrl), waitingNotification(done, total, next))
-        return Result.success(output(PHASE_WAITING, done, total, KEY_PACK to pack))
-    }
-
-    private suspend fun report(done: Int, total: Int) {
-        setProgress(workDataOf(KEY_PHASE to PHASE_TRANSLATING, KEY_DONE to done, KEY_TOTAL to total))
-        notify(notificationId(chapterUrl), progressNotification(done, total, moreQueued()))
-    }
-
-    private fun failed(message: String, done: Int, total: Int = 0): Result {
-        notify(resultNotificationId(chapterUrl), resultNotification("Translation failed", "$chapterName: $message"))
-        return Result.failure(output(PHASE_FAILED, done, total, KEY_ERROR to message))
-    }
-
-    private fun output(phase: String, done: Int, total: Int, vararg extra: Pair<String, Any?>): Data = workDataOf(
-        KEY_PHASE to phase,
-        KEY_DONE to done,
-        KEY_TOTAL to total,
-        KEY_CHAPTER_NAME to chapterName,
-        KEY_MANGA_TITLE to mangaTitle,
-        KEY_FINISHED_AT to System.currentTimeMillis(),
-        *extra,
-    )
-
-    /** Other chapters still waiting to translate. */
-    private suspend fun moreQueued(): Int = runCatching {
-        WorkManager.getInstance(applicationContext)
-            .getWorkInfosByTagFlow(TRANSLATE_WORK_TAG)
-            .first()
-            .count { it.id != id && !it.state.isFinished }
-    }.getOrDefault(0)
+    /** Other chapters still to translate, including ones downloading first. */
+    private fun moreQueued(store: ChapterTranslateStore, current: QueuedChapter): Int =
+        store.entries.value.count {
+            it.runId != current.runId && it.phase in setOf(QueuePhase.Downloading, QueuePhase.Queued, QueuePhase.Translating)
+        }
 
     override suspend fun getForegroundInfo(): ForegroundInfo {
-        val notification = progressNotification(0, 0, moreQueued())
+        val notification = NotificationCompat.Builder(applicationContext, NotificationChannels.Download.id)
+            .setSmallIcon(smallIcon)
+            .setContentTitle("Translating")
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .build()
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            ForegroundInfo(notificationId(chapterUrl), notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
+            ForegroundInfo(RUNNER_NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {
-            ForegroundInfo(notificationId(chapterUrl), notification)
+            ForegroundInfo(RUNNER_NOTIFICATION_ID, notification)
         }
     }
 
     // "Translating · Chapter 25 · 7 / 20", a bar and Cancel.
-    private fun progressNotification(done: Int, total: Int, more: Int): Notification =
+    private fun progressNotification(entry: QueuedChapter, done: Int, total: Int, more: Int): Notification =
         NotificationCompat.Builder(applicationContext, NotificationChannels.Download.id)
             .setSmallIcon(smallIcon)
-            .setContentTitle(if (total > 0) "Translating · $chapterName · $done / $total" else "Translating · $chapterName")
-            .setContentText(mangaTitle)
+            .setContentTitle(if (total > 0) "Translating · ${entry.chapterName} · $done / $total" else "Translating · ${entry.chapterName}")
+            .setContentText(entry.mangaTitle)
             .apply { if (more > 0) setSubText("$more more queued") }
             .setProgress(total, done, total == 0)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
-            .addAction(
-                android.R.drawable.ic_delete,
-                "Cancel",
-                WorkManager.getInstance(applicationContext).createCancelPendingIntent(id),
-            )
+            .addAction(android.R.drawable.ic_delete, "Cancel", TranslateCancelReceiver.pendingIntent(applicationContext, entry.chapterUrl))
             .build()
 
-    private fun waitingNotification(done: Int, total: Int, next: OneTimeWorkRequest): Notification =
+    private fun waitingNotification(entry: QueuedChapter, done: Int, total: Int): Notification =
         NotificationCompat.Builder(applicationContext, NotificationChannels.Download.id)
             .setSmallIcon(smallIcon)
-            .setContentTitle("Waiting for Wi-Fi · $chapterName · $done / $total kept")
-            .setContentText(mangaTitle)
+            .setContentTitle("Waiting for Wi-Fi · ${entry.chapterName} · $done / $total kept")
+            .setContentText(entry.mangaTitle)
             .setProgress(total, done, false)
             .setOnlyAlertOnce(true)
-            .addAction(
-                android.R.drawable.ic_delete,
-                "Cancel",
-                WorkManager.getInstance(applicationContext).createCancelPendingIntent(next.id),
-            )
+            .addAction(android.R.drawable.ic_delete, "Cancel", TranslateCancelReceiver.pendingIntent(applicationContext, entry.chapterUrl))
             .build()
 
     // "Chapter 25 translated", "Starlight Witch · English".
-    private fun finishedNotification(target: String): Notification =
-        resultNotification("$chapterName translated", "$mangaTitle · ${Locale.forLanguageTag(target).displayLanguage.ifEmpty { target }}")
+    private fun finishedNotification(entry: QueuedChapter, target: String): Notification =
+        resultNotification(
+            "${entry.chapterName} translated",
+            "${entry.mangaTitle} · ${Locale.forLanguageTag(target).displayLanguage.ifEmpty { target }}",
+        )
 
     private fun resultNotification(title: String, text: String): Notification =
         NotificationCompat.Builder(applicationContext, NotificationChannels.Download.id)
@@ -246,90 +243,48 @@ class TranslateChapterWorker(
 
     companion object {
         private const val TAG = "TranslateChapterWorker"
-        private const val PREFIX = "translate-"
+        private const val RUNNER = "manga_translate_runner"
+        private const val RUNNER_WIFI = "manga_translate_runner_wifi"
+        private const val KEY_UNMETERED = "unmetered"
+        private const val TAG_CHARGING = "translate-charging"
+        private const val RUNNER_NOTIFICATION_ID = 299_999
 
-        /** On every chained work of a chapter translation: the translate work and the download before it. */
+        /** On every work of a chapter translation request: its download and mark-ready work. */
         const val TRANSLATE_TAG = "manga_chapter_translate"
 
-        /** Only on translate work. */
-        const val TRANSLATE_WORK_TAG = "manga_chapter_translate_work"
-        const val TAG_CHARGING = "translate-charging"
-        const val URL_TAG_PREFIX = "translate-url:"
-        const val NAME_TAG_PREFIX = "translate-name:"
-        const val TITLE_TAG_PREFIX = "translate-title:"
+        /** Names one translation request's work, so a cancel stops only that request's download. */
+        fun runTag(runId: String) = "translate-run:$runId"
 
-        /** On a chapter re-queued for Wi-Fi: "translate-wifi:<done>/<total>". */
-        const val WIFI_TAG_PREFIX = "translate-wifi:"
-
-        const val KEY_CHAPTER_URL = "chapterUrl"
-        const val KEY_CHAPTER_NAME = "chapterName"
-        const val KEY_MANGA_TITLE = "mangaTitle"
-        const val KEY_ITEM_URL = "itemUrl"
-        const val KEY_SOURCE = "source"
-        const val KEY_TARGET = "target"
-        const val KEY_STYLE = "style"
-        const val KEY_PHASE = "phase"
-        const val KEY_DONE = "done"
-        const val KEY_TOTAL = "total"
-        const val KEY_ERROR = "error"
-        const val KEY_PACK = "pack"
-        const val KEY_FINISHED_AT = "finishedAt"
-
-        const val PHASE_TRANSLATING = "translating"
-        const val PHASE_DONE = "done"
-        const val PHASE_WAITING = "waiting"
-        const val PHASE_FAILED = "failed"
-
-        fun urlTag(chapterUrl: String) = "$URL_TAG_PREFIX$chapterUrl"
-
-        /** The ongoing (foreground) notification; it goes when the work ends. */
-        fun notificationId(chapterUrl: String) = 300_000 + (chapterUrl.hashCode() and Int.MAX_VALUE) % 100_000
-
-        /** Waiting for Wi-Fi, translated or failed: one per chapter, outliving the work. */
-        fun resultNotificationId(chapterUrl: String) = notificationId(chapterUrl) + 100_000
-
-        fun input(chapterUrl: String, chapterName: String, mangaTitle: String, itemUrl: String, pair: ChapterPair): Data = workDataOf(
-            KEY_CHAPTER_URL to chapterUrl,
-            KEY_CHAPTER_NAME to chapterName,
-            KEY_MANGA_TITLE to mangaTitle,
-            KEY_ITEM_URL to itemUrl,
-            KEY_SOURCE to pair.source,
-            KEY_TARGET to pair.target,
-            KEY_STYLE to Json.encodeToString(pair.style),
-        )
-
-        /** The tags naming a chapter's translation rows (url, name, manga title). */
-        fun chapterTags(chapterUrl: String, chapterName: String, mangaTitle: String) = listOf(
-            urlTag(chapterUrl),
-            "$NAME_TAG_PREFIX$chapterName",
-            "$TITLE_TAG_PREFIX$mangaTitle",
-        )
+        /** Waiting for Wi-Fi, translated or failed: one per chapter, outliving the runner. */
+        fun resultNotificationId(chapterUrl: String) = 400_000 + (chapterUrl.hashCode() and Int.MAX_VALUE) % 100_000
 
         /**
-         * Translate work: battery not low, charging only when downloads require it, and no
-         * network, except [wifi] (pages kept, total) re-queues it on an unmetered one.
+         * Starts a runner. The normal one appends to a runner that is still finishing, so a
+         * chapter made ready while it stops isn't missed. The [unmetered] one waits for Wi-Fi
+         * under its own name, so it never holds back chapters that need no pack.
          */
-        fun buildRequest(
-            input: Data,
-            requiresCharging: Boolean,
-            chapterTags: List<String>,
-            wifi: Pair<Int, Int>? = null,
-        ): OneTimeWorkRequest = OneTimeWorkRequestBuilder<TranslateChapterWorker>()
-            .setInputData(input)
-            .addTag(TRANSLATE_TAG)
-            .addTag(TRANSLATE_WORK_TAG)
-            .apply {
-                chapterTags.filterNot { it.startsWith(WIFI_TAG_PREFIX) || it == TAG_CHARGING }.forEach(::addTag)
-                if (requiresCharging) addTag(TAG_CHARGING)
-                wifi?.let { (done, total) -> addTag("$WIFI_TAG_PREFIX$done/$total") }
+        fun enqueueRunner(context: Context, unmetered: Boolean, requiresCharging: Boolean) {
+            val request = runnerRequest(unmetered, requiresCharging)
+            val workManager = WorkManager.getInstance(context)
+            if (unmetered) {
+                workManager.enqueueUniqueWork(RUNNER_WIFI, ExistingWorkPolicy.KEEP, request)
+            } else {
+                workManager.enqueueUniqueWork(RUNNER, ExistingWorkPolicy.APPEND_OR_REPLACE, request)
             }
-            .setConstraints(
-                Constraints.Builder()
-                    .setRequiresBatteryNotLow(true)
-                    .setRequiresCharging(requiresCharging)
-                    .setRequiredNetworkType(if (wifi != null) NetworkType.UNMETERED else NetworkType.NOT_REQUIRED)
-                    .build()
-            )
-            .build()
+        }
+
+        /** Battery not low; charging only when downloads require it; an unmetered network for parked chapters. */
+        private fun runnerRequest(unmetered: Boolean, requiresCharging: Boolean): OneTimeWorkRequest =
+            OneTimeWorkRequestBuilder<TranslateChapterWorker>()
+                .setInputData(workDataOf(KEY_UNMETERED to unmetered))
+                .apply { if (requiresCharging) addTag(TAG_CHARGING) }
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiresBatteryNotLow(true)
+                        .setRequiresCharging(requiresCharging)
+                        .setRequiredNetworkType(if (unmetered) NetworkType.UNMETERED else NetworkType.NOT_REQUIRED)
+                        .build()
+                )
+                .build()
     }
 }

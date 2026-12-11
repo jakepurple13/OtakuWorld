@@ -8,6 +8,7 @@ import com.programmersbox.manga.pagetranslate.chapter.ChapterProgress
 import com.programmersbox.manga.pagetranslate.chapter.ChapterRequest
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -19,6 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DesktopChapterTranslateQueueTest {
 
     private val source = FakeApiService()
@@ -177,6 +179,27 @@ class DesktopChapterTranslateQueueTest {
         fakes.finishTranslate(chapter(1))
         runCurrent()
         assertEquals(listOf("Chapter 2"), queue.observe().first().map { it.chapterName })
+    }
+
+    @Test
+    fun errorThrown_chapterFails_queueContinues() = runTest {
+        val fakes = Fakes().apply { downloaded += "https://m/1"; downloaded += "https://m/2" }
+        val queue = DesktopChapterTranslateQueue(
+            scope = backgroundScope,
+            download = { c, _, _ -> fakes.download(c) },
+            folderOf = { c, _ -> fakes.folderOf(c) },
+            translate = { request, _ ->
+                if (request.chapterUrl == "https://m/1") flow { throw OutOfMemoryError("Java heap space") } else fakes.translate(request)
+            },
+            pagesOf = { folder -> listOf("file://$folder/000.png") },
+            io = StandardTestDispatcher(testScheduler),
+        )
+        queue.enqueue(listOf(chapter(1), chapter(2)), "Starlight Witch", "https://m", pair)
+        fakes.finishTranslate(chapter(2))
+        runCurrent()
+
+        assertEquals(ChapterTranslationUiState.Failed("Java heap space"), queue.states()["Chapter 1"])
+        assertEquals(ChapterTranslationUiState.Translated("en"), queue.states()["Chapter 2"])
     }
 
     @Test
