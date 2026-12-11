@@ -123,6 +123,13 @@ import androidx.compose.material3.Scaffold
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.stateSwapTransition
 import com.programmersbox.manga.shared.ChapterHolder
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.isRunning
+import com.programmersbox.kmpuiviews.presentation.components.ChapterTrailingStatus
+import com.programmersbox.kmpuiviews.presentation.components.SelectionTranslateMode
+import com.programmersbox.kmpuiviews.presentation.components.TranslateActionButton
+import com.programmersbox.kmpuiviews.presentation.components.statusLine
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import com.programmersbox.manga.shared.reader.ReadViewModel
 import com.programmersbox.manga.shared.reader.sanitizePath
@@ -146,6 +153,8 @@ fun DownloadScreen(
 
     val fileList by viewModel.fileList.collectAsStateWithLifecycle()
     val readStates by viewModel.readStates.collectAsStateWithLifecycle()
+    val translationStates by viewModel.translationStates.collectAsStateWithLifecycle()
+    val sidecars by viewModel.sidecars.collectAsStateWithLifecycle()
     var filter by rememberSaveable { mutableStateOf(DownloadFilter.All) }
     // What the chips leave on screen; selection only ever covers these
     val visibleList = remember(fileList, filter, readStates) { fileList.filteredBy(filter, readStates) }
@@ -290,6 +299,15 @@ fun DownloadScreen(
                         selection = if (all) visibleList.values.flatMapTo(mutableSetOf()) { it.keys } else emptySet()
                     },
                     onMarkRead = onBulkRead,
+                    translateMode = selectionTranslateMode(selection, sidecars, translationStates, viewModel.canTranslate),
+                    onTranslate = { pick ->
+                        viewModel.translateSelected(selection, pick)
+                        exitSelection()
+                    },
+                    onCancelTranslate = {
+                        viewModel.cancelTranslation(selection)
+                        exitSelection()
+                    },
                     onDelete = { showDeleteConfirm = true },
                 )
             }
@@ -309,13 +327,15 @@ fun DownloadScreen(
                 onFilterChange = { filter = it },
                 visibleList = visibleList,
                 onSetRead = onSetRead,
+                translationStates = translationStates,
+                sidecars = sidecars,
             )
         }
     }
 }
 
 @Composable
-private fun SelectionBar(
+internal fun SelectionBar(
     chapterCount: Int,
     mangaCount: Int,
     allSelected: Boolean,
@@ -324,6 +344,9 @@ private fun SelectionBar(
     canMarkUnread: Boolean,
     onSelectAll: (Boolean) -> Unit,
     onMarkRead: (read: Boolean) -> Unit,
+    translateMode: SelectionTranslateMode,
+    onTranslate: (pick: Boolean) -> Unit,
+    onCancelTranslate: () -> Unit,
     onDelete: () -> Unit,
 ) {
     // Two rows: the count and All on top, then Read / Unread / Delete as equal buttons
@@ -361,6 +384,7 @@ private fun SelectionBar(
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 4.dp)
             ) {
                 FilledTonalButton(
@@ -384,6 +408,19 @@ private fun SelectionBar(
                 ) {
                     Icon(Icons.Default.VisibilityOff, contentDescription = null, modifier = Modifier.size(18.dp))
                     Text("Unread", modifier = Modifier.padding(start = 6.dp), maxLines = 1)
+                }
+                if (translateMode != SelectionTranslateMode.Hidden && chapterCount > 0) {
+                    Box(contentAlignment = Alignment.Center, modifier = Modifier.size(48.dp)) {
+                        TranslateActionButton(
+                            mode = translateMode,
+                            count = chapterCount,
+                            onClick = {
+                                if (!enabled) return@TranslateActionButton
+                                if (translateMode == SelectionTranslateMode.Cancel) onCancelTranslate() else onTranslate(false)
+                            },
+                            onLongClick = { if (enabled) onTranslate(true) },
+                        )
+                    }
                 }
                 Button(
                     onClick = onDelete,
@@ -476,6 +513,8 @@ private fun StorageGateScope.DownloadViewer(
     onFilterChange: (DownloadFilter) -> Unit,
     visibleList: Map<String, Map<String, List<DownloadedChapters>>>,
     onSetRead: (chapterFolder: String, chapterName: String, read: Boolean) -> Unit,
+    translationStates: Map<String, ChapterTranslationUiState>,
+    sidecars: Map<String, DownloadSidecar?>,
 ) {
     val fileList by viewModel.fileList.collectAsStateWithLifecycle()
 
@@ -579,6 +618,11 @@ private fun StorageGateScope.DownloadViewer(
                             readStates = readStates,
                             filter = filter,
                             onSetRead = onSetRead,
+                            translationStates = translationStates,
+                            sidecars = sidecars,
+                            canTranslate = viewModel.canTranslate,
+                            onTranslate = { viewModel.translateSelected(setOf(it), pick = false) },
+                            onCancelTranslate = { viewModel.cancelTranslation(setOf(it)) },
                             thumbnailModifier = if (index < 3) Modifier.gateFrame(index) else Modifier,
                             modifier = Modifier.animateItem(),
                         )
@@ -689,7 +733,7 @@ private fun StorageGateScope.EmptyState(p1: PaddingValues) {
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-private fun ChapterItem(
+internal fun ChapterItem(
     file: Map.Entry<String, Map<String, List<DownloadedChapters>>>,
     onDeleted: (DownloadedChapters) -> Unit,
     selecting: Boolean,
@@ -700,6 +744,11 @@ private fun ChapterItem(
     readStates: Map<String, ChapterReadState>,
     filter: DownloadFilter,
     onSetRead: (chapterFolder: String, chapterName: String, read: Boolean) -> Unit,
+    translationStates: Map<String, ChapterTranslationUiState>,
+    sidecars: Map<String, DownloadSidecar?>,
+    canTranslate: Boolean,
+    onTranslate: (chapterFolder: String) -> Unit,
+    onCancelTranslate: (chapterFolder: String) -> Unit,
     modifier: Modifier = Modifier,
     thumbnailModifier: Modifier = Modifier,
 ) {
@@ -722,7 +771,8 @@ private fun ChapterItem(
         ListItem(
             content = { Text(file.value.values.firstOrNull()?.firstOrNull()?.folderName.orEmpty()) },
             supportingContent = {
-                Text(if (tracked) "Chapters Count ${file.value.size} · $unread unread" else "Chapters Count ${file.value.size}")
+                val base = if (tracked) "Chapters Count ${file.value.size} · $unread unread" else "Chapters Count ${file.value.size}"
+                Text(base + if (canTranslate) translationHeaderSuffix(chapterFolders, translationStates) else "")
             },
             leadingContent = {
                 // Chapters are sorted newest first, so the earliest is last; pages are zero-padded, so the smallest name is page 1.
@@ -896,6 +946,7 @@ private fun ChapterItem(
                         val revealTap = rememberRevealTapState()
                         val toggleChapter = { onSelectionChange(selection.toggleChapter(chapterFolder)) }
                         val read = readState == ChapterReadState.Read
+                        val translationState = translationStates[chapterFolder] ?: ChapterTranslationUiState.None
                         val titleColor by animateColorAsState(
                             if (read) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.onSurface,
                             animationSpec = tween(500),
@@ -908,10 +959,27 @@ private fun ChapterItem(
                             },
                             onToggleRead = toggleRead,
                             onDelete = { if (!selecting) showPopup = true },
+                            translate = if (selecting || !canTranslate || sidecars[chapterFolder] == null) null else {
+                                val running = translationState.isRunning
+                                ChapterTranslateMenu(running) {
+                                    if (running) onCancelTranslate(chapterFolder) else onTranslate(chapterFolder)
+                                }
+                            },
                         ) {
                         ListItem(
                             content = { Text(c?.chapterName.orEmpty(), color = titleColor) },
-                            supportingContent = { Text("Pages Count ${chapter.size}") },
+                            supportingContent = {
+                                Column {
+                                    Text(translationState.statusLine() ?: "Pages Count ${chapter.size}")
+                                    if (canTranslate && chapterFolder in sidecars && sidecars[chapterFolder] == null) {
+                                        Text(
+                                            "no source info",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                }
+                            },
                             leadingContent = {
                                 Row(verticalAlignment = Alignment.CenterVertically) {
                                     if (selecting) {
@@ -921,7 +989,10 @@ private fun ChapterItem(
                                     chapter.minByOrNull { it.name }?.let { ChapterThumbnail(it, read = read) }
                                 }
                             },
-                            trailingContent = { if (!selecting) Icon(Icons.Default.ChevronRight, null) },
+                            trailingContent = {
+                                val chevron: @Composable () -> Unit = { if (!selecting) Icon(Icons.Default.ChevronRight, null) }
+                                if (canTranslate) ChapterTrailingStatus(translationState, download = chevron) else chevron()
+                            },
                             onLongClick = if (selecting) null else {
                                 {
                                     onStartSelecting()

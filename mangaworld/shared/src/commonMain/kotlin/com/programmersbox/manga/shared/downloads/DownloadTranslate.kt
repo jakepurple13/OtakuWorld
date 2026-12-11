@@ -6,6 +6,7 @@ import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.isRunning
 import com.programmersbox.kmpuiviews.presentation.components.SelectionTranslateMode
+import com.programmersbox.kmpuiviews.presentation.components.code
 import com.programmersbox.manga.shared.translate.ChapterGroup
 import com.programmersbox.manga.shared.translate.ChapterTranslateRequests
 
@@ -82,4 +83,21 @@ internal suspend fun cancelThenDelete(
             .forEach { translation.cancelNow(it) }
     }
     chapters.forEach { pages -> pages.forEach(delete) }
+}
+
+/**
+ * Pure: the manga header's translation tail, " · N in EN" for the chapters translated into the most
+ * common language, else " · N translating" while any is queued, translating or waiting for Wi-Fi.
+ */
+internal fun translationHeaderSuffix(
+    folders: Collection<String>,
+    states: Map<String, ChapterTranslationUiState>,
+): String {
+    val translated = folders.mapNotNull { states[it] as? ChapterTranslationUiState.Translated }
+    if (translated.isNotEmpty()) {
+        val (code, count) = translated.groupingBy { it.code() }.eachCount().maxBy { it.value }
+        return " · $count in $code"
+    }
+    val running = folders.count { states[it]?.isRunning == true }
+    return if (running > 0) " · $running translating" else ""
 }

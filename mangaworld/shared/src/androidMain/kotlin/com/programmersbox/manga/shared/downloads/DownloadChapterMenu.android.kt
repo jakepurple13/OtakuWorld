@@ -7,5 +7,6 @@ internal actual fun DownloadChapterMenu(
     read: Boolean?,
     onToggleRead: () -> Unit,
     onDelete: () -> Unit,
+    translate: ChapterTranslateMenu?,
     content: @Composable () -> Unit,
 ) = content()
