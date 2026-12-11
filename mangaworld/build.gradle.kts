@@ -14,9 +14,15 @@ android {
 
     defaultConfig {
         applicationId = "com.programmersbox.mangaworld"
-        // Published APKs pass -PreleaseAbis to drop emulator ABIs; local builds keep them all.
-        providers.gradleProperty("releaseAbis").orNull?.let { abis ->
-            ndk { abiFilters += abis.split(",") }
+    }
+
+    // Published APKs pass -PreleaseAbis to drop emulator ABIs; `full` also drops 32-bit ARM.
+    // Local builds keep them all.
+    providers.gradleProperty("releaseAbis").orNull?.let { property ->
+        val abis = property.split(",").map(String::trim).filter(String::isNotEmpty)
+        productFlavors {
+            getByName("noFirebase") { ndk { abiFilters += abis } }
+            getByName("full") { ndk { abiFilters += abis - "armeabi-v7a" } }
         }
     }
 
