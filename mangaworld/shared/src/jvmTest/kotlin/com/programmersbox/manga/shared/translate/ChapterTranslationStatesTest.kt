@@ -308,6 +308,22 @@ class ChapterTranslationStatesTest {
     }
 
     @Test
+    fun setLanguages_checkFails_clearsChecking_andSurfacesError() = runTest {
+        val setup = FakeChapterSetup(pair = autoEn)
+        val rig = Rig(this, setup)
+        rig.requests.request(listOf(chapter(1)), "M", "https://m", pick = true)
+        runCurrent()
+        setup.missingThrows = IllegalStateException("offline")
+
+        rig.requests.setLanguages("ko", "en")
+        assertTrue(assertNotNull(rig.requests.prompt.value).checking)
+        runCurrent()
+
+        assertFalse(assertNotNull(rig.requests.prompt.value).checking)
+        assertEquals("Couldn't check the models: offline", rig.requests.modelError.value)
+    }
+
+    @Test
     fun setLanguages_autoDetectSource_isNull_andReadyAfterCheck() = runTest {
         val rig = Rig(this, FakeChapterSetup(pair = autoEn))
         rig.requests.request(listOf(chapter(1)), "M", "https://m", pick = true)

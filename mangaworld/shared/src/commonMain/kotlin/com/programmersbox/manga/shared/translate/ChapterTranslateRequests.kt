@@ -252,8 +252,15 @@ class ChapterTranslateRequests(
         // Not ready until the new source's models are checked, so Translate can't run on the old list.
         _prompt.update { it?.copy(groups = rest, pair = pair, skipped = run.skipped(done.size), checking = true) }
         scope.launch {
-            val missing = setup.missingModels(pair.source)
-            _prompt.update { if (it?.pair == pair) it.copy(missing = missing, checking = false) else it }
+            try {
+                val missing = setup.missingModels(pair.source)
+                _prompt.update { if (it?.pair == pair) it.copy(missing = missing, checking = false) else it }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _prompt.update { if (it?.pair == pair) it.copy(checking = false) else it }
+                _modelError.value = "Couldn't check the models: ${e.message ?: e::class.simpleName.orEmpty()}"
+            }
         }
     }
 

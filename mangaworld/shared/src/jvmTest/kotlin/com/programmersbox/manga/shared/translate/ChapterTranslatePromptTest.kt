@@ -4,6 +4,7 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
@@ -55,8 +56,8 @@ class ChapterTranslatePromptTest {
         onNodeWithTag(CHAPTER_PROMPT_SHEET_TAG).assertIsDisplayed()
         onNodeWithText("Translate 3 chapters").assertIsDisplayed()
         onNodeWithText("Downloads the chapter and translates it.").assertIsDisplayed()
-        onNodeWithText("Japanese → English").assertIsDisplayed()
-        onNodeWithText("From this title's settings").assertIsDisplayed()
+        onNodeWithTag(CHAPTER_PROMPT_FROM_TAG).assertTextContains("Japanese")
+        onNodeWithTag(CHAPTER_PROMPT_TO_TAG).assertTextContains("English")
         onNodeWithText("Cancel").assertIsDisplayed()
         onNode(hasText("Translate")).assertIsEnabled()
         onNodeWithTag(CHAPTER_PROMPT_DIALOG_TAG).assertDoesNotExist()
@@ -70,7 +71,7 @@ class ChapterTranslatePromptTest {
 
         onNodeWithTag(CHAPTER_PROMPT_DIALOG_TAG).assertIsDisplayed()
         onNodeWithText("Translate Chapter 22").assertIsDisplayed()
-        onNodeWithText("Japanese → English").assertIsDisplayed()
+        onNodeWithTag(CHAPTER_PROMPT_FROM_TAG).assertTextContains("Japanese")
         onNodeWithTag(CHAPTER_PROMPT_SHEET_TAG).assertDoesNotExist()
 
         onNodeWithText("Cancel").performClick()

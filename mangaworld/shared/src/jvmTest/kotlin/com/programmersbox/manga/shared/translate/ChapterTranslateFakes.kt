@@ -55,10 +55,16 @@ internal class FakeChapterSetup(
 
     /** Thrown by the next [download] instead of a result. */
     var downloadThrows: Exception? = null
+
+    /** Thrown by [missingModels] while set. */
+    var missingThrows: Exception? = null
     val downloads = MutableSharedFlow<ModelDownload>(extraBufferCapacity = 16)
 
     override suspend fun defaultPair(itemUrl: String) = pair
-    override suspend fun missingModels(source: String?) = missingBySource[source] ?: missing
+    override suspend fun missingModels(source: String?): List<ModelFile> {
+        missingThrows?.let { throw it }
+        return missingBySource[source] ?: missing
+    }
     override suspend fun askEveryTime() = ask
     override suspend fun engineReady() = engine
     override suspend fun promptSeen() = seen
