@@ -17,6 +17,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
 import com.programmersbox.manga.pagetranslate.packLanguageName
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.shared.reader.translate.FromList
 import com.programmersbox.manga.shared.reader.translate.OptionRow
@@ -225,7 +226,7 @@ private fun PromptBody(
     LanguagePair(prompt, pair, onLanguages, onAddReader, listColor)
     prompt.noReader?.let { language ->
         Need(
-            title = "No reader for ${packLanguageName(language)}",
+            title = if (prompt.readerFilesMissing) READER_FILES_MISSING else "No reader for ${packLanguageName(language)}",
             body = null,
             button = "Add a reader",
             onClick = onAddReader,
@@ -353,8 +354,4 @@ private fun ToLanguages(selected: String, onPick: (String) -> Unit) {
 }
 
 /** The language the chapters' source states (primary subtag), when they all share one. */
-private fun ChapterPrompt.titleSource(): String? =
-    groups.flatMap { g -> g.chapters.map { it.source.language?.lowercase()?.replace('_', '-')?.substringBefore('-') } }
-        .distinct()
-        .singleOrNull()
-        ?.ifEmpty { null }
+private fun ChapterPrompt.titleSource(): String? = groups.statedSource()

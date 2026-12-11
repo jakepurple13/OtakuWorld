@@ -53,8 +53,8 @@ class PagePipeline(
         fresh: Boolean = false,
     ): Flow<PageStage> = flow {
         val targetLang = target.normalizeLang()
-        val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
-        val remembered = chapterLang?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        val requested = statedLanguage(source)
+        val remembered = statedLanguage(chapterLang)
 
         // A page cached as another language than the one asked for, or read by another reader than
         // its language uses now, is read again.
@@ -182,7 +182,7 @@ class PagePipeline(
         image: suspend () -> PixelImage,
     ): Flow<PageStage>? {
         val targetLang = target.normalizeLang()
-        val requested = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        val requested = statedLanguage(source)
         val (result, cleaned) = withContext(dispatcher) { stores.reading(pageUrl, targetLang, ::readByCurrentReader) } ?: return null
         if (requested != null && result.sourceLang != requested) return null
         return flow {
@@ -402,7 +402,17 @@ private fun Char.isKana() = this in '\u3040'..'\u30FF'
 /** Lowercase BCP-47 with `-` separators, e.g. " JA_jp " -> "ja-jp". */
 internal fun String.normalizeLang() = trim().lowercase().replace('_', '-')
 
-internal fun String.primaryLang() = substringBefore('-')
+/** Codes sources state that ML Kit and the readers name otherwise: Filipino is Tagalog, Bokmål and Nynorsk are Norwegian. */
+private val languageAliases = mapOf("fil" to "tl", "nb" to "no", "nn" to "no")
+
+/** The primary subtag, with [languageAliases] applied: "nb-NO" -> "no". */
+internal fun String.primaryLang() = substringBefore('-').let { languageAliases[it] ?: it }
+
+/**
+ * A stated language as the readers and the From list name it: the normalized primary subtag
+ * ("fil" -> "tl", "nb"/"nn" -> "no"). Null for no language and for the auto-detect ones.
+ */
+fun statedLanguage(code: String?): String? = code?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()?.ifEmpty { null }
 
 /** A bubble that gets lettered: it has text and isn't kept as the page's own art. */
 private fun Bubble.isLetterable(lang: String) = !keepOriginal && normalizedText(lang) != null

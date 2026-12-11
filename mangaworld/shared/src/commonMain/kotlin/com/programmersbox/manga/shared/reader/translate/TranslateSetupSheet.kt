@@ -10,6 +10,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
 import com.programmersbox.manga.pagetranslate.packLanguageName
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -102,7 +103,10 @@ internal fun TranslateSetupContent(
 
             is SetupNeed.NoReader -> {
                 SheetTitle("Translate pages")
-                Text("No reader for ${packLanguageName(need.language)}", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    if (need.filesMissing) READER_FILES_MISSING else "No reader for ${packLanguageName(need.language)}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
                 LemonButton("Add a reader", onClick = onAddReader)
             }
 

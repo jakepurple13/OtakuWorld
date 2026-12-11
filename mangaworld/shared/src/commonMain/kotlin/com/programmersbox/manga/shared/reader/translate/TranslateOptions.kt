@@ -70,6 +70,7 @@ import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import com.programmersbox.manga.pagetranslate.readers.FromRow
+import com.programmersbox.manga.pagetranslate.statedLanguage
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -453,7 +454,7 @@ internal fun fromSections(rows: List<FromRow>): FromSections {
 
 /** True when the page's language (From, else the detected one) is read by a user reader. */
 internal fun PageLanguages?.readByUserReader(rows: List<FromRow>): Boolean {
-    val code = (this?.source ?: this?.detected)?.substringBefore('-') ?: return false
+    val code = statedLanguage(this?.source ?: this?.detected) ?: return false
     return rows.any { it.code == code && it.readerName != null }
 }
 

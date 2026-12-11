@@ -1,6 +1,8 @@
 package com.programmersbox.manga.pagetranslate.readers
 
 import java.io.File
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -15,6 +17,31 @@ class UserReaderStoreTest {
         modelBytes = 1, dictionaryBytes = 1, modelSha256 = "abcdef0123456789", source = ReaderSource.Files,
         addedAt = addedAt, updatedAt = addedAt,
     )
+
+    /** Saves from many threads: the file ends up holding the same list as memory, in no torn or stale order. */
+    @Test
+    fun concurrentSaves_fileMatchesMemory() {
+        val path = dir()
+        val store = UserReaderStore(path)
+        val threads = 8
+        val perThread = 25
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(threads)
+        try {
+            val jobs = (0 until threads).map { t ->
+                pool.submit {
+                    start.await()
+                    repeat(perThread) { i -> store.save(reader("r$t-$i", listOf("ko"), (t * perThread + i).toLong())) }
+                }
+            }
+            start.countDown()
+            jobs.forEach { it.get() }
+        } finally {
+            pool.shutdown()
+        }
+        assertEquals(threads * perThread, store.readers.value.size)
+        assertEquals(store.readers.value, UserReaderStore(path).readers.value)
+    }
 
     @Test
     fun ownerIsNewestReaderListingTheLanguage() {

@@ -3,6 +3,7 @@ package com.programmersbox.manga.pagetranslate.readers
 import com.programmersbox.manga.pagetranslate.cache.currentTimeMillis
 import com.programmersbox.manga.pagetranslate.cache.deleteRecursively
 import com.programmersbox.manga.pagetranslate.cache.readFileBytes
+import com.programmersbox.manga.pagetranslate.cache.synchronizedOn
 import com.programmersbox.manga.pagetranslate.cache.writeFileAtomically
 import com.programmersbox.manga.pagetranslate.models.fileLength
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,8 +37,11 @@ class UserReaderStore(
         json.decodeFromString(serializer, readFileBytes(file)?.decodeToString() ?: return emptyList())
     }.getOrDefault(emptyList())
 
+    /** Held while a change is applied and saved, so `readers.json` writes land in the order the changes did. */
+    private val lock = Any()
+
     /** Applies [change] to the list, then saves the result. */
-    private fun edit(change: (List<UserReader>) -> List<UserReader>) {
+    private fun edit(change: (List<UserReader>) -> List<UserReader>) = synchronizedOn(lock) {
         val list = _readers.updateAndGet(change)
         writeFileAtomically(file, json.encodeToString(serializer, list).encodeToByteArray())
     }

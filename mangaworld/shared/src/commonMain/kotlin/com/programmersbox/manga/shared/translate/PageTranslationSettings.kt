@@ -379,7 +379,7 @@ private fun TableHeader() {
 /** What the desktop table says each model is for. */
 private fun usedFor(group: ModelGroup): String = when (group.id) {
     "japaneseReader" -> "Used for Japanese"
-    "paddleReader" -> "Used for Chinese, English and 46 Latin-script languages"
+    "paddleReader" -> "Used for Chinese and Latin-script languages"
     else -> "Used for every language"
 }
 

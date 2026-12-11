@@ -15,7 +15,9 @@ import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
 import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.primaryLang
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.statedLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -48,12 +50,16 @@ sealed interface ChapterReadiness {
     /** These model [files] still need downloading. */
     data class Missing(val files: List<ModelFile>) : ChapterReadiness
 
-    /** No reader covers [language] (a primary subtag), or its user reader's files are gone. */
-    data class NoReader(val language: String) : ChapterReadiness
+    /** No reader covers [language] (a primary subtag), or ([filesMissing]) its user reader's files are gone. */
+    data class NoReader(val language: String, val filesMissing: Boolean = false) : ChapterReadiness
 }
 
 /** The message a chapter fails with when no reader covers its [language]. */
 internal fun noReaderMessage(language: String) = "No reader for ${packLanguageName(language)}"
+
+/** What [ChapterReadiness.NoReader] says: its reader's files are missing, or no reader covers the language. */
+val ChapterReadiness.NoReader.message: String
+    get() = if (filesMissing) READER_FILES_MISSING else noReaderMessage(language)
 
 sealed interface ChapterProgress {
     /** [done] of [total] pages are translated or skipped. */
@@ -86,18 +92,23 @@ class ChapterTranslator(
 ) {
     /**
      * The pair a Translate chapter run starts from: auto-detect to the global target, in the
-     * title's style. Null when no global target is set.
+     * title's style. Null when no global target is set. A [stated] language (the chapters' shared
+     * source language) that no built-in reader reads is the source instead: auto-detect's first read
+     * only uses built-in readers, so a user reader for it would never run, and an uncovered one
+     * shows its no-reader state.
      */
-    suspend fun defaultPair(itemUrl: String): ChapterPair? {
+    suspend fun defaultPair(itemUrl: String, stated: String? = null): ChapterPair? {
         val title = withContext(io) { prefs.get(itemUrl) }
         val target = settings.translationTargetLanguage.get().normalizeLang().ifEmpty { null } ?: return null
-        return ChapterPair(source = null, target = target, style = title?.style ?: LetterStyle())
+        val source = statedLanguage(stated)?.takeUnless(lookup::hasBuiltInReader)
+        return ChapterPair(source = source, target = target, style = title?.style ?: LetterStyle())
     }
 
     /** Whether [source] (null = auto-detect, which may need every reader) can be read, and the models still missing. */
     suspend fun readiness(source: String?): ChapterReadiness = withContext(io) {
-        val scripts = lookup.scriptsFor(source)?.takeIf { it.all(lookup::hasFiles) }
-            ?: return@withContext ChapterReadiness.NoReader(source?.primaryLang().orEmpty())
+        val language = source?.primaryLang().orEmpty()
+        val scripts = lookup.scriptsFor(source) ?: return@withContext ChapterReadiness.NoReader(language)
+        if (!scripts.all(lookup::hasFiles)) return@withContext ChapterReadiness.NoReader(language, filesMissing = true)
         val missing = scripts.flatMap { models.missing(it) }.distinctBy { it.name }
         if (missing.isEmpty()) ChapterReadiness.Ready else ChapterReadiness.Missing(missing)
     }
@@ -120,7 +131,7 @@ class ChapterTranslator(
         val source = pair.source?.normalizeLang()?.takeUnless { it.isAutoDetect() }
         // Queued before its reader was deleted: nothing to read the chapter with.
         (readiness(source) as? ChapterReadiness.NoReader)?.let {
-            emit(ChapterProgress.Failed(noReaderMessage(it.language), null))
+            emit(ChapterProgress.Failed(it.message, null))
             return@flow
         }
         val store = ChapterStore(request.folder)

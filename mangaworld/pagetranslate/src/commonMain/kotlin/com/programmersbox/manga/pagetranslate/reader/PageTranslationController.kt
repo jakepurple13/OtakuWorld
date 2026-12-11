@@ -18,6 +18,7 @@ import com.programmersbox.manga.pagetranslate.packTimeoutMessage
 import com.programmersbox.manga.pagetranslate.primaryLang
 import com.programmersbox.manga.pagetranslate.readers.FromRow
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.statedLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -53,8 +54,8 @@ sealed interface SetupNeed {
     /** No translator is available on this build. */
     data object NoEngine : SetupNeed
 
-    /** No reader covers the source [language] (a primary subtag), or its user reader's files are gone. */
-    data class NoReader(val language: String) : SetupNeed
+    /** No reader covers the source [language] (a primary subtag), or ([filesMissing]) its user reader's files are gone. */
+    data class NoReader(val language: String, val filesMissing: Boolean = false) : SetupNeed
 
     /**
      * First toggle for a title with nothing saved: confirm From ([source], null = auto-detect) and
@@ -656,7 +657,7 @@ class PageTranslationController internal constructor(
     private fun publishLanguages(l: Langs) {
         if (closed) return
         val detected = window.firstOrNull()?.let(pageLangs::get) ?: chapter?.let(chapterLangs::get)
-        val titleSource = defaultSource?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        val titleSource = statedLanguage(defaultSource)
         _languages.value = PageLanguages(l.source, l.target, globalTarget, detected, remember, titleSource)
     }
 
@@ -706,12 +707,14 @@ class PageTranslationController internal constructor(
     private suspend fun setupNeed(l: Langs): SetupNeed? {
         if (!engineReady()) return SetupNeed.NoEngine
         if (l.target == null) return SetupNeed.Language
-        // Null when no reader covers the source, or its user reader's files are gone (never downloaded).
-        val missing = withContext(io) {
-            lookup.scriptsFor(l.source)?.takeIf { it.all(lookup::hasFiles) }
-                ?.flatMap { models.missing(it) }?.distinctBy { it.name }
-        } ?: return SetupNeed.NoReader(l.source?.primaryLang().orEmpty())
-        return if (missing.isEmpty()) null else SetupNeed.Models(missing)
+        return withContext(io) {
+            val language = l.source?.primaryLang().orEmpty()
+            val scripts = lookup.scriptsFor(l.source) ?: return@withContext SetupNeed.NoReader(language)
+            // A user reader's files are gone: they can't be downloaded, only added again.
+            if (!scripts.all(lookup::hasFiles)) return@withContext SetupNeed.NoReader(language, filesMissing = true)
+            val missing = scripts.flatMap { models.missing(it) }.distinctBy { it.name }
+            if (missing.isEmpty()) null else SetupNeed.Models(missing)
+        }
     }
 
     private fun enable(l: Langs) {

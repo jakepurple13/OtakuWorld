@@ -22,6 +22,9 @@ class ReaderLookup(private val store: UserReaderStore) {
             ?: SourceScript.PaddleBuiltIn.takeIf { lang in builtInReaderLanguages }
     }
 
+    /** True when a built-in reader reads [lang] (a primary language code), whatever user readers own. */
+    fun hasBuiltInReader(lang: String): Boolean = lang in builtInReaderLanguages
+
     /** The built-in reader for [lang], ignoring user readers: what auto-detect's first read uses. */
     fun builtInScriptFor(lang: String): SourceScript =
         if (lang == "ja") SourceScript.Japanese else SourceScript.PaddleBuiltIn

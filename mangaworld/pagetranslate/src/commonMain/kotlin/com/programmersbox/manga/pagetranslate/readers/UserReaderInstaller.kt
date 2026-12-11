@@ -212,6 +212,7 @@ class UserReaderInstaller(
             val target = store.readerDir(id)
             if (old == null) {
                 moveAtomically(staged.dir, target)
+                store.save(reader)
             } else {
                 val previous = "$target.old"
                 release(listOf(old.modelFile, old.dictionaryFile)) {
@@ -224,9 +225,10 @@ class UserReaderInstaller(
                         if (hadFiles) moveAtomically(previous, target)
                         throw e
                     }
+                    // With the files, while the sessions are released: nothing reads new files with old metadata.
+                    store.save(reader)
                 }
             }
-            store.save(reader)
             if (old != null) deleteRecursively("$target.old")
             reader
         }

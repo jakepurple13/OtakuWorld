@@ -29,8 +29,10 @@ actual fun Modifier.readerFilesDrop(onHover: (Boolean) -> Unit, onFiles: (List<P
             override fun onDrop(event: DragAndDropEvent): Boolean {
                 hover(false)
                 val uris = (event.dragData() as? DragData.FilesList)?.readFiles().orEmpty()
-                if (uris.isEmpty()) return false
-                drop(uris.map { PlatformFile(File(URI(it))) })
+                // A URI that isn't a local file (or is malformed) is skipped instead of throwing in the drop.
+                val files = uris.mapNotNull { runCatching { PlatformFile(File(URI(it))) }.getOrNull() }
+                if (files.isEmpty()) return false
+                drop(files)
                 return true
             }
         }

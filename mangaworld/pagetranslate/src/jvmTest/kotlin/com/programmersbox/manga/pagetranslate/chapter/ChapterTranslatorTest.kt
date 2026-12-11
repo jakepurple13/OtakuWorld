@@ -399,7 +399,46 @@ class ChapterTranslatorTest {
     fun readiness_userReaderFilesMissing_isNoReader() = runTest {
         val s = Setup(this, listOf("안녕"))
         s.readers.save(koReader)
-        assertEquals(ChapterReadiness.NoReader("ko"), s.translatorUnderTest.readiness("ko"))
+        assertEquals(ChapterReadiness.NoReader("ko", filesMissing = true), s.translatorUnderTest.readiness("ko"))
+    }
+
+    /** Writes [koReader]'s files where the reader store and the model store look for them. */
+    private fun Setup.koReaderFiles() {
+        for (dir in listOf(File(readers.readerDir("r")), File(modelsDir, "readers/r"))) {
+            dir.mkdirs()
+            File(dir, "m.onnx").writeText("a")
+            File(dir, "d.txt").writeText("a")
+        }
+    }
+
+    @Test
+    fun defaultPair_koreanTitleWithUserReader_isKoreanAndReady() = runTest {
+        val s = Setup(this, listOf("안녕"))
+        s.readers.save(koReader)
+        s.koReaderFiles()
+
+        val pair = assertNotNull(s.translatorUnderTest.defaultPair("item", "ko-KR"))
+        assertEquals("ko", pair.source)
+        assertEquals(ChapterReadiness.Ready, s.translatorUnderTest.readiness(pair.source))
+    }
+
+    @Test
+    fun defaultPair_koreanTitleWithoutReader_isNoReader() = runTest {
+        val s = Setup(this, listOf("안녕"))
+
+        val pair = assertNotNull(s.translatorUnderTest.defaultPair("item", "ko"))
+        assertEquals("ko", pair.source)
+        assertEquals(ChapterReadiness.NoReader("ko"), s.translatorUnderTest.readiness(pair.source))
+    }
+
+    @Test
+    fun defaultPair_builtInLanguagesStayAutoDetect() = runTest {
+        val s = Setup(this, listOf("あ"))
+        // A Korean reader doesn't change built-in languages: auto-detect, as before.
+        s.readers.save(koReader.copy(languages = listOf("ko", "en")))
+        for (stated in listOf("ja", "en", "zh-Hans", "fil", "nb", "nn", "all", null)) {
+            assertNull(s.translatorUnderTest.defaultPair("item", stated)?.source, "stated $stated")
+        }
     }
 
     private val koReader = UserReader(
@@ -417,11 +456,11 @@ class ChapterTranslatorTest {
     }
 
     @Test
-    fun queuedChapter_userReadersFilesGone_failsWithNoReader() = runTest {
+    fun queuedChapter_userReadersFilesGone_failsWithFilesMissing() = runTest {
         val s = Setup(this, listOf("안녕"))
         s.readers.save(koReader)
         val out = s.translate(pair = ChapterPair("ko", "en", LetterStyle()), sourceLang = "ko").toList()
-        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed("No reader for ${packLanguageName("ko")}", null)), out)
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed("Reader files are missing. Add the reader again in Settings.", null)), out)
     }
 
     @Test

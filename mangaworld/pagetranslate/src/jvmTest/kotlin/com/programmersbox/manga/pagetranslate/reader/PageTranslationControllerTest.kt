@@ -624,7 +624,7 @@ class PageTranslationControllerTest {
     }
 
     @Test
-    fun setupNeedNoReader_whenTheUserReadersFilesAreMissing() = runTest {
+    fun setupNeedNoReader_filesMissing_whenTheUserReadersFilesAreMissing() = runTest {
         val store = UserReaderStore(tmp().absolutePath)
         store.save(
             UserReader(
@@ -637,8 +637,22 @@ class PageTranslationControllerTest {
         c.open("item", "ko")
         c.toggle()
         runCurrent()
-        assertEquals(SetupNeed.NoReader("ko"), c.needsSetup.value)
+        assertEquals(SetupNeed.NoReader("ko", filesMissing = true), c.needsSetup.value)
         assertEquals(0, requests)
+    }
+
+    /** Sources state Filipino and Norwegian Bokmål/Nynorsk; the built-in reader reads them as tl and no. */
+    @Test
+    fun statedAliases_areCoveredByTheBuiltInReader() = runTest {
+        for ((stated, lang) in listOf("fil" to "tl", "nb" to "no", "nn-NO" to "no")) {
+            val c = controller(Runner())
+            c.open("item", stated)
+            c.toggle()
+            runCurrent()
+            assertFalse(c.needsSetup.value is SetupNeed.NoReader, "stated $stated")
+            assertEquals(lang, c.languages.value?.titleSource, "stated $stated")
+            c.close()
+        }
     }
 
     /** A reader for [languages] whose files are on the disk under [dir]. */

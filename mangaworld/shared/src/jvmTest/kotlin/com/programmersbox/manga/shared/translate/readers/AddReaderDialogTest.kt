@@ -15,7 +15,9 @@ import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import io.github.vinceglb.filekit.PlatformFile
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -27,13 +29,16 @@ import kotlin.test.assertTrue
 class AddReaderDialogTest {
 
     private val viewModelStore = ViewModelStore()
-    private val dir = createTempDirectory("addReaderDialog").toFile().apply { deleteOnExit() }
-    private val picked = createTempDirectory("picked").toFile().apply { deleteOnExit() }
+    private val dir = createTempDirectory("addReaderDialog").toFile()
+    private val picked = createTempDirectory("picked").toFile()
     private val store = UserReaderStore(dir.absolutePath)
 
     /** What the checks were run on: the staged model's file name and the dictionary's entries. */
     @Volatile
     private var checked: Pair<String, List<String>>? = null
+
+    /** Completed once the checks ran, after [checked] is set. */
+    private val checksRan = CompletableDeferred<Unit>()
 
     private val installer = UserReaderInstaller(
         store = store,
@@ -41,6 +46,7 @@ class AddReaderDialogTest {
         check = object : ReaderCheck {
             override suspend fun run(modelPath: String, dictionary: List<String>): List<CheckResult> {
                 checked = File(modelPath).name to dictionary
+                checksRan.complete(Unit)
                 return listOf(CheckResult("Model opens", true, ""), CheckResult("Dictionary matches the model", true, ""))
             }
         },
@@ -55,6 +61,8 @@ class AddReaderDialogTest {
     @AfterTest
     fun tearDown() {
         viewModelStore.clearAndJoin()
+        dir.deleteRecursively()
+        picked.deleteRecursively()
     }
 
     @Test
@@ -67,7 +75,7 @@ class AddReaderDialogTest {
 
         runOnIdle { vm.dropFiles(listOf(file("rec.onnx", "model"), file("dict.txt", "가\n나\n"))) }
 
-        waitUntil(timeoutMillis = 5_000) { checked != null }
+        runBlocking { checksRan.await() }
         assertEquals("rec.onnx", checked?.first)
         assertEquals(listOf("가", "나"), checked?.second)
     }

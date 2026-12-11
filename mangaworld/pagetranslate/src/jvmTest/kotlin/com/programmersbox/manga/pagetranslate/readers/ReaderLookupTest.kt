@@ -2,9 +2,11 @@ package com.programmersbox.manga.pagetranslate.readers
 
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
+import com.programmersbox.manga.pagetranslate.statedLanguage
 import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -86,5 +88,25 @@ class ReaderLookupTest {
         assertEquals(10, model.bytes)
         assertEquals("abcdef0123456789", model.sha256)
         assertEquals("", files.single { it.name == "readers/a/dict.txt" }.sha256)
+    }
+
+    @Test
+    fun statedLanguage_normalizesAndAliases() {
+        assertEquals("tl", statedLanguage("fil"))
+        assertEquals("tl", statedLanguage("FIL_ph"))
+        assertEquals("no", statedLanguage("nb"))
+        assertEquals("no", statedLanguage("nn-NO"))
+        assertEquals("ko", statedLanguage(" KO_kr "))
+        assertEquals(null, statedLanguage("all"))
+        assertEquals(null, statedLanguage(""))
+        assertEquals(null, statedLanguage(null))
+    }
+
+    @Test
+    fun hasBuiltInReader_onlyForBuiltInLanguages() {
+        reader("a", "ko")
+        assertTrue(lookup.hasBuiltInReader("ja"))
+        assertTrue(lookup.hasBuiltInReader("tl"))
+        assertFalse(lookup.hasBuiltInReader("ko"))
     }
 }
