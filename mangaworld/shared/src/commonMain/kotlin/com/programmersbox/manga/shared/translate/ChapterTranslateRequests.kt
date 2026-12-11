@@ -350,6 +350,34 @@ class ChapterTranslateRequests(
             }
         }.flowOn(io)
     }
+
+    /**
+     * Row states for downloaded chapters by chapter url, from [folders] (chapter url to chapter
+     * folder): queue rows, else the target stored in the folder. The stores are read again when
+     * [folders] changes and whenever a queue row turns Succeeded.
+     */
+    fun observeFolderStates(folders: Flow<Map<String, String>>): Flow<Map<String, ChapterTranslationUiState>> {
+        val rows = queue.observe().map { list -> list.associate { it.chapterUrl to it.state } }
+        return flow {
+            var readFor: Map<String, String>? = null
+            var succeeded = emptySet<String>()
+            var stored = emptyMap<String, String>()
+            combine(folders, rows) { f, r -> f to r }.collect { (f, r) ->
+                val nowSucceeded = r.filterValues { it is ChapterTranslationUiState.Translated }.keys
+                if (f != readFor || !succeeded.containsAll(nowSucceeded)) {
+                    readFor = f
+                    stored = storedTargets(f)
+                }
+                succeeded = nowSucceeded
+                emit(mergeTranslationStates(f.keys.toList(), r, stored))
+            }
+        }.flowOn(io)
+    }
+
+    /** The Downloads banner when no selected chapter could be translated. */
+    fun notifyNothingToTranslate(skipped: Int) {
+        notifier.info("Nothing to translate", "Skipped $skipped without source info")
+    }
 }
 
 /** "Translating 1 chapter", or "Translating 3 chapters". */

@@ -25,6 +25,7 @@ import com.programmersbox.manga.shared.settings.ReaderSettingsScreen
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
@@ -35,7 +36,7 @@ fun mangaSharedModule() = module {
     backupProcessorWithUiInfo("manga_settings", ::MangaNewSettingsBackupProcessor)
     singleOf(::ChapterHolder)
     viewModelOf(::ReadViewModel)
-    viewModelOf(::DownloadViewModel)
+    viewModel { DownloadViewModel(get(), get(), get(), getOrNull()) }
 
     navigation<ReadViewModel.MangaReader>(metadata = ChapterOpenMotion.readerMetadata()) {
         val origin = rememberChapterRevealOrigin(it.mangaUrl ?: it.filePath)

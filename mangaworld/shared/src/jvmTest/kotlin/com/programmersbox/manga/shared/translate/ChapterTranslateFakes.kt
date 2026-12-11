@@ -26,12 +26,16 @@ internal class FakeChapterQueue : ChapterTranslateQueue {
     val enqueued = mutableListOf<Pair<List<String>, ChapterPair>>()
     val cancelled = mutableListOf<String>()
 
+    /** Ordered log a test can share with other fakes: "cancel:<url>". */
+    val events = mutableListOf<String>()
+
     override fun enqueue(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String, pair: ChapterPair) {
         enqueued += chapters.map { it.url } to pair
     }
 
     override fun cancel(chapterUrl: String) {
         cancelled += chapterUrl
+        events += "cancel:$chapterUrl"
     }
 
     override fun clearFinished() = Unit
