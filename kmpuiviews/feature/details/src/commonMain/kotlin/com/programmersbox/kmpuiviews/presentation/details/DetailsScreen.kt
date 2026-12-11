@@ -72,6 +72,7 @@ import androidx.compose.material.icons.filled.MoreVert
 import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Card
@@ -137,6 +138,8 @@ import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.motion.LocalNavStaggerPlayed
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
+import com.programmersbox.kmpuiviews.utils.TabMenuEntry
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
@@ -210,6 +213,7 @@ private fun DetailsScreenInternal(
     val dataStoreHandling = koinInject<DataStoreHandling>()
     val listDao = koinInject<ListRepository>()
     val notificationRepository = koinInject<NotificationRepository>()
+    val notifier = koinInject<InAppNotifier>()
 
     val showDownload by handling.rememberShowDownload()
     val usePalette by handling.rememberUsePalette()
@@ -370,6 +374,13 @@ private fun DetailsScreenInternal(
                                     genericInfo.deleteDownloadedChapter(model, infoModel)
                                 },
                                 onTranslate = { chapters -> genericInfo.translateChapters(chapters, infoModel) },
+                                onTranslateNext = { from ->
+                                    // Already translated chapters are skipped
+                                    val next = nextChaptersInReadingOrder(target.info.chapters, from)
+                                        .filter { details.translationStates[it.url] !is ChapterTranslationUiState.Translated }
+                                    if (next.isEmpty()) notifier.info("Those chapters are already translated")
+                                    else genericInfo.translateChapters(next, infoModel)
+                                },
                                 onCancelTranslate = genericInfo::cancelChapterTranslation,
                                 shareChapter = {
                                     scope.launch {
@@ -467,6 +478,8 @@ data class DetailsActions(
     /** Translates whole chapters, in the order given. */
     val onTranslate: (List<KmpChapterModel>) -> Unit = {},
     val onCancelTranslate: (KmpChapterModel) -> Unit = {},
+    /** Translates this chapter and the next ones in reading order; the screen picks which. */
+    val onTranslateNext: (KmpChapterModel) -> Unit = {},
     /** Fetches the item again, skipping the cache (the overflow menu's Refresh). */
     val refresh: () -> Unit = {},
     /** Read in composition, so the menu and progress line follow it without recreating these actions. */
@@ -855,6 +868,19 @@ fun ChapterItem(
     // Apps without chapter translation skip the flash and the animated slot entirely
     val finishFlash = if (canTranslate) rememberTranslationFinishFlash(translationUiState) else Color.Transparent
     val translationStatusLine = if (canTranslate) translationUiState.statusLine() else null
+    // Desktop right-click entries; none without chapter translation, so the menu stays as before
+    val tabMenuEntries = remember(c, detailsActions, canTranslate) {
+        if (!canTranslate) emptyList()
+        else {
+            val icon: @Composable () -> Unit = {
+                Icon(Icons.Default.Translate, null, tint = translateArcColor(MaterialTheme.colorScheme.surface))
+            }
+            listOf(
+                TabMenuEntry("Translate this chapter", { detailsActions.onTranslate(listOf(c)) }, icon),
+                TabMenuEntry("Translate next 5 chapters", { detailsActions.onTranslateNext(c) }, icon),
+            )
+        }
+    }
 
     SwipeToDismissBox(
         state = dismissState,
@@ -879,7 +905,7 @@ fun ChapterItem(
             .fillMaxWidth()
             .trackRevealTap(revealTap)
             // Selection mode clicks toggle selection, so there is nothing to open in a tab
-            .then(if (selectionMode) Modifier else Modifier.tabTarget(::openChapter))
+            .then(if (selectionMode) Modifier else Modifier.tabTarget(::openChapter, extra = tabMenuEntries))
     ) {
         ListItem(
             onClick = { if (selectionMode) onToggleSelection() else openChapter() },

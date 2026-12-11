@@ -26,6 +26,12 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerEventType
@@ -38,14 +44,21 @@ import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.window.rememberCursorPositionProvider
 import com.programmersbox.kmpuiviews.presentation.quickactions.isMacOs
 import com.programmersbox.kmpuiviews.utils.TabActions
+import com.programmersbox.kmpuiviews.utils.TabMenuEntry
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -96,6 +109,9 @@ class DesktopTabActions(
         val onOpen: () -> Unit,
         val onMore: (() -> Unit)?,
         val item: SharedItemKey?,
+        val extra: List<TabMenuEntry>,
+        /** Opened from the keyboard: shown at the element, not at the cursor. */
+        val fromKeyboard: Boolean = false,
     )
 
     private var menu by mutableStateOf<MenuRequest?>(null)
@@ -104,13 +120,29 @@ class DesktopTabActions(
 
     @OptIn(ExperimentalComposeUiApi::class)
     @Composable
-    override fun Modifier.target(onOpen: () -> Unit, onMore: (() -> Unit)?, item: SharedItemKey?): Modifier {
+    override fun Modifier.target(
+        onOpen: () -> Unit,
+        onMore: (() -> Unit)?,
+        item: SharedItemKey?,
+        extra: List<TabMenuEntry>,
+    ): Modifier {
         val currentOpen by rememberUpdatedState(onOpen)
         val currentMore by rememberUpdatedState(onMore)
         val currentItem by rememberUpdatedState(item)
+        val currentExtra by rememberUpdatedState(extra)
         val bounds = remember { Bounds() }
         return this
             .onGloballyPositioned { bounds.rect = it.boundsInWindow() }
+            // Shift+F10 or the Menu key, with focus on or inside the element, opens the same menu. Only for targets
+            // with app entries, so every other target keeps its keys as before.
+            .onPreviewKeyEvent { event ->
+                val opensMenu = currentExtra.isNotEmpty() && event.type == KeyEventType.KeyDown &&
+                    ((event.key == Key.F10 && event.isShiftPressed) || event.key == Key.Menu)
+                if (opensMenu) {
+                    menu = MenuRequest(bounds.rect, currentOpen, currentMore, currentItem, currentExtra, fromKeyboard = true)
+                }
+                opensMenu
+            }
             .pointerInput(Unit) {
                 awaitPointerEventScope {
                     while (true) {
@@ -119,7 +151,7 @@ class DesktopTabActions(
                         if (event.type != PointerEventType.Press) continue
                         val button = event.button ?: continue
                         if (button == PointerButton.Secondary) {
-                            menu = MenuRequest(bounds.rect, currentOpen, currentMore, currentItem)
+                            menu = MenuRequest(bounds.rect, currentOpen, currentMore, currentItem, currentExtra)
                             continue
                         }
                         val mods = event.keyboardModifiers
@@ -230,8 +262,11 @@ class DesktopTabActions(
             controller.goTo(tab)
         }
 
+        val atCursor = rememberCursorPositionProvider()
+        val density = LocalDensity.current
+        val atElement = remember(request, density) { ElementMenuPosition(request.origin, density) }
         Popup(
-            popupPositionProvider = rememberCursorPositionProvider(),
+            popupPositionProvider = if (request.fromKeyboard) atElement else atCursor,
             onDismissRequest = { menu = null },
             properties = PopupProperties(focusable = true),
         ) {
@@ -266,6 +301,19 @@ class DesktopTabActions(
                                 onMore()
                             },
                         )
+                    }
+                    if (request.extra.isNotEmpty()) {
+                        HorizontalDivider(Modifier.padding(vertical = 8.dp).testTag(TAB_MENU_EXTRAS_DIVIDER_TAG))
+                        request.extra.forEach { entry ->
+                            DropdownMenuItem(
+                                text = { Text(entry.label) },
+                                leadingIcon = entry.leadingIcon,
+                                onClick = {
+                                    menu = null
+                                    entry.onClick()
+                                },
+                            )
+                        }
                     }
                 }
             }
@@ -329,6 +377,31 @@ class DesktopTabActions(
             stringResource(Res.string.tabs_window_n, controller.windows.indexOf(window) + 1)
         }
         Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** Tags the divider before a menu's app entries. */
+const val TAB_MENU_EXTRAS_DIVIDER_TAG = "tab_menu_extras_divider"
+
+/**
+ * Places a keyboard-opened menu just inside the element's lower left, in window coordinates, kept inside the window.
+ * Without the element's bounds it uses the window's top left.
+ */
+private class ElementMenuPosition(private val element: Rect?, private val density: Density) : PopupPositionProvider {
+    override fun calculatePosition(
+        anchorBounds: IntRect,
+        windowSize: IntSize,
+        layoutDirection: LayoutDirection,
+        popupContentSize: IntSize,
+    ): IntOffset {
+        val inset = with(density) { 40.dp.roundToPx() }
+        val lift = with(density) { 4.dp.roundToPx() }
+        val x = (element?.left?.toInt() ?: 0) + inset
+        val y = (element?.bottom?.toInt() ?: 0) - lift
+        return IntOffset(
+            x.coerceAtMost(windowSize.width - popupContentSize.width).coerceAtLeast(0),
+            y.coerceAtMost(windowSize.height - popupContentSize.height).coerceAtLeast(0),
+        )
     }
 }
 

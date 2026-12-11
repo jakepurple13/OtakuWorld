@@ -25,6 +25,13 @@ import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import com.programmersbox.kmpuiviews.utils.LocalTabActions
+import com.programmersbox.kmpuiviews.utils.TabActions
+import com.programmersbox.kmpuiviews.utils.TabMenuEntry
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -287,5 +294,61 @@ class ChapterTranslationRowTest {
         }
         onNodeWithContentDescription("Translate chapter").assertDoesNotExist()
         onNodeWithText("Read").assertExists()
+    }
+
+    /** Records the right-click entries each target is given. */
+    private class RecordingTabActions : TabActions {
+        var extra: List<TabMenuEntry>? = null
+
+        @Composable
+        override fun Modifier.target(
+            onOpen: () -> Unit,
+            onMore: (() -> Unit)?,
+            item: SharedItemKey?,
+            extra: List<TabMenuEntry>,
+        ): Modifier {
+            this@RecordingTabActions.extra = extra
+            return this
+        }
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.rowWithTabs(canTranslate: Boolean, actions: DetailsActions): RecordingTabActions {
+        val tabs = RecordingTabActions()
+        setContent {
+            CompositionLocalProvider(LocalTabActions provides tabs) {
+                ChapterItem(
+                    c = chapters[2],
+                    readUrls = emptySet(),
+                    isBookmarked = false,
+                    showDownload = { true },
+                    swipeBehavior = SettingsSerializer.defaultDetailsChapterSwipeBehavior,
+                    detailsActions = actions,
+                    canTranslate = canTranslate,
+                )
+            }
+        }
+        waitForIdle()
+        return tabs
+    }
+
+    @Test
+    fun rightClickEntries_translateThisAndNextFive() = runComposeUiTest {
+        val calls = mutableListOf<String>()
+        val tabs = rowWithTabs(
+            canTranslate = true,
+            actions = actions(onTranslate = { list -> calls += "this:" + list.joinToString { it.name } })
+                .copy(onTranslateNext = { calls += "next:" + it.name }),
+        )
+
+        val entries = tabs.extra.orEmpty()
+        assertEquals(listOf("Translate this chapter", "Translate next 5 chapters"), entries.map { it.label })
+        entries.forEach { it.onClick() }
+        assertEquals(listOf("this:Chapter 2", "next:Chapter 2"), calls)
+    }
+
+    @Test
+    fun rightClickEntries_noneWhenUnsupported() = runComposeUiTest {
+        val tabs = rowWithTabs(canTranslate = false, actions = actions())
+        assertEquals(emptyList(), tabs.extra)
     }
 }

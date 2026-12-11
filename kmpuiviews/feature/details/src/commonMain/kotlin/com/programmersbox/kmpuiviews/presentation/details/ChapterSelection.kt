@@ -132,6 +132,16 @@ fun chapterSelectionUiState(
     )
 }
 
+/**
+ * [from] and the chapters read after it, at most [count] in all, in reading order. [all] lists the newest chapter
+ * first, so reading order runs toward index 0. Empty when [from] is not in [all].
+ */
+fun nextChaptersInReadingOrder(all: List<KmpChapterModel>, from: KmpChapterModel, count: Int = 5): List<KmpChapterModel> {
+    val start = all.indexOfFirst { it.url == from.url }
+    if (start < 0) return emptyList()
+    return (start downTo maxOf(0, start - count + 1)).map(all::get)
+}
+
 data class ChapterSelectionActions(
     val selectedUrls: Set<String> = emptySet(),
     val onToggle: (String) -> Unit = {},

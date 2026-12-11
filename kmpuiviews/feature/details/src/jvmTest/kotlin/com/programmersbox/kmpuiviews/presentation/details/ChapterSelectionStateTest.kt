@@ -164,4 +164,28 @@ class ChapterSelectionStateTest {
             assertEquals(SelectionTranslateMode.Translate, state(listOf(a), translationStates = mapOf(a.url to done)).translateMode)
         }
     }
+
+    @Test
+    fun nextChaptersInReadingOrder_thisAndFourNewer_stopsAtEnd() {
+        // Index 0 is the newest chapter, so reading order runs toward index 0.
+        assertEquals(
+            listOf(7, 6, 5, 4, 3).map(chapters::get),
+            nextChaptersInReadingOrder(chapters, chapters[7]),
+        )
+        assertEquals(
+            listOf(2, 1, 0).map(chapters::get),
+            nextChaptersInReadingOrder(chapters, chapters[2]),
+        )
+        assertEquals(listOf(chapters[0]), nextChaptersInReadingOrder(chapters, chapters[0]))
+        assertEquals(
+            listOf(9, 8).map(chapters::get),
+            nextChaptersInReadingOrder(chapters, chapters[9], count = 2),
+        )
+    }
+
+    @Test
+    fun nextChaptersInReadingOrder_unknownChapter_isEmpty() {
+        val other = chapters[0].copy(url = "https://example.com/missing")
+        assertEquals(emptyList(), nextChaptersInReadingOrder(chapters, other))
+    }
 }
