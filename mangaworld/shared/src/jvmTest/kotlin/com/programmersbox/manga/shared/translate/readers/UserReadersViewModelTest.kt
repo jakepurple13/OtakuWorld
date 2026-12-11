@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.translate.readers
 
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import com.programmersbox.manga.pagetranslate.readers.CheckResult
 import com.programmersbox.manga.pagetranslate.readers.LinkLookup
@@ -19,12 +20,14 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -126,8 +129,8 @@ class UserReadersViewModelTest {
     private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val notifier = DefaultInAppNotifier(notifierScope)
 
-    private fun TestScope.viewModel(): UserReadersViewModel {
-        Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
+    private fun TestScope.viewModel(main: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)): UserReadersViewModel {
+        Dispatchers.setMain(main)
         return UserReadersViewModel(store, installer, inUse, notifier, io = StandardTestDispatcher(testScheduler))
             .also { viewModelStore.put("vm", it) }
     }
@@ -417,14 +420,24 @@ class UserReadersViewModelTest {
 
     @Test
     fun saveRightAfterNextIsNotDropped() = runTest {
-        val vm = viewModel()
+        // An unconfined Main runs the VM on the installer's IO threads, where it can start the
+        // 700 ms auto-advance before the test sees the finished checks; runTest then skips ahead to
+        // it and the Checks step is never seen. A standard Main runs every VM step on the test
+        // thread in time order, so the finished checks are seen before the auto-advance is due.
+        val vm = viewModel(main = StandardTestDispatcher(testScheduler))
         vm.downloadKorean()
         vm.awaitStep<AddStep.Checks> { !it.running }
 
         vm.saveAnyway() // Next, inside the auto-advance moment
         vm.save()
 
-        assertEquals("Korean reader", store.readers.first { it.isNotEmpty() }.single().name)
+        vm.state.first { it.flow == null }
+        assertEquals("Korean reader", store.readers.value.single().name)
+
+        // Scope cancellation runs on the test scheduler here, so clear and join inside the test.
+        viewModelStore.clear()
+        advanceUntilIdle()
+        assertTrue(vm.viewModelScope.coroutineContext.job.isCompleted)
     }
 
     @Test
