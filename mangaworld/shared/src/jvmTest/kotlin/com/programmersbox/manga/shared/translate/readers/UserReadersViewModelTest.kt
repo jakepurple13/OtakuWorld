@@ -13,13 +13,18 @@ import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import io.github.vinceglb.filekit.PlatformFile
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockEngineConfig
+import io.ktor.client.engine.mock.MockRequestHandleScope
 import io.ktor.client.engine.mock.respond
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -65,7 +70,10 @@ class UserReadersViewModelTest {
     /** What the checks report; a test sets it before the staged files are checked. */
     private var checkResults = allPass
     private val check = object : ReaderCheck {
-        override suspend fun run(modelPath: String, dictionary: List<String>) = checkResults
+        override suspend fun run(modelPath: String, dictionary: List<String>): List<CheckResult> {
+            threads += Thread.currentThread()
+            return checkResults
+        }
     }
 
     private var model = ByteArray(4000) { (it % 251).toByte() }
@@ -81,6 +89,9 @@ class UserReadersViewModelTest {
 
     private val releases = MutableStateFlow(0)
 
+    /** Threads the fake checks, the mock server and the installer's release ran on. */
+    private val threads: MutableSet<Thread> = Collections.synchronizedSet(mutableSetOf())
+
     /** Every request as "METHOD path". */
     private val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
 
@@ -92,54 +103,61 @@ class UserReadersViewModelTest {
     private val singleModelUrl = "https://example.com/x/korean_rec.onnx"
     private val dictionaryUrl = "https://example.com/x/ppocrv5_korean_dict.txt"
 
-    private val installer = UserReaderInstaller(
+    /** The installer under test: its file IO and its MockEngine both run on [io]. */
+    private fun installer(io: CoroutineDispatcher) = UserReaderInstaller(
         store = store,
-        client = HttpClient(MockEngine { req ->
-            val path = req.url.encodedPath
-            requests += "${req.method.value} $path"
-            if (req.method == HttpMethod.Head && path.endsWith(".txt")) dictionaryGate?.await()
-            val body = when {
-                path.startsWith("/api/models/") -> tree.encodeToByteArray()
-                path.endsWith("korean_rec.onnx") -> model
-                path.endsWith("ppocrv5_korean_dict.txt") -> dictionary
-                else -> null
-            }
-            when {
-                body == null -> respond("", HttpStatusCode.NotFound)
-                req.method == HttpMethod.Head -> respond(
-                    "", HttpStatusCode.OK,
-                    headersOf(HttpHeaders.ETag to listOf(etag), HttpHeaders.ContentLength to listOf(body.size.toString())),
-                )
-                else -> respond(
-                    body, HttpStatusCode.OK,
-                    headersOf(HttpHeaders.ETag to listOf(etag), HttpHeaders.ContentLength to listOf(body.size.toString())),
-                )
-            }
-        }),
+        client = HttpClient(MockEngine(MockEngineConfig().apply { dispatcher = io; addHandler { req -> serve(req) } })),
         check = check,
         // Counts finished releases: a delete has removed its metadata and files once its release returns.
         release = { _, then ->
+            threads += Thread.currentThread()
             then()
             releases.update { it + 1 }
         },
         modelsDir = dir.absolutePath,
         clock = { now },
+        io = io,
     )
 
-    private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-    private val notifier = DefaultInAppNotifier(notifierScope)
+    private suspend fun MockRequestHandleScope.serve(req: HttpRequestData): HttpResponseData {
+        threads += Thread.currentThread()
+        val path = req.url.encodedPath
+        requests += "${req.method.value} $path"
+        if (req.method == HttpMethod.Head && path.endsWith(".txt")) dictionaryGate?.await()
+        val body = when {
+            path.startsWith("/api/models/") -> tree.encodeToByteArray()
+            path.endsWith("korean_rec.onnx") -> model
+            path.endsWith("ppocrv5_korean_dict.txt") -> dictionary
+            else -> null
+        }
+        return when {
+            body == null -> respond("", HttpStatusCode.NotFound)
+            req.method == HttpMethod.Head -> respond(
+                "", HttpStatusCode.OK,
+                headersOf(HttpHeaders.ETag to listOf(etag), HttpHeaders.ContentLength to listOf(body.size.toString())),
+            )
+            else -> respond(
+                body, HttpStatusCode.OK,
+                headersOf(HttpHeaders.ETag to listOf(etag), HttpHeaders.ContentLength to listOf(body.size.toString())),
+            )
+        }
+    }
+
+    private lateinit var notifierScope: CoroutineScope
+    private lateinit var notifier: DefaultInAppNotifier
 
     /**
-     * A view model on a standard test Main. The installer resumes from real IO threads; with an
-     * unconfined Main the view model would run on them while its delays (Undo window, checks
-     * auto-advance) run on the test clock, and runTest could skip ahead to a delay before the test
-     * saw the state it waits for. On a standard Main every step runs on the test thread in time
-     * order. State updates need the scheduler to run: read [UserReadersViewModel.state] after
-     * runCurrent() or through first {}.
+     * A view model whose every coroutine runs on this test's scheduler: Main, the view model's IO,
+     * the installer's file IO, the MockEngine and the notifier. No real thread is involved, so the
+     * test is single-threaded on virtual time. State updates need the scheduler to run: read
+     * [UserReadersViewModel.state] after runCurrent() or through first {}.
      */
     private fun TestScope.viewModel(): UserReadersViewModel {
-        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
-        return UserReadersViewModel(store, installer, inUse, notifier, io = StandardTestDispatcher(testScheduler))
+        val test = StandardTestDispatcher(testScheduler)
+        Dispatchers.setMain(test)
+        notifierScope = CoroutineScope(SupervisorJob() + test)
+        notifier = DefaultInAppNotifier(notifierScope)
+        return UserReadersViewModel(store, installer(test), inUse, notifier, io = test)
             .also { viewModelStore.put("vm", it) }
             .also { runCurrent() }
     }
@@ -155,6 +173,7 @@ class UserReadersViewModelTest {
         } finally {
             clearAndJoinHere()
         }
+        assertEquals(setOf(Thread.currentThread()), threads + Thread.currentThread(), "the checks, server and releases ran on the test thread only")
     }
 
     private suspend fun clearAndJoinHere() {
@@ -169,7 +188,7 @@ class UserReadersViewModelTest {
         dictionaryGate?.complete(Unit)
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
-        notifierScope.cancel()
+        if (::notifierScope.isInitialized) notifierScope.cancel()
     }
 
     private suspend inline fun <reified T : AddStep> UserReadersViewModel.awaitStep(crossinline until: (T) -> Boolean = { true }): T =
@@ -433,6 +452,7 @@ class UserReadersViewModelTest {
         saved("aa", listOf("ko"), 1)
         val vm = viewModel()
         vm.delete("aa")
+        runCurrent()
         assertEquals(listOf("aa reader deleted"), notifier.banners.value.map { it.title })
 
         advanceTimeBy(UNDO_MILLIS + 1)
@@ -449,9 +469,11 @@ class UserReadersViewModelTest {
         saved("aa", listOf("ko"), 1)
         val vm = viewModel()
         vm.delete("aa")
+        runCurrent()
         assertEquals(1, notifier.banners.value.size)
 
         clearAndJoinHere()
+        runCurrent()
 
         assertTrue(notifier.banners.value.isEmpty())
     }

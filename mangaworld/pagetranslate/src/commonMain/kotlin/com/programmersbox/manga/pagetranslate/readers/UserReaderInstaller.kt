@@ -22,6 +22,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.contentLength
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +49,8 @@ class UserReaderInstaller(
     private val modelsDir: String,
     private val release: (files: List<ModelFile>, then: () -> Unit) -> Unit = { _, then -> then() },
     private val clock: () -> Long = { currentTimeMillis() },
+    /** Where file IO runs (blocking); tests pass their scheduler's dispatcher. */
+    private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
@@ -174,14 +177,14 @@ class UserReaderInstaller(
      * Deletes [reader]: its sessions are released first, then its metadata and files removed
      * under the same lock.
      */
-    suspend fun delete(reader: UserReader) = withContext(Dispatchers.IO) {
+    suspend fun delete(reader: UserReader) = withContext(io) {
         sweepOnce
         release(listOf(reader.modelFile, reader.dictionaryFile)) { store.delete(reader.id) }
     }
 
     /** Runs the [ReaderCheck]s on [staged]'s files. */
     suspend fun check(staged: StagedReader): List<CheckResult> {
-        val dictionary = withContext(Dispatchers.IO) { readDictionary(staged) }
+        val dictionary = withContext(io) { readDictionary(staged) }
         return check.run("${staged.dir}/${staged.model}", dictionary)
     }
 
@@ -191,7 +194,7 @@ class UserReaderInstaller(
      * [UserReader.addedAt].
      */
     suspend fun commit(staged: StagedReader, name: String, languages: List<String>, replacing: String? = null): UserReader =
-        withContext(Dispatchers.IO) {
+        withContext(io) {
             sweepOnce
             val old = replacing?.let { id -> store.readers.value.first { it.id == id } }
             val id = old?.id ?: staged.dir.substringAfterLast('/').removeSuffix(".tmp")
@@ -281,7 +284,7 @@ class UserReaderInstaller(
             return@flow
         }
         emit(InstallProgress.Staged(reader))
-    }.flowOn(Dispatchers.IO)
+    }.flowOn(io)
 
     private fun readDictionary(staged: StagedReader): List<String> =
         parseReaderDictionary(staged.dictionary, readFileBytes("${staged.dir}/${staged.dictionary}")?.decodeToString().orEmpty())
