@@ -424,6 +424,10 @@ private inline fun <reified T : NavKey> Module.dialogEntry(
  * List, detail and extra panes of a family must use the same key.
  */
 internal const val SettingsSceneKey = "settings"
+
+/** Metadata that shows an app's own settings page in the Settings detail pane, like the core settings pages. */
+@OptIn(ExperimentalMaterial3AdaptiveApi::class)
+fun settingsDetailPaneMetadata(): Map<String, Any> = ListDetailSceneStrategy.detailPane(SettingsSceneKey)
 private const val DictionarySceneKey = "dictionary"
 private const val ListsSceneKey = "lists"
 

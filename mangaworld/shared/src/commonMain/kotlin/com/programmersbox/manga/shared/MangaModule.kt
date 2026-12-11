@@ -11,6 +11,7 @@ import com.programmersbox.kmpuiviews.utils.composables.transitions.ChapterOpenMo
 import com.programmersbox.kmpuiviews.utils.composables.transitions.chapterOpenTransition
 import com.programmersbox.kmpuiviews.utils.composables.transitions.rememberChapterRevealOrigin
 import com.programmersbox.kmpuiviews.di.backupProcessorWithUiInfo
+import com.programmersbox.kmpuiviews.presentation.navigation.settingsDetailPaneMetadata
 import com.programmersbox.manga.shared.downloads.DownloadRoute
 import com.programmersbox.manga.shared.downloads.DownloadScreen
 import com.programmersbox.manga.shared.downloads.DownloadViewModel
@@ -55,7 +56,7 @@ fun mangaSharedModule() = module {
         ImageLoaderSettings(koinInject())
     }
 
-    navigation<MangaPageTranslationRoute> {
+    navigation<MangaPageTranslationRoute>(metadata = settingsDetailPaneMetadata()) {
         MangaPageTranslationScreen()
     }
 
