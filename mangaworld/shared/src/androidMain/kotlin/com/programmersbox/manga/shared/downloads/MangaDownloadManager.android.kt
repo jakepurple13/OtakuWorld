@@ -9,6 +9,7 @@ import android.os.FileObserver
 import androidx.work.Constraints
 import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.launchIn
@@ -140,61 +142,97 @@ actual class MangaDownloadManager(
 
     actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String) {
         scope.launch {
-            val storages = chapter.getChapterInfo().firstOrNull() ?: return@launch
-            val urls = storages.mapNotNull { it.link }
-            if (urls.isEmpty()) return@launch
-            runCatching { koinAnalytics().log(DownloadStarted(koinSourceName(chapter.source.serviceName), "manga")) }
-            val headers = storages
-                .flatMap { it.headers.entries }
-                .associate { it.key to it.value }
-
-            val requestId = UUID.randomUUID()
-            val requestFile = requestFile(requestId)
-            requestDir.mkdirs()
-            requestFile.writeText(Json.encodeToString(DownloadRequestFile(urls, headers)))
-
-            val inputData = workDataOf(
-                DownloadChapterWorker.KEY_MANGA_TITLE to mangaTitle,
-                DownloadChapterWorker.KEY_CHAPTER_NAME to chapter.name,
-                DownloadChapterWorker.KEY_CHAPTER_URL to chapter.url,
-                DownloadChapterWorker.KEY_REQUEST_FILE to requestFile.absolutePath,
-                DownloadChapterWorker.KEY_ITEM_URL to itemUrl,
-                DownloadChapterWorker.KEY_SOURCE to chapter.source.serviceName,
-            )
-
-            val mediaCheckerSettings = settingsHandling
-                .mediaCheckerSettings
-                .get()
-
-            val workRequest = OneTimeWorkRequestBuilder<DownloadChapterWorker>()
-                .setId(requestId)
-                .setInputData(inputData)
-                .addTag(DownloadChapterWorker.DOWNLOAD_TAG)
-                .addTag(DownloadChapterWorker.chapterUrlTag(chapter.url))
-                .setConstraints(
-                    Constraints.Builder()
-                        .setRequiredNetworkType(
-                            when (mediaCheckerSettings.networkType) {
-                                MediaCheckerNetworkType.Connected -> NetworkType.CONNECTED
-                                MediaCheckerNetworkType.Metered -> NetworkType.METERED
-                                MediaCheckerNetworkType.Unmetered -> NetworkType.UNMETERED
-                            }
-                        )
-                        .setRequiresCharging(mediaCheckerSettings.requiresCharging)
-                        .setRequiresBatteryNotLow(mediaCheckerSettings.requiresBatteryNotLow)
-                        .build()
-                )
-                .build()
-
+            val workRequest = downloadRequest(chapter, mangaTitle, itemUrl) ?: return@launch
             workManager
-                .beginUniqueWork(
-                    "${DownloadChapterWorker.DOWNLOAD_QUEUE}${chapter.url}",
-                    ExistingWorkPolicy.APPEND_OR_REPLACE,
-                    workRequest,
-                )
+                .beginUniqueWork(uniqueQueue(chapter.url), ExistingWorkPolicy.APPEND_OR_REPLACE, workRequest)
                 .enqueue()
         }
     }
+
+    /** The download work for [chapter] with [tags] added, or null when its page list is empty. */
+    internal suspend fun downloadRequest(
+        chapter: KmpChapterModel,
+        mangaTitle: String,
+        itemUrl: String,
+        tags: List<String> = emptyList(),
+    ): OneTimeWorkRequest? {
+        val storages = chapter.getChapterInfo().firstOrNull() ?: return null
+        val urls = storages.mapNotNull { it.link }
+        if (urls.isEmpty()) return null
+        runCatching { koinAnalytics().log(DownloadStarted(koinSourceName(chapter.source.serviceName), "manga")) }
+        val headers = storages
+            .flatMap { it.headers.entries }
+            .associate { it.key to it.value }
+
+        val requestId = UUID.randomUUID()
+        val requestFile = requestFile(requestId)
+        requestDir.mkdirs()
+        requestFile.writeText(Json.encodeToString(DownloadRequestFile(urls, headers)))
+
+        val inputData = workDataOf(
+            DownloadChapterWorker.KEY_MANGA_TITLE to mangaTitle,
+            DownloadChapterWorker.KEY_CHAPTER_NAME to chapter.name,
+            DownloadChapterWorker.KEY_CHAPTER_URL to chapter.url,
+            DownloadChapterWorker.KEY_REQUEST_FILE to requestFile.absolutePath,
+            DownloadChapterWorker.KEY_ITEM_URL to itemUrl,
+            DownloadChapterWorker.KEY_SOURCE to chapter.source.serviceName,
+        )
+
+        val mediaCheckerSettings = settingsHandling
+            .mediaCheckerSettings
+            .get()
+
+        return OneTimeWorkRequestBuilder<DownloadChapterWorker>()
+            .setId(requestId)
+            .setInputData(inputData)
+            .addTag(DownloadChapterWorker.DOWNLOAD_TAG)
+            .addTag(DownloadChapterWorker.chapterUrlTag(chapter.url))
+            .apply { tags.forEach(::addTag) }
+            .setConstraints(
+                Constraints.Builder()
+                    .setRequiredNetworkType(
+                        when (mediaCheckerSettings.networkType) {
+                            MediaCheckerNetworkType.Connected -> NetworkType.CONNECTED
+                            MediaCheckerNetworkType.Metered -> NetworkType.METERED
+                            MediaCheckerNetworkType.Unmetered -> NetworkType.UNMETERED
+                        }
+                    )
+                    .setRequiresCharging(mediaCheckerSettings.requiresCharging)
+                    .setRequiresBatteryNotLow(mediaCheckerSettings.requiresBatteryNotLow)
+                    .build()
+            )
+            .build()
+    }
+
+    /**
+     * Queues [then] in [chapter]'s download queue. A chapter that isn't downloaded, and isn't
+     * already downloading in that queue, downloads first (its work gets [downloadTags]); a
+     * failed download fails [then].
+     */
+    internal suspend fun enqueueChain(
+        chapter: KmpChapterModel,
+        mangaTitle: String,
+        itemUrl: String,
+        then: OneTimeWorkRequest,
+        downloadTags: List<String> = emptyList(),
+    ) {
+        val queue = uniqueQueue(chapter.url)
+        val downloading = workManager.getWorkInfosForUniqueWorkFlow(queue).first()
+            .any { DownloadChapterWorker.DOWNLOAD_TAG in it.tags && !it.state.isFinished }
+        val download = if (downloading || getDownloadedChapterPath(chapter, mangaTitle) != null) {
+            null
+        } else {
+            downloadRequest(chapter, mangaTitle, itemUrl, downloadTags)
+        }
+        val continuation = if (download != null) {
+            workManager.beginUniqueWork(queue, ExistingWorkPolicy.APPEND_OR_REPLACE, download).then(then)
+        } else {
+            workManager.beginUniqueWork(queue, ExistingWorkPolicy.APPEND_OR_REPLACE, then)
+        }
+        continuation.enqueue()
+    }
+
+    private fun uniqueQueue(chapterUrl: String) = "${DownloadChapterWorker.DOWNLOAD_QUEUE}$chapterUrl"
 
     private fun requestFile(workId: UUID) = File(requestDir, "$workId.json")
 
@@ -211,13 +249,20 @@ actual class MangaDownloadManager(
     }
 
     actual fun getDownloadedChapterPath(chapter: KmpChapterModel, mangaTitle: String): String? =
-        downloadedChapterPaths(listOf(chapter), mangaTitle)[chapter.url]
+        downloadedChapterPath(chapter.url, chapter.name, mangaTitle)
+
+    /** [getDownloadedChapterPath] for work that has only the chapter's url and name. */
+    fun downloadedChapterPath(chapterUrl: String, chapterName: String, mangaTitle: String): String? =
+        chapterFolders(mapOf(chapterUrl to chapterName), mangaTitle)[chapterUrl]
 
     actual fun downloadedChapterPaths(chapters: List<KmpChapterModel>, mangaTitle: String): Map<String, String> =
+        chapterFolders(chapters.associate { it.url to it.name }, mangaTitle)
+
+    private fun chapterFolders(namesByUrl: Map<String, String>, mangaTitle: String): Map<String, String> =
         DownloadSidecars
             .chapterFolders(
                 root = rootDir,
-                byName = chapters.associate { it.url to File(rootDir, "${mangaTitle.sanitize()}/${it.name.sanitize()}") },
+                byName = namesByUrl.mapValues { (_, name) -> File(rootDir, "${mangaTitle.sanitize()}/${name.sanitize()}") },
                 isComplete = { isCompleteChapter(it.list()) },
             )
             .mapValues { it.value.absolutePath }

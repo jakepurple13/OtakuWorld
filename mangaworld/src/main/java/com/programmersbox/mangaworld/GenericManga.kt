@@ -32,6 +32,9 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.manga.shared.reader.ReadViewModel
+import com.programmersbox.manga.shared.translate.ChapterTranslateQueue
+import com.programmersbox.manga.shared.translate.TranslateChapterWorker
+import com.programmersbox.manga.shared.translate.WorkManagerChapterTranslateQueue
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
 import com.programmersbox.mihon.mihonModule
@@ -77,6 +80,14 @@ val appModule = module {
         "Download chapter",
         "Saves a chapter for offline reading.",
         WorkerIcon.Download,
+    )
+    single<ChapterTranslateQueue> { WorkManagerChapterTranslateQueue(androidContext(), get(), get()) }
+    workerOf(::TranslateChapterWorker)
+    workerDisplay(
+        TranslateChapterWorker::class.java,
+        "Translate chapter",
+        "Translates a downloaded chapter's pages, one chapter at a time.",
+        WorkerIcon.Generic,
     )
 
     navigation<Screen.SourcePreferences> { MihonPreferencesScreen(it.serviceName) }
