@@ -13,7 +13,6 @@ import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
-import com.programmersbox.manga.pagetranslate.reader.SetupNeed
 import com.programmersbox.manga.pagetranslate.reader.scriptsFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -69,19 +68,6 @@ class ChapterTranslator(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /**
-     * The reader's pair for [itemUrl]: the title's remembered source (else [sourceLang], else
-     * auto-detect), the title's target else the global one, and the title's style. Null when
-     * no target is set anywhere.
-     */
-    suspend fun pairFor(itemUrl: String, sourceLang: String?): ChapterPair? {
-        val title = withContext(io) { prefs.get(itemUrl) }
-        val global = settings.translationTargetLanguage.get().normalizeLang().ifEmpty { null }
-        val target = title?.target?.normalizeLang()?.ifEmpty { null } ?: global ?: return null
-        val source = (title?.source ?: sourceLang)?.normalizeLang()?.takeUnless { it.isAutoDetect() }
-        return ChapterPair(source, target, title?.style ?: LetterStyle())
-    }
-
-    /**
      * The pair a Translate chapter run starts from: auto-detect to the global target, in the
      * title's style. Null when no global target is set.
      */
@@ -94,13 +80,6 @@ class ChapterTranslator(
     /** Models still missing to read [source] (null = auto-detect, which may need every reader). */
     suspend fun missingFor(source: String?): List<ModelFile> =
         withContext(io) { scriptsFor(source).flatMap { models.missing(it) }.distinctBy { it.name } }
-
-    /** What stops a chapter before it starts: no target, or models missing for the pair's script. */
-    suspend fun setupNeed(itemUrl: String, sourceLang: String?): SetupNeed? {
-        val pair = pairFor(itemUrl, sourceLang) ?: return SetupNeed.Language
-        val missing = missingFor(pair.source)
-        return if (missing.isEmpty()) null else SetupNeed.Models(missing)
-    }
 
     /**
      * Translates [request]'s pages in order for [pair]. A retryable page failure stops the

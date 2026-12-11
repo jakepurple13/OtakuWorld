@@ -181,9 +181,6 @@
     <string name="notifyAtTime">Notify At…</string>
     <string name="willNotifyAt">Will Notify at %1$s</string>
 
-    <string name="viewTranslationModels">View Translation Models</string>
-    <string name="translation_title">Translation</string>
-    <string name="translation_subtitle">On-device with ML Kit · works offline</string>
     <string name="translation_unavailable">Translation isn’t available in this build</string>
     <string name="translation_translate_into">Translate into</string>
     <string name="translation_chip_target">Target</string>
