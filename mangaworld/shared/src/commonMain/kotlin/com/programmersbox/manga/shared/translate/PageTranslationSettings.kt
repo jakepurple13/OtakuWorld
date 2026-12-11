@@ -11,11 +11,14 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Translate
@@ -54,15 +57,20 @@ import com.programmersbox.manga.shared.reader.translate.Lemon
 import com.programmersbox.manga.shared.reader.translate.OnLemon
 import com.programmersbox.manga.shared.reader.translate.fileSize
 import com.programmersbox.manga.shared.reader.translate.throttled
+import com.programmersbox.manga.shared.translate.readers.UserReadersState
+import com.programmersbox.manga.shared.translate.readers.UserReadersViewModel
+import com.programmersbox.manga.shared.translate.readers.yourReadersSection
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -114,10 +122,7 @@ class PageTranslationSettingsViewModel(
     init {
         refresh()
         if (queue != null) viewModelScope.launch {
-            queue.observe()
-                .map { rows -> rows.any { it.state.isRunning } }
-                .distinctUntilChanged()
-                .collect { running -> _state.update { it.copy(chapterRunning = running) } }
+            chaptersRunning(queue).collect { running -> _state.update { it.copy(chapterRunning = running) } }
         }
     }
 
@@ -208,35 +213,52 @@ class PageTranslationSettingsViewModel(
 internal fun groupFraction(group: ModelGroup, fractions: Map<String, Float>): Float =
     (group.files.sumOf { (fractions[it.name] ?: 0f).toDouble() * it.bytes } / group.bytes).toFloat()
 
+/** True while a chapter is queued or translating: the "In use" signal that blocks deleting models and readers. */
+internal fun chaptersRunning(queue: ChapterTranslateQueue?): Flow<Boolean> =
+    queue?.observe()?.map { rows -> rows.any { it.state.isRunning } }?.distinctUntilChanged() ?: flowOf(false)
+
 /** Whole MB as the cap counts them (MiB), rounded. */
 internal fun cacheMb(bytes: Long): Long = (bytes + (1L shl 19)) shr 20
 
 private val CapMb = cacheMb(PageCache.CAP_BYTES)
 
-/** The page translation section; [table] is the desktop layout (Model / Size / Licence columns). */
+/**
+ * The page translation section: page models, Your readers, then the translated-pages cache, in one
+ * list padded by [contentPadding]. [table] is the desktop layout (Model / Size / Licence columns).
+ */
 class PageTranslationSettingsSection(private val table: Boolean) {
     @Composable
-    fun Content(modifier: Modifier) {
+    fun Content(contentPadding: PaddingValues, readers: UserReadersState, readersVm: UserReadersViewModel) {
         val vm = koinViewModel<PageTranslationSettingsViewModel>()
         // The VM outlives the page (scoped to the screen), so read the disk again each time it shows.
         LaunchedEffect(Unit) { vm.refresh() }
         val state by vm.state.collectAsStateWithLifecycle()
-        PageTranslationSettings(
-            state = state,
-            table = table,
-            onDownload = vm::download,
-            onDelete = vm::delete,
-            onAskClear = vm::askClear,
-            onCancelClear = vm::cancelClear,
-            onConfirmClear = vm::confirmClear,
-            modifier = modifier,
-        )
+        LazyColumn(contentPadding = contentPadding, modifier = Modifier.fillMaxSize()) {
+            item("pageModels") {
+                PageTranslationSettings(
+                    state = state,
+                    table = table,
+                    onDownload = vm::download,
+                    onDelete = vm::delete,
+                    onAskClear = vm::askClear,
+                    onCancelClear = vm::cancelClear,
+                    onConfirmClear = vm::confirmClear,
+                    showCache = false,
+                    modifier = Modifier.animateItem(),
+                )
+            }
+            yourReadersSection(readers, readersVm)
+            item("pageCache") {
+                CacheCard(state, vm::askClear, vm::cancelClear, vm::confirmClear, Modifier.animateItem().padding(top = 20.dp))
+            }
+        }
     }
 }
 
 /** Binds the section and its view model; both apps call it next to [chapterTranslateRequests]. */
 fun Module.pageTranslationSettings(table: Boolean) {
     viewModel { PageTranslationSettingsViewModel(get(), get(), get(), getOrNull(), getOrNull()) }
+    viewModel { UserReadersViewModel(get(), get(), chaptersRunning(getOrNull()), getOrNull()) }
     single { PageTranslationSettingsSection(table) }
     single {
         TranslationHubOptions(
@@ -270,6 +292,7 @@ internal fun PageTranslationSettings(
     onCancelClear: () -> Unit,
     onConfirmClear: () -> Unit,
     modifier: Modifier = Modifier,
+    showCache: Boolean = true,
 ) {
     Column(modifier) {
         Row(
@@ -326,7 +349,7 @@ internal fun PageTranslationSettings(
                 modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
             )
         }
-        CacheCard(state, onAskClear, onCancelClear, onConfirmClear, Modifier.padding(top = 10.dp))
+        if (showCache) CacheCard(state, onAskClear, onCancelClear, onConfirmClear, Modifier.padding(top = 10.dp))
     }
 }
 
@@ -355,7 +378,7 @@ private fun TableHeader() {
 /** What the desktop table says each model is for. */
 private fun usedFor(group: ModelGroup): String = when (group.id) {
     "japaneseReader" -> "Used for Japanese"
-    "paddleReader" -> "Used for Chinese, Korean and Latin scripts"
+    "paddleReader" -> "Used for Chinese, English and 46 Latin-script languages"
     else -> "Used for every language"
 }
 

@@ -182,7 +182,7 @@ class PageTranslationSettingsTest {
         onNodeWithText("LICENCE").assertIsDisplayed()
         onNodeWithText("10.5 MB").assertIsDisplayed()
         onNodeWithText("Used for Japanese").assertIsDisplayed()
-        onNodeWithText("Used for Chinese, Korean and Latin scripts").assertIsDisplayed()
+        onNodeWithText("Used for Chinese, English and 46 Latin-script languages").assertIsDisplayed()
     }
 
     @Test
