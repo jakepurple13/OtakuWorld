@@ -17,6 +17,8 @@ import com.programmersbox.manga.shared.downloads.DownloadViewModel
 import com.programmersbox.manga.shared.reader.ReadView
 import com.programmersbox.manga.shared.reader.ReadViewModel
 import com.programmersbox.manga.shared.settings.ImageLoaderSettings
+import com.programmersbox.manga.shared.translate.MangaPageTranslationRoute
+import com.programmersbox.manga.shared.translate.MangaPageTranslationScreen
 import com.programmersbox.manga.shared.settings.ImageLoaderSettingsRoute
 import com.programmersbox.manga.shared.settings.ReaderSettings
 import com.programmersbox.manga.shared.settings.ReaderSettingsScreen
@@ -50,6 +52,10 @@ fun mangaSharedModule() = module {
 
     navigation<ImageLoaderSettingsRoute> {
         ImageLoaderSettings(koinInject())
+    }
+
+    navigation<MangaPageTranslationRoute> {
+        MangaPageTranslationScreen()
     }
 
     navigation<ReaderSettingsScreen> {

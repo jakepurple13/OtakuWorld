@@ -68,6 +68,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import com.programmersbox.kmpuiviews.translation.TranslationHubLink
+import com.programmersbox.kmpuiviews.translation.TranslationHubOptions
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.viewModel
@@ -236,6 +238,18 @@ class PageTranslationSettingsSection(private val table: Boolean) {
 fun Module.pageTranslationSettings(table: Boolean) {
     viewModel { PageTranslationSettingsViewModel(get(), get(), get(), getOrNull(), getOrNull()) }
     single { PageTranslationSettingsSection(table) }
+    single {
+        TranslationHubOptions(
+            chapterLanguageMode = true,
+            links = listOf(
+                TranslationHubLink(
+                    "Manga page translation",
+                    "Text finder, readers, cleaner, translated pages",
+                    MangaPageTranslationRoute,
+                )
+            ),
+        )
+    }
 }
 
 internal const val CLEAR_PAGES_TAG = "clearTranslatedPages"
