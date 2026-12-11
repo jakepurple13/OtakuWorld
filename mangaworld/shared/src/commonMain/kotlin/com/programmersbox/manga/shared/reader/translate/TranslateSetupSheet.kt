@@ -53,6 +53,7 @@ internal fun TranslateSetupSheet(
     translation: ReaderTranslation,
     need: SetupNeed,
     onOpenTranslationSettings: () -> Unit,
+    onOpenTranslationModels: () -> Unit,
 ) {
     ModalBottomSheet(
         onDismissRequest = translation::dismissSetup,
@@ -62,6 +63,7 @@ internal fun TranslateSetupSheet(
             need = need,
             translation = translation,
             onOpenTranslationSettings = onOpenTranslationSettings,
+            onOpenTranslationModels = onOpenTranslationModels,
             modifier = Modifier.navigationBarsPadding(),
         )
     }
@@ -72,6 +74,7 @@ internal fun TranslateSetupContent(
     need: SetupNeed,
     translation: ReaderTranslation,
     onOpenTranslationSettings: () -> Unit,
+    onOpenTranslationModels: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -86,14 +89,16 @@ internal fun TranslateSetupContent(
             is SetupNeed.Models -> ModelsStep(need.missing, translation)
             SetupNeed.NoEngine -> TranslationSettingsStep(
                 title = "No translator set up",
-                body = "Pick Ollama or a custom server on the Translation page. Page text is sent there; images stay on this device.",
-                onOpenTranslationSettings = onOpenTranslationSettings,
+                body = "Pick Ollama or a custom server in Translation models. Page text is sent there; images stay on this device.",
+                button = "Open Translation models",
+                onClick = onOpenTranslationModels,
             )
 
             SetupNeed.Language -> TranslationSettingsStep(
                 title = "No language to translate to",
                 body = "Pick one on the Translation page.",
-                onOpenTranslationSettings = onOpenTranslationSettings,
+                button = "Open Translation settings",
+                onClick = onOpenTranslationSettings,
             )
         }
     }
@@ -269,13 +274,13 @@ internal fun ModelRows(
 internal const val MODEL_DOWNLOAD_TAG = "modelDownload:"
 
 @Composable
-private fun TranslationSettingsStep(title: String, body: String, onOpenTranslationSettings: () -> Unit) {
+private fun TranslationSettingsStep(title: String, body: String, button: String, onClick: () -> Unit) {
     SheetTitle("Translate pages")
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
         Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
-    LemonButton("Open Translation settings", onClick = onOpenTranslationSettings)
+    LemonButton(button, onClick = onClick)
 }
 
 /** Progress at most once per whole percent per file, so the sheet doesn't recompose per byte. */

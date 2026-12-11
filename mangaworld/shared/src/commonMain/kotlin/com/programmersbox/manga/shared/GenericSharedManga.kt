@@ -132,6 +132,7 @@ abstract class GenericSharedManga(
             requests = requests,
             asDialog = chapterPromptAsDialog,
             onOpenTranslationSettings = navigationActions::translationSettings,
+            onOpenTranslationModels = navigationActions::translationModels,
         )
     }
 

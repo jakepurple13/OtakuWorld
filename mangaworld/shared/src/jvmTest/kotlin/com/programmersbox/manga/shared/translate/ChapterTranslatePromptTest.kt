@@ -50,7 +50,7 @@ class ChapterTranslatePromptTest {
     @Test
     fun firstTime_saysItDownloads_andShowsPair() = runComposeUiTest {
         val requests = requests(FakeChapterSetup(seen = false))
-        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
+        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}, onOpenTranslationModels = {}) }
         requests.request(listOf(chapter(1), chapter(2), chapter(3)), "M", "https://m")
 
         onNodeWithTag(CHAPTER_PROMPT_SHEET_TAG).assertIsDisplayed()
@@ -66,7 +66,7 @@ class ChapterTranslatePromptTest {
     @Test
     fun firstTime_onDesktop_isADialog_namingTheChapter() = runComposeUiTest {
         val requests = requests(FakeChapterSetup(seen = false))
-        setContent { ChapterTranslatePromptHost(requests, asDialog = true, onOpenTranslationSettings = {}) }
+        setContent { ChapterTranslatePromptHost(requests, asDialog = true, onOpenTranslationSettings = {}, onOpenTranslationModels = {}) }
         requests.request(listOf(chapter(22)), "M", "https://m")
 
         onNodeWithTag(CHAPTER_PROMPT_DIALOG_TAG).assertIsDisplayed()
@@ -87,7 +87,7 @@ class ChapterTranslatePromptTest {
         val setup = FakeChapterSetup(missing = listOf(det, reader))
         val queue = FakeChapterQueue()
         val requests = requests(setup, queue)
-        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
+        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}, onOpenTranslationModels = {}) }
         requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("Download these first").assertIsDisplayed()
@@ -125,7 +125,7 @@ class ChapterTranslatePromptTest {
     fun missingModels_namedAsInSettings_oneRowPerModel() = runComposeUiTest {
         val setup = FakeChapterSetup(missing = ModelManifest.detector + ModelManifest.japaneseReader)
         val requests = requests(setup)
-        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
+        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}, onOpenTranslationModels = {}) }
         requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("Text finder").assertIsDisplayed()
@@ -140,32 +140,52 @@ class ChapterTranslatePromptTest {
     }
 
     @Test
-    fun noTarget_offersTranslationModels() = runComposeUiTest {
+    fun noTarget_linksToTranslationHub() = runComposeUiTest {
         val requests = requests(FakeChapterSetup(pair = null))
-        var opened = 0
-        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = { opened++ }) }
+        var settings = 0
+        var models = 0
+        setContent {
+            ChapterTranslatePromptHost(
+                requests,
+                asDialog = false,
+                onOpenTranslationSettings = { settings++ },
+                onOpenTranslationModels = { models++ },
+            )
+        }
         requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("No language to translate to").assertIsDisplayed()
+        onNodeWithText("Pick one on the Translation page.").assertIsDisplayed()
         onNode(hasText("Translate")).assertIsNotEnabled()
-        onNodeWithText("Open Translation models").performClick()
+        onNodeWithText("Open Translation settings").performClick()
         waitForIdle()
-        assertEquals(1, opened)
+        assertEquals(1, settings)
+        assertEquals(0, models)
         assertNull(requests.prompt.value)
     }
 
     @Test
-    fun noEngine_onDesktop_linksToTranslationSettings() = runComposeUiTest {
+    fun noEngine_onDesktop_linksToTranslationModels() = runComposeUiTest {
         val requests = requests(FakeChapterSetup(engine = false))
-        var opened = 0
-        setContent { ChapterTranslatePromptHost(requests, asDialog = true, onOpenTranslationSettings = { opened++ }) }
+        var settings = 0
+        var models = 0
+        setContent {
+            ChapterTranslatePromptHost(
+                requests,
+                asDialog = true,
+                onOpenTranslationSettings = { settings++ },
+                onOpenTranslationModels = { models++ },
+            )
+        }
         requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("No translator set up").assertIsDisplayed()
         onNode(hasText("Translate")).assertIsNotEnabled()
-        onNodeWithText("Open Translation settings").performClick()
+        onNodeWithText("Open Translation models").performClick()
         waitForIdle()
-        assertEquals(1, opened)
+        assertEquals(1, models)
+        assertEquals(0, settings)
+        assertNull(requests.prompt.value)
     }
 
     @Test
@@ -173,7 +193,7 @@ class ChapterTranslatePromptTest {
         val setup = FakeChapterSetup(seen = false)
         val queue = FakeChapterQueue()
         val requests = requests(setup, queue)
-        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
+        setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}, onOpenTranslationModels = {}) }
         requests.request(listOf(chapter(1), chapter(2)), "M", "https://m")
 
         onNode(hasText("Translate")).performClick()

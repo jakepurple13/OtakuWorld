@@ -38,7 +38,7 @@ class ChapterTranslatePromptUiTest {
         setContent {
             ChapterTranslatePrompt(
                 prompt(listOf(group(1, 2), group(3, title = "N"))), emptyMap(), null, false,
-                {}, {}, {}, {}, { _, _ -> },
+                {}, {}, {}, {}, {}, { _, _ -> },
             )
         }
         onNodeWithText("Translate 3 chapters").assertIsDisplayed()
@@ -46,7 +46,7 @@ class ChapterTranslatePromptUiTest {
 
     @Test
     fun from_autoDetect_to_default() = runComposeUiTest {
-        setContent { ChapterTranslatePrompt(prompt(), emptyMap(), null, false, {}, {}, {}, {}, { _, _ -> }) }
+        setContent { ChapterTranslatePrompt(prompt(), emptyMap(), null, false, {}, {}, {}, {}, {}, { _, _ -> }) }
         onNodeWithTag(CHAPTER_PROMPT_FROM_TAG).assertTextContains("Auto-detect")
         onNodeWithTag(CHAPTER_PROMPT_TO_TAG).assertTextContains("English")
         onNodeWithText("To is your default (Settings › Translation)").assertIsDisplayed()
@@ -58,7 +58,7 @@ class ChapterTranslatePromptUiTest {
         val picks = mutableListOf<Pair<String?, String>>()
         setContent {
             ChapterTranslatePrompt(
-                prompt(pair = current), emptyMap(), null, false, {}, {}, {}, {},
+                prompt(pair = current), emptyMap(), null, false, {}, {}, {}, {}, {},
                 { s, t ->
                     picks += s to t
                     current = ChapterPair(s, t, LetterStyle())
@@ -76,7 +76,7 @@ class ChapterTranslatePromptUiTest {
     @Test
     fun downloaded_showsDownloadedLine() = runComposeUiTest {
         setContent {
-            ChapterTranslatePrompt(prompt(downloaded = true), emptyMap(), null, false, {}, {}, {}, {}, { _, _ -> })
+            ChapterTranslatePrompt(prompt(downloaded = true), emptyMap(), null, false, {}, {}, {}, {}, {}, { _, _ -> })
         }
         onNodeWithText("Translates the downloaded pages.").assertIsDisplayed()
     }
@@ -86,7 +86,7 @@ class ChapterTranslatePromptUiTest {
         setContent {
             ChapterTranslatePrompt(
                 prompt(listOf(group(1), group(2, title = "N"))), emptyMap(), null, false,
-                {}, {}, {}, {}, { _, _ -> },
+                {}, {}, {}, {}, {}, { _, _ -> },
             )
         }
         onNodeWithTag(CHAPTER_PROMPT_FROM_TAG).performClick()
@@ -99,7 +99,7 @@ class ChapterTranslatePromptUiTest {
         val picks = mutableListOf<Pair<String?, String>>()
         setContent {
             ChapterTranslatePrompt(
-                prompt(groups = emptyList()), emptyMap(), null, false, {}, {}, {}, {},
+                prompt(groups = emptyList()), emptyMap(), null, false, {}, {}, {}, {}, {},
                 { s, t -> picks += s to t },
             )
         }
@@ -113,7 +113,7 @@ class ChapterTranslatePromptUiTest {
 
     @Test
     fun checking_showsProgress() = runComposeUiTest {
-        setContent { ChapterTranslatePrompt(prompt(checking = true), emptyMap(), null, false, {}, {}, {}, {}, { _, _ -> }) }
+        setContent { ChapterTranslatePrompt(prompt(checking = true), emptyMap(), null, false, {}, {}, {}, {}, {}, { _, _ -> }) }
         onNodeWithTag(CHAPTER_PROMPT_CHECKING_TAG).assertIsDisplayed()
     }
 }

@@ -67,6 +67,7 @@ internal fun ChapterTranslatePromptHost(
     requests: ChapterTranslateRequests,
     asDialog: Boolean,
     onOpenTranslationSettings: () -> Unit,
+    onOpenTranslationModels: () -> Unit,
 ) {
     val prompt by requests.prompt.collectAsState()
     val progress by requests.modelProgress.collectAsState()
@@ -84,6 +85,10 @@ internal fun ChapterTranslatePromptHost(
                 requests.dismiss()
                 onOpenTranslationSettings()
             },
+            onOpenTranslationModels = {
+                requests.dismiss()
+                onOpenTranslationModels()
+            },
             onLanguages = requests::setLanguages,
         )
     }
@@ -91,7 +96,8 @@ internal fun ChapterTranslatePromptHost(
 
 /**
  * "Translate Chapter 22 · Downloads the chapter and translates it · Japanese → English", with
- * what is missing: no target or translator (a link to settings) or page models (Download rows).
+ * what is missing: no target (a link to the Translation page), no translator (a link to Translation
+ * models) or page models (Download rows).
  * Translate stays disabled until nothing is missing.
  */
 @OptIn(ExperimentalMaterial3Api::class)
@@ -105,6 +111,7 @@ internal fun ChapterTranslatePrompt(
     onTranslate: () -> Unit,
     onCancel: () -> Unit,
     onOpenTranslationSettings: () -> Unit,
+    onOpenTranslationModels: () -> Unit,
     onLanguages: (source: String?, target: String) -> Unit,
 ) {
     val translate = @Composable {
@@ -121,7 +128,7 @@ internal fun ChapterTranslatePrompt(
             title = { PromptTitle(prompt) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PromptBody(prompt, progress, error, onDownload, onOpenTranslationSettings, onLanguages)
+                    PromptBody(prompt, progress, error, onDownload, onOpenTranslationSettings, onOpenTranslationModels, onLanguages)
                 }
             },
             confirmButton = translate,
@@ -144,7 +151,7 @@ internal fun ChapterTranslatePrompt(
                     .padding(bottom = 24.dp),
             ) {
                 PromptTitle(prompt)
-                PromptBody(prompt, progress, error, onDownload, onOpenTranslationSettings, onLanguages)
+                PromptBody(prompt, progress, error, onDownload, onOpenTranslationSettings, onOpenTranslationModels, onLanguages)
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     modifier = Modifier.fillMaxWidth(),
@@ -180,6 +187,7 @@ private fun PromptBody(
     error: String?,
     onDownload: (ModelFile) -> Unit,
     onOpenTranslationSettings: () -> Unit,
+    onOpenTranslationModels: () -> Unit,
     onLanguages: (source: String?, target: String) -> Unit,
 ) {
     Text(
@@ -191,8 +199,8 @@ private fun PromptBody(
     if (pair == null) {
         Need(
             title = "No language to translate to",
-            body = "Pick one in Translation models.",
-            button = "Open Translation models",
+            body = "Pick one on the Translation page.",
+            button = "Open Translation settings",
             onClick = onOpenTranslationSettings,
         )
         return
@@ -201,9 +209,9 @@ private fun PromptBody(
     if (!prompt.engineReady) {
         Need(
             title = "No translator set up",
-            body = "Pick Ollama or a custom server on the Translation page. Page text is sent there; images stay on this device.",
-            button = "Open Translation settings",
-            onClick = onOpenTranslationSettings,
+            body = "Pick Ollama or a custom server in Translation models. Page text is sent there; images stay on this device.",
+            button = "Open Translation models",
+            onClick = onOpenTranslationModels,
         )
     }
     if (prompt.missing.isNotEmpty()) {
