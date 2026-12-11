@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,8 +44,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -57,7 +58,6 @@ import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearWavyProgressIndicator
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
@@ -66,9 +66,9 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -89,7 +89,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.ModelState
-import com.programmersbox.kmpuiviews.domain.TranslationLanguage
 import com.programmersbox.kmpuiviews.domain.TranslationModel
 import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
@@ -98,7 +97,6 @@ import otakuworld.kmpuiviews.generated.resources.translation_after_delete
 import otakuworld.kmpuiviews.generated.resources.translation_bulk_body
 import otakuworld.kmpuiviews.generated.resources.translation_bulk_summary
 import otakuworld.kmpuiviews.generated.resources.translation_built_in
-import otakuworld.kmpuiviews.generated.resources.translation_cd_back
 import otakuworld.kmpuiviews.generated.resources.translation_cd_cancel_download
 import otakuworld.kmpuiviews.generated.resources.translation_cd_clear_search
 import otakuworld.kmpuiviews.generated.resources.translation_cd_delete
@@ -124,7 +122,6 @@ import otakuworld.kmpuiviews.generated.resources.translation_search_languages
 import otakuworld.kmpuiviews.generated.resources.translation_select
 import otakuworld.kmpuiviews.generated.resources.translation_select_all
 import otakuworld.kmpuiviews.generated.resources.translation_selected_count
-import otakuworld.kmpuiviews.generated.resources.translation_translate_into
 import otakuworld.kmpuiviews.generated.resources.translation_used_by_every
 import otakuworld.kmpuiviews.generated.resources.translation_used_days_ago
 import otakuworld.kmpuiviews.generated.resources.translation_used_today
@@ -204,44 +201,6 @@ internal fun LanguageSearchField(
         ),
         modifier = modifier.fillMaxWidth(),
     )
-}
-
-// ---------- target card ----------
-
-@Composable
-internal fun TargetLanguageCard(
-    target: TranslationLanguage,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(20.dp),
-        color = MaterialTheme.colorScheme.primaryContainer,
-        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-        modifier = modifier.fillMaxWidth(),
-    ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            modifier = Modifier.padding(start = 16.dp, top = 14.dp, bottom = 14.dp, end = 12.dp),
-        ) {
-            Column(Modifier.weight(1f)) {
-                Text(
-                    stringResource(Res.string.translation_translate_into),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = LocalContentColor.current.copy(alpha = 0.8f),
-                )
-                AnimatedContent(
-                    targetState = target.englishName,
-                    transitionSpec = {
-                        (fadeIn() + slideInVertically { it / 2 }) togetherWith (fadeOut() + slideOutVertically { -it / 2 })
-                    },
-                    label = "target",
-                ) { Text(it, style = MaterialTheme.typography.titleLarge) }
-            }
-            Icon(Icons.Default.ChevronRight, null)
-        }
-    }
 }
 
 // ---------- storage meter ----------
@@ -845,32 +804,28 @@ internal fun LanguagePicker(
     targetCode: String,
     query: String,
     onQueryChange: (String) -> Unit,
-    onBack: () -> Unit,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** The host scaffold's padding; the list adds its own side and bottom spacing. */
+    contentPadding: PaddingValues = PaddingValues(),
+    /** False where picking doesn't download a model (no model handler, e.g. desktop Ollama/Custom). */
+    showDownloadNote: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
         modifier = modifier,
     ) {
-        item(key = "picker-header") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .animateItem()
-                    .padding(bottom = 8.dp),
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.translation_cd_back))
-                }
-                Text(stringResource(Res.string.translation_translate_into), style = MaterialTheme.typography.titleLarge)
-            }
-        }
         item(key = "picker-search") {
             LanguageSearchField(query = query, onQueryChange = onQueryChange, modifier = Modifier.animateItem())
         }
-        item(key = "picker-note") {
+        if (showDownloadNote) item(key = "picker-note") {
             Text(
                 stringResource(Res.string.translation_picker_note),
                 style = MaterialTheme.typography.bodySmall,
@@ -885,7 +840,8 @@ internal fun LanguagePicker(
             val meta = if (model.state is ModelState.Downloaded) {
                 stringResource(Res.string.translation_picker_downloaded, model.language.nativeName)
             } else {
-                "${model.language.nativeName} · ${formatModelSize(model.sizeBytes ?: 0L, model.sizeIsEstimate)}"
+                model.sizeBytes?.let { "${model.language.nativeName} · ${formatModelSize(it, model.sizeIsEstimate)}" }
+                    ?: model.language.nativeName
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

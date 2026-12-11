@@ -50,6 +50,10 @@ sealed class Screen(val route: String) : NavKey {
         @Serializable
         data object Translation : Screen("translation")
 
+        /** The Translation models page: language packs and engines. */
+        @Serializable
+        data object TranslationModels : Screen("translation_models")
+
         @Serializable
         data object Appearance : Screen("appearance")
 

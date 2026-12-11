@@ -74,6 +74,8 @@ interface NavigationActions {
     fun sources()
     fun integrations()
     fun translationSettings()
+    fun translationModels()
+    fun navigateTo(key: NavKey)
     fun appearance()
     fun colors()
     fun behaviorSettings()

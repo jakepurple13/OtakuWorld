@@ -10,9 +10,9 @@ import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.isAutoDetect
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
+import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
-import com.programmersbox.manga.pagetranslate.reader.SetupNeed
 import com.programmersbox.manga.pagetranslate.reader.scriptsFor
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -34,6 +34,10 @@ data class ChapterRequest(
 
 /** The pair and style a chapter job is fixed to. [source] null = auto-detect; [target] is normalized. */
 data class ChapterPair(val source: String?, val target: String, val style: LetterStyle)
+
+/** A pair from picked language codes: both normalized, an auto-detect source as null. */
+fun pickedPair(source: String?, target: String, style: LetterStyle): ChapterPair =
+    ChapterPair(source?.normalizeLang()?.takeUnless { it.isAutoDetect() }, target.normalizeLang(), style)
 
 sealed interface ChapterProgress {
     /** [done] of [total] pages are translated or skipped. */
@@ -64,24 +68,18 @@ class ChapterTranslator(
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     /**
-     * The reader's pair for [itemUrl]: the title's remembered source (else [sourceLang], else
-     * auto-detect), the title's target else the global one, and the title's style. Null when
-     * no target is set anywhere.
+     * The pair a Translate chapter run starts from: auto-detect to the global target, in the
+     * title's style. Null when no global target is set.
      */
-    suspend fun pairFor(itemUrl: String, sourceLang: String?): ChapterPair? {
+    suspend fun defaultPair(itemUrl: String): ChapterPair? {
         val title = withContext(io) { prefs.get(itemUrl) }
-        val global = settings.translationTargetLanguage.get().normalizeLang().ifEmpty { null }
-        val target = title?.target?.normalizeLang()?.ifEmpty { null } ?: global ?: return null
-        val source = (title?.source ?: sourceLang)?.normalizeLang()?.takeUnless { it.isAutoDetect() }
-        return ChapterPair(source, target, title?.style ?: LetterStyle())
+        val target = settings.translationTargetLanguage.get().normalizeLang().ifEmpty { null } ?: return null
+        return ChapterPair(source = null, target = target, style = title?.style ?: LetterStyle())
     }
 
-    /** What stops a chapter before it starts: no target, or models missing for the pair's script. */
-    suspend fun setupNeed(itemUrl: String, sourceLang: String?): SetupNeed? {
-        val pair = pairFor(itemUrl, sourceLang) ?: return SetupNeed.Language
-        val missing = withContext(io) { scriptsFor(pair.source).flatMap { models.missing(it) }.distinctBy { it.name } }
-        return if (missing.isEmpty()) null else SetupNeed.Models(missing)
-    }
+    /** Models still missing to read [source] (null = auto-detect, which may need every reader). */
+    suspend fun missingFor(source: String?): List<ModelFile> =
+        withContext(io) { scriptsFor(source).flatMap { models.missing(it) }.distinctBy { it.name } }
 
     /**
      * Translates [request]'s pages in order for [pair]. A retryable page failure stops the

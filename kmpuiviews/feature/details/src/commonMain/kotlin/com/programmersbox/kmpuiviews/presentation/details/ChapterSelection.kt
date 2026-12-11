@@ -16,7 +16,6 @@ import androidx.compose.animation.scaleOut
 import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -46,12 +45,10 @@ import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -65,9 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.ChapterWatched
@@ -76,6 +70,8 @@ import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.isRunning
 import com.programmersbox.kmpuiviews.presentation.components.AnimatedSelectedText
+import com.programmersbox.kmpuiviews.presentation.components.SelectionTranslateMode
+import com.programmersbox.kmpuiviews.presentation.components.TranslateActionButton
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
@@ -83,8 +79,6 @@ import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.clear_selection
 
 enum class SelectionDownloadMode { Hidden, Download, Delete }
-
-enum class SelectionTranslateMode { Hidden, Translate, Cancel }
 
 data class ChapterSelectionUiState(
     val count: Int,
@@ -344,13 +338,13 @@ fun ChapterSelectionToolbarHost(
                     enter = expandHorizontally() + fadeIn(),
                     exit = shrinkHorizontally() + fadeOut()
                 ) {
-                    TranslateSelectionButton(
+                    TranslateActionButton(
                         mode = state.translateMode,
                         count = state.count,
                         onClick = {
-                            if (selected.isEmpty()) return@TranslateSelectionButton
+                            if (selected.isEmpty()) return@TranslateActionButton
                             when (state.translateMode) {
-                                SelectionTranslateMode.Translate -> detailsActions.onTranslate(selected)
+                                SelectionTranslateMode.Translate -> detailsActions.onTranslate(selected, false)
                                 SelectionTranslateMode.Cancel -> {
                                     selected.forEach(detailsActions.onCancelTranslate)
                                     showMessage(
@@ -361,6 +355,11 @@ fun ChapterSelectionToolbarHost(
 
                                 SelectionTranslateMode.Hidden -> Unit
                             }
+                            selection.onClear()
+                        },
+                        onLongClick = {
+                            if (selected.isEmpty()) return@TranslateActionButton
+                            detailsActions.onTranslate(selected, true)
                             selection.onClear()
                         },
                         modifier = Modifier.padding(start = 4.dp),
@@ -469,51 +468,6 @@ fun ChapterSelectionToolbarHost(
                     Icon(Icons.Default.Flip, "Invert selection")
                 }
             }
-        }
-    }
-}
-
-private val CancelTranslateContainer = Color(0xFF3A3524)
-
-/** Lemon 文A, as on the reader's button; becomes a close icon when every selected chapter is already running. */
-@Composable
-private fun TranslateSelectionButton(
-    mode: SelectionTranslateMode,
-    count: Int,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val cancel = mode == SelectionTranslateMode.Cancel
-    val container by animateColorAsState(
-        if (cancel) CancelTranslateContainer else TranslateLemon,
-        label = "translateContainer"
-    )
-    val content by animateColorAsState(
-        if (cancel) TranslateLemon else TranslateLemonInk,
-        label = "translateContent"
-    )
-    val label = when {
-        cancel -> "Cancel translation"
-        count > 1 -> "Translate $count chapters"
-        else -> "Translate chapter"
-    }
-    FilledIconButton(
-        onClick = onClick,
-        colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
-        modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
-    ) {
-        AnimatedContent(
-            targetState = cancel,
-            transitionSpec = {
-                // Cancel rises in from below; Translate drops back from above
-                val direction = if (targetState) 1 else -1
-                slideInVertically { direction * it } + fadeIn() togetherWith
-                    slideOutVertically { -direction * it } + fadeOut()
-            },
-            label = "translateMode",
-        ) { isCancel ->
-            if (isCancel) Icon(Icons.Default.Close, null)
-            else Text("文A", fontWeight = FontWeight.Bold)
         }
     }
 }

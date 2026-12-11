@@ -343,7 +343,11 @@ private fun LanguageButton(label: String, value: String, tag: String, onClick: (
 
 /** Auto-detect first, then the languages the built-in readers handle. */
 @Composable
-internal fun FromList(languages: PageLanguages, onPick: (String?) -> Unit) {
+internal fun FromList(
+    languages: PageLanguages,
+    autoLabel: String = "Auto-detect",
+    onPick: (String?) -> Unit,
+) {
     val codes = remember { builtInReaderLanguages.sortedBy(::languageName) }
     // A pick is applied together with a target; without one there is nothing to apply it to.
     val enabled = languages.target != null
@@ -359,7 +363,7 @@ internal fun FromList(languages: PageLanguages, onPick: (String?) -> Unit) {
         LazyColumn(Modifier.heightIn(max = 240.dp)) {
             item(key = AUTO_DETECT_KEY) {
                 OptionRow(
-                    text = "Auto-detect",
+                    text = autoLabel,
                     selected = languages.source == null,
                     tag = FROM_OPTION_TAG + AUTO_DETECT_KEY,
                     onClick = { onPick(null) },
@@ -462,7 +466,7 @@ internal fun toListRows(query: String, recent: List<String>): List<ToRow> {
 }
 
 @Composable
-private fun OptionRow(
+internal fun OptionRow(
     text: String,
     selected: Boolean,
     tag: String,

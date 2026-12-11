@@ -50,6 +50,7 @@ object CoreTabKeyProvider : TabKeyProvider {
         Screen.Settings.Integrations,
         Screen.Settings.Ai,
         Screen.Settings.Translation,
+        Screen.Settings.TranslationModels,
         Screen.Settings.Appearance,
         Screen.Settings.Behavior,
         Screen.Settings.Layout,

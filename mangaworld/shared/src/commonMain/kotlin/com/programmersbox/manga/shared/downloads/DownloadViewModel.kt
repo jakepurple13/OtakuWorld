@@ -3,8 +3,10 @@ package com.programmersbox.manga.shared.downloads
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.manga.shared.translate.ChapterTranslateRequests
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
 import kotlinx.coroutines.NonCancellable
@@ -29,6 +31,7 @@ class DownloadViewModel(
     private val downloadedMediaHandler: DownloadedMediaHandler,
     private val mangaDownloadManager: MangaDownloadManager,
     private val favoritesRepository: FavoritesRepository,
+    private val translation: ChapterTranslateRequests?,
 ) : ViewModel() {
 
     val fileList = downloadedMediaHandler
@@ -114,6 +117,27 @@ class DownloadViewModel(
             initialValue = emptyMap()
         )
 
+    /** This build translates pages, so the selection bar shows Translate. */
+    val canTranslate: Boolean = translation?.available == true
+
+    /** Translation state per chapter folder with a sidecar: queue rows, else what the folder's store holds. */
+    val translationStates: StateFlow<Map<String, ChapterTranslationUiState>> = (
+        translation?.let { t ->
+            val folders = sidecars
+                .map { s -> s.mapNotNull { (folder, sidecar) -> sidecar?.let { it.chapterUrl to folder } }.toMap() }
+                .distinctUntilChanged()
+            combine(t.observeFolderStates(folders), sidecars) { states, s ->
+                s.mapNotNull { (folder, sidecar) -> sidecar?.let { states[it.chapterUrl] }?.let { folder to it } }.toMap()
+            }
+        } ?: flowOf(emptyMap())
+        )
+        .distinctUntilChanged()
+        .stateIn(
+            scope = viewModelScope,
+            started = SharingStarted.WhileSubscribed(5_000),
+            initialValue = emptyMap()
+        )
+
     val activeDownloads = mangaDownloadManager
         .observeDownloads()
         .stateIn(
@@ -153,9 +177,22 @@ class DownloadViewModel(
         mangaDownloadManager.cancelDownload(chapterUrl)
     }
 
+    /** Translates the chapters in [selection] that have a sidecar; [pick] opens the language sheet (a hold). */
+    fun translateSelected(selection: Set<String>, pick: Boolean) {
+        val translation = translation ?: return
+        val plan = planTranslate(selection, fileList.value, sidecars.value)
+        if (plan.groups.isEmpty()) translation.notifyNothingToTranslate(plan.skippedNoSource)
+        else translation.requestGroups(plan.groups, pick, downloaded = true, skippedNoSource = plan.skippedNoSource)
+    }
+
+    fun cancelTranslation(selection: Set<String>) {
+        val translation = translation ?: return
+        selection.mapNotNull { sidecars.value[it]?.chapterUrl }.distinct().forEach(translation::cancel)
+    }
+
     fun delete(downloadedChapters: DownloadedChapters) {
         viewModelScope.launch(Dispatchers.IO) {
-            downloadedMediaHandler.delete(downloadedChapters)
+            cancelThenDelete(listOf(listOf(downloadedChapters)), sidecars.value, translation, downloadedMediaHandler::delete)
         }
     }
 
@@ -166,7 +203,7 @@ class DownloadViewModel(
     fun deleteChapters(chapters: List<List<DownloadedChapters>>, afterMillis: Long = 0) {
         viewModelScope.launch(Dispatchers.IO + NonCancellable) {
             delay(afterMillis)
-            chapters.forEach { pages -> pages.forEach(downloadedMediaHandler::delete) }
+            cancelThenDelete(chapters, sidecars.value, translation, downloadedMediaHandler::delete)
         }
     }
 

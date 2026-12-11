@@ -21,6 +21,9 @@ interface ChapterTranslateQueue {
     /** Stops a queued or running chapter (finished pages stay in its store) and drops its row. */
     fun cancel(chapterUrl: String)
 
+    /** [cancel], returning once the chapter is out of the queue. */
+    suspend fun cancelNow(chapterUrl: String) = cancel(chapterUrl)
+
     /** Drops the rows of chapters that finished translating. */
     fun clearFinished()
 

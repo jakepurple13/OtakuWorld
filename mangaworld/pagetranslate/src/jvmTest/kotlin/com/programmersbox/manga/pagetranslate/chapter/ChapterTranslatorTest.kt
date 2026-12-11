@@ -22,7 +22,6 @@ import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifestSpec
 import com.programmersbox.manga.pagetranslate.models.ModelStore
-import com.programmersbox.manga.pagetranslate.reader.SetupNeed
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
@@ -350,32 +349,35 @@ class ChapterTranslatorTest {
     }
 
     @Test
-    fun pairFor_usesRememberedTitlePair_elseSourceLang_elseGlobalTarget() = runTest {
-        val s = Setup(this, listOf("あ"), globalTarget = "EN_us")
+    fun defaultPair_isAutoDetectToGlobalTarget() = runTest {
+        val s = Setup(this, listOf("あ"), globalTarget = "en")
         val style = LetterStyle(size = 0.6f, sfx = false)
-        s.prefs.set("remembered", TitleTranslation(enabled = true, source = "KO", target = "es", style = style))
-        s.prefs.set("auto", TitleTranslation(enabled = false, source = TitleTranslation.AUTO_DETECT, target = "fr"))
-        s.prefs.set("notRemembered", TitleTranslation(enabled = false, source = null, target = null, style = style, remember = false))
+        s.prefs.set("item", TitleTranslation(enabled = true, source = "ja", target = "es", style = style))
 
-        assertEquals(ChapterPair("ko", "es", style), s.translatorUnderTest.pairFor("remembered", "ja"))
-        assertEquals(ChapterPair(null, "fr", LetterStyle()), s.translatorUnderTest.pairFor("auto", "ja"))
-        assertEquals(ChapterPair("ja", "en-us", style), s.translatorUnderTest.pairFor("notRemembered", "ja"))
-        assertEquals(ChapterPair("ja", "en-us", LetterStyle()), s.translatorUnderTest.pairFor("unknown", "ja"))
-        // Mihon's multi-language sources: auto-detect.
-        assertEquals(ChapterPair(null, "en-us", LetterStyle()), s.translatorUnderTest.pairFor("unknown", "all"))
-        assertEquals(ChapterPair(null, "en-us", LetterStyle()), s.translatorUnderTest.pairFor("unknown", null))
+        assertEquals(ChapterPair(null, "en", style), s.translatorUnderTest.defaultPair("item"))
+        assertEquals(ChapterPair(null, "en", LetterStyle()), s.translatorUnderTest.defaultPair("unknown"))
     }
 
     @Test
-    fun setupNeed_missingModels_listsThem() = runTest {
-        val s = Setup(this, listOf("あ"), modelFiles = listOf("det", "paddle"))
-        assertEquals(SetupNeed.Models(listOf(file("bub.onnx"), file("ja.onnx"), file("clean.onnx"))), s.translatorUnderTest.setupNeed("item", "ja"))
-        // Auto-detect may need either reader.
+    fun missingFor_null_needsEveryScript() = runTest {
+        val s = Setup(this, listOf("あ"), modelFiles = emptyList())
+        // Japanese needs det, bub, ja, clean; PaddleBuiltIn adds paddle.
         assertEquals(
-            SetupNeed.Models(listOf(file("bub.onnx"), file("ja.onnx"), file("clean.onnx"))),
-            s.translatorUnderTest.setupNeed("item", null),
+            setOf("det.onnx", "bub.onnx", "ja.onnx", "paddle.onnx", "clean.onnx"),
+            s.translatorUnderTest.missingFor(null).map { it.name }.toSet(),
         )
-        val ready = Setup(this, listOf("あ"))
-        assertNull(ready.translatorUnderTest.setupNeed("item", "ja"))
+        assertEquals(5, s.translatorUnderTest.missingFor(null).size)
+        assertEquals(
+            setOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx"),
+            s.translatorUnderTest.missingFor("ja").map { it.name }.toSet(),
+        )
+    }
+
+    @Test
+    fun pickedPair_normalizes_autoDetectSourceIsNull() {
+        val style = LetterStyle()
+        assertEquals(ChapterPair("ja", "en-us", style), pickedPair(" JA ", "EN_us", style))
+        assertEquals(ChapterPair(null, "es", style), pickedPair("all", "es", style))
+        assertEquals(ChapterPair(null, "es", style), pickedPair(null, "es", style))
     }
 }

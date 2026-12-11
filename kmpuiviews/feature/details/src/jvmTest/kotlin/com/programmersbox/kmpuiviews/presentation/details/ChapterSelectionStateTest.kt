@@ -4,6 +4,7 @@ import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
+import com.programmersbox.kmpuiviews.presentation.components.SelectionTranslateMode
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse

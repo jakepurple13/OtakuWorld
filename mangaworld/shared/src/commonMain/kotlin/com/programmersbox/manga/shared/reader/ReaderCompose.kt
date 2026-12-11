@@ -577,6 +577,10 @@ private fun ReadViewContent(
                     translation.dismissSetup()
                     navActions.translationSettings()
                 },
+                onOpenTranslationModels = {
+                    translation.dismissSetup()
+                    navActions.translationModels()
+                },
             )
         }
     }

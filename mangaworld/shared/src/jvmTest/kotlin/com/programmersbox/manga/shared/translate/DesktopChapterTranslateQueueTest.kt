@@ -9,6 +9,9 @@ import com.programmersbox.manga.pagetranslate.chapter.ChapterRequest
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -16,6 +19,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -250,5 +254,39 @@ class DesktopChapterTranslateQueueTest {
         runCurrent()
         assertEquals(listOf(ChapterTranslationUiState.Translating(1, 2)), queue.observe().first().map { it.state })
         assertEquals(2, fakes.requests.size)
+    }
+
+    @Test
+    fun cancelNow_returnsAfterTheRunningTranslateHasEnded() = runTest {
+        val fakes = Fakes().apply { downloaded += "https://m/1" }
+        val log = mutableListOf<String>()
+        val queue = DesktopChapterTranslateQueue(
+            scope = backgroundScope,
+            download = { c, _, _ -> fakes.download(c) },
+            folderOf = { c, _ -> fakes.folderOf(c) },
+            translate = { _, _ ->
+                flow {
+                    emit(ChapterProgress.Pages(0, 1))
+                    try {
+                        awaitCancellation()
+                    } finally {
+                        // Cleanup that suspends, like a store write: cancelNow must wait it out.
+                        withContext(NonCancellable) { delay(1_000) }
+                        log += "translate ended"
+                    }
+                }
+            },
+            pagesOf = { folder -> listOf("file://$folder/000.png") },
+            io = StandardTestDispatcher(testScheduler),
+        )
+        queue.enqueue(listOf(chapter(1)), "Starlight Witch", "https://m", pair)
+        runCurrent()
+        assertEquals(ChapterTranslationUiState.Translating(0, 1), queue.states()["Chapter 1"])
+
+        queue.cancelNow(chapter(1).url)
+        log += "cancelNow returned"
+
+        assertEquals(listOf("translate ended", "cancelNow returned"), log)
+        assertTrue(queue.observe().first().isEmpty())
     }
 }

@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.transformWhile
 
 internal val chapterSource = FakeApiService()
 internal val jaEn = ChapterPair(source = "ja", target = "en", style = LetterStyle())
+internal val autoEn = ChapterPair(source = null, target = "en", style = LetterStyle())
 
 internal fun chapter(n: Int) = KmpChapterModel("Chapter $n", "https://m/$n", "", "https://m", chapterSource)
 
@@ -25,12 +26,16 @@ internal class FakeChapterQueue : ChapterTranslateQueue {
     val enqueued = mutableListOf<Pair<List<String>, ChapterPair>>()
     val cancelled = mutableListOf<String>()
 
+    /** Ordered log a test can share with other fakes: "cancel:<url>". */
+    val events = mutableListOf<String>()
+
     override fun enqueue(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String, pair: ChapterPair) {
         enqueued += chapters.map { it.url } to pair
     }
 
     override fun cancel(chapterUrl: String) {
         cancelled += chapterUrl
+        events += "cancel:$chapterUrl"
     }
 
     override fun clearFinished() = Unit
@@ -45,16 +50,26 @@ internal class FakeChapterSetup(
     var engine: Boolean = true,
     var seen: Boolean = true,
     var stored: Map<String, String> = emptyMap(),
+    var ask: Boolean = false,
+    /** Missing models by source, else [missing]. */
+    var missingBySource: Map<String?, List<ModelFile>> = emptyMap(),
 ) : ChapterTranslateSetup {
     override var available = true
     var storedReads = 0
 
     /** Thrown by the next [download] instead of a result. */
     var downloadThrows: Exception? = null
+
+    /** Thrown by [missingModels] while set. */
+    var missingThrows: Exception? = null
     val downloads = MutableSharedFlow<ModelDownload>(extraBufferCapacity = 16)
 
-    override suspend fun pairFor(itemUrl: String, sourceLang: String?) = pair
-    override suspend fun missingModels(itemUrl: String, sourceLang: String?) = missing
+    override suspend fun defaultPair(itemUrl: String) = pair
+    override suspend fun missingModels(source: String?): List<ModelFile> {
+        missingThrows?.let { throw it }
+        return missingBySource[source] ?: missing
+    }
+    override suspend fun askEveryTime() = ask
     override suspend fun engineReady() = engine
     override suspend fun promptSeen() = seen
     override suspend fun markPromptSeen() {

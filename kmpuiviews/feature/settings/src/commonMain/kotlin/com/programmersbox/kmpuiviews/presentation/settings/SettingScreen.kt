@@ -26,6 +26,7 @@ import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Source
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.ExpandedFullScreenSearchBar
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -41,6 +42,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSearchBarState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -50,7 +52,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.rememberViewModelStoreOwner
+import com.programmersbox.datastore.ChapterLanguageMode
+import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.appVersion
+import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.platform
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -59,6 +64,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGr
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.search.SettingsScreenDisplayNames
 import com.programmersbox.kmpuiviews.presentation.settings.search.SettingsSearchViewModel
+import com.programmersbox.kmpuiviews.translation.TranslationHubOptions
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.modifiers.staggerIn
@@ -66,6 +72,8 @@ import com.programmersbox.kmpuiviews.versionCode
 import com.programmersbox.supabaseintegration.ui.SyncIconComposable
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
+import org.koin.compose.getKoin
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.currentVersion
@@ -213,6 +221,25 @@ fun SettingScreen(
                         },
                         leadingContent = { Icon(Icons.Default.DataObject, null) },
                         onClick = navigationActions::integrations,
+                    )
+                    segmentedListItem(
+                        content = { Text("Translation") },
+                        leadingContent = { Icon(Icons.Default.Translate, null) },
+                        supportingContent = {
+                            val handling: NewSettingsHandling = koinInject()
+                            val targetCode by handling.translationTargetLanguage.rememberPreference()
+                            val mode by handling.chapterLanguageMode.rememberPreference()
+                            val options = getKoin().getOrNull<TranslationHubOptions>() ?: TranslationHubOptions()
+                            val target = TranslationLanguages.byCode(targetCode)?.englishName ?: "English"
+                            Text(
+                                "Translate to $target" + when {
+                                    !options.chapterLanguageMode -> ""
+                                    mode == ChapterLanguageMode.AskEveryTime -> " · Ask every time"
+                                    else -> " · Hold to pick"
+                                }
+                            )
+                        },
+                        onClick = navigationActions::translationSettings,
                     )
                     segmentedListItem(
                         content = {

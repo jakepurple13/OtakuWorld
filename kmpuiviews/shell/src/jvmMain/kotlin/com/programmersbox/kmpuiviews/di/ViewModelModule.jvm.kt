@@ -27,5 +27,5 @@ actual fun platformViewModels(): Module = module {
         )
     }
     // A settings detail pane, like the other Screen.Settings.* entries (Nav3Graph's detailEntry).
-    navigation<Screen.Settings.Translation>(metadata = ListDetailSceneStrategy.detailPane(SettingsSceneKey)) { DesktopTranslationScreen() }
+    navigation<Screen.Settings.TranslationModels>(metadata = ListDetailSceneStrategy.detailPane(SettingsSceneKey)) { DesktopTranslationScreen() }
 }

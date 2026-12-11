@@ -349,6 +349,7 @@ class TranslateOverlayUiTest {
                 need = SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()),
                 translation = fake,
                 onOpenTranslationSettings = {},
+                onOpenTranslationModels = {},
             )
         }
         onNodeWithText("Auto-detect").assertIsDisplayed()
@@ -366,6 +367,7 @@ class TranslateOverlayUiTest {
                 need = SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()),
                 translation = fake,
                 onOpenTranslationSettings = {},
+                onOpenTranslationModels = {},
             )
         }
         onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
@@ -381,20 +383,44 @@ class TranslateOverlayUiTest {
 
 
     @Test
-    fun setup_noEngine_linksToTranslationSettings() = runComposeUiTest {
-        var opened = 0
+    fun setup_noEngine_linksToTranslationModels() = runComposeUiTest {
+        var settings = 0
+        var models = 0
         setContent {
-            TranslateSetupContent(need = SetupNeed.NoEngine, translation = FakeTranslation(), onOpenTranslationSettings = { opened++ })
+            TranslateSetupContent(
+                need = SetupNeed.NoEngine,
+                translation = FakeTranslation(),
+                onOpenTranslationSettings = { settings++ },
+                onOpenTranslationModels = { models++ },
+            )
+        }
+        onNodeWithText("Open Translation models").performClick()
+        assertEquals(1, models)
+        assertEquals(0, settings)
+    }
+
+    @Test
+    fun setup_noLanguage_linksToTranslationSettings() = runComposeUiTest {
+        var settings = 0
+        var models = 0
+        setContent {
+            TranslateSetupContent(
+                need = SetupNeed.Language,
+                translation = FakeTranslation(),
+                onOpenTranslationSettings = { settings++ },
+                onOpenTranslationModels = { models++ },
+            )
         }
         onNodeWithText("Open Translation settings").performClick()
-        assertEquals(1, opened)
+        assertEquals(1, settings)
+        assertEquals(0, models)
     }
 
     @Test
     fun setup_models_listsFilesWithSizeAndLicence() = runComposeUiTest {
         val files = listOf(ModelFile("det.onnx", 10_502_045, "x", "GPL-3.0"), ModelFile("clean.onnx", 9_198_267, "x", "Apache-2.0"))
         setContent {
-            TranslateSetupContent(need = SetupNeed.Models(files), translation = FakeTranslation(), onOpenTranslationSettings = {})
+            TranslateSetupContent(need = SetupNeed.Models(files), translation = FakeTranslation(), onOpenTranslationSettings = {}, onOpenTranslationModels = {})
         }
         onNodeWithText("det.onnx").assertIsDisplayed()
         onNodeWithText("10.5 MB · GPL-3.0").assertIsDisplayed()

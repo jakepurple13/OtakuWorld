@@ -131,7 +131,7 @@ class FakeKmpGenericInfo : KmpGenericInfo {
     /** Chapter translation calls, e.g. "translate:<url>,<url>" and "cancelTranslate:<url>". */
     val calls = mutableListOf<String>()
 
-    override fun translateChapters(chapters: List<KmpChapterModel>, infoModel: KmpInfoModel) {
+    override fun translateChapters(chapters: List<KmpChapterModel>, infoModel: KmpInfoModel, pick: Boolean) {
         calls += "translate:" + chapters.joinToString(",") { it.url }
     }
 
