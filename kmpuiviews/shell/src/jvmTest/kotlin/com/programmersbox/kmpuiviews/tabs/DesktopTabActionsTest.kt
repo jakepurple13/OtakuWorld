@@ -275,4 +275,15 @@ class DesktopTabActionsTest {
 
         onNodeWithText("Open in new tab").assertDoesNotExist()
     }
+
+    @Test
+    fun contextMenuKey_opensMenu() = runComposeUiTest {
+        showItem(extra = listOf(TabMenuEntry("Translate this chapter", {})))
+        onNodeWithTag("item").requestFocus()
+        onNodeWithTag("item").performKeyInput { pressKey(Key(java.awt.event.KeyEvent.VK_CONTEXT_MENU)) }
+        waitForIdle()
+
+        onNodeWithText("Open in new tab").assertIsDisplayed()
+        onNodeWithText("Translate this chapter").assertIsDisplayed()
+    }
 }

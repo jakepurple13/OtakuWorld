@@ -188,4 +188,24 @@ class ChapterSelectionStateTest {
         val other = chapters[0].copy(url = "https://example.com/missing")
         assertEquals(emptyList(), nextChaptersInReadingOrder(chapters, other))
     }
+
+    @Test
+    fun nextChaptersToTranslate_dropsTranslated_withoutRefill() {
+        val states = mapOf(
+            chapters[5].url to ChapterTranslationUiState.Translated("en"),
+            chapters[2].url to ChapterTranslationUiState.Translated("en"),
+            chapters[6].url to ChapterTranslationUiState.Failed("timeout"),
+        )
+        // Window 7..3; 5 is dropped and 2 (outside the window) is not pulled in.
+        assertEquals(
+            listOf(7, 6, 4, 3).map(chapters::get),
+            nextChaptersToTranslate(chapters, chapters[7], states),
+        )
+    }
+
+    @Test
+    fun nextChaptersToTranslate_allTranslated_isEmpty() {
+        val states = (3..7).associate { chapters[it].url to ChapterTranslationUiState.Translated("en") }
+        assertEquals(emptyList(), nextChaptersToTranslate(chapters, chapters[7], states))
+    }
 }

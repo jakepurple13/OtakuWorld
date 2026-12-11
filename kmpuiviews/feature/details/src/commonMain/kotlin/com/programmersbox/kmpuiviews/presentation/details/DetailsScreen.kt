@@ -375,9 +375,7 @@ private fun DetailsScreenInternal(
                                 },
                                 onTranslate = { chapters -> genericInfo.translateChapters(chapters, infoModel) },
                                 onTranslateNext = { from ->
-                                    // Already translated chapters are skipped
-                                    val next = nextChaptersInReadingOrder(target.info.chapters, from)
-                                        .filter { details.translationStates[it.url] !is ChapterTranslationUiState.Translated }
+                                    val next = nextChaptersToTranslate(target.info.chapters, from, details.translationStates)
                                     if (next.isEmpty()) notifier.info("Those chapters are already translated")
                                     else genericInfo.translateChapters(next, infoModel)
                                 },

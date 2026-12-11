@@ -142,6 +142,17 @@ fun nextChaptersInReadingOrder(all: List<KmpChapterModel>, from: KmpChapterModel
     return (start downTo maxOf(0, start - count + 1)).map(all::get)
 }
 
+/**
+ * The chapters "Translate next 5" queues: [nextChaptersInReadingOrder] without those already translated. Skipped
+ * chapters are not replaced by later ones, so the window stays [from] and the 4 after it. Empty when all are done.
+ */
+fun nextChaptersToTranslate(
+    all: List<KmpChapterModel>,
+    from: KmpChapterModel,
+    translationStates: Map<String, ChapterTranslationUiState>,
+): List<KmpChapterModel> = nextChaptersInReadingOrder(all, from)
+    .filter { translationStates[it.url] !is ChapterTranslationUiState.Translated }
+
 data class ChapterSelectionActions(
     val selectedUrls: Set<String> = emptySet(),
     val onToggle: (String) -> Unit = {},

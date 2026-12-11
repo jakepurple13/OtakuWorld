@@ -141,7 +141,7 @@ class HistoryDrag {
 }
 
 /** The keyboard's context-menu key. Compose's [Key.Menu] has no AWT key code on desktop. */
-private val ContextMenuKey = Key(java.awt.event.KeyEvent.VK_CONTEXT_MENU)
+internal val ContextMenuKey = Key(java.awt.event.KeyEvent.VK_CONTEXT_MENU)
 
 /**
  * Back or forward button. A click steps; holding it for [HISTORY_HOLD_MS], while a ring fills around it, or a

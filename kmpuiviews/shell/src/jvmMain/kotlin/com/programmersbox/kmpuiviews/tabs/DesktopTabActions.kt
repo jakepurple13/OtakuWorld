@@ -133,11 +133,11 @@ class DesktopTabActions(
         val bounds = remember { Bounds() }
         return this
             .onGloballyPositioned { bounds.rect = it.boundsInWindow() }
-            // Shift+F10 or the Menu key, with focus on or inside the element, opens the same menu. Only for targets
+            // Shift+F10 or the context-menu key, with focus on or inside the element, opens the same menu. Only for targets
             // with app entries, so every other target keeps its keys as before.
             .onPreviewKeyEvent { event ->
                 val opensMenu = currentExtra.isNotEmpty() && event.type == KeyEventType.KeyDown &&
-                    ((event.key == Key.F10 && event.isShiftPressed) || event.key == Key.Menu)
+                    ((event.key == Key.F10 && event.isShiftPressed) || event.key == ContextMenuKey)
                 if (opensMenu) {
                     menu = MenuRequest(bounds.rect, currentOpen, currentMore, currentItem, currentExtra, fromKeyboard = true)
                 }
