@@ -49,12 +49,15 @@ class WorkManagerChapterTranslateQueue(
     // Requests in the FIFO whose work isn't in WorkManager yet: not lost, just being queued.
     private val settingUp = MutableStateFlow<Set<String>>(emptySet())
 
-    /** Download facts per request, counting requests still being set up as not yet running. */
-    internal val downloadFacts: Flow<Map<String, DownloadFact>> =
+    private val downloadFacts: Flow<Map<String, DownloadFact>> =
         workFacts.combine(settingUp) { facts, pending -> pending.associateWith { DownloadFact(running = false) } + facts }
 
     // The latest WorkManager facts, so the runner can read them inside a FIFO edit.
     private val latestWorkFacts = workFacts.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** The values [downloadFactsNow] returns, as they change; the runner waits on them. */
+    internal val downloadFactsChanges: Flow<Map<String, DownloadFact>?> =
+        latestWorkFacts.combine(settingUp) { facts, pending -> facts?.let { pending.associateWith { DownloadFact(running = false) } + it } }
 
     /** Suspends until WorkManager has answered once, so [downloadFactsNow] isn't null. */
     internal suspend fun awaitDownloadFacts() {

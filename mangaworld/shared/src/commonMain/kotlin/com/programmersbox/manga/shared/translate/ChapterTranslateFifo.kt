@@ -121,15 +121,41 @@ sealed interface RunnerStep {
     data object Exit : RunnerStep
 }
 
+/** How long the runner waits with no download running and no download fact changing before it exits. */
+const val RUNNER_WAIT_IDLE_MS = 120_000L
+
+/** While the runner waits: the facts of the Downloading requests, and when a download last ran or a fact last changed. */
+data class WaitActivity(val facts: Map<String, DownloadFact?>, val at: Long)
+
+/**
+ * Pure: the wait's activity at [now]. It starts a wait (null), and moves to [now] when a
+ * Downloading request's download is running or the facts changed (a request joined, left,
+ * started or failed).
+ */
+fun WaitActivity?.withWaitActivity(entries: List<QueuedChapter>, downloads: Map<String, DownloadFact>, now: Long): WaitActivity {
+    val tracked = entries.filter { it.phase == QueuePhase.Downloading }.associate { it.runId to downloads[it.runId] }
+    if (this != null && tracked == facts && tracked.values.none { it?.running == true }) return this
+    return WaitActivity(tracked, now)
+}
+
 /**
  * Pure: the runner's next step. It translates [nextChapter] when there is one; else it waits
  * while a Downloading request is still active (its download failed, or has no work past the
- * set-up grace, means it isn't); else it exits.
+ * set-up grace, means it isn't); else it exits. It also exits when the wait has been idle for
+ * [RUNNER_WAIT_IDLE_MS] (a download held by its network constraint): the entry stays
+ * Downloading, and MarkChapterReadyWorker starts a runner once its download finishes.
  */
-fun runnerStep(entries: List<QueuedChapter>, downloads: Map<String, DownloadFact>, packsAllowed: Boolean): RunnerStep {
+fun runnerStep(
+    entries: List<QueuedChapter>,
+    downloads: Map<String, DownloadFact>,
+    packsAllowed: Boolean,
+    activity: WaitActivity? = null,
+    now: Long = 0,
+): RunnerStep {
     nextChapter(entries, packsAllowed)?.let { return RunnerStep.Run(it) }
     val downloading = entries.firstOrNull { it.phase == QueuePhase.Downloading && it.downloadFailure(downloads) == null }
-    return if (downloading != null) RunnerStep.Wait(downloading) else RunnerStep.Exit
+    val idle = activity != null && now - activity.at >= RUNNER_WAIT_IDLE_MS
+    return if (downloading != null && !idle) RunnerStep.Wait(downloading) else RunnerStep.Exit
 }
 
 /**

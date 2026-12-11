@@ -22,7 +22,8 @@ class ChapterTranslateStore(private val file: File) {
     private val state = MutableStateFlow<List<QueuedChapter>>(emptyList())
     private var loaded = false
 
-    /** True while a runner in this process is draining the FIFO. */
+    /** True while a runner in this process is draining the FIFO. Set under the lock; read outside it as a hint. */
+    @Volatile
     var runnerActive = false
         private set
 

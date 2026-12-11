@@ -203,6 +203,35 @@ class ChapterTranslateFifoTest {
     }
 
     @Test
+    fun runnerStep_waitWithNoDownloadActivityForTwoMinutes_exitsAndKeepsTheEntry() {
+        val held = entry(1, QueuePhase.Downloading)
+        val entries = listOf(held)
+        // Held by its network constraint: enqueued, never running.
+        val enqueued = mapOf("run1" to DownloadFact(running = false))
+
+        val start = null.withWaitActivity(entries, enqueued, now = 1_000)
+        assertEquals(WaitActivity(mapOf("run1" to DownloadFact(running = false)), at = 1_000), start)
+        // Nothing changed: the activity time stays.
+        val later = start.withWaitActivity(entries, enqueued, now = 1_000 + RUNNER_WAIT_IDLE_MS - 1)
+        assertEquals(start, later)
+        assertEquals(RunnerStep.Wait(held), runnerStep(entries, enqueued, packsAllowed = false, later, now = 1_000 + RUNNER_WAIT_IDLE_MS - 1))
+        // Two minutes idle: exit. The entry is left as it is, for MarkChapterReady to bring the runner back.
+        assertEquals(RunnerStep.Exit, runnerStep(entries, enqueued, packsAllowed = false, later, now = 1_000 + RUNNER_WAIT_IDLE_MS))
+
+        // A running download keeps resetting the clock.
+        val running = mapOf("run1" to DownloadFact(running = true))
+        val busy = start.withWaitActivity(entries, running, now = 500_000)
+        assertEquals(500_000, busy.at)
+        assertEquals(900_000, busy.withWaitActivity(entries, running, now = 900_000).at)
+        // A changed fact resets it too (a new request joins, or one fails or starts).
+        val joined = listOf(held, entry(2, QueuePhase.Downloading))
+        val withNew = enqueued + ("run2" to DownloadFact(running = false))
+        assertEquals(700_000, start.withWaitActivity(joined, withNew, now = 700_000).at)
+        // Without a wait in progress there is no idle exit.
+        assertEquals(RunnerStep.Wait(held), runnerStep(entries, enqueued, packsAllowed = false, activity = null, now = Long.MAX_VALUE))
+    }
+
+    @Test
     fun holdWhile_keepsAccepted_releasesTheRest() = runTest {
         val held = MutableStateFlow(setOf("old"))
         val kept = held.holdWhile(setOf("a", "b")) {

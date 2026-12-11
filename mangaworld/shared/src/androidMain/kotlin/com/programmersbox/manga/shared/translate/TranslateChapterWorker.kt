@@ -8,6 +8,7 @@ import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.ConnectivityManager
 import android.os.Build
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -33,8 +34,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
@@ -83,34 +83,48 @@ class TranslateChapterWorker(
 
         val queue = get<ChapterTranslateQueue>() as? WorkManagerChapterTranslateQueue
         var released = false
+        // The current wait's download activity, and the waiting notification shown (chapter, more queued).
+        var activity: WaitActivity? = null
+        var shown: Pair<String, Int>? = null
         try {
             while (true) {
                 val packs = packsAllowed()
                 queue?.awaitDownloadFacts()
-                val (step, parked) = store.edit {
+                val now = SystemClock.elapsedRealtime()
+                val pass = store.edit {
                     val facts = queue?.downloadFactsNow().orEmpty()
                     // Saved as the queue's collector does, so the failure outlives WorkManager's pruning.
                     entries = entries.withDownloadFailures(facts)
-                    val step = runnerStep(entries, facts, packs)
+                    val waiting = activity.withWaitActivity(entries, facts, now)
+                    val step = runnerStep(entries, facts, packs, waiting, now)
                     when (step) {
                         RunnerStep.Exit -> runnerActive = false
                         is RunnerStep.Run -> update(step.chapter.runId) { copy(phase = QueuePhase.Translating, error = null) }
                         is RunnerStep.Wait -> Unit
                     }
-                    step to entries.any { it.phase == QueuePhase.WaitingForWifi }
+                    RunnerPass(step, entries.any { it.phase == QueuePhase.WaitingForWifi }, entries.prunedFinished(), facts, waiting)
                 }
-                when (step) {
+                when (val step = pass.step) {
                     RunnerStep.Exit -> {
                         released = true
-                        if (parked) enqueueRunner(applicationContext, unmetered = true, requiresCharging = tags.contains(TAG_CHARGING))
+                        if (pass.parked) enqueueRunner(applicationContext, unmetered = true, requiresCharging = tags.contains(TAG_CHARGING))
                         break
                     }
 
-                    is RunnerStep.Run -> translateOne(store, step.chapter)
+                    is RunnerStep.Run -> {
+                        activity = null
+                        shown = null
+                        translateOne(store, step.chapter)
+                    }
 
                     is RunnerStep.Wait -> {
-                        notify(RUNNER_NOTIFICATION_ID, downloadingNotification(step.chapter, moreQueued(store, step.chapter)))
-                        awaitChange(store, queue)
+                        activity = pass.activity
+                        val more = moreQueued(store, step.chapter)
+                        if (shown != step.chapter.runId to more) {
+                            shown = step.chapter.runId to more
+                            notify(RUNNER_NOTIFICATION_ID, downloadingNotification(step.chapter, more))
+                        }
+                        awaitChange(store, queue, pass)
                     }
                 }
             }
@@ -122,9 +136,25 @@ class TranslateChapterWorker(
         return Result.success()
     }
 
-    /** Waits, in the foreground service, until the FIFO or a download changes, or for a short poll. */
-    private suspend fun awaitChange(store: ChapterTranslateStore, queue: WorkManagerChapterTranslateQueue?) {
-        val changes = listOfNotNull(store.entries.drop(1), queue?.downloadFacts?.distinctUntilChanged()?.drop(1))
+    /** One pass of the runner loop: its step, and what the step was decided from. */
+    private class RunnerPass(
+        val step: RunnerStep,
+        val parked: Boolean,
+        val entries: List<QueuedChapter>,
+        val facts: Map<String, DownloadFact>,
+        val activity: WaitActivity,
+    )
+
+    /**
+     * Waits, in the foreground service, until the FIFO or the download facts differ from what
+     * [seen] was decided from (the same sources the step reads), or for a short poll that also
+     * lets the idle limit pass.
+     */
+    private suspend fun awaitChange(store: ChapterTranslateStore, queue: WorkManagerChapterTranslateQueue?, seen: RunnerPass) {
+        val changes = listOfNotNull(
+            store.entries.filter { it != seen.entries },
+            queue?.downloadFactsChanges?.filter { it != null && it != seen.facts },
+        )
         withTimeoutOrNull(WAIT_POLL_MS) { changes.merge().first() }
     }
 
