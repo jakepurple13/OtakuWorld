@@ -134,7 +134,8 @@ internal fun ChapterTranslatePrompt(
 
 @Composable
 private fun PromptTitle(prompt: ChapterPrompt) {
-    val name = prompt.chapters.singleOrNull()?.name ?: "${prompt.chapters.size} chapters"
+    val chapters = prompt.groups.flatMap { it.chapters }
+    val name = chapters.singleOrNull()?.name ?: "${chapters.size} chapters"
     // Lemon reads on dark surfaces only; light ones get the darker amber, as the Details ring.
     val mark = if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) Lemon else Color(0xFF8A6A00)
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

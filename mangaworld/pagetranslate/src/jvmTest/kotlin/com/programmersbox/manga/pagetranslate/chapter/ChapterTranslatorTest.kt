@@ -378,4 +378,29 @@ class ChapterTranslatorTest {
         val ready = Setup(this, listOf("あ"))
         assertNull(ready.translatorUnderTest.setupNeed("item", "ja"))
     }
+
+    @Test
+    fun defaultPair_isAutoDetectToGlobalTarget() = runTest {
+        val s = Setup(this, listOf("あ"), globalTarget = "en")
+        val style = LetterStyle(size = 0.6f, sfx = false)
+        s.prefs.set("item", TitleTranslation(enabled = true, source = "ja", target = "es", style = style))
+
+        assertEquals(ChapterPair(null, "en", style), s.translatorUnderTest.defaultPair("item"))
+        assertEquals(ChapterPair(null, "en", LetterStyle()), s.translatorUnderTest.defaultPair("unknown"))
+    }
+
+    @Test
+    fun missingFor_null_needsEveryScript() = runTest {
+        val s = Setup(this, listOf("あ"), modelFiles = emptyList())
+        // Japanese needs det, bub, ja, clean; PaddleBuiltIn adds paddle.
+        assertEquals(
+            setOf("det.onnx", "bub.onnx", "ja.onnx", "paddle.onnx", "clean.onnx"),
+            s.translatorUnderTest.missingFor(null).map { it.name }.toSet(),
+        )
+        assertEquals(5, s.translatorUnderTest.missingFor(null).size)
+        assertEquals(
+            setOf("det.onnx", "bub.onnx", "ja.onnx", "clean.onnx"),
+            s.translatorUnderTest.missingFor("ja").map { it.name }.toSet(),
+        )
+    }
 }

@@ -11,15 +11,21 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
 import com.programmersbox.manga.shared.reader.translate.MODEL_DOWNLOAD_TAG
+import com.programmersbox.sharedcomponents.notifier.BannerKind
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -27,11 +33,15 @@ import kotlin.test.assertTrue
 class ChapterTranslatePromptTest {
 
     /** Requests over fakes, run in place, so a click's effects are visible at once. */
-    private fun requests(setup: FakeChapterSetup, queue: FakeChapterQueue = FakeChapterQueue()) =
+    private fun requests(
+        setup: FakeChapterSetup,
+        queue: FakeChapterQueue = FakeChapterQueue(),
+        notifier: DefaultInAppNotifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+    ) =
         ChapterTranslateRequests(
             queue = queue,
             setup = setup,
-            notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined)),
+            notifier = notifier,
             scope = CoroutineScope(SupervisorJob() + Dispatchers.Unconfined),
             io = Dispatchers.Unconfined,
         )
@@ -40,7 +50,7 @@ class ChapterTranslatePromptTest {
     fun firstTime_saysItDownloads_andShowsPair() = runComposeUiTest {
         val requests = requests(FakeChapterSetup(seen = false))
         setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
-        requests.request(listOf(chapter(1), chapter(2), chapter(3)), "M", "https://m", "ja")
+        requests.request(listOf(chapter(1), chapter(2), chapter(3)), "M", "https://m")
 
         onNodeWithTag(CHAPTER_PROMPT_SHEET_TAG).assertIsDisplayed()
         onNodeWithText("Translate 3 chapters").assertIsDisplayed()
@@ -56,7 +66,7 @@ class ChapterTranslatePromptTest {
     fun firstTime_onDesktop_isADialog_namingTheChapter() = runComposeUiTest {
         val requests = requests(FakeChapterSetup(seen = false))
         setContent { ChapterTranslatePromptHost(requests, asDialog = true, onOpenTranslationSettings = {}) }
-        requests.request(listOf(chapter(22)), "M", "https://m", "ja")
+        requests.request(listOf(chapter(22)), "M", "https://m")
 
         onNodeWithTag(CHAPTER_PROMPT_DIALOG_TAG).assertIsDisplayed()
         onNodeWithText("Translate Chapter 22").assertIsDisplayed()
@@ -77,7 +87,7 @@ class ChapterTranslatePromptTest {
         val queue = FakeChapterQueue()
         val requests = requests(setup, queue)
         setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
-        requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("Download these first").assertIsDisplayed()
         onNodeWithText("det.onnx").assertIsDisplayed()
@@ -115,7 +125,7 @@ class ChapterTranslatePromptTest {
         val setup = FakeChapterSetup(missing = ModelManifest.detector + ModelManifest.japaneseReader)
         val requests = requests(setup)
         setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
-        requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("Text finder").assertIsDisplayed()
         onNodeWithText("10.5 MB · GPL-3.0").assertIsDisplayed()
@@ -133,7 +143,7 @@ class ChapterTranslatePromptTest {
         val requests = requests(FakeChapterSetup(pair = null))
         var opened = 0
         setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = { opened++ }) }
-        requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("No language to translate to").assertIsDisplayed()
         onNode(hasText("Translate")).assertIsNotEnabled()
@@ -148,7 +158,7 @@ class ChapterTranslatePromptTest {
         val requests = requests(FakeChapterSetup(engine = false))
         var opened = 0
         setContent { ChapterTranslatePromptHost(requests, asDialog = true, onOpenTranslationSettings = { opened++ }) }
-        requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        requests.request(listOf(chapter(1)), "M", "https://m")
 
         onNodeWithText("No translator set up").assertIsDisplayed()
         onNode(hasText("Translate")).assertIsNotEnabled()
@@ -163,12 +173,116 @@ class ChapterTranslatePromptTest {
         val queue = FakeChapterQueue()
         val requests = requests(setup, queue)
         setContent { ChapterTranslatePromptHost(requests, asDialog = false, onOpenTranslationSettings = {}) }
-        requests.request(listOf(chapter(1), chapter(2)), "M", "https://m", "ja")
+        requests.request(listOf(chapter(1), chapter(2)), "M", "https://m")
 
         onNode(hasText("Translate")).performClick()
         waitForIdle()
         assertEquals(listOf(listOf(chapter(1).url, chapter(2).url) to jaEn), queue.enqueued)
         assertTrue(setup.seen)
         onNodeWithTag(CHAPTER_PROMPT_SHEET_TAG).assertDoesNotExist()
+    }
+
+    private val autoEn = ChapterPair(null, "en", LetterStyle())
+
+    private fun notifier() = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
+
+    private fun DefaultInAppNotifier.shown(kind: BannerKind) =
+        banners.value.filter { it.kind == kind }.map { it.title to it.subtitle }
+
+    @Test
+    fun holdToPick_tap_enqueuesAutoToDefault_noPrompt() {
+        val queue = FakeChapterQueue()
+        val requests = requests(FakeChapterSetup(pair = autoEn, seen = true, ask = false), queue)
+        requests.request(listOf(chapter(1)), "M", "https://m", pick = false)
+
+        assertEquals(autoEn, queue.enqueued.single().second)
+        assertNull(requests.prompt.value)
+    }
+
+    @Test
+    fun askEveryTime_tap_opensPrompt() {
+        val queue = FakeChapterQueue()
+        val requests = requests(FakeChapterSetup(pair = autoEn, ask = true), queue)
+        requests.request(listOf(chapter(1)), "M", "https://m")
+
+        assertNotNull(requests.prompt.value)
+        assertTrue(queue.enqueued.isEmpty())
+    }
+
+    @Test
+    fun pick_opensPrompt_evenWhenReady() {
+        val queue = FakeChapterQueue()
+        val requests = requests(FakeChapterSetup(pair = autoEn), queue)
+        requests.request(listOf(chapter(1)), "M", "https://m", pick = true)
+
+        assertTrue(assertNotNull(requests.prompt.value).ready)
+        assertTrue(queue.enqueued.isEmpty())
+    }
+
+    @Test
+    fun confirm_usesPickedPair_keepsDefault() = runTest {
+        val setup = FakeChapterSetup(pair = autoEn)
+        val queue = FakeChapterQueue()
+        val requests = requests(setup, queue)
+        requests.request(listOf(chapter(1)), "M", "https://m", pick = true)
+
+        requests.setLanguages("ja", "es")
+        requests.confirm()
+
+        assertEquals(listOf(listOf(chapter(1).url) to ChapterPair("ja", "es", LetterStyle())), queue.enqueued)
+        assertEquals("en", assertNotNull(setup.defaultPair("https://m")).target)
+        assertNull(requests.prompt.value)
+    }
+
+    @Test
+    fun setLanguages_refreshesMissing() {
+        val ko = listOf(modelFile("ko"))
+        val requests = requests(FakeChapterSetup(pair = autoEn, missingBySource = mapOf("ko" to ko)))
+        requests.request(listOf(chapter(1)), "M", "https://m", pick = true)
+        assertTrue(assertNotNull(requests.prompt.value).ready)
+
+        requests.setLanguages("ko", "en")
+
+        val prompt = assertNotNull(requests.prompt.value)
+        assertEquals(ko, prompt.missing)
+        assertEquals(ChapterPair("ko", "en", LetterStyle()), prompt.pair)
+        assertFalse(prompt.ready)
+    }
+
+    @Test
+    fun request_skipsAlreadyTranslatedInPickedTarget() {
+        val queue = FakeChapterQueue()
+        val notifier = notifier()
+        val requests = requests(FakeChapterSetup(pair = autoEn, stored = mapOf(chapter(1).url to "en")), queue, notifier)
+
+        requests.request(listOf(chapter(1), chapter(2)), "M", "https://m")
+        assertEquals(listOf(listOf(chapter(2).url) to autoEn), queue.enqueued)
+
+        requests.request(listOf(chapter(1)), "M", "https://m")
+        assertEquals(1, queue.enqueued.size)
+        assertEquals(listOf("Chapter 1 is already in English" to null), notifier.shown(BannerKind.Info))
+    }
+
+    @Test
+    fun requestGroups_enqueuesOncePerTitle_toastCountsSkips() {
+        val queue = FakeChapterQueue()
+        val notifier = notifier()
+        val requests = requests(FakeChapterSetup(pair = autoEn), queue, notifier)
+
+        requests.requestGroups(
+            listOf(
+                ChapterGroup(listOf(chapter(1), chapter(2)), "A", "https://a"),
+                ChapterGroup(listOf(chapter(3)), "B", "https://b"),
+            ),
+            pick = false,
+            downloaded = true,
+            skippedNoSource = 1,
+        )
+
+        assertEquals(
+            listOf(listOf(chapter(1).url, chapter(2).url) to autoEn, listOf(chapter(3).url) to autoEn),
+            queue.enqueued,
+        )
+        assertEquals(listOf("Translating 3 chapters" to "Auto-detect → English · skipped 1"), notifier.shown(BannerKind.Success))
     }
 }

@@ -45,6 +45,9 @@ internal class FakeChapterSetup(
     var engine: Boolean = true,
     var seen: Boolean = true,
     var stored: Map<String, String> = emptyMap(),
+    var ask: Boolean = false,
+    /** Missing models by source, else [missing]. */
+    var missingBySource: Map<String?, List<ModelFile>> = emptyMap(),
 ) : ChapterTranslateSetup {
     override var available = true
     var storedReads = 0
@@ -53,8 +56,9 @@ internal class FakeChapterSetup(
     var downloadThrows: Exception? = null
     val downloads = MutableSharedFlow<ModelDownload>(extraBufferCapacity = 16)
 
-    override suspend fun pairFor(itemUrl: String, sourceLang: String?) = pair
-    override suspend fun missingModels(itemUrl: String, sourceLang: String?) = missing
+    override suspend fun defaultPair(itemUrl: String) = pair
+    override suspend fun missingModels(source: String?) = missingBySource[source] ?: missing
+    override suspend fun askEveryTime() = ask
     override suspend fun engineReady() = engine
     override suspend fun promptSeen() = seen
     override suspend fun markPromptSeen() {

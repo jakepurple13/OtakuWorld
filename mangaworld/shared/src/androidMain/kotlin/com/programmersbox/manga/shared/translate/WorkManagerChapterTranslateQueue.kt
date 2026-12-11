@@ -146,7 +146,7 @@ class WorkManagerChapterTranslateQueue(
     }
 
     /** [cancel], returning once the chapter is out of the FIFO and its work is cancelled. */
-    suspend fun cancelNow(chapterUrl: String) {
+    override suspend fun cancelNow(chapterUrl: String) {
         notifications.cancel(TranslateChapterWorker.resultNotificationId(chapterUrl))
         val removed = store.edit {
             val entry = entries.find { it.chapterUrl == chapterUrl }

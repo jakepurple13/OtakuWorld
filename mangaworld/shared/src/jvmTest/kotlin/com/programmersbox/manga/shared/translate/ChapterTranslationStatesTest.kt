@@ -9,6 +9,7 @@ import com.programmersbox.kmpuiviews.ChapterTranslationUiState.Translating
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.ChapterTranslationInfo
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
+import com.programmersbox.sharedcomponents.notifier.BannerKind
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -104,6 +105,8 @@ class ChapterTranslationStatesTest {
         )
 
         fun banners() = notifier.banners.value.map { it.title }
+
+        fun successes() = notifier.banners.value.filter { it.kind == BannerKind.Success }.map { it.title to it.subtitle }
     }
 
     @Test
@@ -113,21 +116,21 @@ class ChapterTranslationStatesTest {
             ChapterTranslateProgress(chapter(1).url, "Chapter 1", "M", Translating(1, 5)),
             ChapterTranslateProgress(chapter(2).url, "Chapter 2", "M", Failed("x")),
         )
-        rig.requests.request((1..5).map(::chapter), "M", "https://m", "ja")
+        rig.requests.request((1..5).map(::chapter), "M", "https://m")
         runCurrent()
 
         // 1 is running, 3 is already in English; 2 (failed) and 4 (stored in Spanish) go again.
         assertEquals(listOf(listOf(chapter(2).url, chapter(4).url, chapter(5).url) to jaEn), rig.queue.enqueued)
         assertNull(rig.requests.prompt.value)
-        assertTrue(rig.banners().isEmpty(), "skipped silently: ${rig.banners()}")
+        assertEquals(listOf("Translating 3 chapters" to "Japanese → English · skipped 2"), rig.successes())
     }
 
     @Test
     fun request_everyChapterAlreadyInTarget_bannerOnly() = runTest {
         val rig = Rig(this, FakeChapterSetup(stored = mapOf(chapter(22).url to "en", chapter(23).url to "en")))
-        rig.requests.request(listOf(chapter(22)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(22)), "M", "https://m")
         runCurrent()
-        rig.requests.request(listOf(chapter(22), chapter(23)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(22), chapter(23)), "M", "https://m")
         runCurrent()
 
         assertTrue(rig.queue.enqueued.isEmpty())
@@ -139,7 +142,7 @@ class ChapterTranslationStatesTest {
     fun request_allRunning_nothingHappens() = runTest {
         val rig = Rig(this)
         rig.queue.rows.value = listOf(ChapterTranslateProgress(chapter(1).url, "Chapter 1", "M", Queued()))
-        rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1)), "M", "https://m")
         runCurrent()
         assertTrue(rig.queue.enqueued.isEmpty())
         assertNull(rig.requests.prompt.value)
@@ -151,7 +154,7 @@ class ChapterTranslationStatesTest {
         // Not every requested chapter is done (one is running), so the skip stays silent.
         val rig = Rig(this, FakeChapterSetup(stored = mapOf(chapter(2).url to "en")))
         rig.queue.rows.value = listOf(ChapterTranslateProgress(chapter(1).url, "Chapter 1", "M", Translating(1, 5)))
-        rig.requests.request(listOf(chapter(1), chapter(2)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1), chapter(2)), "M", "https://m")
         runCurrent()
         assertTrue(rig.queue.enqueued.isEmpty())
         assertTrue(rig.banners().isEmpty(), "${rig.banners()}")
@@ -160,11 +163,11 @@ class ChapterTranslationStatesTest {
     @Test
     fun request_firstTime_holdsPrompt_confirmEnqueuesAndMarksSeen() = runTest {
         val rig = Rig(this, FakeChapterSetup(seen = false))
-        rig.requests.request(listOf(chapter(1), chapter(2)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1), chapter(2)), "M", "https://m")
         runCurrent()
 
         val prompt = assertNotNull(rig.requests.prompt.value)
-        assertEquals(listOf(chapter(1), chapter(2)), prompt.chapters)
+        assertEquals(listOf(ChapterGroup(listOf(chapter(1), chapter(2)), "M", "https://m")), prompt.groups)
         assertEquals(jaEn, prompt.pair)
         assertTrue(prompt.ready)
         assertTrue(rig.queue.enqueued.isEmpty())
@@ -176,7 +179,7 @@ class ChapterTranslationStatesTest {
         assertTrue(rig.setup.seen)
 
         // Seen and ready: the next request skips the prompt.
-        rig.requests.request(listOf(chapter(3)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(3)), "M", "https://m")
         runCurrent()
         assertNull(rig.requests.prompt.value)
         assertEquals(2, rig.queue.enqueued.size)
@@ -186,14 +189,14 @@ class ChapterTranslationStatesTest {
     fun request_seenButSomethingMissing_promptsAgain() = runTest {
         val setup = FakeChapterSetup(missing = listOf(modelFile("det.onnx")))
         val rig = Rig(this, setup)
-        rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1)), "M", "https://m")
         runCurrent()
         assertFalse(assertNotNull(rig.requests.prompt.value).ready)
 
         rig.requests.dismiss()
         setup.missing = emptyList()
         setup.engine = false
-        rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1)), "M", "https://m")
         runCurrent()
         assertFalse(assertNotNull(rig.requests.prompt.value).engineReady)
 
@@ -206,7 +209,7 @@ class ChapterTranslationStatesTest {
         val det = modelFile("det.onnx")
         val setup = FakeChapterSetup(missing = listOf(det), seen = false)
         val rig = Rig(this, setup)
-        rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1)), "M", "https://m")
         runCurrent()
 
         rig.requests.download(det)
@@ -228,7 +231,7 @@ class ChapterTranslationStatesTest {
         val det = modelFile("det.onnx")
         val setup = FakeChapterSetup(missing = listOf(det))
         val rig = Rig(this, setup)
-        rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1)), "M", "https://m")
         runCurrent()
         rig.requests.download(det)
         runCurrent()
@@ -245,7 +248,7 @@ class ChapterTranslationStatesTest {
         val det = modelFile("det.onnx")
         val setup = FakeChapterSetup(missing = listOf(det)).apply { downloadThrows = IllegalStateException("disk full") }
         val rig = Rig(this, setup)
-        rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(1)), "M", "https://m")
         runCurrent()
         rig.requests.download(det)
         runCurrent()
@@ -260,7 +263,7 @@ class ChapterTranslationStatesTest {
         val setup = FakeChapterSetup(missing = listOf(det))
         val rig = Rig(this, setup)
         suspend fun failDownload() {
-            rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+            rig.requests.request(listOf(chapter(1)), "M", "https://m")
             runCurrent()
             rig.requests.download(det)
             runCurrent()
@@ -274,9 +277,9 @@ class ChapterTranslationStatesTest {
         assertNull(rig.requests.modelError.value)
 
         failDownload()
-        rig.requests.request(listOf(chapter(2)), "M", "https://m", "ja")
+        rig.requests.request(listOf(chapter(2)), "M", "https://m")
         runCurrent()
-        assertEquals(listOf(chapter(2)), assertNotNull(rig.requests.prompt.value).chapters)
+        assertEquals(listOf(chapter(2)), assertNotNull(rig.requests.prompt.value).groups.single().chapters)
         assertNull(rig.requests.modelError.value)
     }
 
