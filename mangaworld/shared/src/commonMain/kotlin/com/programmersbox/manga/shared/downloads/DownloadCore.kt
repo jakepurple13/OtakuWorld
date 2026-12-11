@@ -73,6 +73,13 @@ internal fun String.sanitize(): String = replace(Regex("[/\\\\:*?\"<>|]"), "_")
 internal const val INCOMPLETE_MARKER = ".downloading"
 
 /**
+ * True when [path] sits inside a hidden folder below [root], such as a chapter's `.translated/` store.
+ * Those files aren't downloaded pages, so the Downloads listing skips them.
+ */
+internal fun isInHiddenFolder(path: String, root: String): Boolean =
+    path.removePrefix(root).split('/').dropLast(1).any { it.startsWith(".") }
+
+/**
  * A chapter folder is downloaded once it holds pages and no [INCOMPLETE_MARKER]. Folders saved
  * before the marker existed have none, so they still count.
  */

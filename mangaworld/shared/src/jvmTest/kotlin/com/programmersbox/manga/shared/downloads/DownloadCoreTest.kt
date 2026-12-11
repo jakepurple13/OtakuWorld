@@ -169,4 +169,14 @@ class DownloadCoreTest {
         assertEquals("ch_1_2", "ch:1\\2".sanitize())
         assertEquals("no change", "no change".sanitize())
     }
+
+    @Test
+    fun `translation store files are inside a hidden folder, pages are not`() {
+        val root = "/storage/emulated/0/Download/MangaWorld/"
+        assertFalse(isInHiddenFolder(root + "Comic Girls/Ch. 41/000.png", root))
+        assertFalse(isInHiddenFolder(root + "Comic Girls/Ch. 41/.downloading", root))
+        assertTrue(isInHiddenFolder(root + "Comic Girls/Ch. 41/.translated/chapter.json", root))
+        assertTrue(isInHiddenFolder(root + "Comic Girls/Ch. 41/.translated/000/page.json", root))
+        assertTrue(isInHiddenFolder(root + "Comic Girls/Ch. 41/.translated/000", root))
+    }
 }

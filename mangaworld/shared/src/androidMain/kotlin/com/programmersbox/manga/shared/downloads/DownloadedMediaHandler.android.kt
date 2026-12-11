@@ -142,8 +142,10 @@ actual class DownloadedMediaHandler(
             while (cursor?.moveToNext() == true) {
                 val id: Int = cursor.getInt(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID))
                 val contentUri: Uri = Uri.withAppendedPath(contentLocation, id.toString())
-                val folder = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA))
-                    .split("/")
+                val path = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATA))
+                // Files and folders inside a hidden folder (a chapter's translation store) aren't pages
+                if (isInHiddenFolder(path, folderLocation)) continue
+                val folder = path.split("/")
                 // Hidden files aren't pages; the marker means the chapter is still downloading
                 val name = cursor.getString(cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME)).orEmpty()
                 if (name.startsWith(".")) {
