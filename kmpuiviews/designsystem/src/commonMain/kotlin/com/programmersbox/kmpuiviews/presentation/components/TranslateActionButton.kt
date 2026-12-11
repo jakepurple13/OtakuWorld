@@ -20,13 +20,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.PlainTooltip
 import androidx.compose.material3.Text
-import androidx.compose.material3.TooltipBox
-import androidx.compose.material3.TooltipDefaults
-import androidx.compose.material3.rememberTooltipState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -56,7 +51,7 @@ private val CancelTranslateContainer = Color(0xFF3A3524)
  * A tap calls [onClick]. Holding fills a ring around the button over the long-press timeout, then
  * calls [onLongClick]. A hold does nothing in [SelectionTranslateMode.Cancel].
  */
-@OptIn(ExperimentalFoundationApi::class, ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun TranslateActionButton(
     mode: SelectionTranslateMode,
@@ -79,9 +74,6 @@ fun TranslateActionButton(
         count > 1 -> "Translate $count chapters"
         else -> "Translate chapter"
     }
-    val tooltip = if (cancel) "Cancel translation"
-    else if (count == 1) "Translate 1 chapter"
-    else "Translate $count chapters"
 
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
@@ -93,56 +85,49 @@ fun TranslateActionButton(
         label = "translateHoldRing",
     )
 
-    TooltipBox(
-        positionProvider = TooltipDefaults.rememberTooltipPositionProvider(),
-        tooltip = { PlainTooltip { Text(tooltip) } },
-        state = rememberTooltipState(),
-        modifier = modifier,
-    ) {
-        Box(
-            contentAlignment = Alignment.Center,
-            modifier = Modifier
-                .size(40.dp)
-                .drawBehind {
-                    if (ringProgress > 0f) {
-                        // Ring sits 4dp outside the button and fills clockwise from the top
-                        val stroke = 3.dp.toPx()
-                        val inset = -4.dp.toPx() + stroke / 2
-                        drawArc(
-                            color = TranslateLemon,
-                            startAngle = -90f,
-                            sweepAngle = 360f * ringProgress,
-                            useCenter = false,
-                            topLeft = Offset(inset, inset),
-                            size = Size(size.width - inset * 2, size.height - inset * 2),
-                            style = Stroke(stroke),
-                        )
-                    }
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .size(40.dp)
+            .drawBehind {
+                if (ringProgress > 0f) {
+                    // Ring sits 4dp outside the button and fills clockwise from the top
+                    val stroke = 3.dp.toPx()
+                    val inset = -4.dp.toPx() + stroke / 2
+                    drawArc(
+                        color = TranslateLemon,
+                        startAngle = -90f,
+                        sweepAngle = 360f * ringProgress,
+                        useCenter = false,
+                        topLeft = Offset(inset, inset),
+                        size = Size(size.width - inset * 2, size.height - inset * 2),
+                        style = Stroke(stroke),
+                    )
                 }
-                .clip(CircleShape)
-                .background(container)
-                .combinedClickable(
-                    interactionSource = interactionSource,
-                    indication = null,
-                    role = Role.Button,
-                    onLongClick = if (cancel) null else onLongClick,
-                    onClick = onClick,
-                )
-                .semantics(mergeDescendants = true) { contentDescription = label },
-        ) {
-            AnimatedContent(
-                targetState = cancel,
-                transitionSpec = {
-                    // Cancel rises in from below; Translate drops back from above
-                    val direction = if (targetState) 1 else -1
-                    slideInVertically { direction * it } + fadeIn() togetherWith
-                        slideOutVertically { -direction * it } + fadeOut()
-                },
-                label = "translateMode",
-            ) { isCancel ->
-                if (isCancel) Icon(Icons.Default.Close, null, tint = content)
-                else Text("文A", color = content, fontWeight = FontWeight.Bold)
             }
+            .clip(CircleShape)
+            .background(container)
+            .combinedClickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onLongClick = if (cancel) null else onLongClick,
+                onClick = onClick,
+            )
+            .semantics(mergeDescendants = true) { contentDescription = label },
+    ) {
+        AnimatedContent(
+            targetState = cancel,
+            transitionSpec = {
+                // Cancel rises in from below; Translate drops back from above
+                val direction = if (targetState) 1 else -1
+                slideInVertically { direction * it } + fadeIn() togetherWith
+                    slideOutVertically { -direction * it } + fadeOut()
+            },
+            label = "translateMode",
+        ) { isCancel ->
+            if (isCancel) Icon(Icons.Default.Close, null, tint = content)
+            else Text("文A", color = content, fontWeight = FontWeight.Bold)
         }
     }
 }
