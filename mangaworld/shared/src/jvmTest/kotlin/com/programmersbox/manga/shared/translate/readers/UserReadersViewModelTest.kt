@@ -20,7 +20,6 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -28,11 +27,12 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.job
+import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestResult
 import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -129,10 +129,39 @@ class UserReadersViewModelTest {
     private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val notifier = DefaultInAppNotifier(notifierScope)
 
-    private fun TestScope.viewModel(main: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler)): UserReadersViewModel {
-        Dispatchers.setMain(main)
+    /**
+     * A view model on a standard test Main. The installer resumes from real IO threads; with an
+     * unconfined Main the view model would run on them while its delays (Undo window, checks
+     * auto-advance) run on the test clock, and runTest could skip ahead to a delay before the test
+     * saw the state it waits for. On a standard Main every step runs on the test thread in time
+     * order. State updates need the scheduler to run: read [UserReadersViewModel.state] after
+     * runCurrent() or through first {}.
+     */
+    private fun TestScope.viewModel(): UserReadersViewModel {
+        Dispatchers.setMain(StandardTestDispatcher(testScheduler))
         return UserReadersViewModel(store, installer, inUse, notifier, io = StandardTestDispatcher(testScheduler))
             .also { viewModelStore.put("vm", it) }
+            .also { runCurrent() }
+    }
+
+    /**
+     * runTest for these view models: after [body], clears the store and joins the view models'
+     * scopes inside runTest, where the scheduler still runs their cancellation (on a standard
+     * Main, the teardown's clearAndJoin could not).
+     */
+    private fun vmTest(body: suspend TestScope.() -> Unit): TestResult = runTest {
+        try {
+            body()
+        } finally {
+            clearAndJoinHere()
+        }
+    }
+
+    private suspend fun clearAndJoinHere() {
+        dictionaryGate?.complete(Unit)
+        val jobs = viewModelStore.keys().mapNotNull { viewModelStore.get(it)?.viewModelScope?.coroutineContext?.job }
+        viewModelStore.clear()
+        jobs.joinAll()
     }
 
     @AfterTest
@@ -169,7 +198,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun linkFlowReachesLanguagesWithGuess() = runTest {
+    fun linkFlowReachesLanguagesWithGuess() = vmTest {
         val vm = viewModel()
         vm.startLink()
         vm.lookUp(folderUrl)
@@ -189,12 +218,12 @@ class UserReadersViewModelTest {
         val reader = store.readers.first { it.isNotEmpty() }.single()
         assertEquals(listOf("ko"), reader.languages)
         assertEquals("Korean reader", reader.name)
-        vm.state.first { it.flow == null }
-        assertEquals(listOf(reader.id), vm.state.value.readers.map { it.reader.id })
+        val done = vm.state.first { it.flow == null && it.readers.isNotEmpty() }
+        assertEquals(listOf(reader.id), done.readers.map { it.reader.id })
     }
 
     @Test
-    fun wrongDictionaryStaysOnChecks() = runTest {
+    fun wrongDictionaryStaysOnChecks() = vmTest {
         checkResults = listOf(pass("Model opens"), CheckResult("Dictionary matches the model", false, "3 vs 11947"))
         val vm = viewModel()
         vm.downloadKorean()
@@ -210,7 +239,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun sampleFailOffersSaveAnyway() = runTest {
+    fun sampleFailOffersSaveAnyway() = vmTest {
         checkResults = allPass.dropLast(1) + CheckResult("Reads sample text", false, "read 가다")
         val vm = viewModel()
         vm.downloadKorean()
@@ -219,12 +248,13 @@ class UserReadersViewModelTest {
         assertIs<AddStep.Checks>(vm.state.value.flow, "a failed sample read waits for the user")
 
         vm.saveAnyway()
+        runCurrent()
 
         assertEquals(listOf("ko"), assertIs<AddStep.Languages>(vm.state.value.flow).languages)
     }
 
     @Test
-    fun saveDisabledWithoutLanguages() = runTest {
+    fun saveDisabledWithoutLanguages() = vmTest {
         val picked = createTempDirectory("picked").toFile().apply { deleteOnExit() }
         val modelFile = File(picked, "model.onnx").apply { writeBytes(model) }
         val dictFile = File(picked, "chars.txt").apply { writeBytes(dictionary) }
@@ -242,13 +272,15 @@ class UserReadersViewModelTest {
         assertIs<AddStep.Languages>(vm.state.value.flow)
 
         vm.toggleLanguage("ko")
+        runCurrent()
         assertEquals(listOf("ko"), assertIs<AddStep.Languages>(vm.state.value.flow).languages)
         vm.toggleLanguage("ko")
+        runCurrent()
         assertEquals(emptyList(), assertIs<AddStep.Languages>(vm.state.value.flow).languages)
     }
 
     @Test
-    fun cancelDiscardsStaged() = runTest {
+    fun cancelDiscardsStaged() = vmTest {
         checkResults = allPass.dropLast(1) + CheckResult("Reads sample text", false, "")
         val vm = viewModel()
         vm.downloadKorean()
@@ -264,7 +296,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun deleteInUseIsRefused() = runTest {
+    fun deleteInUseIsRefused() = vmTest {
         val reader = saved("aa", listOf("ko"), 1)
         inUse.value = true
         val vm = viewModel()
@@ -278,15 +310,17 @@ class UserReadersViewModelTest {
         assertEquals(listOf(reader), store.readers.value)
 
         inUse.value = false
+        runCurrent()
         assertTrue(!vm.state.value.readers.single().inUse, "the row follows the queue")
     }
 
     @Test
-    fun deleteThenUndoRestores() = runTest {
+    fun deleteThenUndoRestores() = vmTest {
         val reader = saved("aa", listOf("ko"), 1)
         val vm = viewModel()
 
         vm.delete(reader.id)
+        runCurrent()
         assertEquals(reader, vm.state.value.undo)
         assertTrue(vm.state.value.readers.isEmpty(), "the row leaves at once")
 
@@ -300,7 +334,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun deleteWithoutUndoRemovesFilesAfterTheToast() = runTest {
+    fun deleteWithoutUndoRemovesFilesAfterTheToast() = vmTest {
         val reader = saved("aa", listOf("ko"), 1)
         val vm = viewModel()
 
@@ -313,12 +347,13 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun updateKeepsOldUntilConfirmed() = runTest {
+    fun updateKeepsOldUntilConfirmed() = vmTest {
         val vm = viewModel()
         vm.downloadKorean()
         vm.awaitStep<AddStep.Languages>()
         vm.save()
-        val old = store.readers.first { it.isNotEmpty() }.single()
+        vm.state.first { it.flow == null && it.readers.isNotEmpty() }
+        val old = store.readers.value.single()
         val oldModel = File(dir, old.model).readBytes()
 
         model = ByteArray(5000) { (it % 13).toByte() }
@@ -345,7 +380,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun notUsedForListsLanguagesTakenByNewer() = runTest {
+    fun notUsedForListsLanguagesTakenByNewer() = vmTest {
         saved("old", listOf("ko", "ru"), 1)
         saved("new", listOf("ru"), 2)
         val vm = viewModel()
@@ -356,7 +391,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun deleteWaitsForChapterStartedDuringUndo() = runTest {
+    fun deleteWaitsForChapterStartedDuringUndo() = vmTest {
         val reader = saved("aa", listOf("ko"), 1)
         val vm = viewModel()
 
@@ -375,16 +410,18 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun secondDeleteKeepsFirstHidden() = runTest {
+    fun secondDeleteKeepsFirstHidden() = vmTest {
         saved("aa", listOf("ko"), 1)
         saved("bb", listOf("ru"), 2)
         val vm = viewModel()
 
         vm.delete("aa")
         vm.delete("bb")
+        runCurrent()
         assertTrue(vm.state.value.readers.isEmpty(), "both rows wait on Undo")
 
         vm.undoDelete("aa")
+        runCurrent()
         assertEquals(listOf("aa"), vm.state.value.readers.map { it.reader.id }, "Undo brings back only its reader")
 
         vm.state.first { it.undo == null }
@@ -392,7 +429,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun undoAfterTheWindowDoesNothing() = runTest {
+    fun undoAfterTheWindowDoesNothing() = vmTest {
         saved("aa", listOf("ko"), 1)
         val vm = viewModel()
         vm.delete("aa")
@@ -400,6 +437,7 @@ class UserReadersViewModelTest {
 
         advanceTimeBy(UNDO_MILLIS + 1)
         vm.undoDelete("aa")
+        runCurrent()
 
         assertTrue(notifier.banners.value.isEmpty(), "the toast leaves with the window")
         store.readers.first { it.isEmpty() }
@@ -407,24 +445,20 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun leavingThePageDismissesTheUndoToast() = runTest {
+    fun leavingThePageDismissesTheUndoToast() = vmTest {
         saved("aa", listOf("ko"), 1)
         val vm = viewModel()
         vm.delete("aa")
         assertEquals(1, notifier.banners.value.size)
 
-        viewModelStore.clearAndJoin()
+        clearAndJoinHere()
 
         assertTrue(notifier.banners.value.isEmpty())
     }
 
     @Test
-    fun saveRightAfterNextIsNotDropped() = runTest {
-        // An unconfined Main runs the VM on the installer's IO threads, where it can start the
-        // 700 ms auto-advance before the test sees the finished checks; runTest then skips ahead to
-        // it and the Checks step is never seen. A standard Main runs every VM step on the test
-        // thread in time order, so the finished checks are seen before the auto-advance is due.
-        val vm = viewModel(main = StandardTestDispatcher(testScheduler))
+    fun saveRightAfterNextIsNotDropped() = vmTest {
+        val vm = viewModel()
         vm.downloadKorean()
         vm.awaitStep<AddStep.Checks> { !it.running }
 
@@ -433,22 +467,17 @@ class UserReadersViewModelTest {
 
         vm.state.first { it.flow == null }
         assertEquals("Korean reader", store.readers.value.single().name)
-
-        // Scope cancellation runs on the test scheduler here, so clear and join inside the test.
-        viewModelStore.clear()
-        advanceUntilIdle()
-        assertTrue(vm.viewModelScope.coroutineContext.job.isCompleted)
     }
 
     @Test
-    fun singleModelWithDictionaryLink() = runTest {
+    fun singleModelWithDictionaryLink() = vmTest {
         val vm = viewModel()
         vm.startLink()
         vm.lookUp(singleModelUrl)
         assertIs<LinkLookup.SingleModel>(vm.awaitStep<AddStep.Link> { !it.loading && it.lookup != null }.lookup)
 
         vm.dictionaryLink("https://example.com/x/notes.md")
-        assertEquals("Paste an https link to a .txt or .json dictionary.", vm.awaitStep<AddStep.Link> { !it.loading }.error)
+        assertEquals("Paste an https link to a .txt or .json dictionary.", vm.awaitStep<AddStep.Link> { it.error != null }.error)
 
         vm.dictionaryLink(dictionaryUrl)
         assertEquals(dictionaryUrl, vm.awaitStep<AddStep.Link> { !it.loading && it.dictionary != null }.dictionary?.url)
@@ -462,7 +491,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun backDuringDictionaryLinkLoadStaysOnLink() = runTest {
+    fun backDuringDictionaryLinkLoadStaysOnLink() = vmTest {
         val vm = viewModel()
         vm.startLink()
         vm.lookUp(singleModelUrl)
@@ -470,8 +499,10 @@ class UserReadersViewModelTest {
         dictionaryGate = CompletableDeferred()
 
         vm.dictionaryLink(dictionaryUrl)
+        runCurrent()
         assertTrue(assertIs<AddStep.Link>(vm.state.value.flow).loading)
         vm.back()
+        runCurrent()
 
         val link = assertIs<AddStep.Link>(vm.state.value.flow)
         assertIs<LinkLookup.SingleModel>(link.lookup)
@@ -480,7 +511,7 @@ class UserReadersViewModelTest {
     }
 
     @Test
-    fun pickedDictionaryUpdateDownloadsTheModelOnly() = runTest {
+    fun pickedDictionaryUpdateDownloadsTheModelOnly() = vmTest {
         val picked = createTempDirectory("picked").toFile().apply { deleteOnExit() }
         val dictFile = File(picked, "korean_dict.txt").apply { writeBytes(dictionary) }
         val vm = viewModel()
@@ -490,7 +521,8 @@ class UserReadersViewModelTest {
         vm.dictionaryFile(PlatformFile(dictFile))
         vm.awaitStep<AddStep.Languages>()
         vm.save()
-        val old = store.readers.first { it.isNotEmpty() }.single()
+        vm.state.first { it.flow == null && it.readers.isNotEmpty() }
+        val old = store.readers.value.single()
         assertEquals("", assertIs<ReaderSource.Link>(old.source).dictionaryUrl)
 
         model = ByteArray(5000) { (it % 13).toByte() }
