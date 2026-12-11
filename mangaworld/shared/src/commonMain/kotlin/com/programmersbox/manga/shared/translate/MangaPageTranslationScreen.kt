@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.translate
 
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.material3.ScaffoldDefaults
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -32,11 +33,12 @@ fun MangaPageTranslationScreen() {
                 navigationIcon = { BackButton() },
             )
         },
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
     ) { padding ->
         section.Content(
             Modifier
-                .padding(padding)
                 .verticalScroll(rememberScrollState())
+                .padding(padding)
                 .fillMaxWidth()
         )
     }

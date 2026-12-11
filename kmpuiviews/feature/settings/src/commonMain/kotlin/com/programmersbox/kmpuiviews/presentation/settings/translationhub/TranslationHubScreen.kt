@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
@@ -21,7 +20,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -39,6 +37,14 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsSc
 import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.LanguagePicker
 import com.programmersbox.kmpuiviews.translation.TranslationHubOptions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.material3.TopAppBar
+import org.jetbrains.compose.resources.stringResource
+import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.translation_translate_into
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import org.koin.compose.getKoin
 import org.koin.compose.viewmodel.koinViewModel
@@ -66,19 +72,31 @@ fun TranslationHubScreen(
                             it.language.nativeName.contains(query.trim(), ignoreCase = true)
                 }
             }
-            Surface(Modifier.fillMaxSize()) {
+            OtakuScaffold(
+                topBar = {
+                    TopAppBar(
+                        title = { Text(stringResource(Res.string.translation_translate_into)) },
+                        navigationIcon = {
+                            IconButton(onClick = { pickerOpen = false }) {
+                                Icon(Icons.AutoMirrored.Filled.ArrowBack, null)
+                            }
+                        },
+                    )
+                },
+                contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
+            ) { padding ->
                 LanguagePicker(
                     languages = languages,
                     targetCode = state.target.code,
                     query = query,
                     onQueryChange = { query = it },
-                    onBack = { pickerOpen = false },
                     onPick = {
                         vm.setTarget(it)
                         pickerOpen = false
                     },
+                    contentPadding = padding,
                     showDownloadNote = state.downloadsOnPick,
-                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         } else {

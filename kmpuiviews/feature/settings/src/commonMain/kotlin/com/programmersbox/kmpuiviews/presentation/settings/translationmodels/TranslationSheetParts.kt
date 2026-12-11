@@ -27,6 +27,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -41,7 +44,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -95,7 +97,6 @@ import otakuworld.kmpuiviews.generated.resources.translation_after_delete
 import otakuworld.kmpuiviews.generated.resources.translation_bulk_body
 import otakuworld.kmpuiviews.generated.resources.translation_bulk_summary
 import otakuworld.kmpuiviews.generated.resources.translation_built_in
-import otakuworld.kmpuiviews.generated.resources.translation_cd_back
 import otakuworld.kmpuiviews.generated.resources.translation_cd_cancel_download
 import otakuworld.kmpuiviews.generated.resources.translation_cd_clear_search
 import otakuworld.kmpuiviews.generated.resources.translation_cd_delete
@@ -121,7 +122,6 @@ import otakuworld.kmpuiviews.generated.resources.translation_search_languages
 import otakuworld.kmpuiviews.generated.resources.translation_select
 import otakuworld.kmpuiviews.generated.resources.translation_select_all
 import otakuworld.kmpuiviews.generated.resources.translation_selected_count
-import otakuworld.kmpuiviews.generated.resources.translation_translate_into
 import otakuworld.kmpuiviews.generated.resources.translation_used_by_every
 import otakuworld.kmpuiviews.generated.resources.translation_used_days_ago
 import otakuworld.kmpuiviews.generated.resources.translation_used_today
@@ -804,30 +804,24 @@ internal fun LanguagePicker(
     targetCode: String,
     query: String,
     onQueryChange: (String) -> Unit,
-    onBack: () -> Unit,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** The host scaffold's padding; the list adds its own side and bottom spacing. */
+    contentPadding: PaddingValues = PaddingValues(),
     /** False where picking doesn't download a model (no model handler, e.g. desktop Ollama/Custom). */
     showDownloadNote: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
+    val layoutDirection = LocalLayoutDirection.current
     LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        contentPadding = PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + 24.dp,
+        ),
         modifier = modifier,
     ) {
-        item(key = "picker-header") {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .animateItem()
-                    .padding(bottom = 8.dp),
-            ) {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(Res.string.translation_cd_back))
-                }
-                Text(stringResource(Res.string.translation_translate_into), style = MaterialTheme.typography.titleLarge)
-            }
-        }
         item(key = "picker-search") {
             LanguageSearchField(query = query, onQueryChange = onQueryChange, modifier = Modifier.animateItem())
         }

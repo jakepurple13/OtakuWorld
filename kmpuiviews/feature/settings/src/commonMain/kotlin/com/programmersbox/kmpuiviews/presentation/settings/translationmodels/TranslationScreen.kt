@@ -33,6 +33,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.material3.ScaffoldDefaults
+import androidx.compose.ui.platform.LocalLayoutDirection
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -59,10 +63,9 @@ fun TranslationModelsScreen(
                 navigationIcon = { BackButton() },
             )
         },
+        contentWindowInsets = ScaffoldDefaults.contentWindowInsets,
     ) { padding ->
-        Box(Modifier.padding(padding)) {
-            TranslationScreen(vm)
-        }
+        TranslationScreen(vm, padding)
     }
 }
 
@@ -70,6 +73,7 @@ fun TranslationModelsScreen(
 @Composable
 private fun TranslationScreen(
     vm: TranslationViewModel,
+    contentPadding: PaddingValues,
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
 
@@ -78,13 +82,13 @@ private fun TranslationScreen(
     ) { vm.onBack() }
 
     if (!state.available) {
-        UnavailableState()
+        Box(Modifier.padding(contentPadding)) { UnavailableState() }
         return
     }
 
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-        MainList(state = state, vm = vm, listState = listState)
+        MainList(state = state, vm = vm, listState = listState, contentPadding = contentPadding)
 
         BulkDeleteBar(
             visible = state.selecting && state.selected.isNotEmpty(),
@@ -94,7 +98,9 @@ private fun TranslationScreen(
             onAsk = vm::askBulkDelete,
             onCancel = vm::cancelBulkDelete,
             onConfirm = vm::confirmBulkDelete,
-            modifier = Modifier.align(Alignment.BottomCenter),
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .padding(bottom = contentPadding.calculateBottomPadding()),
         )
     }
 }
@@ -104,7 +110,9 @@ private fun MainList(
     state: TranslationSheetState,
     vm: TranslationViewModel,
     listState: LazyListState,
+    contentPadding: PaddingValues,
 ) {
+    val layoutDirection = LocalLayoutDirection.current
     val nowMillis = remember { Clock.System.now().toEpochMilliseconds() }
     val selectable = state.downloaded.filter { !it.required }.map { it.language.code }.toSet()
     // Room for the bulk bar so the last rows can scroll above it.
@@ -112,7 +120,12 @@ private fun MainList(
 
     LazyColumn(
         state = listState,
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
+        contentPadding = PaddingValues(
+            start = contentPadding.calculateStartPadding(layoutDirection) + 16.dp,
+            end = contentPadding.calculateEndPadding(layoutDirection) + 16.dp,
+            top = contentPadding.calculateTopPadding(),
+            bottom = contentPadding.calculateBottomPadding() + bottomPadding,
+        ),
         modifier = Modifier.fillMaxSize(),
     ) {
         item(key = "meter") {

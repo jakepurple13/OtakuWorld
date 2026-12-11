@@ -222,7 +222,6 @@
     <string name="translation_cd_download">Download %1$s</string>
     <string name="translation_cd_cancel_download">Cancel download</string>
     <string name="translation_cd_locked">%1$s can’t be deleted</string>
-    <string name="translation_cd_back">Back</string>
     <string name="translation_cd_clear_search">Clear search</string>
     <string name="add_to_list">Add to List</string>
     <string name="added_to_list">Added to %1$s</string>
