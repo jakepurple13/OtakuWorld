@@ -15,7 +15,6 @@ import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
 import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.primaryLang
-import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -178,7 +177,7 @@ class ChapterTranslator(
                     return@flow
                 }
                 // The reader's files went missing mid-chapter: every later page would fail the same way.
-                is PageStage.Failed -> if (last.retryable || last.message == READER_FILES_MISSING) {
+                is PageStage.Failed -> if (last.retryable || last.readerFilesMissing) {
                     emit(ChapterProgress.Failed(last.message, index))
                     return@flow
                 } else {

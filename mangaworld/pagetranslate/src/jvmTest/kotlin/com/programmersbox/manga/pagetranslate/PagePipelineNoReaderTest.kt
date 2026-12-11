@@ -10,7 +10,6 @@ import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
-import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import com.programmersbox.manga.pagetranslate.readers.ReaderSource
 import com.programmersbox.manga.pagetranslate.readers.UserReader
@@ -107,11 +106,19 @@ class PagePipelineNoReaderTest {
     }
 
     @Test
-    fun rememberedUncoveredLanguageEmitsNoReader() = runTest {
-        val stages = Stages("안녕")
+    fun rememberedUncoveredLanguage_doesNotBlock_theDetectedLanguageDecides() = runTest {
+        val stages = Stages("あ")
+        val out = pipeline(stages, Translator(detected = "ja")).run("u", img, null, "en", chapterLang = "ko").toList()
+        assertIs<PageStage.Done>(out.last())
+        assertTrue("detect" in stages.log)
+        assertEquals("ja", assertIs<PageStage.Found>(out.first { it is PageStage.Found }).sourceLang)
+    }
+
+    @Test
+    fun rememberedUncoveredLanguage_detectedAsIt_emitsNoReader() = runTest {
+        val stages = Stages("annyeong")
         val out = pipeline(stages, Translator(detected = "ko")).run("u", img, null, "en", chapterLang = "ko").toList()
-        assertEquals(listOf<PageStage>(PageStage.NoReader("ko")), out)
-        assertTrue(stages.log.isEmpty())
+        assertEquals(PageStage.NoReader("ko"), out.last())
     }
 
     @Test
@@ -152,8 +159,9 @@ class PagePipelineNoReaderTest {
         reader("ko", files = false)
         val stages = Stages("안녕")
         val out = pipeline(stages, Translator()).run("u", img, "ko", "en").toList()
-        assertEquals(listOf<PageStage>(PageStage.Failed(READER_FILES_MISSING, retryable = false)), out)
-        assertEquals("Reader files are missing. Add the reader again in Settings.", READER_FILES_MISSING)
+        assertEquals(listOf<PageStage>(PageStage.Failed.ReaderFilesMissing), out)
+        assertEquals("Reader files are missing. Add the reader again in Settings.", PageStage.Failed.ReaderFilesMissing.message)
+        assertEquals(false, PageStage.Failed.ReaderFilesMissing.retryable)
         assertTrue(stages.log.isEmpty())
     }
 
@@ -162,7 +170,7 @@ class PagePipelineNoReaderTest {
         reader("ru", files = false)
         val stages = Stages("privet")
         val out = pipeline(stages, Translator(detected = "ru")).run("u", img, null, "en").toList()
-        assertEquals(PageStage.Failed(READER_FILES_MISSING, retryable = false), out.last())
+        assertEquals(PageStage.Failed.ReaderFilesMissing, out.last())
         assertEquals(listOf<SourceScript>(SourceScript.PaddleBuiltIn), stages.scripts)
     }
 
@@ -222,5 +230,26 @@ class PagePipelineNoReaderTest {
         val stages = Stages("안녕")
         assertIs<PageStage.Done>(pipeline(stages, Translator()).run(url, img, "ko", "en").toList().single())
         assertTrue(stages.log.isEmpty())
+    }
+
+    @Test
+    fun reletterFromAChapterStoreReadingOfAnOlderReader_recordsTheCurrentReader() = runTest {
+        reader("ko", id = "ko1", sha = "bbbbbbbbbbbbbbbb")
+        val folder = File(tmp(), "My Manga/Ch 1").apply { mkdirs() }
+        val chapter = ChapterStore(folder.absolutePath)
+        chapter.begin(ChapterTranslationInfo(chapterUrl = "c", itemUrl = "i", source = "ko", target = "en", pages = 1))
+        val url = "file://" + File(folder, "000.png").absolutePath.replace(" ", "%20")
+        cached(chapter.cache, url, "ko", reader = "ko1@aaaaaaaaaaaa")
+        val cache = PageCache(tmp().absolutePath)
+        val stages = Stages("안녕")
+        val p = pipeline(stages, Translator(), cache)
+
+        // Another target goes to the app cache, lettered from the store's reading.
+        val done = assertIs<PageStage.Done>(p.run(url, img, "ko", "es").toList().last())
+        assertTrue("detect" !in stages.log)
+        assertEquals("ko1@bbbbbbbbbbbb", done.result.reader)
+        // So the next open is a cache hit, not another read.
+        assertEquals(listOf<PageStage>(done), p.run(url, img, "ko", "es").toList())
+        assertTrue("detect" !in stages.log)
     }
 }

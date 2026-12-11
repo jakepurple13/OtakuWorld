@@ -9,7 +9,6 @@ import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.model.readerId
-import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
 import kotlinx.coroutines.CancellationException
@@ -74,10 +73,10 @@ class PagePipeline(
             }
         }
 
-        // A stated (or remembered) language no reader covers: nothing runs.
-        val stated = requested ?: remembered
-        if (stated != null && lookup.scriptFor(stated) == null) {
-            emit(PageStage.NoReader(stated))
+        // A stated language no reader covers: nothing runs. A remembered one is only a hint for
+        // auto-detect's built-in first read; the language detected on this page decides.
+        if (requested != null && lookup.scriptFor(requested) == null) {
+            emit(PageStage.NoReader(requested))
             return@flow
         }
         // Unknown language: Paddle's dictionary (kana, kanji, Latin) reads enough to detect on.
@@ -88,7 +87,7 @@ class PagePipeline(
             ?: remembered?.let(lookup::builtInScriptFor)
             ?: SourceScript.PaddleBuiltIn
         if (!lookup.hasFiles(firstScript)) {
-            emit(PageStage.Failed(READER_FILES_MISSING, retryable = false))
+            emit(PageStage.Failed.ReaderFilesMissing)
             return@flow
         }
 
@@ -141,7 +140,7 @@ class PagePipeline(
             }
             if (script != firstScript) {
                 if (!lookup.hasFiles(script)) {
-                    emit(PageStage.Failed(READER_FILES_MISSING, retryable = false))
+                    emit(PageStage.Failed.ReaderFilesMissing)
                     return@flow
                 }
                 bubbles = guarded { stages.reader(script).read(image, bubbles) }
@@ -218,7 +217,10 @@ class PagePipeline(
             return
         }
         val cachedKept = result.bubbles.keptIndices()
-        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, style, result.reader) { translated ->
+        // Recorded as the reader current for the language, so the new entry isn't stale straight away
+        // (a chapter store's reading may come from an older reader revision; it is kept as read).
+        val reader = lookup.scriptFor(result.sourceLang)?.readerId ?: result.reader
+        translateAndLetter(pageUrl, result.width, result.height, bubbles, result.sourceLang, targetLang, style, reader) { translated ->
             if (translated.keptIndices() == cachedKept) cleaned
             else stages.cleaner().clean(image(), translated.filterNot { it.keepOriginal })
         }

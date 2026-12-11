@@ -2,6 +2,7 @@ package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 
 sealed interface PageStage {
     data object Finding : PageStage
@@ -24,8 +25,15 @@ sealed interface PageStage {
     /** No reader covers [language] (a primary subtag), stated or detected: nothing more runs for the page. */
     data class NoReader(val language: String) : PageStage
     data object SameLanguage : PageStage
-    /** [retryable] false: trying again gives the same result (long strip, unsupported device, unknown language). */
-    data class Failed(val message: String, val retryable: Boolean = true) : PageStage
+    /**
+     * [retryable] false: trying again gives the same result (long strip, unsupported device, unknown language).
+     * [readerFilesMissing]: a user reader's files are gone, so every page it reads fails the same way.
+     */
+    data class Failed(val message: String, val retryable: Boolean = true, val readerFilesMissing: Boolean = false) : PageStage {
+        companion object {
+            val ReaderFilesMissing = Failed(READER_FILES_MISSING, retryable = false, readerFilesMissing = true)
+        }
+    }
 }
 
 /** Page translation can't run here at all, e.g. ONNX Runtime won't load on this device. Not retryable. */

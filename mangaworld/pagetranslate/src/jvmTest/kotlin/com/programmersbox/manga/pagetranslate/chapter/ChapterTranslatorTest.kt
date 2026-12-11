@@ -425,6 +425,14 @@ class ChapterTranslatorTest {
     }
 
     @Test
+    fun autoDetect_readerFilesGoneAtTheReRead_stopsTheChapter() = runTest {
+        val s = Setup(this, listOf("annyeong", "annyeong"), translator = Translator(detected = "ko"))
+        s.readers.save(koReader)
+        val out = s.translate(pair = ChapterPair(null, "en", LetterStyle()), sourceLang = null).toList()
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed("Reader files are missing. Add the reader again in Settings.", 0)), out)
+    }
+
+    @Test
     fun autoDetect_pageInALanguageWithNoReader_failsTheChapter() = runTest {
         val s = Setup(this, listOf("privet", "privet"), translator = Translator(detected = "ru"))
         val out = s.translate(pair = ChapterPair(null, "en", LetterStyle()), sourceLang = null).toList()
