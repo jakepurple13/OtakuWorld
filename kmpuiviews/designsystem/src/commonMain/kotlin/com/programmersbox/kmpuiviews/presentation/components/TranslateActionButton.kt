@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
+import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -109,7 +110,7 @@ fun TranslateActionButton(
             .background(container)
             .combinedClickable(
                 interactionSource = interactionSource,
-                indication = null,
+                indication = ripple(),
                 role = Role.Button,
                 onLongClick = if (cancel) null else onLongClick,
                 onClick = onClick,
