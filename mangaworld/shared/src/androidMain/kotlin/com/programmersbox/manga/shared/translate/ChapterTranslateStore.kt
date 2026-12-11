@@ -73,9 +73,8 @@ class ChapterTranslateStore(private val file: File) {
             current = if (chapterUrl != null && job != null) chapterUrl to job else null
         }
 
-        /** Stops the running chapter when it is [chapterUrl]. */
-        fun stopCurrent(chapterUrl: String) {
-            current?.takeIf { it.first == chapterUrl }?.second?.cancel()
-        }
+        /** Stops the running chapter when it is [chapterUrl]; returns its job to join outside the lock. */
+        fun stopCurrent(chapterUrl: String): Job? =
+            current?.takeIf { it.first == chapterUrl }?.second?.also { it.cancel() }
     }
 }

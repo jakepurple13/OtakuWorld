@@ -81,11 +81,20 @@ class DesktopChapterTranslateQueue(
     }
 
     override fun cancel(chapterUrl: String) {
-        synchronized(lock) {
-            val row = rows.value.find { it.chapter.url == chapterUrl } ?: return
-            running?.takeIf { it.first == row.id }?.second?.cancel()
-            rows.update { list -> list.filterNot { it.id == row.id } }
-        }
+        cancelRow(chapterUrl)
+    }
+
+    /** [cancel], returning once the chapter's running translation has ended. */
+    override suspend fun cancelNow(chapterUrl: String) {
+        cancelRow(chapterUrl)?.join()
+    }
+
+    /** Drops [chapterUrl]'s row; returns its job when it was running, now cancelled. */
+    private fun cancelRow(chapterUrl: String): Job? = synchronized(lock) {
+        val row = rows.value.find { it.chapter.url == chapterUrl } ?: return null
+        val job = running?.takeIf { it.first == row.id }?.second?.also { it.cancel() }
+        rows.update { list -> list.filterNot { it.id == row.id } }
+        job
     }
 
     /** Puts a failed chapter back in line; its finished pages are store hits, so it resumes. */
