@@ -9,6 +9,7 @@ import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
 import com.programmersbox.manga.pagetranslate.models.ModelStore
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.reader.PageImageLoader
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationController
 import com.programmersbox.manga.pagetranslate.reader.PageTranslationControllerFactory
@@ -49,6 +50,7 @@ fun pageTranslateModule(
     val dir: Scope.() -> String = { "${rootDir().trimEnd('/', '\\')}/pagetranslate" }
     single(PageTranslateHttp) { pageTranslateHttpClient() }
     single { ModelStore(get(PageTranslateHttp), "${dir()}/models") }
+    single { UserReaderStore("${dir()}/models") }
     single { PageCache(pageCacheDir(cacheDir())) }
     single { PageStores(get()) }
     single { TitlePrefs("${dir()}/titles.json") }
