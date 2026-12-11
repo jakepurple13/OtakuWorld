@@ -807,6 +807,8 @@ internal fun LanguagePicker(
     onBack: () -> Unit,
     onPick: (String) -> Unit,
     modifier: Modifier = Modifier,
+    /** False where picking doesn't download a model (no model handler, e.g. desktop Ollama/Custom). */
+    showDownloadNote: Boolean = true,
 ) {
     val colors = MaterialTheme.colorScheme
     LazyColumn(
@@ -829,7 +831,7 @@ internal fun LanguagePicker(
         item(key = "picker-search") {
             LanguageSearchField(query = query, onQueryChange = onQueryChange, modifier = Modifier.animateItem())
         }
-        item(key = "picker-note") {
+        if (showDownloadNote) item(key = "picker-note") {
             Text(
                 stringResource(Res.string.translation_picker_note),
                 style = MaterialTheme.typography.bodySmall,

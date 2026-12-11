@@ -96,7 +96,7 @@ val viewModels: Module = module {
     viewModelOf(::MoreInfoViewModel)
     viewModelOf(::DetailsViewModel)
     viewModelOf(::TranslationViewModel)
-    viewModelOf(::TranslationHubViewModel)
+    viewModel { TranslationHubViewModel(get(), handler = getOrNull()) }
     viewModelOf(::DownloadStateViewModel)
     viewModel {
         AccountInfoViewModel(

@@ -4,8 +4,12 @@ import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Download
@@ -30,9 +34,6 @@ import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.datastore.ChapterLanguageMode
-import com.programmersbox.kmpuiviews.domain.ModelState
-import com.programmersbox.kmpuiviews.domain.TranslationLanguages
-import com.programmersbox.kmpuiviews.domain.TranslationModel
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.LanguagePicker
@@ -56,25 +57,14 @@ fun TranslationHubScreen(
 
     AnimatedContent(targetState = pickerOpen, label = "hubPicker") { picking ->
         if (picking) {
-            val languages = remember(query) {
-                TranslationLanguages.all
-                    .filter {
-                        query.isBlank() ||
-                                it.englishName.contains(query.trim(), ignoreCase = true) ||
-                                it.nativeName.contains(query.trim(), ignoreCase = true)
-                    }
-                    .map {
-                        TranslationModel(
-                            language = it,
-                            state = ModelState.NotDownloaded,
-                            sizeBytes = null,
-                            sizeIsEstimate = false,
-                            required = false,
-                            lastUsedMillis = null,
-                        )
-                    }
+            val languages = remember(query, state.models) {
+                state.models.filter {
+                    query.isBlank() ||
+                            it.language.englishName.contains(query.trim(), ignoreCase = true) ||
+                            it.language.nativeName.contains(query.trim(), ignoreCase = true)
+                }
             }
-            Surface(Modifier.fillMaxWidth()) {
+            Surface(Modifier.fillMaxSize()) {
                 LanguagePicker(
                     languages = languages,
                     targetCode = state.target.code,
@@ -85,6 +75,8 @@ fun TranslationHubScreen(
                         vm.setTarget(it)
                         pickerOpen = false
                     },
+                    showDownloadNote = state.downloadsOnPick,
+                    modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing),
                 )
             }
         } else {
