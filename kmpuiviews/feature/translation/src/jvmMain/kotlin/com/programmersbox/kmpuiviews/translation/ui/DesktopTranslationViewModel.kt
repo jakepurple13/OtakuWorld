@@ -22,11 +22,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -44,7 +42,6 @@ sealed interface ServerCheck {
 
 data class DesktopTranslationState(
     val target: String = "en",
-    val targets: List<String> = listOf("en"),
     val engine: EngineKind = EngineKind.Ollama,
     // Ollama
     val ollamaUrl: String = "",
@@ -125,16 +122,6 @@ class DesktopTranslationViewModel(
             .launchIn(viewModelScope)
         settings.ollamaModel.asFlow().onEach { m -> _state.update { it.copy(ollamaModel = m) } }.launchIn(viewModelScope)
 
-        combine(
-            engineFlow,
-            settings.ollamaModel.asFlow(),
-            settings.customServerModel.asFlow(),
-            appSettings.translationTargetLanguage.asFlow(),
-        ) { kind, _, _, target -> kind to target }
-            .mapLatest { (kind, target) -> computeTargets(kind, target) }
-            .onEach { list -> _state.update { it.copy(targets = list) } }
-            .launchIn(viewModelScope)
-
         viewModelScope.launch {
             _state.update {
                 it.copy(
@@ -146,12 +133,6 @@ class DesktopTranslationViewModel(
             }
             checkOllama()
         }
-    }
-
-    /** The engine's targets plus the current one, so the dropdown always shows what's selected. */
-    private suspend fun computeTargets(kind: EngineKind, target: String): List<String> {
-        val fromEngine = runCatching { engines[kind]?.targets().orEmpty() }.getOrDefault(emptyList())
-        return (fromEngine + target).distinct().sortedBy(::languageName)
     }
 
     // ---------- top ----------

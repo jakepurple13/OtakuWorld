@@ -163,38 +163,13 @@ class TranslationViewModelTest {
         assertFalse(vm.onBack())
     }
 
-    @Test fun `onBack closes picker first`() = runTest {
-        val vm = viewModel(seeded())
-
-        vm.openPicker()
-        awaitCondition { vm.state.value.pickerOpen }
-
-        assertTrue(vm.onBack())
-        awaitCondition { !vm.state.value.pickerOpen }
-        assertFalse(vm.onBack())
-    }
-
-    @Test fun `setTarget not downloaded triggers download`() = runTest {
-        val handler = seeded()
-        val vm = viewModel(handler)
-
-        vm.openPicker()
-        awaitCondition { vm.state.value.pickerOpen }
-        vm.setTarget("fr")
-        awaitCondition { vm.state.value.target.code == "fr" }
-
-        assertEquals(listOf("fr"), handler.downloads)
-        assertFalse(vm.state.value.pickerOpen)
-    }
-
-    @Test fun `query filters notDownloaded and picker by english or native name`() = runTest {
+    @Test fun `query filters notDownloaded by english or native name`() = runTest {
         val vm = viewModel(seeded())
 
         vm.setQuery("deut")
         awaitCondition { vm.state.value.query == "deut" }
 
         assertEquals(listOf("de"), vm.state.value.notDownloaded.map { it.language.code })
-        assertEquals(listOf("de"), vm.state.value.pickerLanguages.map { it.language.code })
 
         vm.setQuery("french")
         awaitCondition { vm.state.value.query == "french" }
@@ -257,38 +232,5 @@ class TranslationViewModelTest {
         awaitCondition { handler.refreshCount == 2 }
         awaitCondition { vm.state.value.downloaded.any { it.language.code == "fr" } }
         assertTrue(vm.state.value.notDownloaded.none { it.language.code == "fr" })
-    }
-
-    @Test fun `openPicker exits select and clears confirms`() = runTest {
-        val vm = viewModel(seeded())
-        awaitCondition { vm.state.value.downloaded.size == 5 }
-
-        vm.askDelete("ja")
-        vm.enterSelect("ko")
-        vm.toggle("zh")
-        vm.askBulkDelete()
-        awaitCondition { vm.state.value.confirmingBulk && vm.state.value.confirmingCode == "ja" }
-
-        vm.openPicker()
-        awaitCondition { vm.state.value.pickerOpen }
-        val s = vm.state.value
-        assertFalse(s.selecting)
-        assertTrue(s.selected.isEmpty())
-        assertFalse(s.confirmingBulk)
-        assertEquals(null, s.confirmingCode)
-    }
-
-    @Test fun `onBack closes picker in one press after select mode`() = runTest {
-        val vm = viewModel(seeded())
-        awaitCondition { vm.state.value.downloaded.size == 5 }
-
-        vm.enterSelect("ja")
-        vm.openPicker()
-        awaitCondition { vm.state.value.pickerOpen }
-
-        assertTrue(vm.onBack())
-        awaitCondition { !vm.state.value.pickerOpen }
-        assertFalse(vm.state.value.selecting)
-        assertFalse(vm.onBack())
     }
 }

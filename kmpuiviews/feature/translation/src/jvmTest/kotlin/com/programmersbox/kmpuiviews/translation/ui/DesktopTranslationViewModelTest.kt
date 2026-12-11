@@ -148,16 +148,7 @@ class DesktopTranslationViewModelTest {
         settings.engine.set("Bergamot") // removed engine; old installs may still have it stored
         val vm = viewModel()
         delay(200)
-        assertEquals(EngineKind.Ollama, vm.awaitState { it.targets.toSet() == setOf("en", "ja", "ko") }.engine)
-    }
-
-    @Test
-    fun `target list follows engine targets`() = runBlocking<Unit> {
-        val vm = viewModel()
-        vm.awaitState { it.engine == EngineKind.Ollama && it.targets.toSet() == setOf("en", "ja", "ko") }
-
-        vm.setEngine(EngineKind.Custom)
-        vm.awaitState { it.engine == EngineKind.Custom && it.targets.toSet() == setOf("en", "fr") }
+        assertEquals(EngineKind.Ollama, vm.awaitState { it.engine == EngineKind.Ollama }.engine)
     }
 
     @Test

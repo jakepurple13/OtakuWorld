@@ -1,12 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.settings.translationmodels
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -27,8 +21,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
@@ -43,8 +37,6 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.translation_download_for_offline
-import otakuworld.kmpuiviews.generated.resources.translation_subtitle
-import otakuworld.kmpuiviews.generated.resources.translation_title
 import otakuworld.kmpuiviews.generated.resources.translation_unavailable
 import kotlin.time.Clock
 import com.programmersbox.kmpuiviews.presentation.components.settings.groupShape
@@ -80,7 +72,7 @@ private fun TranslationScreen(
     val state by vm.state.collectAsStateWithLifecycle()
 
     BackHandler(
-        enabled = state.pickerOpen || state.selecting || state.confirmingCode != null || state.confirmingBulk,
+        enabled = state.selecting || state.confirmingCode != null || state.confirmingBulk,
     ) { vm.onBack() }
 
     if (!state.available) {
@@ -90,34 +82,10 @@ private fun TranslationScreen(
 
     val listState = rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
-        AnimatedContent(
-            targetState = state.pickerOpen,
-            transitionSpec = {
-                if (targetState) {
-                    (slideInHorizontally { it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { -it / 4 } + fadeOut())
-                } else {
-                    (slideInHorizontally { -it / 4 } + fadeIn()) togetherWith (slideOutHorizontally { it / 4 } + fadeOut())
-                }
-            },
-            label = "mainPicker",
-        ) { picker ->
-            if (picker) {
-                LanguagePicker(
-                    languages = state.pickerLanguages,
-                    targetCode = state.target.code,
-                    query = state.query,
-                    onQueryChange = vm::setQuery,
-                    onBack = vm::closePicker,
-                    onPick = vm::setTarget,
-                    modifier = Modifier.fillMaxSize(),
-                )
-            } else {
-                MainList(state = state, vm = vm, listState = listState)
-            }
-        }
+        MainList(state = state, vm = vm, listState = listState)
 
         BulkDeleteBar(
-            visible = !state.pickerOpen && state.selecting && state.selected.isNotEmpty(),
+            visible = state.selecting && state.selected.isNotEmpty(),
             selectedModels = state.downloaded.filter { it.language.code in state.selected },
             selectedBytes = state.selectedBytes,
             confirming = state.confirmingBulk,
@@ -145,20 +113,6 @@ private fun MainList(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = bottomPadding),
         modifier = Modifier.fillMaxSize(),
     ) {
-        item(key = "title") {
-            Column(
-                Modifier
-                    .animateItem()
-                    .padding(top = 4.dp, bottom = 14.dp)
-            ) {
-                Text(stringResource(Res.string.translation_title), style = MaterialTheme.typography.headlineSmall)
-                Text(
-                    stringResource(Res.string.translation_subtitle),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-        }
         item(key = "meter") {
             StorageMeter(
                 downloaded = state.downloaded,
