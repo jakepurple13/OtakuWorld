@@ -42,16 +42,16 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.RemoveDone
 import androidx.compose.material.icons.filled.SelectAll
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.FloatingToolbarDefaults
 import androidx.compose.material3.HorizontalFloatingToolbar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
@@ -66,6 +66,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -474,7 +475,7 @@ fun ChapterSelectionToolbarHost(
 
 private val CancelTranslateContainer = Color(0xFF3A3524)
 
-/** Lemon "Translate"; becomes "Cancel" when every selected chapter is already running. */
+/** Lemon 文A, as on the reader's button; becomes a close icon when every selected chapter is already running. */
 @Composable
 private fun TranslateSelectionButton(
     mode: SelectionTranslateMode,
@@ -496,9 +497,9 @@ private fun TranslateSelectionButton(
         count > 1 -> "Translate $count chapters"
         else -> "Translate chapter"
     }
-    Button(
+    FilledIconButton(
         onClick = onClick,
-        colors = ButtonDefaults.buttonColors(containerColor = container, contentColor = content),
+        colors = IconButtonDefaults.filledIconButtonColors(containerColor = container, contentColor = content),
         modifier = modifier.semantics(mergeDescendants = true) { contentDescription = label },
     ) {
         AnimatedContent(
@@ -511,11 +512,8 @@ private fun TranslateSelectionButton(
             },
             label = "translateMode",
         ) { isCancel ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(if (isCancel) Icons.Default.Close else Icons.Default.Translate, null)
-                Spacer(Modifier.width(4.dp))
-                Text(if (isCancel) "Cancel" else "Translate")
-            }
+            if (isCancel) Icon(Icons.Default.Close, null)
+            else Text("文A", fontWeight = FontWeight.Bold)
         }
     }
 }
