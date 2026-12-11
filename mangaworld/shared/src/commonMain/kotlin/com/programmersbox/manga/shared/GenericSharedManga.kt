@@ -50,6 +50,7 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItem
 import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.M3PlaceHolderCoverCard
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.manga.shared.translate.MangaPageTranslationRoute
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComponentState
 import com.programmersbox.kmpuiviews.presentation.tips.TapBarsDemo
@@ -133,6 +134,7 @@ abstract class GenericSharedManga(
             asDialog = chapterPromptAsDialog,
             onOpenTranslationSettings = navigationActions::translationSettings,
             onOpenTranslationModels = navigationActions::translationModels,
+            onAddReader = { navigationActions.navigateTo(MangaPageTranslationRoute) },
         )
     }
 

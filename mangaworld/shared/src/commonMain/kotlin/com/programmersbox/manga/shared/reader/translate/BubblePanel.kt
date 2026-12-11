@@ -22,6 +22,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -98,6 +99,8 @@ internal fun BubblePanel(
     onHover: (BubbleRef?) -> Unit,
     onEditingChange: (Boolean) -> Unit,
     modifier: Modifier = Modifier,
+    /** Opens Manga page translation in Settings, where readers are added. */
+    onAddReader: () -> Unit = {},
 ) {
     val stage = if (url != null) remember(translation, url) { translation.pageState(url) }.collectAsState().value else null
     // The bubbles a field can be open on. A page that stops being done or gets a new reading
@@ -170,8 +173,16 @@ internal fun BubblePanel(
                     PageStage.Finding, is PageStage.Found, is PageStage.DownloadingPack, is PageStage.Translating, PageStage.Lettering ->
                         StageLine("Translating this page…")
 
-                    PageStage.NoText -> StageLine("No text on this page")
-                    is PageStage.NoReader -> StageLine("No reader for ${packLanguageName(s.language)}")
+                    PageStage.NoText -> {
+                        val languages by translation.languages.collectAsState()
+                        val readers by translation.fromRows.collectAsState()
+                        StageLine(if (languages.readByUserReader(readers)) NO_TEXT_USER_READER else "No text on this page")
+                    }
+
+                    is PageStage.NoReader -> {
+                        StageLine("No reader for ${packLanguageName(s.language)}")
+                        TextButton(onClick = onAddReader, modifier = Modifier.padding(horizontal = 8.dp)) { Text("Add a reader") }
+                    }
                     is PageStage.Failed -> StageLine(s.message)
                     PageStage.SameLanguage, null -> Unit
                 }

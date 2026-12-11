@@ -16,6 +16,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.style.TextOverflow
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
+import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.shared.reader.translate.FromList
 import com.programmersbox.manga.shared.reader.translate.OptionRow
@@ -68,6 +69,8 @@ internal fun ChapterTranslatePromptHost(
     asDialog: Boolean,
     onOpenTranslationSettings: () -> Unit,
     onOpenTranslationModels: () -> Unit,
+    /** Opens Manga page translation in Settings, where readers are added. */
+    onAddReader: () -> Unit = {},
 ) {
     val prompt by requests.prompt.collectAsState()
     val progress by requests.modelProgress.collectAsState()
@@ -90,6 +93,10 @@ internal fun ChapterTranslatePromptHost(
                 onOpenTranslationModels()
             },
             onLanguages = requests::setLanguages,
+            onAddReader = {
+                requests.dismiss()
+                onAddReader()
+            },
         )
     }
 }
@@ -113,6 +120,7 @@ internal fun ChapterTranslatePrompt(
     onOpenTranslationSettings: () -> Unit,
     onOpenTranslationModels: () -> Unit,
     onLanguages: (source: String?, target: String) -> Unit,
+    onAddReader: () -> Unit = {},
 ) {
     val translate = @Composable {
         Button(
@@ -128,7 +136,10 @@ internal fun ChapterTranslatePrompt(
             title = { PromptTitle(prompt) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    PromptBody(prompt, progress, error, onDownload, onOpenTranslationSettings, onOpenTranslationModels, onLanguages)
+                    PromptBody(
+                        prompt, progress, error, onDownload, onOpenTranslationSettings, onOpenTranslationModels, onLanguages, onAddReader,
+                        listColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                    )
                 }
             },
             confirmButton = translate,
@@ -151,7 +162,10 @@ internal fun ChapterTranslatePrompt(
                     .padding(bottom = 24.dp),
             ) {
                 PromptTitle(prompt)
-                PromptBody(prompt, progress, error, onDownload, onOpenTranslationSettings, onOpenTranslationModels, onLanguages)
+                PromptBody(
+                    prompt, progress, error, onDownload, onOpenTranslationSettings, onOpenTranslationModels, onLanguages, onAddReader,
+                    listColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                )
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                     modifier = Modifier.fillMaxWidth(),
@@ -189,6 +203,9 @@ private fun PromptBody(
     onOpenTranslationSettings: () -> Unit,
     onOpenTranslationModels: () -> Unit,
     onLanguages: (source: String?, target: String) -> Unit,
+    onAddReader: () -> Unit,
+    /** The surface behind the From list (the sheet's or the dialog's). */
+    listColor: Color,
 ) {
     Text(
         if (prompt.downloaded) "Translates the downloaded pages." else "Downloads the chapter and translates it.",
@@ -205,7 +222,15 @@ private fun PromptBody(
         )
         return
     }
-    LanguagePair(prompt, pair, onLanguages)
+    LanguagePair(prompt, pair, onLanguages, onAddReader, listColor)
+    prompt.noReader?.let { language ->
+        Need(
+            title = "No reader for ${packLanguageName(language)}",
+            body = null,
+            button = "Add a reader",
+            onClick = onAddReader,
+        )
+    }
     if (!prompt.engineReady) {
         Need(
             title = "No translator set up",
@@ -226,10 +251,10 @@ private fun PromptBody(
 }
 
 @Composable
-private fun Need(title: String, body: String, button: String, onClick: () -> Unit) {
+private fun Need(title: String, body: String?, button: String, onClick: () -> Unit) {
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(title, style = MaterialTheme.typography.titleSmall)
-        Text(body, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        body?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
     }
     OutlinedButton(onClick = onClick) { Text(button) }
 }
@@ -238,7 +263,13 @@ private enum class OpenList { From, To }
 
 /** From → To fields; tapping one opens its list below. A pick applies to this run only. */
 @Composable
-private fun LanguagePair(prompt: ChapterPrompt, pair: ChapterPair, onLanguages: (source: String?, target: String) -> Unit) {
+private fun LanguagePair(
+    prompt: ChapterPrompt,
+    pair: ChapterPair,
+    onLanguages: (source: String?, target: String) -> Unit,
+    onAddReader: () -> Unit,
+    listColor: Color,
+) {
     var open by remember { mutableStateOf<OpenList?>(null) }
     // The list shown while closing, so the exit animation keeps the same list.
     var shown by remember { mutableStateOf(OpenList.From) }
@@ -264,8 +295,11 @@ private fun LanguagePair(prompt: ChapterPrompt, pair: ChapterPair, onLanguages: 
     AnimatedVisibility(open != null) {
         when (shown) {
             OpenList.From -> FromList(
-                PageLanguages(pair.source, pair.target, pair.target, null, false),
+                PageLanguages(pair.source, pair.target, pair.target, null, false, titleSource = prompt.titleSource()),
+                prompt.fromRows,
                 autoLabel = if (mixed) "Auto-detect (each chapter)" else "Auto-detect",
+                headerColor = listColor,
+                onAddReader = onAddReader,
             ) {
                 open = null
                 onLanguages(it, pair.target)
@@ -317,3 +351,10 @@ private fun ToLanguages(selected: String, onPick: (String) -> Unit) {
         }
     }
 }
+
+/** The language the chapters' source states (primary subtag), when they all share one. */
+private fun ChapterPrompt.titleSource(): String? =
+    groups.flatMap { g -> g.chapters.map { it.source.language?.lowercase()?.replace('_', '-')?.substringBefore('-') } }
+        .distinct()
+        .singleOrNull()
+        ?.ifEmpty { null }

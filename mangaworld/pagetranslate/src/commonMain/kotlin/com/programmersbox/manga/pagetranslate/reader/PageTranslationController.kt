@@ -16,6 +16,7 @@ import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
 import com.programmersbox.manga.pagetranslate.packTimeoutMessage
 import com.programmersbox.manga.pagetranslate.primaryLang
+import com.programmersbox.manga.pagetranslate.readers.FromRow
 import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
@@ -150,6 +151,9 @@ class PageTranslationController internal constructor(
     private val _languages = MutableStateFlow<PageLanguages?>(null)
     override val languages: StateFlow<PageLanguages?> = _languages.asStateFlow()
 
+    private val _fromRows = MutableStateFlow(lookup.fromRows())
+    override val fromRows: StateFlow<List<FromRow>> = _fromRows.asStateFlow()
+
     private val _style = MutableStateFlow<LetterStyle?>(null)
     override val style: StateFlow<LetterStyle?> = _style.asStateFlow()
 
@@ -221,6 +225,31 @@ class PageTranslationController internal constructor(
 
     /** Translation is on only for this reader (a translated chapter turned it on), so nothing saves it as on. */
     private var sessionOnly = false
+
+    init {
+        scope.launch {
+            lookup.readers.collect {
+                _fromRows.value = lookup.fromRows()
+                readCoveredAgain()
+            }
+        }
+    }
+
+    /**
+     * A reader was added or given more languages: [PageStage.NoReader] pages whose language a
+     * reader now reads start over, the window at once when translation is on, others when visible.
+     */
+    private suspend fun readCoveredAgain() {
+        val waiting = pages.values.mapNotNull { (it.value as? PageStage.NoReader)?.language }.toSet()
+        if (waiting.isEmpty()) return
+        val covered = withContext(io) { waiting.filter { lang -> lookup.scriptFor(lang)?.let(lookup::hasFiles) == true }.toSet() }
+        if (covered.isEmpty() || closed) return
+        for (s in pages.values) {
+            val stage = s.value
+            if (stage is PageStage.NoReader && stage.language in covered) s.value = null
+        }
+        if (_enabled.value) runWindow()
+    }
 
     override fun pageState(url: String): StateFlow<PageStage?> = state(url).asStateFlow()
 
@@ -627,7 +656,8 @@ class PageTranslationController internal constructor(
     private fun publishLanguages(l: Langs) {
         if (closed) return
         val detected = window.firstOrNull()?.let(pageLangs::get) ?: chapter?.let(chapterLangs::get)
-        _languages.value = PageLanguages(l.source, l.target, globalTarget, detected, remember)
+        val titleSource = defaultSource?.normalizeLang()?.takeUnless { it.isAutoDetect() }?.primaryLang()
+        _languages.value = PageLanguages(l.source, l.target, globalTarget, detected, remember, titleSource)
     }
 
     /**

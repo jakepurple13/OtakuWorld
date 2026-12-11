@@ -85,6 +85,9 @@ class PageTranslationControllerTest {
         var dir = "/tmp"
         var lang = "ja" // the language Done says the page was in
 
+        /** When set, each page ends with NoReader for this language after Finding. */
+        var noReader: String? = null
+
         /** When set, each page emits whatever is sent here after Finding, until a Done. */
         var feed: Channel<PageStage>? = null
 
@@ -134,6 +137,10 @@ class PageTranslationControllerTest {
             sources += source
             chapterLangs += chapterLang
             emit(PageStage.Finding)
+            noReader?.let {
+                emit(PageStage.NoReader(it))
+                return@flow
+            }
             if (source == null) found[url]?.let { (l, d) -> emit(PageStage.Found(emptyList(), 1, 1, l, d)) }
             if (throwCancel) throw CancellationException("foreign")
             if (throwOom) throw OutOfMemoryError("page too big")
@@ -632,6 +639,71 @@ class PageTranslationControllerTest {
         runCurrent()
         assertEquals(SetupNeed.NoReader("ko"), c.needsSetup.value)
         assertEquals(0, requests)
+    }
+
+    /** A reader for [languages] whose files are on the disk under [dir]. */
+    private fun savedReader(store: UserReaderStore, dir: File, id: String, vararg languages: String) {
+        File(dir, "readers/$id").mkdirs()
+        File(dir, "readers/$id/m.onnx").writeText("a")
+        File(dir, "readers/$id/d.txt").writeText("a")
+        store.save(
+            UserReader(
+                id = id, name = "Reader $id", languages = languages.toList(), model = "readers/$id/m.onnx",
+                dictionary = "readers/$id/d.txt", modelBytes = 1, dictionaryBytes = 1, modelSha256 = "0123456789abcdef",
+                source = ReaderSource.Files, addedAt = 1, updatedAt = 1,
+            ),
+        )
+    }
+
+    @Test
+    fun readerAdded_noReaderPagesForItsLanguage_readAgain() = runTest {
+        val dir = tmp()
+        val store = UserReaderStore(dir.absolutePath)
+        val runner = Runner().apply { noReader = "ko" }
+        val c = controller(runner, lookup = ReaderLookup(store))
+        c.open("item", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(PageStage.NoReader("ko"), c.pageState("p0").value)
+        val firstRuns = runner.started.size
+        runner.noReader = null
+
+        // A reader for another language changes nothing.
+        savedReader(store, dir, "ru", "ru")
+        runCurrent()
+        assertEquals(PageStage.NoReader("ko"), c.pageState("p0").value)
+        assertEquals(firstRuns, runner.started.size)
+
+        // Adding Korean to a reader's languages reads the window again, with no retry.
+        store.setLanguages("ru", listOf("ru", "ko"))
+        runCurrent()
+        assertIs<PageStage.Done>(c.pageState("p0").value)
+        assertEquals(2, runner.started.count { it == "p0" })
+        assertEquals("Reader ru", c.fromRows.value.single { it.code == "ko" }.readerName)
+    }
+
+    @Test
+    fun readerAdded_whileOff_noReaderPageRunsAtTheNextToggle() = runTest {
+        val dir = tmp()
+        val store = UserReaderStore(dir.absolutePath)
+        val runner = Runner().apply { noReader = "ko" }
+        val c = controller(runner, lookup = ReaderLookup(store))
+        c.open("item", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        c.toggle()
+        runCurrent()
+        runner.noReader = null
+        val runs = runner.started.size
+
+        savedReader(store, dir, "k", "ko")
+        runCurrent()
+        assertEquals(runs, runner.started.size)
+        c.toggle()
+        runCurrent()
+        assertIs<PageStage.Done>(c.pageState("p0").value)
     }
 
     @Test
@@ -1221,14 +1293,14 @@ class PageTranslationControllerTest {
         c.setRemember(false)
         runCurrent()
         assertEquals(TitleTranslation(enabled = true, source = null, target = null, remember = false), prefs.get("item"))
-        assertEquals(PageLanguages("es", "de", "en", "ja", false), c.languages.value) // p0 was read as Japanese
+        assertEquals(PageLanguages("es", "de", "en", "ja", false, titleSource = "ja"), c.languages.value) // p0 was read as Japanese
         assertEquals(started, runner.started) // nothing on screen changes
 
         // Reopened: back to the source's language and the global target.
         val reopened = controller(Runner(), prefs = prefs)
         reopened.open("item", "ja")
         runCurrent()
-        assertEquals(PageLanguages("ja", "en", "en", null, false), reopened.languages.value)
+        assertEquals(PageLanguages("ja", "en", "en", null, false, titleSource = "ja"), reopened.languages.value)
     }
 
     @Test
@@ -1244,7 +1316,7 @@ class PageTranslationControllerTest {
         c.setRemember(true)
         runCurrent()
         assertEquals(TitleTranslation(enabled = false, source = TitleTranslation.AUTO_DETECT, target = "es", remember = true), prefs.get("item"))
-        assertEquals(PageLanguages(null, "es", "en", null, true), c.languages.value)
+        assertEquals(PageLanguages(null, "es", "en", null, true, titleSource = "ja"), c.languages.value)
 
         c.setLanguages("ko", "de", remember = false)
         runCurrent()

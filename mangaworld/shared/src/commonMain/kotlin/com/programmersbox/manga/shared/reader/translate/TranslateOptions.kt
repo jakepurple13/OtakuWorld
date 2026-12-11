@@ -9,6 +9,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -47,6 +48,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
@@ -65,9 +67,9 @@ import androidx.compose.ui.window.PopupProperties
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
-import com.programmersbox.manga.pagetranslate.model.builtInReaderLanguages
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
+import com.programmersbox.manga.pagetranslate.readers.FromRow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -85,6 +87,8 @@ internal const val TRANSLATE_SHOW_ORIGINAL_TAG = "translateShowOriginal"
 internal const val FROM_OPTION_TAG = "fromOption:"
 internal const val TO_OPTION_TAG = "toOption:"
 internal const val AUTO_DETECT_KEY = "auto"
+internal const val FROM_ADD_READER_TAG = "fromAddReader"
+internal const val FROM_LIST_TAG = "fromList"
 
 // The popover grows from the button, like the chip's reveal timing.
 private const val GROW_MILLIS = 200
@@ -97,7 +101,13 @@ private const val INITIAL_SCALE = .85f
  * once through [ReaderTranslation.setLanguages] and never turn translation on.
  */
 @Composable
-internal fun TranslateOptionsPopup(translation: ReaderTranslation, visibleUrl: () -> String? = { null }, onDismiss: () -> Unit) {
+internal fun TranslateOptionsPopup(
+    translation: ReaderTranslation,
+    visibleUrl: () -> String? = { null },
+    /** Opens Manga page translation in Settings, where readers are added. */
+    onAddReader: () -> Unit = {},
+    onDismiss: () -> Unit,
+) {
     val origin = remember { mutableStateOf(TransformOrigin(1f, 0f)) }
     val positioner = remember { AnchoredPositionProvider(origin) }
     val grow = remember { Animatable(0f) }
@@ -116,7 +126,7 @@ internal fun TranslateOptionsPopup(translation: ReaderTranslation, visibleUrl: (
                 alpha = p
             }
         ) {
-            TranslateOptionsContent(translation, visibleUrl = visibleUrl, onDismiss = onDismiss)
+            TranslateOptionsContent(translation, visibleUrl = visibleUrl, onAddReader = onAddReader, onDismiss = onDismiss)
         }
     }
 }
@@ -151,10 +161,12 @@ internal fun TranslateOptionsContent(
     translation: ReaderTranslation,
     modifier: Modifier = Modifier,
     visibleUrl: () -> String? = { null },
+    onAddReader: () -> Unit = {},
     /** Closes the popover after Retranslate page, so the page's scan sweep shows. */
     onDismiss: () -> Unit = {},
 ) {
     val languages = translation.languages.collectAsState().value ?: return
+    val readers by translation.fromRows.collectAsState()
     val style = translation.style.collectAsState().value ?: LetterStyle()
     val on by translation.enabled.collectAsState()
     val showOriginal by translation.showOriginal.collectAsState()
@@ -184,8 +196,8 @@ internal fun TranslateOptionsContent(
                 modifier = Modifier.weight(1f),
             )
             val swapFrom = languages.source ?: languages.detected
-            // The old target becomes From, so a built-in reader has to read it.
-            val targetReadable = languages.target?.substringBefore('-') in builtInReaderLanguages
+            // The old target becomes From, so a reader has to read it.
+            val targetReadable = readers.any { it.code == languages.target?.substringBefore('-') }
             IconButton(
                 onClick = { pick(languages.target, swapFrom) },
                 enabled = swapFrom != null && targetReadable,
@@ -211,7 +223,14 @@ internal fun TranslateOptionsContent(
         ) { list ->
             when (list) {
                 OpenList.None -> Unit
-                OpenList.From -> FromList(languages) { code ->
+                OpenList.From -> FromList(
+                    languages,
+                    readers,
+                    onAddReader = {
+                        onDismiss()
+                        onAddReader()
+                    },
+                ) { code ->
                     open = OpenList.None
                     pick(code, languages.target)
                 }
@@ -341,14 +360,21 @@ private fun LanguageButton(label: String, value: String, tag: String, onClick: (
     }
 }
 
-/** Auto-detect first, then the languages the built-in readers handle. */
+/**
+ * Auto-detect first, then **Your readers** (languages a user reader owns, named by it), **Built in**
+ * (the rest), then a line to add a reader in Settings ([onAddReader]). [headerColor] is the
+ * surface behind the list, so the sticky headers hide the rows passing under them.
+ */
 @Composable
 internal fun FromList(
     languages: PageLanguages,
+    readers: List<FromRow>,
     autoLabel: String = "Auto-detect",
+    headerColor: Color = MaterialTheme.colorScheme.surfaceContainerLow,
+    onAddReader: () -> Unit,
     onPick: (String?) -> Unit,
 ) {
-    val codes = remember { builtInReaderLanguages.sortedBy(::languageName) }
+    val sections = remember(readers) { fromSections(readers) }
     // A pick is applied together with a target; without one there is nothing to apply it to.
     val enabled = languages.target != null
     Column {
@@ -360,7 +386,7 @@ internal fun FromList(
                 modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
             )
         }
-        LazyColumn(Modifier.heightIn(max = 240.dp)) {
+        LazyColumn(Modifier.heightIn(max = 240.dp).testTag(FROM_LIST_TAG)) {
             item(key = AUTO_DETECT_KEY) {
                 OptionRow(
                     text = autoLabel,
@@ -371,18 +397,64 @@ internal fun FromList(
                     modifier = Modifier.animateItem(),
                 )
             }
-            items(codes, key = { it }) { code ->
-                OptionRow(
-                    text = languageName(code),
-                    selected = languages.source == code,
-                    tag = FROM_OPTION_TAG + code,
-                    onClick = { onPick(code) },
-                    enabled = enabled,
-                    modifier = Modifier.animateItem(),
+            for ((title, rows) in listOf("Your readers" to sections.yours, "Built in" to sections.builtIn)) {
+                if (rows.isEmpty()) continue
+                stickyHeader(key = "header:$title") {
+                    Text(
+                        title,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier
+                            .animateItem()
+                            .fillMaxWidth()
+                            .background(headerColor)
+                            .padding(horizontal = 8.dp, vertical = 6.dp),
+                    )
+                }
+                items(rows, key = { it.code }) { row ->
+                    OptionRow(
+                        text = languageName(row.code),
+                        sub = row.readerName?.let { name ->
+                            if (row.code == languages.titleSource) "$name \u00b7 source language" else name
+                        },
+                        selected = languages.source == row.code,
+                        tag = FROM_OPTION_TAG + row.code,
+                        onClick = { onPick(row.code) },
+                        enabled = enabled,
+                        modifier = Modifier.animateItem(),
+                    )
+                }
+            }
+            item(key = FROM_ADD_READER_TAG) {
+                Text(
+                    "Need another script? Add a reader in Settings",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier
+                        .animateItem()
+                        .fillMaxWidth()
+                        .clickable(role = Role.Button, onClick = onAddReader)
+                        .testTag(FROM_ADD_READER_TAG)
+                        .padding(horizontal = 8.dp, vertical = 10.dp),
                 )
             }
         }
     }
+}
+
+/** The From list's two groups, each sorted by language name. */
+internal data class FromSections(val yours: List<FromRow>, val builtIn: List<FromRow>)
+
+/** Languages a user reader owns go under Your readers only; the rest are built in. */
+internal fun fromSections(rows: List<FromRow>): FromSections {
+    val (yours, builtIn) = rows.sortedBy { languageName(it.code) }.partition { it.readerName != null }
+    return FromSections(yours, builtIn)
+}
+
+/** True when the page's language (From, else the detected one) is read by a user reader. */
+internal fun PageLanguages?.readByUserReader(rows: List<FromRow>): Boolean {
+    val code = (this?.source ?: this?.detected)?.substringBefore('-') ?: return false
+    return rows.any { it.code == code && it.readerName != null }
 }
 
 /** Search, recent targets, then every language the translator supports; "pack needed" where it must download one. */
@@ -474,6 +546,7 @@ internal fun OptionRow(
     modifier: Modifier = Modifier,
     trailing: String? = null,
     enabled: Boolean = true,
+    sub: String? = null,
 ) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
@@ -483,16 +556,24 @@ internal fun OptionRow(
             .testTag(tag)
             .padding(horizontal = 8.dp, vertical = 10.dp),
     ) {
-        Text(
-            text,
-            style = MaterialTheme.typography.bodyMedium,
-            color = when {
-                !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
-                selected -> MaterialTheme.colorScheme.primary
-                else -> MaterialTheme.colorScheme.onSurface
-            },
-            modifier = Modifier.weight(1f),
-        )
+        Column(Modifier.weight(1f)) {
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                color = when {
+                    !enabled -> MaterialTheme.colorScheme.onSurface.copy(alpha = .38f)
+                    selected -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurface
+                },
+            )
+            if (sub != null) {
+                Text(
+                    sub,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = if (enabled) 1f else .38f),
+                )
+            }
+        }
         if (trailing != null) {
             Text(trailing, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }

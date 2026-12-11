@@ -26,6 +26,7 @@ import androidx.compose.ui.test.doubleClick
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTextReplacement
@@ -120,6 +121,18 @@ class BubblePanelUiTest {
         fake.state("p0").value = PageStage.Failed("Couldn't read this page")
         waitForIdle()
         onNodeWithText("Couldn't read this page").assertIsDisplayed()
+    }
+
+    @Test
+    fun noReader_addAReaderOpensSettings() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p0").value = PageStage.NoReader("ko") }
+        var added = 0
+        setContent {
+            BubblePanel(fake, url = "p0", hovered = null, onHover = {}, onEditingChange = {}, onAddReader = { added++ })
+        }
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+        onNodeWithText("Add a reader").performClick()
+        assertEquals(1, added)
     }
 
     @Test

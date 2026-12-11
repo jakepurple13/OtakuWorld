@@ -17,6 +17,7 @@ import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithText
@@ -24,6 +25,7 @@ import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
@@ -32,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
+import com.programmersbox.manga.pagetranslate.readers.FromRow
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
@@ -77,6 +80,41 @@ class TranslateOptionsUiTest {
         onNodeWithTag(FROM_OPTION_TAG + "zh").performClick()
         assertEquals("setLanguages:zh:en:true", fake.calls.last())
         onNodeWithText("Chinese").assertIsDisplayed()
+    }
+
+    @Test
+    fun fromList_groupsYourReaders_beforeBuiltIn_andLinksToSettings() = runComposeUiTest {
+        val fake = FakeTranslation().apply {
+            fromRows.value = listOf(FromRow("ja", null), FromRow("ko", "Korean reader"), FromRow("ru", "Cyrillic reader"))
+            languages.value = PageLanguages("ko", "en", "en", null, true, titleSource = "ko")
+        }
+        var added = 0
+        var dismissed = 0
+        setContent { TranslateOptionsContent(fake, onAddReader = { added++ }, onDismiss = { dismissed++ }) }
+        onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
+        waitForIdle()
+        val order = onAllNodes(tagStartsWith(FROM_OPTION_TAG)).fetchSemanticsNodes()
+            .map { it.config[SemanticsProperties.TestTag].removePrefix(FROM_OPTION_TAG) }
+        assertEquals(listOf(AUTO_DETECT_KEY, "ko", "ru", "ja"), order)
+        onNodeWithText("Your readers").assertIsDisplayed()
+        onNodeWithText("Built in").assertIsDisplayed()
+        onNodeWithText("Korean reader · source language").assertIsDisplayed()
+        onNodeWithText("Cyrillic reader").assertIsDisplayed()
+
+        onNodeWithTag(FROM_LIST_TAG).performScrollToNode(hasTestTag(FROM_ADD_READER_TAG))
+        onNodeWithTag(FROM_ADD_READER_TAG).assertTextEquals("Need another script? Add a reader in Settings").performClick()
+        assertEquals(1, added)
+        assertEquals(1, dismissed)
+    }
+
+    @Test
+    fun swap_isEnabled_whenAUserReaderReadsTheTarget() = runComposeUiTest {
+        val fake = FakeTranslation().apply {
+            languages.value = PageLanguages("ja", "ko", "en", null, true)
+            fromRows.value = fromRows.value + FromRow("ko", "Korean reader")
+        }
+        setContent { TranslateOptionsContent(fake) }
+        onNodeWithTag(TRANSLATE_SWAP_TAG).assertIsEnabled()
     }
 
     @Test

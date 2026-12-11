@@ -2,11 +2,13 @@ package com.programmersbox.manga.shared.reader.translate
 
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
+import com.programmersbox.manga.pagetranslate.model.builtInReaderLanguages
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.reader.BubbleWork
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
 import com.programmersbox.manga.pagetranslate.reader.ReaderTranslation
 import com.programmersbox.manga.pagetranslate.reader.SetupNeed
+import com.programmersbox.manga.pagetranslate.readers.FromRow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
@@ -42,6 +44,7 @@ internal class FakeTranslation(
     override fun close() { calls += "close" }
 
     override val languages = MutableStateFlow<PageLanguages?>(PageLanguages(null, "en", "en", null, true))
+    override val fromRows = MutableStateFlow(builtInReaderLanguages.map { FromRow(it, null) })
     var recent = emptyList<String>()
     var packs = emptySet<String>()
 

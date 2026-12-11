@@ -127,6 +127,7 @@ import com.programmersbox.manga.shared.reader.translate.PageTranslationHost
 import com.programmersbox.manga.shared.reader.translate.TranslateOptionsPopup
 import com.programmersbox.manga.shared.reader.translate.TranslateSetupSheet
 import com.programmersbox.manga.shared.reader.translate.TranslateStatusChip
+import com.programmersbox.manga.shared.translate.MangaPageTranslationRoute
 import com.programmersbox.manga.shared.reader.translate.peekable
 import com.programmersbox.manga.shared.reader.translate.translateButtonState
 import com.programmersbox.manga.shared.reader.translate.translateTargetLabel
@@ -504,6 +505,7 @@ private fun ReadViewContent(
                     barsBeforeOptions = null
                 },
                 visibleUrl = { chapterPageUrls.getOrNull(currentPage) },
+                onAddReader = { navActions.navigateTo(MangaPageTranslationRoute) },
             )
         }
     }
@@ -580,6 +582,10 @@ private fun ReadViewContent(
                 onOpenTranslationModels = {
                     translation.dismissSetup()
                     navActions.translationModels()
+                },
+                onAddReader = {
+                    translation.dismissSetup()
+                    navActions.navigateTo(MangaPageTranslationRoute)
                 },
             )
         }
@@ -1139,6 +1145,7 @@ private fun ReadViewContent(
                             translation = translation,
                             pages = chapterPageUrls,
                             currentPage = currentPage,
+                            onAddReader = { navActions.navigateTo(MangaPageTranslationRoute) },
                         )
                     }
                 }
@@ -1156,6 +1163,7 @@ private fun ReadViewContent(
                         url = chapterPageUrls.getOrNull(currentPage),
                         hovered = hoveredBubble,
                         onHover = { hoveredBubble = it },
+                        onAddReader = { navActions.navigateTo(MangaPageTranslationRoute) },
                         onEditingChange = { editing ->
                             // Closing the field gives the keys back to the reader.
                             if (panelEditing && !editing) readerFocus.requestFocus()

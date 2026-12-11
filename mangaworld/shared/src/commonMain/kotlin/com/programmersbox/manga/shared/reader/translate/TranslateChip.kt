@@ -63,6 +63,8 @@ internal data class ChipMessage(
     val progress: ChipProgress? = null,
     val retry: Boolean = false,
     val autoHide: Boolean = false,
+    /** Shows "Add a reader", which opens Manga page translation in Settings. */
+    val addReader: Boolean = false,
     /** Shown once per chapter (see [ChipRepeat]): later pages with the same key stay quiet. */
     val onceKey: String? = null,
 )
@@ -76,11 +78,15 @@ internal val ReadyChipRepeat = ChipRepeat.OncePerChapter
 private const val READY_KEY = "ready"
 private const val LONG_STRIP_KEY = "longStrip"
 
+/** "No text" on a page a user reader reads: the text finder, not the reader, may be what missed it. */
+internal const val NO_TEXT_USER_READER =
+    "No text found on this page. The text finder may not see this script; your reader only runs on text the finder finds."
+
 /**
  * The chip for the visible page. [pageNumber] is 1-based; [readyAhead] are the 1-based numbers of
- * the following pages already translated, in order.
+ * the following pages already translated, in order. [userReader]: a user reader reads the page.
  */
-internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<Int>): ChipMessage? = when (stage) {
+internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<Int>, userReader: Boolean = false): ChipMessage? = when (stage) {
     PageStage.Finding -> ChipMessage("Finding text · page $pageNumber", ChipProgress(ChipStep.Find))
     is PageStage.Found -> ChipMessage(
         "Reading ${stage.bubbles.size} ${if (stage.bubbles.size == 1) "bubble" else "bubbles"}",
@@ -112,8 +118,9 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
         )
     }
 
-    PageStage.NoText -> ChipMessage("No text on this page", autoHide = true)
-    is PageStage.NoReader -> ChipMessage("No reader for ${packLanguageName(stage.language)}", autoHide = true)
+    PageStage.NoText -> ChipMessage(if (userReader) NO_TEXT_USER_READER else "No text on this page", autoHide = true)
+    // Stays, like a failure, so its action can be reached.
+    is PageStage.NoReader -> ChipMessage("No reader for ${packLanguageName(stage.language)}", addReader = true)
     // Permanent failures (long strip, unsupported device) show the reason only: retrying can't help.
     is PageStage.Failed ->
         if (stage.retryable) ChipMessage(stage.message, retry = true)
@@ -130,6 +137,7 @@ internal fun TranslateStatusChip(
     pages: List<String>,
     currentPage: Int,
     modifier: Modifier = Modifier,
+    onAddReader: () -> Unit = {},
 ) {
     val enabled by translation.enabled.collectAsState()
     val url = pages.getOrNull(currentPage)
@@ -144,7 +152,9 @@ internal fun TranslateStatusChip(
         val ready = aheadDone.takeWhile { it }.indices.map { currentPage + 2 + it }
         // A failed bubble edit or retranslation is told over the page's own message.
         val bubbleFailure = remember(translation, url) { translation.bubbleWork(url) }.collectAsState().value?.failure
-        bubbleFailure?.let { ChipMessage(it) } ?: chipMessage(stage, currentPage + 1, ready)
+        val languages by translation.languages.collectAsState()
+        val readers by translation.fromRows.collectAsState()
+        bubbleFailure?.let { ChipMessage(it) } ?: chipMessage(stage, currentPage + 1, ready, languages.readByUserReader(readers))
     } else {
         null
     }
@@ -184,7 +194,7 @@ internal fun TranslateStatusChip(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
             ) {
-                Text(current.text, fontSize = 12.5.sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+                Text(current.text, fontSize = 12.5.sp, maxLines = 4, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (current.retry && url != null) {
                     Text(
                         "Retry",
@@ -192,6 +202,15 @@ internal fun TranslateStatusChip(
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier.clickable { translation.retry(url) },
+                    )
+                }
+                if (current.addReader) {
+                    Text(
+                        "Add a reader",
+                        color = Lemon,
+                        fontSize = 12.5.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.clickable(onClick = onAddReader),
                     )
                 }
             }

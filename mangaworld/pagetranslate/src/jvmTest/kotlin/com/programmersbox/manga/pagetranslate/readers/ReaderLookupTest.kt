@@ -62,6 +62,18 @@ class ReaderLookupTest {
     }
 
     @Test
+    fun fromRows_oneRowPerCoveredLanguage_namedByItsOwner() {
+        reader("a", "ko", "en", "ja")
+        val rows = lookup.fromRows()
+        assertEquals(lookup.covered().sorted(), rows.map { it.code }.sorted())
+        assertEquals(FromRow("ko", "Reader a"), rows.single { it.code == "ko" })
+        // A user reader can own a built-in language, but never Japanese.
+        assertEquals(FromRow("en", "Reader a"), rows.single { it.code == "en" })
+        assertEquals(FromRow("ja", null), rows.single { it.code == "ja" })
+        assertEquals(FromRow("zh", null), rows.single { it.code == "zh" })
+    }
+
+    @Test
     fun requiredForUserIncludesBuiltInPaddleAndReaderFiles() {
         val r = reader("a", "ko")
         val files = ModelManifest.required(SourceScript.User(r))
