@@ -114,6 +114,24 @@ fun nextChapter(entries: List<QueuedChapter>, packsAllowed: Boolean): QueuedChap
             (packsAllowed && it.phase == QueuePhase.WaitingForWifi)
     }
 
+/** What the runner does next: translate [Run.chapter], [Wait] in its foreground service for [Wait.chapter]'s download, or [Exit]. */
+sealed interface RunnerStep {
+    data class Run(val chapter: QueuedChapter) : RunnerStep
+    data class Wait(val chapter: QueuedChapter) : RunnerStep
+    data object Exit : RunnerStep
+}
+
+/**
+ * Pure: the runner's next step. It translates [nextChapter] when there is one; else it waits
+ * while a Downloading request is still active (its download failed, or has no work past the
+ * set-up grace, means it isn't); else it exits.
+ */
+fun runnerStep(entries: List<QueuedChapter>, downloads: Map<String, DownloadFact>, packsAllowed: Boolean): RunnerStep {
+    nextChapter(entries, packsAllowed)?.let { return RunnerStep.Run(it) }
+    val downloading = entries.firstOrNull { it.phase == QueuePhase.Downloading && it.downloadFailure(downloads) == null }
+    return if (downloading != null) RunnerStep.Wait(downloading) else RunnerStep.Exit
+}
+
 /**
  * Pure: whether a run may download language packs. A run started under the unmetered constraint
  * may, whatever ConnectivityManager says; otherwise only when the active network isn't reported

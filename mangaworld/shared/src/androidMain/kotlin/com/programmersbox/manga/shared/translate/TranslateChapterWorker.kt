@@ -33,8 +33,13 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.koin.core.component.KoinComponent
 import org.koin.core.component.get
 import java.util.Locale
@@ -42,8 +47,10 @@ import java.util.Locale
 /**
  * The translate runner: one unique dataSync foreground job that drains the [ChapterTranslateStore]
  * FIFO chapter after chapter, so one chapter translates at a time and only one progress
- * notification shows. A chapter that needs a language pack on a metered network is parked; when
- * only parked chapters remain the runner ends and queues itself for an unmetered network.
+ * notification shows. It is started when the user taps Translate and waits in its foreground
+ * service while requested chapters are still downloading. A chapter that needs a language pack on
+ * a metered network is parked; when only parked chapters remain the runner ends and queues itself
+ * for an unmetered network.
  */
 class TranslateChapterWorker(
     context: Context,
@@ -58,37 +65,54 @@ class TranslateChapterWorker(
     private fun packsAllowed() = canDownloadPacks(startedUnmetered, connectivity?.isActiveNetworkMetered)
 
     override suspend fun doWork(): Result {
+        val store = get<ChapterTranslateStore>()
+        // In memory, no I/O: another runner in this process is draining the FIFO already. Checked
+        // again under the lock below.
+        if (store.runnerActive) return Result.success()
+
+        // First, before any disk or network I/O: the runner is started when the user taps
+        // Translate, and a foreground service may only start while the app is in the foreground.
+        val foreground = runCatching { setForeground(getForegroundInfo()) }.exceptionOrNull()
+        if (foreground is CancellationException) throw foreground
+        // Without it the runner may be stopped after ~10 minutes; it resumes from the FIFO and the stores.
+        if (foreground != null) Log.w(TAG, "Could not start foreground translation", foreground)
+
         // Literal name: class names are renamed by R8 in release builds
         koinCrashReporter().setKey("last_worker", "TranslateChapterWorker")
-        val store = get<ChapterTranslateStore>()
-        // Another runner in this process is draining the FIFO already and sees what this one would.
         if (!store.edit { if (runnerActive) false else true.also { runnerActive = true } }) return Result.success()
 
+        val queue = get<ChapterTranslateQueue>() as? WorkManagerChapterTranslateQueue
         var released = false
-        var foreground: Throwable? = null
         try {
-            foreground = runCatching { setForeground(getForegroundInfo()) }.exceptionOrNull()
-            if (foreground is CancellationException) throw foreground
-            // Without it the runner may be stopped after ~10 minutes; it resumes from the FIFO and the stores.
-            if (foreground != null) Log.w(TAG, "Could not start foreground translation", foreground)
-
             while (true) {
                 val packs = packsAllowed()
-                val (next, parked) = store.edit {
-                    val next = nextChapter(entries, packs)
-                    if (next == null) {
-                        runnerActive = false
-                    } else {
-                        update(next.runId) { copy(phase = QueuePhase.Translating, error = null) }
+                queue?.awaitDownloadFacts()
+                val (step, parked) = store.edit {
+                    val facts = queue?.downloadFactsNow().orEmpty()
+                    // Saved as the queue's collector does, so the failure outlives WorkManager's pruning.
+                    entries = entries.withDownloadFailures(facts)
+                    val step = runnerStep(entries, facts, packs)
+                    when (step) {
+                        RunnerStep.Exit -> runnerActive = false
+                        is RunnerStep.Run -> update(step.chapter.runId) { copy(phase = QueuePhase.Translating, error = null) }
+                        is RunnerStep.Wait -> Unit
                     }
-                    next to entries.any { it.phase == QueuePhase.WaitingForWifi }
+                    step to entries.any { it.phase == QueuePhase.WaitingForWifi }
                 }
-                if (next == null) {
-                    released = true
-                    if (parked) enqueueRunner(applicationContext, unmetered = true, requiresCharging = tags.contains(TAG_CHARGING))
-                    break
+                when (step) {
+                    RunnerStep.Exit -> {
+                        released = true
+                        if (parked) enqueueRunner(applicationContext, unmetered = true, requiresCharging = tags.contains(TAG_CHARGING))
+                        break
+                    }
+
+                    is RunnerStep.Run -> translateOne(store, step.chapter)
+
+                    is RunnerStep.Wait -> {
+                        notify(RUNNER_NOTIFICATION_ID, downloadingNotification(step.chapter, moreQueued(store, step.chapter)))
+                        awaitChange(store, queue)
+                    }
                 }
-                translateOne(store, next)
             }
         } finally {
             if (!released) withContext(NonCancellable) { store.edit { runnerActive = false } }
@@ -96,6 +120,12 @@ class TranslateChapterWorker(
             if (foreground != null) notificationManager.cancel(RUNNER_NOTIFICATION_ID)
         }
         return Result.success()
+    }
+
+    /** Waits, in the foreground service, until the FIFO or a download changes, or for a short poll. */
+    private suspend fun awaitChange(store: ChapterTranslateStore, queue: WorkManagerChapterTranslateQueue?) {
+        val changes = listOfNotNull(store.entries.drop(1), queue?.downloadFacts?.distinctUntilChanged()?.drop(1))
+        withTimeoutOrNull(WAIT_POLL_MS) { changes.merge().first() }
     }
 
     /** Runs [entry] as a child job a cancel can stop; the runner then moves on. */
@@ -206,6 +236,19 @@ class TranslateChapterWorker(
             .addAction(android.R.drawable.ic_delete, "Cancel", TranslateCancelReceiver.pendingIntent(applicationContext, entry.chapterUrl))
             .build()
 
+    // "Translating · Chapter 40 · Downloading": the runner waits for the chapter's download.
+    private fun downloadingNotification(entry: QueuedChapter, more: Int): Notification =
+        NotificationCompat.Builder(applicationContext, NotificationChannels.Download.id)
+            .setSmallIcon(smallIcon)
+            .setContentTitle("Translating · ${entry.chapterName} · Downloading")
+            .setContentText(entry.mangaTitle)
+            .apply { if (more > 0) setSubText("$more more queued") }
+            .setProgress(0, 0, true)
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .addAction(android.R.drawable.ic_delete, "Cancel", TranslateCancelReceiver.pendingIntent(applicationContext, entry.chapterUrl))
+            .build()
+
     private fun waitingNotification(entry: QueuedChapter, done: Int, total: Int): Notification =
         NotificationCompat.Builder(applicationContext, NotificationChannels.Download.id)
             .setSmallIcon(smallIcon)
@@ -248,6 +291,7 @@ class TranslateChapterWorker(
         private const val KEY_UNMETERED = "unmetered"
         private const val TAG_CHARGING = "translate-charging"
         private const val RUNNER_NOTIFICATION_ID = 299_999
+        private const val WAIT_POLL_MS = 5_000L
 
         /** On every work of a chapter translation request: its download and mark-ready work. */
         const val TRANSLATE_TAG = "manga_chapter_translate"

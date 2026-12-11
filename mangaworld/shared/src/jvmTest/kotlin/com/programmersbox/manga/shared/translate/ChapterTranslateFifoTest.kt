@@ -157,6 +157,52 @@ class ChapterTranslateFifoTest {
     }
 
     @Test
+    fun runnerStep_runsQueuedFirst_waitsForActiveDownloads_elseExits() {
+        val downloading = entry(1, QueuePhase.Downloading)
+        val queued = entry(2, QueuePhase.Queued)
+        val running = mapOf("run1" to DownloadFact(running = true))
+
+        // Something to translate goes first, even with a download still running before it.
+        assertEquals(RunnerStep.Run(queued), runnerStep(listOf(downloading, queued), running, packsAllowed = false))
+        // Only a download left: the runner waits for it, inside its foreground service.
+        assertEquals(RunnerStep.Wait(downloading), runnerStep(listOf(downloading), running, packsAllowed = false))
+        // A download that hasn't started yet (3 at a time) is still active.
+        assertEquals(
+            RunnerStep.Wait(downloading),
+            runnerStep(listOf(downloading), mapOf("run1" to DownloadFact(running = false)), packsAllowed = false),
+        )
+        // The first waiting chapter in FIFO order is the one shown.
+        val later = entry(3, QueuePhase.Downloading)
+        assertEquals(
+            RunnerStep.Wait(downloading),
+            runnerStep(listOf(downloading, later), running + ("run3" to DownloadFact(running = true)), packsAllowed = false),
+        )
+        assertEquals(RunnerStep.Exit, runnerStep(emptyList(), emptyMap(), packsAllowed = true))
+    }
+
+    @Test
+    fun runnerStep_failedOrLostDownloads_andFinishedOrParkedChapters_exit() {
+        val failed = entry(1, QueuePhase.Downloading)
+        val lost = entry(2, QueuePhase.Downloading)
+        val finished = listOf(
+            entry(3, QueuePhase.Succeeded, translated = "en"),
+            entry(4, QueuePhase.Failed, error = "x"),
+            entry(5, QueuePhase.WaitingForWifi),
+        )
+        val downloads = mapOf("run1" to DownloadFact(running = false, failure = "Download failed: HTTP 404"))
+        // A failed download, and one with no work past the set-up grace, are not active.
+        assertEquals(RunnerStep.Exit, runnerStep(listOf(failed, lost) + finished, downloads, packsAllowed = false))
+        // A waiting download behind them still holds the runner.
+        val active = entry(6, QueuePhase.Downloading)
+        assertEquals(
+            RunnerStep.Wait(active),
+            runnerStep(listOf(failed, lost, active) + finished, downloads + ("run6" to DownloadFact(running = true)), packsAllowed = false),
+        )
+        // Parked chapters run once packs are allowed.
+        assertEquals(RunnerStep.Run(finished[2]), runnerStep(listOf(failed, lost) + finished, downloads, packsAllowed = true))
+    }
+
+    @Test
     fun holdWhile_keepsAccepted_releasesTheRest() = runTest {
         val held = MutableStateFlow(setOf("old"))
         val kept = held.holdWhile(setOf("a", "b")) {

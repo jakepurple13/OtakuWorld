@@ -13,6 +13,8 @@ import kotlinx.coroutines.Dispatchers
 import android.util.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
@@ -26,11 +28,12 @@ import java.util.UUID
 /**
  * Android: each request downloads in the chapter's unique download queue (when it isn't
  * downloaded), then [MarkChapterReadyWorker] puts it in the [ChapterTranslateStore] FIFO, which
- * one [TranslateChapterWorker] runner drains. Rows come from the FIFO, with the request's
+ * one [TranslateChapterWorker] runner drains. The runner is started at [enqueue], so its
+ * foreground service starts while the app is in the foreground. Rows come from the FIFO, with the request's
  * download state while it downloads.
  */
 class WorkManagerChapterTranslateQueue(
-    context: Context,
+    private val context: Context,
     private val store: ChapterTranslateStore,
     private val downloads: MangaDownloadManager,
     private val settings: NewSettingsHandling,
@@ -46,8 +49,28 @@ class WorkManagerChapterTranslateQueue(
     // Requests in the FIFO whose work isn't in WorkManager yet: not lost, just being queued.
     private val settingUp = MutableStateFlow<Set<String>>(emptySet())
 
-    private val downloadFacts: Flow<Map<String, DownloadFact>> =
+    /** Download facts per request, counting requests still being set up as not yet running. */
+    internal val downloadFacts: Flow<Map<String, DownloadFact>> =
         workFacts.combine(settingUp) { facts, pending -> pending.associateWith { DownloadFact(running = false) } + facts }
+
+    // The latest WorkManager facts, so the runner can read them inside a FIFO edit.
+    private val latestWorkFacts = workFacts.stateIn(scope, SharingStarted.Eagerly, null)
+
+    /** Suspends until WorkManager has answered once, so [downloadFactsNow] isn't null. */
+    internal suspend fun awaitDownloadFacts() {
+        latestWorkFacts.first { it != null }
+    }
+
+    /**
+     * [downloadFacts] as of now, for a decision made under the FIFO lock. [settingUp] is read
+     * first: an id leaves it only once [latestWorkFacts] lists its work, so a new request is
+     * never missing from both. Null until WorkManager has answered once.
+     */
+    internal fun downloadFactsNow(): Map<String, DownloadFact>? {
+        val pending = settingUp.value
+        val facts = latestWorkFacts.value ?: return null
+        return pending.associateWith { DownloadFact(running = false) } + facts
+    }
 
     init {
         scope.launch {
@@ -75,14 +98,21 @@ class WorkManagerChapterTranslateQueue(
                     style = pair.style,
                 )
             }
+            var startRunner = false
             // Marked before the FIFO write, so the new entries never read as lost.
             val acceptedIds = settingUp.holdWhile(requests.map { it.runId }.toSet()) {
                 store.edit {
                     entries = entries.withEnqueued(requests, facts)
+                    startRunner = !runnerActive
                     entries.map { it.runId }.toSet()
                 }
             }
             val accepted = requests.filter { it.runId in acceptedIds }
+            // Started now, while the app is in the foreground, so its foreground service is allowed;
+            // it waits there for the downloads. A runner already draining the FIFO sees the new entries.
+            if (accepted.isNotEmpty() && startRunner) {
+                TranslateChapterWorker.enqueueRunner(context, unmetered = false, requiresCharging = requiresCharging)
+            }
             for (request in accepted) {
                 val chapter = chapters.first { it.url == request.chapterUrl }
                 val tags = listOf(TranslateChapterWorker.TRANSLATE_TAG, TranslateChapterWorker.runTag(request.runId))
@@ -99,7 +129,7 @@ class WorkManagerChapterTranslateQueue(
                 }.isSuccess
                 scope.launch {
                     // Until WorkManager lists the request's work; if it never does, the request reads as lost (retryable).
-                    if (queued && withTimeoutOrNull(SETUP_WAIT_MS) { workFacts.first { request.runId in it } } == null) {
+                    if (queued && withTimeoutOrNull(SETUP_WAIT_MS) { latestWorkFacts.first { it != null && request.runId in it } } == null) {
                         Log.w(TAG, "Translate request ${request.runId} has no work")
                     }
                     settingUp.update { it - request.runId }
