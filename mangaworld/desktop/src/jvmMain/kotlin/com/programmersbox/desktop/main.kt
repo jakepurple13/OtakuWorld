@@ -32,6 +32,10 @@ import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.manga.shared.mangaSharedModule
+import com.programmersbox.manga.shared.translate.ChapterTranslateQueue
+import com.programmersbox.manga.shared.translate.TranslateQueueToolbarExtra
+import com.programmersbox.manga.shared.translate.desktopChapterTranslateQueue
+import com.programmersbox.kmpuiviews.utils.ToolbarExtra
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.manga.shared.reader.readerShortcutSection
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
@@ -144,6 +148,15 @@ fun main(args: Array<String>) {
                     readMarker = get(),
                 )
             }
+            // In memory: the queue isn't kept after quit.
+            single {
+                desktopChapterTranslateQueue(
+                    scope = CoroutineScope(Dispatchers.IO + SupervisorJob()),
+                    manager = get(),
+                    translator = get(),
+                )
+            } bind ChapterTranslateQueue::class
+            single<ToolbarExtra>(named("translateQueue")) { TranslateQueueToolbarExtra(get()) }
             single {
                 MangaNewSettingsHandling(
                     createProtobuf(

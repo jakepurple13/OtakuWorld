@@ -17,6 +17,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -27,6 +28,8 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.util.concurrent.ConcurrentHashMap
+
+private const val NO_PAGES = "Couldn't load the chapter's pages."
 
 actual class MangaDownloadManager(
     private val scope: CoroutineScope,
@@ -193,36 +196,71 @@ actual class MangaDownloadManager(
     }
 
     actual fun downloadChapter(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String) {
-        scope.launch {
-            val storages = chapter.getChapterInfo().firstOrNull() ?: return@launch
-            val urls = storages.mapNotNull { it.link }
-            if (urls.isEmpty()) return@launch
-            val headers = storages
-                .flatMap { it.headers.entries }
-                .associate { it.key to it.value }
+        scope.launch { enqueue(chapter, mangaTitle, itemUrl) }
+    }
 
-            val request = DownloadRequest(
-                chapterUrl = chapter.url,
-                chapterName = chapter.name,
-                mangaTitle = mangaTitle,
-                imageUrls = urls,
-                headers = headers,
-                itemUrl = itemUrl,
-                source = chapter.source.serviceName,
-            )
-
-            mutex.withLock {
-                _downloads.update { list ->
-                    list + ChapterDownloadProgress(
-                        chapterUrl = chapter.url,
-                        chapterName = chapter.name,
-                        mangaTitle = mangaTitle,
-                        state = DownloadState.Queued,
-                    )
-                }
-            }
-            queue.send(request)
+    /**
+     * Downloads [chapter] like [downloadChapter] and waits for it to end. Returns null once it is
+     * downloaded, else why it wasn't. Cancelling the caller cancels the download.
+     */
+    suspend fun downloadAndAwait(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String): String? {
+        val queued = try {
+            enqueue(chapter, mangaTitle, itemUrl)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            return e.message ?: NO_PAGES
         }
+        if (!queued) return NO_PAGES
+        return try {
+            // The newest row for the url is this download's; older rows for it may still be listed.
+            // A row deleted with its chapter ends the wait as cancelled.
+            val ended = _downloads.first { list -> list.lastOrNull { it.chapterUrl == chapter.url }?.state.let { it == null || it.isEnded() } }
+            when (val state = ended.lastOrNull { it.chapterUrl == chapter.url }?.state) {
+                DownloadState.Completed -> null
+                is DownloadState.Failed -> state.reason
+                else -> "The download was cancelled."
+            }
+        } catch (e: CancellationException) {
+            cancelDownload(chapter.url)
+            throw e
+        }
+    }
+
+    private fun DownloadState.isEnded() =
+        this is DownloadState.Completed || this is DownloadState.Failed || this is DownloadState.Cancelled
+
+    /** Fetches the page list and queues the download; false when the chapter has no pages. */
+    private suspend fun enqueue(chapter: KmpChapterModel, mangaTitle: String, itemUrl: String): Boolean {
+        val storages = chapter.getChapterInfo().firstOrNull() ?: return false
+        val urls = storages.mapNotNull { it.link }
+        if (urls.isEmpty()) return false
+        val headers = storages
+            .flatMap { it.headers.entries }
+            .associate { it.key to it.value }
+
+        val request = DownloadRequest(
+            chapterUrl = chapter.url,
+            chapterName = chapter.name,
+            mangaTitle = mangaTitle,
+            imageUrls = urls,
+            headers = headers,
+            itemUrl = itemUrl,
+            source = chapter.source.serviceName,
+        )
+
+        mutex.withLock {
+            _downloads.update { list ->
+                list + ChapterDownloadProgress(
+                    chapterUrl = chapter.url,
+                    chapterName = chapter.name,
+                    mangaTitle = mangaTitle,
+                    state = DownloadState.Queued,
+                )
+            }
+        }
+        queue.send(request)
+        return true
     }
 
     actual fun downloadChapters(chapters: List<KmpChapterModel>, mangaTitle: String, itemUrl: String) {
