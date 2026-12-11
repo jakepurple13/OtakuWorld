@@ -403,4 +403,12 @@ class ChapterTranslatorTest {
             s.translatorUnderTest.missingFor("ja").map { it.name }.toSet(),
         )
     }
+
+    @Test
+    fun pickedPair_normalizes_autoDetectSourceIsNull() {
+        val style = LetterStyle()
+        assertEquals(ChapterPair("ja", "en-us", style), pickedPair(" JA ", "EN_us", style))
+        assertEquals(ChapterPair(null, "es", style), pickedPair("all", "es", style))
+        assertEquals(ChapterPair(null, "es", style), pickedPair(null, "es", style))
+    }
 }

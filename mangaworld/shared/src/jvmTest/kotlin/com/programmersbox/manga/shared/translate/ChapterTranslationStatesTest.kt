@@ -7,6 +7,8 @@ import com.programmersbox.kmpuiviews.ChapterTranslationUiState.Queued
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState.Translated
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState.Translating
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
+import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
+import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.cache.ChapterTranslationInfo
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.sharedcomponents.notifier.BannerKind
@@ -281,6 +283,57 @@ class ChapterTranslationStatesTest {
         runCurrent()
         assertEquals(listOf(chapter(2)), assertNotNull(rig.requests.prompt.value).groups.single().chapters)
         assertNull(rig.requests.modelError.value)
+    }
+
+    @Test
+    fun setLanguages_notReadyUntilModelsChecked() = runTest {
+        val ko = listOf(modelFile("ko"))
+        val rig = Rig(this, FakeChapterSetup(pair = autoEn, missingBySource = mapOf("ko" to ko)))
+        rig.requests.request(listOf(chapter(1)), "M", "https://m", pick = true)
+        runCurrent()
+        assertTrue(assertNotNull(rig.requests.prompt.value).ready)
+
+        rig.requests.setLanguages("KO", "en")
+        val checking = assertNotNull(rig.requests.prompt.value)
+        assertEquals(ChapterPair("ko", "en", LetterStyle()), checking.pair)
+        assertFalse(checking.ready, "not ready before the models are checked again")
+        rig.requests.confirm()
+        assertTrue(rig.queue.enqueued.isEmpty())
+
+        runCurrent()
+        val checked = assertNotNull(rig.requests.prompt.value)
+        assertFalse(checked.checking)
+        assertEquals(ko, checked.missing)
+        assertFalse(checked.ready)
+    }
+
+    @Test
+    fun setLanguages_autoDetectSource_isNull_andReadyAfterCheck() = runTest {
+        val rig = Rig(this, FakeChapterSetup(pair = autoEn))
+        rig.requests.request(listOf(chapter(1)), "M", "https://m", pick = true)
+        runCurrent()
+        rig.requests.setLanguages("all", "ES_mx")
+        runCurrent()
+        val prompt = assertNotNull(rig.requests.prompt.value)
+        assertEquals(ChapterPair(null, "es-mx", LetterStyle()), prompt.pair)
+        assertTrue(prompt.ready)
+    }
+
+    @Test
+    fun confirm_reSkipsAgainstPickedTarget() = runTest {
+        val rig = Rig(this, FakeChapterSetup(pair = autoEn, stored = mapOf(chapter(1).url to "es")))
+        rig.requests.request(listOf(chapter(1), chapter(2)), "M", "https://m", pick = true)
+        runCurrent()
+        rig.requests.setLanguages(null, "es")
+        runCurrent()
+        rig.requests.confirm()
+        runCurrent()
+
+        val picked = ChapterPair(null, "es", LetterStyle())
+        assertEquals(listOf(listOf(chapter(2).url) to picked), rig.queue.enqueued)
+        val (title, subtitle) = rig.successes().single()
+        assertEquals("Translating 1 chapter", title)
+        assertTrue(subtitle.orEmpty().endsWith("· skipped 1"), "$subtitle")
     }
 
     @Test

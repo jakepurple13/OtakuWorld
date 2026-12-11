@@ -36,6 +36,10 @@ data class ChapterRequest(
 /** The pair and style a chapter job is fixed to. [source] null = auto-detect; [target] is normalized. */
 data class ChapterPair(val source: String?, val target: String, val style: LetterStyle)
 
+/** A pair from picked language codes: both normalized, an auto-detect source as null. */
+fun pickedPair(source: String?, target: String, style: LetterStyle): ChapterPair =
+    ChapterPair(source?.normalizeLang()?.takeUnless { it.isAutoDetect() }, target.normalizeLang(), style)
+
 sealed interface ChapterProgress {
     /** [done] of [total] pages are translated or skipped. */
     data class Pages(val done: Int, val total: Int) : ChapterProgress

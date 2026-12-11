@@ -182,8 +182,6 @@ class ChapterTranslatePromptTest {
         onNodeWithTag(CHAPTER_PROMPT_SHEET_TAG).assertDoesNotExist()
     }
 
-    private val autoEn = ChapterPair(null, "en", LetterStyle())
-
     private fun notifier() = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Unconfined))
 
     private fun DefaultInAppNotifier.shown(kind: BannerKind) =

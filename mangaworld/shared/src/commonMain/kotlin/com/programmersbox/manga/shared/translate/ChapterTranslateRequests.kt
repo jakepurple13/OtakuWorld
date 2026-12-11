@@ -9,6 +9,7 @@ import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.PageTranslatePrefs
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
 import com.programmersbox.manga.pagetranslate.chapter.ChapterTranslator
+import com.programmersbox.manga.pagetranslate.chapter.pickedPair
 import com.programmersbox.manga.pagetranslate.di.PageTranslateAvailability
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
@@ -121,7 +122,8 @@ data class ChapterGroup(val chapters: List<KmpChapterModel>, val mangaTitle: Str
  * A Translate chapter request waiting on the prompt. [groups] hold the chapters to translate into
  * [pair]'s target; [pair] null = no language to translate to. [defaultTarget] is the target the
  * run started from; [downloaded] says the request came from Downloads; [skipped] counts the
- * chapters left out (already in the target, running, or with no source info).
+ * chapters left out (already in the target, running, or with no source info). [checking] is true
+ * while the models for a newly picked pair are checked again.
  */
 data class ChapterPrompt(
     val groups: List<ChapterGroup>,
@@ -131,11 +133,12 @@ data class ChapterPrompt(
     val engineReady: Boolean,
     val downloaded: Boolean,
     val skipped: Int,
+    val checking: Boolean = false,
 ) {
     val chapterCount: Int get() = groups.sumOf { it.chapters.size }
 
     /** Nothing is missing, so Translate can run. */
-    val ready: Boolean get() = pair != null && engineReady && missing.isEmpty()
+    val ready: Boolean get() = pair != null && engineReady && missing.isEmpty() && !checking
 }
 
 /**
@@ -179,8 +182,9 @@ class ChapterTranslateRequests(
         /** The groups' chapters not yet in [target] (empty groups dropped), and those that are. */
         fun split(target: String?): Pair<List<ChapterGroup>, List<KmpChapterModel>> {
             val done = waiting.flatMap { g -> g.chapters.filter { target != null && stored[it.url] == target } }
+            val doneUrls = done.mapTo(HashSet()) { it.url }
             val rest = waiting
-                .map { g -> g.copy(chapters = g.chapters.filter { it !in done }) }
+                .map { g -> g.copy(chapters = g.chapters.filter { it.url !in doneUrls }) }
                 .filter { it.chapters.isNotEmpty() }
             return rest to done
         }
@@ -243,12 +247,13 @@ class ChapterTranslateRequests(
     fun setLanguages(source: String?, target: String) {
         val run = run ?: return
         val shown = _prompt.value ?: return
-        val pair = ChapterPair(source, target, shown.pair?.style ?: LetterStyle())
-        val (rest, done) = run.split(target)
-        _prompt.update { it?.copy(groups = rest, pair = pair, skipped = run.skipped(done.size)) }
+        val pair = pickedPair(source, target, shown.pair?.style ?: LetterStyle())
+        val (rest, done) = run.split(pair.target)
+        // Not ready until the new source's models are checked, so Translate can't run on the old list.
+        _prompt.update { it?.copy(groups = rest, pair = pair, skipped = run.skipped(done.size), checking = true) }
         scope.launch {
-            val missing = setup.missingModels(source)
-            _prompt.update { if (it?.pair == pair) it.copy(missing = missing) else it }
+            val missing = setup.missingModels(pair.source)
+            _prompt.update { if (it?.pair == pair) it.copy(missing = missing, checking = false) else it }
         }
     }
 

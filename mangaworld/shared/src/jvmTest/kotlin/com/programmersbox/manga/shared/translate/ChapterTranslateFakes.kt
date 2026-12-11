@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.transformWhile
 
 internal val chapterSource = FakeApiService()
 internal val jaEn = ChapterPair(source = "ja", target = "en", style = LetterStyle())
+internal val autoEn = ChapterPair(source = null, target = "en", style = LetterStyle())
 
 internal fun chapter(n: Int) = KmpChapterModel("Chapter $n", "https://m/$n", "", "https://m", chapterSource)
 
