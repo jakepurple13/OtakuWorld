@@ -39,6 +39,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsSc
 import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.LanguagePicker
 import com.programmersbox.kmpuiviews.translation.TranslationHubOptions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import org.koin.compose.getKoin
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -47,6 +48,7 @@ import org.koin.compose.viewmodel.koinViewModel
 fun TranslationHubScreen(
     vm: TranslationHubViewModel = koinViewModel(),
 ) {
+    HideNavBarWhileOnScreen()
     val state by vm.state.collectAsStateWithLifecycle()
     val navActions = LocalNavActions.current
     val options = getKoin().getOrNull<TranslationHubOptions>() ?: TranslationHubOptions()

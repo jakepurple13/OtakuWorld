@@ -33,6 +33,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
+import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -48,6 +49,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLab
 fun TranslationModelsScreen(
     vm: TranslationViewModel = koinViewModel(),
 ) {
+    HideNavBarWhileOnScreen()
     // The VM outlives the page (scoped to the screen), so reload models each time it opens.
     LaunchedEffect(Unit) { vm.refresh() }
     OtakuScaffold(

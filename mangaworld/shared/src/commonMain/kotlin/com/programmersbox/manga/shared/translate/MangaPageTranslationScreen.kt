@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
+import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
@@ -22,6 +23,7 @@ data object MangaPageTranslationRoute : NavKey
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MangaPageTranslationScreen() {
+    HideNavBarWhileOnScreen()
     val section = koinInject<PageTranslationSettingsSection>()
     OtakuScaffold(
         topBar = {
