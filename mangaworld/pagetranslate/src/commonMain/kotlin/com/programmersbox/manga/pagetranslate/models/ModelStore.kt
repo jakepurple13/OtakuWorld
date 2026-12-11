@@ -30,14 +30,12 @@ class ModelStore(
         manifest.required(script).filter { fileLength(path(it)) != it.bytes }
 
     fun ensure(script: SourceScript): Flow<ModelDownload> = flow {
-        makeDirs(dir)
         for (file in missing(script)) if (!fetch(file)) return@flow
         emit(ModelDownload.Done)
     }
 
     /** Downloads one [file] unless it is already there: Progress, then Done or Failed. */
     fun download(file: ModelFile): Flow<ModelDownload> = flow {
-        makeDirs(dir)
         if (fileLength(path(file)) != file.bytes && !fetch(file)) return@flow
         emit(ModelDownload.Done)
     }
@@ -48,7 +46,6 @@ class ModelStore(
 
     /** Downloads the files of [group] not already there, in order: Progress per file, then Done or Failed. */
     fun download(group: ModelGroup): Flow<ModelDownload> = flow {
-        makeDirs(dir)
         for (file in group.files) if (fileLength(path(file)) != file.bytes && !fetch(file)) return@flow
         emit(ModelDownload.Done)
     }
@@ -61,6 +58,7 @@ class ModelStore(
         val target = path(file)
         val part = "$target.part"
         try {
+            makeDirs(dir)
             emit(ModelDownload.Progress(file.name, 0f))
             download(file, part) { emit(ModelDownload.Progress(file.name, it)) }
             if (sha256Hex(part) != file.sha256) error("Checksum mismatch")

@@ -11,6 +11,10 @@ import com.programmersbox.manga.pagetranslate.cache.ChapterTranslationInfo
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
@@ -234,6 +238,29 @@ class ChapterTranslationStatesTest {
         assertEquals("Couldn't download det.onnx: HTTP 503", rig.requests.modelError.value)
         assertTrue(rig.requests.modelProgress.value.isEmpty())
         assertFalse(assertNotNull(rig.requests.prompt.value).ready)
+    }
+
+    @Test
+    fun download_throws_clearsProgress_showsError() = runTest {
+        val det = modelFile("det.onnx")
+        val setup = FakeChapterSetup(missing = listOf(det)).apply { downloadThrows = IllegalStateException("disk full") }
+        val rig = Rig(this, setup)
+        rig.requests.request(listOf(chapter(1)), "M", "https://m", "ja")
+        runCurrent()
+        rig.requests.download(det)
+        runCurrent()
+
+        assertEquals("Couldn't download det.onnx: disk full", rig.requests.modelError.value)
+        assertTrue(rig.requests.modelProgress.value.isEmpty())
+    }
+
+    @Test
+    fun chapterTranslateScope_failureIsLogged_scopeKeepsWorking() = runTest {
+        val scope = chapterTranslateScope("test")
+        scope.launch { error("boom") }.join()
+        assertTrue(scope.isActive)
+        assertEquals(1, scope.async { 1 }.await())
+        scope.cancel()
     }
 
     @Test

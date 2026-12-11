@@ -1,7 +1,10 @@
 package com.programmersbox.manga.shared.translate
 
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
+import kotlin.test.assertFailsWith
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -151,5 +154,23 @@ class ChapterTranslateFifoTest {
         // No ConnectivityManager: not treated as metered, so a parked chapter can't loop.
         assertTrue(canDownloadPacks(startedUnmetered = false, activeNetworkMetered = null))
         assertFalse(canDownloadPacks(startedUnmetered = false, activeNetworkMetered = true))
+    }
+
+    @Test
+    fun holdWhile_keepsAccepted_releasesTheRest() = runTest {
+        val held = MutableStateFlow(setOf("old"))
+        val kept = held.holdWhile(setOf("a", "b")) {
+            assertEquals(setOf("old", "a", "b"), held.value) // held while the FIFO is written
+            setOf("a", "other")
+        }
+        assertEquals(setOf("a"), kept)
+        assertEquals(setOf("old", "a"), held.value)
+    }
+
+    @Test
+    fun holdWhile_writeThrows_releasesAll() = runTest {
+        val held = MutableStateFlow(setOf("old"))
+        assertFailsWith<IllegalStateException> { held.holdWhile(setOf("a", "b")) { error("disk full") } }
+        assertEquals(setOf("old"), held.value)
     }
 }

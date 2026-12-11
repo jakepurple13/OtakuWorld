@@ -56,6 +56,7 @@ import com.programmersbox.manga.shared.reader.translate.OnLemon
 import com.programmersbox.manga.shared.reader.translate.fileSize
 import com.programmersbox.manga.shared.reader.translate.throttled
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -137,20 +138,28 @@ class PageTranslationSettingsViewModel(
         if (row(group)?.progress != null) return
         setRow(group) { it.copy(progress = 0f) }
         viewModelScope.launch {
-            val fractions = mutableMapOf<String, Float>()
-            models.download(group).throttled().flowOn(io).collect { event ->
-                when (event) {
-                    is ModelDownload.Progress -> {
-                        fractions[event.file] = event.fraction
-                        setRow(group) { it.copy(progress = groupFraction(group, fractions)) }
-                    }
+            try {
+                val fractions = mutableMapOf<String, Float>()
+                models.download(group).throttled().flowOn(io).collect { event ->
+                    when (event) {
+                        is ModelDownload.Progress -> {
+                            fractions[event.file] = event.fraction
+                            setRow(group) { it.copy(progress = groupFraction(group, fractions)) }
+                        }
 
-                    is ModelDownload.Failed -> notifier?.error("Couldn't download ${group.label}", event.message)
-                    ModelDownload.Done -> Unit
+                        is ModelDownload.Failed -> notifier?.error("Couldn't download ${group.label}", event.message)
+                        ModelDownload.Done -> Unit
+                    }
                 }
+                val installed = withContext(io) { models.installed(group) }
+                setRow(group) { it.copy(installed = installed) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                notifier?.error("Couldn't download ${group.label}", e.message ?: e::class.simpleName.orEmpty())
+            } finally {
+                setRow(group) { it.copy(progress = null) }
             }
-            val installed = withContext(io) { models.installed(group) }
-            setRow(group) { it.copy(installed = installed, progress = null) }
         }
     }
 

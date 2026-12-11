@@ -9,9 +9,7 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
 import com.programmersbox.manga.shared.downloads.DownloadChapterWorker
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import android.util.Log
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -40,7 +38,7 @@ class WorkManagerChapterTranslateQueue(
 
     private val workManager = WorkManager.getInstance(context)
     private val notifications = NotificationManagerCompat.from(context)
-    private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
+    private val scope = chapterTranslateScope(TAG, Dispatchers.IO)
 
     private val workFacts: Flow<Map<String, DownloadFact>> =
         workManager.getWorkInfosByTagFlow(TranslateChapterWorker.TRANSLATE_TAG).map(::factsOf)
@@ -78,12 +76,13 @@ class WorkManagerChapterTranslateQueue(
                 )
             }
             // Marked before the FIFO write, so the new entries never read as lost.
-            settingUp.update { it + requests.map { r -> r.runId } }
-            val accepted = store.edit {
-                entries = entries.withEnqueued(requests, facts)
-                requests.filter { r -> entries.any { it.runId == r.runId } }
+            val acceptedIds = settingUp.holdWhile(requests.map { it.runId }.toSet()) {
+                store.edit {
+                    entries = entries.withEnqueued(requests, facts)
+                    entries.map { it.runId }.toSet()
+                }
             }
-            settingUp.update { it - requests.filterNot { r -> r in accepted }.map { r -> r.runId }.toSet() }
+            val accepted = requests.filter { it.runId in acceptedIds }
             for (request in accepted) {
                 val chapter = chapters.first { it.url == request.chapterUrl }
                 val tags = listOf(TranslateChapterWorker.TRANSLATE_TAG, TranslateChapterWorker.runTag(request.runId))

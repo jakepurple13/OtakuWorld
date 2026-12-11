@@ -16,11 +16,11 @@ import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.manga.shared.reader.translate.languageName
 import com.programmersbox.manga.shared.reader.translate.throttled
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -187,20 +187,29 @@ class ChapterTranslateRequests(
         _modelProgress.update { it + (file.name to 0f) }
         _modelError.value = null
         scope.launch {
-            var failed: String? = null
-            setup.download(file).throttled().flowOn(io).collect {
-                when (it) {
-                    is ModelDownload.Progress -> _modelProgress.update { p -> p + (it.file to it.fraction) }
-                    is ModelDownload.Failed -> failed = it.message
-                    ModelDownload.Done -> Unit
+            try {
+                var failed: String? = null
+                try {
+                    setup.download(file).throttled().flowOn(io).collect {
+                        when (it) {
+                            is ModelDownload.Progress -> _modelProgress.update { p -> p + (it.file to it.fraction) }
+                            is ModelDownload.Failed -> failed = it.message
+                            ModelDownload.Done -> Unit
+                        }
+                    }
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    failed = e.message ?: e::class.simpleName.orEmpty()
                 }
+                failed?.let { _modelError.value = "Couldn't download ${file.name}: $it" }
+                _prompt.value?.let { shown ->
+                    val missing = setup.missingModels(shown.itemUrl, shown.sourceLang)
+                    _prompt.update { if (it?.itemUrl == shown.itemUrl) it.copy(missing = missing) else it }
+                }
+            } finally {
+                _modelProgress.update { it - file.name }
             }
-            failed?.let { _modelError.value = "Couldn't download ${file.name}: $it" }
-            _prompt.value?.let { shown ->
-                val missing = setup.missingModels(shown.itemUrl, shown.sourceLang)
-                _prompt.update { if (it?.itemUrl == shown.itemUrl) it.copy(missing = missing) else it }
-            }
-            _modelProgress.update { it - file.name }
         }
     }
 
@@ -250,7 +259,7 @@ fun Module.chapterTranslateRequests() {
             queue = get(),
             setup = DefaultChapterTranslateSetup(get(), get(), get(), get(), get()),
             notifier = get(),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+            scope = chapterTranslateScope("ChapterTranslateRequests"),
         )
     }
 }

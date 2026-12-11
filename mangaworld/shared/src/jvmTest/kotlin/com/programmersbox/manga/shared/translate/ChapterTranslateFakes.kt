@@ -9,6 +9,7 @@ import com.programmersbox.manga.pagetranslate.models.ModelFile
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.transformWhile
 
 internal val chapterSource = FakeApiService()
@@ -47,6 +48,9 @@ internal class FakeChapterSetup(
 ) : ChapterTranslateSetup {
     override var available = true
     var storedReads = 0
+
+    /** Thrown by the next [download] instead of a result. */
+    var downloadThrows: Exception? = null
     val downloads = MutableSharedFlow<ModelDownload>(extraBufferCapacity = 16)
 
     override suspend fun pairFor(itemUrl: String, sourceLang: String?) = pair
@@ -58,7 +62,7 @@ internal class FakeChapterSetup(
     }
 
     override fun download(file: ModelFile): Flow<ModelDownload> =
-        downloads.transformWhile {
+        downloadThrows?.let { e -> flow { throw e } } ?: downloads.transformWhile {
             emit(it)
             it is ModelDownload.Progress
         }

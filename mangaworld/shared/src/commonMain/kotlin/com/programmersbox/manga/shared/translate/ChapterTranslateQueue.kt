@@ -3,6 +3,11 @@ package com.programmersbox.manga.shared.translate
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -58,3 +63,10 @@ fun chapterTranslateState(
     QueuePhase.Failed -> ChapterTranslationUiState.Failed(error ?: CHAPTER_TRANSLATE_FAILED)
     QueuePhase.Cancelled -> ChapterTranslationUiState.None
 }
+
+/**
+ * An app-lifetime scope for chapter translation work: a failed job is logged under [name] and
+ * never crashes the process. Cancellation isn't a failure; it never reaches the handler.
+ */
+internal fun chapterTranslateScope(name: String, dispatcher: CoroutineDispatcher = Dispatchers.Default): CoroutineScope =
+    CoroutineScope(SupervisorJob() + dispatcher + CoroutineExceptionHandler { _, e -> println("$name: background job failed: $e") })

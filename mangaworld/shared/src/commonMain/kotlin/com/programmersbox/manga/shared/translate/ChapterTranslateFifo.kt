@@ -3,6 +3,8 @@ package com.programmersbox.manga.shared.translate
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.manga.pagetranslate.chapter.ChapterPair
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.serialization.Serializable
 
 /**
@@ -119,3 +121,18 @@ fun nextChapter(entries: List<QueuedChapter>, packsAllowed: Boolean): QueuedChap
  */
 fun canDownloadPacks(startedUnmetered: Boolean, activeNetworkMetered: Boolean?): Boolean =
     startedUnmetered || activeNetworkMetered != true
+
+/**
+ * Holds [ids] in this set while [write] runs, then keeps only the ids [write] returns (the
+ * accepted requests, still being set up). All of them are released when [write] throws.
+ */
+internal suspend fun MutableStateFlow<Set<String>>.holdWhile(ids: Set<String>, write: suspend () -> Set<String>): Set<String> {
+    update { it + ids }
+    var kept = emptySet<String>()
+    try {
+        kept = write() intersect ids
+        return kept
+    } finally {
+        update { it - (ids - kept) }
+    }
+}
