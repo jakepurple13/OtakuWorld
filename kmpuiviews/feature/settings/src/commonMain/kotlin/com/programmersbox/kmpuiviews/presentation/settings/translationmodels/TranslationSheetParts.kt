@@ -885,7 +885,8 @@ internal fun LanguagePicker(
             val meta = if (model.state is ModelState.Downloaded) {
                 stringResource(Res.string.translation_picker_downloaded, model.language.nativeName)
             } else {
-                "${model.language.nativeName} · ${formatModelSize(model.sizeBytes ?: 0L, model.sizeIsEstimate)}"
+                model.sizeBytes?.let { "${model.language.nativeName} · ${formatModelSize(it, model.sizeIsEstimate)}" }
+                    ?: model.language.nativeName
             }
             Row(
                 verticalAlignment = Alignment.CenterVertically,

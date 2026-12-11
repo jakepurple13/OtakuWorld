@@ -66,6 +66,8 @@ message Settings {
   optional float nativeBlurTint = 51;
   // Mark a chapter/episode as read once its download finishes.
   bool markReadOnDownload = 52;
+  // How chapter translation asks for languages in Details and Downloads.
+  ChapterLanguageMode chapterLanguageMode = 53;
 }
 
 message GlobalSearchLanguageOverride {
@@ -75,6 +77,11 @@ message GlobalSearchLanguageOverride {
 
 message SourceLanguageOrder {
   repeated string languages = 1;
+}
+
+enum ChapterLanguageMode {
+  HoldToPick = 0;
+  AskEveryTime = 1;
 }
 
 enum ScreensaverType {

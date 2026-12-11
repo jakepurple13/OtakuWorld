@@ -38,6 +38,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoView
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseViewModel
+import com.programmersbox.kmpuiviews.presentation.settings.translationhub.TranslationHubViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.translationmodels.TranslationViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoViewModel
 import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsViewModel
@@ -95,6 +96,7 @@ val viewModels: Module = module {
     viewModelOf(::MoreInfoViewModel)
     viewModelOf(::DetailsViewModel)
     viewModelOf(::TranslationViewModel)
+    viewModelOf(::TranslationHubViewModel)
     viewModelOf(::DownloadStateViewModel)
     viewModel {
         AccountInfoViewModel(

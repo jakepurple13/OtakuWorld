@@ -228,6 +228,13 @@ class NewSettingsHandling(
         defaultValue = "en"
     )
 
+    val chapterLanguageMode = ProtoStoreHandler(
+        preferences = preferences,
+        key = { it.chapterLanguageMode },
+        update = { copy(chapterLanguageMode = it) },
+        defaultValue = ChapterLanguageMode.HoldToPick
+    )
+
     val translationLastUsed = ProtoStoreHandler(
         preferences = preferences,
         key = { it.translationLastUsed },
