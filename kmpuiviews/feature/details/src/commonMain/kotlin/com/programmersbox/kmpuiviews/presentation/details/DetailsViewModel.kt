@@ -42,6 +42,7 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
@@ -194,6 +195,12 @@ class DetailsViewModel(
 
     val downloadStates = mutableStateMapOf<String, ChapterDownloadUiState>()
 
+    val translationStates = mutableStateMapOf<String, ChapterTranslationUiState>()
+
+    /** True when the app can translate whole chapters; Details shows Translate only then. */
+    val canTranslate: StateFlow<Boolean> = genericInfo.supportsChapterTranslation
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     val currentState by derivedStateOf {
         (detailState as? DetailState.Success)?.let {
             it.copy(action = if (favoriteListener) DetailFavoriteAction.Remove(it.info) else DetailFavoriteAction.Add(it.info))
@@ -224,6 +231,20 @@ class DetailsViewModel(
             .onEach {
                 downloadStates.clear()
                 downloadStates.putAll(it)
+            }
+            .launchIn(viewModelScope)
+
+        snapshotFlow { info }
+            .filterNotNull()
+            .flatMapLatest {
+                genericInfo.observeChapterTranslationStates(
+                    chapters = it.chapters,
+                    mangaTitle = it.title.ifBlank { it.url }
+                )
+            }
+            .onEach {
+                translationStates.clear()
+                translationStates.putAll(it)
             }
             .launchIn(viewModelScope)
 

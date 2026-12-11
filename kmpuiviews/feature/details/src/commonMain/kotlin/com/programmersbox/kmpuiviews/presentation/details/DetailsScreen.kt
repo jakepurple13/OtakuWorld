@@ -27,6 +27,8 @@ import androidx.compose.animation.core.tween
 import com.materialkolor.material3.ktx.animateColorScheme
 import androidx.compose.ui.graphics.painter.BitmapPainter
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.updateTransition
@@ -130,6 +132,7 @@ import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.motion.LocalNavStaggerPlayed
@@ -366,6 +369,8 @@ private fun DetailsScreenInternal(
                                 onDeleteDownload = { model ->
                                     genericInfo.deleteDownloadedChapter(model, infoModel)
                                 },
+                                onTranslate = { chapters -> genericInfo.translateChapters(chapters, infoModel) },
+                                onCancelTranslate = genericInfo::cancelChapterTranslation,
                                 shareChapter = {
                                     scope.launch {
                                         shareAnalytics.log(ItemShared(ItemShared.LINK))
@@ -459,6 +464,9 @@ data class DetailsActions(
     val bookmarkChapter: (KmpChapterModel) -> Unit = {},
     val bookmarkedChapterUrls: Set<String> = emptySet(),
     val selection: ChapterSelectionActions = ChapterSelectionActions(),
+    /** Translates whole chapters, in the order given. */
+    val onTranslate: (List<KmpChapterModel>) -> Unit = {},
+    val onCancelTranslate: (KmpChapterModel) -> Unit = {},
     /** Fetches the item again, skipping the cache (the overflow menu's Refresh). */
     val refresh: () -> Unit = {},
     /** Read in composition, so the menu and progress line follow it without recreating these actions. */
@@ -487,6 +495,7 @@ private fun DetailContent(
         .collectAsStateWithLifecycle(false)
 
     val tldrAvailable by details.tldrAvailable.collectAsStateWithLifecycle()
+    val canTranslate by details.canTranslate.collectAsStateWithLifecycle()
     val tldrState by details.tldr.collectAsStateWithLifecycle()
     val tldrTranslating by details.tldrTranslating.collectAsStateWithLifecycle()
     val tldrTranslated by details.tldrTranslated.collectAsStateWithLifecycle()
@@ -544,6 +553,8 @@ private fun DetailContent(
                 detailsActions = detailsActions,
                 notesVm = notesVm,
                 downloadStates = details.downloadStates,
+                translationStates = details.translationStates,
+                canTranslate = canTranslate,
                 tldr = tldr,
                 moods = moodUi,
             )
@@ -567,6 +578,8 @@ private fun DetailContent(
                 detailsActions = detailsActions,
                 notesVm = notesVm,
                 downloadStates = details.downloadStates,
+                translationStates = details.translationStates,
+                canTranslate = canTranslate,
                 tldr = tldr,
                 moods = moodUi,
             )
@@ -810,6 +823,7 @@ fun ChapterItem(
     swipeBehavior: DetailsChapterSwipeBehaviorHandle,
     detailsActions: DetailsActions,
     downloadUiState: ChapterDownloadUiState = ChapterDownloadUiState.None,
+    translationUiState: ChapterTranslationUiState = ChapterTranslationUiState.None,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
@@ -837,6 +851,7 @@ fun ChapterItem(
     }
 
     val dismissState = rememberSwipeToDismissBoxState()
+    val finishFlash = rememberTranslationFinishFlash(translationUiState)
 
     SwipeToDismissBox(
         state = dismissState,
@@ -893,32 +908,45 @@ fun ChapterItem(
                     style = MaterialTheme.typography.bodyLarge
                 )
             },
-            overlineContent = c
-                .uploaded
+            overlineContent = (translationUiState.statusLine() ?: c.uploaded)
                 .takeIf { it.isNotEmpty() }
-                ?.let { { Text(it) } },
+                ?.let { line ->
+                    {
+                        Text(
+                            line,
+                            color = when (translationUiState) {
+                                // Lemon text only reads on a dark surface
+                                is ChapterTranslationUiState.WaitingForWifi if MaterialTheme.colorScheme.surface.luminance() < 0.5f -> TranslateLemon
+                                is ChapterTranslationUiState.Failed -> MaterialTheme.colorScheme.error
+                                else -> Color.Unspecified
+                            }
+                        )
+                    }
+                },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    when (downloadUiState) {
-                        is ChapterDownloadUiState.Downloading -> CircularWavyProgressIndicator(
-                            progress = { downloadUiState.fraction },
-                            stroke = Stroke(width = 2f),
-                            modifier = Modifier.size(24.dp),
-                        )
+                    ChapterTrailingStatus(translationUiState) {
+                        when (downloadUiState) {
+                            is ChapterDownloadUiState.Downloading -> CircularWavyProgressIndicator(
+                                progress = { downloadUiState.fraction },
+                                stroke = Stroke(width = 2f),
+                                modifier = Modifier.size(24.dp),
+                            )
 
-                        ChapterDownloadUiState.Queued -> CircularWavyProgressIndicator(
-                            stroke = Stroke(width = 2f),
-                            modifier = Modifier.size(24.dp),
-                        )
+                            ChapterDownloadUiState.Queued -> CircularWavyProgressIndicator(
+                                stroke = Stroke(width = 2f),
+                                modifier = Modifier.size(24.dp),
+                            )
 
-                        ChapterDownloadUiState.Downloaded -> Icon(
-                            Icons.Default.DownloadDone,
-                            contentDescription = null,
-                            modifier = Modifier.size(24.dp),
-                            tint = MaterialTheme.colorScheme.primary,
-                        )
+                            ChapterDownloadUiState.Downloaded -> Icon(
+                                Icons.Default.DownloadDone,
+                                contentDescription = null,
+                                modifier = Modifier.size(24.dp),
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
 
-                        ChapterDownloadUiState.None -> {}
+                            ChapterDownloadUiState.None -> {}
+                        }
                     }
                     AnimatedVisibility(
                         visible = !selectionMode,
@@ -951,6 +979,12 @@ fun ChapterItem(
             } else {
                 ListItemDefaults.colors(
                     containerColor = MaterialTheme.colorScheme.surfaceContainer,
+                )
+            }.let { colors ->
+                if (finishFlash.alpha == 0f) colors
+                else colors.copy(
+                    containerColor = finishFlash.compositeOver(colors.containerColor),
+                    selectedContainerColor = finishFlash.compositeOver(colors.selectedContainerColor),
                 )
             },
             modifier = Modifier

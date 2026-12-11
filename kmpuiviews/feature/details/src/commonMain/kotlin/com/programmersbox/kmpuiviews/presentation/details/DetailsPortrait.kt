@@ -62,6 +62,7 @@ import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.ScrollBar
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
@@ -113,6 +114,8 @@ fun DetailsView(
     notificationRepository: NotificationRepository = koinInject(),
     notesVm: DetailsNotesViewModel,
     downloadStates: Map<String, ChapterDownloadUiState>,
+    translationStates: Map<String, ChapterTranslationUiState>,
+    canTranslate: Boolean,
     tldr: TldrUi,
     moods: MoodUi,
 ) {
@@ -405,6 +408,7 @@ fun DetailsView(
                     showDownload = showDownloadButton,
                     swipeBehavior = swipeBehavior,
                     downloadUiState = downloadStates[c.url] ?: ChapterDownloadUiState.None,
+                    translationUiState = translationStates[c.url] ?: ChapterTranslationUiState.None,
                     selectionMode = isSelecting,
                     isSelected = c.url in selection.selectedUrls,
                     onToggleSelection = { selection.onToggle(c.url) },
@@ -432,6 +436,8 @@ fun DetailsView(
                 detailsActions = detailsActions,
                 downloadStates = downloadStates,
                 canDownload = info.source.canDownload,
+                translationStates = translationStates,
+                canTranslate = canTranslate,
             )
         }
 

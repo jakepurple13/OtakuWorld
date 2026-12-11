@@ -37,6 +37,37 @@ sealed interface ChapterDownloadUiState {
     data object Downloaded : ChapterDownloadUiState
 }
 
+/** A chapter's whole-chapter translation, as the Details row shows it. */
+@Stable
+sealed interface ChapterTranslationUiState {
+    @Stable
+    data object None : ChapterTranslationUiState
+
+    /** Waiting its turn; [downloading] while the chapter downloads first. */
+    @Stable
+    data class Queued(val downloading: Boolean = false) : ChapterTranslationUiState
+
+    /** Stopped until Wi-Fi; [done] of [total] pages are kept. */
+    @Stable
+    data class WaitingForWifi(val done: Int = 0, val total: Int = 0) : ChapterTranslationUiState
+
+    @Stable
+    data class Translating(val done: Int, val total: Int) : ChapterTranslationUiState
+
+    /** [target] is the language the chapter was translated into, e.g. "en-US". */
+    @Stable
+    data class Translated(val target: String) : ChapterTranslationUiState
+
+    @Stable
+    data class Failed(val message: String) : ChapterTranslationUiState
+}
+
+/** True while the chapter is queued, waiting or translating, so Cancel applies. */
+val ChapterTranslationUiState.isRunning: Boolean
+    get() = this is ChapterTranslationUiState.Queued ||
+        this is ChapterTranslationUiState.WaitingForWifi ||
+        this is ChapterTranslationUiState.Translating
+
 interface KmpGenericInfo {
     val scrollBuffer: Int get() = 2
     val sourceType: String get() = ""
@@ -80,6 +111,23 @@ interface KmpGenericInfo {
         chapters: List<KmpChapterModel>,
         mangaTitle: String,
     ): Flow<Map<String, ChapterDownloadUiState>> = flowOf(emptyMap())
+
+    /** True when this app can translate whole chapters from Details. */
+    val supportsChapterTranslation: Flow<Boolean> get() = flowOf(false)
+
+    /** Translation state per chapter url; chapters missing from the map have none. */
+    fun observeChapterTranslationStates(
+        chapters: List<KmpChapterModel>,
+        mangaTitle: String,
+    ): Flow<Map<String, ChapterTranslationUiState>> = flowOf(emptyMap())
+
+    /** [chapters] in the order to run. Shows the first-time prompt when needed. */
+    fun translateChapters(
+        chapters: List<KmpChapterModel>,
+        infoModel: KmpInfoModel,
+    ) = Unit
+
+    fun cancelChapterTranslation(chapter: KmpChapterModel) = Unit
 
     @Composable
     fun DetailActions(infoModel: KmpInfoModel, tint: Color) = Unit
