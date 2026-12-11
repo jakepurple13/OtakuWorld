@@ -10,7 +10,7 @@ camerak = "1.2"
 ksafe = "3.3.0"
 vlcj = "4.12.1"
 languageDetector = "0.6"
-litertlm = "0.18.1"
+litertlm = "0.20.1"
 onnxruntime = "1.32.0"
 
 [libraries]
