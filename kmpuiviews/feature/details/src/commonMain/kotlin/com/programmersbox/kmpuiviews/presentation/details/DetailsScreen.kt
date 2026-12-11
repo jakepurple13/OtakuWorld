@@ -824,6 +824,7 @@ fun ChapterItem(
     detailsActions: DetailsActions,
     downloadUiState: ChapterDownloadUiState = ChapterDownloadUiState.None,
     translationUiState: ChapterTranslationUiState = ChapterTranslationUiState.None,
+    canTranslate: Boolean = false,
     selectionMode: Boolean = false,
     isSelected: Boolean = false,
     onToggleSelection: () -> Unit = {},
@@ -851,7 +852,9 @@ fun ChapterItem(
     }
 
     val dismissState = rememberSwipeToDismissBoxState()
-    val finishFlash = rememberTranslationFinishFlash(translationUiState)
+    // Apps without chapter translation skip the flash and the animated slot entirely
+    val finishFlash = if (canTranslate) rememberTranslationFinishFlash(translationUiState) else Color.Transparent
+    val translationStatusLine = if (canTranslate) translationUiState.statusLine() else null
 
     SwipeToDismissBox(
         state = dismissState,
@@ -908,13 +911,13 @@ fun ChapterItem(
                     style = MaterialTheme.typography.bodyLarge
                 )
             },
-            overlineContent = (translationUiState.statusLine() ?: c.uploaded)
+            overlineContent = (translationStatusLine ?: c.uploaded)
                 .takeIf { it.isNotEmpty() }
                 ?.let { line ->
                     {
                         Text(
                             line,
-                            color = when (translationUiState) {
+                            color = if (translationStatusLine == null) Color.Unspecified else when (translationUiState) {
                                 // Lemon text only reads on a dark surface
                                 is ChapterTranslationUiState.WaitingForWifi if MaterialTheme.colorScheme.surface.luminance() < 0.5f -> TranslateLemon
                                 is ChapterTranslationUiState.Failed -> MaterialTheme.colorScheme.error
@@ -925,7 +928,7 @@ fun ChapterItem(
                 },
             trailingContent = {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    ChapterTrailingStatus(translationUiState) {
+                    val downloadIndicator: @Composable () -> Unit = {
                         when (downloadUiState) {
                             is ChapterDownloadUiState.Downloading -> CircularWavyProgressIndicator(
                                 progress = { downloadUiState.fraction },
@@ -948,6 +951,8 @@ fun ChapterItem(
                             ChapterDownloadUiState.None -> {}
                         }
                     }
+                    if (canTranslate) ChapterTrailingStatus(translationUiState, download = downloadIndicator)
+                    else downloadIndicator()
                     AnimatedVisibility(
                         visible = !selectionMode,
                         enter = fadeIn() + expandHorizontally(),

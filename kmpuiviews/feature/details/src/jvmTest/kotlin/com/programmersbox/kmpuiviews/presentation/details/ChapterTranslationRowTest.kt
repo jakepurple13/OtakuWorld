@@ -2,6 +2,8 @@ package com.programmersbox.kmpuiviews.presentation.details
 
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -78,6 +80,7 @@ class ChapterTranslationRowTest {
     private fun androidx.compose.ui.test.ComposeUiTest.row(
         translation: ChapterTranslationUiState,
         download: ChapterDownloadUiState = ChapterDownloadUiState.None,
+        canTranslate: Boolean = true,
     ) = setContent {
         ChapterItem(
             c = chapters.first(),
@@ -88,6 +91,7 @@ class ChapterTranslationRowTest {
             detailsActions = actions(),
             downloadUiState = download,
             translationUiState = translation,
+            canTranslate = canTranslate,
         )
     }
 
@@ -123,6 +127,48 @@ class ChapterTranslationRowTest {
         onNodeWithTag(CHAPTER_TRANSLATE_RING_TAG, useUnmergedTree = true).assertDoesNotExist()
         onNodeWithTag(CHAPTER_TRANSLATE_BADGE_TAG, useUnmergedTree = true).assertExists()
         onNodeWithText("EN").assertExists()
+    }
+
+    @Test
+    fun holdCancelledMidway_laterTranslatingShowsNormalRing() = runComposeUiTest {
+        val state = mutableStateOf<ChapterTranslationUiState>(ChapterTranslationUiState.Translating(done = 21, total = 22))
+        mainClock.autoAdvance = false
+        setContent {
+            ChapterTrailingStatus(state.value) {}
+        }
+        mainClock.advanceTimeBy(100)
+        state.value = ChapterTranslationUiState.Translated("en")
+        mainClock.advanceTimeBy(100)
+        onNodeWithText("Done", useUnmergedTree = true).assertExists()
+        // A re-run starts before the full-ring hold ends
+        state.value = ChapterTranslationUiState.Translating(done = 3, total = 10)
+        mainClock.advanceTimeBy(2_000)
+        onNodeWithText("3 / 10", useUnmergedTree = true).assertExists()
+        onNodeWithText("Done", useUnmergedTree = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun translateArcColor_lemonOnDark_amberOnLight() {
+        assertEquals(TranslateLemon, translateArcColor(Color(0xFF1C1D22)))
+        assertEquals(TranslateAmber, translateArcColor(Color.White))
+        // Light rows: surfaceContainer of the default light scheme, and plain white
+        listOf(Color(0xFFF3EDF7), Color.White).forEach { surface ->
+            val ratio = contrast(translateArcColor(surface), surface)
+            assertTrue(ratio >= 3f, "amber on $surface is only $ratio:1")
+        }
+    }
+
+    private fun contrast(a: Color, b: Color): Float {
+        val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (hi + 0.05f) / (lo + 0.05f)
+    }
+
+    @Test
+    fun canTranslateFalse_rowIgnoresTranslationState() = runComposeUiTest {
+        row(ChapterTranslationUiState.Translating(done = 1, total = 4), canTranslate = false)
+        onNodeWithTag(CHAPTER_TRANSLATE_RING_TAG, useUnmergedTree = true).assertDoesNotExist()
+        onNodeWithText("Translating").assertDoesNotExist()
+        onNodeWithText("Oct 2, 2026").assertExists()
     }
 
     @Test

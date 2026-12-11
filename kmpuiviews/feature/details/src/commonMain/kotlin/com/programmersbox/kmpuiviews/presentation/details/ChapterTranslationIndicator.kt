@@ -37,6 +37,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -52,6 +53,13 @@ internal const val CHAPTER_TRANSLATE_BADGE_TAG = "chapterTranslateBadge"
 // Lemon marks everything chapter translation, on any palette
 internal val TranslateLemon = Color(0xFFFFD93B)
 internal val TranslateLemonInk = Color(0xFF1D1800)
+
+// Lemon nearly vanishes on light rows; this amber keeps the ring at about 4.4:1 there
+internal val TranslateAmber = Color(0xFF8A6A00)
+
+/** The ring and spinner colour: lemon on a dark [surface], amber on a light one. */
+internal fun translateArcColor(surface: Color): Color =
+    if (surface.luminance() < 0.5f) TranslateLemon else TranslateAmber
 
 // How long a finished ring stays full before it morphs into the badge
 private const val FULL_RING_HOLD_MILLIS = 380L
@@ -87,8 +95,12 @@ internal fun ChapterTrailingStatus(
     LaunchedEffect(translation) {
         if (shown is ChapterTranslationUiState.Translating && translation is ChapterTranslationUiState.Translated && !reducedMotion) {
             holdingFull = true
-            delay(FULL_RING_HOLD_MILLIS)
-            holdingFull = false
+            // A newer state cancels the hold; never leave the ring stuck full
+            try {
+                delay(FULL_RING_HOLD_MILLIS)
+            } finally {
+                holdingFull = false
+            }
         }
         shown = translation
     }
@@ -112,8 +124,8 @@ internal fun ChapterTrailingStatus(
         when (state) {
             ChapterTranslationUiState.None -> download()
             is ChapterTranslationUiState.Queued -> CircularProgressIndicator(
-                color = TranslateLemon,
-                trackColor = MaterialTheme.colorScheme.surfaceVariant,
+                color = translateArcColor(MaterialTheme.colorScheme.surface),
+                trackColor = translateTrackColor(),
                 strokeWidth = 2.5.dp,
                 modifier = Modifier.size(22.dp),
             )
@@ -177,6 +189,7 @@ private fun TranslatingRing(
         spring(dampingRatio = Spring.DampingRatioMediumBouncy),
         label = "translateRingFull"
     )
+    val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -184,12 +197,12 @@ private fun TranslatingRing(
         Text(
             if (full) "Done" else "${state.done} / ${state.total}",
             style = MaterialTheme.typography.labelSmall,
-            color = if (full) TranslateLemon else MaterialTheme.colorScheme.onSurface,
+            color = if (full && dark) TranslateLemon else MaterialTheme.colorScheme.onSurface,
         )
         CircularProgressIndicator(
             progress = { progress },
-            color = TranslateLemon,
-            trackColor = MaterialTheme.colorScheme.surfaceVariant,
+            color = translateArcColor(MaterialTheme.colorScheme.surface),
+            trackColor = translateTrackColor(),
             strokeWidth = 2.5.dp,
             gapSize = 0.dp,
             modifier = Modifier
@@ -202,6 +215,11 @@ private fun TranslatingRing(
         )
     }
 }
+
+@Composable
+private fun translateTrackColor(): Color =
+    if (MaterialTheme.colorScheme.surface.luminance() < 0.5f) MaterialTheme.colorScheme.surfaceVariant
+    else MaterialTheme.colorScheme.outlineVariant
 
 /**
  * A lemon wash that fades from the row when its chapter finishes translating

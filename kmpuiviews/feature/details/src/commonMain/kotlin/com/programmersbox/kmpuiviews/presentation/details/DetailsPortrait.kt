@@ -409,6 +409,7 @@ fun DetailsView(
                     swipeBehavior = swipeBehavior,
                     downloadUiState = downloadStates[c.url] ?: ChapterDownloadUiState.None,
                     translationUiState = translationStates[c.url] ?: ChapterTranslationUiState.None,
+                    canTranslate = canTranslate,
                     selectionMode = isSelecting,
                     isSelected = c.url in selection.selectedUrls,
                     onToggleSelection = { selection.onToggle(c.url) },
