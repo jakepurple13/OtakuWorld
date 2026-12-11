@@ -17,18 +17,27 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import java.io.File
+import java.util.Collections
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -67,10 +76,25 @@ class UserReadersViewModelTest {
         ]
     """.trimIndent()
 
+    private val releases = MutableStateFlow(0)
+
+    /** Every request as "METHOD path". */
+    private val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
+
+    /** When set, dictionary HEAD requests wait for it. */
+    private var dictionaryGate: CompletableDeferred<Unit>? = null
+
+    private fun dictionaryGets() = requests.count { it.startsWith("GET ") && it.endsWith("_dict.txt") }
+
+    private val singleModelUrl = "https://example.com/x/korean_rec.onnx"
+    private val dictionaryUrl = "https://example.com/x/ppocrv5_korean_dict.txt"
+
     private val installer = UserReaderInstaller(
         store = store,
         client = HttpClient(MockEngine { req ->
             val path = req.url.encodedPath
+            requests += "${req.method.value} $path"
+            if (req.method == HttpMethod.Head && path.endsWith(".txt")) dictionaryGate?.await()
             val body = when {
                 path.startsWith("/api/models/") -> tree.encodeToByteArray()
                 path.endsWith("korean_rec.onnx") -> model
@@ -90,20 +114,30 @@ class UserReadersViewModelTest {
             }
         }),
         check = check,
+        // Counts finished releases: a delete has removed its metadata and files once its release returns.
+        release = { _, then ->
+            then()
+            releases.update { it + 1 }
+        },
         modelsDir = dir.absolutePath,
         clock = { now },
     )
 
+    private val notifierScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val notifier = DefaultInAppNotifier(notifierScope)
+
     private fun TestScope.viewModel(): UserReadersViewModel {
         Dispatchers.setMain(UnconfinedTestDispatcher(testScheduler))
-        return UserReadersViewModel(store, installer, inUse, io = StandardTestDispatcher(testScheduler))
+        return UserReadersViewModel(store, installer, inUse, notifier, io = StandardTestDispatcher(testScheduler))
             .also { viewModelStore.put("vm", it) }
     }
 
     @AfterTest
     fun tearDown() {
+        dictionaryGate?.complete(Unit)
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
+        notifierScope.cancel()
     }
 
     private suspend inline fun <reified T : AddStep> UserReadersViewModel.awaitStep(crossinline until: (T) -> Boolean = { true }): T =
@@ -270,8 +304,7 @@ class UserReadersViewModelTest {
         vm.delete(reader.id)
         assertEquals(listOf(reader), store.readers.value, "files stay while Undo is offered")
 
-        // Undo clears once the delete (metadata, then files) has finished.
-        vm.state.first { it.undo == null }
+        releases.first { it == 1 }
         assertTrue(store.readers.value.isEmpty())
         assertTrue(!File(dir, "readers/aa").exists())
     }
@@ -317,5 +350,149 @@ class UserReadersViewModelTest {
         val rows = vm.state.value.readers.associateBy { it.reader.id }
         assertEquals(listOf("ru"), rows.getValue("old").notUsedFor)
         assertEquals(emptyList(), rows.getValue("new").notUsedFor)
+    }
+
+    @Test
+    fun deleteWaitsForChapterStartedDuringUndo() = runTest {
+        val reader = saved("aa", listOf("ko"), 1)
+        val vm = viewModel()
+
+        vm.delete(reader.id)
+        inUse.value = true
+        advanceTimeBy(UNDO_MILLIS + 1)
+        runCurrent()
+
+        assertEquals(listOf(reader), store.readers.value, "files stay while the chapter runs")
+        assertTrue(vm.state.value.readers.isEmpty(), "the row stays hidden")
+        assertNull(vm.state.value.undo, "Undo ends with its window")
+
+        inUse.value = false
+        store.readers.first { it.isEmpty() }
+        vm.state.first { it.readers.isEmpty() && it.undo == null }
+    }
+
+    @Test
+    fun secondDeleteKeepsFirstHidden() = runTest {
+        saved("aa", listOf("ko"), 1)
+        saved("bb", listOf("ru"), 2)
+        val vm = viewModel()
+
+        vm.delete("aa")
+        vm.delete("bb")
+        assertTrue(vm.state.value.readers.isEmpty(), "both rows wait on Undo")
+
+        vm.undoDelete("aa")
+        assertEquals(listOf("aa"), vm.state.value.readers.map { it.reader.id }, "Undo brings back only its reader")
+
+        vm.state.first { it.undo == null }
+        assertEquals(listOf("aa"), store.readers.first { it.size == 1 }.map { it.id })
+    }
+
+    @Test
+    fun undoAfterTheWindowDoesNothing() = runTest {
+        saved("aa", listOf("ko"), 1)
+        val vm = viewModel()
+        vm.delete("aa")
+        assertEquals(listOf("aa reader deleted"), notifier.banners.value.map { it.title })
+
+        advanceTimeBy(UNDO_MILLIS + 1)
+        vm.undoDelete("aa")
+
+        assertTrue(notifier.banners.value.isEmpty(), "the toast leaves with the window")
+        store.readers.first { it.isEmpty() }
+        assertTrue(vm.state.value.readers.isEmpty())
+    }
+
+    @Test
+    fun leavingThePageDismissesTheUndoToast() = runTest {
+        saved("aa", listOf("ko"), 1)
+        val vm = viewModel()
+        vm.delete("aa")
+        assertEquals(1, notifier.banners.value.size)
+
+        viewModelStore.clearAndJoin()
+
+        assertTrue(notifier.banners.value.isEmpty())
+    }
+
+    @Test
+    fun saveRightAfterNextIsNotDropped() = runTest {
+        val vm = viewModel()
+        vm.downloadKorean()
+        vm.awaitStep<AddStep.Checks> { !it.running }
+
+        vm.saveAnyway() // Next, inside the auto-advance moment
+        vm.save()
+
+        assertEquals("Korean reader", store.readers.first { it.isNotEmpty() }.single().name)
+    }
+
+    @Test
+    fun singleModelWithDictionaryLink() = runTest {
+        val vm = viewModel()
+        vm.startLink()
+        vm.lookUp(singleModelUrl)
+        assertIs<LinkLookup.SingleModel>(vm.awaitStep<AddStep.Link> { !it.loading && it.lookup != null }.lookup)
+
+        vm.dictionaryLink("https://example.com/x/notes.md")
+        assertEquals("Paste an https link to a .txt or .json dictionary.", vm.awaitStep<AddStep.Link> { !it.loading }.error)
+
+        vm.dictionaryLink(dictionaryUrl)
+        assertEquals(dictionaryUrl, vm.awaitStep<AddStep.Link> { !it.loading && it.dictionary != null }.dictionary?.url)
+        vm.download()
+        vm.awaitStep<AddStep.Languages>()
+        vm.save()
+
+        val source = assertIs<ReaderSource.Link>(store.readers.first { it.isNotEmpty() }.single().source)
+        assertEquals(singleModelUrl, source.modelUrl)
+        assertEquals(dictionaryUrl, source.dictionaryUrl)
+    }
+
+    @Test
+    fun backDuringDictionaryLinkLoadStaysOnLink() = runTest {
+        val vm = viewModel()
+        vm.startLink()
+        vm.lookUp(singleModelUrl)
+        vm.awaitStep<AddStep.Link> { !it.loading && it.lookup != null }
+        dictionaryGate = CompletableDeferred()
+
+        vm.dictionaryLink(dictionaryUrl)
+        assertTrue(assertIs<AddStep.Link>(vm.state.value.flow).loading)
+        vm.back()
+
+        val link = assertIs<AddStep.Link>(vm.state.value.flow)
+        assertIs<LinkLookup.SingleModel>(link.lookup)
+        assertTrue(!link.loading)
+        assertNull(link.dictionary)
+    }
+
+    @Test
+    fun pickedDictionaryUpdateDownloadsTheModelOnly() = runTest {
+        val picked = createTempDirectory("picked").toFile().apply { deleteOnExit() }
+        val dictFile = File(picked, "korean_dict.txt").apply { writeBytes(dictionary) }
+        val vm = viewModel()
+        vm.startLink()
+        vm.lookUp(singleModelUrl)
+        vm.awaitStep<AddStep.Link> { !it.loading && it.lookup != null }
+        vm.dictionaryFile(PlatformFile(dictFile))
+        vm.awaitStep<AddStep.Languages>()
+        vm.save()
+        val old = store.readers.first { it.isNotEmpty() }.single()
+        assertEquals("", assertIs<ReaderSource.Link>(old.source).dictionaryUrl)
+
+        model = ByteArray(5000) { (it % 13).toByte() }
+        etag = "\"b\""
+        vm.checkForUpdate(old.id)
+        vm.state.first { it.banner != null }
+        val modelGetsBefore = requests.count { it == "GET /x/korean_rec.onnx" }
+        vm.useUpdate()
+        vm.awaitStep<AddStep.Checks> { !it.running }
+        vm.save()
+
+        val updated = store.readers.first { it.single().modelSha256 != old.modelSha256 }.single()
+        assertEquals(0, dictionaryGets(), "the dictionary is never downloaded")
+        assertEquals(modelGetsBefore + 1, requests.count { it == "GET /x/korean_rec.onnx" })
+        assertTrue(dictionary.contentEquals(File(dir, updated.dictionary).readBytes()), "the dictionary is kept")
+        assertEquals("", assertIs<ReaderSource.Link>(updated.source).dictionaryUrl)
     }
 }

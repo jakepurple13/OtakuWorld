@@ -12,6 +12,7 @@ import com.programmersbox.manga.pagetranslate.readers.StagedReader
 import com.programmersbox.manga.pagetranslate.readers.UserReader
 import com.programmersbox.manga.pagetranslate.readers.UserReaderInstaller
 import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
+import com.programmersbox.sharedcomponents.notifier.BannerId
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import io.github.vinceglb.filekit.PlatformFile
 import io.github.vinceglb.filekit.name
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -101,7 +103,7 @@ private const val CHECKS_SHOWN_MILLIS = 700L
 class UserReadersViewModel(
     private val store: UserReaderStore,
     private val installer: UserReaderInstaller,
-    inUse: Flow<Boolean>,
+    private val inUse: Flow<Boolean>,
     private val notifier: InAppNotifier? = null,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) : ViewModel() {
@@ -109,8 +111,17 @@ class UserReadersViewModel(
     private val ui = MutableStateFlow(UserReadersState())
     private val busy = inUse.stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
-    val state: StateFlow<UserReadersState> = combine(store.readers, busy, ui) { readers, running, s ->
-        s.copy(readers = rows(readers.filter { it.id != s.undo?.id }, running))
+    /** Readers deleted but not yet gone from the disk, by id: hidden from the list. */
+    private val pending = MutableStateFlow<Map<String, UserReader>>(emptyMap())
+
+    /** Each pending delete's Undo window, by id; an id leaves once its window ends. */
+    private val undoWindows = mutableMapOf<String, Job>()
+
+    /** Each pending delete's toast, by id. */
+    private val toasts = mutableMapOf<String, BannerId>()
+
+    val state: StateFlow<UserReadersState> = combine(store.readers, busy, ui, pending) { readers, running, s, hidden ->
+        s.copy(readers = rows(readers.filter { it.id !in hidden }, running))
     }.stateIn(viewModelScope, SharingStarted.Eagerly, UserReadersState())
 
     /** Files waiting for checks and Save. */
@@ -124,7 +135,9 @@ class UserReadersViewModel(
     private var checks: AddStep.Checks? = null
     private var pickedModel: PlatformFile? = null
     private var work: Job? = null
-    private var pendingDelete: Job? = null
+
+    /** Moves on from all-passed checks after a moment; Next or Back first cancels it. */
+    private var advance: Job? = null
 
     private fun setFlow(step: AddStep?) = ui.update { it.copy(flow = step) }
 
@@ -202,6 +215,7 @@ class UserReadersViewModel(
     fun saveAnyway() {
         val step = ui.value.flow as? AddStep.Checks ?: return
         if (step.running || !step.results.usable()) return
+        advance?.cancel()
         if (replacing != null) save() else toLanguages()
     }
 
@@ -241,6 +255,7 @@ class UserReadersViewModel(
     /** Closes the flow; staged files are deleted. */
     fun cancel() {
         work?.cancel()
+        advance?.cancel()
         discardStaged()
         reset()
     }
@@ -248,10 +263,17 @@ class UserReadersViewModel(
     /** One step back; leaving Checks discards the staged files, leaving the first step closes the flow. */
     fun back() {
         when (val step = ui.value.flow) {
-            is AddStep.Link if step.lookup != null && !step.loading -> setFlow(AddStep.Link(step.url))
+            // A dictionary link being looked up: stop, stay on the link's step.
+            is AddStep.Link if step.lookup != null && step.loading -> {
+                work?.cancel()
+                updateLink { it.copy(loading = false) }
+            }
+
+            is AddStep.Link if step.lookup != null -> setFlow(AddStep.Link(step.url))
             is AddStep.Languages -> setFlow(checks)
             is AddStep.Checks if replacing == null && origin != null -> {
                 work?.cancel()
+                advance?.cancel()
                 discardStaged()
                 setFlow(origin)
             }
@@ -316,41 +338,57 @@ class UserReadersViewModel(
         install(null, installer.import(model, dictionary))
     }
 
-    /** Hides the reader and offers Undo; its files are deleted when Undo is gone. Refused while in use. */
+    /**
+     * Hides the reader and offers Undo for [UNDO_MILLIS]; then its files are deleted, once no
+     * chapter is translating. Refused while one is.
+     */
     fun delete(id: String) {
-        if (busy.value) return
-        val reader = store.readers.value.firstOrNull { it.id == id && it.id != ui.value.undo?.id } ?: return
-        // An earlier delete still offering Undo goes through now.
-        ui.value.undo?.let { earlier ->
-            pendingDelete?.cancel()
-            viewModelScope.launch { finishDelete(earlier) }
-        }
+        if (busy.value || id in pending.value) return
+        val reader = store.readers.value.firstOrNull { it.id == id } ?: return
+        pending.update { it + (id to reader) }
         ui.update { it.copy(undo = reader) }
-        notifier?.info("${reader.name} deleted", action = "Undo", durationMillis = UNDO_MILLIS) { undoDelete() }
-        pendingDelete = viewModelScope.launch {
+        notifier?.info("${reader.name} deleted", action = "Undo", durationMillis = UNDO_MILLIS) { undoDelete(id) }
+            ?.let { toasts[id] = it }
+        undoWindows[id] = viewModelScope.launch {
             delay(UNDO_MILLIS)
-            finishDelete(reader)
+            undoWindows.remove(id)
+            toasts.remove(id)?.let { notifier?.dismiss(it) }
+            ui.update { if (it.undo?.id == id) it.copy(undo = null) else it }
+            // Same "In use" guard as at the tap: a chapter started meanwhile keeps the files until it ends.
+            busy.first { !it }
+            deleteFiles(installer, notifier, reader)
+            pending.update { it - id }
         }
     }
 
-    fun undoDelete() {
-        pendingDelete?.cancel()
-        pendingDelete = null
-        ui.update { it.copy(undo = null) }
-    }
-
-    private suspend fun finishDelete(reader: UserReader) {
-        installer.delete(reader)
-        ui.update { if (it.undo?.id == reader.id) it.copy(undo = null) else it }
+    /** Brings back [id] (the last deleted reader by default) while its Undo window is open. */
+    fun undoDelete(id: String? = ui.value.undo?.id) {
+        val job = undoWindows.remove(id ?: return) ?: return
+        job.cancel()
+        toasts.remove(id)
+        pending.update { it - id }
+        ui.update { if (it.undo?.id == id) it.copy(undo = null) else it }
     }
 
     // endregion
 
-    /** Leaving the page doesn't cancel a delete waiting on Undo. */
+    /**
+     * Leaving the page doesn't cancel a pending delete: it finishes (after any running chapter)
+     * outside the page. Its toast goes, since Undo can no longer bring the reader back.
+     */
     @OptIn(DelicateCoroutinesApi::class)
     override fun onCleared() {
-        val reader = ui.value.undo ?: return
-        GlobalScope.launch(io) { installer.delete(reader) }
+        toasts.values.forEach { notifier?.dismiss(it) }
+        toasts.clear()
+        val readers = pending.value.values.toList()
+        if (readers.isEmpty()) return
+        val installer = installer
+        val notifier = notifier
+        val inUse = inUse
+        GlobalScope.launch(io) {
+            inUse.first { !it }
+            readers.forEach { deleteFiles(installer, notifier, it) }
+        }
     }
 
     private fun rows(readers: List<UserReader>, running: Boolean): List<ReaderRow> = readers.sortedBy { it.addedAt }.map { reader ->
@@ -398,9 +436,11 @@ class UserReadersViewModel(
         checks = done
         setFlow(done)
         if (!updating && results.allPassed()) {
-            delay(CHECKS_SHOWN_MILLIS)
-            // Unless Next already moved on.
-            if (ui.value.flow == done) toLanguages()
+            // Outside [work], so Save on the next step never waits on it.
+            advance = viewModelScope.launch {
+                delay(CHECKS_SHOWN_MILLIS)
+                if (ui.value.flow == done) toLanguages()
+            }
         }
     }
 
@@ -437,6 +477,17 @@ class UserReadersViewModel(
 
     private fun updateLanguages(change: (AddStep.Languages) -> AddStep.Languages) =
         ui.update { s -> (s.flow as? AddStep.Languages)?.let { s.copy(flow = change(it)) } ?: s }
+}
+
+/** Deletes [reader] through the installer; a failure is reported, never thrown. */
+private suspend fun deleteFiles(installer: UserReaderInstaller, notifier: InAppNotifier?, reader: UserReader) {
+    try {
+        installer.delete(reader)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        notifier?.error("Couldn't delete ${reader.name}", e.message ?: e::class.simpleName.orEmpty())
+    }
 }
 
 /** Byte progress at most once per whole percent per file (each 1 MB when the size is unknown). */
