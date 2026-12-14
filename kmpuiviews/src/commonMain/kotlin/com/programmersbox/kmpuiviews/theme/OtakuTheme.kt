@@ -2,7 +2,6 @@ package com.programmersbox.kmpuiviews.theme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutCubic
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -77,7 +76,15 @@ fun OtakuMaterialTheme(
     val colorVisionType = settingsHandling.rememberColorBlindType()
     val colorVisionMode = settingsHandling.rememberColorVisionMode()
     val colorVisionStrength by settingsHandling.rememberColorVisionStrength()
-    val animatedStrength = animateFloatAsState(colorVisionStrength)
+    val animatedStrength = remember { Animatable(colorVisionStrength) }
+    LaunchedEffect(colorVisionStrength) {
+        // Stored settings arrive just after launch (after the default); snap so the tint doesn't ramp on start.
+        if (start.elapsedNow() < LaunchSettleMillis.milliseconds) {
+            animatedStrength.snapTo(colorVisionStrength)
+        } else {
+            animatedStrength.animateTo(colorVisionStrength)
+        }
+    }
     // Read as States so strength frames only redraw the layer below, never recompose the theme.
     val colorVisionMatrix = remember(colorVisionType, colorVisionMode) {
         derivedStateOf {
