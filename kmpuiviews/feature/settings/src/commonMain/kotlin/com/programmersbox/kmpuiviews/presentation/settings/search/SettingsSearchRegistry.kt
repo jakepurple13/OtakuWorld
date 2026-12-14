@@ -137,8 +137,8 @@ class DefaultSettingsItems(
             ),
             // ── Appearance > Theme & Colors (cont.) ──────────────────
             SettingSearchItem(
-                displayName = "Color Blindness",
-                keywords = listOf("protanopia", "deuteranopia", "tritanopia", "accessibility"),
+                displayName = "Color Vision",
+                keywords = listOf("color blindness", "protanopia", "deuteranopia", "tritanopia", "accessibility"),
                 breadcrumb = listOf(Screen.Settings.Appearance, Screen.ThemeSettings),
                 targetScreen = Screen.ThemeSettings,
                 highlightKey = "color_blindness",

@@ -18,6 +18,10 @@ import com.programmersbox.datastore.NewSettingsHandling
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.cancel
+import otakuworld.kmpuiviews.generated.resources.theme_cb_deuteranopia
+import otakuworld.kmpuiviews.generated.resources.theme_cb_none
+import otakuworld.kmpuiviews.generated.resources.theme_cb_protanopia
+import otakuworld.kmpuiviews.generated.resources.theme_cb_tritanopia
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
 @Composable
@@ -36,10 +40,10 @@ fun ColorBlindTypeSettings(handling: NewSettingsHandling) {
         summaryValue = {
             Text(
                 when (colorBlindType) {
-                    ColorBlindnessType.None -> "None - No Color Blindness"
-                    ColorBlindnessType.Protanopia -> "Protanopia - Red-green color blindness"
-                    ColorBlindnessType.Deuteranopia -> "Deuteranopia - Blue-yellow color blindness"
-                    ColorBlindnessType.Tritanopia -> "Tritanopia - Green-blue color blindness"
+                    ColorBlindnessType.None -> stringResource(Res.string.theme_cb_none)
+                    ColorBlindnessType.Protanopia -> stringResource(Res.string.theme_cb_protanopia)
+                    ColorBlindnessType.Deuteranopia -> stringResource(Res.string.theme_cb_deuteranopia)
+                    ColorBlindnessType.Tritanopia -> stringResource(Res.string.theme_cb_tritanopia)
                 }
             )
         },
