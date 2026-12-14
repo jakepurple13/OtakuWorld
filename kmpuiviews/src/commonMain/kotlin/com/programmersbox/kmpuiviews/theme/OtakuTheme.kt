@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.theme
 
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.EaseInOutCubic
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -20,9 +21,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.kmpuiviews.theme.colorvision.ColorVisionMatrix
+import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionMatrix
+import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionModifier
+import com.programmersbox.kmpuiviews.theme.colorvision.colorVisionRenderEffect
+import com.programmersbox.kmpuiviews.theme.colorvision.colorVisionSupported
 import com.programmersbox.kmpuiviews.theme.peel.PeelController
 import com.programmersbox.kmpuiviews.theme.peel.colorKey
 import com.programmersbox.kmpuiviews.theme.peel.peelOverlay
@@ -65,7 +72,22 @@ fun OtakuMaterialTheme(
         }
     }
 
-    val peelModifier = Modifier
+    val colorVisionType by settingsHandling.rememberColorBlindType()
+    val colorVisionMode by settingsHandling.rememberColorVisionMode()
+    val colorVisionStrength by settingsHandling.rememberColorVisionStrength()
+    val animatedStrength by animateFloatAsState(colorVisionStrength)
+    val colorVisionMatrix = remember(colorVisionType, colorVisionMode, animatedStrength) {
+        if (colorVisionSupported()) ColorVisionMatrix.of(colorVisionType, colorVisionMode, animatedStrength) else null
+    }
+    val colorVisionModifier = remember(colorVisionMatrix) {
+        colorVisionMatrix
+            ?.let(::colorVisionRenderEffect)
+            ?.let { effect -> Modifier.graphicsLayer { renderEffect = effect } }
+            ?: Modifier
+    }
+
+    // Color vision is outermost so both the peel snapshot and its overlay are filtered.
+    val peelModifier = colorVisionModifier
         .peelOverlay(controller, oldColors)
         .drawWithContent {
             layer.record { this@drawWithContent.drawContent() }
@@ -79,10 +101,15 @@ fun OtakuMaterialTheme(
         else
             MotionScheme.standard(),
     ) {
-        if (wrapContent) {
-            Box(Modifier.fillMaxSize().then(peelModifier)) { content() }
-        } else {
-            CompositionLocalProvider(LocalThemePeelModifier provides peelModifier) { content() }
+        CompositionLocalProvider(
+            LocalColorVisionMatrix provides colorVisionMatrix,
+            LocalColorVisionModifier provides colorVisionModifier,
+        ) {
+            if (wrapContent) {
+                Box(Modifier.fillMaxSize().then(peelModifier)) { content() }
+            } else {
+                CompositionLocalProvider(LocalThemePeelModifier provides peelModifier) { content() }
+            }
         }
     }
 }
