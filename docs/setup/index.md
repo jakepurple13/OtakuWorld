@@ -10,7 +10,7 @@ first. Pick your app to see what it can use and how to set each feature up.
 | [AnimeWorld](animeworld.md)         | [Generate subtitles](animeworld.md#generate-subtitles)    | Desktop             | ffmpeg, whisper.cpp, a speech model     |
 | [AnimeWorld](animeworld.md)         | [Export videos](animeworld.md#export-videos)              | Desktop             | ffmpeg                                  |
 | [AnimeWorld](animeworld.md)         | [AI features](animeworld.md#ai-features)                  | Android and desktop | Gemini Nano, a model file, or Ollama    |
-| [MangaWorld](mangaworld.md)         | [Translate titles and descriptions](mangaworld.md#translate-titles-and-descriptions) | Android and desktop | Android: the full build. Desktop: Ollama or your own server |
+| [MangaWorld](mangaworld.md)         | [Translate titles and descriptions](mangaworld.md#translate-titles-and-descriptions) | Android and desktop | Android: the full build. Desktop: nothing (built-in), or Ollama or your own server |
 | [MangaWorld](mangaworld.md)         | [AI features](mangaworld.md#ai-features)                  | Android and desktop | Gemini Nano, a model file, or Ollama    |
 | [NovelWorld](novelworld.md)         | [Chapter recaps](novelworld.md#chapter-recaps)            | Android and desktop | An AI model                             |
 | [OtakuWorld](otakuworld.md)         | [Install extensions](otakuworld.md#install-extensions)    | Android and desktop | Nothing extra                           |
@@ -23,7 +23,7 @@ You don't need any of these. They unlock extra features.
 |-------------------------------------------|------------------------------------------|----------------------------------------------------------------------------|
 | [ffmpeg](../tools/ffmpeg.md)              | AnimeWorld (subtitles and export)        | **Yes**, on every desktop                                                  |
 | [whisper.cpp](../tools/whisper.md)        | AnimeWorld (subtitles)                   | **Yes** on Windows, and on Macs with Homebrew. **No** on Linux or on Macs without Homebrew |
-| [Ollama](../tools/ollama.md)              | AI features and translation on desktop   | **No**, install it yourself                                                |
+| [Ollama](../tools/ollama.md)              | AI features, and optional translation on desktop | **No**, install it yourself                                                |
 | [AI model file](../tools/model-files.md)  | AI features on any device                | **No**, download it, then import it                                        |
 
 The video player is built in. You don't need to install VLC.
