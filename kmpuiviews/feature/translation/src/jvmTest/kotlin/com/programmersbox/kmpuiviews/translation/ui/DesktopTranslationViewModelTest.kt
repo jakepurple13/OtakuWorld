@@ -370,9 +370,9 @@ class DesktopTranslationViewModelTest {
 
     @Test
     fun `try it with the built-in engine picks up the library it installed`() = runBlocking<Unit> {
-        bergamotRuntime.installed = false
+        bergamotRuntime.installed.value = false
         val builtIn = FakeEngine(EngineKind.Bergamot, listOf("en", "ja")) {
-            bergamotRuntime.installed = true
+            bergamotRuntime.installed.value = true
             "T:$it"
         }
         val vm = viewModel("ja", builtIn)
@@ -386,5 +386,36 @@ class DesktopTranslationViewModelTest {
 
         val after = vm.awaitState { it.libraryInstalled && !it.testRunning }
         assertEquals(7_000_000L, after.storageBytes)
+    }
+
+    @Test
+    fun `a library installed elsewhere shows on the open page`() = runBlocking<Unit> {
+        bergamotRuntime.installed.value = false
+        installPair("ja", "en")
+        val vm = viewModel()
+        vm.awaitState { it.engine == EngineKind.Ollama && it.ollamaStatus != null }
+        vm.setEngine(EngineKind.Bergamot)
+        val before = vm.awaitState { it.engine == EngineKind.Bergamot && it.storageBytes == 30L }
+        assertEquals(false, before.libraryInstalled)
+
+        // The reader or a description translation installs it; the page stays open.
+        bergamotRuntime.install { _, _ -> }
+
+        val after = vm.awaitState { it.libraryInstalled }
+        assertEquals(7_000_030L, after.storageBytes)
+    }
+
+    @Test
+    fun `the restart note clears when the library is installed again`() = runBlocking<Unit> {
+        bergamotRuntime.isLoaded = true
+        val vm = viewModel()
+        vm.bergamotReady()
+        vm.askDelete(BERGAMOT_LIBRARY_ID)
+        vm.confirmDelete()
+        assertTrue(vm.awaitState { !it.libraryInstalled }.restartNote)
+
+        bergamotRuntime.install { _, _ -> }
+
+        assertEquals(false, vm.awaitState { it.libraryInstalled }.restartNote)
     }
 }

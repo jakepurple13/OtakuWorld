@@ -11,6 +11,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -33,6 +36,9 @@ interface BergamotRuntime {
 
     /** The installed library is the pinned one (or an override is set). */
     suspend fun isInstalled(): Boolean
+
+    /** [isInstalled] as it changes: on install, uninstall, and when a damaged library is deleted. */
+    val installed: StateFlow<Boolean>
 
     /** Downloads and verifies the pinned library; no-op if installed. */
     suspend fun install(onBytes: (done: Long, total: Long) -> Unit)
@@ -175,6 +181,16 @@ class BergamotJniRuntime(
     private var loadFailure: TranslationUnavailable? = null
     private val models = LinkedHashMap<String, Long>(4, 0.75f, true)
 
+
+    override val isSupported: Boolean get() = asset != null || libraryOverride != null
+
+    override val libraryBytes: Long? get() = asset?.bytes
+
+    override val isLoaded: Boolean get() = loaded
+
+    private val _installed = MutableStateFlow(false)
+    override val installed: StateFlow<Boolean> = _installed.asStateFlow()
+
     init {
         runCatching {
             val keep = markerSha()?.let { libraryFile(it).name }
@@ -184,15 +200,10 @@ class BergamotJniRuntime(
                 }
             }
         }
+        publishInstalled()
     }
 
-    override val isSupported: Boolean get() = asset != null || libraryOverride != null
-
-    override val libraryBytes: Long? get() = asset?.bytes
-
-    override val isLoaded: Boolean get() = loaded
-
-    override suspend fun isInstalled(): Boolean = withContext(io) { isInstalledNow() }
+    override suspend fun isInstalled(): Boolean = withContext(io) { publishInstalled() }
 
     override suspend fun install(onBytes: (done: Long, total: Long) -> Unit) = installMutex.withLock {
         withContext(io) {
@@ -206,6 +217,7 @@ class BergamotJniRuntime(
                 if (sha256 != asset.sha256) throw BergamotDownloadError("The offline translator download was damaged (checksum mismatch)")
                 Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 marker.writeText(asset.sha256)
+                publishInstalled()
             } finally {
                 part.delete()
             }
@@ -220,6 +232,7 @@ class BergamotJniRuntime(
                 marker.delete()
                 // A loaded library can be locked (Windows); then the next start's sweep removes it.
                 sha?.let { libraryFile(it).delete() }
+                publishInstalled()
             }
         }
     }
@@ -244,6 +257,9 @@ class BergamotJniRuntime(
 
     private fun isInstalledNow(): Boolean =
         libraryOverride != null || asset != null && markerSha() == asset.sha256 && libraryFile(asset.sha256).isFile
+
+    /** Reads [isInstalledNow] into [installed] and returns it. */
+    private fun publishInstalled(): Boolean = isInstalledNow().also { _installed.value = it }
 
     private fun markerSha(): String? = marker.takeIf { it.isFile }?.readText()?.trim()?.takeIf(sha256Hex::matches)
 
@@ -279,6 +295,7 @@ class BergamotJniRuntime(
         if (sha256Of(file) == expected) return file
         file.delete()
         marker.delete()
+        publishInstalled()
         return null
     }
 
