@@ -48,6 +48,8 @@ import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -87,6 +89,8 @@ import com.programmersbox.kmpuiviews.theme.colorvision.ColorVisionMatrix
 import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionMatrix
 import com.programmersbox.kmpuiviews.theme.colorvision.colorVisionSupported
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -205,8 +209,9 @@ internal fun ColorBlindSection(
 }
 
 /**
- * The thumb follows a local value so it never waits on the store; the setting is saved
- * when the drag (or key press) ends, and the root animates to it.
+ * The thumb follows a local value so it never waits on the store. While dragging, the value is
+ * saved at most every 50 ms (latest wins) so the screen re-tints live; the root animation smooths
+ * the gaps. A final save happens when the drag (or key press) ends.
  */
 @Composable
 private fun StrengthSlider(
@@ -217,6 +222,16 @@ private fun StrengthSlider(
     var dragging by remember { mutableStateOf(false) }
     var value by remember { mutableFloatStateOf(strength) }
     LaunchedEffect(strength) { if (!dragging) value = strength }
+    val save by rememberUpdatedState(onStrengthChange)
+    LaunchedEffect(Unit) {
+        snapshotFlow { if (dragging) value else null }
+            .filterNotNull()
+            .conflate()
+            .collect {
+                save(it)
+                delay(50)
+            }
+    }
 
     Column {
         Row(

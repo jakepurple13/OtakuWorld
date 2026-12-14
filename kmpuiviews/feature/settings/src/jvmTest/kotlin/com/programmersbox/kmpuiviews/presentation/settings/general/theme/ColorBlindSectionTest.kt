@@ -9,6 +9,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.semantics.SemanticsActions
 import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.ColorVisionMode
 import com.programmersbox.kmpuiviews.theme.colorvision.ColorVisionMatrix
@@ -100,5 +102,27 @@ class ColorBlindSectionTest {
 
         onNodeWithText("Simulate").performClick()
         assertEquals(listOf(ColorVisionMode.Simulate), calls)
+    }
+
+    @Test
+    fun strengthSetCallsBack() = runComposeUiTest {
+        val calls = mutableListOf<Float>()
+        setContent {
+            MaterialTheme {
+                ColorBlindSection(
+                    type = ColorBlindnessType.Deuteranopia,
+                    onTypeChange = {},
+                    mode = ColorVisionMode.Correct,
+                    onModeChange = {},
+                    strength = 0.7f,
+                    onStrengthChange = { calls += it },
+                )
+            }
+        }
+
+        onNodeWithTag("cv_strength").performSemanticsAction(SemanticsActions.SetProgress) { it(0.4f) }
+        waitForIdle()
+        assertEquals(0.4f, calls.last())
+        onNodeWithText("40%").assertIsDisplayed()
     }
 }
