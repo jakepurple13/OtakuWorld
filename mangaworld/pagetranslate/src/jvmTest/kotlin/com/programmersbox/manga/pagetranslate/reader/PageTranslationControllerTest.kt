@@ -175,6 +175,7 @@ class PageTranslationControllerTest {
         isTranslatedChapterPage: suspend (String) -> Boolean = { false },
         trimCache: suspend () -> Unit = {},
         lookup: ReaderLookup = ReaderLookup(UserReaderStore(tmp().absolutePath)),
+        settings: NewSettingsHandling = NewSettingsHandling(MemoryStore(target)),
     ): PageTranslationController {
         val client = HttpClient(MockEngine {
             requests++
@@ -189,7 +190,7 @@ class PageTranslationControllerTest {
             models = ModelStore(client, modelsDir.absolutePath, manifest, "https://example.invalid/"),
             lookup = lookup,
             prefs = prefs,
-            settings = NewSettingsHandling(MemoryStore(target)),
+            settings = settings,
             scope = backgroundScope,
             available = available,
             engineReady = engineReady,
@@ -851,6 +852,125 @@ class PageTranslationControllerTest {
         c.toggle()
         runCurrent()
         assertEquals(SetupNeed.FirstRun(source = "ja", target = "en", missing = emptyList()), c.needsSetup.value)
+    }
+
+    /** Packs keyed "source>target"; a source in [gates] waits for its gate, even when cancelled. */
+    private class GatedPacks(private val library: TranslatorPack? = null) : LanguagePacks {
+        val gates = mutableMapOf<String, CompletableDeferred<Unit>>()
+        val asked = mutableListOf<String>()
+
+        fun pack(source: String, target: String) = TranslatorPack("$source-$target", "$source → $target model", 1)
+
+        override suspend fun missing(source: String, target: String): List<TranslatorPack> {
+            asked += "$source>$target"
+            gates[source]?.let { gate -> kotlinx.coroutines.withContext(kotlinx.coroutines.NonCancellable) { gate.await() } }
+            return listOfNotNull(library, pack(source, target))
+        }
+
+        override suspend fun missingForAnyLanguage(target: String): List<TranslatorPack>? {
+            asked += "any>$target"
+            return listOfNotNull(library)
+        }
+
+        override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
+    }
+
+    @Test
+    fun firstRun_sheetShowsBeforeThePacksArrive() = runTest {
+        val packs = GatedPacks().apply { gates["ja"] = CompletableDeferred() }
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.FirstRun(source = "ja", target = "en", missing = emptyList()), c.needsSetup.value)
+
+        packs.gates.getValue("ja").complete(Unit)
+        runCurrent()
+        assertEquals(listOf(packs.pack("ja", "en")), (c.needsSetup.value as SetupNeed.FirstRun).packs)
+    }
+
+    @Test
+    fun firstRun_changingFromOrTo_recomputesThePacks() = runTest {
+        val packs = GatedPacks()
+        val settings = NewSettingsHandling(MemoryStore("en"))
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs, settings = settings)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(listOf(packs.pack("ja", "en")), (c.needsSetup.value as SetupNeed.FirstRun).packs)
+
+        c.pickFirstRunSource("zh")
+        runCurrent()
+        val picked = c.needsSetup.value as SetupNeed.FirstRun
+        assertEquals("ja", picked.source, "the pick is held by the sheet until Start")
+        assertEquals(listOf(packs.pack("zh", "en")), picked.packs)
+
+        settings.translationTargetLanguage.set("es")
+        runCurrent()
+        val retargeted = c.needsSetup.value as SetupNeed.FirstRun
+        assertEquals("es", retargeted.target)
+        assertEquals(listOf(packs.pack("zh", "es")), retargeted.packs)
+    }
+
+    @Test
+    fun firstRun_autoDetect_listsOnlyWhatAnyLanguageNeeds_withANote() = runTest {
+        val library = TranslatorPack("library", "Offline translator", 7_000_000)
+        val packs = GatedPacks(library)
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs)
+        c.open("new", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(
+            SetupNeed.FirstRun(source = null, target = "en", missing = emptyList(), packs = listOf(library), detectedLanguagePacks = true),
+            c.needsSetup.value,
+        )
+        assertEquals(listOf("any>en"), packs.asked)
+
+        // Picking a language lists its models; going back to Auto-detect drops them again.
+        c.pickFirstRunSource("ja")
+        runCurrent()
+        assertEquals(listOf(library, packs.pack("ja", "en")), (c.needsSetup.value as SetupNeed.FirstRun).packs)
+        assertFalse((c.needsSetup.value as SetupNeed.FirstRun).detectedLanguagePacks)
+        c.pickFirstRunSource(null)
+        runCurrent()
+        assertEquals(listOf(library), (c.needsSetup.value as SetupNeed.FirstRun).packs)
+        assertTrue((c.needsSetup.value as SetupNeed.FirstRun).detectedLanguagePacks)
+    }
+
+    @Test
+    fun firstRun_autoDetect_withoutPerLanguageListing_showsNoPacksOrNote() = runTest {
+        val packs = object : LanguagePacks {
+            override suspend fun missing(source: String, target: String) = listOf(TranslatorPack(source, "$source pack"))
+            override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
+        }
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs)
+        c.open("new", null)
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()), c.needsSetup.value)
+    }
+
+    @Test
+    fun firstRun_aStaleResultIsDropped() = runTest {
+        val packs = GatedPacks().apply { gates["ja"] = CompletableDeferred() }
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+
+        c.pickFirstRunSource("zh")
+        runCurrent()
+        assertEquals(listOf(packs.pack("zh", "en")), (c.needsSetup.value as SetupNeed.FirstRun).packs)
+
+        packs.gates.getValue("ja").complete(Unit)
+        runCurrent()
+        assertEquals(listOf(packs.pack("zh", "en")), (c.needsSetup.value as SetupNeed.FirstRun).packs)
+        assertEquals(listOf("ja>en", "zh>en"), packs.asked)
     }
 
     @Test

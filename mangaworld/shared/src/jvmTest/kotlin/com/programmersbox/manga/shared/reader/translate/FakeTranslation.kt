@@ -38,6 +38,7 @@ internal class FakeTranslation(
     override fun toggle() { calls += "toggle" }
     override fun start() { calls += "start" }
     override fun dismissSetup() { calls += "dismissSetup" }
+    override fun pickFirstRunSource(source: String?) { calls += "pickFirstRunSource:$source" }
     override fun retry(url: String) { calls += "retry:$url" }
     override fun onPageVisible(urls: List<String>, index: Int) { calls += "visible:$index" }
     override fun downloadModels(): Flow<ModelDownload> = emptyFlow<ModelDownload>().also { calls += "download" }

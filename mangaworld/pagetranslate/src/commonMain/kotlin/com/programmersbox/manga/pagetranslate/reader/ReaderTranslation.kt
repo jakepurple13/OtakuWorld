@@ -24,6 +24,12 @@ interface ReaderTranslation {
     /** The setup sheet was closed without finishing. */
     fun dismissSetup()
 
+    /**
+     * The first-run sheet's From pick ([source] null = auto-detect), held by the sheet until Start.
+     * Only lists [SetupNeed.FirstRun.packs] again for it.
+     */
+    fun pickFirstRunSource(source: String?)
+
     /** Runs a [PageStage.Failed] page again if it is in the visible window. */
     fun retry(url: String)
     fun onPageVisible(urls: List<String>, index: Int)

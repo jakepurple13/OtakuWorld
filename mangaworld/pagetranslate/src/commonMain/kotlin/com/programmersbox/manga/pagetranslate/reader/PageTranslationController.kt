@@ -61,13 +61,17 @@ sealed interface SetupNeed {
     /**
      * First toggle for a title with nothing saved: confirm From ([source], null = auto-detect) and
      * To ([target]) before anything runs. [missing] models are asked for after [PageTranslationController.start].
-     * [packs] are the translator's downloads for the pair, shown with their sizes; they download on the first page.
+     * [packs] are the translator's downloads for the pair (for [PageTranslationController.pickFirstRunSource]'s
+     * pick, if any), shown with their sizes; they download on the first page. They fill in after the sheet
+     * shows and stay empty when they can't be told. [detectedLanguagePacks]: with auto-detect, more packs
+     * download for the language found.
      */
     data class FirstRun(
         val source: String?,
         val target: String,
         val missing: List<ModelFile>,
         val packs: List<TranslatorPack> = emptyList(),
+        val detectedLanguagePacks: Boolean = false,
     ) : SetupNeed
 }
 
@@ -219,6 +223,10 @@ class PageTranslationController internal constructor(
      */
     private val failedPacks = mutableSetOf<String>()
     private var langJob: Job? = null
+    private var packsJob: Job? = null
+
+    /** The From [SetupNeed.FirstRun.packs] are listed for: the sheet's pick, else the resolved one. */
+    private var firstRunSource: String? = null
     private var openJob: Job? = null
     private var toggleJob: Job? = null
     private var persistJob: Job? = null
@@ -239,6 +247,16 @@ class PageTranslationController internal constructor(
             lookup.readers.collect {
                 _fromRows.value = lookup.fromRows()
                 readCoveredAgain()
+            }
+        }
+        // The first-run sheet's To is the global target (the title has none saved yet): follow it while the sheet shows.
+        scope.launch {
+            settings.translationTargetLanguage.asFlow().collect { code ->
+                val need = _needsSetup.value as? SetupNeed.FirstRun ?: return@collect
+                val target = code.normalizeLang().ifEmpty { null } ?: return@collect
+                if (choice != null || target == need.target) return@collect
+                _needsSetup.value = need.copy(target = target, packs = emptyList(), detectedLanguagePacks = false)
+                listFirstRunPacks()
             }
         }
     }
@@ -276,6 +294,7 @@ class PageTranslationController internal constructor(
         openJob?.cancel()
         toggleJob?.cancel()
         langJob?.cancel()
+        packsJob?.cancel()
         autoOnJob?.cancel()
         stopAll()
         bubbleJobs.cancelChildren()
@@ -342,6 +361,16 @@ class PageTranslationController internal constructor(
 
     override fun dismissSetup() {
         _needsSetup.value = null
+    }
+
+    override fun pickFirstRunSource(source: String?) {
+        val need = _needsSetup.value as? SetupNeed.FirstRun ?: return
+        if (closed) return
+        val picked = source?.normalizeLang()?.takeUnless { it.isAutoDetect() }
+        if (picked == firstRunSource) return
+        firstRunSource = picked
+        _needsSetup.value = need.copy(packs = emptyList(), detectedLanguagePacks = false)
+        listFirstRunPacks()
     }
 
     override fun retry(url: String) {
@@ -412,9 +441,13 @@ class PageTranslationController internal constructor(
             val need = setupNeed(l)
             val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && need !is SetupNeed.NoReader && l.target != null
             _needsSetup.value = if (firstRun) {
-                SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty(), firstRunPacks(l.source, l.target))
+                SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty())
             } else {
                 need
+            }
+            if (firstRun) {
+                firstRunSource = l.source
+                listFirstRunPacks()
             }
             if (firstRun || need != null) return@launch
             enable(l)
@@ -422,17 +455,40 @@ class PageTranslationController internal constructor(
         }
     }
 
-    /** The translator's downloads for the first-run sheet; none for auto-detect or when they can't be told. */
-    private suspend fun firstRunPacks(source: String?, target: String): List<TranslatorPack> {
-        if (source == null) return emptyList()
-        return try {
-            withContext(io) { packs.missing(source.primaryLang(), target.primaryLang()) }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            println("pagetranslate: couldn't list translator packs: $e")
-            emptyList()
+    /**
+     * Fills the showing [SetupNeed.FirstRun]'s packs in the background, so the sheet never waits on
+     * them. A newer pick or target cancels the last listing, and a result for an older one is dropped.
+     */
+    private fun listFirstRunPacks() {
+        val need = _needsSetup.value as? SetupNeed.FirstRun ?: return
+        val source = firstRunSource
+        val target = need.target
+        packsJob?.cancel()
+        packsJob = scope.launch {
+            val (listed, detected) = firstRunPacks(source, target)
+            val now = _needsSetup.value as? SetupNeed.FirstRun ?: return@launch
+            if (closed || firstRunSource != source || now.target != target) return@launch
+            _needsSetup.value = now.copy(packs = listed, detectedLanguagePacks = detected)
         }
+    }
+
+    /**
+     * The translator's downloads for the first-run sheet, and whether more follow for the detected
+     * language. For auto-detect only what any language needs; none when they can't be told.
+     */
+    private suspend fun firstRunPacks(source: String?, target: String): Pair<List<TranslatorPack>, Boolean> = try {
+        withContext(io) {
+            if (source != null) {
+                packs.missing(source.primaryLang(), target.primaryLang()) to false
+            } else {
+                packs.missingForAnyLanguage(target.primaryLang())?.let { it to true } ?: (emptyList<TranslatorPack>() to false)
+            }
+        }
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        println("pagetranslate: couldn't list translator packs: $e")
+        emptyList<TranslatorPack>() to false
     }
 
     /** [urls] are the chapter's pages and [index] the visible one; runs it and the next [PREFETCH]. */
@@ -654,6 +710,7 @@ class PageTranslationController internal constructor(
         openJob?.cancel()
         toggleJob?.cancel()
         langJob?.cancel()
+        packsJob?.cancel()
         autoOnJob?.cancel()
         stopAll()
         bubbleJobs.cancel()

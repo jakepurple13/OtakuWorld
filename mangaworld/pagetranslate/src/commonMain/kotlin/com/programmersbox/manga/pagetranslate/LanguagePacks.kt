@@ -27,6 +27,14 @@ interface LanguagePacks {
      */
     suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit = {})
 
+    /**
+     * What has to be downloaded to translate into [target] whatever language auto-detect finds
+     * (desktop: the offline translator itself), in download order. Null when this translator lists
+     * nothing before the language is known; non-null means more packs follow for the detected
+     * language. Throws [TranslatorPackUnavailable] like [missing].
+     */
+    suspend fun missingForAnyLanguage(target: String): List<TranslatorPack>? = null
+
     /** Primary subtags out of [codes] whose pack isn't on the device, for the reader's To list. */
     suspend fun missingOf(codes: List<String>): Set<String> = codes.filterTo(mutableSetOf()) { missing(it, it).isNotEmpty() }
 }
