@@ -13,6 +13,8 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -72,18 +74,26 @@ fun OtakuMaterialTheme(
         }
     }
 
-    val colorVisionType by settingsHandling.rememberColorBlindType()
-    val colorVisionMode by settingsHandling.rememberColorVisionMode()
+    val colorVisionType = settingsHandling.rememberColorBlindType()
+    val colorVisionMode = settingsHandling.rememberColorVisionMode()
     val colorVisionStrength by settingsHandling.rememberColorVisionStrength()
-    val animatedStrength by animateFloatAsState(colorVisionStrength)
-    val colorVisionMatrix = remember(colorVisionType, colorVisionMode, animatedStrength) {
-        if (colorVisionSupported()) ColorVisionMatrix.of(colorVisionType, colorVisionMode, animatedStrength) else null
+    val animatedStrength = animateFloatAsState(colorVisionStrength)
+    // Read as States so strength frames only redraw the layer below, never recompose the theme.
+    val colorVisionMatrix = remember(colorVisionType, colorVisionMode) {
+        derivedStateOf {
+            if (colorVisionSupported()) {
+                ColorVisionMatrix.of(colorVisionType.value, colorVisionMode.value, animatedStrength.value)
+            } else {
+                null
+            }
+        }
     }
-    val colorVisionModifier = remember(colorVisionMatrix) {
-        colorVisionMatrix
-            ?.let(::colorVisionRenderEffect)
-            ?.let { effect -> Modifier.graphicsLayer { renderEffect = effect } }
-            ?: Modifier
+    val colorVisionEffect = remember(colorVisionMatrix) {
+        derivedStateOf { colorVisionMatrix.value?.let(::colorVisionRenderEffect) }
+    }
+    // One stable instance: null effect means no RenderEffect is set.
+    val colorVisionModifier = remember(colorVisionEffect) {
+        Modifier.graphicsLayer { renderEffect = colorVisionEffect.value }
     }
 
     // Color vision is outermost so both the peel snapshot and its overlay are filtered.
@@ -101,10 +111,7 @@ fun OtakuMaterialTheme(
         else
             MotionScheme.standard(),
     ) {
-        CompositionLocalProvider(
-            LocalColorVisionMatrix provides colorVisionMatrix,
-            LocalColorVisionModifier provides colorVisionModifier,
-        ) {
+        ColorVisionLocals(colorVisionMatrix, colorVisionModifier) {
             if (wrapContent) {
                 Box(Modifier.fillMaxSize().then(peelModifier)) { content() }
             } else {
@@ -112,4 +119,19 @@ fun OtakuMaterialTheme(
             }
         }
     }
+}
+
+// Reads the animated matrix in its own scope, so strength frames recompose only this provider and the
+// readers of LocalColorVisionMatrix, not the theme or its content.
+@Composable
+private fun ColorVisionLocals(
+    matrix: State<FloatArray?>,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalColorVisionMatrix provides matrix.value,
+        LocalColorVisionModifier provides modifier,
+        content = content,
+    )
 }
