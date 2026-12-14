@@ -125,7 +125,7 @@ class BergamotIndex(
 
         private val json = Json { ignoreUnknownKeys = true }
 
-        /** Newest model major version the pinned `translator-cli` (Bergamot v0.6.0) loads; newer majors are skipped. */
+        /** Newest model major version the pinned Bergamot JNI library (Bergamot v0.6.0) loads; newer majors are skipped. */
         const val SUPPORTED_MAJOR = 2
 
         /**
