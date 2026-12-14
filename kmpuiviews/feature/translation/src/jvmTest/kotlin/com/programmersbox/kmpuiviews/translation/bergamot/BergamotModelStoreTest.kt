@@ -115,10 +115,40 @@ class BergamotModelStoreTest {
 
         store.delete("ja-en")
 
-        assertTrue(install.await().exceptionOrNull() is CancellationException)
+        assertTrue(install.await().exceptionOrNull() is BergamotInstallDeleted)
         assertTrue(!File(dir, "ja-en").exists())
         assertEquals(emptyList(), store.installed.value)
         gate.complete(Unit)
+    }
+
+    @Test
+    fun `cancelling the caller of install still cancels`() = runBlocking<Unit> {
+        val store = store()
+        val pair = store.pair("ja", "en")
+        server.gates[jaEn.single { it.type == "model" }.location] = CompletableDeferred()
+        val install = async(Dispatchers.Default) { store.install(pair) {} }
+        withTimeout(10_000) { while (dir.walk().none { it.name.endsWith(".part") }) yield() }
+
+        install.cancel()
+
+        assertFailsWith<CancellationException> { install.await() }
+        assertEquals(emptyList(), store.installed.value)
+    }
+
+    @Test
+    fun `parallel installs of two directions both end up published`() = runBlocking<Unit> {
+        repeat(20) { round ->
+            val roundDir = File(dir, "round$round").also { it.mkdirs() }
+            val store = BergamotModelStore(server.index(File(roundDir, "index.json")), roundDir, server.client)
+            val pairs = store.route("ja", "es")!!
+            val start = CompletableDeferred<Unit>()
+            pairs.map { pair -> async(Dispatchers.IO) { start.await(); store.install(pair) {} } }
+                .also { start.complete(Unit) }
+                .awaitAll()
+            assertEquals(setOf("ja-en", "en-es"), store.installed.value.map { it.key }.toSet())
+            assertEquals(pairs.sumOf { it.sizeBytes }, store.installedBytes.value)
+            assertNotNull(store.filesFor("ja", "es"))
+        }
     }
 
     @Test

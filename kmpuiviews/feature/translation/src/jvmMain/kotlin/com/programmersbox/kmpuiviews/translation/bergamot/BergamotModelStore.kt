@@ -30,6 +30,9 @@ import kotlin.coroutines.cancellation.CancellationException
 /** The model list couldn't be fetched and nothing was cached. The message is shown to the user. */
 class BergamotIndexUnavailable(message: String) : IOException(message)
 
+/** [BergamotModelStore.delete] removed the direction while it was installing. Not a cancellation of the caller. */
+class BergamotInstallDeleted(pairKey: String) : IOException("$pairKey was deleted while it was downloading")
+
 /**
  * Bergamot model files on disk under [dir]. A direction (`ja-en`) is one unit: `<dir>/<from>-<to>/` holds its files
  * plus `pair.json`, written last, so a direction is installed only once every file passed its sha256. `index.json`
@@ -56,6 +59,8 @@ class BergamotModelStore(
 
     private val locks = ConcurrentHashMap<String, Mutex>()
     private val running = ConcurrentHashMap<String, Job>()
+    private val deleting = ConcurrentHashMap.newKeySet<String>()
+    private val publishLock = Any()
     private val indexLock = Mutex()
     private var indexPairs: List<BergamotPair>? = null
 
@@ -88,6 +93,7 @@ class BergamotModelStore(
     /** Fetches every file of [pair], checks sha256, writes the manifest last. Concurrent calls for one direction fetch once. */
     suspend fun install(pair: BergamotPair, onBytes: (Long) -> Unit) {
         lockFor(pair.key).withLock {
+            if (pair.key in deleting) throw BergamotInstallDeleted(pair.key)
             if (pair.key in installedByKey.value) return
             coroutineScope {
                 val job = launch(Dispatchers.IO, start = CoroutineStart.LAZY) { installPair(pair, onBytes) }
@@ -98,20 +104,26 @@ class BergamotModelStore(
                 } finally {
                     running.remove(pair.key, job)
                 }
-                if (job.isCancelled) throw CancellationException("${pair.key} was deleted")
+                // join() rethrows when the caller itself is cancelled, so reaching here cancelled means delete() did it.
+                if (job.isCancelled) throw BergamotInstallDeleted(pair.key)
             }
         }
     }
 
     /** Cancels an in-flight install of [pairKey], has the runtime release it, then removes its files. */
     suspend fun delete(pairKey: String) {
-        running[pairKey]?.cancelAndJoin()
-        release(pairKey)
-        withContext(Dispatchers.IO) {
-            lockFor(pairKey).withLock {
-                publish(installedByKey.value - pairKey)
-                File(dir, pairKey).deleteRecursively()
+        deleting += pairKey
+        try {
+            running[pairKey]?.cancelAndJoin()
+            release(pairKey)
+            withContext(Dispatchers.IO) {
+                lockFor(pairKey).withLock {
+                    publish { it - pairKey }
+                    File(dir, pairKey).deleteRecursively()
+                }
             }
+        } finally {
+            deleting -= pairKey
         }
     }
 
@@ -129,7 +141,9 @@ class BergamotModelStore(
         return langs.filter { t -> langs.any { s -> s != t && planChain(s, t, pairs) != null } }.sorted()
     }
 
-    private fun publish(map: Map<String, BergamotPair>) {
+    /** Read-modify-write of the installed map plus the flows derived from it, as one step across directions. */
+    private fun publish(change: (Map<String, BergamotPair>) -> Map<String, BergamotPair>) = synchronized(publishLock) {
+        val map = change(installedByKey.value)
         installedByKey.value = map
         _installed.value = map.values.toList()
         _installedBytes.value = map.values.sumOf { it.sizeBytes }
@@ -174,7 +188,7 @@ class BergamotModelStore(
             }
         }
         File(File(dir, pair.key), MANIFEST).writeText(json.encodeToString(BergamotPair.serializer(), pair))
-        publish(installedByKey.value + (pair.key to pair))
+        publish { it + (pair.key to pair) }
     }
 
     /** Streams [url] into [part]; returns its sha256 as lowercase hex. */
