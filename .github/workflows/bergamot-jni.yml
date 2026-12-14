@@ -16,7 +16,7 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Release tag to create (at this commit) or update; must look like bergamot-jni-1'
+        description: 'New release tag to create (at this commit); must look like bergamot-jni-1'
         required: true
         type: string
 
@@ -44,7 +44,7 @@ jobs:
       matrix:
         include:
           # static: USE_STATIC_LIBS. Linux only; on macOS it makes CMake look for .a files the SDK doesn't ship.
-          # extra: Windows has no system BLAS, so float GEMM goes through ruy (marian's USE_RUY_SGEMM path) instead.
+          # extra: Linux and Windows send float GEMM through ruy (marian's USE_RUY_SGEMM path) instead of a system BLAS.
           - { os: macos-latest, key: macos-arm64, arch: armv8-a, static: 'OFF', extra: '', cxxflags: '-DARM -DFMA -DSSE -flax-vector-conversions -fno-strict-aliasing', lib: libbergamot_jni.dylib, ext: dylib }
           - { os: macos-15-intel, key: macos-x64, arch: x86-64, static: 'OFF', extra: '', cxxflags: '', lib: libbergamot_jni.dylib, ext: dylib }
           # Oldest glibc GitHub offers, for the widest Linux compatibility.
@@ -203,9 +203,12 @@ jobs:
           # Pre-release and never "Latest": /releases/latest links in the app must keep pointing at app releases.
           # A pushed tag already exists: --verify-tag makes gh fail instead of creating a tag.
           # A dispatch may name a new tag: it is created at the commit this run built from.
+          # The apps pin each asset's sha256, so a published release is never changed: use a new tag instead.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Its assets are pinned by sha256 in the apps; push a new bergamot-jni-* tag instead of replacing them."
+            exit 1
+          fi
           if [ "$GITHUB_EVENT_NAME" = "push" ]; then where=(--verify-tag); else where=(--target "$GITHUB_SHA"); fi
-          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
-            gh release create "$TAG" --repo "$GITHUB_REPOSITORY" "${where[@]}" \
-              --prerelease --latest=false --title "Bergamot JNI $TAG" \
-              --notes "Bergamot JNI library from mozilla/translations@${TRANSLATIONS_SHA} (inference/) and native/bergamot-jni. Used by the desktop apps' offline translation; not an app release."
-          gh release upload "$TAG" assets/* --repo "$GITHUB_REPOSITORY" --clobber
+          gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" "${where[@]}" \
+            --prerelease --latest=false --title "Bergamot JNI $TAG" \
+            --notes "Bergamot JNI library from mozilla/translations@${TRANSLATIONS_SHA} (inference/) and native/bergamot-jni. Used by the desktop apps' offline translation; not an app release."
