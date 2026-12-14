@@ -821,9 +821,13 @@ class PageTranslationController internal constructor(
                             emit(PageStage.Failed(packTimeoutMessage(stage.pack)))
                             return@transformWhile false
                         }
-                        // A retryable failure of the download itself (a stall, a network error): later pages need the same pack.
-                        val downloading = previous as? PageStage.DownloadingPack
-                        if (downloading != null && stage is PageStage.Failed && stage.retryable) failedPacks += downloading.pack.id
+                        // The download itself failed: later pages need the same pack. Sized (offline translator) packs count
+                        // any retryable failure; ML Kit packs (no size) only the stall timeout.
+                        val downloading = (previous as? PageStage.DownloadingPack)?.pack
+                        if (downloading != null && stage is PageStage.Failed) {
+                            val failedDownload = if (downloading.bytes != null) stage.retryable else stage.message == packTimeoutMessage(downloading)
+                            if (failedDownload) failedPacks += downloading.id
+                        }
                         previous = stage
                         emit(stage)
                         true

@@ -48,6 +48,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
 private val JA = TranslatorPack("ja", "Japanese pack")
+private val SIZED = TranslatorPack("ja-en", "Japanese → English model", 30_000_000)
 
 /** Language pack downloads through the controller, with the real pipeline on virtual time. */
 class PackDownloadTest {
@@ -77,7 +78,8 @@ class PackDownloadTest {
         var downloads = 0
         /** Thrown by every download, when set. */
         var failure: Exception? = null
-        override suspend fun missing(source: String, target: String) = if (arrived.isCompleted) emptyList() else listOf(JA)
+        var pack = JA
+        override suspend fun missing(source: String, target: String) = if (arrived.isCompleted) emptyList() else listOf(pack)
         override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) {
             downloads++
             failure?.let { throw it }
@@ -182,14 +184,24 @@ class PackDownloadTest {
     }
 
     @Test
-    fun packDownloadError_showsItsReason_andLaterPagesFailAtOnce() = runTest {
-        packs.failure = TranslatorPackUnavailable("Couldn't download the Japanese pack: HTTP 500", retryable = true)
+    fun sizedPackDownloadError_showsItsReason_andLaterPagesFailAtOnce() = runTest {
+        packs.pack = SIZED
+        packs.failure = TranslatorPackUnavailable("Couldn't download the Japanese → English model: HTTP 500", retryable = true)
         val c = translated()
-        assertEquals(PageStage.Failed("Couldn't download the Japanese pack: HTTP 500"), c.pageState("p0").value)
+        assertEquals(PageStage.Failed("Couldn't download the Japanese → English model: HTTP 500"), c.pageState("p0").value)
         // The pack is remembered as failed: the other pages don't try it again.
-        listOf("p1", "p2").forEach { assertEquals(timedOut, c.pageState(it).value, it) }
+        val failFast = PageStage.Failed("Couldn't download the Japanese → English model. Check your connection and retry.")
+        listOf("p1", "p2").forEach { assertEquals(failFast, c.pageState(it).value, it) }
         assertEquals(1, packs.downloads)
         assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun mlKitPackDownloadError_isNotRemembered_soEachPageTriesAgain() = runTest {
+        packs.failure = IllegalStateException("ML Kit failed")
+        val c = translated()
+        listOf("p0", "p1", "p2").forEach { assertEquals(PageStage.Failed("Couldn't translate this page."), c.pageState(it).value, it) }
+        assertEquals(3, packs.downloads)
     }
 
     @Test
