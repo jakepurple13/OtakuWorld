@@ -48,7 +48,7 @@ jobs:
           - { os: macos-latest, key: macos-arm64, arch: armv8-a, static: 'OFF', extra: '', cxxflags: '-DARM -DFMA -DSSE -flax-vector-conversions -fno-strict-aliasing', lib: libbergamot_jni.dylib, ext: dylib }
           - { os: macos-15-intel, key: macos-x64, arch: x86-64, static: 'OFF', extra: '', cxxflags: '', lib: libbergamot_jni.dylib, ext: dylib }
           # Oldest glibc GitHub offers, for the widest Linux compatibility.
-          - { os: ubuntu-22.04, key: linux-x64, arch: x86-64, static: 'ON', extra: '', cxxflags: '', lib: libbergamot_jni.so, ext: so }
+          - { os: ubuntu-22.04, key: linux-x64, arch: x86-64, static: 'ON', extra: '-DUSE_RUY=ON -DUSE_RUY_SGEMM=ON', cxxflags: '', lib: libbergamot_jni.so, ext: so }
           - { os: windows-latest, key: windows-x64, arch: x86-64, static: 'OFF', extra: '-DUSE_MKL=OFF -DUSE_RUY=ON -DUSE_RUY_SGEMM=ON', cxxflags: '', lib: bergamot_jni.dll, ext: dll }
     defaults:
       run:
@@ -111,11 +111,7 @@ jobs:
             grep -q 'utf8_to_utf16(file_.string())' marian-fork/src/common/file_stream.cpp
           fi
 
-      # x86 marian needs a float GEMM: Accelerate on macOS, OpenBLAS (static) on Linux, ruy on Windows.
-      - name: Install BLAS (Linux)
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y libopenblas-dev
-
+      # x86 marian needs a float GEMM: Accelerate on macOS, ruy on Linux and Windows.
       # JDK for the JNI headers at configure time and the JVM in the smoke test.
       - name: Set up Java
         uses: actions/setup-java@v6
