@@ -135,6 +135,28 @@ class BergamotEngineTest {
     }
 
     @Test
+    fun `a banner that fails to open doesn't keep later banners open`() = runBlocking<Unit> {
+        var failNext = true
+        val flaky = object : InAppNotifier by notifier {
+            override fun progress(title: String, subtitle: String?, key: String?): ProgressHandle {
+                if (failNext) {
+                    failNext = false
+                    throw IllegalStateException("no banner host")
+                }
+                return notifier.progress(title, subtitle, key)
+            }
+        }
+        val store = BergamotModelStore(server.index(File(dir, "index.json")), dir, server.client)
+        val runtime = FakeRuntime()
+        val engine = BergamotEngine(BergamotDownloads(runtime, store), store, runtime, flaky)
+
+        assertFailsWith<IllegalStateException> { engine.translate("a", "ja", "en") }
+        assertEquals("[b|ja-en]", engine.translate("b", "ja", "en"))
+        assertEquals(listOf("open:Downloading offline translator", "close"), notifier.events)
+        assertTrue(notifier.banners.value.isEmpty())
+    }
+
+    @Test
     fun `unsupported runtime is unavailable`() = runBlocking<Unit> {
         val e = assertFailsWith<TranslationUnavailable> { engine(FakeRuntime(isSupported = false)).translate("a", "ja", "es") }
         assertTrue("doesn't run on this computer" in e.message!!)

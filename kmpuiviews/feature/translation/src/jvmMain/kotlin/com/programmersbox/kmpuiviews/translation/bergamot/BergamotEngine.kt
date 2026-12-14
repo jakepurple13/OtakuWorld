@@ -60,9 +60,11 @@ class BergamotEngine(
         return chain.fold(text) { current, model -> runtime.translate(current, model) }
     }
 
+    /** Counts the user only once the banner exists, so a throwing [InAppNotifier.progress] leaves the count alone. */
     private fun openBanner(): ProgressHandle = synchronized(bannerLock) {
+        val handle = banner ?: notifier.progress("Downloading offline translator").also { banner = it }
         bannerUsers++
-        banner ?: notifier.progress("Downloading offline translator").also { banner = it }
+        handle
     }
 
     private fun closeBanner() = synchronized(bannerLock) {
