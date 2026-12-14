@@ -68,6 +68,10 @@ message Settings {
   bool markReadOnDownload = 52;
   // How chapter translation asks for languages in Details and Downloads.
   ChapterLanguageMode chapterLanguageMode = 53;
+  // Color vision correction strength, 0..1. Optional so unset reads as the 0.7 default.
+  optional float colorVisionStrength = 54;
+  // Whether the color vision filter corrects colors or simulates the color blindness type.
+  ColorVisionMode colorVisionMode = 55;
 }
 
 message GlobalSearchLanguageOverride {
@@ -167,8 +171,13 @@ enum MediaCheckerNetworkType {
 enum ColorBlindnessType {
   None = 0;
   Protanopia = 1;    // Red-green color blindness (red weak/missing)
-  Deuteranopia = 2; // Blue-yellow color blindness (blue weak/missing)
-  Tritanopia = 3;   // Green-blue color blindness (green weak/missing)
+  Deuteranopia = 2; // Red-green color blindness (green weak/missing)
+  Tritanopia = 3;   // Blue-yellow color blindness (blue weak/missing)
+}
+
+enum ColorVisionMode {
+  Correct = 0;
+  Simulate = 1;
 }
 
 message DetailsChapterSwipeBehaviorHandle {

@@ -100,6 +100,7 @@ import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.kmpuiviews.theme.LocalThemePeelModifier
 import com.programmersbox.kmpuiviews.theme.OtakuMaterialTheme
+import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionModifier
 import com.programmersbox.kmpuiviews.updates.DataStoreUpdatePrefs
 import com.programmersbox.kmpuiviews.updates.BackgroundReadyBanner
 import com.programmersbox.kmpuiviews.updates.DesktopUpdater
@@ -742,6 +743,8 @@ internal fun OtakuDecoratedWindow(
 
                     // Title bar must be a direct child of the window's layout (it is placed by layoutId).
                     MaterialTitleBar(
+                        // Outside the peel Box, so it takes the theme's color vision layer on its own.
+                        modifier = LocalColorVisionModifier.current,
                         style = rememberMaterialTitleBarStyle(colorScheme),
                         layoutPolicy = if (titleBarContent != null) TitleBarLayoutPolicy.FillCenter else TitleBarLayoutPolicy.Default,
                     ) {

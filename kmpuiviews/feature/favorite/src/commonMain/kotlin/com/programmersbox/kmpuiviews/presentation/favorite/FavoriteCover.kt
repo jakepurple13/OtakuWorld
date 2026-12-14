@@ -13,7 +13,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
@@ -33,8 +32,6 @@ internal val LocalFavoritesTabScope = staticCompositionLocalOf<AnimatedVisibilit
 
 /** Scope of the list/grid AnimatedContent; covers morph between views through it. */
 internal val LocalFavoritesViewScope = staticCompositionLocalOf<AnimatedVisibilityScope?> { null }
-
-internal val LocalFavoritesColorFilter = staticCompositionLocalOf<ColorFilter?> { null }
 
 // Separate from OtakuSharedElement keys so the nav-level cover → Details transition is untouched.
 private data class FavoriteCoverKey(val title: String, val layer: Int)
@@ -98,7 +95,6 @@ internal fun FavoriteCover(
                 name = group.title,
                 placeHolder = { rememberVectorPainter(Icons.Default.BrokenImage) },
                 contentScale = ContentScale.Crop,
-                colorFilter = LocalFavoritesColorFilter.current,
                 onImageSet = handoff?.onImageSet ?: {},
                 modifier = Modifier.matchParentSize(),
             )

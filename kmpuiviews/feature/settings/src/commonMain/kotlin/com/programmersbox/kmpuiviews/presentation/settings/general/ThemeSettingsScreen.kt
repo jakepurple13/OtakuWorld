@@ -92,6 +92,8 @@ fun ThemeSettingsScreen() {
     var swatchType by rememberSwatchType()
     var paletteStyle by rememberSwatchStyle()
     var colorBlindType by handling.rememberColorBlindType()
+    var colorVisionMode by handling.rememberColorVisionMode()
+    var colorVisionStrength by handling.rememberColorVisionStrength()
 
     val dark = when (themeMode) {
         SystemThemeMode.FollowSystem -> isSystemInDarkTheme()
@@ -220,6 +222,10 @@ fun ThemeSettingsScreen() {
         ColorBlindSection(
             type = colorBlindType,
             onTypeChange = { colorBlindType = it },
+            mode = colorVisionMode,
+            onModeChange = { colorVisionMode = it },
+            strength = colorVisionStrength,
+            onStrengthChange = { colorVisionStrength = it },
             modifier = Modifier.padding(horizontal = 16.dp)
         )
     }

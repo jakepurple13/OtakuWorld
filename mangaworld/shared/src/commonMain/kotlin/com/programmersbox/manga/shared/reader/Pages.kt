@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextAlign
@@ -216,7 +215,6 @@ internal fun ChapterPage(
     headers: Map<String, String>,
     contentScale: ContentScale,
     imageLoaderType: ImageLoaderType,
-    colorFilter: ColorFilter? = null,
     aspectRatio: Float? = null,
     onAspectRatio: (Float) -> Unit = {},
 ) {
@@ -240,7 +238,6 @@ internal fun ChapterPage(
                 headers = headers,
                 contentScale = contentScale,
                 imageLoaderType = imageLoaderType,
-                colorFilter = colorFilter,
                 aspectRatio = aspectRatio,
                 onAspectRatio = onAspectRatio,
                 modifier = Modifier.fillMaxWidth()
@@ -256,7 +253,6 @@ private fun ZoomableImage(
     headers: Map<String, String>,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    colorFilter: ColorFilter? = null,
     imageLoaderType: ImageLoaderType,
     aspectRatio: Float? = null,
     onAspectRatio: (Float) -> Unit = {},
@@ -297,7 +293,6 @@ private fun ZoomableImage(
             originalPainter = { u ->
                 (asyncPainterResource(u) { requestBuilder { headers.forEach { (k, v) -> header(k, v) } } } as? Resource.Success)?.value
             },
-            colorFilter = colorFilter,
             compare = translationHost?.compare ?: { null },
             onCompare = translationHost?.onCompare ?: {},
             onBubbleHover = translationHost?.onBubbleHover?.let { hover -> { index -> hover(index?.let { BubbleRef(painter, it) }) } },
@@ -307,7 +302,6 @@ private fun ZoomableImage(
             key(retry, shown) {
                 imageLoaderType.Composed(
                     painter = shown,
-                    colorFilter = colorFilter,
                     onRefresh = { retry++ },
                     contentScale = contentScale,
                     headers = headers,

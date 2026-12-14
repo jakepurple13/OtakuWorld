@@ -19,7 +19,6 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -28,12 +27,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpuiviews.painterLogo
@@ -52,7 +48,6 @@ import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
 import com.programmersbox.kmpuiviews.presentation.components.QrCodeInfo
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 
 private enum class QrDockAction { None, Open, SaveForLater }
 
@@ -62,8 +57,6 @@ fun ScanQrCode() {
     val navController = LocalNavActions.current
     val dao: ItemDao = koinInject()
     val info = LocalSourcesRepository.current
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
     val scope = rememberCoroutineScope()
     var showLoadingDialog by remember { mutableStateOf(false) }
 
@@ -89,7 +82,6 @@ fun ScanQrCode() {
                 QrScanResultRow(
                     info = target,
                     sourceInstalled = target == null || sourceInstalled,
-                    colorFilter = colorFilter,
                 )
             }
 
@@ -174,7 +166,6 @@ fun ScanQrCode() {
 private fun QrScanResultRow(
     info: QrCodeInfo?,
     sourceInstalled: Boolean,
-    colorFilter: ColorFilter?,
 ) {
     Row(
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -204,7 +195,6 @@ private fun QrScanResultRow(
                 imageUrl = info.imageUrl,
                 name = info.title,
                 placeHolder = { painterLogo() },
-                colorFilter = colorFilter,
                 modifier = coverModifier
             )
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {

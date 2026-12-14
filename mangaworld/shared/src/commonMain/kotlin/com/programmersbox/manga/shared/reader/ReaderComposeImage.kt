@@ -42,7 +42,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
@@ -70,14 +69,13 @@ internal fun ImageLoaderType.Composed(
     painter: String,
     headers: Map<String, String>,
     modifier: Modifier = Modifier,
-    colorFilter: ColorFilter? = null,
     contentScale: ContentScale = ContentScale.Fit,
     aspectRatio: Float? = null,
     onAspectRatio: (Float) -> Unit = {},
     onRefresh: () -> Unit,
 ) {
     when (this) {
-        ImageLoaderType.Kamel -> Kamel(painter, headers, modifier, contentScale, colorFilter, aspectRatio, onAspectRatio, onRefresh)
+        ImageLoaderType.Kamel -> Kamel(painter, headers, modifier, contentScale, aspectRatio, onAspectRatio, onRefresh)
         ImageLoaderType.Glide -> Glide(painter, headers, modifier, contentScale, onRefresh)
         ImageLoaderType.Telephoto -> Telephoto(painter, headers, modifier, contentScale, onRefresh)
         else -> Image(
@@ -99,7 +97,6 @@ internal fun Kamel(
     headers: Map<String, String>,
     modifier: Modifier = Modifier,
     contentScale: ContentScale = ContentScale.Fit,
-    colorFilter: ColorFilter? = null,
     aspectRatio: Float? = null,
     onAspectRatio: (Float) -> Unit = {},
     onRefresh: () -> Unit,
@@ -151,7 +148,6 @@ internal fun Kamel(
                 painter = image,
                 contentDescription = null,
                 contentScale = contentScale,
-                colorFilter = colorFilter,
                 modifier = modifier
                     .then(
                         if (aspectRatio != null && imageRatio != null) {

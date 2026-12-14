@@ -12,6 +12,8 @@ import androidx.compose.material3.MotionScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.getValue
@@ -20,13 +22,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.NewSettingsHandling.Companion.COLOR_VISION_STRENGTH_DEFAULT
+import com.programmersbox.kmpuiviews.theme.colorvision.ColorVisionMatrix
+import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionMatrix
+import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionModifier
+import com.programmersbox.kmpuiviews.theme.colorvision.colorVisionRenderEffect
+import com.programmersbox.kmpuiviews.theme.colorvision.colorVisionSupported
 import com.programmersbox.kmpuiviews.theme.peel.PeelController
 import com.programmersbox.kmpuiviews.theme.peel.colorKey
 import com.programmersbox.kmpuiviews.theme.peel.peelOverlay
 import io.kamel.core.ExperimentalKamelApi
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.koin.core.annotation.KoinExperimentalAPI
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -65,12 +77,51 @@ fun OtakuMaterialTheme(
         }
     }
 
-    val peelModifier = Modifier
-        .peelOverlay(controller, oldColors)
-        .drawWithContent {
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
+    val colorVisionType = settingsHandling.rememberColorBlindType()
+    val colorVisionMode = settingsHandling.rememberColorVisionMode()
+    val animatedStrength = remember { Animatable(COLOR_VISION_STRENGTH_DEFAULT) }
+    // Collected from the store, not read in composition: live slider saves must not recompose the theme.
+    LaunchedEffect(settingsHandling) {
+        settingsHandling.preferences.data
+            .map { it.colorVisionStrength ?: COLOR_VISION_STRENGTH_DEFAULT }
+            .distinctUntilChanged()
+            .collectLatest { strength ->
+                // Stored settings arrive just after launch (after the default); snap so the tint doesn't ramp on start.
+                if (start.elapsedNow() < LaunchSettleMillis.milliseconds) {
+                    animatedStrength.snapTo(strength)
+                } else {
+                    animatedStrength.animateTo(strength)
+                }
+            }
+    }
+    // Read as States so strength frames only redraw the layer below, never recompose the theme.
+    val colorVisionMatrix = remember(colorVisionType, colorVisionMode) {
+        derivedStateOf {
+            if (colorVisionSupported()) {
+                ColorVisionMatrix.of(colorVisionType.value, colorVisionMode.value, animatedStrength.value)
+            } else {
+                null
+            }
         }
+    }
+    val colorVisionEffect = remember(colorVisionMatrix) {
+        derivedStateOf { colorVisionMatrix.value?.let(::colorVisionRenderEffect) }
+    }
+    // One stable instance: null effect means no RenderEffect is set.
+    val colorVisionModifier = remember(colorVisionEffect) {
+        Modifier.graphicsLayer { renderEffect = colorVisionEffect.value }
+    }
+
+    // Color vision is outermost so both the peel snapshot and its overlay are filtered.
+    // Remembered so the static LocalThemePeelModifier keeps its identity until a dependency changes.
+    val peelModifier = remember(colorVisionModifier, controller, oldColors, layer) {
+        colorVisionModifier
+            .peelOverlay(controller, oldColors)
+            .drawWithContent {
+                layer.record { this@drawWithContent.drawContent() }
+                drawLayer(layer)
+            }
+    }
 
     MaterialExpressiveTheme(
         colorScheme = controller.displayed,
@@ -79,10 +130,27 @@ fun OtakuMaterialTheme(
         else
             MotionScheme.standard(),
     ) {
-        if (wrapContent) {
-            Box(Modifier.fillMaxSize().then(peelModifier)) { content() }
-        } else {
-            CompositionLocalProvider(LocalThemePeelModifier provides peelModifier) { content() }
+        ColorVisionLocals(colorVisionMatrix, colorVisionModifier) {
+            if (wrapContent) {
+                Box(Modifier.fillMaxSize().then(peelModifier)) { content() }
+            } else {
+                CompositionLocalProvider(LocalThemePeelModifier provides peelModifier) { content() }
+            }
         }
     }
+}
+
+// Reads the animated matrix in its own scope, so strength frames recompose only this provider and the
+// readers of LocalColorVisionMatrix, not the theme or its content.
+@Composable
+private fun ColorVisionLocals(
+    matrix: State<FloatArray?>,
+    modifier: Modifier,
+    content: @Composable () -> Unit,
+) {
+    CompositionLocalProvider(
+        LocalColorVisionMatrix provides matrix.value,
+        LocalColorVisionModifier provides modifier,
+        content = content,
+    )
 }

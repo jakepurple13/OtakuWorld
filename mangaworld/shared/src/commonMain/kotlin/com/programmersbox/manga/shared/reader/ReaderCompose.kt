@@ -71,7 +71,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -79,8 +78,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.components.OtakuPullToRefreshBox
@@ -88,7 +85,6 @@ import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedM
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKindSource
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalSettingsHandling
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
@@ -195,9 +191,6 @@ private fun ReadViewContent(
     var readerType by mangaSettingsHandling.rememberReaderType()
 
     val userGestureAllowed by mangaSettingsHandling.rememberUserGestureEnabled()
-
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
 
     val pagerState = rememberPagerState(
         initialPage = 0,
@@ -995,7 +988,6 @@ private fun ReadViewContent(
                                     pageItems = viewModel.pageItems,
                                     readVm = viewModel,
                                     itemSpacing = spacing,
-                                    colorFilter = colorFilter,
                                     paddingValues = PaddingValues(
                                         start = sidePadding,
                                         end = sidePadding,
@@ -1012,7 +1004,6 @@ private fun ReadViewContent(
                                     pagerState = pagerState,
                                     pageItems = viewModel.pageItems,
                                     vm = viewModel,
-                                    colorFilter = colorFilter,
                                     itemSpacing = spacing,
                                     imageLoaderType = imageLoaderType,
                                     pageModifier = pageModifier,
@@ -1207,7 +1198,6 @@ fun ListView(
     itemSpacing: Dp,
     paddingValues: PaddingValues,
     imageLoaderType: ImageLoaderType,
-    colorFilter: ColorFilter? = null,
     modifier: Modifier = Modifier,
     pageModifier: @Composable (key: String) -> Modifier = { Modifier },
 ) {
@@ -1216,7 +1206,7 @@ fun ListView(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(itemSpacing),
         contentPadding = paddingValues,
-    ) { reader(pageItems, readVm, imageLoaderType, colorFilter, pageModifier) }
+    ) { reader(pageItems, readVm, imageLoaderType, pageModifier) }
 }
 
 @Composable
@@ -1226,7 +1216,6 @@ fun PagerView(
     vm: ReadViewModel,
     itemSpacing: Dp,
     imageLoaderType: ImageLoaderType,
-    colorFilter: ColorFilter? = null,
     modifier: Modifier = Modifier,
     pageModifier: @Composable (key: String) -> Modifier = { Modifier },
 ) {
@@ -1246,7 +1235,6 @@ fun PagerView(
                     headers = vm.headers,
                     contentScale = ContentScale.Fit,
                     imageLoaderType = imageLoaderType,
-                    colorFilter = colorFilter
                 )
             }
 
@@ -1351,7 +1339,6 @@ private fun LazyListScope.reader(
     pageItems: List<PageItem>,
     vm: ReadViewModel,
     imageLoaderType: ImageLoaderType,
-    colorFilter: ColorFilter? = null,
     pageModifier: @Composable (key: String) -> Modifier = { Modifier },
 ) {
     val keys = pageItems.lazyKeys()
@@ -1368,7 +1355,6 @@ private fun LazyListScope.reader(
                         headers = vm.headers,
                         contentScale = ContentScale.FillWidth,
                         imageLoaderType = imageLoaderType,
-                        colorFilter = colorFilter,
                         aspectRatio = vm.aspectRatioFor(item.url),
                         onAspectRatio = { vm.recordAspectRatio(item.url, it) }
                     )

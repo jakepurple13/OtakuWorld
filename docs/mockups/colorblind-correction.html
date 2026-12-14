@@ -1,0 +1,420 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Color-blind correction mockups</title>
+<meta name="claude:search" content="Interactive mockups of a color vision settings card for a manga and anime app. Three phone-screen variants let you pick a color vision type, drag a strength slider, and compare corrected and original cover art with a split handle or a dot-plate test. Works like a daltonizer preview in Material 3 style.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Red+Hat+Display:wght@700&family=Red+Hat+Text:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#070f26);--ink:light-dark(#0b1f4b,#e8ecf7);--muted:light-dark(#4a5677,#a6b0cc);--band:#0b1f4b;--acc:#e0115f;--rule:light-dark(#d9deea,#1e2b52)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Red Hat Text",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Red Hat Display",system-ui,sans-serif;line-height:1.05;margin:0}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.top{background:var(--band);color:#fff}
+.top h1{font-size:clamp(32px,5vw,48px);max-width:18ch}
+.top p{max-width:68ch;color:#cfd7ee;margin:14px 0 0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:20px;margin-top:28px;max-width:1240px}
+.fact{border-top:2px solid #ffffff40;padding-top:12px}
+.fact b{display:block;font-family:"Red Hat Display";font-size:20px;margin-bottom:4px}
+.fact b.hot{color:#ff6b9f}
+.fact span{color:#cfd7ee;font-size:15px}
+.wrap{max-width:1240px;margin:0 auto}
+.variants{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:32px;align-items:start}
+.v h2{font-size:26px;margin-bottom:6px}
+.v>p{color:var(--muted);margin:0 0 16px;font-size:15px}
+.v>p b{color:var(--ink)}
+/* phone */
+.phone{background:#101418;color:#e1e2e8;border-radius:34px;padding:14px 14px 22px;border:6px solid #2a2f37;box-shadow:0 20px 40px -20px #0008;max-width:380px;margin:0 auto}
+.bar{display:flex;align-items:center;gap:10px;padding:6px 6px 14px;font:500 18px "Red Hat Text"}
+.bar svg{width:22px;height:22px;fill:#c3c7cf}
+.card{background:#1d2024;border-radius:20px;padding:16px;display:grid;gap:12px}
+.card h3{font:600 16px "Red Hat Text"}
+.sub{font-size:13px;color:#a9adb6;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{font:500 14px "Red Hat Text";color:#e1e2e8;background:none;border:1px solid #43474e;border-radius:8px;padding:0 12px;min-height:36px;cursor:pointer}
+.chip[aria-pressed=true]{background:#3b4858;border-color:#3b4858;color:#d6e3ff}
+.chip:focus-visible,.seg button:focus-visible,input:focus-visible,.tgl:focus-visible,.hold:focus-visible{outline:2px solid #a8c7fa;outline-offset:2px}
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;border:1px solid #43474e;border-radius:22px;overflow:hidden}
+.seg button{background:none;border:0;color:#e1e2e8;font:500 14px "Red Hat Text";min-height:40px;cursor:pointer}
+.seg button+button{border-left:1px solid #43474e}
+.seg button[aria-pressed=true]{background:#3b4858;color:#d6e3ff}
+.row{display:flex;justify-content:space-between;align-items:baseline;gap:8px;font-size:14px}
+.row output{font:600 14px "Red Hat Text";color:#a8c7fa;font-variant-numeric:tabular-nums}
+input[type=range]{width:100%;accent-color:#a8c7fa;height:44px;margin:0}
+.ticks{display:flex;justify-content:space-between;font-size:12px;color:#8d919a;margin-top:-10px}
+/* preview art */
+.stage{position:relative;border-radius:14px;overflow:hidden;aspect-ratio:16/10;background:#000;touch-action:none;user-select:none}
+.stage svg.art{position:absolute;inset:0;width:100%;height:100%;display:block}
+.stage .after{clip-path:inset(0 0 0 var(--cut,50%))}
+.handle{position:absolute;top:0;bottom:0;left:var(--cut,50%);width:44px;margin-left:-22px;cursor:ew-resize;display:grid;place-items:center}
+.handle::before{content:"";position:absolute;top:0;bottom:0;left:21px;width:2px;background:#fff}
+.handle i{width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 2px 6px #0007;position:relative}
+.tag{position:absolute;top:8px;font:600 12px "Red Hat Text";background:#000a;color:#fff;padding:2px 8px;border-radius:6px}
+.tag.l{left:8px}.tag.r{right:8px}
+.strip{display:flex;height:22px;border-radius:8px;overflow:hidden}
+.strip span{flex:1;transform-origin:bottom}
+.covers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.covers svg{width:100%;aspect-ratio:2/3;border-radius:10px;display:block}
+.badges{display:flex;gap:6px;flex-wrap:wrap}
+.badge{font:600 12px "Red Hat Text";padding:3px 8px;border-radius:6px;color:#fff}
+.hold{background:#2b3a4f;color:#d6e3ff;border:0;border-radius:20px;min-height:44px;font:600 14px "Red Hat Text";cursor:pointer;touch-action:none}
+.hold.on{background:#a8c7fa;color:#0b1f4b}
+.plates{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.plate{aspect-ratio:1;border-radius:50%;background:#e9e2d0;overflow:hidden}
+.plate svg{width:100%;height:100%;display:block}
+.plateq{display:flex;gap:8px;align-items:center;font-size:13px;color:#a9adb6}
+.tgls{display:grid;gap:2px}
+.tgl{display:flex;justify-content:space-between;align-items:center;gap:12px;min-height:48px;background:none;border:0;color:#e1e2e8;font:400 15px "Red Hat Text";cursor:pointer;text-align:left;padding:0}
+.tgl small{display:block;color:#a9adb6;font-size:12px}
+.sw{flex:none;width:52px;height:32px;border-radius:16px;border:2px solid #8d919a;position:relative;transition:background .2s}
+.sw::after{content:"";position:absolute;top:6px;left:6px;width:16px;height:16px;border-radius:50%;background:#8d919a;transition:all .25s cubic-bezier(.2,1.4,.4,1)}
+.tgl[aria-pressed=true] .sw{background:#a8c7fa;border-color:#a8c7fa}
+.tgl[aria-pressed=true] .sw::after{left:22px;top:2px;width:24px;height:24px;background:#0b1f4b}
+.note{font-size:12px;color:#8d919a;margin:0}
+.map{margin-top:16px;font-size:14px;color:var(--muted);border-top:1px solid var(--rule);padding-top:12px}
+.map code{font-size:13px;color:var(--ink)}
+.perf h2{font-size:clamp(26px,3.5vw,36px);max-width:24ch}
+.bars{display:grid;gap:10px;margin-top:20px;max-width:760px}
+.bars div{display:grid;grid-template-columns:minmax(0,190px) minmax(0,1fr);gap:12px;align-items:center;font-size:15px}
+.bars i{display:block;height:26px;border-radius:4px;background:var(--band);color:#fff;font:600 13px/26px "Red Hat Text";font-style:normal;padding-left:8px;white-space:nowrap}
+:root[data-theme=dark] .bars i{background:#2b4a9b}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) .bars i{background:#2b4a9b}}
+.bars i.hot{background:var(--acc)}
+.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:28px;margin-top:28px}
+.cols h3{font-size:19px;margin-bottom:6px}
+.cols p{margin:0;color:var(--muted);font-size:15px}
+.small{font-size:13px;color:var(--muted)}
+@media(prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="fA" color-interpolation-filters="sRGB"><feColorMatrix id="mA" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+  <filter id="fB" color-interpolation-filters="sRGB"><feColorMatrix id="mB" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+  <filter id="fC" color-interpolation-filters="sRGB"><feColorMatrix id="mC" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+  <filter id="fCsim" color-interpolation-filters="sRGB"><feColorMatrix id="mCsim" type="matrix" values="1 0 0 0 0 0 1 0 0 0 0 0 1 0 0 0 0 0 1 0"/></filter>
+</svg>
+
+<header class="band top">
+  <div class="wrap">
+    <h1>Color-blind correction, three ways</h1>
+    <p>Each phone below is a working mockup of the Theme settings card. Pick a type, drag the strength slider, and drag or hold to compare with the original. The colors use the real correction math, so what you see is close to what the app would draw.</p>
+    <div class="facts">
+      <div class="fact"><b class="hot">Today the app simulates, not corrects</b><span>The current matrices in <code>ColorFilterUtils.kt</code> are daltonize.org simulation matrices. They show covers the way a color-blind person already sees them. That does not help the person using it.</span></div>
+      <div class="fact"><b class="hot">DynamicShaders can't filter images yet</b><span>Its rule 5: no <code>uniform shader</code>, so it cannot sample cover art or screen content. It only draws generated graphics. An overlay on top can't help either: blending can't move red differences into blue.</span></div>
+      <div class="fact"><b>Correction is still one matrix</b><span>Daltonize plus a strength value folds into a single 4×5 color matrix. No shader is needed to get every control shown here.</span></div>
+    </div>
+  </div>
+</header>
+
+<main class="band">
+  <div class="wrap variants">
+
+    <!-- A -->
+    <section class="v" id="a">
+      <h2>A · Tune in place</h2>
+      <p>Same card as today, plus <b>Correct / Simulate</b>, a <b>Strength</b> slider and a drag-to-compare preview. Smallest change.</p>
+      <div class="phone">
+        <div class="bar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>Theme</div>
+        <div class="card">
+          <h3>Color vision</h3>
+          <div class="chips" data-v="A" data-k="type"></div>
+          <div class="seg" data-v="A" data-k="mode">
+            <button type="button" data-val="correct" aria-pressed="true">Correct</button>
+            <button type="button" data-val="simulate" aria-pressed="false">Simulate</button>
+          </div>
+          <div>
+            <div class="row"><label for="sA">Strength</label><output id="oA">70%</output></div>
+            <input type="range" id="sA" min="0" max="100" value="70" data-v="A">
+          </div>
+          <div class="stage" data-v="A" data-split>
+            <svg class="art" viewBox="0 0 320 200"><use href="#scene"/></svg>
+            <svg class="art after" viewBox="0 0 320 200" style="filter:url(#fA)"><use href="#scene"/></svg>
+            <span class="tag l">Original</span><span class="tag r" id="tA">Corrected</span>
+            <div class="handle" role="slider" tabindex="0" aria-label="Compare position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i></div>
+          </div>
+          <div class="strip" style="filter:url(#fA)" data-strip></div>
+          <p class="sub" id="dA"></p>
+        </div>
+      </div>
+      <div class="map">Compose: <code>FilterChip</code> row, <code>SingleChoiceSegmentedButtonRow</code>, <code>Slider</code> with <code>animateFloatAsState</code> on strength, split via <code>Modifier.drawWithContent</code> + <code>clipRect</code>.</div>
+    </section>
+
+    <!-- B -->
+    <section class="v" id="b">
+      <h2>B · Find your setting</h2>
+      <p>A quick dot-plate check. Slide until every number reads clearly, then <b>hold to see the original</b>. Helps people who don't know their type or how much they need.</p>
+      <div class="phone">
+        <div class="bar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>Color vision</div>
+        <div class="card">
+          <h3>Which numbers can you read?</h3>
+          <div class="plates" id="plates" style="filter:url(#fB)"></div>
+          <p class="plateq">Plate colors are drawn for the selected type.</p>
+          <div class="chips" data-v="B" data-k="type"></div>
+          <div>
+            <div class="row"><label for="sB">Correction</label><output id="oB">50%</output></div>
+            <input type="range" id="sB" min="0" max="100" value="50" data-v="B">
+            <div class="ticks"><span>Off</span><span>Light</span><span>Strong</span></div>
+          </div>
+          <button type="button" class="hold" id="hB">Hold to see original</button>
+          <div class="covers" style="filter:url(#fB)" id="coversB"></div>
+        </div>
+      </div>
+      <div class="map">Compose: plates drawn in a <code>Canvas</code> from a fixed seed; hold uses <code>pointerInput { detectTapGestures(onPress) }</code> to animate strength to 0 and back.</div>
+    </section>
+
+    <!-- C -->
+    <section class="v" id="c">
+      <h2>C · Full screen with scope</h2>
+      <p>Its own screen. A big compare view, <b>Correct / Simulate / Both</b>, strength, and <b>where it applies</b>: covers, reader pages, video, or the whole app.</p>
+      <div class="phone">
+        <div class="bar"><svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>Color vision</div>
+        <div class="card">
+          <div class="stage" data-v="C" data-split style="aspect-ratio:4/3">
+            <svg class="art" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" id="cLeft"><use href="#scene"/></svg>
+            <svg class="art after" viewBox="0 0 320 200" preserveAspectRatio="xMidYMid slice" style="filter:url(#fC)"><use href="#scene"/></svg>
+            <span class="tag l" id="tCl">Original</span><span class="tag r" id="tC">Corrected</span>
+            <div class="handle" role="slider" tabindex="0" aria-label="Compare position" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50"><i></i></div>
+          </div>
+          <div class="seg" data-v="C" data-k="mode">
+            <button type="button" data-val="correct" aria-pressed="true">Correct</button>
+            <button type="button" data-val="simulate" aria-pressed="false">Simulate</button>
+            <button type="button" data-val="both" aria-pressed="false">Both</button>
+          </div>
+          <div class="chips" data-v="C" data-k="type"></div>
+          <div>
+            <div class="row"><label for="sC">Strength</label><output id="oC">80%</output></div>
+            <input type="range" id="sC" min="0" max="100" value="80" data-v="C">
+          </div>
+          <div class="badges" style="filter:url(#fC)">
+            <span class="badge" style="background:#2e9e44">Ongoing</span>
+            <span class="badge" style="background:#d8342c">Dropped</span>
+            <span class="badge" style="background:#e08a00">On hold</span>
+            <span class="badge" style="background:#2f6fe0">Reading</span>
+          </div>
+          <h3>Apply to</h3>
+          <div class="tgls" id="scope"></div>
+          <p class="note">Whole app needs Android 12+ (RenderEffect). Older phones fall back to covers and pages.</p>
+        </div>
+      </div>
+      <div class="map">Compose: whole app via <code>Modifier.graphicsLayer { renderEffect = colorFilter effect }</code> at the root; covers/pages keep <code>ColorFilter.colorMatrix</code> on each image.</div>
+    </section>
+
+  </div>
+  <p class="small wrap" style="margin-top:28px">Cover art and plates are drawn sample shapes, not real titles.</p>
+</main>
+
+<section class="band perf" style="border-top:1px solid var(--rule)">
+  <div class="wrap">
+    <h2>Shaders would not make this faster</h2>
+    <p style="max-width:68ch;color:var(--muted)">A color matrix is already a GPU operation. Each pixel costs 20 multiply-adds, done in the same pass that draws the image. An image shader does the same math but adds a pass, and on Android 7–12 DynamicShaders would need an extra offscreen texture. Rough per-frame work for one cover, relative to no filter:</p>
+    <div class="bars">
+      <div><span>No filter</span><i style="width:30%">baseline</i></div>
+      <div><span>ColorMatrix (today / A, B)</span><i style="width:33%">~same</i></div>
+      <div><span>RuntimeShader, Android 13+</span><i style="width:48%">+1 pass</i></div>
+      <div><span>GL fallback, Android 7–12</span><i class="hot" style="width:85%">+texture upload</i></div>
+    </div>
+    <p class="small" style="margin-top:8px">Estimates from how each renderer works, not measured.</p>
+    <div class="cols">
+      <div><h3>What shaders could add</h3><p>Things a matrix can't do: correcting in linear light for more accuracy, or adding patterns or edge lines to tell red from green. Those need the shader to read the image.</p></div>
+      <div><h3>What that needs in DynamicShaders</h3><p>A content mode: <code>uniform shader content</code> fed from a layer or an <code>ImageBitmap</code>. Easy on Android 13+ and Skia platforms; the Android 7–12 GL path needs the image uploaded as a texture.</p></div>
+      <div><h3>Where the real win is</h3><p>Today each cover builds its own filter. One remembered matrix, shared through a <code>CompositionLocal</code>, and one root layer for "whole app" cut the per-item work.</p></div>
+    </div>
+  </div>
+</section>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ff5a3c"/><stop offset="1" stop-color="#ffb347"/></linearGradient>
+    <linearGradient id="hill" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fae4a"/><stop offset="1" stop-color="#1f6b2a"/></linearGradient>
+    <g id="scene">
+      <rect width="320" height="200" fill="url(#sky)"/>
+      <circle cx="230" cy="78" r="30" fill="#d81e2c"/>
+      <path d="M0 130 Q80 95 160 125 T320 115 V200 H0Z" fill="url(#hill)"/>
+      <path d="M0 160 Q90 140 200 165 T320 160 V200 H0Z" fill="#2c8a3a"/>
+      <g fill="#e3262f"><circle cx="40" cy="170" r="6"/><circle cx="62" cy="178" r="5"/><circle cx="90" cy="168" r="6"/><circle cx="250" cy="176" r="6"/><circle cx="280" cy="170" r="5"/></g>
+      <g fill="#ffd400"><circle cx="120" cy="180" r="5"/><circle cx="200" cy="184" r="5"/></g>
+      <path d="M70 128 l14 -40 l14 40z" fill="#6b3fa0"/><rect x="80" y="128" width="8" height="14" fill="#5a3a1e"/>
+      <path d="M150 60 q10 -14 20 0 q10 -14 20 0" stroke="#2a2a2a" stroke-width="3" fill="none"/>
+    </g>
+  </defs>
+</svg>
+
+<script>
+{
+const S = {
+  Protanopia:[[.567,.433,0],[.558,.442,0],[0,.242,.758]],
+  Deuteranopia:[[.625,.375,0],[.7,.3,0],[0,.3,.7]],
+  Tritanopia:[[.95,.05,0],[0,.433,.567],[0,.475,.525]]
+};
+const E = {
+  Protanopia:[[0,0,0],[.7,1,0],[.7,0,1]],
+  Deuteranopia:[[0,0,0],[.7,1,0],[.7,0,1]],
+  Tritanopia:[[1,0,.7],[0,1,.7],[0,0,0]]
+};
+const DESC = {
+  None:"Colors are left as they are.",
+  Protanopia:"Red looks dark and close to green. Correction pushes red differences into blue and brightness.",
+  Deuteranopia:"Green and red look alike. Correction moves that difference into blue and brightness.",
+  Tritanopia:"Blue and yellow are hard to tell apart. Correction moves that difference into red and green."
+};
+const TYPES = ["None","Protanopia","Deuteranopia","Tritanopia"];
+const I3 = [[1,0,0],[0,1,0],[0,0,1]];
+const mul = (a,b)=>a.map(r=>[0,1,2].map(j=>r[0]*b[0][j]+r[1]*b[1][j]+r[2]*b[2][j]));
+const sub = (a,b)=>a.map((r,i)=>r.map((v,j)=>v-b[i][j]));
+const lerp = (a,b,t)=>a.map((r,i)=>r.map((v,j)=>v+(b[i][j]-v)*t));
+function matrix(type, mode, s){
+  if(type==="None"||s<=0) return I3;
+  const sim = S[type];
+  const cor = sub(I3, mul(E[type], sub(sim, I3)));   // I + E(I - S)
+  if(mode==="simulate") return lerp(I3, sim, s);
+  if(mode==="both") return lerp(I3, mul(sim, cor), s);
+  return lerp(I3, cor, s);
+}
+const vals = m => m.map(r=>r.join(" ")+" 0 0").join(" ")+" 0 0 0 1 0";
+
+const st = {
+  A:{type:"Deuteranopia",mode:"correct",s:.7,shown:.7},
+  B:{type:"Protanopia",mode:"correct",s:.5,shown:.5},
+  C:{type:"Deuteranopia",mode:"correct",s:.8,shown:.8}
+};
+const anim = {};
+function animateTo(v, target){
+  // spring-ish tween, like animateFloatAsState
+  cancelAnimationFrame(anim[v]);
+  const from = st[v].shown, t0 = performance.now(), d = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 260;
+  const step = now => {
+    const p = d ? Math.min(1,(now-t0)/d) : 1, e = 1-(1-p)**3;
+    st[v].shown = from + (target-from)*e;
+    apply(v);
+    if(p<1) anim[v] = requestAnimationFrame(step);
+  };
+  anim[v] = requestAnimationFrame(step);
+}
+function apply(v){
+  const x = st[v];
+  document.getElementById("m"+v).setAttribute("values", vals(matrix(x.type, x.mode, x.shown)));
+  if(v==="C"){
+    // in "Both" the left side shows simulated original so you see what the user perceives
+    document.getElementById("mCsim").setAttribute("values", vals(x.mode==="both" && x.type!=="None" ? lerp(I3,S[x.type],x.shown) : I3));
+  }
+}
+function retype(v){
+  const x = st[v];
+  document.querySelectorAll(`.chips[data-v=${v}] .chip`).forEach(c=>c.setAttribute("aria-pressed", c.dataset.val===x.type));
+  const d = document.getElementById("d"+v); if(d) d.textContent = DESC[x.type];
+  const t = document.getElementById("t"+v);
+  if(t) t.textContent = x.mode==="simulate" ? "Simulated" : x.mode==="both" ? "Corrected, as seen" : "Corrected";
+  if(v==="C"){
+    document.getElementById("tCl").textContent = x.mode==="both" ? "Original, as seen" : "Original";
+    document.getElementById("cLeft").style.filter = x.mode==="both" ? "url(#fCsim)" : "";
+  }
+  if(v==="B") drawPlates();
+  // squash-and-swap the strip, like the current ColorStrip
+  if(v==="A") document.querySelectorAll("[data-strip] span").forEach((s,i)=>{
+    s.animate([{transform:"scaleY(1)"},{transform:"scaleY(.3)",offset:.4},{transform:"scaleY(1.08)",offset:.75},{transform:"scaleY(1)"}],{duration:520,delay:i*50,easing:"ease-out"});
+  });
+}
+
+document.querySelectorAll(".chips").forEach(el=>{
+  const v = el.dataset.v;
+  el.innerHTML = TYPES.map(t=>`<button type="button" class="chip" data-val="${t}" aria-pressed="false">${t}</button>`).join("");
+  el.addEventListener("click", e=>{
+    const b = e.target.closest(".chip"); if(!b) return;
+    st[v].type = b.dataset.val; retype(v); apply(v);
+  });
+});
+document.querySelectorAll(".seg").forEach(el=>{
+  const v = el.dataset.v;
+  el.addEventListener("click", e=>{
+    const b = e.target.closest("button"); if(!b) return;
+    st[v].mode = b.dataset.val;
+    el.querySelectorAll("button").forEach(x=>x.setAttribute("aria-pressed", x===b));
+    retype(v); apply(v);
+  });
+});
+document.querySelectorAll("input[type=range]").forEach(r=>{
+  const v = r.dataset.v;
+  r.addEventListener("input", ()=>{
+    st[v].s = r.value/100;
+    document.getElementById("o"+v).textContent = r.value+"%";
+    st[v].shown = st[v].s; cancelAnimationFrame(anim[v]); apply(v);
+  });
+});
+
+// split compare
+document.querySelectorAll("[data-split]").forEach(stage=>{
+  const h = stage.querySelector(".handle");
+  const set = pct=>{ pct=Math.max(0,Math.min(100,pct)); stage.style.setProperty("--cut", pct+"%"); h.setAttribute("aria-valuenow", Math.round(pct)); };
+  const move = e=>{ const r = stage.getBoundingClientRect(); set((e.clientX-r.left)/r.width*100); };
+  stage.addEventListener("pointerdown", e=>{ stage.setPointerCapture(e.pointerId); move(e); stage.onpointermove = move; });
+  stage.addEventListener("pointerup", ()=>stage.onpointermove = null);
+  stage.addEventListener("pointercancel", ()=>stage.onpointermove = null);
+  h.addEventListener("keydown", e=>{
+    const now = +h.getAttribute("aria-valuenow");
+    if(e.key==="ArrowLeft"){ set(now-5); e.preventDefault(); }
+    if(e.key==="ArrowRight"){ set(now+5); e.preventDefault(); }
+  });
+});
+
+// hold to compare (B)
+const hold = document.getElementById("hB");
+const press = on=>{ hold.classList.toggle("on", on); hold.textContent = on ? "Showing original" : "Hold to see original"; animateTo("B", on ? 0 : st.B.s); };
+hold.addEventListener("pointerdown", e=>{ hold.setPointerCapture(e.pointerId); press(true); });
+hold.addEventListener("pointerup", ()=>press(false));
+hold.addEventListener("pointercancel", ()=>press(false));
+hold.addEventListener("keydown", e=>{ if((e.key===" "||e.key==="Enter") && !e.repeat){ e.preventDefault(); press(true); } });
+hold.addEventListener("keyup", e=>{ if(e.key===" "||e.key==="Enter") press(false); });
+
+// dot plates: digit in "confusion" color among background dots, per type
+const DIG = {
+  "3":["111","001","111","001","111"],"5":["111","100","111","001","111"],"8":["111","101","111","101","111"],
+  "2":["111","001","111","100","111"],"6":["111","100","111","101","111"],"9":["111","101","111","001","111"]
+};
+const PAL = {
+  Protanopia:{fg:["#d9534f","#e0685a","#c94a3c"],bg:["#8fae5c","#9cb86a","#7ea150","#b0b864"]},
+  Deuteranopia:{fg:["#e07a3c","#d4693a","#e8894a"],bg:["#7fae6a","#8fbf6f","#6f9d5a","#a5b55e"]},
+  Tritanopia:{fg:["#4f86d9","#5b93e0","#3f78c9"],bg:["#9b9b6a","#a8a676","#8e9160","#b3ad7c"]},
+  None:{fg:["#d9534f","#e0685a","#c94a3c"],bg:["#8fae5c","#9cb86a","#7ea150","#b0b864"]}
+};
+let seed = 7; const rnd = ()=>((seed = (seed*16807)%2147483647)-1)/2147483646;
+function plate(d, pal){
+  seed = d.charCodeAt(0)*97+11;
+  const g = DIG[d], dots = [];
+  for(let i=0;i<260;i++){
+    const a = rnd()*Math.PI*2, rr = Math.sqrt(rnd())*46, x = 50+Math.cos(a)*rr, y = 50+Math.sin(a)*rr, r = 2+rnd()*2.6;
+    const cx = Math.floor((x-28)/44*3), cy = Math.floor((y-20)/60*5);
+    const on = cx>=0&&cx<3&&cy>=0&&cy<5&&g[cy][cx]==="1";
+    const set = on ? pal.fg : pal.bg;
+    dots.push(`<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="${r.toFixed(1)}" fill="${set[Math.floor(rnd()*set.length)]}"/>`);
+  }
+  return `<div class="plate"><svg viewBox="0 0 100 100" role="img" aria-label="Dot plate">${dots.join("")}</svg></div>`;
+}
+function drawPlates(){
+  const pal = PAL[st.B.type];
+  document.getElementById("plates").innerHTML = ["3","8","6"].map(d=>plate(d,pal)).join("");
+}
+
+// sample covers (B)
+const COV = [["#d81e2c","#2e9e44","#ffd400"],["#1d8f3a","#c62a6f","#f08c00"],["#2f6fe0","#e3c21b","#7a3fb0"]];
+document.getElementById("coversB").innerHTML = COV.map(c=>`<svg viewBox="0 0 60 90"><rect width="60" height="90" fill="${c[0]}"/><circle cx="40" cy="30" r="16" fill="${c[1]}"/><path d="M0 70 Q30 50 60 72 V90 H0Z" fill="${c[2]}"/></svg>`).join("");
+
+// strip (A)
+document.querySelector("[data-strip]").innerHTML = ["#D93025","#F29900","#188038","#1A73E8","#A142F4","#E52592"].map(c=>`<span style="background:${c}"></span>`).join("");
+
+// scope toggles (C)
+const SCOPE = [["Covers","Lists, details, history",true],["Reader pages","Manga and novel pages",true],["Video","AnimeWorld player",false],["Whole app","Every screen, icons and text",false]];
+const sc = document.getElementById("scope");
+sc.innerHTML = SCOPE.map(([t,s,on],i)=>`<button type="button" class="tgl" id="sc${i}" aria-pressed="${on}"><span>${t}<small>${s}</small></span><span class="sw"></span></button>`).join("");
+sc.addEventListener("click", e=>{ const b = e.target.closest(".tgl"); if(b) b.setAttribute("aria-pressed", b.getAttribute("aria-pressed")!=="true"); });
+
+["A","B","C"].forEach(v=>{ retype(v); apply(v); });
+}
+</script>
+</body>
+</html>

@@ -123,7 +123,6 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -152,7 +151,6 @@ internal fun ListHeroHeader(
     customList: CustomList,
     coverUrl: String,
     sources: List<Pair<String, Int>>,
-    colorFilter: ColorFilter?,
     onBack: () -> Unit,
     onEdit: () -> Unit,
     modifier: Modifier = Modifier,
@@ -174,7 +172,6 @@ internal fun ListHeroHeader(
             name = "",
             placeHolder = { painterLogo() },
             contentScale = ContentScale.Crop,
-            colorFilter = colorFilter,
             modifier = Modifier
                 .matchParentSize()
                 .blur(32.dp)
@@ -213,7 +210,6 @@ internal fun ListHeroHeader(
                     name = customList.item.name,
                     placeHolder = { painterLogo() },
                     contentScale = ContentScale.Crop,
-                    colorFilter = colorFilter,
                     modifier = Modifier
                         .width(96.dp)
                         .aspectRatio(2f / 3f)
@@ -365,7 +361,6 @@ internal fun CollapsedListBar(
     customList: CustomList,
     coverUrl: String,
     countLabel: String,
-    colorFilter: ColorFilter?,
     onBack: () -> Unit,
     containerColor: Color,
     modifier: Modifier = Modifier,
@@ -391,7 +386,6 @@ internal fun CollapsedListBar(
                     name = customList.item.name,
                     placeHolder = { painterLogo() },
                     contentScale = ContentScale.Crop,
-                    colorFilter = colorFilter,
                     modifier = Modifier
                         .width(28.dp)
                         .aspectRatio(2f / 3f)
@@ -750,7 +744,6 @@ internal fun SortAndViewSheet(
 internal fun EditListSheet(
     customList: CustomList,
     coverUrl: String,
-    colorFilter: ColorFilter?,
     onChangeCover: () -> Unit,
     onSave: (name: String, description: String) -> Unit,
     addSecurityItem: (String) -> Unit,
@@ -897,7 +890,6 @@ internal fun EditListSheet(
                         name = customList.item.name,
                         placeHolder = { painterLogo() },
                         contentScale = ContentScale.Crop,
-                        colorFilter = colorFilter,
                         modifier = Modifier
                             .width(64.dp)
                             .aspectRatio(2f / 3f)
