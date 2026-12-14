@@ -6,7 +6,8 @@ Usage: python3 -I scripts/ci/bergamot_smoke.py <path-to-library>
 Downloads Firefox's latest desktop ja->en model (major version <= 2) into a temp folder whose name has a space and
 a non-ASCII letter, checks every file's sha256, writes the same YAML config the app writes, and runs
 scripts/ci/bergamot-smoke/.../BergamotNative.java against the library. Passes when the JVM exits 0 and the output
-contains "sword". On Windows it also fails if the DLL depends on a non-system C/C++ runtime.
+contains "sword". It also fails if the library depends on anything beyond the OS: a non-system C/C++ runtime
+DLL on Windows, anything but glibc on Linux, anything outside /usr/lib and /System on macOS.
 Standard library only.
 """
 import hashlib
@@ -104,6 +105,33 @@ def check_windows_dependencies(library):
     print("dependencies ok: " + ", ".join(dlls))
 
 
+LINUX_ALLOWED = re.compile(r"^(libc|libm|libpthread|libdl|librt)\.so(\.\d+)*$|^ld-linux[\w.-]*\.so(\.\d+)*$")
+
+
+def check_linux_dependencies(library):
+    """libstdc++, libgcc and OpenBLAS's Fortran runtime are linked statically; only glibc may be NEEDED."""
+    output = subprocess.run(["readelf", "-d", library], capture_output=True, text=True, check=True).stdout
+    print(output)
+    needed = re.findall(r"\(NEEDED\)\s+Shared library: \[([^\]]+)\]", output)
+    bad = [n for n in needed if not LINUX_ALLOWED.match(n)]
+    if bad:
+        fail("library depends on non-glibc shared libraries: " + ", ".join(bad))
+    print("dependencies ok: " + ", ".join(needed))
+
+
+def check_macos_dependencies(library):
+    """Only the OS's own libraries (/usr/lib, /System) may be linked."""
+    output = subprocess.run(["otool", "-L", library], capture_output=True, text=True, check=True).stdout
+    print(output)
+    # Line 1 is the file name, line 2 the library's own install name (@rpath/libbergamot_jni.dylib).
+    deps = [line.split(" (")[0].strip() for line in output.splitlines()[1:] if line.startswith("\t")]
+    deps = [d for d in deps if os.path.basename(d) != "libbergamot_jni.dylib"]
+    bad = [d for d in deps if not (d.startswith("/usr/lib/") or d.startswith("/System/"))]
+    if bad:
+        fail("library depends on non-system libraries: " + ", ".join(bad))
+    print("dependencies ok: " + ", ".join(deps))
+
+
 def main():
     # Windows consoles default to cp1252, which can't print the JVM's output (non-ASCII paths, U+FFFD).
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
@@ -116,6 +144,10 @@ def main():
 
     if sys.platform == "win32":
         check_windows_dependencies(library)
+    elif sys.platform.startswith("linux"):
+        check_linux_dependencies(library)
+    elif sys.platform == "darwin":
+        check_macos_dependencies(library)
 
     records = json.loads(fetch(RECORDS_URL))["data"]
     chosen = pick_records(records)

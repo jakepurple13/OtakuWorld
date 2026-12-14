@@ -42,11 +42,6 @@ BlockingService *service = nullptr;
 std::mutex handlesMutex;
 std::unordered_set<ModelPtr *> handles;
 
-void throwIllegalState(JNIEnv *env, const char *message) {
-  if (env->ExceptionCheck()) return;  // A Java exception is already pending.
-  jclass cls = env->FindClass("java/lang/IllegalStateException");
-  if (cls != nullptr) env->ThrowNew(cls, message);
-}
 
 // UTF-16 -> UTF-8. Unpaired surrogates become U+FFFD.
 std::string toUtf8(JNIEnv *env, jstring value) {
@@ -141,6 +136,28 @@ jstring toJava(JNIEnv *env, const std::string &utf8) {
     }
   }
   return env->NewString(out.data(), static_cast<jsize>(out.size()));
+}
+
+// ThrowNew takes modified UTF-8, but e.what() is standard UTF-8 (it can hold a model path like "models dir ü"):
+// build the message with toJava and call the IllegalStateException(String) constructor instead.
+void throwIllegalState(JNIEnv *env, const char *message) {
+  if (env->ExceptionCheck()) return;  // A Java exception is already pending.
+  jclass cls = env->FindClass("java/lang/IllegalStateException");
+  if (cls == nullptr) return;
+  jmethodID init = env->GetMethodID(cls, "<init>", "(Ljava/lang/String;)V");
+  if (init == nullptr) return;
+  jstring text = nullptr;
+  try {
+    text = toJava(env, message);
+  } catch (...) {
+  }
+  if (text == nullptr) {
+    env->ExceptionClear();
+    env->ThrowNew(cls, "Native error");
+    return;
+  }
+  auto exception = static_cast<jthrowable>(env->NewObject(cls, init, text));
+  if (exception != nullptr) env->Throw(exception);
 }
 
 ModelPtr findModel(jlong handle) {
