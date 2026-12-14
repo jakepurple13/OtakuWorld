@@ -17,27 +17,6 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
-internal class FakeRuntime(
-    override val isSupported: Boolean = true,
-    var installed: Boolean = false,
-) : BergamotRuntime {
-    var installs = 0
-    override val libraryBytes: Long? = if (isSupported) 7_000_000L else null
-    override suspend fun isInstalled() = installed
-    override suspend fun install(onBytes: (done: Long, total: Long) -> Unit) {
-        installs++
-        onBytes(libraryBytes!!, libraryBytes)
-        installed = true
-    }
-
-    override suspend fun uninstall() {
-        installed = false
-    }
-
-    override suspend fun translate(text: String, model: BergamotModelFiles) = "[$text|${model.key}]"
-    override suspend fun release(directionKey: String) {}
-}
-
 internal class RecordingNotifier(
     scope: CoroutineScope,
     private val inner: InAppNotifier = DefaultInAppNotifier(scope),

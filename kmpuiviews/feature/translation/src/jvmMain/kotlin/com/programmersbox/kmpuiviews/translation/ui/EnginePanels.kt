@@ -316,6 +316,83 @@ private fun OllamaModelRow(model: OllamaModel, inUse: Boolean, vm: DesktopTransl
     }
 }
 
+// ---------- Built-in (Bergamot) ----------
+
+/** The offline translator and each downloaded language pair, with delete. Nothing downloads from here. */
+@Composable
+internal fun ColumnScope.BergamotPanel(state: DesktopTranslationState, vm: DesktopTranslationViewModel) {
+    if (!state.bergamotSupported) {
+        PanelNote("The offline translator doesn't run on this computer. Pick Ollama or Custom.")
+        return
+    }
+    SectionLabel("Downloaded")
+    val rows = state.directions.size + 1
+    Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+        key(BERGAMOT_LIBRARY_ID) {
+            ConfirmableRow(
+                confirming = state.confirmingId == BERGAMOT_LIBRARY_ID,
+                shape = groupShape(0, rows),
+                title = "Delete the offline translator?",
+                body = "Frees ${state.libraryBytes?.let(::formatModelSize).orEmpty()}. It downloads again the next time you translate.",
+                onCancel = vm::cancelDelete,
+                onConfirm = vm::confirmDelete,
+            ) {
+                BergamotRow(
+                    title = "Offline translator",
+                    detail = if (state.libraryInstalled) state.libraryBytes?.let(::formatModelSize).orEmpty() else "Downloads on first use",
+                    deleteLabel = "Delete the offline translator".takeIf { state.libraryInstalled },
+                    onDelete = { vm.askDelete(BERGAMOT_LIBRARY_ID) },
+                )
+            }
+        }
+        state.directions.forEachIndexed { i, direction ->
+            key(direction.key) {
+                val name = "${languageName(direction.from)} → ${languageName(direction.to)}"
+                ConfirmableRow(
+                    confirming = state.confirmingId == bergamotDeleteId(direction.key),
+                    shape = groupShape(i + 1, rows),
+                    title = "Delete $name?",
+                    body = "Frees ${formatModelSize(direction.bytes)}. It downloads again the next time you need it.",
+                    onCancel = vm::cancelDelete,
+                    onConfirm = vm::confirmDelete,
+                ) {
+                    BergamotRow(
+                        title = name,
+                        detail = formatModelSize(direction.bytes),
+                        deleteLabel = "Delete $name",
+                        onDelete = { vm.askDelete(bergamotDeleteId(direction.key)) },
+                    )
+                }
+            }
+        }
+    }
+    if (state.directions.isEmpty()) {
+        PanelNote("Nothing downloaded yet. Models download the first time you translate.")
+    }
+    AnimatedVisibility(state.restartNote, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
+        PanelNote("Removed. Restart the app to free its memory.")
+    }
+}
+
+@Composable
+private fun BergamotRow(title: String, detail: String, deleteLabel: String?, onDelete: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 56.dp)
+            .padding(start = 16.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (deleteLabel != null) {
+            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, deleteLabel) }
+        }
+    }
+}
+
 // ---------- Custom ----------
 
 /** Any OpenAI-compatible server, like LM Studio or llama.cpp. */

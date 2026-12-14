@@ -8,6 +8,10 @@ import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.LanguageDetector
 import com.programmersbox.kmpuiviews.translation.TranslationEngine
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotModelStore
+import com.programmersbox.kmpuiviews.translation.bergamot.FakeRuntime
+import com.programmersbox.kmpuiviews.translation.bergamot.FakeServer
+import com.programmersbox.kmpuiviews.translation.bergamot.fakePair
 import com.programmersbox.kmpuiviews.translation.custom.OpenAiCompatClient
 import com.programmersbox.kmpuiviews.translation.ollama.OllamaClient
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
@@ -30,6 +34,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.io.File
+import java.nio.file.Files
 import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -88,6 +94,13 @@ class DesktopTranslationViewModelTest {
     private val custom = FakeEngine(EngineKind.Custom, listOf("en", "fr"))
     private val timeSource = TestTimeSource()
 
+    private val bergamotDir: File = Files.createTempDirectory("bergamot-vm").toFile()
+    private val bergamotServer = FakeServer(fakePair("ja", "en", 10) + fakePair("en", "es", 40))
+    private val bergamotRuntime = FakeRuntime(installed = true)
+    private val bergamotStore = BergamotModelStore(
+        bergamotServer.index(File(bergamotDir, "index.json")), bergamotDir, bergamotServer.client,
+    )
+
     @OptIn(ExperimentalCoroutinesApi::class)
     @BeforeTest
     fun setUp() {
@@ -106,6 +119,8 @@ class DesktopTranslationViewModelTest {
     fun tearDown() {
         viewModelStore.clearAndJoin()
         scope.cancel()
+        bergamotServer.close()
+        bergamotDir.deleteRecursively()
         Dispatchers.resetMain()
     }
 
@@ -119,6 +134,8 @@ class DesktopTranslationViewModelTest {
             override fun detect(text: String): String? = detected
         },
         notifier = notifier,
+        store = bergamotStore,
+        runtime = bergamotRuntime,
         timeSource = timeSource,
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
@@ -252,5 +269,102 @@ class DesktopTranslationViewModelTest {
         vm.runTest()
         val done = vm.awaitState { !it.testRunning && it.testOutput != null }
         assertTrue(done.testTiming!!.startsWith("Custom · ja→en · "))
+    }
+
+    // ---------- Bergamot ----------
+
+    private suspend fun installPair(from: String, to: String) {
+        val pair = bergamotStore.route(from, to)!!.single()
+        bergamotStore.install(pair) {}
+    }
+
+    private suspend fun DesktopTranslationViewModel.bergamotReady(): DesktopTranslationState {
+        awaitState { it.engine == EngineKind.Ollama && it.ollamaStatus != null }
+        setEngine(EngineKind.Bergamot)
+        return awaitState { it.engine == EngineKind.Bergamot && it.libraryInstalled }
+    }
+
+    @Test
+    fun `bergamot state lists installed directions with sizes`() = runBlocking<Unit> {
+        installPair("ja", "en")
+        installPair("en", "es")
+        val vm = viewModel()
+        val state = vm.bergamotReady()
+        val ready = vm.awaitState { it.directions.size == 2 }
+        assertTrue(state.bergamotSupported)
+        assertEquals(setOf("ja-en", "en-es"), ready.directions.map { it.key }.toSet())
+        val jaEn = ready.directions.single { it.key == "ja-en" }
+        assertEquals("ja", jaEn.from)
+        assertEquals("en", jaEn.to)
+        assertEquals(30L, jaEn.bytes)
+        assertEquals(7_000_000L, ready.libraryBytes)
+    }
+
+    @Test
+    fun `deleting a direction removes it`() = runBlocking<Unit> {
+        installPair("ja", "en")
+        val vm = viewModel()
+        vm.bergamotReady()
+        vm.awaitState { it.directions.map { d -> d.key } == listOf("ja-en") }
+
+        vm.askDelete(bergamotDeleteId("ja-en"))
+        vm.confirmDelete()
+
+        val after = vm.awaitState { it.directions.isEmpty() }
+        assertEquals(null, after.confirmingId)
+        assertEquals(emptyList(), bergamotStore.installed.value)
+        assertEquals(0L, bergamotStore.installedBytes.value)
+    }
+
+    @Test
+    fun `deleting the library uninstalls it`() = runBlocking<Unit> {
+        val vm = viewModel()
+        vm.bergamotReady()
+
+        vm.askDelete(BERGAMOT_LIBRARY_ID)
+        vm.confirmDelete()
+
+        val after = vm.awaitState { !it.libraryInstalled }
+        assertEquals(1, bergamotRuntime.uninstalls)
+        assertEquals(false, after.restartNote)
+    }
+
+    @Test
+    fun `deleting a loaded library asks for a restart`() = runBlocking<Unit> {
+        bergamotRuntime.isLoaded = true
+        val vm = viewModel()
+        vm.bergamotReady()
+
+        vm.askDelete(BERGAMOT_LIBRARY_ID)
+        vm.confirmDelete()
+
+        assertTrue(vm.awaitState { !it.libraryInstalled }.restartNote)
+    }
+
+    @Test
+    fun `storage counts library and models`() = runBlocking<Unit> {
+        installPair("ja", "en")
+        val vm = viewModel()
+        vm.bergamotReady()
+
+        val state = vm.awaitState { it.storageBytes == 7_000_030L }
+        assertEquals("Offline translator and models", state.storageLabel)
+
+        vm.askDelete(BERGAMOT_LIBRARY_ID)
+        vm.confirmDelete()
+        assertEquals(30L, vm.awaitState { !it.libraryInstalled && it.storageBytes == 30L }.storageBytes)
+    }
+
+    @Test
+    fun `opening the page downloads nothing`() = runBlocking<Unit> {
+        val vm = viewModel()
+        vm.awaitState { it.engine == EngineKind.Ollama && it.ollamaStatus != null }
+        vm.setEngine(EngineKind.Bergamot)
+        vm.awaitState { it.engine == EngineKind.Bergamot && it.libraryInstalled }
+
+        assertEquals(emptyList(), synchronized(bergamotServer.requests) { bergamotServer.requests.toList() })
+        assertEquals(0, bergamotRuntime.installs)
+        assertEquals(0, bergamotRuntime.translates)
+        assertEquals(false, bergamotRuntime.isLoaded)
     }
 }

@@ -8,6 +8,8 @@ import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.LanguageDetector
 import com.programmersbox.kmpuiviews.translation.TranslationEngine
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotModelStore
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotRuntime
 import com.programmersbox.kmpuiviews.translation.custom.OpenAiCompatClient
 import com.programmersbox.kmpuiviews.translation.ollama.OllamaClient
 import com.programmersbox.kmpuiviews.translation.ollama.OllamaModel
@@ -33,6 +35,9 @@ import kotlin.time.TimeSource
 /** An Ollama pull in progress; [fraction] is null while Ollama doesn't report a total. */
 data class OllamaPull(val name: String, val fraction: Float?)
 
+/** An installed Bergamot direction: [key] is `ja-en`, [bytes] its files on disk. */
+data class BergamotDirectionUi(val key: String, val from: String, val to: String, val bytes: Long)
+
 sealed interface ServerCheck {
     data object Checking : ServerCheck
     data class Connected(val models: Int) : ServerCheck
@@ -55,6 +60,14 @@ data class DesktopTranslationState(
     val serverModel: String = "",
     val serverKey: String = "",
     val serverCheck: ServerCheck? = null,
+    // Built-in (Bergamot)
+    val bergamotSupported: Boolean = false,
+    val libraryInstalled: Boolean = false,
+    val libraryBytes: Long? = null,
+    val directions: List<BergamotDirectionUi> = emptyList(),
+    val modelBytes: Long = 0,
+    /** The library was deleted while loaded; its memory frees on restart. */
+    val restartNote: Boolean = false,
     // Try it
     val testInput: String = SAMPLE_TEXT,
     val detectedSource: String? = null,
@@ -72,20 +85,24 @@ data class DesktopTranslationState(
         get() = when (engine) {
             EngineKind.Ollama -> (ollamaStatus as? OllamaStatus.Connected)?.models?.sumOf { it.sizeBytes }
             EngineKind.Custom -> null
-            EngineKind.Bergamot -> null
+            EngineKind.Bergamot -> (if (libraryInstalled) libraryBytes ?: 0L else 0L) + modelBytes
         }
 
     val storageLabel: String
         get() = when (engine) {
             EngineKind.Ollama -> "Ollama models (managed by Ollama)"
             EngineKind.Custom -> "Your server's models aren't counted"
-            EngineKind.Bergamot -> ""
+            EngineKind.Bergamot -> "Offline translator and models"
         }
 }
 
 private const val SAMPLE_TEXT = "彼は静かに剣を抜き、雨の中へ踏み出した。"
 
 fun ollamaDeleteId(name: String) = "ollama:$name"
+
+fun bergamotDeleteId(key: String) = "bergamot:$key"
+
+const val BERGAMOT_LIBRARY_ID = "bergamot:library"
 
 internal fun languageName(code: String) = TranslationLanguages.byCode(code)?.englishName ?: code
 
@@ -102,6 +119,8 @@ class DesktopTranslationViewModel(
     private val server: OpenAiCompatClient,
     private val detector: LanguageDetector,
     private val notifier: InAppNotifier,
+    private val store: BergamotModelStore,
+    private val runtime: BergamotRuntime,
     private val timeSource: TimeSource = TimeSource.Monotonic,
 ) : ViewModel() {
 
@@ -119,6 +138,19 @@ class DesktopTranslationViewModel(
             .onEach { code -> _state.update { it.copy(target = code) } }
             .launchIn(viewModelScope)
         settings.ollamaModel.asFlow().onEach { m -> _state.update { it.copy(ollamaModel = m) } }.launchIn(viewModelScope)
+
+        _state.update { it.copy(bergamotSupported = runtime.isSupported, libraryBytes = runtime.libraryBytes) }
+        // Reads the models folder, so off the main thread. Nothing here downloads or loads the library.
+        viewModelScope.launch {
+            val installed = withContext(Dispatchers.IO) { store.installed }
+            installed.onEach { pairs ->
+                _state.update {
+                    it.copy(directions = pairs.map { p -> BergamotDirectionUi(p.key, p.from, p.to, p.sizeBytes) }.sortedBy { d -> d.key })
+                }
+            }.launchIn(this)
+            store.installedBytes.onEach { bytes -> _state.update { it.copy(modelBytes = bytes) } }.launchIn(this)
+        }
+        viewModelScope.launch { refreshLibrary() }
 
         viewModelScope.launch {
             _state.update {
@@ -152,7 +184,29 @@ class DesktopTranslationViewModel(
     fun confirmDelete() {
         val id = _state.value.confirmingId ?: return
         _state.update { it.copy(confirmingId = null) }
-        if (id.startsWith("ollama:")) viewModelScope.launch { deleteOllamaModel(id.removePrefix("ollama:")) }
+        when {
+            id == BERGAMOT_LIBRARY_ID -> viewModelScope.launch { deleteLibrary() }
+            id.startsWith("bergamot:") -> {
+                val key = id.removePrefix("bergamot:")
+                viewModelScope.launch { runAction("Couldn't delete $key") { store.delete(key) } }
+            }
+
+            id.startsWith("ollama:") -> viewModelScope.launch { deleteOllamaModel(id.removePrefix("ollama:")) }
+        }
+    }
+
+    // ---------- Built-in (Bergamot) ----------
+
+    private suspend fun refreshLibrary() {
+        val installed = runtime.isInstalled()
+        _state.update { it.copy(libraryInstalled = installed) }
+    }
+
+    private suspend fun deleteLibrary() {
+        runAction("Couldn't remove the offline translator") { runtime.uninstall() }
+        refreshLibrary()
+        // A loaded library stays mapped (and on Windows, on disk) until the app restarts.
+        if (!_state.value.libraryInstalled && runtime.isLoaded) _state.update { it.copy(restartNote = true) }
     }
 
     // ---------- Ollama ----------

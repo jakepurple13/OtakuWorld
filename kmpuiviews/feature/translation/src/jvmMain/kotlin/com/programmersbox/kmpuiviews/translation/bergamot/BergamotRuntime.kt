@@ -26,6 +26,9 @@ interface BergamotRuntime {
     /** Pinned download size; null when unsupported. */
     val libraryBytes: Long?
 
+    /** The library was loaded into this process in this run (a loaded file can't be freed until restart). */
+    val isLoaded: Boolean
+
     /** The installed library is the pinned one (or an override is set). */
     suspend fun isInstalled(): Boolean
 
@@ -161,6 +164,7 @@ class BergamotJniRuntime(
     /** Guards every native call and the state below. */
     private val mutex = Mutex()
     private val installMutex = Mutex()
+    @Volatile
     private var loaded = false
     private var loadFailure: TranslationUnavailable? = null
     private val models = LinkedHashMap<String, Long>(4, 0.75f, true)
@@ -179,6 +183,8 @@ class BergamotJniRuntime(
     override val isSupported: Boolean get() = asset != null || libraryOverride != null
 
     override val libraryBytes: Long? get() = asset?.bytes
+
+    override val isLoaded: Boolean get() = loaded
 
     override suspend fun isInstalled(): Boolean = withContext(io) { isInstalledNow() }
 

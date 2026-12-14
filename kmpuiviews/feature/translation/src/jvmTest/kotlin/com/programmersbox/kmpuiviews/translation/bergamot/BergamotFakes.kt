@@ -85,3 +85,34 @@ internal class FakeServer(
     fun index(cacheFile: java.io.File? = null) =
         BergamotIndex(client, cacheFile = cacheFile, recordsUrl = TEST_RECORDS_URL, attachmentBase = TEST_ATTACHMENT_BASE)
 }
+
+internal class FakeRuntime(
+    override val isSupported: Boolean = true,
+    var installed: Boolean = false,
+) : BergamotRuntime {
+    var installs = 0
+    var uninstalls = 0
+    var translates = 0
+
+    /** True after a successful load in this run; tests set it to model a library that was used. */
+    override var isLoaded: Boolean = false
+    override val libraryBytes: Long? = if (isSupported) 7_000_000L else null
+    override suspend fun isInstalled() = installed
+    override suspend fun install(onBytes: (done: Long, total: Long) -> Unit) {
+        installs++
+        onBytes(libraryBytes!!, libraryBytes)
+        installed = true
+    }
+
+    override suspend fun uninstall() {
+        uninstalls++
+        installed = false
+    }
+
+    override suspend fun translate(text: String, model: BergamotModelFiles): String {
+        translates++
+        isLoaded = true
+        return "[$text|${model.key}]"
+    }
+    override suspend fun release(directionKey: String) {}
+}
