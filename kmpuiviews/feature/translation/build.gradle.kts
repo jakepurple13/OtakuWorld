@@ -35,6 +35,7 @@ kotlin {
 
         jvmTest {
             dependencies {
+                implementation(commonLibs.ktorMock)
                 implementation(commonLibs.cmp.ui.test)
                 implementation(compose.desktop.currentOs)
             }
