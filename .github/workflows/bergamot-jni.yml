@@ -96,6 +96,11 @@ jobs:
           # The PCRE2 ExternalProject doesn't inherit CMAKE_MSVC_RUNTIME_LIBRARY; without this it builds with /MD and
           # the static-CRT (/MT) link fails with LNK2038 RuntimeLibrary mismatches. No effect off MSVC.
           sed -i.bak 's#-DBUILD_SHARED_LIBS=OFF#-DBUILD_SHARED_LIBS=OFF -DPCRE2_STATIC_RUNTIME=ON#' 3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake
+          # MSVC: PCRE2 installs its static library as pcre2-8-static.lib, so the link failed with
+          # "LNK1181: cannot open input file 'lib\pcre2-8.lib'".
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            sed -i.bak 's#pcre2-8${CMAKE_STATIC_LIBRARY_SUFFIX}#pcre2-8-static${CMAKE_STATIC_LIBRARY_SUFFIX}#' 3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake
+          fi
 
       # x86 marian needs a float GEMM: Accelerate on macOS, OpenBLAS (static) on Linux, ruy on Windows.
       - name: Install BLAS (Linux)
