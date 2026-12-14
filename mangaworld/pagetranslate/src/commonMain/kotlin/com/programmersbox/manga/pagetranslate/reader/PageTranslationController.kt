@@ -814,15 +814,17 @@ class PageTranslationController internal constructor(
                         val readAgain = url in fresh || (source == null && fromChanged && url !in readSinceFromChange)
                         runPage(url, image, source, chapterLang, target, style, readAgain)
                     }
-                    var pack: TranslatorPack? = null
+                    var previous: PageStage? = null
                     stages.transformWhile { stage ->
-                        // A pack that already timed out in this reader fails the page now, not after another wait.
+                        // A pack that already failed to download in this reader fails the page now, not after another wait.
                         if (stage is PageStage.DownloadingPack && stage.pack.id in failedPacks) {
                             emit(PageStage.Failed(packTimeoutMessage(stage.pack)))
                             return@transformWhile false
                         }
-                        if (stage is PageStage.DownloadingPack) pack = stage.pack
-                        pack?.let { if (stage is PageStage.Failed && stage.message == packTimeoutMessage(it)) failedPacks += it.id }
+                        // A retryable failure of the download itself (a stall, a network error): later pages need the same pack.
+                        val downloading = previous as? PageStage.DownloadingPack
+                        if (downloading != null && stage is PageStage.Failed && stage.retryable) failedPacks += downloading.pack.id
+                        previous = stage
                         emit(stage)
                         true
                     }.collect { stage ->

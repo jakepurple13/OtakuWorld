@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.translation.bergamot.BergamotPair
 import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
 import kotlinx.coroutines.runBlocking
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -83,11 +84,31 @@ class BergamotLanguagePacksTest {
     }
 
     @Test
-    fun `download io failure maps to retryable`() = runBlocking<Unit> {
+    fun `deleted during download says so and is retryable`() = runBlocking<Unit> {
         val packs = packs(download = { _, _ -> throw BergamotInstallDeleted("ja-en") })
         val pack = packs.missing("ja", "en")[1]
         val e = assertFailsWith<TranslatorPackUnavailable> { packs.download(pack) }
         assertTrue(e.retryable)
-        assertEquals("Couldn't download the Japanese → English model. Check your connection and retry.", e.message)
+        assertEquals("The Japanese → English model was deleted in Settings. Retry to download it again.", e.message)
+    }
+
+    @Test
+    fun `download io failure keeps its reason and is retryable`() = runBlocking<Unit> {
+        val packs = packs(download = { _, _ -> throw IOException("The downloaded model file is damaged. Try again.") })
+        val pack = packs.missing("ja", "en")[1]
+        val e = assertFailsWith<TranslatorPackUnavailable> { packs.download(pack) }
+        assertTrue(e.retryable)
+        assertEquals("Couldn't download the Japanese → English model: The downloaded model file is damaged. Try again.", e.message)
+    }
+
+    @Test
+    fun `download io failure without a reason is the generic message`() = runBlocking<Unit> {
+        listOf(IOException(), IOException(" ")).forEach { error ->
+            val packs = packs(download = { _, _ -> throw error })
+            val pack = packs.missing("ja", "en")[1]
+            val e = assertFailsWith<TranslatorPackUnavailable> { packs.download(pack) }
+            assertTrue(e.retryable)
+            assertEquals("Couldn't download the Japanese → English model. Check your connection and retry.", e.message)
+        }
     }
 }

@@ -8,6 +8,7 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.TranslatorPack
+import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
@@ -74,9 +75,12 @@ class PackDownloadTest {
     private class Packs : LanguagePacks {
         var arrived = CompletableDeferred<Unit>()
         var downloads = 0
+        /** Thrown by every download, when set. */
+        var failure: Exception? = null
         override suspend fun missing(source: String, target: String) = if (arrived.isCompleted) emptyList() else listOf(JA)
         override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) {
             downloads++
+            failure?.let { throw it }
             arrived.await()
         }
     }
@@ -175,6 +179,25 @@ class PackDownloadTest {
         runCurrent()
         assertEquals(PagePipeline.PACK_TIMEOUT.inWholeMilliseconds, currentTime)
         assertEquals(timedOut, c.pageState("p3").value)
+    }
+
+    @Test
+    fun packDownloadError_showsItsReason_andLaterPagesFailAtOnce() = runTest {
+        packs.failure = TranslatorPackUnavailable("Couldn't download the Japanese pack: HTTP 500", retryable = true)
+        val c = translated()
+        assertEquals(PageStage.Failed("Couldn't download the Japanese pack: HTTP 500"), c.pageState("p0").value)
+        // The pack is remembered as failed: the other pages don't try it again.
+        listOf("p1", "p2").forEach { assertEquals(timedOut, c.pageState(it).value, it) }
+        assertEquals(1, packs.downloads)
+        assertEquals(0L, currentTime)
+    }
+
+    @Test
+    fun nonRetryablePackError_isNotRemembered() = runTest {
+        packs.failure = TranslatorPackUnavailable("Not on this device.", retryable = false)
+        val c = translated()
+        listOf("p0", "p1", "p2").forEach { assertEquals(PageStage.Failed("Not on this device.", retryable = false), c.pageState(it).value, it) }
+        assertEquals(3, packs.downloads)
     }
 
     @Test
