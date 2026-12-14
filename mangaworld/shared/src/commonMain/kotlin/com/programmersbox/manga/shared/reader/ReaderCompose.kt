@@ -71,7 +71,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -1188,7 +1187,6 @@ fun ListView(
     itemSpacing: Dp,
     paddingValues: PaddingValues,
     imageLoaderType: ImageLoaderType,
-    colorFilter: ColorFilter? = null,
     modifier: Modifier = Modifier,
     pageModifier: @Composable (key: String) -> Modifier = { Modifier },
 ) {
@@ -1197,7 +1195,7 @@ fun ListView(
         state = listState,
         verticalArrangement = Arrangement.spacedBy(itemSpacing),
         contentPadding = paddingValues,
-    ) { reader(pageItems, readVm, imageLoaderType, colorFilter, pageModifier) }
+    ) { reader(pageItems, readVm, imageLoaderType, pageModifier) }
 }
 
 @Composable
@@ -1207,7 +1205,6 @@ fun PagerView(
     vm: ReadViewModel,
     itemSpacing: Dp,
     imageLoaderType: ImageLoaderType,
-    colorFilter: ColorFilter? = null,
     modifier: Modifier = Modifier,
     pageModifier: @Composable (key: String) -> Modifier = { Modifier },
 ) {
@@ -1227,7 +1224,6 @@ fun PagerView(
                     headers = vm.headers,
                     contentScale = ContentScale.Fit,
                     imageLoaderType = imageLoaderType,
-                    colorFilter = colorFilter
                 )
             }
 
@@ -1332,7 +1328,6 @@ private fun LazyListScope.reader(
     pageItems: List<PageItem>,
     vm: ReadViewModel,
     imageLoaderType: ImageLoaderType,
-    colorFilter: ColorFilter? = null,
     pageModifier: @Composable (key: String) -> Modifier = { Modifier },
 ) {
     val keys = pageItems.lazyKeys()
@@ -1349,7 +1344,6 @@ private fun LazyListScope.reader(
                         headers = vm.headers,
                         contentScale = ContentScale.FillWidth,
                         imageLoaderType = imageLoaderType,
-                        colorFilter = colorFilter,
                         aspectRatio = vm.aspectRatioFor(item.url),
                         onAspectRatio = { vm.recordAspectRatio(item.url, it) }
                     )

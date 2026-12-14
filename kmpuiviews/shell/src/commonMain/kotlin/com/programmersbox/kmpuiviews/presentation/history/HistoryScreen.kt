@@ -643,7 +643,6 @@ fun HistoryItem(
     onRemove: () -> Unit,
     onInfo: () -> Unit,
     modifier: Modifier = Modifier,
-    colorFilter: ColorFilter? = null,
 ) {
     val haptic = LocalHapticFeedback.current
     val currentOnRemove by rememberUpdatedState(onRemove)
@@ -714,7 +713,7 @@ fun HistoryItem(
                         placeholder = logo,
                         error = logo,
                         contentDescription = item.title,
-                        colorFilter = if (isMissing) GrayscaleFilter else colorFilter,
+                        colorFilter = if (isMissing) GrayscaleFilter else null,
                         modifier = Modifier.fillMaxSize()
                     )
                     if (isSelected) {
