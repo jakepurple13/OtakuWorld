@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.translation.ui
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.MutableTransitionState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
@@ -41,8 +42,13 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -326,31 +332,30 @@ internal fun ColumnScope.BergamotPanel(state: DesktopTranslationState, vm: Deskt
         return
     }
     SectionLabel("Downloaded")
-    val rows = state.directions.size + 1
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-        key(BERGAMOT_LIBRARY_ID) {
-            ConfirmableRow(
-                confirming = state.confirmingId == BERGAMOT_LIBRARY_ID,
-                shape = groupShape(0, rows),
-                title = "Delete the offline translator?",
-                body = "Frees ${state.libraryBytes?.let(::formatModelSize).orEmpty()}. It downloads again the next time you translate.",
-                onCancel = vm::cancelDelete,
-                onConfirm = vm::confirmDelete,
-            ) {
-                BergamotRow(
-                    title = "Offline translator",
-                    detail = if (state.libraryInstalled) state.libraryBytes?.let(::formatModelSize).orEmpty() else "Downloads on first use",
-                    deleteLabel = "Delete the offline translator".takeIf { state.libraryInstalled },
-                    onDelete = { vm.askDelete(BERGAMOT_LIBRARY_ID) },
-                )
-            }
-        }
-        state.directions.forEachIndexed { i, direction ->
-            key(direction.key) {
+        // null is the library row; the rest are the downloaded pairs.
+        AnimatedRows(listOf(null) + state.directions, key = { it?.let { d -> bergamotDeleteId(d.key) } ?: BERGAMOT_LIBRARY_ID }) { direction, i, rows ->
+            if (direction == null) {
+                ConfirmableRow(
+                    confirming = state.confirmingId == BERGAMOT_LIBRARY_ID,
+                    shape = groupShape(i, rows),
+                    title = "Delete the offline translator?",
+                    body = "Frees ${state.libraryBytes?.let(::formatModelSize).orEmpty()}. It downloads again the next time you translate.",
+                    onCancel = vm::cancelDelete,
+                    onConfirm = vm::confirmDelete,
+                ) {
+                    BergamotRow(
+                        title = "Offline translator",
+                        detail = if (state.libraryInstalled) state.libraryBytes?.let(::formatModelSize).orEmpty() else "Downloads on first use",
+                        deleteLabel = "Delete the offline translator".takeIf { state.libraryInstalled },
+                        onDelete = { vm.askDelete(BERGAMOT_LIBRARY_ID) },
+                    )
+                }
+            } else {
                 val name = "${languageName(direction.from)} → ${languageName(direction.to)}"
                 ConfirmableRow(
                     confirming = state.confirmingId == bergamotDeleteId(direction.key),
-                    shape = groupShape(i + 1, rows),
+                    shape = groupShape(i, rows),
                     title = "Delete $name?",
                     body = "Frees ${formatModelSize(direction.bytes)}. It downloads again the next time you need it.",
                     onCancel = vm::cancelDelete,
@@ -366,12 +371,56 @@ internal fun ColumnScope.BergamotPanel(state: DesktopTranslationState, vm: Deskt
             }
         }
     }
-    if (state.directions.isEmpty()) {
+    AnimatedVisibility(state.directions.isEmpty(), enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         PanelNote("Nothing downloaded yet. Models download the first time you translate.")
     }
     AnimatedVisibility(state.restartNote, enter = fadeIn() + expandVertically(), exit = fadeOut() + shrinkVertically()) {
         PanelNote("Removed. Restart the app to free its memory.")
     }
+}
+
+/**
+ * Keyed rows that expand and fade in when added, and shrink and fade out when removed. A removed row stays in its
+ * place until its exit ends. Rows there on the first frame show at once. [row] gets each row's index and the row
+ * count, leaving rows included.
+ */
+@Composable
+internal fun <T> AnimatedRows(items: List<T>, key: (T) -> String, row: @Composable (item: T, index: Int, count: Int) -> Unit) {
+    var shown by remember { mutableStateOf(items.map { key(it) to it }) }
+    var settled by remember { mutableStateOf(false) }
+    val present = items.mapTo(HashSet(), key)
+    val current = items.map { key(it) to it }
+    val rows = withLeavingRows(shown, current)
+    // Merged with the latest list, not this frame's rows, so a removal that landed in between sticks.
+    SideEffect { shown = withLeavingRows(shown, current) }
+    LaunchedEffect(Unit) { settled = true }
+    rows.forEachIndexed { i, (k, item) ->
+        key(k) {
+            val visible = remember { MutableTransitionState(!settled) }
+            visible.targetState = k in present
+            AnimatedVisibility(
+                visibleState = visible,
+                enter = expandVertically() + fadeIn(),
+                exit = shrinkVertically() + fadeOut(),
+            ) { row(item, i, rows.size) }
+            // currentState turns false only once the exit has finished.
+            if (k !in present && !visible.currentState) {
+                LaunchedEffect(Unit) { shown = shown.filterNot { it.first == k } }
+            }
+        }
+    }
+}
+
+/** [current] in order, with each row of [old] that left put back after the row it followed. */
+private fun <T> withLeavingRows(old: List<Pair<String, T>>, current: List<Pair<String, T>>): List<Pair<String, T>> {
+    val keys = current.mapTo(HashSet()) { it.first }
+    val result = current.toMutableList()
+    old.forEachIndexed { i, entry ->
+        if (entry.first in keys) return@forEachIndexed
+        val after = old.subList(0, i).lastOrNull { prev -> result.any { it.first == prev.first } }?.first
+        result.add(if (after == null) 0 else result.indexOfFirst { it.first == after } + 1, entry)
+    }
+    return result
 }
 
 @Composable
@@ -385,9 +434,11 @@ private fun BergamotRow(title: String, detail: String, deleteLabel: String?, onD
     ) {
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            AnimatedContent(detail, transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "bergamotDetail") { text ->
+                Text(text, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
         }
-        if (deleteLabel != null) {
+        AnimatedVisibility(deleteLabel != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
             IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, deleteLabel) }
         }
     }
