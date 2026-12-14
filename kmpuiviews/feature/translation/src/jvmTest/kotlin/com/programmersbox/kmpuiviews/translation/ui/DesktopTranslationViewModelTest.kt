@@ -195,6 +195,7 @@ class DesktopTranslationViewModelTest {
             "He drew his sword."
         }
         val vm = viewModel("ja", slow)
+        vm.awaitState { it.engine == EngineKind.Ollama }
         vm.setTestInput("彼は剣を抜いた。")
         vm.runTest()
 
