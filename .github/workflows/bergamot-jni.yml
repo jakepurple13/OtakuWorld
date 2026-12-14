@@ -120,8 +120,10 @@ jobs:
         run: |
           # GIT_SUBMODULE=OFF: Bergamot's CMake would otherwise update every submodule recursively (fbgemm, emsdk, ...);
           # the checkout above already has what the library needs.
+          # An absolute path; `pwd -W` gives the C:/... form native Windows tools understand (Git Bash only).
+          root=$(pwd -W 2>/dev/null || pwd)
           cmake -S otaku/native/bergamot-jni -B build \
-            -DBERGAMOT_SOURCE_DIR:PATH=translations/inference \
+            -DBERGAMOT_SOURCE_DIR="$root/translations/inference" \
             -DGIT_SUBMODULE=OFF \
             -DCMAKE_BUILD_TYPE=Release \
             -DCOMPILE_CPU=on -DCOMPILE_CUDA=off -DUSE_FBGEMM=off \
