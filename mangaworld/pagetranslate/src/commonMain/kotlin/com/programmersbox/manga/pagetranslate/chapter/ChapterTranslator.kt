@@ -167,7 +167,7 @@ class ChapterTranslator(
             var waitingFor: String? = null
             pipeline.run(url, image, source, target, pair.style, chapterLang).transformWhile { stage ->
                 if (stage is PageStage.DownloadingPack && !canDownloadPacks()) {
-                    waitingFor = stage.language
+                    waitingFor = stage.pack.id
                     return@transformWhile false
                 }
                 emit(stage)

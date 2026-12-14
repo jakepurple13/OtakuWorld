@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.reader.translate
 
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import kotlin.test.Test
@@ -39,15 +40,23 @@ class TranslateChipTest {
     }
 
     @Test
-    fun downloadingPack_namesLanguage_onIndeterminateTranslateStep() {
+    fun `DownloadingPack without bytes is indeterminate`() {
         assertEquals(
             ChipMessage("Downloading Japanese pack", ChipProgress(ChipStep.Translate)),
-            chipMessage(PageStage.DownloadingPack("ja"), 3, emptyList()),
+            chipMessage(PageStage.DownloadingPack(TranslatorPack("ja", "Japanese pack")), 3, emptyList()),
         )
-        // Unknown codes show as they are.
+        // A size without bytes done yet (or bytes without a size) stays indeterminate too.
         assertEquals(
-            ChipMessage("Downloading xx pack", ChipProgress(ChipStep.Translate)),
-            chipMessage(PageStage.DownloadingPack("xx"), 3, emptyList()),
+            ChipMessage("Downloading Offline translator", ChipProgress(ChipStep.Translate)),
+            chipMessage(PageStage.DownloadingPack(TranslatorPack("library", "Offline translator", 7_700_000)), 3, emptyList()),
+        )
+    }
+
+    @Test
+    fun `DownloadingPack with bytes shows MB`() {
+        assertEquals(
+            ChipMessage("Downloading Offline translator · 3.9 of 7.7 MB", ChipProgress(ChipStep.Translate, 0.5f)),
+            chipMessage(PageStage.DownloadingPack(TranslatorPack("library", "Offline translator", 7_700_000), 3_850_000), 3, emptyList()),
         )
     }
 

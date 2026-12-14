@@ -8,6 +8,7 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
@@ -117,11 +118,12 @@ class ChapterTranslatorTest {
     private class Packs(missing: List<String>, val hang: Boolean = false) : LanguagePacks {
         val missing = missing.toMutableList()
         val downloads = mutableListOf<String>()
-        override suspend fun missing(source: String, target: String) = missing.filter { it == source || it == target }
-        override suspend fun download(code: String) {
-            downloads += code
+        override suspend fun missing(source: String, target: String) =
+            missing.filter { it == source || it == target }.map { TranslatorPack(it, "$it pack") }
+        override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) {
+            downloads += pack.id
             if (hang) awaitCancellation()
-            missing -= code
+            missing -= pack.id
         }
     }
 

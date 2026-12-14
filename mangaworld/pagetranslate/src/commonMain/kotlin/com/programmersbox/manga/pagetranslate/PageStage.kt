@@ -12,8 +12,11 @@ sealed interface PageStage {
      * [detected] is true only when the language came from real detection on this page, not a stated or remembered one.
      */
     data class Found(val bubbles: List<Bubble>, val width: Int, val height: Int, val sourceLang: String? = null, val detected: Boolean = false) : PageStage
-    /** The translator's pack for [language] (a primary subtag, e.g. "ja") is downloading; comes before [Translating]. */
-    data class DownloadingPack(val language: String) : PageStage
+    /**
+     * The translator's [pack] is downloading; comes before [Translating]. [doneBytes] is how much
+     * has arrived, null until the download reports bytes (ML Kit never does).
+     */
+    data class DownloadingPack(val pack: TranslatorPack, val doneBytes: Long? = null) : PageStage
     /**
      * [bubbles] are being translated in order: the first [done] of [total] have their translation.
      * Emitted once at 0 and again after each bubble. Same boxes and image size as [Found].

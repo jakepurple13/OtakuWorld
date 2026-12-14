@@ -7,6 +7,7 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
@@ -45,6 +46,8 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
 
+private val JA = TranslatorPack("ja", "Japanese pack")
+
 /** Language pack downloads through the controller, with the real pipeline on virtual time. */
 class PackDownloadTest {
     private val urls = (0..5).map { "p$it" }
@@ -71,8 +74,8 @@ class PackDownloadTest {
     private class Packs : LanguagePacks {
         var arrived = CompletableDeferred<Unit>()
         var downloads = 0
-        override suspend fun missing(source: String, target: String) = if (arrived.isCompleted) emptyList() else listOf("ja")
-        override suspend fun download(code: String) {
+        override suspend fun missing(source: String, target: String) = if (arrived.isCompleted) emptyList() else listOf(JA)
+        override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) {
             downloads++
             arrived.await()
         }
@@ -160,7 +163,7 @@ class PackDownloadTest {
     @Test
     fun packTimesOut_laterPagesFailAtOnce_withoutWaitingAgain() = runTest {
         val c = translated()
-        assertEquals(PageStage.DownloadingPack("ja"), c.pageState("p0").value)
+        assertEquals(PageStage.DownloadingPack(JA), c.pageState("p0").value)
 
         timeOut()
         // One wait for the whole window, not one per page.
@@ -183,7 +186,7 @@ class PackDownloadTest {
 
         c.retry("p0")
         runCurrent()
-        assertEquals(PageStage.DownloadingPack("ja"), c.pageState("p0").value)
+        assertEquals(PageStage.DownloadingPack(JA), c.pageState("p0").value)
         assertEquals(downloads + 1, packs.downloads)
 
         packs.arrived.complete(Unit) // on Wi-Fi now
@@ -206,7 +209,7 @@ class PackDownloadTest {
         c.onPageVisible(urls, 0)
         c.toggle()
         runCurrent()
-        assertEquals(PageStage.DownloadingPack("ja"), c.pageState("p0").value)
+        assertEquals(PageStage.DownloadingPack(JA), c.pageState("p0").value)
     }
 
     @Test
@@ -215,7 +218,7 @@ class PackDownloadTest {
         // p1 is visible (no text), p2 is prefetch and waits on the pack, holding the queue.
         val c = translated(visible = 1)
         assertEquals(PageStage.NoText, c.pageState("p1").value)
-        assertEquals(PageStage.DownloadingPack("ja"), c.pageState("p2").value)
+        assertEquals(PageStage.DownloadingPack(JA), c.pageState("p2").value)
 
         // Back to p0: it runs now, not after p2's download times out.
         c.onPageVisible(urls, 0)
@@ -223,19 +226,19 @@ class PackDownloadTest {
         assertEquals(0L, currentTime)
         assertEquals(PageStage.NoText, c.pageState("p0").value)
         // p2 is still in the window: it queues again behind p0.
-        assertEquals(PageStage.DownloadingPack("ja"), c.pageState("p2").value)
+        assertEquals(PageStage.DownloadingPack(JA), c.pageState("p2").value)
     }
 
     @Test
     fun prefetchWaitingOnAPack_keepsWaiting_whenTheSameVisiblePageIsReportedAgain() = runTest {
         noText = setOf("p0")
         val c = translated()
-        assertEquals(PageStage.DownloadingPack("ja"), c.pageState("p1").value)
+        assertEquals(PageStage.DownloadingPack(JA), c.pageState("p1").value)
         val downloads = packs.downloads
 
         c.onPageVisible(urls, 0)
         runCurrent()
-        assertEquals(PageStage.DownloadingPack("ja"), c.pageState("p1").value)
+        assertEquals(PageStage.DownloadingPack(JA), c.pageState("p1").value)
         assertEquals(downloads, packs.downloads)
     }
 }

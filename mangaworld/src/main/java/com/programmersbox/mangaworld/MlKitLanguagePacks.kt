@@ -3,6 +3,8 @@ package com.programmersbox.mangaworld
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.manga.pagetranslate.LanguagePacks
+import com.programmersbox.manga.pagetranslate.TranslatorPack
+import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.sharedutils.TranslatorUtils
 
 /**
@@ -10,13 +12,13 @@ import com.programmersbox.sharedutils.TranslatorUtils
  * know are never reported missing: translating them fails with its own message.
  */
 class MlKitLanguagePacks(private val models: TranslationModelHandler) : LanguagePacks {
-    override suspend fun missing(source: String, target: String): List<String> {
+    override suspend fun missing(source: String, target: String): List<TranslatorPack> {
         if (!TranslatorUtils.isAvailable) return emptyList()
         val wanted = listOf(source, target).distinct()
             .filter { it != "en" && TranslationLanguages.byCode(it) != null }
         if (wanted.isEmpty()) return emptyList()
         val downloaded = TranslatorUtils.downloadedCodes()
-        return wanted.filter { it !in downloaded }
+        return wanted.filter { it !in downloaded }.map { TranslatorPack(it, "${packLanguageName(it)} pack") }
     }
 
     /** One look at the downloaded packs for the whole list. */
@@ -27,8 +29,8 @@ class MlKitLanguagePacks(private val models: TranslationModelHandler) : Language
     }
 
     /** The same Wi-Fi-only download the Translation models screen uses; then that screen's list is refreshed. */
-    override suspend fun download(code: String) {
-        TranslatorUtils.download(code)
+    override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) {
+        TranslatorUtils.download(pack.id)
         models.refresh()
     }
 }
