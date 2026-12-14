@@ -211,7 +211,8 @@ internal fun ColorBlindSection(
 /**
  * The thumb follows a local value so it never waits on the store. While dragging, the value is
  * saved at most every 50 ms (latest wins) so the screen re-tints live; the root animation smooths
- * the gaps. A final save happens when the drag (or key press) ends.
+ * the gaps. When the drag (or key press) ends, onValueChangeFinished saves the final value; a value
+ * still buffered from the drag is dropped then, so it can never overwrite the final one.
  */
 @Composable
 private fun StrengthSlider(
@@ -228,7 +229,8 @@ private fun StrengthSlider(
             .filterNotNull()
             .conflate()
             .collect {
-                save(it)
+                // Released while this value waited in the buffer: the final save already covers it.
+                if (dragging) save(it)
                 delay(50)
             }
     }
