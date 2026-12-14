@@ -1,6 +1,6 @@
 package com.programmersbox.kmpuiviews.translation
 
-enum class EngineKind { Ollama, Custom }
+enum class EngineKind { Bergamot, Ollama, Custom }
 
 interface TranslationEngine {
     val kind: EngineKind

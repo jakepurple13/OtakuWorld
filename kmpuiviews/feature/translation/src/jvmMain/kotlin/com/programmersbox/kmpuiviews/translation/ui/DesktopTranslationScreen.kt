@@ -150,6 +150,7 @@ fun DesktopTranslationScreen(
                             when (engine) {
                                 EngineKind.Ollama -> OllamaPanel(state, vm)
                                 EngineKind.Custom -> CustomPanel(state, vm)
+                                EngineKind.Bergamot -> Unit // Task 7 adds the panel
                             }
                         }
                     }

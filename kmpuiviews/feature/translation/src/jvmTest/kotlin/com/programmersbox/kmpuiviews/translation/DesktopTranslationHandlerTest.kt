@@ -41,6 +41,10 @@ class DesktopTranslationHandlerTest {
     fun setUp() {
         createTestDataStoreHandling()
         settings = DesktopTranslationSettings()
+        runBlocking {
+            settings.engineDefaultMigrated.set(true)
+            settings.engine.set("Ollama")
+        }
     }
 
     private fun handler(detected: String?, vararg engines: TranslationEngine) = DesktopTranslationHandler(
@@ -76,13 +80,14 @@ class DesktopTranslationHandlerTest {
     }
 
     @Test
-    fun `stored Bergamot engine falls back to Ollama`() = runBlocking {
-        settings.engine.set("Bergamot") // the engine removed from the app; old installs may still have it stored
+    fun `bergamot engine is selected by default`() = runBlocking {
+        settings.engine.clear()
+        settings.engineDefaultMigrated.clear()
+        val bergamot = FakeEngine(EngineKind.Bergamot)
         val ollama = FakeEngine(EngineKind.Ollama)
-        val custom = FakeEngine(EngineKind.Custom)
-        assertEquals("T:konnichiwa", handler("ja", ollama, custom).translate("konnichiwa"))
-        assertEquals(1, ollama.calls.size)
-        assertTrue(custom.calls.isEmpty())
+        assertEquals("T:konnichiwa", handler("ja", bergamot, ollama).translate("konnichiwa"))
+        assertEquals(1, bergamot.calls.size)
+        assertTrue(ollama.calls.isEmpty())
     }
 
     @Test

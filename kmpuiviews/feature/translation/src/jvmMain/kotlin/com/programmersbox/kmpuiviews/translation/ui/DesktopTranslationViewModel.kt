@@ -22,7 +22,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -42,7 +41,7 @@ sealed interface ServerCheck {
 
 data class DesktopTranslationState(
     val target: String = "en",
-    val engine: EngineKind = EngineKind.Ollama,
+    val engine: EngineKind = EngineKind.Bergamot,
     // Ollama
     val ollamaUrl: String = "",
     /** Null until the first check finishes. */
@@ -73,12 +72,14 @@ data class DesktopTranslationState(
         get() = when (engine) {
             EngineKind.Ollama -> (ollamaStatus as? OllamaStatus.Connected)?.models?.sumOf { it.sizeBytes }
             EngineKind.Custom -> null
+            EngineKind.Bergamot -> null
         }
 
     val storageLabel: String
         get() = when (engine) {
             EngineKind.Ollama -> "Ollama models (managed by Ollama)"
             EngineKind.Custom -> "Your server's models aren't counted"
+            EngineKind.Bergamot -> ""
         }
 }
 
@@ -110,10 +111,7 @@ class DesktopTranslationViewModel(
     private var pullJob: Job? = null
     private var testJob: Job? = null
 
-    /** An unknown stored name (e.g. the removed "Bergamot") reads as Ollama, like [DesktopTranslationHandler]. */
-    private val engineFlow: Flow<EngineKind> = settings.engine.asFlow()
-        .map { runCatching { EngineKind.valueOf(it) }.getOrDefault(EngineKind.Ollama) }
-        .distinctUntilChanged()
+    private val engineFlow: Flow<EngineKind> = settings.engineKindFlow()
 
     init {
         engineFlow.onEach { kind -> _state.update { it.copy(engine = kind) } }.launchIn(viewModelScope)

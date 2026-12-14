@@ -95,6 +95,7 @@ class DesktopTranslationViewModelTest {
         createTestDataStoreHandling()
         settings = DesktopTranslationSettings()
         runBlocking {
+            settings.engineDefaultMigrated.set(true)
             settings.engine.set(EngineKind.Ollama.name)
             settings.ollamaModel.set("qwen2.5:7b")
         }
@@ -144,11 +145,11 @@ class DesktopTranslationViewModelTest {
     }
 
     @Test
-    fun `stored Bergamot engine reads as Ollama`() = runBlocking<Unit> {
-        settings.engine.set("Bergamot") // removed engine; old installs may still have it stored
+    fun `stored Bergamot engine reads as Bergamot`() = runBlocking<Unit> {
+        settings.engine.set("Bergamot")
         val vm = viewModel()
         delay(200)
-        assertEquals(EngineKind.Ollama, vm.awaitState { it.engine == EngineKind.Ollama }.engine)
+        assertEquals(EngineKind.Bergamot, vm.awaitState { it.engine == EngineKind.Bergamot }.engine)
     }
 
     @Test

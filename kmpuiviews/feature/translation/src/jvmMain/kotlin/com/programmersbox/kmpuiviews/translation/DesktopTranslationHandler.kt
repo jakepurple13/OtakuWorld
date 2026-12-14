@@ -58,9 +58,7 @@ class DesktopTranslationHandler(
         withContext(Dispatchers.Default) { detector.detect(text) }
 
     private suspend fun selectedEngine(): TranslationEngine {
-        val kind = runCatching { EngineKind.valueOf(settings.engine.get()) }
-            .getOrDefault(EngineKind.Ollama)
-        return engines[kind]
+        return engines[settings.engineKind()]
             ?: throw TranslationUnavailable("Pick a translation engine in Settings → Translation")
     }
 
