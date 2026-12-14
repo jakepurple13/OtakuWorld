@@ -334,7 +334,7 @@ internal fun ColumnScope.BergamotPanel(state: DesktopTranslationState, vm: Deskt
     SectionLabel("Downloaded")
     Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
         // null is the library row; the rest are the downloaded pairs.
-        AnimatedRows(listOf(null) + state.directions, key = { it?.let { d -> bergamotDeleteId(d.key) } ?: BERGAMOT_LIBRARY_ID }) { direction, i, rows ->
+        AnimatedRows(listOf(null) + state.directions, key = { it?.let { d -> bergamotDeleteId(d.key) } ?: BERGAMOT_LIBRARY_ID }) { direction, i, rows, leaving ->
             if (direction == null) {
                 ConfirmableRow(
                     confirming = state.confirmingId == BERGAMOT_LIBRARY_ID,
@@ -349,6 +349,7 @@ internal fun ColumnScope.BergamotPanel(state: DesktopTranslationState, vm: Deskt
                         detail = if (state.libraryInstalled) state.libraryBytes?.let(::formatModelSize).orEmpty() else "Downloads on first use",
                         deleteLabel = "Delete the offline translator".takeIf { state.libraryInstalled },
                         onDelete = { vm.askDelete(BERGAMOT_LIBRARY_ID) },
+                        deleteEnabled = !leaving,
                     )
                 }
             } else {
@@ -366,6 +367,7 @@ internal fun ColumnScope.BergamotPanel(state: DesktopTranslationState, vm: Deskt
                         detail = formatModelSize(direction.bytes),
                         deleteLabel = "Delete $name",
                         onDelete = { vm.askDelete(bergamotDeleteId(direction.key)) },
+                        deleteEnabled = !leaving,
                     )
                 }
             }
@@ -382,10 +384,10 @@ internal fun ColumnScope.BergamotPanel(state: DesktopTranslationState, vm: Deskt
 /**
  * Keyed rows that expand and fade in when added, and shrink and fade out when removed. A removed row stays in its
  * place until its exit ends. Rows there on the first frame show at once. [row] gets each row's index and the row
- * count, leaving rows included.
+ * count, leaving rows included, and `leaving` = true while the row animates out, so it can disable its actions.
  */
 @Composable
-internal fun <T> AnimatedRows(items: List<T>, key: (T) -> String, row: @Composable (item: T, index: Int, count: Int) -> Unit) {
+internal fun <T> AnimatedRows(items: List<T>, key: (T) -> String, row: @Composable (item: T, index: Int, count: Int, leaving: Boolean) -> Unit) {
     var shown by remember { mutableStateOf(items.map { key(it) to it }) }
     var settled by remember { mutableStateOf(false) }
     val present = items.mapTo(HashSet(), key)
@@ -397,12 +399,14 @@ internal fun <T> AnimatedRows(items: List<T>, key: (T) -> String, row: @Composab
     rows.forEachIndexed { i, (k, item) ->
         key(k) {
             val visible = remember { MutableTransitionState(!settled) }
-            visible.targetState = k in present
+            val isPresent = k in present
+            // Set after composition: writing state the composition just read would recompose it again.
+            SideEffect { visible.targetState = isPresent }
             AnimatedVisibility(
                 visibleState = visible,
                 enter = expandVertically() + fadeIn(),
                 exit = shrinkVertically() + fadeOut(),
-            ) { row(item, i, rows.size) }
+            ) { row(item, i, rows.size, !isPresent) }
             // currentState turns false only once the exit has finished.
             if (k !in present && !visible.currentState) {
                 LaunchedEffect(Unit) { shown = shown.filterNot { it.first == k } }
@@ -424,7 +428,7 @@ private fun <T> withLeavingRows(old: List<Pair<String, T>>, current: List<Pair<S
 }
 
 @Composable
-private fun BergamotRow(title: String, detail: String, deleteLabel: String?, onDelete: () -> Unit) {
+private fun BergamotRow(title: String, detail: String, deleteLabel: String?, onDelete: () -> Unit, deleteEnabled: Boolean = true) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
@@ -439,7 +443,7 @@ private fun BergamotRow(title: String, detail: String, deleteLabel: String?, onD
             }
         }
         AnimatedVisibility(deleteLabel != null, enter = fadeIn() + scaleIn(), exit = fadeOut() + scaleOut()) {
-            IconButton(onClick = onDelete) { Icon(Icons.Default.Delete, deleteLabel) }
+            IconButton(onClick = onDelete, enabled = deleteEnabled) { Icon(Icons.Default.Delete, deleteLabel) }
         }
     }
 }

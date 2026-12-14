@@ -21,11 +21,13 @@ class AnimatedRowsTest {
     fun aRemovedRowStaysInPlaceUntilItsExitEnds() = runComposeUiTest {
         val items = mutableStateOf(listOf("a", "b", "c"))
         val positions = mutableMapOf<String, Pair<Int, Int>>()
+        val leaving = mutableMapOf<String, Boolean>()
         mainClock.autoAdvance = false
         setContent {
             Column {
-                AnimatedRows(items.value, key = { it }) { item, index, count ->
+                AnimatedRows(items.value, key = { it }) { item, index, count, isLeaving ->
                     positions[item] = index to count
+                    leaving[item] = isLeaving
                     Text(item)
                 }
             }
@@ -38,6 +40,8 @@ class AnimatedRowsTest {
         onNodeWithText("b").assertExists()
         assertTrue(height("b") < full, "shrinking")
         assertEquals(1 to 3, positions["b"], "keeps its place among the rows")
+        assertEquals(true, leaving["b"], "a leaving row is told, so it can disable its actions")
+        assertEquals(false, leaving["c"])
 
         mainClock.advanceTimeBy(2_000)
         onNodeWithText("b").assertDoesNotExist()
@@ -48,7 +52,7 @@ class AnimatedRowsTest {
     fun rowsOnTheFirstFrameShowAtOnce_laterOnesExpandIn() = runComposeUiTest {
         val items = mutableStateOf(listOf("a"))
         mainClock.autoAdvance = false
-        setContent { Column { AnimatedRows(items.value, key = { it }) { item, _, _ -> Text(item) } } }
+        setContent { Column { AnimatedRows(items.value, key = { it }) { item, _, _, _ -> Text(item) } } }
         mainClock.advanceTimeByFrame()
         val full = height("a")
 
@@ -64,7 +68,7 @@ class AnimatedRowsTest {
     fun aRowAddedBackWhileLeavingReturns() = runComposeUiTest {
         val items = mutableStateOf(listOf("a", "b"))
         mainClock.autoAdvance = false
-        setContent { Column { AnimatedRows(items.value, key = { it }) { item, _, _ -> Text(item) } } }
+        setContent { Column { AnimatedRows(items.value, key = { it }) { item, _, _, _ -> Text(item) } } }
         mainClock.advanceTimeByFrame()
         val full = height("b")
 
