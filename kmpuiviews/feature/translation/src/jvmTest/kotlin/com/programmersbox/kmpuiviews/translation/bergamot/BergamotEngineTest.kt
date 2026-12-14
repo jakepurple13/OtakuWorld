@@ -6,9 +6,16 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedcomponents.notifier.ProgressHandle
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.nio.file.Files
 import kotlin.test.AfterTest
@@ -73,6 +80,58 @@ class BergamotEngineTest {
         assertEquals(requests, server.requests.size)
         assertEquals(1, runtime.installs)
         assertEquals(emptyList(), notifier.events)
+    }
+
+    /** Waits until the fake server got a request for each of [files]' model attachments. */
+    private suspend fun awaitRequested(vararg files: FakeFile) = withTimeout(10_000) {
+        val wanted = files.map { TEST_ATTACHMENT_BASE + it.location }
+        while (!synchronized(server.requests) { server.requests.containsAll(wanted) }) delay(10)
+    }
+
+    private fun gateModel(from: String, to: String): Pair<FakeFile, CompletableDeferred<Unit>> {
+        val file = server.files.single { it.from == from && it.to == to && it.type == "model" }
+        return file to CompletableDeferred<Unit>().also { server.gates[file.location] = it }
+    }
+
+    @Test
+    fun `concurrent first-use translations share one banner`() = runBlocking<Unit> {
+        val (jaEn, jaEnGate) = gateModel("ja", "en")
+        val (enEs, enEsGate) = gateModel("en", "es")
+        val engine = engine(FakeRuntime())
+
+        val first = async(Dispatchers.Default) { engine.translate("a", "ja", "en") }
+        val second = async(Dispatchers.Default) { engine.translate("b", "en", "es") }
+        awaitRequested(jaEn, enEs)
+        assertEquals(1, notifier.banners.value.size)
+
+        jaEnGate.complete(Unit)
+        assertEquals("[a|ja-en]", first.await())
+        assertEquals(1, notifier.banners.value.size, "the other download is still running")
+
+        enEsGate.complete(Unit)
+        assertEquals("[b|en-es]", second.await())
+        assertEquals(listOf("open:Downloading offline translator", "close"), notifier.events)
+        assertTrue(notifier.banners.value.isEmpty())
+    }
+
+    @Test
+    fun `shared banner closes when the last download fails or is cancelled`() = runBlocking<Unit> {
+        val (jaEn, jaEnGate) = gateModel("ja", "en")
+        val (enEs, _) = gateModel("en", "es")
+        val engine = engine(FakeRuntime())
+
+        val failing = async(Dispatchers.Default) { runCatching { engine.translate("a", "ja", "en") } }
+        val cancelled = launch(Dispatchers.Default) { engine.translate("b", "en", "es") }
+        awaitRequested(jaEn, enEs)
+        assertEquals(1, notifier.banners.value.size)
+
+        jaEnGate.completeExceptionally(java.io.IOException("connection reset"))
+        assertTrue(failing.await().isFailure)
+        assertEquals(1, notifier.banners.value.size)
+
+        cancelled.cancelAndJoin()
+        assertEquals(listOf("open:Downloading offline translator", "close"), notifier.events)
+        assertTrue(notifier.banners.value.isEmpty())
     }
 
     @Test
