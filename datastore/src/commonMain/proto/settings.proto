@@ -66,6 +66,8 @@ message Settings {
   optional float nativeBlurTint = 51;
   // Mark a chapter/episode as read once its download finishes.
   bool markReadOnDownload = 52;
+  optional float colorVisionStrength = 53;
+  ColorVisionMode colorVisionMode = 54;
 }
 
 message GlobalSearchLanguageOverride {
@@ -160,8 +162,13 @@ enum MediaCheckerNetworkType {
 enum ColorBlindnessType {
   None = 0;
   Protanopia = 1;    // Red-green color blindness (red weak/missing)
-  Deuteranopia = 2; // Blue-yellow color blindness (blue weak/missing)
-  Tritanopia = 3;   // Green-blue color blindness (green weak/missing)
+  Deuteranopia = 2; // Red-green color blindness (green weak/missing)
+  Tritanopia = 3;   // Blue-yellow color blindness (blue weak/missing)
+}
+
+enum ColorVisionMode {
+  Correct = 0;
+  Simulate = 1;
 }
 
 message DetailsChapterSwipeBehaviorHandle {

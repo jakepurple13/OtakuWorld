@@ -336,6 +336,20 @@ class NewSettingsHandling(
         defaultValue = ColorBlindnessType.None
     )
 
+    @Composable
+    fun rememberColorVisionStrength() = preferences.rememberPreference(
+        key = { it.colorVisionStrength ?: COLOR_VISION_STRENGTH_DEFAULT },
+        update = { copy(colorVisionStrength = it) },
+        defaultValue = COLOR_VISION_STRENGTH_DEFAULT
+    )
+
+    @Composable
+    fun rememberColorVisionMode() = preferences.rememberPreference(
+        key = { it.colorVisionMode },
+        update = { copy(colorVisionMode = it) },
+        defaultValue = ColorVisionMode.Correct
+    )
+
     val hasMigrated = ProtoStoreHandler(
         preferences = preferences,
         key = { it.hasMigrated },
@@ -446,6 +460,7 @@ class NewSettingsHandling(
         const val NATIVE_BLUR_RADIUS_DEFAULT = 24f
         const val NATIVE_BLUR_FADE_DEFAULT = 0.5f
         const val NATIVE_BLUR_TINT_DEFAULT = 0.35f
+        const val COLOR_VISION_STRENGTH_DEFAULT = 0.7f
     }
 }
 
