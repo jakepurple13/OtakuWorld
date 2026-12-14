@@ -9,6 +9,7 @@ import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.platform.testTag
+import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.packLanguageName
 import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import com.programmersbox.manga.pagetranslate.reader.PageLanguages
@@ -183,6 +184,7 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
+    FirstRunDownloads(need.missing, need.packs)
     LemonButton(
         if (need.missing.isEmpty()) "Start" else "Next",
         onClick = {
@@ -190,6 +192,34 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
             translation.start()
         },
     )
+}
+
+/**
+ * What turning on downloads, with the total: the page models (fetched on Next), then the
+ * translator's [packs] (fetched on the first page). A pack without a size shows its name only.
+ */
+@Composable
+private fun FirstRunDownloads(missing: List<ModelFile>, packs: List<TranslatorPack>) {
+    if (missing.isEmpty() && packs.isEmpty()) return
+    val bytes = remember(missing, packs) { missing.sumOf { it.bytes } + packs.sumOf { it.bytes ?: 0L } }
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        // Only ML Kit packs (no sizes): no total to show.
+        Text(if (bytes > 0) "Downloads · ${fileSize(bytes)}" else "Downloads", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        missing.groupBy { ModelManifest.groupOf(it)?.label ?: it.name }.forEach { (label, files) ->
+            key(label) { DownloadRow(label, files.sumOf { it.bytes }) }
+        }
+        packs.forEach { pack -> key(pack.id) { DownloadRow(pack.label, pack.bytes) } }
+    }
+}
+
+@Composable
+private fun DownloadRow(label: String, bytes: Long?) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Text(label, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+        if (bytes != null) {
+            Text(fileSize(bytes), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /** Step 2: one row per missing model with its size, licence and download progress. */

@@ -72,6 +72,12 @@ private data class EngineInfo(val kind: EngineKind, val title: String, val descr
 
 private val engineInfo = listOf(
     EngineInfo(
+        EngineKind.Bergamot,
+        "Built-in",
+        "Firefox's offline translator. Downloads once per language pair, then works without internet.",
+        listOf("~55 MB per pair", "Fast", "Offline"),
+    ),
+    EngineInfo(
         EngineKind.Ollama,
         "Ollama",
         "A local LLM from your running Ollama. One model covers many languages.",
@@ -150,6 +156,7 @@ fun DesktopTranslationScreen(
                             when (engine) {
                                 EngineKind.Ollama -> OllamaPanel(state, vm)
                                 EngineKind.Custom -> CustomPanel(state, vm)
+                                EngineKind.Bergamot -> BergamotPanel(state, vm)
                             }
                         }
                     }

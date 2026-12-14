@@ -93,11 +93,19 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
         ChipProgress(ChipStep.Read),
     )
 
-    // ML Kit reports no download progress: the Translate segment runs indeterminate.
-    is PageStage.DownloadingPack -> ChipMessage(
-        "Downloading ${packLanguageName(stage.language)} pack",
-        ChipProgress(ChipStep.Translate),
-    )
+    // With a size and bytes done the Translate segment fills by bytes; otherwise (ML Kit) it runs indeterminate.
+    is PageStage.DownloadingPack -> {
+        val total = stage.pack.bytes?.takeIf { it > 0 }
+        val done = stage.doneBytes
+        if (total != null && done != null) {
+            ChipMessage(
+                "Downloading ${stage.pack.label} · ${megabytes(done)} of ${megabytes(total)} MB",
+                ChipProgress(ChipStep.Translate, (done.toFloat() / total).coerceIn(0f, 1f)),
+            )
+        } else {
+            ChipMessage("Downloading ${stage.pack.label}", ChipProgress(ChipStep.Translate))
+        }
+    }
 
     is PageStage.Translating -> ChipMessage(
         "Translating ${(stage.done + 1).coerceAtMost(stage.total)} of ${stage.total}",
@@ -128,6 +136,12 @@ internal fun chipMessage(stage: PageStage?, pageNumber: Int, readyAhead: List<In
 
     PageStage.SameLanguage -> ChipMessage("Page is already in the target language", autoHide = true)
     null -> null
+}
+
+/** [bytes] in decimal megabytes with one decimal, rounded half up: 3_850_000 -> "3.9". */
+private fun megabytes(bytes: Long): String {
+    val tenths = (bytes + 50_000) / 100_000
+    return "${tenths / 10}.${tenths % 10}"
 }
 
 /** Top-centre status chip for the visible page ([currentPage] is 0-based in [pages]). Only while translation is on. */

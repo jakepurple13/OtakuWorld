@@ -1,27 +1,43 @@
 package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 
 /**
- * The translator's offline language packs (ML Kit on Android). [PagePipeline] downloads missing
- * packs as their own step before translating. Engines without packs (desktop Ollama and Custom)
- * use [NoLanguagePacks].
+ * One download the translator needs before it can translate: an ML Kit language pack, or the
+ * offline translator's library and models on desktop. [bytes] is the download size, null when unknown.
+ */
+data class TranslatorPack(val id: String, val label: String, val bytes: Long? = null)
+
+/**
+ * The translator's offline downloads (ML Kit packs on Android, Bergamot on desktop). [PagePipeline]
+ * downloads missing packs as their own step before translating. Engines without packs (desktop
+ * Ollama and Custom) report none, or use [NoLanguagePacks].
  */
 interface LanguagePacks {
-    /** Primary subtags out of [source] and [target] whose pack isn't on the device, in that order. */
-    suspend fun missing(source: String, target: String): List<String>
+    /**
+     * What has to be downloaded to translate [source] to [target] (primary subtags), in download
+     * order. Throws [TranslatorPackUnavailable] when that can't be told or can't be done.
+     */
+    suspend fun missing(source: String, target: String): List<TranslatorPack>
 
-    /** Downloads [code]'s pack and returns once it is on the device. Throws if the download fails. */
-    suspend fun download(code: String)
+    /**
+     * Downloads [pack] and returns once it is on the device. [onBytes] gets the bytes fetched so
+     * far, when the download reports them. Throws if the download fails.
+     */
+    suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit = {})
 
     /** Primary subtags out of [codes] whose pack isn't on the device, for the reader's To list. */
     suspend fun missingOf(codes: List<String>): Set<String> = codes.filterTo(mutableSetOf()) { missing(it, it).isNotEmpty() }
 }
 
+/** A pack step that can't finish: [message] is shown on the page; [retryable] false means retrying won't help. */
+class TranslatorPackUnavailable(message: String, retryable: Boolean) : TranslatorUnavailable(message, retryable)
+
 /** Nothing to download. */
 object NoLanguagePacks : LanguagePacks {
-    override suspend fun missing(source: String, target: String): List<String> = emptyList()
-    override suspend fun download(code: String) = Unit
+    override suspend fun missing(source: String, target: String): List<TranslatorPack> = emptyList()
+    override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
     override suspend fun missingOf(codes: List<String>): Set<String> = emptySet()
 }
 
@@ -29,8 +45,9 @@ object NoLanguagePacks : LanguagePacks {
 fun packLanguageName(code: String): String = TranslationLanguages.byCode(code)?.englishName ?: code
 
 /**
- * The failure for a pack download that timed out. ML Kit downloads packs on Wi-Fi only and waits
- * silently otherwise. The reader also matches on it to fail later pages that need the same pack.
+ * The failure for a pack download that stalled. ML Kit packs (no size) download on Wi-Fi only and
+ * wait silently otherwise. The reader also matches on it to fail later pages that need the same pack.
  */
-internal fun packTimeoutMessage(code: String): String =
-    "Couldn't download the ${packLanguageName(code)} pack. It downloads on Wi-Fi only — connect to Wi-Fi and retry."
+internal fun packTimeoutMessage(pack: TranslatorPack): String =
+    if (pack.bytes == null) "Couldn't download the ${pack.label}. It downloads on Wi-Fi only — connect to Wi-Fi and retry."
+    else "Couldn't download the ${pack.label}. Check your connection and retry."

@@ -6,6 +6,8 @@ import com.programmersbox.datastore.Settings
 import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.TranslatorPack
+import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import kotlin.test.assertNotNull
@@ -826,6 +828,32 @@ class PageTranslationControllerTest {
     }
 
     @Test
+    fun firstRun_listsTheTranslatorsPacks_andNoneWhenTheyFail() = runTest {
+        val wanted = listOf(TranslatorPack("library", "Offline translator", 7_700_000), TranslatorPack("ja-en", "Japanese → English model", 30_000_000))
+        var fail = false
+        val packs = object : LanguagePacks {
+            override suspend fun missing(source: String, target: String): List<TranslatorPack> {
+                if (fail) throw TranslatorPackUnavailable("Couldn't load the offline model list. Check your connection and retry.", retryable = true)
+                return if (source == "ja" && target == "en") wanted else emptyList()
+            }
+
+            override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
+        }
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.FirstRun(source = "ja", target = "en", missing = emptyList(), packs = wanted), c.needsSetup.value)
+
+        c.dismissSetup()
+        fail = true
+        c.toggle()
+        runCurrent()
+        assertEquals(SetupNeed.FirstRun(source = "ja", target = "en", missing = emptyList()), c.needsSetup.value)
+    }
+
+    @Test
     fun firstRun_fromPickedInTheSheet_thenStart_runsAndRemembersThePick() = runTest {
         val runner = Runner()
         val prefs = seenPrefs()
@@ -1133,8 +1161,8 @@ class PageTranslationControllerTest {
     @Test
     fun packsNeeded_asksTheTranslatorsPacks() = runTest {
         val packs = object : LanguagePacks {
-            override suspend fun missing(source: String, target: String) = listOf(source).filter { it == "es" }
-            override suspend fun download(code: String) = Unit
+            override suspend fun missing(source: String, target: String) = listOf(source).filter { it == "es" }.map { TranslatorPack(it, "$it pack") }
+            override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
         }
         val c = controller(Runner(), packs = packs)
         assertEquals(setOf("es"), c.packsNeeded(listOf("en", "es", "de")))

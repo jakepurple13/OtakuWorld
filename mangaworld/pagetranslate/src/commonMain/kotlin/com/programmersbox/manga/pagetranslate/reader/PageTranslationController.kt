@@ -5,6 +5,7 @@ import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.cache.TitlePrefs
 import com.programmersbox.manga.pagetranslate.isAutoDetect
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
@@ -60,8 +61,14 @@ sealed interface SetupNeed {
     /**
      * First toggle for a title with nothing saved: confirm From ([source], null = auto-detect) and
      * To ([target]) before anything runs. [missing] models are asked for after [PageTranslationController.start].
+     * [packs] are the translator's downloads for the pair, shown with their sizes; they download on the first page.
      */
-    data class FirstRun(val source: String?, val target: String, val missing: List<ModelFile>) : SetupNeed
+    data class FirstRun(
+        val source: String?,
+        val target: String,
+        val missing: List<ModelFile>,
+        val packs: List<TranslatorPack> = emptyList(),
+    ) : SetupNeed
 }
 
 /**
@@ -405,13 +412,26 @@ class PageTranslationController internal constructor(
             val need = setupNeed(l)
             val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && need !is SetupNeed.NoReader && l.target != null
             _needsSetup.value = if (firstRun) {
-                SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty())
+                SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty(), firstRunPacks(l.source, l.target))
             } else {
                 need
             }
             if (firstRun || need != null) return@launch
             enable(l)
             persist(item, true)
+        }
+    }
+
+    /** The translator's downloads for the first-run sheet; none for auto-detect or when they can't be told. */
+    private suspend fun firstRunPacks(source: String?, target: String): List<TranslatorPack> {
+        if (source == null) return emptyList()
+        return try {
+            withContext(io) { packs.missing(source.primaryLang(), target.primaryLang()) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            println("pagetranslate: couldn't list translator packs: $e")
+            emptyList()
         }
     }
 
@@ -794,15 +814,21 @@ class PageTranslationController internal constructor(
                         val readAgain = url in fresh || (source == null && fromChanged && url !in readSinceFromChange)
                         runPage(url, image, source, chapterLang, target, style, readAgain)
                     }
-                    var pack: String? = null
+                    var previous: PageStage? = null
                     stages.transformWhile { stage ->
-                        // A pack that already timed out in this reader fails the page now, not after another wait.
-                        if (stage is PageStage.DownloadingPack && stage.language in failedPacks) {
-                            emit(PageStage.Failed(packTimeoutMessage(stage.language)))
+                        // A pack that already failed to download in this reader fails the page now, not after another wait.
+                        if (stage is PageStage.DownloadingPack && stage.pack.id in failedPacks) {
+                            emit(PageStage.Failed(packTimeoutMessage(stage.pack)))
                             return@transformWhile false
                         }
-                        if (stage is PageStage.DownloadingPack) pack = stage.language
-                        pack?.let { if (stage is PageStage.Failed && stage.message == packTimeoutMessage(it)) failedPacks += it }
+                        // The download itself failed: later pages need the same pack. Sized (offline translator) packs count
+                        // any retryable failure; ML Kit packs (no size) only the stall timeout.
+                        val downloading = (previous as? PageStage.DownloadingPack)?.pack
+                        if (downloading != null && stage is PageStage.Failed) {
+                            val failedDownload = if (downloading.bytes != null) stage.retryable else stage.message == packTimeoutMessage(downloading)
+                            if (failedDownload) failedPacks += downloading.id
+                        }
+                        previous = stage
                         emit(stage)
                         true
                     }.collect { stage ->

@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.translation
 
-enum class EngineKind { Ollama, Custom }
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
+
+enum class EngineKind { Bergamot, Ollama, Custom }
 
 interface TranslationEngine {
     val kind: EngineKind
@@ -12,4 +14,5 @@ interface TranslationEngine {
     suspend fun translate(text: String, source: String, target: String): String
 }
 
-class TranslationUnavailable(message: String) : Exception(message)
+/** A user-facing engine failure; [retryable] true when trying again may work (a server down, a timeout). */
+open class TranslationUnavailable(message: String, retryable: Boolean = false) : TranslatorUnavailable(message, retryable)

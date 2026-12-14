@@ -29,6 +29,7 @@ import com.programmersbox.kmpuiviews.utils.JvmAppLogo
 import com.programmersbox.manga.shared.downloads.DownloadedMediaHandler
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
+import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.manga.shared.mangaSharedModule
@@ -182,6 +183,8 @@ fun main(args: Array<String>) {
 
             includes(mangaSharedModule())
             includes(mihonModule)
+            // The offline translator's library and models download as the page's pack step.
+            single<LanguagePacks> { BergamotLanguagePacks(get(), get()) }
             // 文A always shows on desktop; with no engine set up, setup links to the Translation page.
             includes(
                 pageTranslateModule(

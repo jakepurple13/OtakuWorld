@@ -24,6 +24,8 @@ actual fun platformViewModels(): Module = module {
             server = get(),
             detector = get(),
             notifier = get(),
+            store = get(),
+            runtime = get(),
         )
     }
     // A settings detail pane, like the other Screen.Settings.* entries (Nav3Graph's detailEntry).

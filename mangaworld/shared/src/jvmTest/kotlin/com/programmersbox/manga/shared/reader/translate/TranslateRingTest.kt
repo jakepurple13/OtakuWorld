@@ -16,6 +16,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.reader.BubbleWork
@@ -44,7 +45,7 @@ class TranslateRingTest {
     @Test
     fun ring_found_isDashed() {
         assertEquals(RingState.Dashed, ringState(PageStage.Found(bubbles, 100, 100), 0))
-        assertEquals(RingState.Dashed, ringState(PageStage.DownloadingPack("ja"), 1))
+        assertEquals(RingState.Dashed, ringState(PageStage.DownloadingPack(TranslatorPack("ja", "Japanese pack")), 1))
     }
 
     @Test

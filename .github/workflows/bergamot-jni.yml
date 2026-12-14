@@ -1,0 +1,214 @@
+name: Bergamot JNI
+
+# Builds the Bergamot JNI library (native/bergamot-jni: a C++ shim around bergamot-translator from mozilla/translations,
+# inference/) per desktop OS, with all of Bergamot's dependencies linked statically, so each download is one file.
+# Every leg loads its library from a JVM and translates ja -> en (scripts/ci/bergamot_smoke.py) before anything is
+# published. The release is a pre-release with libbergamot_jni-<key>.<dylib|so|dll> and SHA256SUMS.
+# The desktop apps download these on first use with a pinned sha256: `pinnedBergamotLibraries` in BergamotRuntime.kt.
+#
+# Windows: MSVC (Visual Studio generator), static CRT; smoke-tested ja→en from a JVM on windows-latest.
+
+on:
+  # Pushing a bergamot-jni-* tag builds and releases that tag. This works before the workflow reaches the default
+  # branch, which workflow_dispatch needs.
+  push:
+    tags: ['bergamot-jni-*']
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'New release tag to create (at this commit); must look like bergamot-jni-1'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  # Runner CMake is 4.x, which refuses projects declaring cmake_minimum_required < 3.5 (clog, sentencepiece, pcre2).
+  # As an env var it also reaches ExternalProject sub-builds (ssplit's internal PCRE2), which -D would not.
+  CMAKE_POLICY_VERSION_MINIMUM: '3.5'
+  # Same reason: the PCRE2 ExternalProject doesn't get -DCMAKE_OSX_DEPLOYMENT_TARGET. Ignored off macOS.
+  MACOSX_DEPLOYMENT_TARGET: '12.0'
+  # The pushed tag, or the dispatch input. Validated in both jobs before use.
+  TAG: ${{ github.event_name == 'push' && github.ref_name || inputs.tag }}
+  # mozilla/translations commit whose inference/ is built (BERGAMOT_VERSION v0.6.0).
+  TRANSLATIONS_SHA: 8eada038fd45bbf6fa58a412b22f80c79887fabc
+
+jobs:
+  build:
+    name: Build ${{ matrix.key }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # static: USE_STATIC_LIBS. Linux only; on macOS it makes CMake look for .a files the SDK doesn't ship.
+          # extra: Linux and Windows send float GEMM through ruy (marian's USE_RUY_SGEMM path) instead of a system BLAS.
+          - { os: macos-latest, key: macos-arm64, arch: armv8-a, static: 'OFF', extra: '', cxxflags: '-DARM -DFMA -DSSE -flax-vector-conversions -fno-strict-aliasing', lib: libbergamot_jni.dylib, ext: dylib }
+          - { os: macos-15-intel, key: macos-x64, arch: x86-64, static: 'OFF', extra: '', cxxflags: '', lib: libbergamot_jni.dylib, ext: dylib }
+          # Oldest glibc GitHub offers, for the widest Linux compatibility.
+          - { os: ubuntu-22.04, key: linux-x64, arch: x86-64, static: 'ON', extra: '-DUSE_RUY=ON -DUSE_RUY_SGEMM=ON', cxxflags: '', lib: libbergamot_jni.so, ext: so }
+          - { os: windows-latest, key: windows-x64, arch: x86-64, static: 'OFF', extra: '-DUSE_MKL=OFF -DUSE_RUY=ON -DUSE_RUY_SGEMM=ON', cxxflags: '', lib: bergamot_jni.dll, ext: dll }
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check the tag
+        run: |
+          # The app's updater and pre-release list ignore this prefix; anything else could be mistaken for an app release.
+          [[ "$TAG" =~ ^bergamot-jni-[0-9A-Za-z.]+$ ]] || { echo "tag must look like bergamot-jni-1"; exit 1; }
+
+      - name: Check out this repo
+        uses: actions/checkout@v7
+        with:
+          path: otaku
+
+      - name: Check out mozilla/translations
+        uses: actions/checkout@v7
+        with:
+          repository: mozilla/translations
+          ref: ${{ env.TRANSLATIONS_SHA }}
+          path: translations
+
+      - name: Check out the submodules the library needs
+        working-directory: translations
+        run: |
+          git submodule update --init --depth 1 \
+            inference/3rd_party/ssplit-cpp \
+            inference/marian-fork/src/3rd_party/sentencepiece \
+            inference/marian-fork/src/3rd_party/intgemm \
+            inference/marian-fork/src/3rd_party/ruy \
+            inference/marian-fork/src/3rd_party/simd_utils
+          git -C inference/marian-fork/src/3rd_party/ruy submodule update --init --depth 1 third_party/cpuinfo
+
+      # Fixes for current compilers (found building on Apple clang 21 / macOS 26 SDK):
+      # zlib's old fdopen macro breaks the SDK's stdio.h, sentencepiece casts -1 to an enum in a constexpr,
+      # and marian builds with -Werror, which newer clang warnings (e.g. -Wvla-cxx-extension) trip.
+      - name: Patch sources
+        working-directory: translations/inference
+        run: |
+          sed -i.bak 's/^#if defined(MACOS) || defined(TARGET_OS_MAC)$/#if (defined(MACOS) || defined(TARGET_OS_MAC)) \&\& !defined(__APPLE__)/' marian-fork/src/3rd_party/zlib/zutil.h
+          sed -i.bak 's/  constexpr unicode_script::ScriptType kAnyType =/  const unicode_script::ScriptType kAnyType =/' marian-fork/src/3rd_party/sentencepiece/src/trainer_interface.cc
+          sed -i.bak 's/-Wall; -Werror;/-Wall; -Wno-error;/' marian-fork/CMakeLists.txt
+          # MSVC counterpart of -Werror.
+          sed -i.bak 's#list(APPEND ALL_WARNINGS /WX; /W4;)#list(APPEND ALL_WARNINGS /W4;)#' marian-fork/CMakeLists.txt
+          # The PCRE2 ExternalProject doesn't inherit CMAKE_MSVC_RUNTIME_LIBRARY; without this it builds with /MD and
+          # the static-CRT (/MT) link fails with LNK2038 RuntimeLibrary mismatches. No effect off MSVC.
+          sed -i.bak 's#-DBUILD_SHARED_LIBS=OFF#-DBUILD_SHARED_LIBS=OFF -DPCRE2_STATIC_RUNTIME=ON#' 3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake
+          # MSVC: PCRE2 installs its static library as pcre2-8-static.lib, so the link failed with
+          # "LNK1181: cannot open input file 'lib\pcre2-8.lib'".
+          if [ "$RUNNER_OS" = "Windows" ]; then
+            sed -i.bak 's#pcre2-8${CMAKE_STATIC_LIBRARY_SUFFIX}#pcre2-8-static${CMAKE_STATIC_LIBRARY_SUFFIX}#' 3rd_party/ssplit-cpp/cmake/FindPCRE2.cmake
+            # Without PCRE2_STATIC, pcre2.h declares the API dllimport on Windows and the link fails with
+            # "LNK2001: unresolved external symbol __imp_pcre2_compile_8" (and 9 more). (GNU sed: \n in the replacement.)
+            sed -i.bak 's/^#define PCRE2_CODE_UNIT_WIDTH 8$/#define PCRE2_CODE_UNIT_WIDTH 8\n#define PCRE2_STATIC/' 3rd_party/ssplit-cpp/src/ssplit/regex.h
+            grep -q '^#define PCRE2_STATIC$' 3rd_party/ssplit-cpp/src/ssplit/regex.h
+            # Narrow std::filebuf::open uses the ANSI code page on Windows, so a model under a non-ASCII folder
+            # (C:\Users\Jürgen\...) fails with marian's "Error opening file (2): ..." although Pathie (exists, size)
+            # found it. Open with the UTF-16 path instead.
+            sed -i.bak 's#->open(file_.string().c_str(), std::ios::in#->open(Pathie::utf8_to_utf16(file_.string()).c_str(), std::ios::in#' marian-fork/src/common/file_stream.cpp
+            grep -q 'utf8_to_utf16(file_.string())' marian-fork/src/common/file_stream.cpp
+          fi
+
+      # x86 marian needs a float GEMM: Accelerate on macOS, ruy on Linux and Windows.
+      # JDK for the JNI headers at configure time and the JVM in the smoke test.
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      # MSVC, dumpbin and the Windows SDK on PATH for the Configure, Build and Smoke test steps.
+      - name: Set up MSVC (Windows)
+        if: runner.os == 'Windows'
+        uses: ilammy/msvc-dev-cmd@v1
+        with:
+          arch: x64
+
+      - name: Configure
+        run: |
+          # GIT_SUBMODULE=OFF: Bergamot's CMake would otherwise update every submodule recursively (fbgemm, emsdk, ...);
+          # the checkout above already has what the library needs.
+          # An absolute path; `pwd -W` gives the C:/... form native Windows tools understand (Git Bash only).
+          root=$(pwd -W 2>/dev/null || pwd)
+          cmake -S otaku/native/bergamot-jni -B build \
+            -DBERGAMOT_SOURCE_DIR="$root/translations/inference" \
+            -DGIT_SUBMODULE=OFF \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCOMPILE_CPU=on -DCOMPILE_CUDA=off -DUSE_FBGEMM=off \
+            -DUSE_DOXYGEN=OFF \
+            -DBUILD_ARCH=${{ matrix.arch }} \
+            -DSSPLIT_USE_INTERNAL_PCRE2=ON \
+            -DUSE_STATIC_LIBS=${{ matrix.static }} \
+            -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0 \
+            -DCMAKE_CXX_FLAGS="${{ matrix.cxxflags }}" \
+            ${{ matrix.extra }}
+
+      - name: Build
+        run: cmake --build build --config Release --target bergamot_jni --parallel 4
+
+      - name: Package
+        run: |
+          mkdir out
+          lib=$(find build -name '${{ matrix.lib }}' -type f | head -n 1)
+          [ -n "$lib" ] || { echo "no ${{ matrix.lib }} in build/"; exit 1; }
+          cp "$lib" "out/libbergamot_jni-${{ matrix.key }}.${{ matrix.ext }}"
+          # -x: local symbols only; the three exported JNI functions must stay.
+          if [ "$RUNNER_OS" = "Linux" ]; then strip --strip-unneeded out/*; fi
+          if [ "$RUNNER_OS" = "macOS" ]; then strip -x out/*; codesign -s - -f out/*; fi
+          ls -la out
+
+      - name: Smoke test
+        run: |
+          # Windows runners may only have `python`.
+          py=python3; command -v python3 >/dev/null || py=python
+          $py -I otaku/scripts/ci/bergamot_smoke.py "out/libbergamot_jni-${{ matrix.key }}.${{ matrix.ext }}"
+
+      - name: Checksum
+        run: |
+          if command -v sha256sum >/dev/null; then sum="sha256sum"; else sum="shasum -a 256"; fi
+          (cd out && $sum -- libbergamot_jni-* | tee ../sha256-${{ matrix.key }}.txt)
+          mv sha256-${{ matrix.key }}.txt out/
+
+      - name: Upload
+        uses: actions/upload-artifact@v7
+        with:
+          name: bergamot-jni-${{ matrix.key }}
+          path: out/*
+          if-no-files-found: error
+
+  # Publishes only when all 4 legs built and passed the smoke test.
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: bergamot-jni-*
+          merge-multiple: true
+          path: assets
+
+      - name: Publish release assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [[ "$TAG" =~ ^bergamot-jni-[0-9A-Za-z.]+$ ]] || { echo "tag must look like bergamot-jni-1"; exit 1; }
+          [ "$(ls assets/sha256-*.txt | wc -l)" -eq 4 ] || { echo "expected 4 legs"; exit 1; }
+          cat assets/sha256-*.txt > assets/SHA256SUMS
+          rm assets/sha256-*.txt
+          ls -la assets
+          # Pre-release and never "Latest": /releases/latest links in the app must keep pointing at app releases.
+          # A pushed tag already exists: --verify-tag makes gh fail instead of creating a tag.
+          # A dispatch may name a new tag: it is created at the commit this run built from.
+          # The apps pin each asset's sha256, so a published release is never changed: use a new tag instead.
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists. Its assets are pinned by sha256 in the apps; push a new bergamot-jni-* tag instead of replacing them."
+            exit 1
+          fi
+          if [ "$GITHUB_EVENT_NAME" = "push" ]; then where=(--verify-tag); else where=(--target "$GITHUB_SHA"); fi
+          gh release create "$TAG" assets/* --repo "$GITHUB_REPOSITORY" "${where[@]}" \
+            --prerelease --latest=false --title "Bergamot JNI $TAG" \
+            --notes "Bergamot JNI library from mozilla/translations@${TRANSLATIONS_SHA} (inference/) and native/bergamot-jni. Used by the desktop apps' offline translation; not an app release."

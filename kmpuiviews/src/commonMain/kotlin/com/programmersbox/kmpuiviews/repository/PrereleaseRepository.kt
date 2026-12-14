@@ -26,9 +26,11 @@ class PrereleaseRepository {
         }
     }
 
+    /** App releases only: tool releases such as `bergamot-jni-*` are dropped. */
     suspend fun getReleases() = client
         .get("https://api.github.com/repos/jakepurple13/OtakuWorld/releases")
         .body<List<GitHubPrerelease>>()
+        .filterNot { it.isToolRelease }
 }
 
 @Serializable
@@ -41,7 +43,12 @@ data class GitHubPrerelease(
     @SerialName("published_at")
     val publishedAt: String,
     val name: String,
+    @SerialName("tag_name")
+    val tagName: String = "",
 ) {
+    /** Releases of tools the app downloads (e.g. `bergamot-jni-*`), not app builds. */
+    val isToolRelease: Boolean get() = tagName.startsWith("bergamot-")
+
     fun getUpdatedTime() = runCatching {
         assets
             .maxByOrNull { Instant.parse(it.updatedAt) }

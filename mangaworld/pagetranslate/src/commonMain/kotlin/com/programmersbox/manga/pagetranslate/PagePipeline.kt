@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Bubble
@@ -15,6 +16,9 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -304,12 +308,12 @@ class PagePipeline(
         // Packs download as their own step: inside translate() they wait silently, maybe forever.
         val missingPacks = guarded { packs.missing(sourceLang, targetLang.primaryLang()) }
             .getOrElse { emit(it.failed()); return }
-        for (code in missingPacks) {
-            emit(PageStage.DownloadingPack(code))
-            val downloaded = guarded { withTimeoutOrNull(PACK_TIMEOUT) { packs.download(code) } }
+        for (pack in missingPacks) {
+            emit(PageStage.DownloadingPack(pack))
+            val downloaded = guarded { downloadPack(pack) }
                 .getOrElse { emit(it.failed()); return }
-            if (downloaded == null) {
-                emit(PageStage.Failed(packTimeoutMessage(code)))
+            if (!downloaded) {
+                emit(PageStage.Failed(packTimeoutMessage(pack)))
                 return
             }
         }
@@ -353,11 +357,37 @@ class PagePipeline(
         emit(done)
     }
 
+    /**
+     * Downloads [pack], emitting [PageStage.DownloadingPack] with each byte report. False when it
+     * stalls: [PACK_TIMEOUT] passes with no report (a download that never reports gets it in all).
+     */
+    private suspend fun FlowCollector<PageStage>.downloadPack(pack: TranslatorPack): Boolean = coroutineScope {
+        val reports = Channel<Long>(Channel.CONFLATED)
+        val download = async {
+            packs.download(pack) { reports.trySend(it) }
+            reports.close()
+        }
+        while (true) {
+            val report = withTimeoutOrNull(PACK_TIMEOUT) { reports.receiveCatching() }
+            if (report == null) {
+                download.cancel()
+                return@coroutineScope false
+            }
+            val done = report.getOrNull() ?: break
+            emit(PageStage.DownloadingPack(pack, done))
+        }
+        download.await()
+        true
+    }
+
     internal companion object {
         /** Pages longer than this many times their width (or wider than tall) are long strips. */
         private const val MAX_ASPECT = 3
 
-        /** One language pack download. ML Kit waits for Wi-Fi without saying so. */
+        /**
+         * A pack download with no progress for this long fails; each byte report restarts it. ML Kit
+         * reports none, so it covers the whole download there (ML Kit waits for Wi-Fi without saying so).
+         */
         val PACK_TIMEOUT = 3.minutes
 
         /** One translate call, once the packs are on the device. Covers every engine. */
@@ -390,6 +420,8 @@ private fun Throwable.failed(): PageStage.Failed {
         is TimeoutCancellationException -> PageStage.Failed("Translation timed out.")
         is OutOfMemoryError -> PageStage.Failed("This page is too large to translate.")
         is PageTranslationUnsupported -> PageStage.Failed("Page translation isn't supported on this device.", retryable = false)
+        // Pack steps and engines (e.g. the desktop offline translator failing to start) say what went wrong.
+        is TranslatorUnavailable -> PageStage.Failed(message.orEmpty(), retryable = retryable, translatorUnavailable = !retryable)
         else -> PageStage.Failed("Couldn't translate this page.")
     }
 }

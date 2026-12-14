@@ -65,4 +65,15 @@ class ReleaseSelectionTest {
         assertEquals("nightly_2026_10_30_2", pickHigher(a, b)?.tagName)
         assertEquals("nightly_2026_10_30_2", pickHigher(b, a)?.tagName)
     }
+
+    @Test
+    fun bergamotPrereleasesAreNeverPicked() {
+        val r = listOf(
+            rel("bergamot-jni-0.1.0", true, "mangaworld-mac.yml"),
+            rel("v32.1.2", false, "mangaworld-mac.yml"),
+            rel("nightly_2026_10_30", true, "mangaworld-mac.yml"),
+        )
+        assertEquals("v32.1.2", selectStable(r, "mangaworld-mac.yml")?.tagName)
+        assertEquals("nightly_2026_10_30", selectNightly(r, "mangaworld-mac.yml")?.tagName)
+    }
 }
