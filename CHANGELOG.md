@@ -161,6 +161,16 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 
 #### New Features
 
+- **Built-in offline translator** ([#2790](https://github.com/jakepurple13/OtakuWorld/pull/2790)):
+  - Firefox's translation engine is now the default desktop translation engine. It needs no setup:
+    the translator and each language pair's models download the first time you translate, then
+    work without internet
+  - Pairs without a direct model go through English
+  - The Translation settings page has a **Built-in** card listing downloaded pairs and their sizes,
+    with Delete
+  - MangaWorld page translation shows the download in the reader chip with MB progress
+  - A working Ollama or Custom setup is kept
+  - Runs on macOS (Apple silicon and Intel), Windows x64, and Linux x64
 - **Browser-style tabs** ([#2732](https://github.com/jakepurple13/OtakuWorld/pull/2732)):
   - Each tab has its own back and forward history. Home is a pinned tab
   - Open in a new tab with ⌘/Ctrl-click, middle-click, or the right-click menu on covers and
