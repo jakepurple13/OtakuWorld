@@ -23,12 +23,6 @@ class PageModelsTest {
     }
 
     @Test
-    fun scriptFor_mapsJapaneseOnly() {
-        assertEquals(SourceScript.Japanese, scriptFor("ja"))
-        listOf("es", "zh", "en").forEach { assertEquals(SourceScript.PaddleBuiltIn, scriptFor(it)) }
-    }
-
-    @Test
     fun pixelImage_pngRoundTrip() {
         val argb = intArrayOf(0xFFFF0000.toInt(), 0xFF00FF00.toInt(), 0xFF0000FF.toInt(), 0xFFFFFFFF.toInt())
         val decoded = decodePng(PixelImage(2, 2, argb).encodePng())

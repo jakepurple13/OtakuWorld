@@ -35,14 +35,9 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.ExposedDropdownMenuAnchorType
-import androidx.compose.material3.ExposedDropdownMenuBox
-import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -51,9 +46,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -71,8 +63,6 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.SectionLab
 import com.programmersbox.kmpuiviews.presentation.components.settings.SmallChip
 import com.programmersbox.kmpuiviews.presentation.components.settings.formatModelSize
 import com.programmersbox.kmpuiviews.translation.EngineKind
-import com.programmersbox.kmpuiviews.translation.TranslationSettingsSection
-import com.programmersbox.kmpuiviews.translation.rememberTranslationSettingsSections
 import org.koin.compose.viewmodel.koinViewModel
 
 /** Two columns side by side from this width; stacked below it. */
@@ -95,12 +85,11 @@ private val engineInfo = listOf(
     ),
 )
 
-/** Settings › Integrations › Translation on desktop: target, storage, engine choice, the engine's models, and a test box. */
+/** Settings › Translation › Translation models on desktop: storage, engine choice, the engine's models, and a test box. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun DesktopTranslationScreen(
     vm: DesktopTranslationViewModel = koinViewModel(),
-    sections: List<TranslationSettingsSection> = rememberTranslationSettingsSections(),
 ) {
     val state by vm.state.collectAsStateWithLifecycle()
     RegisterPageRefresh(state.ollamaChecking, vm::checkOllama)
@@ -108,7 +97,7 @@ fun DesktopTranslationScreen(
     OtakuScaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Translation") },
+                title = { Text("Translation models") },
                 navigationIcon = { BackButton() },
             )
         },
@@ -128,10 +117,7 @@ fun DesktopTranslationScreen(
             ) {
                 val itemModifier = Modifier.widthIn(max = 960.dp).fillMaxWidth()
                 item(key = "top") {
-                    TwoUp(wide, itemModifier.animateItem()) { m ->
-                        TargetBox(state, vm::setTarget, m)
-                        StorageBox(state, m)
-                    }
+                    StorageBox(state, itemModifier.animateItem())
                 }
                 item(key = "engines") {
                     Column(itemModifier.animateItem(), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -171,9 +157,6 @@ fun DesktopTranslationScreen(
                 item(key = "try") {
                     TryIt(state, vm, wide, itemModifier.animateItem())
                 }
-                sections.forEachIndexed { i, section ->
-                    item(key = "section-$i") { section.Content(itemModifier.animateItem()) }
-                }
             }
         }
     }
@@ -206,43 +189,6 @@ private fun InfoBox(modifier: Modifier = Modifier, content: @Composable ColumnSc
 @Composable
 private fun BoxLabel(text: String) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun TargetBox(state: DesktopTranslationState, onPick: (String) -> Unit, modifier: Modifier) {
-    var expanded by remember { mutableStateOf(false) }
-    InfoBox(modifier) {
-        BoxLabel("Translate into · used everywhere")
-        ExposedDropdownMenuBox(expanded = expanded, onExpandedChange = { expanded = it }) {
-            OutlinedTextField(
-                value = languageName(state.target),
-                onValueChange = {},
-                readOnly = true,
-                singleLine = true,
-                trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded) },
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable),
-            )
-            ExposedDropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
-                state.targets.forEach { code ->
-                    DropdownMenuItem(
-                        text = { Text(languageName(code)) },
-                        onClick = {
-                            expanded = false
-                            onPick(code)
-                        },
-                    )
-                }
-            }
-        }
-        Text(
-            "Applies everywhere translation is used, like descriptions.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-    }
 }
 
 @Composable

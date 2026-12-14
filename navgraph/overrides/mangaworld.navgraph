@@ -8,3 +8,6 @@ edge DownloadRoute -> ReadViewModel.MangaReader : DownloadScreen.kt navigateToMa
 file GenericSharedManga.kt -> Settings
 
 allow-orphan ImageLoaderSettingsRoute   # registered, no row links to it
+
+# The Translation hub lists these through TranslationHubOptions.links.
+edge Settings.Translation -> MangaPageTranslationRoute : TranslationHubScreen.kt link

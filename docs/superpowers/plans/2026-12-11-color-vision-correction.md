@@ -14,7 +14,7 @@
 ## Global Constraints
 
 - `AppInfo.minimumSdk` is 28; color-filter `RenderEffect` needs API 31. Below 31: no effect, settings card disabled with "Needs Android 12 or newer". No per-image fallback.
-- Strength default **0.7** (70%), stored as `optional float colorVisionStrength = 53;`. Mode `ColorVisionMode colorVisionMode = 54;` with `Correct = 0`, `Simulate = 1`.
+- Strength default **0.7** (70%), stored as `optional float colorVisionStrength = 54;`. Mode `ColorVisionMode colorVisionMode = 55;` with `Correct = 0`, `Simulate = 1`.
 - Keep `ColorBlindnessType` enum and field 24 unchanged.
 - `None` type or strength 0 → no `RenderEffect` set at all (not an identity matrix).
 - Out of scope: sheets/dialogs/menus/popups windows, video `SurfaceView`, `animeworldtv`, DynamicShaders.
@@ -40,7 +40,7 @@
 **Interfaces:**
 - Produces: proto enum `ColorVisionMode { Correct = 0; Simulate = 1; }` (Kotlin `com.programmersbox.datastore.ColorVisionMode`); `NewSettingsHandling.rememberColorVisionStrength(): MutableState<Float>`; `NewSettingsHandling.rememberColorVisionMode(): MutableState<ColorVisionMode>`; `const val COLOR_VISION_STRENGTH_DEFAULT = 0.7f` in the same companion as `NATIVE_BLUR_RADIUS_DEFAULT`.
 
-- [ ] **Step 1:** Add `optional float colorVisionStrength = 53;` and `ColorVisionMode colorVisionMode = 54;` to `message Settings`, and the `ColorVisionMode` enum. Fix the comments on `ColorBlindnessType` (Deuteranopia: red–green, green weak; Tritanopia: blue–yellow, blue weak).
+- [ ] **Step 1:** Add `optional float colorVisionStrength = 54;` and `ColorVisionMode colorVisionMode = 55;` to `message Settings`, and the `ColorVisionMode` enum. Fix the comments on `ColorBlindnessType` (Deuteranopia: red–green, green weak; Tritanopia: blue–yellow, blue weak).
 - [ ] **Step 2:** Add the two `remember…` functions following `rememberNativeBlurRadius()` (strength: `key = { it.colorVisionStrength ?: COLOR_VISION_STRENGTH_DEFAULT }`).
 - [ ] **Step 3:** Run `./gradlew :datastore:compileKotlinJvm` → BUILD SUCCESSFUL.
 - [ ] **Step 4:** Commit `feat(datastore): color vision strength and mode settings`.

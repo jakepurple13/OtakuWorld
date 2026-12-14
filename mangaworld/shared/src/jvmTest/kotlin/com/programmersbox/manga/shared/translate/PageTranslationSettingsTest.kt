@@ -17,6 +17,9 @@ import androidx.compose.ui.test.runComposeUiTest
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
+import com.programmersbox.kmpuiviews.translation.TranslationHubOptions
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.ChapterTranslationInfo
 import com.programmersbox.manga.pagetranslate.cache.PageCache
@@ -179,7 +182,7 @@ class PageTranslationSettingsTest {
         onNodeWithText("LICENCE").assertIsDisplayed()
         onNodeWithText("10.5 MB").assertIsDisplayed()
         onNodeWithText("Used for Japanese").assertIsDisplayed()
-        onNodeWithText("Used for Chinese, Korean and Latin scripts").assertIsDisplayed()
+        onNodeWithText("Used for Chinese and Latin-script languages").assertIsDisplayed()
     }
 
     @Test
@@ -432,6 +435,18 @@ class PageTranslationSettingsTest {
         advanceUntilIdle()
         assertFalse(vm.state.value.chapterRunning)
         assertNull(vm.row("cleaner").progress)
+    }
+
+    @Test
+    fun hubOptions_chapterModeAndPageTranslationLink() {
+        val app = koinApplication { modules(module { pageTranslationSettings(table = false) }) }
+        try {
+            val options = app.koin.get<TranslationHubOptions>()
+            assertTrue(options.chapterLanguageMode)
+            assertEquals(listOf(MangaPageTranslationRoute), options.links.map { it.key })
+        } finally {
+            app.close()
+        }
     }
 
     private fun sha(b: ByteArray) = MessageDigest.getInstance("SHA-256").digest(b).joinToString("") { "%02x".format(it) }

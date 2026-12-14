@@ -7,6 +7,7 @@
 package com.programmersbox.manga.pagetranslate.onnx
 
 import ai.onnxruntime.OnnxTensor
+import ai.onnxruntime.TensorInfo
 import com.programmersbox.manga.pagetranslate.model.Box
 import com.programmersbox.manga.pagetranslate.model.Bubble
 import com.programmersbox.manga.pagetranslate.model.PixelImage
@@ -17,9 +18,6 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
-import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import java.nio.FloatBuffer
 import kotlin.math.ceil
 import kotlin.math.max
@@ -46,20 +44,29 @@ import kotlin.math.roundToInt
  */
 class PaddleReader(
     private val sessions: OnnxSessions,
-    files: List<ModelFile> = ModelManifest.paddleReader,
+    /** The CTC recogniser: Paddle's own, or a user reader's model. */
+    private val model: ModelFile,
+    /** False reads each box whole without Paddle's line detector (the reader check's one-line sample). */
+    private val findLines: Boolean = true,
+    /** The recogniser's dictionary, read on first use. */
+    dictionary: () -> List<String>,
 ) : TextReader {
 
-    private val detFile = files.first { it.name.endsWith("_det.onnx") }
-    private val recFile = files.first { it.name.endsWith("_rec.onnx") }
-    private val dictFile = files.first { it.name.endsWith(".json") }
+    /** Paddle's line detector, used with every recogniser. */
+    private val detFile = ModelManifest.paddleReader.first { it.name.endsWith("_det.onnx") }
 
-    private val dictionary: List<String> by lazy {
-        Json.decodeFromString(ListSerializer(String.serializer()), sessions.text(dictFile))
+    private val dictionary: List<String> by lazy(dictionary)
+
+    /** The recogniser's input height: the model's own when its input shape fixes one, else [HEIGHT]. */
+    private val recHeight: Int by lazy {
+        sessions.withSession(model) { graph ->
+            (graph.inputInfo.values.first().info as? TensorInfo)?.shape?.getOrNull(2)?.takeIf { it > 0 }?.toInt() ?: HEIGHT
+        }
     }
 
     override suspend fun read(image: PixelImage, bubbles: List<Bubble>): List<Bubble> = withContext(Dispatchers.Default) {
         if (bubbles.isEmpty()) return@withContext bubbles
-        val lines = try {
+        val lines = if (!findLines) emptyList() else try {
             detectLines(image)
         } catch (e: CancellationException) {
             throw e
@@ -184,14 +191,15 @@ class PaddleReader(
         return boxes.take(MAX_LINES)
     }
 
-    /** One line: crop, turn a column upright, scale to 48 px, CTC decode. */
+    /** One line: crop, turn a column upright, scale to [recHeight], CTC decode. */
     private fun readLine(source: PixelImage, box: Box, dict: List<String>): String {
         val crop = source.crop(box, minSide = 4) ?: return ""
         val upright = if (crop.height > crop.width * 1.2f) crop.rotatedCounterClockwise() else crop
-        val width = ceil(48f * upright.width / upright.height).toInt().coerceIn(MIN_REC_WIDTH, MAX_REC_WIDTH)
+        val height = recHeight
+        val width = ceil(height.toFloat() * upright.width / upright.height).toInt().coerceIn(MIN_REC_WIDTH, MAX_REC_WIDTH)
         val padded = ((width + 7) / 8) * 8
-        val pixels = upright.resized(padded, HEIGHT).argb
-        val plane = padded * HEIGHT
+        val pixels = upright.resized(padded, height).argb
+        val plane = padded * height
         val input = FloatArray(3 * plane)
         for (index in 0 until plane) {
             val color = pixels[index]
@@ -199,8 +207,8 @@ class PaddleReader(
                 input[channel * plane + index] = (((color shr (16 - channel * 8)) and 0xFF) / 255f - 0.5f) / 0.5f
             }
         }
-        val shape = longArrayOf(1, 3, HEIGHT.toLong(), padded.toLong())
-        val output = sessions.withSession(recFile) { graph ->
+        val shape = longArrayOf(1, 3, height.toLong(), padded.toLong())
+        val output = sessions.withSession(model) { graph ->
             OnnxTensor.createTensor(sessions.environment, FloatBuffer.wrap(input), shape).use { tensor ->
                 graph.run(mapOf(graph.inputNames.first() to tensor)).use { result ->
                     @Suppress("UNCHECKED_CAST")
@@ -212,28 +220,31 @@ class PaddleReader(
         return decode(output, dict)
     }
 
-    /** Greedy CTC: best class per step, repeats collapsed, blank 0 dropped. */
-    private fun decode(steps: Array<FloatArray>, dict: List<String>): String {
-        val text = StringBuilder()
-        var previous = -1
-        for (step in steps) {
-            var best = 0
-            for (index in 1 until step.size) {
-                if (step[index] > step[best]) best = index
-            }
-            if (best != 0 && best != previous) {
-                when {
-                    best <= dict.size -> text.append(dict[best - 1])
-                    // Paddle appends a space class after the dictionary.
-                    best == dict.size + 1 -> text.append(' ')
-                }
-            }
-            previous = best
-        }
-        return text.toString().trim()
-    }
-
     internal companion object {
+        /**
+         * Greedy CTC: best class per step, repeats collapsed, blank 0 dropped. Classes are blank,
+         * [dict], then a space; a [dict] already ending in a space entry reads it as any other entry.
+         */
+        fun decode(steps: Array<FloatArray>, dict: List<String>): String {
+            val text = StringBuilder()
+            var previous = -1
+            for (step in steps) {
+                var best = 0
+                for (index in 1 until step.size) {
+                    if (step[index] > step[best]) best = index
+                }
+                if (best != 0 && best != previous) {
+                    when {
+                        best <= dict.size -> text.append(dict[best - 1])
+                        // Paddle appends a space class after the dictionary.
+                        best == dict.size + 1 -> text.append(' ')
+                    }
+                }
+                previous = best
+            }
+            return text.toString().trim()
+        }
+
         /**
          * PaddleOCR's DBPostProcess unclip offset for a [width] x [height] region:
          * `area * ratio / perimeter`, applied to every side.
@@ -254,7 +265,7 @@ class PaddleReader(
         const val MIN_SIDE = 4
         const val MAX_LINES = 3000
 
-        /** The recogniser's height, and the width it accepts. */
+        /** The recogniser's height when its model doesn't fix one, and the width it accepts. */
         const val HEIGHT = 48
         const val MIN_REC_WIDTH = 64
         const val MAX_REC_WIDTH = 3200

@@ -33,6 +33,7 @@ import com.programmersbox.manga.pagetranslate.di.pageTranslateModule
 import com.programmersbox.manga.pagetranslate.di.trimPageCacheAtStart
 import com.programmersbox.manga.shared.mangaSharedModule
 import com.programmersbox.manga.shared.translate.ChapterTranslateQueue
+import com.programmersbox.manga.shared.translate.MangaPageTranslationRoute
 import com.programmersbox.manga.shared.translate.chapterTranslateRequests
 import com.programmersbox.manga.shared.translate.pageTranslationSettings
 import com.programmersbox.manga.shared.translate.TranslateQueueToolbarExtra
@@ -98,6 +99,7 @@ fun main(args: Array<String>) {
                             subclass(ImageLoaderSettingsRoute::class)
                             subclass(ReaderSettingsScreen::class)
                             subclass(PlatformSettings::class)
+                            subclass(MangaPageTranslationRoute::class)
                         }
                     },
                     // A streamed chapter needs the chapter list its click handed over; a download reads its file.
@@ -109,7 +111,7 @@ fun main(args: Array<String>) {
                     override fun keyOf(key: NavKey): TabKey? = when (key) {
                         is ReadViewModel.MangaReader -> key.mangaUrl?.let { TabKey.Chapter(it) }
                         DownloadRoute -> TabKey.Downloads
-                        PlatformSettings -> TabKey.Settings
+                        PlatformSettings, MangaPageTranslationRoute -> TabKey.Settings
                         else -> null
                     }
 

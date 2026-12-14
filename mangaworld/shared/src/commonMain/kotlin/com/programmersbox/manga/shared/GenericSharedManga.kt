@@ -47,6 +47,7 @@ import com.programmersbox.kmpuiviews.presentation.components.M3CoverCard
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.M3PlaceHolderCoverCard
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.manga.shared.translate.MangaPageTranslationRoute
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComponentState
 import com.programmersbox.kmpuiviews.presentation.tips.TapBarsDemo
@@ -113,8 +114,8 @@ abstract class GenericSharedManga(
         return requests.observeStates(chapters, mangaTitle, diskChanges)
     }
 
-    override fun translateChapters(chapters: List<KmpChapterModel>, infoModel: KmpInfoModel) {
-        chapterTranslation?.request(chapters, infoModel.title.ifBlank { infoModel.url }, infoModel.url, infoModel.source.language)
+    override fun translateChapters(chapters: List<KmpChapterModel>, infoModel: KmpInfoModel, pick: Boolean) {
+        chapterTranslation?.request(chapters, infoModel.title.ifBlank { infoModel.url }, infoModel.url, pick)
     }
 
     override fun cancelChapterTranslation(chapter: KmpChapterModel) {
@@ -128,6 +129,8 @@ abstract class GenericSharedManga(
             requests = requests,
             asDialog = chapterPromptAsDialog,
             onOpenTranslationSettings = navigationActions::translationSettings,
+            onOpenTranslationModels = navigationActions::translationModels,
+            onAddReader = { navigationActions.navigateTo(MangaPageTranslationRoute) },
         )
     }
 

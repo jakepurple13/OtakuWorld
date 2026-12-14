@@ -1,8 +1,15 @@
 package com.programmersbox.manga.pagetranslate.models
 
 import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.readers.UserReader
 
 data class ModelFile(val name: String, val bytes: Long, val sha256: String, val licence: String)
+
+/** A user reader's model, named by its path under the models dir. */
+val UserReader.modelFile: ModelFile get() = ModelFile(model, modelBytes, modelSha256, licence = "")
+
+/** A user reader's dictionary; its hash is not kept (empty: not verified). */
+val UserReader.dictionaryFile: ModelFile get() = ModelFile(dictionary, dictionaryBytes, sha256 = "", licence = "")
 
 /** One model as Settings and the first-time prompt show it: [label] over the [files] it needs. */
 data class ModelGroup(val id: String, val label: String, val files: List<ModelFile>) {
@@ -21,6 +28,8 @@ open class ModelManifestSpec(
     fun required(script: SourceScript): List<ModelFile> = when (script) {
         SourceScript.Japanese -> detector + bubbles + japaneseReader + cleaner
         SourceScript.PaddleBuiltIn -> detector + bubbles + paddleReader + cleaner
+        // A user reader replaces Paddle's recogniser only: it still reads the lines Paddle's line detector finds.
+        is SourceScript.User -> required(SourceScript.PaddleBuiltIn) + script.reader.modelFile + script.reader.dictionaryFile
     }
 
     /** Every model, in pipeline order; groups without files are left out. */

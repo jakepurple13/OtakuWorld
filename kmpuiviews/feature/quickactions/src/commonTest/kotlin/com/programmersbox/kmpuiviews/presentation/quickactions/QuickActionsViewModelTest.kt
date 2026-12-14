@@ -163,6 +163,8 @@ private class RecordingNav : NavigationActions {
     override fun sources() = Unit
     override fun integrations() = Unit
     override fun translationSettings() = Unit
+    override fun translationModels() = Unit
+    override fun navigateTo(key: androidx.navigation3.runtime.NavKey) = Unit
     override fun appearance() = Unit
     override fun colors() = Unit
     override fun behaviorSettings() = Unit

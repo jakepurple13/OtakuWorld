@@ -2,6 +2,10 @@ package com.programmersbox.manga.pagetranslate.onnx
 
 import com.programmersbox.manga.pagetranslate.model.SourceScript
 import com.programmersbox.manga.pagetranslate.models.ModelFile
+import com.programmersbox.manga.pagetranslate.models.ModelManifest
+import com.programmersbox.manga.pagetranslate.models.dictionaryFile
+import com.programmersbox.manga.pagetranslate.models.modelFile
+import com.programmersbox.manga.pagetranslate.readers.parseReaderDictionary
 import com.programmersbox.manga.pagetranslate.stage.Cleaner
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import com.programmersbox.manga.pagetranslate.stage.StageFactory
@@ -17,8 +21,15 @@ class OnnxStageFactory(
 
     override suspend fun reader(script: SourceScript): TextReader = when (script) {
         SourceScript.Japanese -> CharSpotReader(sessions)
-        SourceScript.PaddleBuiltIn -> PaddleReader(sessions)
+        SourceScript.PaddleBuiltIn -> paddleReader(
+            model = ModelManifest.paddleReader.first { it.name.endsWith("_rec.onnx") },
+            dictionary = ModelManifest.paddleReader.first { it.name.endsWith(".json") },
+        )
+        is SourceScript.User -> paddleReader(script.reader.modelFile, script.reader.dictionaryFile)
     }
+
+    private fun paddleReader(model: ModelFile, dictionary: ModelFile) =
+        PaddleReader(sessions, model) { parseReaderDictionary(dictionary.name, sessions.text(dictionary)) }
 
     override suspend fun cleaner(): Cleaner = HayaiCleaner(sessions)
 

@@ -10,14 +10,15 @@ import com.programmersbox.manga.pagetranslate.isAutoDetect
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.LetterStyle
 import com.programmersbox.manga.pagetranslate.model.PixelImage
-import com.programmersbox.manga.pagetranslate.model.SourceScript
-import com.programmersbox.manga.pagetranslate.model.scriptFor
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelStore
 import com.programmersbox.manga.pagetranslate.normalizeLang
 import com.programmersbox.manga.pagetranslate.packTimeoutMessage
 import com.programmersbox.manga.pagetranslate.primaryLang
+import com.programmersbox.manga.pagetranslate.readers.FromRow
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.statedLanguage
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -53,6 +54,9 @@ sealed interface SetupNeed {
     /** No translator is available on this build. */
     data object NoEngine : SetupNeed
 
+    /** No reader covers the source [language] (a primary subtag), or ([filesMissing]) its user reader's files are gone. */
+    data class NoReader(val language: String, val filesMissing: Boolean = false) : SetupNeed
+
     /**
      * First toggle for a title with nothing saved: confirm From ([source], null = auto-detect) and
      * To ([target]) before anything runs. [missing] models are asked for after [PageTranslationController.start].
@@ -83,6 +87,7 @@ class PageTranslationController internal constructor(
     private val retranslateBubbleAt: suspend (url: String, index: Int, target: String) -> PageStage.Done?,
     private val packs: LanguagePacks,
     private val models: ModelStore,
+    private val lookup: ReaderLookup,
     private val prefs: TitlePrefs,
     private val settings: NewSettingsHandling,
     private val scope: CoroutineScope,
@@ -102,6 +107,7 @@ class PageTranslationController internal constructor(
     constructor(
         pipeline: PagePipeline,
         models: ModelStore,
+        lookup: ReaderLookup,
         prefs: TitlePrefs,
         settings: NewSettingsHandling,
         scope: CoroutineScope,
@@ -121,6 +127,7 @@ class PageTranslationController internal constructor(
         retranslateBubbleAt = { url, index, target -> pipeline.retranslateBubble(url, index, target) },
         packs = packs,
         models = models,
+        lookup = lookup,
         prefs = prefs,
         settings = settings,
         scope = scope,
@@ -144,6 +151,9 @@ class PageTranslationController internal constructor(
 
     private val _languages = MutableStateFlow<PageLanguages?>(null)
     override val languages: StateFlow<PageLanguages?> = _languages.asStateFlow()
+
+    private val _fromRows = MutableStateFlow(lookup.fromRows())
+    override val fromRows: StateFlow<List<FromRow>> = _fromRows.asStateFlow()
 
     private val _style = MutableStateFlow<LetterStyle?>(null)
     override val style: StateFlow<LetterStyle?> = _style.asStateFlow()
@@ -216,6 +226,31 @@ class PageTranslationController internal constructor(
 
     /** Translation is on only for this reader (a translated chapter turned it on), so nothing saves it as on. */
     private var sessionOnly = false
+
+    init {
+        scope.launch {
+            lookup.readers.collect {
+                _fromRows.value = lookup.fromRows()
+                readCoveredAgain()
+            }
+        }
+    }
+
+    /**
+     * A reader was added or given more languages: [PageStage.NoReader] pages whose language a
+     * reader now reads start over, the window at once when translation is on, others when visible.
+     */
+    private suspend fun readCoveredAgain() {
+        val waiting = pages.values.mapNotNull { (it.value as? PageStage.NoReader)?.language }.toSet()
+        if (waiting.isEmpty()) return
+        val covered = withContext(io) { waiting.filter { lang -> lookup.scriptFor(lang)?.let(lookup::hasFiles) == true }.toSet() }
+        if (covered.isEmpty() || closed) return
+        for (s in pages.values) {
+            val stage = s.value
+            if (stage is PageStage.NoReader && stage.language in covered) s.value = null
+        }
+        if (_enabled.value) runWindow()
+    }
 
     override fun pageState(url: String): StateFlow<PageStage?> = state(url).asStateFlow()
 
@@ -368,7 +403,7 @@ class PageTranslationController internal constructor(
             val l = resolveLangs(title, defaultSource)
             publishLanguages(l)
             val need = setupNeed(l)
-            val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && l.target != null
+            val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && need !is SetupNeed.NoReader && l.target != null
             _needsSetup.value = if (firstRun) {
                 SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty())
             } else {
@@ -569,7 +604,7 @@ class PageTranslationController internal constructor(
         val defaultSource = defaultSource
         return flow {
             downloadLock.withLock {
-                for (script in scriptsFor(resolveLangs(title, defaultSource).source)) {
+                for (script in lookup.scriptsFor(resolveLangs(title, defaultSource).source) ?: emptyList()) {
                     var failed = false
                     models.ensure(script).collect {
                         if (it is ModelDownload.Failed) failed = true
@@ -622,7 +657,8 @@ class PageTranslationController internal constructor(
     private fun publishLanguages(l: Langs) {
         if (closed) return
         val detected = window.firstOrNull()?.let(pageLangs::get) ?: chapter?.let(chapterLangs::get)
-        _languages.value = PageLanguages(l.source, l.target, globalTarget, detected, remember)
+        val titleSource = statedLanguage(defaultSource)
+        _languages.value = PageLanguages(l.source, l.target, globalTarget, detected, remember, titleSource)
     }
 
     /**
@@ -661,6 +697,7 @@ class PageTranslationController internal constructor(
                 is PageStage.Done ->
                     if (stage.result.targetLang == target && stage.result.style == style) stale.remove(url) else stale.getOrPut(url) { stage }
                 PageStage.NoText -> if (sfxTurnedOn) s.value = null // else no text whatever the target or size
+                is PageStage.NoReader -> Unit // no reader whatever the target or style
                 PageStage.SameLanguage -> if (targetChanged) s.value = null // else still nothing to translate
                 else -> s.value = null
             }
@@ -670,10 +707,14 @@ class PageTranslationController internal constructor(
     private suspend fun setupNeed(l: Langs): SetupNeed? {
         if (!engineReady()) return SetupNeed.NoEngine
         if (l.target == null) return SetupNeed.Language
-        val missing = withContext(io) {
-            scriptsFor(l.source).flatMap { models.missing(it) }.distinctBy { it.name }
+        return withContext(io) {
+            val language = l.source?.primaryLang().orEmpty()
+            val scripts = lookup.scriptsFor(l.source) ?: return@withContext SetupNeed.NoReader(language)
+            // A user reader's files are gone: they can't be downloaded, only added again.
+            if (!scripts.all(lookup::hasFiles)) return@withContext SetupNeed.NoReader(language, filesMissing = true)
+            val missing = scripts.flatMap { models.missing(it) }.distinctBy { it.name }
+            if (missing.isEmpty()) null else SetupNeed.Models(missing)
         }
-        return if (missing.isEmpty()) null else SetupNeed.Models(missing)
     }
 
     private fun enable(l: Langs) {
@@ -819,7 +860,7 @@ class PageTranslationController internal constructor(
     }
 
     private fun PageStage?.isTerminal() = when (this) {
-        is PageStage.Done, PageStage.NoText, PageStage.SameLanguage, is PageStage.Failed -> true
+        is PageStage.Done, PageStage.NoText, is PageStage.NoReader, PageStage.SameLanguage, is PageStage.Failed -> true
         else -> false
     }
 
@@ -828,8 +869,3 @@ class PageTranslationController internal constructor(
         const val PREFETCH = 2
     }
 }
-
-/** The readers a [source] (normalized, null = auto-detect) may need; auto-detect may need either. */
-internal fun scriptsFor(source: String?): List<SourceScript> =
-    if (source == null) listOf(SourceScript.Japanese, SourceScript.PaddleBuiltIn)
-    else listOf(scriptFor(source.primaryLang()))

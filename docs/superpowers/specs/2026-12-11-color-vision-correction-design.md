@@ -62,7 +62,7 @@ easier and simpler in code.
   So this needs a small `expect`/`actual` in core (`:kmpuiviews`). iOS is opt-in and only needs to
   compile (Skiko path works there too).
 - Settings live in the protobuf `Settings` message (`datastore/src/commonMain/proto/settings.proto`).
-  The next free field number is 53. `optional` fields are already used (e.g. `nativeBlurRadius`).
+  The next free field number is 54 (53 taken by chapterLanguageMode on develop). `optional` fields are already used (e.g. `nativeBlurRadius`).
 - Configuration cache and non-transitive R classes apply as usual.
 
 ## Approaches considered
@@ -103,9 +103,9 @@ Expand the 3×3 to the 4×5 `ColorMatrix` (alpha row `0 0 0 1 0`, zero offsets).
 - Keep `ColorBlindnessType` enum and field 24 as is (existing user choices carry over). Fix the
   wrong descriptions in `GeneralSettingRows.kt` (Deuteranopia is red–green, not blue–yellow;
   Tritanopia is blue–yellow).
-- Add `optional float colorVisionStrength = 53;` Missing means the default, **70%** (builder may
+- Add `optional float colorVisionStrength = 54;` Missing means the default, **70%** (builder may
   tune after seeing it on a phone).
-- Add `ColorVisionMode colorVisionMode = 54;` with `Correct = 0`, `Simulate = 1`. Proto default is
+- Add `ColorVisionMode colorVisionMode = 55;` with `Correct = 0`, `Simulate = 1`. Proto default is
   Correct, so existing users who had a type set now get correction, not simulation. This is
   intended.
 - `NewSettingsHandling` gets `rememberColorVisionStrength()` and `rememberColorVisionMode()`

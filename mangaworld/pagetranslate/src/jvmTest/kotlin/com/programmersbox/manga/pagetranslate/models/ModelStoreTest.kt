@@ -1,6 +1,9 @@
 package com.programmersbox.manga.pagetranslate.models
 
 import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
+import com.programmersbox.manga.pagetranslate.readers.ReaderSource
+import com.programmersbox.manga.pagetranslate.readers.UserReader
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
@@ -181,5 +184,24 @@ class ModelStoreTest {
         assertFalse(store.installed(store.groups().single { it.id == "detector" }))
         assertEquals(listOf<ModelDownload>(ModelDownload.Done), store.download(reader).toList(), "installed: no refetch")
         assertEquals(1, requested.size)
+    }
+    @Test
+    fun userReaderFiles_areNeverDownloaded() = runTest {
+        val requested = mutableListOf<String>()
+        val recording = HttpClient(MockEngine { req ->
+            requested += req.url.encodedPath.substringAfterLast('/')
+            respond(bytesA, HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, bytesA.size.toString()))
+        })
+        val reader = UserReader(
+            id = "r", name = "Mine", languages = listOf("ko"), model = "readers/r/m.onnx", dictionary = "readers/r/d.txt",
+            modelBytes = 1, dictionaryBytes = 1, modelSha256 = "0123456789abcdef", source = ReaderSource.Files,
+            addedAt = 1, updatedAt = 1,
+        )
+        val store = ModelStore(recording, tmp().path, manifest)
+
+        val out = store.ensure(SourceScript.User(reader)).toList()
+        assertEquals(ModelDownload.Failed("readers/r/m.onnx", READER_FILES_MISSING), out.last())
+        assertEquals(ModelDownload.Failed("readers/r/d.txt", READER_FILES_MISSING), store.download(reader.dictionaryFile).toList().last())
+        assertEquals(listOf("a.onnx"), requested, "only the manifest's own file")
     }
 }

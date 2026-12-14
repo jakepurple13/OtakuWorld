@@ -121,10 +121,11 @@ interface KmpGenericInfo {
         mangaTitle: String,
     ): Flow<Map<String, ChapterTranslationUiState>> = flowOf(emptyMap())
 
-    /** [chapters] in the order to run. Shows the first-time prompt when needed. */
+    /** [chapters] in the order to run. Shows the prompt when needed; [pick] always shows it. */
     fun translateChapters(
         chapters: List<KmpChapterModel>,
         infoModel: KmpInfoModel,
+        pick: Boolean = false,
     ) = Unit
 
     fun cancelChapterTranslation(chapter: KmpChapterModel) = Unit

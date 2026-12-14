@@ -32,6 +32,8 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
 import com.programmersbox.manga.pagetranslate.PageStage
+import com.programmersbox.manga.pagetranslate.reader.PageLanguages
+import com.programmersbox.manga.pagetranslate.readers.FromRow
 import com.programmersbox.manga.pagetranslate.model.PageResult
 import com.programmersbox.manga.pagetranslate.models.ModelDownload
 import com.programmersbox.manga.pagetranslate.models.ModelFile
@@ -349,6 +351,7 @@ class TranslateOverlayUiTest {
                 need = SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()),
                 translation = fake,
                 onOpenTranslationSettings = {},
+                onOpenTranslationModels = {},
             )
         }
         onNodeWithText("Auto-detect").assertIsDisplayed()
@@ -366,6 +369,7 @@ class TranslateOverlayUiTest {
                 need = SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()),
                 translation = fake,
                 onOpenTranslationSettings = {},
+                onOpenTranslationModels = {},
             )
         }
         onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
@@ -381,20 +385,85 @@ class TranslateOverlayUiTest {
 
 
     @Test
-    fun setup_noEngine_linksToTranslationSettings() = runComposeUiTest {
-        var opened = 0
+    fun setup_noReader_addAReaderOpensSettings() = runComposeUiTest {
+        var added = 0
         setContent {
-            TranslateSetupContent(need = SetupNeed.NoEngine, translation = FakeTranslation(), onOpenTranslationSettings = { opened++ })
+            TranslateSetupContent(
+                need = SetupNeed.NoReader("ko"),
+                translation = FakeTranslation(),
+                onOpenTranslationSettings = {},
+                onOpenTranslationModels = {},
+                onAddReader = { added++ },
+            )
+        }
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+        onNodeWithText("Add a reader").performClick()
+        assertEquals(1, added)
+    }
+
+    @Test
+    fun chip_noReader_staysWithAddAReader() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply { state("p2").value = PageStage.NoReader("ko") }
+        var added = 0
+        setContent { TranslateStatusChip(translation = fake, pages = pages, currentPage = 2, onAddReader = { added++ }) }
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+        onNodeWithText("Add a reader").performClick()
+        assertEquals(1, added)
+        // Not auto-hidden: the action stays reachable.
+        mainClock.advanceTimeBy(5_000)
+        onNodeWithText("No reader for Korean").assertIsDisplayed()
+    }
+
+    @Test
+    fun chip_noText_onAUserReaderPage_namesTheTextFinder() = runComposeUiTest {
+        val fake = FakeTranslation(enabled = true).apply {
+            fromRows.value = fromRows.value + FromRow("ko", "Korean reader")
+            languages.value = PageLanguages("ko", "en", "en", null, true)
+            state("p2").value = PageStage.NoText
+        }
+        setContent { TranslateStatusChip(translation = fake, pages = pages, currentPage = 2) }
+        onNodeWithText(NO_TEXT_USER_READER).assertIsDisplayed()
+    }
+
+    @Test
+    fun setup_noEngine_linksToTranslationModels() = runComposeUiTest {
+        var settings = 0
+        var models = 0
+        setContent {
+            TranslateSetupContent(
+                need = SetupNeed.NoEngine,
+                translation = FakeTranslation(),
+                onOpenTranslationSettings = { settings++ },
+                onOpenTranslationModels = { models++ },
+            )
+        }
+        onNodeWithText("Open Translation models").performClick()
+        assertEquals(1, models)
+        assertEquals(0, settings)
+    }
+
+    @Test
+    fun setup_noLanguage_linksToTranslationSettings() = runComposeUiTest {
+        var settings = 0
+        var models = 0
+        setContent {
+            TranslateSetupContent(
+                need = SetupNeed.Language,
+                translation = FakeTranslation(),
+                onOpenTranslationSettings = { settings++ },
+                onOpenTranslationModels = { models++ },
+            )
         }
         onNodeWithText("Open Translation settings").performClick()
-        assertEquals(1, opened)
+        assertEquals(1, settings)
+        assertEquals(0, models)
     }
 
     @Test
     fun setup_models_listsFilesWithSizeAndLicence() = runComposeUiTest {
         val files = listOf(ModelFile("det.onnx", 10_502_045, "x", "GPL-3.0"), ModelFile("clean.onnx", 9_198_267, "x", "Apache-2.0"))
         setContent {
-            TranslateSetupContent(need = SetupNeed.Models(files), translation = FakeTranslation(), onOpenTranslationSettings = {})
+            TranslateSetupContent(need = SetupNeed.Models(files), translation = FakeTranslation(), onOpenTranslationSettings = {}, onOpenTranslationModels = {})
         }
         onNodeWithText("det.onnx").assertIsDisplayed()
         onNodeWithText("10.5 MB · GPL-3.0").assertIsDisplayed()

@@ -145,17 +145,18 @@ class WorkManagerChapterTranslateQueue(
         scope.launch { cancelNow(chapterUrl) }
     }
 
-    /** [cancel], returning once the chapter is out of the FIFO and its work is cancelled. */
-    suspend fun cancelNow(chapterUrl: String) {
+    /** [cancel], returning once the chapter is out of the FIFO, its work is cancelled and its running translation has ended. */
+    override suspend fun cancelNow(chapterUrl: String) {
         notifications.cancel(TranslateChapterWorker.resultNotificationId(chapterUrl))
-        val removed = store.edit {
+        val (removed, stopped) = store.edit {
             val entry = entries.find { it.chapterUrl == chapterUrl }
             entries = entries.withoutChapter(chapterUrl)
-            stopCurrent(chapterUrl)
-            entry
+            entry to stopCurrent(chapterUrl)
         }
         // This request's download and mark-ready work; a separate download of the chapter stays.
         removed?.let { workManager.cancelAllWorkByTag(TranslateChapterWorker.runTag(it.runId)) }
+        // Outside the store lock: the stopping chapter writes its end through the store.
+        stopped?.join()
     }
 
     override fun clearFinished() {

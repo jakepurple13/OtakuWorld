@@ -24,8 +24,6 @@ data class TranslationSheetState(
     val downloaded: List<TranslationModel>, // Downloaded, required first, then by name
     val notDownloaded: List<TranslationModel>, // filtered by query
     val totalBytes: Long,
-    val pickerOpen: Boolean,
-    val pickerLanguages: List<TranslationModel>, // all, filtered by query
     val query: String,
     val confirmingCode: String?,
     val selecting: Boolean,
@@ -35,7 +33,6 @@ data class TranslationSheetState(
 )
 
 private data class UiState(
-    val pickerOpen: Boolean = false,
     val query: String = "",
     val confirmingCode: String? = null,
     val selecting: Boolean = false,
@@ -74,8 +71,6 @@ class TranslationViewModel(
             downloaded = downloaded,
             notDownloaded = models.filter { it.state !is ModelState.Downloaded && it.matches() },
             totalBytes = downloaded.sumOf { it.sizeBytes ?: 0L },
-            pickerOpen = ui.pickerOpen,
-            pickerLanguages = models.filter { it.matches() },
             query = ui.query,
             confirmingCode = ui.confirmingCode,
             selecting = ui.selecting,
@@ -92,8 +87,6 @@ class TranslationViewModel(
             downloaded = emptyList(),
             notDownloaded = emptyList(),
             totalBytes = 0L,
-            pickerOpen = false,
-            pickerLanguages = emptyList(),
             query = "",
             confirmingCode = null,
             selecting = false,
@@ -124,28 +117,6 @@ class TranslationViewModel(
         .filter { it.state is ModelState.Downloaded && !it.required }
         .map { it.language.code }
         .toSet()
-
-    /** Leaves select mode and drops any open confirm, so one back press returns from the picker. */
-    fun openPicker() = ui.update {
-        it.copy(
-            pickerOpen = true,
-            query = "",
-            selecting = false,
-            selected = emptySet(),
-            confirmingBulk = false,
-            confirmingCode = null,
-        )
-    }
-    fun closePicker() = ui.update { it.copy(pickerOpen = false, query = "") }
-
-    fun setTarget(code: String) {
-        ui.update { it.copy(pickerOpen = false, query = "") }
-        viewModelScope.launch { settings.translationTargetLanguage.set(code) }
-        val model = handler.models.value.firstOrNull { it.language.code == code }
-        if (model != null && model.state !is ModelState.Downloaded && model.state !is ModelState.Downloading) {
-            handler.download(code)
-        }
-    }
 
     fun askDelete(code: String) {
         if (code !in selectableCodes()) return
@@ -198,7 +169,6 @@ class TranslationViewModel(
         when {
             s.confirmingBulk -> cancelBulkDelete()
             s.selecting -> exitSelect()
-            s.pickerOpen -> closePicker()
             s.confirmingCode != null -> cancelDelete()
             else -> return false
         }

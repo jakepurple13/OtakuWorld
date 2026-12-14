@@ -16,16 +16,22 @@ class PageStores(val cache: PageCache) {
     private fun storeFor(pageUrl: String, target: String): ChapterStore? =
         ChapterStore.forPage(pageUrl)?.takeIf { it.info()?.target == target }
 
-    fun get(pageUrl: String, target: String): PageStage.Done? =
-        (storeFor(pageUrl, target)?.cache ?: cache).get(pageUrl, target)
+    /**
+     * [current]: whether an app-cache page still counts (read by the reader its language uses now);
+     * a chapter store's pages are kept whatever read them.
+     */
+    fun get(pageUrl: String, target: String, current: (PageResult) -> Boolean = { true }): PageStage.Done? {
+        storeFor(pageUrl, target)?.let { return it.cache.get(pageUrl, target) }
+        return cache.get(pageUrl, target)?.takeIf { current(it.result) }
+    }
 
     /**
      * The page's reading from the app cache or its chapter store: the one holding [target] (the
-     * target on screen, null = any), else the most recently used.
+     * target on screen, null = any), else the most recently used. [current] as in [get].
      */
-    fun reading(pageUrl: String, target: String?): Pair<PageResult, PixelImage>? {
+    fun reading(pageUrl: String, target: String?, current: (PageResult) -> Boolean = { true }): Pair<PageResult, PixelImage>? {
         val held = listOfNotNull(cache, ChapterStore.forPage(pageUrl)?.cache)
-            .mapNotNull { c -> c.storedResult(pageUrl)?.let { c to it.targetLang } }
+            .mapNotNull { c -> c.storedResult(pageUrl)?.takeIf { c !== cache || current(it) }?.let { c to it.targetLang } }
         return held.filter { it.second == target }.ifEmpty { held }
             .sortedByDescending { it.first.lastUsed(pageUrl) }
             .firstNotNullOfOrNull { it.first.reading(pageUrl) }

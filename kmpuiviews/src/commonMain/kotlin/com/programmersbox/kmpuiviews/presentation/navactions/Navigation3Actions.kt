@@ -214,6 +214,7 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
     override fun sources() = navigate(Screen.Settings.Sources)
     override fun integrations() = navigate(Screen.Settings.Integrations)
     override fun translationSettings() = navigate(Screen.Settings.Translation)
+    override fun translationModels() = navigate(Screen.Settings.TranslationModels)
     override fun appearance() = navigate(Screen.Settings.Appearance)
     override fun colors() = navigate(Screen.ThemeSettings)
     override fun behaviorSettings() = navigate(Screen.Settings.Behavior)
@@ -287,8 +288,8 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
         navBackStack.removeFromAll(route)
     }
 
-    override fun navigateTo(route: NavKey) {
-        navigate(route)
+    override fun navigateTo(key: NavKey) {
+        navigate(key)
     }
 
     override fun onBack() {

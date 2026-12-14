@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate.models
 
 import com.programmersbox.manga.pagetranslate.model.SourceScript
+import com.programmersbox.manga.pagetranslate.readers.READER_FILES_MISSING
 import io.ktor.client.HttpClient
 import io.ktor.client.request.prepareGet
 import io.ktor.client.statement.bodyAsChannel
@@ -55,6 +56,11 @@ class ModelStore(
 
     /** Streams [file] into place; false after emitting Failed. */
     private suspend fun FlowCollector<ModelDownload>.fetch(file: ModelFile): Boolean {
+        // A user reader's files come from the user, never from [baseUrl].
+        if (file.name.startsWith("readers/")) {
+            emit(ModelDownload.Failed(file.name, READER_FILES_MISSING))
+            return false
+        }
         val target = path(file)
         val part = "$target.part"
         try {

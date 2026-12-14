@@ -26,3 +26,6 @@ internal expect fun lastModified(path: String): Long
 
 /** Names of the directories directly in [dir]; empty when it does not exist. */
 internal expect fun listDirNames(dir: String): List<String>
+
+/** Runs [block] holding [lock]'s monitor, so blocking writes from several threads happen one at a time. */
+internal expect fun <T> synchronizedOn(lock: Any, block: () -> T): T

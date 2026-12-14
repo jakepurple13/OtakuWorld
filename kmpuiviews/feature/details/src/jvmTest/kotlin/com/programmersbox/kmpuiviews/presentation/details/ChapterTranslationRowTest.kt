@@ -20,6 +20,12 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
+import com.programmersbox.kmpuiviews.presentation.components.CHAPTER_TRANSLATE_BADGE_TAG
+import com.programmersbox.kmpuiviews.presentation.components.CHAPTER_TRANSLATE_RING_TAG
+import com.programmersbox.kmpuiviews.presentation.components.ChapterTrailingStatus
+import com.programmersbox.kmpuiviews.presentation.components.TranslateAmber
+import com.programmersbox.kmpuiviews.presentation.components.TranslateLemon
+import com.programmersbox.kmpuiviews.presentation.components.translateArcColor
 import com.programmersbox.kmpuiviews.testing.FakeKmpGenericInfo
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
@@ -64,7 +70,7 @@ class ChapterTranslationRowTest {
 
     private fun actions(
         selection: ChapterSelectionActions = ChapterSelectionActions(),
-        onTranslate: (List<KmpChapterModel>) -> Unit = {},
+        onTranslate: (List<KmpChapterModel>, Boolean) -> Unit = { _, _ -> },
         onCancelTranslate: (KmpChapterModel) -> Unit = {},
     ) = DetailsActions(
         onClick = {},
@@ -222,7 +228,7 @@ class ChapterTranslationRowTest {
         val selected = mutableStateSetOf(chapters[3].url, chapters[1].url)
         val detailsActions = actions(
             selection = ChapterSelectionActions(selectedUrls = selected, onClear = { selected.clear() }),
-            onTranslate = { genericInfo.translateChapters(it, info) },
+            onTranslate = { it, pick -> genericInfo.translateChapters(it, info, pick) },
             onCancelTranslate = genericInfo::cancelChapterTranslation,
         )
         setContent {
@@ -250,7 +256,7 @@ class ChapterTranslationRowTest {
         val selected = mutableStateSetOf(chapters[0].url, chapters[2].url)
         val detailsActions = actions(
             selection = ChapterSelectionActions(selectedUrls = selected, onClear = { selected.clear() }),
-            onTranslate = { genericInfo.translateChapters(it, info) },
+            onTranslate = { it, pick -> genericInfo.translateChapters(it, info, pick) },
             onCancelTranslate = genericInfo::cancelChapterTranslation,
         )
         setContent {
@@ -336,7 +342,7 @@ class ChapterTranslationRowTest {
         val calls = mutableListOf<String>()
         val tabs = rowWithTabs(
             canTranslate = true,
-            actions = actions(onTranslate = { list -> calls += "this:" + list.joinToString { it.name } })
+            actions = actions(onTranslate = { list, _ -> calls += "this:" + list.joinToString { it.name } })
                 .copy(onTranslateNext = { calls += "next:" + it.name }),
         )
 

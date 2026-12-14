@@ -11,6 +11,8 @@ import ai.onnxruntime.OrtSession
 import com.programmersbox.manga.pagetranslate.model.PixelImage
 import com.programmersbox.manga.pagetranslate.models.ModelFile
 import com.programmersbox.manga.pagetranslate.models.ModelManifest
+import com.programmersbox.manga.pagetranslate.readers.ReaderLookup
+import com.programmersbox.manga.pagetranslate.readers.UserReaderStore
 import com.programmersbox.manga.pagetranslate.stage.Letterer
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.test.runTest
@@ -62,7 +64,8 @@ class OnnxSessionsTest {
             override fun clear() = Unit
         }
         val cache = PageCache(createTempDirectory("osn").toFile().also { it.deleteOnExit() }.absolutePath)
-        val pipeline = PagePipeline(OnnxStageFactory(sessions, letterer), translator, PageStores(cache))
+        val readers = UserReaderStore(createTempDirectory("osn-readers").toFile().also { it.deleteOnExit() }.absolutePath)
+        val pipeline = PagePipeline(OnnxStageFactory(sessions, letterer), translator, PageStores(cache), ReaderLookup(readers))
 
         val out = pipeline.run("u", PixelImage(4, 4, IntArray(16) { -1 }), "ja", "en").toList()
 

@@ -186,7 +186,6 @@
     <string name="notifyAtTime">Notify At…</string>
     <string name="willNotifyAt">Will Notify at %1$s</string>
 
-    <string name="viewTranslationModels">View Translation Models</string>
     <string name="chooseModelToDelete">Choose a Model to Delete</string>
     <string name="add_to_list">Add to List</string>
     <string name="added_to_list">Added to %1$s</string>

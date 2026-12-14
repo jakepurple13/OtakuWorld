@@ -136,6 +136,10 @@ import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
+import com.programmersbox.kmpuiviews.presentation.components.ChapterTrailingStatus
+import com.programmersbox.kmpuiviews.presentation.components.TranslateLemon
+import com.programmersbox.kmpuiviews.presentation.components.statusLine
+import com.programmersbox.kmpuiviews.presentation.components.translateArcColor
 import com.programmersbox.kmpuiviews.motion.LocalNavStaggerPlayed
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.utils.TabMenuEntry
@@ -373,7 +377,7 @@ private fun DetailsScreenInternal(
                                 onDeleteDownload = { model ->
                                     genericInfo.deleteDownloadedChapter(model, infoModel)
                                 },
-                                onTranslate = { chapters -> genericInfo.translateChapters(chapters, infoModel) },
+                                onTranslate = { chapters, pick -> genericInfo.translateChapters(chapters, infoModel, pick) },
                                 onTranslateNext = { from ->
                                     val next = nextChaptersToTranslate(target.info.chapters, from, details.translationStates)
                                     if (next.isEmpty()) notifier.info("Those chapters are already translated")
@@ -474,7 +478,7 @@ data class DetailsActions(
     val bookmarkedChapterUrls: Set<String> = emptySet(),
     val selection: ChapterSelectionActions = ChapterSelectionActions(),
     /** Translates whole chapters, in the order given. */
-    val onTranslate: (List<KmpChapterModel>) -> Unit = {},
+    val onTranslate: (List<KmpChapterModel>, pick: Boolean) -> Unit = { _, _ -> },
     val onCancelTranslate: (KmpChapterModel) -> Unit = {},
     /** Translates this chapter and the next ones in reading order; the screen picks which. */
     val onTranslateNext: (KmpChapterModel) -> Unit = {},
@@ -874,7 +878,7 @@ fun ChapterItem(
                 Icon(Icons.Default.Translate, null, tint = translateArcColor(MaterialTheme.colorScheme.surface))
             }
             listOf(
-                TabMenuEntry("Translate this chapter", { detailsActions.onTranslate(listOf(c)) }, icon),
+                TabMenuEntry("Translate this chapter", { detailsActions.onTranslate(listOf(c), false) }, icon),
                 TabMenuEntry("Translate next 5 chapters", { detailsActions.onTranslateNext(c) }, icon),
             )
         }

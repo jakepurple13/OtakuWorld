@@ -34,6 +34,7 @@ class SettingsScreenDisplayNamesTest {
         assertEquals("Notifications", SettingsScreenDisplayNames.displayNameFor(Screen.NotificationsSettings))
         assertEquals("Backup & Restore", SettingsScreenDisplayNames.displayNameFor(Screen.MoreSettings))
         assertEquals("Daily overview", SettingsScreenDisplayNames.displayNameFor(Screen.DailyOverview.Settings))
+        assertEquals("Translation models", SettingsScreenDisplayNames.displayNameFor(Screen.Settings.TranslationModels))
     }
 
     @Test
