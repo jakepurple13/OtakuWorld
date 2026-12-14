@@ -20,7 +20,6 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -151,7 +150,10 @@ class DesktopTranslationViewModel(
             }.launchIn(this)
             store.installedBytes.onEach { bytes -> _state.update { it.copy(modelBytes = bytes) } }.launchIn(this)
         }
-        viewModelScope.launch { refreshLibrary() }
+        // Follows installs from anywhere (the reader, a description translation, Try it) while the page is open.
+        runtime.installed
+            .onEach { installed -> _state.update { it.copy(libraryInstalled = installed, restartNote = it.restartNote && !installed) } }
+            .launchIn(viewModelScope)
 
         viewModelScope.launch {
             _state.update {
@@ -198,16 +200,11 @@ class DesktopTranslationViewModel(
 
     // ---------- Built-in (Bergamot) ----------
 
-    private suspend fun refreshLibrary() {
-        val installed = runtime.isInstalled()
-        _state.update { it.copy(libraryInstalled = installed, restartNote = it.restartNote && !installed) }
-    }
-
     private suspend fun deleteLibrary() {
         runAction("Couldn't remove the offline translator") { runtime.uninstall() }
-        refreshLibrary()
         // A loaded library stays mapped (and on Windows, on disk) until the app restarts.
-        if (!_state.value.libraryInstalled && runtime.isLoaded) _state.update { it.copy(restartNote = true) }
+        // One update, so the page never shows the library gone without its note.
+        if (!runtime.installed.value && runtime.isLoaded) _state.update { it.copy(libraryInstalled = false, restartNote = true) }
     }
 
     // ---------- Ollama ----------
@@ -348,8 +345,6 @@ class DesktopTranslationViewModel(
                 fail(e.message ?: "Something went wrong")
             } finally {
                 if (testJob == coroutineContext[Job]) _state.update { it.copy(testRunning = false) }
-                // The built-in engine installs its library on first use; pick that up even after a failure or cancel.
-                withContext(NonCancellable + Dispatchers.IO) { refreshLibrary() }
             }
         }
         testJob = job

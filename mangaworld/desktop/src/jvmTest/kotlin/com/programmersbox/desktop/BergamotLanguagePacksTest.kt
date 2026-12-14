@@ -34,12 +34,13 @@ class BergamotLanguagePacksTest {
     private fun packs(
         engine: EngineKind = EngineKind.Bergamot,
         missing: suspend (String, String) -> List<BergamotDownload> = { _, _ -> listOf(library, jaEn, enEs) },
+        missingLibrary: suspend () -> BergamotDownload? = { library },
         download: suspend (BergamotDownload, (Long, Long) -> Unit) -> Unit = { item, onBytes ->
             fetched += item
             onBytes(item.bytes / 2, item.bytes)
             onBytes(item.bytes, item.bytes)
         },
-    ) = BergamotLanguagePacks(engineKind = { engine }, list = missing, fetch = download)
+    ) = BergamotLanguagePacks(engineKind = { engine }, list = missing, library = missingLibrary, fetch = download)
 
     @Test
     fun `empty when engine is not Bergamot`() = runBlocking<Unit> {
@@ -130,5 +131,23 @@ class BergamotLanguagePacksTest {
             assertTrue(e.retryable)
             assertEquals("Couldn't download the Japanese → English model. Check your connection and retry.", e.message)
         }
+    }
+
+    @Test
+    fun `auto-detect lists the library while it is missing, and it downloads`() = runBlocking<Unit> {
+        var installed = false
+        val packs = packs(missingLibrary = { library.takeUnless { installed } })
+        val listed = packs.missingForAnyLanguage("en")
+        assertEquals(listOf(TranslatorPack("library", "Offline translator", 7_000_000)), listed)
+        packs.download(listed!!.single()) {}
+        assertEquals(listOf<BergamotDownload>(library), fetched)
+
+        installed = true
+        assertEquals(emptyList(), packs.missingForAnyLanguage("en"), "models still follow for the detected language")
+    }
+
+    @Test
+    fun `auto-detect lists nothing for other engines`() = runBlocking<Unit> {
+        assertEquals(null, packs(EngineKind.Ollama).missingForAnyLanguage("en"))
     }
 }

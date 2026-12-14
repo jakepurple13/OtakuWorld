@@ -12,6 +12,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -87,8 +88,10 @@ internal class FakeServer(
 
 internal class FakeRuntime(
     override val isSupported: Boolean = true,
-    var installed: Boolean = false,
+    installed: Boolean = false,
 ) : BergamotRuntime {
+    /** Tests set it to model a library installed or removed outside the code under test. */
+    override val installed = MutableStateFlow(installed)
     var installs = 0
     var uninstalls = 0
     var translates = 0
@@ -96,16 +99,16 @@ internal class FakeRuntime(
     /** True after a successful load in this run; tests set it to model a library that was used. */
     override var isLoaded: Boolean = false
     override val libraryBytes: Long? = if (isSupported) 7_000_000L else null
-    override suspend fun isInstalled() = installed
+    override suspend fun isInstalled() = installed.value
     override suspend fun install(onBytes: (done: Long, total: Long) -> Unit) {
         installs++
         onBytes(libraryBytes!!, libraryBytes)
-        installed = true
+        installed.value = true
     }
 
     override suspend fun uninstall() {
         uninstalls++
-        installed = false
+        installed.value = false
     }
 
     override suspend fun translate(text: String, model: BergamotModelFiles): String {

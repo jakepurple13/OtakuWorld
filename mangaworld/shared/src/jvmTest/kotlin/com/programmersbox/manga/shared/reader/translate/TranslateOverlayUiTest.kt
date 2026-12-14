@@ -385,6 +385,40 @@ class TranslateOverlayUiTest {
 
 
     @Test
+    fun setup_firstRun_autoDetect_showsTheDetectedLanguageNote() = runComposeUiTest {
+        val library = com.programmersbox.manga.pagetranslate.TranslatorPack("library", "Offline translator", 7_000_000)
+        var need by mutableStateOf(SetupNeed.FirstRun(source = null, target = "en", missing = emptyList(), packs = listOf(library), detectedLanguagePacks = true))
+        setContent {
+            TranslateSetupContent(need = need, translation = FakeTranslation(), onOpenTranslationSettings = {}, onOpenTranslationModels = {})
+        }
+        onNodeWithText("Offline translator").assertIsDisplayed()
+        onNodeWithText(DETECTED_LANGUAGE_PACKS_NOTE).assertIsDisplayed()
+
+        need = need.copy(detectedLanguagePacks = false)
+        onNodeWithText(DETECTED_LANGUAGE_PACKS_NOTE).assertDoesNotExist()
+    }
+
+    @Test
+    fun setup_firstRun_fromPick_listsItsPacks_andSurvivesThePacksArriving() = runComposeUiTest {
+        val fake = FakeTranslation()
+        var need by mutableStateOf(SetupNeed.FirstRun(source = null, target = "en", missing = emptyList()))
+        setContent {
+            TranslateSetupContent(need = need, translation = fake, onOpenTranslationSettings = {}, onOpenTranslationModels = {})
+        }
+        onNodeWithTag(TRANSLATE_FROM_TAG).performClick()
+        onNodeWithTag(FROM_OPTION_TAG + "zh").performClick()
+        assertTrue("pickFirstRunSource:zh" in fake.calls, fake.calls.toString())
+
+        // The controller fills in the pick's packs; the held pick stays.
+        need = need.copy(packs = listOf(com.programmersbox.manga.pagetranslate.TranslatorPack("zh-en", "Chinese → English model", 30_000_000)))
+        onNodeWithText("Chinese → English model").assertIsDisplayed()
+        onNodeWithText("Chinese", substring = false).assertIsDisplayed()
+
+        onNodeWithText("Start").performClick()
+        assertEquals(listOf("setLanguages:zh:en:true", "start"), fake.calls.filter { it.startsWith("setLanguages") || it == "start" })
+    }
+
+    @Test
     fun setup_noReader_addAReaderOpensSettings() = runComposeUiTest {
         var added = 0
         setContent {

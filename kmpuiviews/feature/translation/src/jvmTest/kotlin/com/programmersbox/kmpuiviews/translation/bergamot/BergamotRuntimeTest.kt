@@ -285,6 +285,33 @@ class BergamotRuntimeTest {
     }
 
     @Test
+    fun `installed state follows install, uninstall and a changed file`() = runTest {
+        val a = asset("a", bytesA)
+        val runtime = runtime(FakeNative(), a)
+        assertFalse(runtime.installed.value)
+
+        runtime.install { _, _ -> }
+        assertTrue(runtime.installed.value)
+        assertTrue(runtime(FakeNative(), a).installed.value, "a new runtime starts from the disk")
+
+        runtime.uninstall()
+        assertFalse(runtime.installed.value)
+
+        runtime.install { _, _ -> }
+        libraryFile(a.sha256).writeBytes(bytesB)
+        assertFailsWith<TranslationUnavailable> { runtime.translate("x", files("a")) }
+        assertFalse(runtime.installed.value, "the sha re-check deleted it")
+    }
+
+    @Test
+    fun `an override is always installed`() = runTest {
+        val runtime = runtime(FakeNative())
+        assertTrue(runtime.installed.value)
+        runtime.uninstall()
+        assertTrue(runtime.installed.value)
+    }
+
+    @Test
     fun `a missing native symbol is unavailable and not retried`() = runTest {
         val native = FakeNative().apply { translateError = UnsatisfiedLinkError("translate symbol missing") }
         val runtime = runtime(native)

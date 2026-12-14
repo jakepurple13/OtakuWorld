@@ -53,4 +53,14 @@ class BergamotDownloadsTest {
         val e = assertFailsWith<BergamotNoRoute> { downloads(FakeRuntime()).missing("tl", "en") }
         assertTrue("Pick Ollama or Custom" in e.message!!)
     }
+
+    @Test
+    fun `missing library is listed only until installed`() = runBlocking<Unit> {
+        val runtime = FakeRuntime()
+        val downloads = downloads(runtime)
+        assertEquals(BergamotDownload.Library(7_000_000L), downloads.missingLibrary())
+        runtime.install { _, _ -> }
+        assertEquals(null, downloads.missingLibrary())
+        assertEquals(emptyList(), synchronized(server.requests) { server.requests.toList() }, "no index needed")
+    }
 }

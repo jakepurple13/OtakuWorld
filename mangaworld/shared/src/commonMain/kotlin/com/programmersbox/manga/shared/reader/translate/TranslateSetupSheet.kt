@@ -2,6 +2,7 @@ package com.programmersbox.manga.shared.reader.translate
 
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
@@ -146,11 +147,12 @@ private fun LemonButton(text: String, onClick: () -> Unit, enabled: Boolean = tr
  * Step 1: From (tap to pick: auto-detect or a built-in reader language) and To (the global
  * target, changed elsewhere). A From pick is held here and goes through
  * [ReaderTranslation.setLanguages] (remembered) only on Start/Next: dismissing the sheet saves
- * nothing, so the next toggle asks again.
+ * nothing, so the next toggle asks again. Each pick asks [ReaderTranslation.pickFirstRunSource]
+ * to list its downloads, which arrive as a new [need] with the same From.
  */
 @Composable
 private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslation, onAddReader: () -> Unit) {
-    var source by remember(need) { mutableStateOf(need.source) }
+    var source by remember(need.source) { mutableStateOf(need.source) }
     val readers by translation.fromRows.collectAsState()
     var picking by remember { mutableStateOf(false) }
     SheetTitle("Translate pages")
@@ -173,6 +175,7 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
             FromList(PageLanguages(source, need.target, need.target, null, true), readers, onAddReader = onAddReader) { code ->
                 source = code
                 picking = false
+                translation.pickFirstRunSource(code)
             }
         }
     }
@@ -184,7 +187,17 @@ private fun LanguageStep(need: SetupNeed.FirstRun, translation: ReaderTranslatio
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
     }
-    FirstRunDownloads(need.missing, need.packs)
+    // The translator's packs fill in after the sheet opens and change with From and To.
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.animateContentSize()) {
+        FirstRunDownloads(need.missing, need.packs)
+        AnimatedVisibility(need.detectedLanguagePacks) {
+            Text(
+                DETECTED_LANGUAGE_PACKS_NOTE,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
     LemonButton(
         if (need.missing.isEmpty()) "Start" else "Next",
         onClick = {
@@ -319,6 +332,9 @@ internal fun ModelRows(
 }
 
 internal const val MODEL_DOWNLOAD_TAG = "modelDownload:"
+
+/** Under the first-run downloads with Auto-detect, when more of the translator's packs follow for the language found. */
+internal const val DETECTED_LANGUAGE_PACKS_NOTE = "Language models download for the detected language."
 
 @Composable
 private fun TranslationSettingsStep(title: String, body: String, button: String, onClick: () -> Unit) {

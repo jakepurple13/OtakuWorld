@@ -32,9 +32,12 @@ class BergamotDownloads(
     /** Library first (if not installed), then missing directions in route order. Throws [BergamotNoRoute] / [BergamotIndexUnavailable]. */
     suspend fun missing(source: String, target: String): List<BergamotDownload> {
         val directions = store.missing(source, target) ?: throw BergamotNoRoute(source, target)
-        val library = if (runtime.isInstalled()) emptyList() else listOf(BergamotDownload.Library(runtime.libraryBytes ?: 0L))
-        return library + directions.map { BergamotDownload.Direction(it) }
+        return listOfNotNull(missingLibrary()) + directions.map { BergamotDownload.Direction(it) }
     }
+
+    /** The library, if it isn't installed: what every pair needs. Reads no index. */
+    suspend fun missingLibrary(): BergamotDownload.Library? =
+        if (runtime.isInstalled()) null else BergamotDownload.Library(runtime.libraryBytes ?: 0L)
 
     /** [onBytes] gets bytes fetched so far and the item's total. */
     suspend fun download(item: BergamotDownload, onBytes: (done: Long, total: Long) -> Unit) {

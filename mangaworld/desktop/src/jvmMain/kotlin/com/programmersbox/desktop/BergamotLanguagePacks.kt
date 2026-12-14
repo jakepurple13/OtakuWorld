@@ -21,10 +21,11 @@ import java.util.concurrent.ConcurrentHashMap
 class BergamotLanguagePacks internal constructor(
     private val engineKind: suspend () -> EngineKind,
     private val list: suspend (source: String, target: String) -> List<BergamotDownload>,
+    private val library: suspend () -> BergamotDownload?,
     private val fetch: suspend (item: BergamotDownload, onBytes: (done: Long, total: Long) -> Unit) -> Unit,
 ) : LanguagePacks {
     constructor(downloads: BergamotDownloads, settings: DesktopTranslationSettings) :
-        this(settings::engineKind, downloads::missing, downloads::download)
+        this(settings::engineKind, downloads::missing, downloads::missingLibrary, downloads::download)
 
     /** What [missing] listed, by pack id, so [download] fetches the same item. */
     private val listed = ConcurrentHashMap<String, BergamotDownload>()
@@ -38,14 +39,23 @@ class BergamotLanguagePacks internal constructor(
         } catch (e: IOException) {
             throw TranslatorPackUnavailable("Couldn't load the offline model list. Check your connection and retry.", retryable = true)
         }
-        return items.map { item ->
-            val id = when (item) {
-                is BergamotDownload.Library -> LIBRARY_ID
-                is BergamotDownload.Direction -> item.pair.key
-            }
-            listed[id] = item
-            TranslatorPack(id, item.label, item.bytes)
+        return items.map(::listedPack)
+    }
+
+    /** Auto-detect: the library while it's missing; the models for the language found follow on the first page. */
+    override suspend fun missingForAnyLanguage(target: String): List<TranslatorPack>? {
+        if (engineKind() != EngineKind.Bergamot) return null
+        return listOfNotNull(library()?.let(::listedPack))
+    }
+
+    /** Remembers [item] so [download] fetches the same one. */
+    private fun listedPack(item: BergamotDownload): TranslatorPack {
+        val id = when (item) {
+            is BergamotDownload.Library -> LIBRARY_ID
+            is BergamotDownload.Direction -> item.pair.key
         }
+        listed[id] = item
+        return TranslatorPack(id, item.label, item.bytes)
     }
 
     override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) {
