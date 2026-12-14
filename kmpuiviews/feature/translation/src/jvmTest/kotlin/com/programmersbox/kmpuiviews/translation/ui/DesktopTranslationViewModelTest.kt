@@ -338,7 +338,8 @@ class DesktopTranslationViewModelTest {
         vm.askDelete(BERGAMOT_LIBRARY_ID)
         vm.confirmDelete()
 
-        assertTrue(vm.awaitState { !it.libraryInstalled }.restartNote)
+        // Both at once: the collector can publish libraryInstalled before deleteLibrary sets the note.
+        vm.awaitState { !it.libraryInstalled && it.restartNote }
     }
 
     @Test
@@ -412,7 +413,8 @@ class DesktopTranslationViewModelTest {
         vm.bergamotReady()
         vm.askDelete(BERGAMOT_LIBRARY_ID)
         vm.confirmDelete()
-        assertTrue(vm.awaitState { !it.libraryInstalled }.restartNote)
+        // Both at once: the collector can publish libraryInstalled before deleteLibrary sets the note.
+        vm.awaitState { !it.libraryInstalled && it.restartNote }
 
         bergamotRuntime.install { _, _ -> }
 

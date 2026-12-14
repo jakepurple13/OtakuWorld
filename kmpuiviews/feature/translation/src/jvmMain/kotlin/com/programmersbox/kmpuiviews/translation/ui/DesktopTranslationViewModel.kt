@@ -203,7 +203,8 @@ class DesktopTranslationViewModel(
     private suspend fun deleteLibrary() {
         runAction("Couldn't remove the offline translator") { runtime.uninstall() }
         // A loaded library stays mapped (and on Windows, on disk) until the app restarts.
-        if (!runtime.installed.value && runtime.isLoaded) _state.update { it.copy(restartNote = true) }
+        // One update, so the page never shows the library gone without its note.
+        if (!runtime.installed.value && runtime.isLoaded) _state.update { it.copy(libraryInstalled = false, restartNote = true) }
     }
 
     // ---------- Ollama ----------

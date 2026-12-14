@@ -14,6 +14,7 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -258,8 +259,18 @@ class BergamotJniRuntime(
     private fun isInstalledNow(): Boolean =
         libraryOverride != null || asset != null && markerSha() == asset.sha256 && libraryFile(asset.sha256).isFile
 
-    /** Reads [isInstalledNow] into [installed] and returns it. */
-    private fun publishInstalled(): Boolean = isInstalledNow().also { _installed.value = it }
+    /**
+     * Reads [isInstalledNow] into [installed] and returns it. Compare-and-set: if another publish lands between the
+     * disk read and the write (an uninstall racing an [isInstalled]), the disk is read again, so a stale value never wins.
+     */
+    private fun publishInstalled(): Boolean {
+        var now = false
+        _installed.update {
+            now = isInstalledNow()
+            now
+        }
+        return now
+    }
 
     private fun markerSha(): String? = marker.takeIf { it.isFile }?.readText()?.trim()?.takeIf(sha256Hex::matches)
 
