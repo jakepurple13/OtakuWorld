@@ -21,8 +21,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -31,8 +29,6 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.episodeload.downloadRowStates
-import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -45,7 +41,6 @@ import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.components.M3CoverCard
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.M3PlaceHolderCoverCard
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -54,7 +49,6 @@ import com.programmersbox.kmpuiviews.utils.adaptiveGridCell
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.withContext
-import org.koin.compose.koinInject
 
 abstract class GenericSharedAnime(
     protected val appConfig: AppConfig,
@@ -154,8 +148,6 @@ abstract class GenericSharedAnime(
         paddingValues: PaddingValues,
         onClick: (KmpItemModel) -> Unit,
     ) {
-        val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-        val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
         val keys = remember(list) { gridItemKeys(list.map { it.url }) }
         val favoriteUrls = remember(favorites) { favorites.mapTo(HashSet()) { it.url } }
 
@@ -196,7 +188,6 @@ abstract class GenericSharedAnime(
                             )
                         }
                     },
-                    colorFilter = colorFilter,
                     modifier = Modifier.animateItem().testTag(ProfileTags.ItemCard)
                 ) { onClick(it) }
             }

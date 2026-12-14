@@ -35,7 +35,6 @@ import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import kotlinx.coroutines.delay
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -124,7 +123,6 @@ private fun RowScope.StripBar(color: Color, type: ColorBlindnessType, index: Int
         scale.animateTo(1f, spring(dampingRatio = 0.45f, stiffness = Spring.StiffnessMediumLow))
     }
 
-    val filter = colorFilterBlind(shown)
     Box(
         Modifier
             .weight(1f)
@@ -133,6 +131,6 @@ private fun RowScope.StripBar(color: Color, type: ColorBlindnessType, index: Int
                 scaleY = scale.value
                 transformOrigin = TransformOrigin(0.5f, 1f)
             }
-            .drawBehind { drawRect(color, colorFilter = filter) }
+            .drawBehind { drawRect(color) }
     )
 }

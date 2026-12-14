@@ -89,7 +89,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
 import androidx.compose.ui.input.nestedscroll.NestedScrollSource
@@ -97,8 +96,6 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.toDbModel
@@ -116,7 +113,6 @@ import com.programmersbox.kmpuiviews.presentation.components.SecureScreenWrapper
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKindSource
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.optionsSheetList
 import com.programmersbox.kmpuiviews.presentation.components.plus
 import com.programmersbox.kmpuiviews.presentation.components.ListChoiceScreen
@@ -251,8 +247,6 @@ fun OtakuCustomListScreen(
     val scope = rememberCoroutineScope()
     val notifier = koinInject<InAppNotifier>()
 
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
 
     val sourceRepository = LocalSourcesRepository.current
 
@@ -410,7 +404,6 @@ fun OtakuCustomListScreen(
         CoverPickerSheet(
             items = customItem.list,
             currentCoverUrl = viewModel.coverImageUrl,
-            colorFilter = colorFilter,
             onSelect = {
                 viewModel.updateCoverImage(it)
                 showCoverPicker = false
@@ -435,7 +428,6 @@ fun OtakuCustomListScreen(
         EditListSheet(
             customList = customItem,
             coverUrl = viewModel.coverImageUrl,
-            colorFilter = colorFilter,
             onChangeCover = { showCoverPicker = true },
             onSave = { name, description ->
                 updateDetails(name, description)
@@ -585,7 +577,6 @@ fun OtakuCustomListScreen(
                     customList = customItem,
                     coverUrl = viewModel.coverImageUrl,
                     sources = viewModel.sources,
-                    colorFilter = colorFilter,
                     onBack = navigateBack,
                     onEdit = { showEditSheet = true },
                     suggestAvailable = suggestAvailable,
@@ -662,7 +653,6 @@ fun OtakuCustomListScreen(
                                     selectionMode = viewModel.inSelectionMode,
                                     selected = viewModel.isSelected(listOf(item)),
                                     onToggleSelection = { viewModel.toggleSelection(listOf(item)) },
-                                    colorFilter = colorFilter,
                                     modifier = Modifier.animateItem()
                                 )
                             }
@@ -684,7 +674,6 @@ fun OtakuCustomListScreen(
                             selectionMode = viewModel.inSelectionMode,
                             selected = viewModel.isSelected(listOf(item)),
                             onToggleSelection = { viewModel.toggleSelection(listOf(item)) },
-                            colorFilter = colorFilter,
                             modifier = Modifier.animateItem()
                         )
                     }
@@ -720,7 +709,6 @@ fun OtakuCustomListScreen(
                 customList = customItem,
                 coverUrl = viewModel.coverImageUrl,
                 countLabel = countLabel,
-                colorFilter = colorFilter,
                 onBack = navigateBack,
                 containerColor = if (showBlur) Color.Transparent else MaterialTheme.colorScheme.surface,
                 modifier = Modifier.setBlurKind(blurKindState),
@@ -810,7 +798,6 @@ private fun CustomItemVertical(
     selected: Boolean,
     onToggleSelection: () -> Unit,
     modifier: Modifier = Modifier,
-    colorFilter: ColorFilter? = null,
 ) {
     val biometrics = rememberBiometricOpening()
     val scope = rememberCoroutineScope()
@@ -944,7 +931,6 @@ private fun CustomItemVertical(
                 }
             }
         },
-        colorFilter = colorFilter,
         modifier = modifier
             .aspectRatio(2f / 3f)
             .then(
@@ -1091,7 +1077,6 @@ private fun DeleteItemsModal(
 private fun CoverPickerSheet(
     items: List<CustomListInfo>,
     currentCoverUrl: String,
-    colorFilter: ColorFilter?,
     onSelect: (String) -> Unit,
     onDismiss: () -> Unit,
 ) {
@@ -1121,7 +1106,6 @@ private fun CoverPickerSheet(
                             imageUrl = info.imageUrl,
                             name = info.title,
                             placeHolder = { painterLogo() },
-                            colorFilter = colorFilter,
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .aspectRatio(2f / 3f)

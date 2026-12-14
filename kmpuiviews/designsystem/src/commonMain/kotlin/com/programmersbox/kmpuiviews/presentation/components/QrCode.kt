@@ -23,7 +23,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
@@ -38,7 +37,6 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.kmpalette.generatePalette
-import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.rememberSwatchType
 import com.programmersbox.datastore.rememberUseCoverColorsInQrCode
@@ -87,8 +85,6 @@ fun ShareViaQrCode(
     var useCoverColors by rememberUseCoverColorsInQrCode()
     val swatchType by rememberSwatchType()
     val appName = koinInject<AppConfig>().appName
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
     val logoPainter = painterLogo()
     // apiService is the lookup key (e.g. "mihon:6084…"), so show the source's readable name instead
     val sourceName = LocalSourcesRepository.current
@@ -128,7 +124,6 @@ fun ShareViaQrCode(
                         name = title,
                         placeHolder = { logoPainter },
                         contentScale = ContentScale.Crop,
-                        colorFilter = colorFilter,
                         onImageSet = { cover = it },
                         modifier = Modifier
                             .size(44.dp, 62.dp)

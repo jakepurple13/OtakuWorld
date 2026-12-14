@@ -65,7 +65,6 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -96,8 +95,6 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpuiviews.notifier.rememberScreenBannerSlot
 import com.programmersbox.kmpuiviews.notifier.showUndoable
@@ -110,7 +107,6 @@ import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
 import com.programmersbox.kmpuiviews.presentation.components.OptionsSheetValues
 import com.programmersbox.kmpuiviews.presentation.components.OtakuHazeScaffold
 import com.programmersbox.kmpuiviews.presentation.components.SourceNotInstalledModal
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.optionsSheet
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.PlaceholderHighlight
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.m3placeholder
@@ -188,8 +184,6 @@ fun HistoryUi(
     var showLoadingDialog by remember { mutableStateOf(false) }
     var showRecentModel by remember { mutableStateOf<RecentModel?>(null) }
 
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
 
     // Sources load after startup, so an empty list means "not known yet" rather than "none installed".
     fun isMissing(source: String) = installedSources.isNotEmpty() && installedSources.none { it.apiService.serviceName == source }
@@ -453,7 +447,6 @@ fun HistoryUi(
                             selectionMode = vm.isSelecting,
                             isMissing = isMissing(item.source),
                             searchQuery = vm.searchQuery,
-                            colorFilter = colorFilter,
                             onClick = {
                                 if (vm.isSelecting) vm.toggleSelection(item.url) else openItem(item)
                             },

@@ -70,7 +70,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.ItemDao
@@ -560,8 +559,6 @@ private fun <T : OptionsSheetValues> OptionsSheetScope.NewOptionsItems(
         .mediaCheckerSettings
         .rememberPreference()
 
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
 
     val listItemColors = ListItemDefaults.colors()
 
@@ -651,7 +648,6 @@ private fun <T : OptionsSheetValues> OptionsSheetScope.NewOptionsItems(
                 imageUrl = imageUrl,
                 name = title,
                 placeHolder = { painterLogo() },
-                colorFilter = colorFilter,
                 modifier = Modifier
                     .padding(end = 16.dp)
                     .size(

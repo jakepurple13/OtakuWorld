@@ -79,7 +79,6 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -92,7 +91,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -101,8 +99,6 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.toDbModel
@@ -121,7 +117,6 @@ import com.programmersbox.kmpuiviews.presentation.components.GradientImage
 import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
 import com.programmersbox.kmpuiviews.presentation.components.OptionsSheetValues
 import com.programmersbox.kmpuiviews.presentation.components.SourceNotInstalledModal
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.optionsSheet
 import com.programmersbox.kmpuiviews.presentation.components.revealRestored
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
@@ -203,8 +198,6 @@ fun NotificationScreen(
     notificationRepository: NotificationRepository = koinInject(),
     itemDao: ItemDao = koinInject(),
 ) {
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
     val notificationScreenInterface: NotificationScreenInterface = koinInject()
 
     var showLoadingDialog by remember { mutableStateOf(false) }
@@ -305,7 +298,6 @@ fun NotificationScreen(
         listState = listState,
         navController = navController,
         itemDao = itemDao,
-        colorFilter = colorFilter,
         notificationScreenInterface = notificationScreenInterface,
         toSource = toSource,
         onError = onError,
@@ -334,7 +326,6 @@ private fun NotificationTimeline(
     listState: LazyListState,
     navController: NavigationActions,
     itemDao: ItemDao,
-    colorFilter: ColorFilter?,
     notificationScreenInterface: NotificationScreenInterface,
     toSource: (String) -> KmpApiService?,
     onError: (NotificationItem) -> Unit,
@@ -467,7 +458,6 @@ private fun NotificationTimeline(
                                     timeLabel = timeLabel(item.createdAt, day, is24Hour),
                                     isSelected = item.url in vm.selected,
                                     selectionMode = vm.isSelecting,
-                                    colorFilter = colorFilter,
                                     notificationScreenInterface = notificationScreenInterface,
                                     onClick = {
                                         if (vm.isSelecting) vm.toggleSelection(item.url) else openItem(item)
@@ -586,7 +576,6 @@ private fun NotificationRow(
     timeLabel: String,
     isSelected: Boolean,
     selectionMode: Boolean,
-    colorFilter: ColorFilter?,
     notificationScreenInterface: NotificationScreenInterface,
     onClick: () -> Unit,
     onLongClick: () -> Unit,
@@ -705,7 +694,6 @@ private fun NotificationRow(
                         placeholder = painterLogo(),
                         error = painterLogo(),
                         contentDescription = item.notiTitle,
-                        colorFilter = colorFilter,
                         modifier = Modifier.fillMaxSize()
                     )
                     if (isSelected) {

@@ -68,7 +68,6 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -87,7 +86,6 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.dp
-import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.toItemModel
@@ -100,7 +98,6 @@ import com.programmersbox.kmpuiviews.presentation.components.ListBottomScreen
 import com.programmersbox.kmpuiviews.presentation.components.ListBottomSheetItemModel
 import com.programmersbox.kmpuiviews.presentation.components.OtakuHazeScaffold
 import com.programmersbox.kmpuiviews.presentation.components.SourceNotInstalledModal
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.components.optionsKmpSheetList
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -146,8 +143,6 @@ fun FavoriteScreen(
     var gridView by settings.rememberFavoritesGridView()
     var openLibrary by settings.rememberFavoritesOpenLibrary()
 
-    val colorBlindness: ColorBlindnessType by settings.rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
 
     var optionsSheet by optionsKmpSheetList()
     val scope = rememberCoroutineScope()
@@ -311,59 +306,57 @@ fun FavoriteScreen(
             return@OtakuHazeScaffold
         }
 
-        CompositionLocalProvider(LocalFavoritesColorFilter provides colorFilter) {
-            val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
-            val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
-            val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
-            SharedTransitionLayout {
-                CompositionLocalProvider(LocalFavoritesSharedScope provides this) {
-                    AnimatedContent(
-                        targetState = openLibrary,
-                        transitionSpec = {
-                            val direction = if (targetState) 1 else -1
-                            (slideInHorizontally(slideSpec) { it / 3 * direction } + fadeIn(fadeInSpec)) togetherWith
-                                (slideOutHorizontally(slideSpec) { -it / 3 * direction } + fadeOut(fadeOutSpec))
-                        },
-                        label = "favoritesTab",
-                    ) { library ->
-                        CompositionLocalProvider(LocalFavoritesTabScope provides this) {
-                            if (library) {
-                                FavoritesLibrary(
-                                    sections = viewModel.sections,
-                                    isSearching = viewModel.isSearching,
-                                    query = viewModel.keywords?.joinToString(", ") ?: viewModel.searchQuery,
-                                    resultCount = viewModel.resultCount,
-                                    totalCount = viewModel.totalCount,
-                                    gridView = gridView,
-                                    onGridViewChange = { gridView = it },
-                                    sort = viewModel.sort,
-                                    onSortChange = { viewModel.sort = it },
-                                    quickFilters = viewModel.quickFilters,
-                                    selectedSources = viewModel.selectedSources,
-                                    displayName = displayName,
-                                    onRemoveQuick = viewModel::removeQuickFilter,
-                                    onClearSources = viewModel::clearSources,
-                                    onOpenFilters = { showFilters = true },
-                                    contentPadding = contentPadding,
-                                    onGroupClick = ::openGroup,
-                                    onGroupLongPress = ::longPress,
-                                )
-                            } else {
-                                FavoritesOverview(
-                                    overview = viewModel.overview,
-                                    contentPadding = PaddingValues(
-                                        top = contentPadding.calculateTopPadding() + 4.dp,
-                                        bottom = contentPadding.calculateBottomPadding() + 16.dp,
-                                    ),
-                                    onSeeAll = {
-                                        viewModel.seeAll(it)
-                                        openLibrary = true
-                                    },
-                                    onOpenFilters = { showFilters = true },
-                                    onGroupClick = ::openGroup,
-                                    onGroupLongPress = ::longPress,
-                                )
-                            }
+        val slideSpec = MaterialTheme.motionScheme.defaultSpatialSpec<IntOffset>()
+        val fadeInSpec = MaterialTheme.motionScheme.defaultEffectsSpec<Float>()
+        val fadeOutSpec = MaterialTheme.motionScheme.fastEffectsSpec<Float>()
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalFavoritesSharedScope provides this) {
+                AnimatedContent(
+                    targetState = openLibrary,
+                    transitionSpec = {
+                        val direction = if (targetState) 1 else -1
+                        (slideInHorizontally(slideSpec) { it / 3 * direction } + fadeIn(fadeInSpec)) togetherWith
+                            (slideOutHorizontally(slideSpec) { -it / 3 * direction } + fadeOut(fadeOutSpec))
+                    },
+                    label = "favoritesTab",
+                ) { library ->
+                    CompositionLocalProvider(LocalFavoritesTabScope provides this) {
+                        if (library) {
+                            FavoritesLibrary(
+                                sections = viewModel.sections,
+                                isSearching = viewModel.isSearching,
+                                query = viewModel.keywords?.joinToString(", ") ?: viewModel.searchQuery,
+                                resultCount = viewModel.resultCount,
+                                totalCount = viewModel.totalCount,
+                                gridView = gridView,
+                                onGridViewChange = { gridView = it },
+                                sort = viewModel.sort,
+                                onSortChange = { viewModel.sort = it },
+                                quickFilters = viewModel.quickFilters,
+                                selectedSources = viewModel.selectedSources,
+                                displayName = displayName,
+                                onRemoveQuick = viewModel::removeQuickFilter,
+                                onClearSources = viewModel::clearSources,
+                                onOpenFilters = { showFilters = true },
+                                contentPadding = contentPadding,
+                                onGroupClick = ::openGroup,
+                                onGroupLongPress = ::longPress,
+                            )
+                        } else {
+                            FavoritesOverview(
+                                overview = viewModel.overview,
+                                contentPadding = PaddingValues(
+                                    top = contentPadding.calculateTopPadding() + 4.dp,
+                                    bottom = contentPadding.calculateBottomPadding() + 16.dp,
+                                ),
+                                onSeeAll = {
+                                    viewModel.seeAll(it)
+                                    openLibrary = true
+                                },
+                                onOpenFilters = { showFilters = true },
+                                onGroupClick = ::openGroup,
+                                onGroupLongPress = ::longPress,
+                            )
                         }
                     }
                 }

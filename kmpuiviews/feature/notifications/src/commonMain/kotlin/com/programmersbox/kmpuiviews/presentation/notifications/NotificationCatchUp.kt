@@ -62,7 +62,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -72,9 +71,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.DataStoreHandling
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.asState
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.toDbModel
@@ -92,7 +89,6 @@ import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.presentation.components.GradientImage
 import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
 import com.programmersbox.kmpuiviews.presentation.components.SourceNotInstalledModal
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.tabTarget
 import com.programmersbox.kmpuiviews.utils.Cached
@@ -147,8 +143,6 @@ fun CatchUpScreen(
 
     val state = vm.catchUp
 
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
     val notificationScreenInterface: NotificationScreenInterface = koinInject()
 
     var showLoadingDialog by remember { mutableStateOf(false) }
@@ -239,7 +233,6 @@ fun CatchUpScreen(
         index = state?.index ?: 0,
         total = state?.urls?.size ?: 0,
         title = vm.filter.catchUpTitle(),
-        colorFilter = colorFilter,
         notificationScreenInterface = notificationScreenInterface,
         onClose = { navController.popBackStack() },
         swipeDeletes = catchUpSwipeDeletes,
@@ -269,7 +262,6 @@ internal fun CatchUpDeck(
     index: Int,
     total: Int,
     title: String,
-    colorFilter: ColorFilter?,
     notificationScreenInterface: NotificationScreenInterface,
     swipeDeletes: Boolean,
     onSwipeDeletesChange: (Boolean) -> Unit,
@@ -517,7 +509,6 @@ internal fun CatchUpDeck(
                                     CatchUpCard(
                                         item = item,
                                         onClick = { onReadTop(item) },
-                                        colorFilter = colorFilter,
                                         actionLabel = if (isTop) {
                                             when (dragDirection) {
                                                 DeckSwipe.Left -> stringResource(if (swipeDeletes) Res.string.delete else Res.string.skip)
@@ -652,7 +643,6 @@ private fun DeckAction(
 private fun CatchUpCard(
     item: NotificationItem,
     onClick: () -> Unit,
-    colorFilter: ColorFilter?,
     modifier: Modifier = Modifier,
     actionLabel: String? = null,
     actionLabelColor: Color = Color.White,
@@ -671,7 +661,6 @@ private fun CatchUpCard(
                 error = painterLogo(),
                 contentDescription = item.notiTitle,
                 contentScale = ContentScale.Crop,
-                colorFilter = colorFilter,
                 modifier = Modifier
                     .fillMaxSize()
                     .customSharedElement(OtakuImageElement(SharedItemKey(item.url, item.source)))

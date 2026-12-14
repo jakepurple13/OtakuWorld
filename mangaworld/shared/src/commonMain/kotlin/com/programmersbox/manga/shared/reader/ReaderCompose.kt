@@ -79,8 +79,6 @@ import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.datastore.ColorBlindnessType
-import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.components.OtakuPullToRefreshBox
@@ -88,7 +86,6 @@ import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedM
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.rememberBlurKindState
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKind
 import com.programmersbox.kmpuiviews.presentation.components.blurkind.setBlurKindSource
-import com.programmersbox.kmpuiviews.presentation.components.colorFilterBlind
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalSettingsHandling
 import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
@@ -195,8 +192,6 @@ private fun ReadViewContent(
 
     val userGestureAllowed by mangaSettingsHandling.rememberUserGestureEnabled()
 
-    val colorBlindness: ColorBlindnessType by koinInject<NewSettingsHandling>().rememberColorBlindType()
-    val colorFilter by remember { derivedStateOf { colorFilterBlind(colorBlindness) } }
 
     val pagerState = rememberPagerState(
         initialPage = 0,
@@ -985,7 +980,6 @@ private fun ReadViewContent(
                                     pageItems = viewModel.pageItems,
                                     readVm = viewModel,
                                     itemSpacing = spacing,
-                                    colorFilter = colorFilter,
                                     paddingValues = PaddingValues(
                                         start = sidePadding,
                                         end = sidePadding,
@@ -1002,7 +996,6 @@ private fun ReadViewContent(
                                     pagerState = pagerState,
                                     pageItems = viewModel.pageItems,
                                     vm = viewModel,
-                                    colorFilter = colorFilter,
                                     itemSpacing = spacing,
                                     imageLoaderType = imageLoaderType,
                                     pageModifier = pageModifier,
