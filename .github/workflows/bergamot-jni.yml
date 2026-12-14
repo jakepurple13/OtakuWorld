@@ -104,6 +104,11 @@ jobs:
             # "LNK2001: unresolved external symbol __imp_pcre2_compile_8" (and 9 more). (GNU sed: \n in the replacement.)
             sed -i.bak 's/^#define PCRE2_CODE_UNIT_WIDTH 8$/#define PCRE2_CODE_UNIT_WIDTH 8\n#define PCRE2_STATIC/' 3rd_party/ssplit-cpp/src/ssplit/regex.h
             grep -q '^#define PCRE2_STATIC$' 3rd_party/ssplit-cpp/src/ssplit/regex.h
+            # Narrow std::filebuf::open uses the ANSI code page on Windows, so a model under a non-ASCII folder
+            # (C:\Users\Jürgen\...) fails with marian's "Error opening file (2): ..." although Pathie (exists, size)
+            # found it. Open with the UTF-16 path instead.
+            sed -i.bak 's#->open(file_.string().c_str(), std::ios::in#->open(Pathie::utf8_to_utf16(file_.string()).c_str(), std::ios::in#' marian-fork/src/common/file_stream.cpp
+            grep -q 'utf8_to_utf16(file_.string())' marian-fork/src/common/file_stream.cpp
           fi
 
       # x86 marian needs a float GEMM: Accelerate on macOS, OpenBLAS (static) on Linux, ruy on Windows.

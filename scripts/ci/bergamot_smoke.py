@@ -105,6 +105,8 @@ def check_windows_dependencies(library):
 
 
 def main():
+    # Windows consoles default to cp1252, which can't print the JVM's output (non-ASCII paths, U+FFFD).
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     if len(sys.argv) != 2:
         fail("usage: bergamot_smoke.py <path-to-library>")
     library = os.path.abspath(sys.argv[1])
