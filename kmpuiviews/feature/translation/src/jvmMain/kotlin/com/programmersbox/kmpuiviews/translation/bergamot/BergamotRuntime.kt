@@ -197,13 +197,13 @@ class BergamotJniRuntime(
     override suspend fun install(onBytes: (done: Long, total: Long) -> Unit) = installMutex.withLock {
         withContext(io) {
             if (isInstalledNow()) return@withContext
-            val asset = asset ?: throw IOException("There's no offline translator for this computer")
+            val asset = asset ?: throw BergamotDownloadError("There's no offline translator for this computer")
             installRoot.mkdirs()
             val target = libraryFile(asset.sha256)
             val part = File(installRoot, target.name + ".part")
             try {
                 val sha256 = download(asset, part, onBytes)
-                if (sha256 != asset.sha256) throw IOException("The offline translator download was damaged (checksum mismatch)")
+                if (sha256 != asset.sha256) throw BergamotDownloadError("The offline translator download was damaged (checksum mismatch)")
                 Files.move(part.toPath(), target.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 marker.writeText(asset.sha256)
             } finally {
@@ -333,7 +333,7 @@ class BergamotJniRuntime(
         try {
             return (client ?: owned!!).prepareGet(asset.url).execute { response ->
                 if (!response.status.isSuccess()) {
-                    throw IOException("Downloading the offline translator failed: HTTP ${response.status.value}")
+                    throw BergamotDownloadError("Downloading the offline translator failed: HTTP ${response.status.value}")
                 }
                 val channel = response.bodyAsChannel()
                 val digest = MessageDigest.getInstance("SHA-256")

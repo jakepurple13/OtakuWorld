@@ -3,6 +3,7 @@ package com.programmersbox.desktop
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownload
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloadError
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloads
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotInstallDeleted
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotNoRoute
@@ -54,9 +55,13 @@ class BergamotLanguagePacks internal constructor(
             fetch(item) { done, _ -> onBytes(done) }
         } catch (e: BergamotInstallDeleted) {
             throw TranslatorPackUnavailable("The ${pack.label} was deleted in Settings. Retry to download it again.", retryable = true)
-        } catch (e: IOException) {
+        } catch (e: BergamotDownloadError) {
+            // Our own wording (an HTTP status, a damaged file): worth showing.
             val reason = e.message?.takeIf { it.isNotBlank() && it != generic }
             throw TranslatorPackUnavailable(reason?.let { "Couldn't download the ${pack.label}: $it" } ?: generic, retryable = true)
+        } catch (e: IOException) {
+            // Library errors (Ktor timeouts, sockets) have raw text: keep the generic message.
+            throw TranslatorPackUnavailable(generic, retryable = true)
         }
     }
 

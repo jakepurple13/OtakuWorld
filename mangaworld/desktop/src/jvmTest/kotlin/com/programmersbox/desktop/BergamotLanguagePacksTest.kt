@@ -2,6 +2,7 @@ package com.programmersbox.desktop
 
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownload
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloadError
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotFile
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotIndexUnavailable
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotInstallDeleted
@@ -9,6 +10,9 @@ import com.programmersbox.kmpuiviews.translation.bergamot.BergamotNoRoute
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotPair
 import com.programmersbox.manga.pagetranslate.TranslatorPack
 import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
+import io.ktor.client.network.sockets.ConnectTimeoutException
+import io.ktor.client.network.sockets.SocketTimeoutException
+import io.ktor.client.plugins.HttpRequestTimeoutException
 import kotlinx.coroutines.runBlocking
 import java.io.IOException
 import kotlin.test.Test
@@ -94,7 +98,7 @@ class BergamotLanguagePacksTest {
 
     @Test
     fun `download io failure keeps its reason and is retryable`() = runBlocking<Unit> {
-        val packs = packs(download = { _, _ -> throw IOException("The downloaded model file is damaged. Try again.") })
+        val packs = packs(download = { _, _ -> throw BergamotDownloadError("The downloaded model file is damaged. Try again.") })
         val pack = packs.missing("ja", "en")[1]
         val e = assertFailsWith<TranslatorPackUnavailable> { packs.download(pack) }
         assertTrue(e.retryable)
@@ -102,8 +106,24 @@ class BergamotLanguagePacksTest {
     }
 
     @Test
+    fun `timeouts keep the generic message`() = runBlocking<Unit> {
+        val timeouts = listOf(
+            SocketTimeoutException("Socket timeout has expired [url=https://cdn.test/x, socket_timeout=60000] ms"),
+            ConnectTimeoutException("Connect timeout has expired [url=https://cdn.test/x, connect_timeout=10000 ms]"),
+            HttpRequestTimeoutException("https://cdn.test/x", 60_000),
+        )
+        timeouts.forEach { error ->
+            val packs = packs(download = { _, _ -> throw error })
+            val pack = packs.missing("ja", "en")[1]
+            val e = assertFailsWith<TranslatorPackUnavailable> { packs.download(pack) }
+            assertTrue(e.retryable)
+            assertEquals("Couldn't download the Japanese → English model. Check your connection and retry.", e.message, error::class.simpleName)
+        }
+    }
+
+    @Test
     fun `download io failure without a reason is the generic message`() = runBlocking<Unit> {
-        listOf(IOException(), IOException(" ")).forEach { error ->
+        listOf(BergamotDownloadError(""), BergamotDownloadError(" "), IOException("some library text")).forEach { error ->
             val packs = packs(download = { _, _ -> throw error })
             val pack = packs.missing("ja", "en")[1]
             val e = assertFailsWith<TranslatorPackUnavailable> { packs.download(pack) }

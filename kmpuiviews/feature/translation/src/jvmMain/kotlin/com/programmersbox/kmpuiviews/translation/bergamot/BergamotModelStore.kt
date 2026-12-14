@@ -30,6 +30,12 @@ import kotlin.coroutines.cancellation.CancellationException
 /** The model list couldn't be fetched and nothing was cached. The message is shown to the user. */
 class BergamotIndexUnavailable(message: String) : IOException(message)
 
+/**
+ * A download failure whose message the app wrote (an HTTP status, a damaged file), so it can be shown to the user.
+ * Library errors such as Ktor timeouts stay plain [IOException]s with their own text.
+ */
+class BergamotDownloadError(message: String) : IOException(message)
+
 /** [BergamotModelStore.delete] removed the direction while it was installing. Not a cancellation of the caller. */
 class BergamotInstallDeleted(pairKey: String) : IOException("$pairKey was deleted while it was downloading")
 
@@ -181,8 +187,8 @@ class BergamotModelStore(
             val part = File(dest.path + ".part")
             try {
                 val sha256 = fetch(file.url, part, onBytes)
-                if (sha256 != file.sha256) throw IOException("The downloaded ${file.type} file is damaged. Try again.")
-                if (!part.renameTo(dest)) throw IOException("Couldn't save ${dest.name}")
+                if (sha256 != file.sha256) throw BergamotDownloadError("The downloaded ${file.type} file is damaged. Try again.")
+                if (!part.renameTo(dest)) throw BergamotDownloadError("Couldn't save ${dest.name}")
             } finally {
                 part.delete()
             }
@@ -194,7 +200,7 @@ class BergamotModelStore(
     /** Streams [url] into [part]; returns its sha256 as lowercase hex. */
     private suspend fun fetch(url: String, part: File, onBytes: (Long) -> Unit): String =
         client.prepareGet(url).execute { response ->
-            if (!response.status.isSuccess()) throw IOException("Download failed (HTTP ${response.status.value})")
+            if (!response.status.isSuccess()) throw BergamotDownloadError("Download failed (HTTP ${response.status.value})")
             val channel = response.bodyAsChannel()
             val digest = MessageDigest.getInstance("SHA-256")
             part.outputStream().use { out ->
