@@ -35,13 +35,13 @@ class OllamaEngine(
         } catch (e: CancellationException) {
             throw e
         } catch (e: HttpRequestTimeoutException) {
-            throw TranslationUnavailable("Ollama took too long to answer at ${settings.ollamaUrl.get().trim().trimEnd('/')}.")
+            throw TranslationUnavailable("Ollama took too long to answer at ${settings.ollamaUrl.get().trim().trimEnd('/')}.", retryable = true)
         } catch (e: ConnectTimeoutException) {
-            throw TranslationUnavailable("Ollama took too long to answer at ${settings.ollamaUrl.get().trim().trimEnd('/')}.")
+            throw TranslationUnavailable("Ollama took too long to answer at ${settings.ollamaUrl.get().trim().trimEnd('/')}.", retryable = true)
         } catch (e: IOException) {
-            throw TranslationUnavailable("Can't reach Ollama at ${settings.ollamaUrl.get()}. Is it running?")
+            throw TranslationUnavailable("Can't reach Ollama at ${settings.ollamaUrl.get()}. Is it running?", retryable = true)
         } catch (e: Exception) {
-            throw TranslationUnavailable(e.message ?: "Ollama translation failed")
+            throw TranslationUnavailable(e.message ?: "Ollama translation failed", retryable = true)
         }
     }
 }

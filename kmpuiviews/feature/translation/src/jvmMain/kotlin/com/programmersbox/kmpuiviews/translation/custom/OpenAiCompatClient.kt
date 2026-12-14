@@ -93,7 +93,7 @@ class OpenAiCompatClient(
             val text = ensureSuccess(response, base)
             json.parseToJsonElement(text).jsonObject["choices"]?.jsonArray?.firstOrNull()?.jsonObject
                 ?.get("message")?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
-                ?: throw TranslationUnavailable("The server at $base returned no message.")
+                ?: throw TranslationUnavailable("The server at $base returned no message.", retryable = true)
         } catch (e: CancellationException) {
             throw e
         } catch (e: TranslationUnavailable) {
@@ -110,15 +110,15 @@ class OpenAiCompatClient(
 
     private suspend fun ensureSuccess(response: HttpResponse, base: String): String {
         if (!response.status.isSuccess()) {
-            throw TranslationUnavailable("The server at $base answered HTTP ${response.status.value}.")
+            throw TranslationUnavailable("The server at $base answered HTTP ${response.status.value}.", retryable = true)
         }
         return response.bodyAsText()
     }
 
     private fun map(e: Exception, base: String): TranslationUnavailable = when (e) {
         is HttpRequestTimeoutException, is ConnectTimeoutException, is SocketTimeoutException ->
-            TranslationUnavailable("The server took too long to answer at $base.")
-        is IOException -> TranslationUnavailable("Can't reach the server at $base. Is it running?")
-        else -> TranslationUnavailable(e.message ?: "The server at $base sent a reply that couldn't be read.")
+            TranslationUnavailable("The server took too long to answer at $base.", retryable = true)
+        is IOException -> TranslationUnavailable("Can't reach the server at $base. Is it running?", retryable = true)
+        else -> TranslationUnavailable(e.message ?: "The server at $base sent a reply that couldn't be read.", retryable = true)
     }
 }

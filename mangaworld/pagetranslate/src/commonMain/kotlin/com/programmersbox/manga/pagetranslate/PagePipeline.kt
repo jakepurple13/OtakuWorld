@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 import com.programmersbox.manga.pagetranslate.cache.PageStores
 import com.programmersbox.manga.pagetranslate.cache.TitleTranslation
 import com.programmersbox.manga.pagetranslate.model.Bubble
@@ -419,7 +420,8 @@ private fun Throwable.failed(): PageStage.Failed {
         is TimeoutCancellationException -> PageStage.Failed("Translation timed out.")
         is OutOfMemoryError -> PageStage.Failed("This page is too large to translate.")
         is PageTranslationUnsupported -> PageStage.Failed("Page translation isn't supported on this device.", retryable = false)
-        is TranslatorPackUnavailable -> PageStage.Failed(message.orEmpty(), retryable = retryable)
+        // Pack steps and engines (e.g. the desktop offline translator failing to start) say what went wrong.
+        is TranslatorUnavailable -> PageStage.Failed(message.orEmpty(), retryable = retryable)
         else -> PageStage.Failed("Couldn't translate this page.")
     }
 }

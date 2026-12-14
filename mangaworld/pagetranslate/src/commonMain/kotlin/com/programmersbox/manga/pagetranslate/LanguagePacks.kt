@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 
 /**
  * One download the translator needs before it can translate: an ML Kit language pack, or the
@@ -31,7 +32,7 @@ interface LanguagePacks {
 }
 
 /** A pack step that can't finish: [message] is shown on the page; [retryable] false means retrying won't help. */
-class TranslatorPackUnavailable(message: String, val retryable: Boolean) : Exception(message)
+class TranslatorPackUnavailable(message: String, retryable: Boolean) : TranslatorUnavailable(message, retryable)
 
 /** Nothing to download. */
 object NoLanguagePacks : LanguagePacks {

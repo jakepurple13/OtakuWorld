@@ -1,6 +1,7 @@
 package com.programmersbox.manga.pagetranslate
 
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.ChapterTranslationInfo
 import com.programmersbox.manga.pagetranslate.cache.PageCache
@@ -207,6 +208,21 @@ class PagePipelineTest {
         val out = PagePipeline(Stages(listOf(bubble(0)), reads("x")), tr, PageStores(c), lookup()).run("u", img, "ja", "en").toList()
         assertEquals(PageStage.Failed("Couldn't translate this page."), out.last())
         assertEquals(null, c.get("u", "en"))
+    }
+
+    @Test
+    fun translatorUnavailable_showsItsOwnMessage() = runTest {
+        val message = "The offline translator couldn't start on this computer (no glibc). Pick Ollama or Custom in Settings → Translation."
+        val tr = Translator(fail = TranslatorUnavailable(message))
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("x")), tr, PageStores(cache()), lookup()).run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.Failed(message, retryable = false), out.last())
+    }
+
+    @Test
+    fun retryableTranslatorUnavailable_keepsRetry() = runTest {
+        val tr = Translator(fail = TranslatorUnavailable("Can't reach Ollama. Is it running?", retryable = true))
+        val out = PagePipeline(Stages(listOf(bubble(0)), reads("x")), tr, PageStores(cache()), lookup()).run("u", img, "ja", "en").toList()
+        assertEquals(PageStage.Failed("Can't reach Ollama. Is it running?", retryable = true), out.last())
     }
 
     @Test
