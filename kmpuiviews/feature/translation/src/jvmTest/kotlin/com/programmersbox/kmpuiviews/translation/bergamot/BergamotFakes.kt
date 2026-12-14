@@ -4,15 +4,14 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
-import io.ktor.utils.io.ByteChannel
 import io.ktor.utils.io.ByteReadChannel
 import io.ktor.utils.io.writeFully
+import io.ktor.utils.io.writer
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
 import java.security.MessageDigest
 import java.util.concurrent.ConcurrentHashMap
 
@@ -71,14 +70,14 @@ internal class FakeServer(
             return@MockEngine respond("boom", HttpStatusCode.InternalServerError)
         }
         val gate = gates[file.location] ?: return@MockEngine respond(ByteReadChannel(file.bytes), HttpStatusCode.OK)
-        val body = ByteChannel(autoFlush = true)
-        writers.launch {
+        // writer {} ties the job to the body: once the client cancels the body, the failed write ends the job and
+        // cancels the channel, like a server whose client hung up, instead of escaping as an uncaught exception.
+        val body = writers.writer(autoFlush = true) {
             val half = file.bytes.size / 2
-            body.writeFully(file.bytes, 0, half)
+            channel.writeFully(file.bytes, 0, half)
             gate.await()
-            body.writeFully(file.bytes, half, file.bytes.size)
-            body.flushAndClose()
-        }
+            channel.writeFully(file.bytes, half, file.bytes.size)
+        }.channel
         respond(body, HttpStatusCode.OK)
     }) { installBergamotTimeouts() }
 
