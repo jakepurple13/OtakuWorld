@@ -23,6 +23,7 @@ import ca.gosyer.appdirs.AppDirs
 import com.materialkolor.Contrast
 import com.materialkolor.material3.dynamicColorScheme
 import com.mikepenz.aboutlibraries.Libs
+import com.programmersbox.kmpuiviews.about.desktopCredits
 import com.programmersbox.datastore.DataStoreHandler
 import com.programmersbox.favoritesdatabase.DatabaseBuilder
 import com.programmersbox.kmpmodels.KmpSourceInformation
@@ -165,7 +166,7 @@ actual fun Modifier.zoomOverlay(): Modifier = this
 actual fun painterLogo(): Painter = painterResource(koinInject<JvmAppLogo>().logo)
 actual class AboutLibraryBuilder {
     @Composable
-    actual fun buildLibs(): State<Libs?> = mutableStateOf(null)
+    actual fun buildLibs(): State<Libs?> = mutableStateOf(Libs(libraries = desktopCredits, licenses = desktopCredits.flatMap { it.licenses }.toSet()))
 }
 
 @Composable
