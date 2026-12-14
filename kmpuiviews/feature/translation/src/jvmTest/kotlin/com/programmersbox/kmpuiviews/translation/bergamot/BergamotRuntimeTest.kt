@@ -2,7 +2,10 @@ package com.programmersbox.kmpuiviews.translation.bergamot
 
 import com.programmersbox.kmpuiviews.translation.TranslationUnavailable
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.ExecutorCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -15,6 +18,8 @@ import java.net.InetSocketAddress
 import java.nio.file.Files
 import java.security.MessageDigest
 import java.util.Collections
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.ExecutorService
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.coroutines.cancellation.CancellationException
@@ -32,6 +37,9 @@ class BergamotRuntimeTest {
     private lateinit var server: HttpServer
     private var pool: ExecutorCoroutineDispatcher? = null
     private val hits = AtomicInteger()
+    private val stallHits = AtomicInteger()
+    private val stallRelease = CountDownLatch(1)
+    private lateinit var serverPool: ExecutorService
 
     private val bytesA = ByteArray(100_000) { (it % 251).toByte() }
     private val bytesB = ByteArray(80_000) { (it % 241).toByte() }
@@ -39,9 +47,20 @@ class BergamotRuntimeTest {
     @BeforeTest
     fun setUp() {
         root = Files.createTempDirectory("bergamot-runtime").toFile()
+        serverPool = Executors.newCachedThreadPool()
         server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
             createContext("/a") { serve(it, bytesA) }
             createContext("/b") { serve(it, bytesB) }
+            // The first request sends headers and half the body, then stalls (a half-open connection); later ones finish.
+            createContext("/stall") { exchange ->
+                if (stallHits.incrementAndGet() > 1) return@createContext serve(exchange, bytesA)
+                exchange.sendResponseHeaders(200, bytesA.size.toLong())
+                exchange.responseBody.write(bytesA, 0, bytesA.size / 2)
+                exchange.responseBody.flush()
+                stallRelease.await()
+                exchange.close()
+            }
+            executor = serverPool
             start()
         }
     }
@@ -54,7 +73,9 @@ class BergamotRuntimeTest {
 
     @AfterTest
     fun tearDown() {
+        stallRelease.countDown()
         server.stop(0)
+        serverPool.shutdownNow()
         pool?.close()
         root.deleteRecursively()
     }
@@ -221,6 +242,58 @@ class BergamotRuntimeTest {
         runtime(FakeNative(), b)
         assertFalse(libraryFile(a.sha256).exists(), "the next start sweeps the old library")
         assertTrue(libraryFile(b.sha256).exists())
+    }
+
+    @Test
+    fun `cancelling a stalled install frees it for the next install`() = runTest {
+        val stall = asset("stall", bytesA)
+        val runtime = runtime(FakeNative(), stall)
+        val started = CompletableDeferred<Unit>()
+        val first = launch { runtime.install { done, _ -> if (done > 0) started.complete(Unit) } }
+        started.await()
+
+        // The body never finishes; cancelling must still end the install, not wait on the socket.
+        first.cancelAndJoin()
+        assertTrue(root.listFiles().orEmpty().none { it.name.endsWith(".part") }, root.list().orEmpty().toList().toString())
+        assertFalse(runtime.isInstalled())
+
+        runtime.install { _, _ -> } // would queue forever behind a held install lock
+        assertTrue(runtime.isInstalled())
+        assertTrue(libraryFile(stall.sha256).readBytes().contentEquals(bytesA))
+        assertEquals(2, stallHits.get())
+    }
+
+    @Test
+    fun `a changed library file is deleted and reported as not installed`() = runTest {
+        val a = asset("a", bytesA)
+        val native = FakeNative()
+        val runtime = runtime(native, a)
+        runtime.install { _, _ -> }
+        libraryFile(a.sha256).writeBytes(bytesB)
+
+        val error = assertFailsWith<TranslationUnavailable> { runtime.translate("x", files("a")) }
+        assertEquals("The offline translator isn't installed. Install it in Settings → Translation.", error.message)
+        assertTrue(error.retryable)
+        assertEquals(emptyList(), native.loads, "a changed file is never loaded")
+        assertFalse(libraryFile(a.sha256).exists())
+        assertFalse(File(root, "library.sha256").exists())
+        assertFalse(runtime.isInstalled())
+
+        // Not remembered: installing again makes it work.
+        runtime.install { _, _ -> }
+        assertEquals("translated:y", runtime.translate("y", files("a")))
+    }
+
+    @Test
+    fun `a missing native symbol is unavailable and not retried`() = runTest {
+        val native = FakeNative().apply { translateError = UnsatisfiedLinkError("translate symbol missing") }
+        val runtime = runtime(native)
+        val first = assertFailsWith<TranslationUnavailable> { runtime.translate("x", files("a")) }
+        assertTrue("translate symbol missing" in first.message.orEmpty(), first.message)
+        assertFalse(first.retryable)
+        val second = assertFailsWith<TranslationUnavailable> { runtime.translate("y", files("a")) }
+        assertEquals(first.message, second.message)
+        assertEquals(1, native.translated.get(), "the remembered failure skips native")
     }
 
     @Test

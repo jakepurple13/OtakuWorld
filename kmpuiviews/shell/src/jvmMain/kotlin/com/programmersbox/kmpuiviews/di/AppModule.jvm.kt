@@ -118,10 +118,17 @@ actual fun platformModule(): Module = module {
     single { DesktopTranslationSettings() }
     single<LanguageDetector> { LibraryLanguageDetector() }
     single { OllamaClient(HttpClient { installOllamaTimeouts() }, get()) }
-    single { BergamotJniRuntime(File(File(get<AppDirs>().getUserDataDir()), "translation/bergamot-runtime")) } bind BergamotRuntime::class
+    // One client for the offline translator's library and model downloads; making it sends no request.
+    single(named("bergamot")) { HttpClient { installBergamotTimeouts() } }
+    single {
+        BergamotJniRuntime(
+            File(File(get<AppDirs>().getUserDataDir()), "translation/bergamot-runtime"),
+            client = get(named("bergamot")),
+        )
+    } bind BergamotRuntime::class
     single {
         val dir = File(File(get<AppDirs>().getUserDataDir()), "translation/bergamot")
-        val client = HttpClient { installBergamotTimeouts() }
+        val client = get<HttpClient>(named("bergamot"))
         BergamotModelStore(BergamotIndex(client, File(dir, "index.json")), dir, client, release = get<BergamotRuntime>()::release)
     }
     singleOf(::BergamotDownloads)

@@ -1,19 +1,21 @@
 package com.programmersbox.kmpuiviews.translation.bergamot
 
 import com.programmersbox.kmpuiviews.translation.TranslationUnavailable
+import io.ktor.client.HttpClient
+import io.ktor.client.request.prepareGet
+import io.ktor.client.statement.bodyAsChannel
+import io.ktor.http.isSuccess
+import io.ktor.utils.io.readAvailable
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
-import java.net.URI
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
@@ -140,8 +142,11 @@ private val sha256Hex = Regex("[0-9a-f]{64}")
  * `library.sha256`. A new sha gets a new file name, so a loaded (or, on Windows, locked) old file is never
  * overwritten; construction sweeps the old ones.
  *
- * The library loads on the first [translate], once. Every native call is serialized and runs on [io]; up to
- * [maxLoadedModels] models stay loaded, least recently used freed first.
+ * The library loads on the first [translate], once, after its sha256 is checked against [asset]. Every native call is
+ * serialized and runs on [io]; up to [maxLoadedModels] models stay loaded, least recently used freed first.
+ *
+ * [install] downloads with [client] (configure it with [installBergamotTimeouts], so a stalled socket fails and a read
+ * can be cancelled); with none, it makes one per install and closes it after. Construction makes no request.
  */
 class BergamotJniRuntime(
     private val installRoot: File,
@@ -151,6 +156,7 @@ class BergamotJniRuntime(
     private val native: BergamotNativeApi = JniBergamotNative,
     private val io: CoroutineDispatcher = Dispatchers.IO,
     maxLoadedModels: Int = 2,
+    private val client: HttpClient? = null,
 ) : BergamotRuntime {
 
     private val maxLoadedModels = maxLoadedModels.coerceAtLeast(1)
@@ -246,9 +252,7 @@ class BergamotJniRuntime(
     private fun CoroutineScope.ensureLoaded() {
         loadFailure?.let { throw it }
         if (loaded) return
-        val library = libraryOverride
-            ?: markerSha()?.let(::libraryFile)?.takeIf { it.isFile }
-            ?: throw TranslationUnavailable("The offline translator isn't installed. Install it in Settings → Translation.")
+        val library = libraryOverride ?: verifiedLibrary() ?: throw notInstalled()
         ensureActive()
         try {
             native.load(library)
@@ -258,6 +262,37 @@ class BergamotJniRuntime(
             throw unavailable(e)
         }
         loaded = true
+    }
+
+    /** Not remembered: the next [BergamotDownloads.missing] sees the library as missing and installs it again. */
+    private fun notInstalled() =
+        TranslationUnavailable("The offline translator isn't installed. Install it in Settings → Translation.", retryable = true)
+
+    /**
+     * The installed library, if its bytes still hash to the pinned sha256. A changed file is deleted with its marker,
+     * so [isInstalled] turns false and the next install fetches it again. Hashes once per load attempt.
+     */
+    private fun CoroutineScope.verifiedLibrary(): File? {
+        val file = markerSha()?.let(::libraryFile)?.takeIf { it.isFile } ?: return null
+        val expected = asset?.sha256 ?: return file
+        ensureActive()
+        if (sha256Of(file) == expected) return file
+        file.delete()
+        marker.delete()
+        return null
+    }
+
+    private fun sha256Of(file: File): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+        file.inputStream().use { input ->
+            val buffer = ByteArray(64 * 1024)
+            while (true) {
+                val read = input.read(buffer)
+                if (read < 0) break
+                digest.update(buffer, 0, read)
+            }
+        }
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     private fun unavailable(e: Throwable): TranslationUnavailable {
@@ -283,36 +318,43 @@ class BergamotJniRuntime(
         nativeCall { freeModel(handle) }
     }
 
+    /** JNI binds lazily, so a missing symbol surfaces here as a [LinkageError]: remembered like a load failure. */
     private inline fun <T> nativeCall(block: BergamotNativeApi.() -> T): T = try {
         native.block()
     } catch (e: IllegalStateException) {
         throw IOException("Offline translation failed: ${e.message}", e)
+    } catch (e: LinkageError) {
+        throw unavailable(e)
     }
 
-    /** Streams [asset] into [part]; returns its sha256 as lowercase hex. */
-    private fun CoroutineScope.download(asset: BergamotLibraryAsset, part: File, onBytes: (Long, Long) -> Unit): String {
-        val client = HttpClient.newBuilder().followRedirects(HttpClient.Redirect.NORMAL).build()
-        val response = client.send(HttpRequest.newBuilder(URI(asset.url)).build(), HttpResponse.BodyHandlers.ofInputStream())
-        if (response.statusCode() !in 200..299) {
-            response.body().close()
-            throw IOException("Downloading the offline translator failed: HTTP ${response.statusCode()}")
-        }
-        val digest = MessageDigest.getInstance("SHA-256")
-        var written = 0L
-        response.body().use { input ->
-            part.outputStream().use { output ->
-                val buffer = ByteArray(64 * 1024)
-                while (true) {
-                    ensureActive()
-                    val read = input.read(buffer)
-                    if (read < 0) break
-                    output.write(buffer, 0, read)
-                    digest.update(buffer, 0, read)
-                    written += read
-                    onBytes(written, asset.bytes)
+    /** Streams [asset] into [part]; returns its sha256 as lowercase hex. Reads suspend, so cancelling stops a stalled one. */
+    private suspend fun download(asset: BergamotLibraryAsset, part: File, onBytes: (Long, Long) -> Unit): String {
+        val owned = if (client == null) HttpClient { installBergamotTimeouts() } else null
+        try {
+            return (client ?: owned!!).prepareGet(asset.url).execute { response ->
+                if (!response.status.isSuccess()) {
+                    throw IOException("Downloading the offline translator failed: HTTP ${response.status.value}")
                 }
+                val channel = response.bodyAsChannel()
+                val digest = MessageDigest.getInstance("SHA-256")
+                var written = 0L
+                part.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = channel.readAvailable(buffer)
+                        if (read < 0) break
+                        if (read == 0) continue
+                        output.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        written += read
+                        onBytes(written, asset.bytes)
+                    }
+                }
+                digest.digest().joinToString("") { "%02x".format(it) }
             }
+        } finally {
+            owned?.close()
         }
-        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 }
