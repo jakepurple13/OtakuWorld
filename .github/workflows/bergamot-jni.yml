@@ -6,7 +6,7 @@ name: Bergamot JNI
 # published. The release is a pre-release with libbergamot_jni-<key>.<dylib|so|dll> and SHA256SUMS.
 # The desktop apps download these on first use with a pinned sha256: `pinnedBergamotLibraries` in BergamotRuntime.kt.
 #
-# Windows: in progress.
+# Windows: MSVC (Visual Studio generator), static CRT; smoke-tested ja→en from a JVM on windows-latest.
 
 on:
   # Pushing a bergamot-jni-* tag builds and releases that tag. This works before the workflow reaches the default
