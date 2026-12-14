@@ -20,6 +20,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -199,7 +200,7 @@ class DesktopTranslationViewModel(
 
     private suspend fun refreshLibrary() {
         val installed = runtime.isInstalled()
-        _state.update { it.copy(libraryInstalled = installed) }
+        _state.update { it.copy(libraryInstalled = installed, restartNote = it.restartNote && !installed) }
     }
 
     private suspend fun deleteLibrary() {
@@ -347,6 +348,8 @@ class DesktopTranslationViewModel(
                 fail(e.message ?: "Something went wrong")
             } finally {
                 if (testJob == coroutineContext[Job]) _state.update { it.copy(testRunning = false) }
+                // The built-in engine installs its library on first use; pick that up even after a failure or cancel.
+                withContext(NonCancellable + Dispatchers.IO) { refreshLibrary() }
             }
         }
         testJob = job

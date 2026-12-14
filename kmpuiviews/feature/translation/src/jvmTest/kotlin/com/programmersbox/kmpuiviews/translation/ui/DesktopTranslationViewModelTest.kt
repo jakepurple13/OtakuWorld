@@ -367,4 +367,24 @@ class DesktopTranslationViewModelTest {
         assertEquals(0, bergamotRuntime.translates)
         assertEquals(false, bergamotRuntime.isLoaded)
     }
+
+    @Test
+    fun `try it with the built-in engine picks up the library it installed`() = runBlocking<Unit> {
+        bergamotRuntime.installed = false
+        val builtIn = FakeEngine(EngineKind.Bergamot, listOf("en", "ja")) {
+            bergamotRuntime.installed = true
+            "T:$it"
+        }
+        val vm = viewModel("ja", builtIn)
+        vm.awaitState { it.engine == EngineKind.Ollama && it.ollamaStatus != null }
+        vm.setEngine(EngineKind.Bergamot)
+        val before = vm.awaitState { it.engine == EngineKind.Bergamot }
+        assertEquals(false, before.libraryInstalled)
+        assertEquals(0L, before.storageBytes)
+
+        vm.runTest()
+
+        val after = vm.awaitState { it.libraryInstalled && !it.testRunning }
+        assertEquals(7_000_000L, after.storageBytes)
+    }
 }
