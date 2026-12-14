@@ -4,11 +4,13 @@ import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.TranslatorUnavailable
 import com.programmersbox.manga.pagetranslate.LanguagePacks
 import com.programmersbox.manga.pagetranslate.NoLanguagePacks
 import com.programmersbox.manga.pagetranslate.PagePipeline
 import com.programmersbox.manga.pagetranslate.PageStage
 import com.programmersbox.manga.pagetranslate.TranslatorPack
+import com.programmersbox.manga.pagetranslate.TranslatorPackUnavailable
 import com.programmersbox.manga.pagetranslate.cache.ChapterStore
 import com.programmersbox.manga.pagetranslate.cache.PageCache
 import com.programmersbox.manga.pagetranslate.cache.PageStores
@@ -100,12 +102,13 @@ class ChapterTranslatorTest {
         override fun close() = Unit
     }
 
-    private class Translator(var detected: String? = null, var failOn: Set<String> = emptySet()) : TranslationHandler {
+    private class Translator(var detected: String? = null, var failOn: Set<String> = emptySet(), var unavailable: Exception? = null) : TranslationHandler {
         val calls = mutableListOf<String>()
         override fun translateDescription(textToTranslate: String, progress: (Boolean) -> Unit, translatedText: (String) -> Unit) = Unit
         override suspend fun translate(textToTranslate: String) = textToTranslate
         override suspend fun translate(text: String, source: String, target: String): String {
             calls += text
+            unavailable?.let { throw it }
             if (text in failOn) error("translator down")
             return "$target:$text"
         }
@@ -243,6 +246,32 @@ class ChapterTranslatorTest {
         assertNotNull(s.chapter.store.cache.get(s.chapter.pages[0], "en"))
         val info = assertNotNull(s.chapter.store.info())
         assertFalse(info.complete)
+    }
+
+    @Test
+    fun translatorUnavailable_stopsChapter_notDone() = runTest {
+        val message = "The offline translator couldn't start on this computer (no glibc). Pick Ollama or Custom in Settings → Translation."
+        val translator = Translator(unavailable = TranslatorUnavailable(message))
+        val s = Setup(this, listOf("あ", "い", "う"), translator = translator)
+        val out = s.translate().toList()
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed(message, 0)), out)
+        assertEquals(1, translator.calls.size) // later pages never started
+        assertFalse(assertNotNull(s.chapter.store.info()).complete)
+    }
+
+    @Test
+    fun noOfflineRoute_fromPackStep_stopsChapter_notDone() = runTest {
+        val message = "No offline model for Japanese → English. Pick Ollama or Custom in Settings → Translation."
+        val packs = object : LanguagePacks {
+            override suspend fun missing(source: String, target: String): List<TranslatorPack> =
+                throw TranslatorPackUnavailable(message, retryable = false)
+            override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
+        }
+        val s = Setup(this, listOf("あ", "い", "う"), packs = packs)
+        val out = s.translate().toList()
+        assertEquals(listOf<ChapterProgress>(ChapterProgress.Failed(message, 0)), out)
+        assertEquals(s.chapter.pages.take(1), s.loads)
+        assertFalse(assertNotNull(s.chapter.store.info()).complete)
     }
 
     @Test

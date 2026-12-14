@@ -215,7 +215,7 @@ class PagePipelineTest {
         val message = "The offline translator couldn't start on this computer (no glibc). Pick Ollama or Custom in Settings → Translation."
         val tr = Translator(fail = TranslatorUnavailable(message))
         val out = PagePipeline(Stages(listOf(bubble(0)), reads("x")), tr, PageStores(cache()), lookup()).run("u", img, "ja", "en").toList()
-        assertEquals(PageStage.Failed(message, retryable = false), out.last())
+        assertEquals(PageStage.Failed(message, retryable = false, translatorUnavailable = true), out.last())
     }
 
     @Test
@@ -549,7 +549,7 @@ class PagePipelineTest {
                 .run("u", img, "ja", "en").toList().last()
         }
         val noRoute = "No offline model for Tagalog → English. Pick Ollama or Custom in Settings → Translation."
-        assertEquals(PageStage.Failed(noRoute, retryable = false), failWith(TranslatorPackUnavailable(noRoute, retryable = false)))
+        assertEquals(PageStage.Failed(noRoute, retryable = false, translatorUnavailable = true), failWith(TranslatorPackUnavailable(noRoute, retryable = false)))
         val offline = "Couldn't load the offline model list. Check your connection and retry."
         assertEquals(PageStage.Failed(offline, retryable = true), failWith(TranslatorPackUnavailable(offline, retryable = true)))
     }

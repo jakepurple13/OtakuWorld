@@ -119,7 +119,7 @@ class ChapterTranslator(
 
     /**
      * Translates [request]'s pages in order for [pair]. A retryable page failure stops the
-     * chapter; a non-retryable one is skipped. A missing language pack stops it with
+     * chapter, and so does an unavailable translator; another non-retryable one is skipped. A missing language pack stops it with
      * [ChapterProgress.WaitingForWifi] when [canDownloadPacks] says no.
      */
     fun translate(
@@ -187,8 +187,8 @@ class ChapterTranslator(
                     emit(ChapterProgress.Failed(noReaderMessage(last.language), index))
                     return@flow
                 }
-                // The reader's files went missing mid-chapter: every later page would fail the same way.
-                is PageStage.Failed -> if (last.retryable || last.readerFilesMissing) {
+                // The reader's files went missing mid-chapter, or the translator can't run: every later page would fail the same way.
+                is PageStage.Failed -> if (last.retryable || last.readerFilesMissing || last.translatorUnavailable) {
                     emit(ChapterProgress.Failed(last.message, index))
                     return@flow
                 } else {

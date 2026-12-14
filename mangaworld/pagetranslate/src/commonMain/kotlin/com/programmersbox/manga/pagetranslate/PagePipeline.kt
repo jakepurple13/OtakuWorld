@@ -421,7 +421,7 @@ private fun Throwable.failed(): PageStage.Failed {
         is OutOfMemoryError -> PageStage.Failed("This page is too large to translate.")
         is PageTranslationUnsupported -> PageStage.Failed("Page translation isn't supported on this device.", retryable = false)
         // Pack steps and engines (e.g. the desktop offline translator failing to start) say what went wrong.
-        is TranslatorUnavailable -> PageStage.Failed(message.orEmpty(), retryable = retryable)
+        is TranslatorUnavailable -> PageStage.Failed(message.orEmpty(), retryable = retryable, translatorUnavailable = !retryable)
         else -> PageStage.Failed("Couldn't translate this page.")
     }
 }

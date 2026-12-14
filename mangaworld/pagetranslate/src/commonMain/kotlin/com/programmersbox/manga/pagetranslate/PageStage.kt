@@ -31,8 +31,15 @@ sealed interface PageStage {
     /**
      * [retryable] false: trying again gives the same result (long strip, unsupported device, unknown language).
      * [readerFilesMissing]: a user reader's files are gone, so every page it reads fails the same way.
+     * [translatorUnavailable]: the translator can't work until a setting changes (no engine, no model, no offline
+     * route, the offline translator won't start), so every page fails the same way.
      */
-    data class Failed(val message: String, val retryable: Boolean = true, val readerFilesMissing: Boolean = false) : PageStage {
+    data class Failed(
+        val message: String,
+        val retryable: Boolean = true,
+        val readerFilesMissing: Boolean = false,
+        val translatorUnavailable: Boolean = false,
+    ) : PageStage {
         companion object {
             val ReaderFilesMissing = Failed(READER_FILES_MISSING, retryable = false, readerFilesMissing = true)
         }

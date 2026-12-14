@@ -196,7 +196,7 @@ class PackDownloadTest {
     fun nonRetryablePackError_isNotRemembered() = runTest {
         packs.failure = TranslatorPackUnavailable("Not on this device.", retryable = false)
         val c = translated()
-        listOf("p0", "p1", "p2").forEach { assertEquals(PageStage.Failed("Not on this device.", retryable = false), c.pageState(it).value, it) }
+        listOf("p0", "p1", "p2").forEach { assertEquals(PageStage.Failed("Not on this device.", retryable = false, translatorUnavailable = true), c.pageState(it).value, it) }
         assertEquals(3, packs.downloads)
     }
 
