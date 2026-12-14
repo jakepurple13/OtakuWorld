@@ -143,7 +143,6 @@ fun FavoriteScreen(
     var gridView by settings.rememberFavoritesGridView()
     var openLibrary by settings.rememberFavoritesOpenLibrary()
 
-
     var optionsSheet by optionsKmpSheetList()
     val scope = rememberCoroutineScope()
     val biometric = rememberBiometricOpening()

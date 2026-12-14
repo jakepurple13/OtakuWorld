@@ -247,7 +247,6 @@ fun OtakuCustomListScreen(
     val scope = rememberCoroutineScope()
     val notifier = koinInject<InAppNotifier>()
 
-
     val sourceRepository = LocalSourcesRepository.current
 
     val showBlur by LocalSettingsHandling.current.rememberShowBlur()

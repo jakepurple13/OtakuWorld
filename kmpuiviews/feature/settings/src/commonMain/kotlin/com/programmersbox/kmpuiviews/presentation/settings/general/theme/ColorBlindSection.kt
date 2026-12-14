@@ -54,7 +54,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithContent
@@ -149,10 +148,7 @@ internal fun ColorBlindSection(
                     color = MaterialTheme.colorScheme.error,
                 )
             }
-            Column(
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-                modifier = if (supported) Modifier else Modifier.alpha(0.38f),
-            ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     ColorBlindnessType.entries.forEach {
                         FilterChip(

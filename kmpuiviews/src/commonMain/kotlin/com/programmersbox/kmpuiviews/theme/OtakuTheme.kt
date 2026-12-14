@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.NewSettingsHandling.Companion.COLOR_VISION_STRENGTH_DEFAULT
 import com.programmersbox.kmpuiviews.theme.colorvision.ColorVisionMatrix
 import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionMatrix
 import com.programmersbox.kmpuiviews.theme.colorvision.LocalColorVisionModifier
@@ -35,6 +36,9 @@ import com.programmersbox.kmpuiviews.theme.peel.PeelController
 import com.programmersbox.kmpuiviews.theme.peel.colorKey
 import com.programmersbox.kmpuiviews.theme.peel.peelOverlay
 import io.kamel.core.ExperimentalKamelApi
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import org.koin.core.annotation.KoinExperimentalAPI
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
@@ -75,15 +79,20 @@ fun OtakuMaterialTheme(
 
     val colorVisionType = settingsHandling.rememberColorBlindType()
     val colorVisionMode = settingsHandling.rememberColorVisionMode()
-    val colorVisionStrength by settingsHandling.rememberColorVisionStrength()
-    val animatedStrength = remember { Animatable(colorVisionStrength) }
-    LaunchedEffect(colorVisionStrength) {
-        // Stored settings arrive just after launch (after the default); snap so the tint doesn't ramp on start.
-        if (start.elapsedNow() < LaunchSettleMillis.milliseconds) {
-            animatedStrength.snapTo(colorVisionStrength)
-        } else {
-            animatedStrength.animateTo(colorVisionStrength)
-        }
+    val animatedStrength = remember { Animatable(COLOR_VISION_STRENGTH_DEFAULT) }
+    // Collected from the store, not read in composition: live slider saves must not recompose the theme.
+    LaunchedEffect(settingsHandling) {
+        settingsHandling.preferences.data
+            .map { it.colorVisionStrength ?: COLOR_VISION_STRENGTH_DEFAULT }
+            .distinctUntilChanged()
+            .collectLatest { strength ->
+                // Stored settings arrive just after launch (after the default); snap so the tint doesn't ramp on start.
+                if (start.elapsedNow() < LaunchSettleMillis.milliseconds) {
+                    animatedStrength.snapTo(strength)
+                } else {
+                    animatedStrength.animateTo(strength)
+                }
+            }
     }
     // Read as States so strength frames only redraw the layer below, never recompose the theme.
     val colorVisionMatrix = remember(colorVisionType, colorVisionMode) {
@@ -104,12 +113,15 @@ fun OtakuMaterialTheme(
     }
 
     // Color vision is outermost so both the peel snapshot and its overlay are filtered.
-    val peelModifier = colorVisionModifier
-        .peelOverlay(controller, oldColors)
-        .drawWithContent {
-            layer.record { this@drawWithContent.drawContent() }
-            drawLayer(layer)
-        }
+    // Remembered so the static LocalThemePeelModifier keeps its identity until a dependency changes.
+    val peelModifier = remember(colorVisionModifier, controller, oldColors, layer) {
+        colorVisionModifier
+            .peelOverlay(controller, oldColors)
+            .drawWithContent {
+                layer.record { this@drawWithContent.drawContent() }
+                drawLayer(layer)
+            }
+    }
 
     MaterialExpressiveTheme(
         colorScheme = controller.displayed,

@@ -66,7 +66,9 @@ message Settings {
   optional float nativeBlurTint = 51;
   // Mark a chapter/episode as read once its download finishes.
   bool markReadOnDownload = 52;
+  // Color vision correction strength, 0..1. Optional so unset reads as the 0.7 default.
   optional float colorVisionStrength = 53;
+  // Whether the color vision filter corrects colors or simulates the color blindness type.
   ColorVisionMode colorVisionMode = 54;
 }
 

@@ -184,7 +184,6 @@ fun HistoryUi(
     var showLoadingDialog by remember { mutableStateOf(false) }
     var showRecentModel by remember { mutableStateOf<RecentModel?>(null) }
 
-
     // Sources load after startup, so an empty list means "not known yet" rather than "none installed".
     fun isMissing(source: String) = installedSources.isNotEmpty() && installedSources.none { it.apiService.serviceName == source }
 

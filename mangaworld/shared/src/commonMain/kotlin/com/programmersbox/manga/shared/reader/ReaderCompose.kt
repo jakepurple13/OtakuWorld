@@ -191,7 +191,6 @@ private fun ReadViewContent(
 
     val userGestureAllowed by mangaSettingsHandling.rememberUserGestureEnabled()
 
-
     val pagerState = rememberPagerState(
         initialPage = 0,
         initialPageOffsetFraction = 0f

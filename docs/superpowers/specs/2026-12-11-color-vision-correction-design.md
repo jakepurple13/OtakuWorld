@@ -30,8 +30,14 @@ easier and simpler in code.
   filter does not reach (`ModalBottomSheet`, `AlertDialog`/`Dialog`, `DropdownMenu`, `Popup`, about
   270 call sites). They show uncorrected colors in this change. A follow-up adds a small
   `ColorVisionWindow()` helper that applies the same effect to its own window, starting with the
-  shared sheet/dialog wrappers. On desktop, popups draw inside the window and are covered;
-  separate `DialogWindow`s are not.
+  shared sheet/dialog wrappers. Desktop is the same: with Compose Desktop's default popup
+  layers, `Popup`, `DropdownMenu`, tooltips and dialogs draw outside the root layout node, so the
+  root `graphicsLayer` does not filter them, and separate `DialogWindow`s are not covered either.
+  They show uncorrected colors in this change and fold into the same `ColorVisionWindow()`
+  follow-up.
+- **Desktop window chrome.** The window border and resize background come from
+  `NucleusDecoratedWindowTheme` in `DesktopUi.kt`, which wraps the window outside
+  `OtakuMaterialTheme`. They stay unfiltered.
 - **Video.** The AnimeWorld player uses a `SurfaceView` (except when blur is on), which draws
   outside Compose layers. Video is left uncorrected. The setting's description says so.
 - **DynamicShaders.** The user's library cannot sample images or screen content today (its

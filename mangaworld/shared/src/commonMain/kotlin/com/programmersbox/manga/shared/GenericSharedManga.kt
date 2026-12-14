@@ -227,7 +227,6 @@ abstract class GenericSharedManga(
         paddingValues: PaddingValues,
         onClick: (KmpItemModel) -> Unit,
     ) {
-
         LazyVerticalGrid(
             columns = adaptiveGridCell(),
             state = listState,
