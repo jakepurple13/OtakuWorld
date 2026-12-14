@@ -7,6 +7,7 @@ import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.PlatformGenericInfo
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotIndex
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.tabs.TabNavigation3Actions
 import com.programmersbox.kmpuiviews.tabs.TabPrefsSnapshot
@@ -46,6 +47,7 @@ class KoinGraphTest {
                 Function3::class,
                 Map::class,
                 File::class,
+                BergamotIndex::class,
                 CoroutineScope::class,
                 DataStore::class,
                 HttpClientEngine::class,

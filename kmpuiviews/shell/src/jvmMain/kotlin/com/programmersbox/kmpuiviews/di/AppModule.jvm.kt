@@ -25,6 +25,13 @@ import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.LanguageDetector
 import com.programmersbox.kmpuiviews.translation.LibraryLanguageDetector
 import com.programmersbox.kmpuiviews.translation.TranslationEngine
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotDownloads
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotEngine
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotIndex
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotJniRuntime
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotModelStore
+import com.programmersbox.kmpuiviews.translation.bergamot.BergamotRuntime
+import com.programmersbox.kmpuiviews.translation.bergamot.installBergamotTimeouts
 import com.programmersbox.kmpuiviews.translation.custom.CustomEngine
 import com.programmersbox.kmpuiviews.translation.custom.OpenAiCompatClient
 import com.programmersbox.kmpuiviews.translation.custom.installOpenAiCompatTimeouts
@@ -111,6 +118,14 @@ actual fun platformModule(): Module = module {
     single { DesktopTranslationSettings() }
     single<LanguageDetector> { LibraryLanguageDetector() }
     single { OllamaClient(HttpClient { installOllamaTimeouts() }, get()) }
+    single { BergamotJniRuntime(File(File(get<AppDirs>().getUserDataDir()), "translation/bergamot-runtime")) } bind BergamotRuntime::class
+    single {
+        val dir = File(File(get<AppDirs>().getUserDataDir()), "translation/bergamot")
+        val client = HttpClient { installBergamotTimeouts() }
+        BergamotModelStore(BergamotIndex(client, File(dir, "index.json")), dir, client, release = get<BergamotRuntime>()::release)
+    }
+    singleOf(::BergamotDownloads)
+    single<TranslationEngine>(named("bergamot")) { BergamotEngine(get(), get(), get(), get()) }
     // Later engines register their own single<TranslationEngine> (distinct qualifier); handler maps them by kind.
     single<TranslationEngine>(named("ollama")) { OllamaEngine(get(), get()) }
     single { OpenAiCompatClient(HttpClient { installOpenAiCompatTimeouts() }, get()) }

@@ -12,4 +12,4 @@ interface TranslationEngine {
     suspend fun translate(text: String, source: String, target: String): String
 }
 
-class TranslationUnavailable(message: String) : Exception(message)
+open class TranslationUnavailable(message: String) : Exception(message)
