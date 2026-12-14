@@ -223,7 +223,8 @@ class PageTranslationController internal constructor(
      */
     private val failedPacks = mutableSetOf<String>()
     private var langJob: Job? = null
-    private var packsJob: Job? = null
+    /** Parent of the first-run pack listings, cancelled when the sheet closes. */
+    private val packsJobs = SupervisorJob(scope.coroutineContext[Job])
 
     /** The From [SetupNeed.FirstRun.packs] are listed for: the sheet's pick, else the resolved one. */
     private var firstRunSource: String? = null
@@ -294,7 +295,7 @@ class PageTranslationController internal constructor(
         openJob?.cancel()
         toggleJob?.cancel()
         langJob?.cancel()
-        packsJob?.cancel()
+        packsJobs.cancelChildren()
         autoOnJob?.cancel()
         stopAll()
         bubbleJobs.cancelChildren()
@@ -355,11 +356,13 @@ class PageTranslationController internal constructor(
     override fun start() {
         val item = itemUrl
         if (closed || item == null || toggleJob?.isActive == true || _needsSetup.value !is SetupNeed.FirstRun) return
+        packsJobs.cancelChildren()
         persist(item, false)
         turnOn(item, confirmed = true)
     }
 
     override fun dismissSetup() {
+        packsJobs.cancelChildren()
         _needsSetup.value = null
     }
 
@@ -441,7 +444,9 @@ class PageTranslationController internal constructor(
             val need = setupNeed(l)
             val firstRun = !confirmed && title == null && need !is SetupNeed.NoEngine && need !is SetupNeed.NoReader && l.target != null
             _needsSetup.value = if (firstRun) {
-                SetupNeed.FirstRun(l.source, l.target, (need as? SetupNeed.Models)?.missing.orEmpty())
+                // The global target may have changed since it was resolved, before the target follower could see a FirstRun.
+                val target = if (choice == null) settings.translationTargetLanguage.get().normalizeLang().ifEmpty { null } ?: l.target else l.target
+                SetupNeed.FirstRun(l.source, target, (need as? SetupNeed.Models)?.missing.orEmpty())
             } else {
                 need
             }
@@ -457,14 +462,13 @@ class PageTranslationController internal constructor(
 
     /**
      * Fills the showing [SetupNeed.FirstRun]'s packs in the background, so the sheet never waits on
-     * them. A newer pick or target cancels the last listing, and a result for an older one is dropped.
+     * them. A result for an older pick or target is dropped; closing the sheet cancels the listings.
      */
     private fun listFirstRunPacks() {
         val need = _needsSetup.value as? SetupNeed.FirstRun ?: return
         val source = firstRunSource
         val target = need.target
-        packsJob?.cancel()
-        packsJob = scope.launch {
+        scope.launch(packsJobs) {
             val (listed, detected) = firstRunPacks(source, target)
             val now = _needsSetup.value as? SetupNeed.FirstRun ?: return@launch
             if (closed || firstRunSource != source || now.target != target) return@launch
@@ -710,7 +714,7 @@ class PageTranslationController internal constructor(
         openJob?.cancel()
         toggleJob?.cancel()
         langJob?.cancel()
-        packsJob?.cancel()
+        packsJobs.cancel()
         autoOnJob?.cancel()
         stopAll()
         bubbleJobs.cancel()

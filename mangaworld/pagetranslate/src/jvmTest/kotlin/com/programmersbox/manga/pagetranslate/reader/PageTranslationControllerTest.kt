@@ -974,6 +974,61 @@ class PageTranslationControllerTest {
     }
 
     @Test
+    fun firstRun_dismissOrStart_stopsTheListing() = runTest {
+        var cancelled = 0
+        val packs = object : LanguagePacks {
+            override suspend fun missing(source: String, target: String): List<TranslatorPack> {
+                try {
+                    CompletableDeferred<Unit>().await()
+                } finally {
+                    cancelled++
+                }
+                return emptyList()
+            }
+
+            override suspend fun download(pack: TranslatorPack, onBytes: (done: Long) -> Unit) = Unit
+        }
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        c.dismissSetup()
+        runCurrent()
+        assertEquals(1, cancelled, "dismiss")
+
+        c.toggle()
+        runCurrent()
+        assertIs<SetupNeed.FirstRun>(c.needsSetup.value)
+        c.start()
+        runCurrent()
+        assertEquals(2, cancelled, "start")
+    }
+
+    @Test
+    fun firstRun_targetChangedWhileTurningOn_showsTheNewTarget() = runTest {
+        val packs = GatedPacks()
+        val settings = NewSettingsHandling(MemoryStore("en"))
+        var changed = false
+        // Changes the global target after the languages were resolved, before the sheet shows.
+        val engineReady: suspend () -> Boolean = {
+            if (!changed) {
+                changed = true
+                settings.translationTargetLanguage.set("es")
+            }
+            true
+        }
+        val c = controller(Runner(), prefs = seenPrefs(), packs = packs, settings = settings, engineReady = engineReady)
+        c.open("new", "ja")
+        c.onPageVisible(urls, 0)
+        c.toggle()
+        runCurrent()
+        val need = c.needsSetup.value as SetupNeed.FirstRun
+        assertEquals("es", need.target)
+        assertEquals(listOf(packs.pack("ja", "es")), need.packs)
+    }
+
+    @Test
     fun firstRun_fromPickedInTheSheet_thenStart_runsAndRemembersThePick() = runTest {
         val runner = Runner()
         val prefs = seenPrefs()
