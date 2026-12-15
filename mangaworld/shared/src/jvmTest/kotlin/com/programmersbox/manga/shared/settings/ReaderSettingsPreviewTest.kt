@@ -18,7 +18,16 @@ import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.manga.shared.reader.bar.ReaderBarTags
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.onNodeWithTag
 import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
 class ReaderSettingsPreviewTest {
@@ -48,5 +57,31 @@ class ReaderSettingsPreviewTest {
         // Settings sits on the bar, so the preview top bar leaves it out.
         onAllNodes(hasContentDescription("Settings") and onBar.not()).assertCountEquals(0)
         onAllNodes(hasContentDescription("Settings") and onBar).assertCountEquals(1)
+    }
+
+    @Test
+    fun listStaysPutWhenTheLayoutLoads() = runComposeUiTest {
+        var layout by mutableStateOf<ReaderBarLayout?>(null)
+        setContent {
+            MaterialExpressiveTheme {
+                CompositionLocalProvider(
+                    LocalReducedMotionOverride provides true,
+                    LocalNavHostPadding provides PaddingValues(0.dp),
+                ) {
+                    ReaderSettings(
+                        imageLoaderType = ImageLoaderType.entries.first(),
+                        barLayout = layout,
+                        readerPadding = 4f,
+                        allowUserGesture = true,
+                        includeInsets = false,
+                        pageNumberSettings = { Box(it.size(10.dp).testTag("first")) },
+                    )
+                }
+            }
+        }
+        val loading = onNodeWithTag("first").getUnclippedBoundsInRoot().top
+        layout = ReaderBarLayout(items = listOf(ReaderBarItem.Previous), moreMenuOff = true)
+        waitForIdle()
+        assertEquals(loading, onNodeWithTag("first").getUnclippedBoundsInRoot().top)
     }
 }

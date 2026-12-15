@@ -54,6 +54,11 @@ import androidx.compose.ui.test.performTouchInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import androidx.compose.ui.test.onRoot
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.Dp
+import kotlin.math.abs
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -83,6 +88,7 @@ class ReaderBarSettingsScreenTest {
         devices: List<ReaderBarDevice> = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet),
         hidePages: Boolean = false,
         live: Boolean = true,
+        bottomInset: Dp = 0.dp,
     ): Screen {
         val screen = Screen().apply { layout = initial; stored = initial }
         setContent {
@@ -107,6 +113,7 @@ class ReaderBarSettingsScreenTest {
                         editPageSupported = false,
                         translateToolsSupported = false,
                         hidePages = hidePages,
+                        bottomInsets = WindowInsets(bottom = bottomInset),
                     )
                 }
             }
@@ -429,5 +436,136 @@ class ReaderBarSettingsScreenTest {
         chip(ReaderBarItem.Bookmark).performClick()
         waitUntil { ReaderBarItem.Bookmark in stored(ReaderBarDevice.Tablet).items }
         assertEquals(phoneDefault, stored(ReaderBarDevice.Phone))
+    }
+
+    @Test
+    fun emptyBarShowsAPlaceholderThatOpensASlot() = runComposeUiTest {
+        val screen = show(initial = ReaderBarLayout(items = emptyList(), moreMenuOff = true))
+        onNodeWithText("Drag buttons here").assertExists()
+        onAllNodesWithTag(ReaderBarTags.Surface).assertCountEquals(0)
+
+        val target = center(onNodeWithText("Drag buttons here"))
+        val bookmark = chip(ReaderBarItem.Bookmark)
+        val topLeft = bookmark.fetchSemanticsNode().boundsInRoot.topLeft
+        bookmark.performMouseInput {
+            moveTo(center)
+            press()
+            moveTo(center + Offset(30f, 0f))
+            moveTo(target - topLeft)
+            moveTo(target - topLeft + Offset(1f, 0f))
+        }
+        waitForIdle()
+        // Hovering opens a slot on a bar surface.
+        onAllNodesWithTag(ReaderBarTags.Surface).assertCountEquals(1)
+        bookmark.performMouseInput { release() }
+        waitForIdle()
+        assertEquals(listOf(ReaderBarItem.Bookmark), screen.stored.items)
+
+        // Tapping a chip still adds.
+        chip(ReaderBarItem.Settings).performClick()
+        waitForIdle()
+        assertEquals(listOf(ReaderBarItem.Bookmark, ReaderBarItem.Settings), screen.stored.items)
+    }
+
+    @Test
+    fun draggingNearTheBottomEdgeScrolls() = runComposeUiTest {
+        show()
+        fun countTop() = onNodeWithTag(ReaderBarSettingsTags.Count).fetchSemanticsNode().boundsInRoot.top
+        val before = countTop()
+        val rootHeight = onRoot().fetchSemanticsNode().size.height
+        val previous = barItem(ReaderBarItem.Previous, 0)
+        val topLeft = previous.fetchSemanticsNode().boundsInRoot.topLeft
+        val start = center(previous)
+        val edge = Offset(start.x, rootHeight - 10f)
+        previous.performMouseInput {
+            moveTo(start - topLeft)
+            press()
+            moveTo(start - topLeft + Offset(30f, 0f))
+            moveTo(edge - topLeft)
+        }
+        // Holding at the edge keeps frames coming, so step the clock by hand rather than wait for idle.
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(1000)
+        val held = countTop()
+        // The ghost stays under the pointer while the content scrolls beneath it.
+        // Unclipped: near the window's bottom the ghost hangs past it.
+        val ghost = onNodeWithTag(ReaderBarSettingsTags.Ghost).getUnclippedBoundsInRoot()
+        val ghostY = (ghost.top + ghost.bottom).value / 2 * density.density
+        assertTrue(abs(ghostY - edge.y) < 2f, "ghost centre $ghostY pointer $edge")
+        previous.performMouseInput { release() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(held < before - 50f, "before $before held $held")
+    }
+
+    @Test
+    fun addToBarActionOverflowsLikeATap() = runComposeUiTest {
+        val screen = show(initial = sixItems)
+        customAction(chip(ReaderBarItem.Settings), "Add to bar")
+        assertTrue(ReaderBarItem.Settings in screen.stored.more)
+        assertEquals(listOf("Bar is full, Settings went to More"), screen.messages)
+    }
+
+    @Test
+    fun actionsTargetTheItemWhenTheShownLayoutIsStale() = runComposeUiTest {
+        // The shown layout stays stale, so its indices no longer match the stored one.
+        val screen = show(live = false)
+        customAction(barItem(ReaderBarItem.Previous, 0), "Remove")
+        customAction(barItem(ReaderBarItem.Chapters, 2), "Remove")
+        assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Pages, ReaderBarItem.Translate), screen.stored.items)
+
+        customAction(barItem(ReaderBarItem.Translate, 4), "Move left")
+        assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Translate, ReaderBarItem.Pages), screen.stored.items)
+    }
+
+    /** Mouse-drags the first bar item to [to] (root px) and leaves it held there. */
+    private fun ComposeUiTest.holdDragAt(to: Offset): SemanticsNodeInteraction {
+        val previous = barItem(ReaderBarItem.Previous, 0)
+        val topLeft = previous.fetchSemanticsNode().boundsInRoot.topLeft
+        val start = center(previous)
+        previous.performMouseInput {
+            moveTo(start - topLeft)
+            press()
+            moveTo(start - topLeft + Offset(30f, 0f))
+            moveTo(to - topLeft)
+        }
+        return previous
+    }
+
+    @Test
+    fun autoScrollZoneSitsAboveTheNavBar() = runComposeUiTest {
+        show(bottomInset = 100.dp)
+        fun countTop() = onNodeWithTag(ReaderBarSettingsTags.Count).fetchSemanticsNode().boundsInRoot.top
+        val before = countTop()
+        val rootHeight = onRoot().fetchSemanticsNode().size.height
+        // 24dp above the nav bar: inside the edge zone, though 124dp above the window's bottom.
+        val held = holdDragAt(Offset(center(barItem(ReaderBarItem.Previous, 0)).x, rootHeight - with(density) { 124.dp.toPx() }))
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(1000)
+        val after = countTop()
+        held.performMouseInput { release() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(after < before - 50f, "before $before after $after")
+    }
+
+    @Test
+    fun autoScrollResumesWhenTheListGrows() = runComposeUiTest {
+        val screen = show(initial = phoneDefault.copy(moreMenuOff = true))
+        fun countTop() = onNodeWithTag(ReaderBarSettingsTags.Count).fetchSemanticsNode().boundsInRoot.top
+        val rootHeight = onRoot().fetchSemanticsNode().size.height
+        val held = holdDragAt(Offset(center(barItem(ReaderBarItem.Previous, 0)).x, rootHeight - 10f))
+        mainClock.autoAdvance = false
+        // Long enough to reach the end of the list.
+        mainClock.advanceTimeBy(5000)
+        val atEnd = countTop()
+        // The More section opens, so there is more list to scroll into.
+        screen.layout = phoneDefault
+        mainClock.advanceTimeBy(2000)
+        val after = countTop()
+        held.performMouseInput { release() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(after < atEnd - 20f, "at end $atEnd after growing $after")
     }
 }

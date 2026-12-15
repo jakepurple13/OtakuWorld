@@ -39,6 +39,7 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -204,6 +205,13 @@ internal fun ReaderSettings(
                         showBlur = false,
                         isBookmarked = false,
                         hidden = ReaderBarEditor.hiddenFromTopBar(barLayout),
+                    )
+                } else {
+                    // Holds the preview top bar's place while the layout loads, so the list doesn't jump down.
+                    Spacer(
+                        Modifier
+                            .windowInsetsPadding(TopAppBarDefaults.windowInsets)
+                            .height(TopAppBarDefaults.TopAppBarExpandedHeight)
                     )
                 }
             }

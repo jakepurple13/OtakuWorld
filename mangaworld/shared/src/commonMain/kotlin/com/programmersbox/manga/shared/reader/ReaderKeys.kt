@@ -152,8 +152,11 @@ internal fun rememberCurrentReaderBarDevice(): ReaderBarDevice {
     return readerBarDevice(sizeClass.widthSizeClass, sizeClass.heightSizeClass, platformBarDevices)
 }
 
-/** Whether the current device's bar layout holds Pages (bar or More), and a setter that edits that layout. */
-internal class PagesInBar(val shown: Boolean, val set: (Boolean) -> Unit)
+/**
+ * Whether the current device's bar layout holds Pages (bar or More), null until the layout loads, and a setter
+ * that edits that layout.
+ */
+internal class PagesInBar(val shown: Boolean?, val set: (Boolean) -> Unit)
 
 /** [onMessage] gets [BarFullMessage] when Pages can't be added (bar full, More off). */
 @Composable
@@ -161,7 +164,7 @@ internal fun rememberPagesInBar(handling: MangaNewSettingsHandling, onMessage: (
     val device = rememberCurrentReaderBarDevice()
     val layout by handling.rememberReaderBarLayout(device)
     val scope = rememberCoroutineScope()
-    val shown = layout?.let { ReaderBarItem.Pages in it.items || ReaderBarItem.Pages in it.more } == true
+    val shown = layout?.let { ReaderBarItem.Pages in it.items || ReaderBarItem.Pages in it.more }
     return PagesInBar(shown) { on ->
         scope.launch {
             var full = false

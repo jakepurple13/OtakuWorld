@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -49,6 +50,7 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -213,11 +215,12 @@ private const val ItemSpacing = 8
 private const val BarPadding = 16
 private val IslandSpacing = 8.dp
 
-private fun islandWidth(slots: List<Slot>): Dp {
+/** [dividerWidth]: what a Divider takes, so an editor's wider grab area doesn't squeeze the island's items. */
+private fun islandWidth(slots: List<Slot>, dividerWidth: Dp): Dp {
     val content = slots.sumOf { slot ->
-        if (slot is Slot.Entry && slot.item == ReaderBarItem.Divider) 1 else ItemWidth.value.toInt()
+        (if (slot is Slot.Entry && slot.item == ReaderBarItem.Divider) dividerWidth else ItemWidth).value.toDouble()
     }
-    return (content + ItemSpacing * (slots.size - 1).coerceAtLeast(0) + BarPadding).dp
+    return content.dp + (ItemSpacing * (slots.size - 1).coerceAtLeast(0) + BarPadding).dp
 }
 
 /** The corners each bar surface uses; callers clip blur to the same shape. */
@@ -244,6 +247,8 @@ fun ReaderBar(
     openSlotAt: Int? = null,
     /** Applied to the open slot. */
     slotModifier: Modifier = Modifier,
+    /** How wide a Divider sits on the bar; the editor widens it into a grab area. */
+    dividerWidth: Dp = 1.dp,
 ) {
     val moreItems = layout.more.filter { !it.isSeparator && it.applies(state) }
     val slots = buildList {
@@ -254,7 +259,8 @@ fun ReaderBar(
         if (openSlotAt != null && openSlotAt >= layout.items.size) add(Slot.Opening)
         if (!layout.moreMenuOff && moreItems.isNotEmpty()) add(Slot.More)
     }
-    if (slots.none { it is Slot.More || (it is Slot.Entry && !it.item.isSeparator) }) return
+    // Nothing to tap draws nothing, unless the editor is opening a slot (a drop onto an empty bar).
+    if (openSlotAt == null && slots.none { it is Slot.More || (it is Slot.Entry && !it.item.isSeparator) }) return
 
     val shape = layout.shape.toShape()
     val height = if (layout.compact) 64.dp else 80.dp
@@ -277,6 +283,7 @@ fun ReaderBar(
         contentColor = contentColor,
         itemModifier = itemModifier,
         slotModifier = slotModifier,
+        dividerWidth = dividerWidth,
     )
 
     LookaheadScope {
@@ -295,7 +302,8 @@ fun ReaderBar(
                     val gap = slots.indexOfFirst { it is Slot.Entry && it.item == ReaderBarItem.Gap }
                     val left = if (gap < 0) slots else slots.subList(0, gap)
                     val right = if (gap < 0) emptyList() else slots.subList(gap + 1, slots.size)
-                    val islands = listOf(left, right).filter { it.isNotEmpty() }
+                    // Keyed by side, so each island keeps its own state when the other comes or goes.
+                    val islands = listOf("left" to left, "right" to right).filter { it.second.isNotEmpty() }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = when {
@@ -305,10 +313,23 @@ fun ReaderBar(
                             else -> Arrangement.Center
                         },
                     ) {
-                        islands.forEachIndexed { i, island ->
+                        islands.forEachIndexed { i, (side, island) -> key(side) {
                             if (i > 0) Spacer(Modifier.width(IslandSpacing))
-                            // Weighted by its natural width, so on a narrow screen both islands shrink alike.
-                            val natural = islandWidth(island)
+                            // The drop slot's share grows in with the slot itself, so the island doesn't jump wide
+                            // while the slot is still opening; it goes at once when the slot closes.
+                            val placed = island.filterNot { it is Slot.Opening }
+                            val opening = island.size != placed.size
+                            val slotShare = remember { Animatable(0f) }
+                            LaunchedEffect(opening) {
+                                if (opening) {
+                                    slotShare.animateTo(ItemWidth.value + if (placed.isEmpty()) 0 else ItemSpacing)
+                                } else {
+                                    slotShare.snapTo(0f)
+                                }
+                            }
+                            // Weighted by its natural width, so on a narrow screen both islands shrink alike. A closing
+                            // slot's share drops at once, before the snap below has run.
+                            val natural = islandWidth(placed, dividerWidth) + (if (opening) slotShare.value else 0f).dp
                             FloatingNavigationBar(
                                 modifier = surfaceModifier
                                     .weight(natural.value, fill = false)
@@ -320,7 +341,7 @@ fun ReaderBar(
                                 height = height,
                                 fillWidth = false,
                             ) { island.forEach { content.BarSlot(this, scope, it) } }
-                        }
+                        } }
                     }
                 }
 
@@ -356,6 +377,7 @@ private class BarContent(
     val contentColor: Color,
     val itemModifier: @Composable (index: Int, item: ReaderBarItem) -> Modifier,
     val slotModifier: Modifier,
+    val dividerWidth: Dp,
 ) {
     /** Translate in More: ⋯ carries the translate options popover, as 文A does on the bar. */
     private val translateInMore = ReaderBarItem.Translate in moreItems
@@ -372,9 +394,9 @@ private class BarContent(
     fun BarSlot(row: RowScope, scope: LookaheadScope, slot: Slot) = with(row) {
         when {
             slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.weight(1f).then(itemModifier(slot.index, slot.item)))
-            // The line sits centred in a box as wide as the line, unless [itemModifier] widens it (the editor's hit area).
+            // The line sits centred in a box [dividerWidth] wide (wider in the editor, as a hit area).
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
-                Modifier.animateBounds(scope).fillMaxHeight().then(itemModifier(slot.index, slot.item)),
+                Modifier.animateBounds(scope).fillMaxHeight().width(dividerWidth).then(itemModifier(slot.index, slot.item)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.width(1.dp).fillMaxHeight(0.4f).background(MaterialTheme.colorScheme.outlineVariant))
@@ -451,7 +473,7 @@ private class BarContent(
                 Spacer(Modifier.animateBounds(scope).width(20.dp).then(itemModifier(slot.index, slot.item)))
 
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
-                Modifier.animateBounds(scope).then(itemModifier(slot.index, slot.item)),
+                Modifier.animateBounds(scope).width(dividerWidth).then(itemModifier(slot.index, slot.item)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))

@@ -35,6 +35,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.test.assertEquals
+import androidx.compose.ui.unit.Dp
+import kotlin.math.abs
 
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
 class ReaderBarUiTest {
@@ -244,6 +246,19 @@ class ReaderBarUiTest {
     }
 
     @Test
+    fun fullBarFitsPhoneWidth() = runComposeUiTest {
+        assertFullBarFits(
+            ReaderBarLayout(
+                items = listOf(
+                    ReaderBarItem.Previous, ReaderBarItem.Chapters, ReaderBarItem.Pages,
+                    ReaderBarItem.Next, ReaderBarItem.Bookmark, ReaderBarItem.Settings,
+                ),
+                more = listOf(ReaderBarItem.Reload), style = ReaderBarStyle.Bar,
+            )
+        )
+    }
+
+    @Test
     fun fullSplitFitsPhoneWidth() = runComposeUiTest {
         assertFullBarFits(
             ReaderBarLayout(
@@ -283,5 +298,99 @@ class ReaderBarUiTest {
         onNodeWithText("Translation options").assertExists().performClick()
         waitForIdle()
         onNodeWithText("options-popover", useUnmergedTree = true).assertExists()
+    }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.width(tag: String): Dp =
+        onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.right - it.left }
+
+    @Test
+    fun splitIslandMakesRoomForAWideDivider() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Divider, ReaderBarItem.Next, ReaderBarItem.Gap, ReaderBarItem.Pages),
+            moreMenuOff = true, style = ReaderBarStyle.Split,
+        )
+        setContent {
+            CompositionLocalProvider(LocalReducedMotionOverride provides true) {
+                MaterialExpressiveTheme {
+                    Box(Modifier.width(800.dp)) {
+                        ReaderBar(
+                            layout = layout, state = state, actions = ReaderBarActions(), showBlur = false, isAmoledMode = false,
+                            dividerWidth = 24.dp,
+                        )
+                    }
+                }
+            }
+        }
+        // The left island holds the 24dp divider, yet its items are as wide as the right island's.
+        val pages = width(ReaderBarTags.item(ReaderBarItem.Pages, 4))
+        listOf(ReaderBarTags.item(ReaderBarItem.Previous, 0), ReaderBarTags.item(ReaderBarItem.Next, 2)).forEach { tag ->
+            val w = width(tag)
+            assertTrue(abs((w - pages).value) < 1f, "$tag is $w, Pages is $pages")
+        }
+    }
+
+    @Test
+    fun splitIslandGrowsWithTheOpeningSlot() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Next, ReaderBarItem.Gap, ReaderBarItem.Pages),
+            moreMenuOff = true, style = ReaderBarStyle.Split,
+        )
+        var open by mutableStateOf<Int?>(null)
+        setContent {
+            CompositionLocalProvider(LocalReducedMotionOverride provides true) {
+                MaterialExpressiveTheme {
+                    Box(Modifier.width(800.dp)) {
+                        ReaderBar(
+                            layout = layout, state = state, actions = ReaderBarActions(), showBlur = false, isAmoledMode = false,
+                            openSlotAt = open,
+                        )
+                    }
+                }
+            }
+        }
+        fun left() = onAllNodesWithTag(ReaderBarTags.Surface)[0].getUnclippedBoundsInRoot().let { it.right - it.left }
+        val closed = left()
+        mainClock.autoAdvance = false
+        open = 1
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        val early = left()
+        mainClock.autoAdvance = true
+        waitForIdle()
+        val opened = left()
+        assertTrue(opened - closed > 50.dp, "closed $closed opened $opened")
+        // Two frames in, the island has only started to grow rather than jumping to its full width.
+        assertTrue(early - closed < (opened - closed) / 2, "closed $closed early $early opened $opened")
+    }
+
+    @Test
+    fun splitIslandShrinksAtOnceWhenTheSlotCloses() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Next, ReaderBarItem.Gap, ReaderBarItem.Pages),
+            moreMenuOff = true, style = ReaderBarStyle.Split,
+        )
+        var open by mutableStateOf<Int?>(null)
+        setContent {
+            CompositionLocalProvider(LocalReducedMotionOverride provides true) {
+                MaterialExpressiveTheme {
+                    Box(Modifier.width(800.dp)) {
+                        ReaderBar(
+                            layout = layout, state = state, actions = ReaderBarActions(), showBlur = false, isAmoledMode = false,
+                            openSlotAt = open,
+                        )
+                    }
+                }
+            }
+        }
+        fun left() = onAllNodesWithTag(ReaderBarTags.Surface)[0].getUnclippedBoundsInRoot().let { it.right - it.left }
+        val closed = left()
+        open = 1
+        waitForIdle()
+        mainClock.autoAdvance = false
+        open = null
+        mainClock.advanceTimeByFrame()
+        // The very first frame without the slot already drops its share.
+        assertEquals(closed, left())
+        mainClock.autoAdvance = true
     }
 }

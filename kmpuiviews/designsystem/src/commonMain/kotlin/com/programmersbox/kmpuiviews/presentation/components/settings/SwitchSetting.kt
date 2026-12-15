@@ -28,6 +28,7 @@ fun SwitchSetting(
     settingIcon: (@Composable BoxScope.() -> Unit)? = null,
     summaryValue: (@Composable () -> Unit)? = null,
     switchColors: SwitchColors = SwitchDefaults.colors(),
+    enabled: Boolean = true,
     updateValue: (Boolean) -> Unit,
 ) {
     DefaultPreferenceLayout(
@@ -37,6 +38,7 @@ fun SwitchSetting(
                 onValueChange = updateValue
             )*/
             .clickable(
+                enabled = enabled,
                 indication = ripple(),
                 interactionSource = null
             ) { updateValue(!value) },
@@ -47,6 +49,7 @@ fun SwitchSetting(
         Switch(
             checked = value,
             onCheckedChange = updateValue,
+            enabled = enabled,
             colors = switchColors
         )
     }

@@ -17,8 +17,16 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -28,7 +36,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowCircleLeft
 import androidx.compose.material.icons.filled.ArrowCircleRight
@@ -134,6 +141,7 @@ data object ReaderBarSettingsRoute : NavKey
 object ReaderBarSettingsTags {
     const val Count = "rb_count"
     const val MoreSwitch = "rb_more_switch"
+    const val Ghost = "rb_ghost"
     fun chip(i: ReaderBarItem) = "rb_chip_${i.name}"
     fun device(d: ReaderBarDevice) = "rb_device_${d.name}"
     fun preset(n: String) = "rb_preset_$n"
@@ -226,13 +234,20 @@ internal fun ReaderBarSettingsContent(
     editPageSupported: Boolean,
     translateToolsSupported: Boolean,
     hidePages: Boolean,
+    /** What covers the list's bottom (the system nav bar); a drag scrolls from just above it. */
+    bottomInsets: WindowInsets = WindowInsets.navigationBars,
 ) {
     val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    // The list scrolls under the top bar, so its visible part starts at the top bar's bottom edge.
+    var viewportTop by remember { mutableFloatStateOf(0f) }
     SettingsScaffold(
         title = "Reader bar",
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        scrollState = scrollState,
         topBar = {
             TopAppBar(
+                modifier = Modifier.onGloballyPositioned { viewportTop = it.boundsInRoot().bottom },
                 title = { Text("Reader bar") },
                 navigationIcon = { BackButton() },
                 actions = {
@@ -260,6 +275,9 @@ internal fun ReaderBarSettingsContent(
                 editPageSupported = editPageSupported,
                 translateToolsSupported = translateToolsSupported,
                 hidePages = hidePages,
+                scrollState = scrollState,
+                viewportTop = { viewportTop },
+                bottomInsets = bottomInsets,
             )
         }
     }
@@ -276,6 +294,12 @@ private fun ReaderBarEditorBody(
     editPageSupported: Boolean,
     translateToolsSupported: Boolean,
     hidePages: Boolean,
+    /** The settings list's scroll, which a drag near its top or bottom edge moves. */
+    scrollState: ScrollState,
+    /** Root y where the list's visible part starts (under the top bar). */
+    viewportTop: () -> Float,
+    /** What covers the list's bottom (the system nav bar), so the bottom scroll zone sits just above it. */
+    bottomInsets: WindowInsets,
 ) {
     val scope = rememberCoroutineScope()
     val shake = remember { Animatable(0f) }
@@ -316,6 +340,16 @@ private fun ReaderBarEditorBody(
 
     fun set(block: (ReaderBarLayout) -> ReaderBarLayout) = edit { EditOutcome(block(it)) }
 
+    /**
+     * Edits [item], shown at [shownIndex] in [zone], where it sits in the stored layout now: the shown layout can lag
+     * behind it. Nothing happens once the item is gone.
+     */
+    fun editItem(zone: BarZone, item: ReaderBarItem, shownIndex: Int, block: (ReaderBarLayout, Int) -> EditOutcome) =
+        edit { current ->
+            val list = if (zone == BarZone.Bar) current.items else current.more
+            list.currentIndexOf(item, shownIndex)?.let { block(current, it) } ?: EditOutcome(current)
+        }
+
     fun action(label: String, block: () -> Unit) = CustomAccessibilityAction(label) { block(); true }
 
     val drag = remember { BarDragState() }
@@ -328,8 +362,8 @@ private fun ReaderBarEditorBody(
     val haptics = LocalHapticFeedback.current
     val pickUp = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     SideEffect {
-        drag.counts[DragZone.Bar] = layout.items.size
-        drag.counts[DragZone.More] = if (layout.moreMenuOff) 0 else layout.more.size
+        drag.setCount(DragZone.Bar, layout.items.size)
+        drag.setCount(DragZone.More, if (layout.moreMenuOff) 0 else layout.more.size)
     }
     val hover by remember {
         derivedStateOf {
@@ -381,6 +415,37 @@ private fun ReaderBarEditorBody(
 
     val onDrop: (DragSource, DragZone?, Int) -> Unit = ::drop
 
+    // While a drag holds within AutoScrollEdge of the list's top or bottom, scroll it at a steady speed. The ghost is
+    // placed from the pointer's root position, so it stays under the pointer as the content moves.
+    var rootHeight by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val edge = with(density) { AutoScrollEdge.toPx() }
+    val speed = with(density) { AutoScrollSpeed.toPx() }
+    val bottomInset = bottomInsets.getBottom(density)
+    val scrollDirection by remember(edge, bottomInset) {
+        derivedStateOf {
+            val y = drag.pointer.y
+            when {
+                drag.dragging == null || drag.dropping -> 0f
+                y < viewportTop() + edge -> -1f
+                y > rootHeight - bottomInset - edge -> 1f
+                else -> 0f
+            }
+        }
+    }
+    // Frames run only while the pointer holds at an edge: it stops when the pointer leaves it or the drag ends. At the
+    // end of the list it keeps waiting, so the scroll picks up again if the list grows.
+    LaunchedEffect(scrollDirection) {
+        if (scrollDirection == 0f) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val delta = scrollDirection * speed * (now - last) / 1_000_000_000f
+            last = now
+            if (delta != 0f) scrollState.scrollBy(delta)
+        }
+    }
+
     val counted = layout.items.count { !it.isSeparator }
     val countColor by animateColorAsState(
         if (counted >= MaxBarItems || overFullBar) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -388,10 +453,16 @@ private fun ReaderBarEditorBody(
     val boundsSpec = MaterialTheme.motionScheme.fastSpatialSpec<Rect>()
     val boundsTransform = remember(boundsSpec) { BoundsTransform { _, _ -> boundsSpec } }
 
-    Box(Modifier.onGloballyPositioned { drag.origin = it.positionInRoot() }) {
+    Box(
+        Modifier.onGloballyPositioned {
+            drag.origin = it.positionInRoot() + Offset(0f, scrollState.value.toFloat())
+            rootHeight = it.findRootCoordinates().size.height.toFloat()
+        }
+    ) {
         LookaheadScope {
             val lookahead = this
-            val chipModifier = Modifier.animateBounds(lookahead, boundsTransform = boundsTransform)
+            // A new instance for each chip, never one shared between them.
+            fun chipModifier() = Modifier.animateBounds(lookahead, boundsTransform = boundsTransform)
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -407,6 +478,17 @@ private fun ReaderBarEditorBody(
                 ) {
                     // The dimmed page behind the bar.
                     Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)))
+                    val barSlot = hover?.slot?.takeIf { it.zone == DragZone.Bar }
+                    // The preview draws nothing for an empty bar, so say where buttons go until a drag opens a slot.
+                    val barEmpty = layout.items.none { !it.isSeparator } && (layout.moreMenuOff || layout.more.isEmpty())
+                    if (barEmpty && barSlot == null) {
+                        Text(
+                            "Drag buttons here",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
                     ReaderBar(
                         layout = layout,
                         state = PreviewState,
@@ -416,24 +498,29 @@ private fun ReaderBarEditorBody(
                         modifier = Modifier
                             .padding(12.dp)
                             .graphicsLayer { translationX = shake.value.dp.toPx() },
-                        openSlotAt = hover?.slot?.takeIf { it.zone == DragZone.Bar }?.let { it.before ?: layout.items.size },
+                        openSlotAt = barSlot?.let { it.before ?: layout.items.size },
                         slotModifier = Modifier.onGloballyPositioned { drag.slotCentre = it.unclippedBoundsInRoot().center },
+                        // A wider, invisible hit area so the 1dp Divider line can be grabbed.
+                        dividerWidth = 24.dp,
                         itemModifier = { index, item ->
-                            // A wider, invisible hit area so the 1dp Divider can be grabbed.
-                            (if (item == ReaderBarItem.Divider) Modifier.widthIn(min = 24.dp) else Modifier)
+                            Modifier
                                 .barDraggable(drag, DragSource(item, DragZone.Bar, index), pickUp, onDrop)
                                 .semantics {
                                     customActions = buildList {
+                                        fun onItem(block: (ReaderBarLayout, Int) -> EditOutcome) =
+                                            editItem(BarZone.Bar, item, index, block)
                                         if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
-                                            edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.More, it.more.size) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.Bar, i, BarZone.More, l.more.size) }
                                         })
                                         if (index > 0) add(action("Move left") {
-                                            edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index - 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.Bar, i, BarZone.Bar, i - 1) }
                                         })
                                         if (index < layout.items.lastIndex) add(action("Move right") {
-                                            edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index + 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.Bar, i, BarZone.Bar, i + 1) }
                                         })
-                                        add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.Bar, index) } })
+                                        add(action("Remove") {
+                                            onItem { l, i -> EditOutcome(ReaderBarEditor.remove(l, BarZone.Bar, i)) }
+                                        })
                                     }
                                 }
                         },
@@ -479,21 +566,25 @@ private fun ReaderBarEditorBody(
                             if (layout.more.isEmpty()) SubText("Drop here to tuck into ⋯")
                             layout.more.forEachIndexed { index, item ->
                                 if (slot != null && slot.before == index) ChipSlot(drag, hover?.source)
-                                val toBar = { edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.Bar, it.items.size) } }
+                                fun onItem(block: (ReaderBarLayout, Int) -> EditOutcome) =
+                                    editItem(BarZone.More, item, index, block)
+                                val toBar = { onItem { l, i -> ReaderBarEditor.move(l, BarZone.More, i, BarZone.Bar, l.items.size) } }
                                 ItemChip(
                                     item = item,
                                     onClick = toBar,
                                     actions = buildList {
                                         add(action("Add to bar", toBar))
                                         if (index > 0) add(action("Move left") {
-                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index - 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.More, i, BarZone.More, i - 1) }
                                         })
                                         if (index < layout.more.lastIndex) add(action("Move right") {
-                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index + 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.More, i, BarZone.More, i + 1) }
                                         })
-                                        add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.More, index) } })
+                                        add(action("Remove") {
+                                            onItem { l, i -> EditOutcome(ReaderBarEditor.remove(l, BarZone.More, i)) }
+                                        })
                                     },
-                                    modifier = chipModifier
+                                    modifier = chipModifier()
                                         .barDraggable(drag, DragSource(item, DragZone.More, index), pickUp, onDrop),
                                 )
                             }
@@ -509,18 +600,18 @@ private fun ReaderBarEditorBody(
                     modifier = Modifier.onGloballyPositioned { drag.registerZone(DragZone.Available, it.boundsInRoot()) },
                 ) {
                     ReaderBarEditor.available(layout, editPageSupported, translateToolsSupported).forEachIndexed { index, item ->
+                        // The action does what a tap does: a full bar sends the item to More, with the same message.
+                        val addToBar = { edit(item) { ReaderBarEditor.tapAdd(it, item) } }
                         ItemChip(
                             item = item,
-                            onClick = { edit(item) { ReaderBarEditor.tapAdd(it, item) } },
+                            onClick = addToBar,
                             actions = buildList {
-                                add(action("Add to bar") {
-                                    edit { ReaderBarEditor.insert(it, item, BarZone.Bar, it.items.size) }
-                                })
+                                add(action("Add to bar", addToBar))
                                 if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
                                     edit { ReaderBarEditor.insert(it, item, BarZone.More, it.more.size) }
                                 })
                             },
-                            modifier = chipModifier
+                            modifier = chipModifier()
                                 .barDraggable(drag, DragSource(item, DragZone.Available, index), pickUp, onDrop),
                         )
                     }
@@ -591,7 +682,9 @@ private fun ReaderBarEditorBody(
                 modifier = Modifier.layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        val at = (if (settling) settle.value else drag.pointer) - drag.origin
+                        // Reads the scroll here, so a scroll this frame re-places the ghost this frame.
+                        val origin = drag.origin - Offset(0f, scrollState.value.toFloat())
+                        val at = (if (settling) settle.value else drag.pointer) - origin
                         placeable.place(at.round() - IntOffset(placeable.width / 2, placeable.height / 2))
                     }
                 }.graphicsLayer { alpha = ghostAlpha.value },
@@ -716,6 +809,17 @@ private fun <T> LookRow(
     }
 }
 
+/**
+ * Where [item], shown at [shownIndex], sits in this list now. A separator can repeat, so it counts only while it still
+ * sits at [shownIndex]; any other item is found by itself. Null when it's gone.
+ */
+internal fun List<ReaderBarItem>.currentIndexOf(item: ReaderBarItem, shownIndex: Int): Int? =
+    if (item.isSeparator) shownIndex.takeIf { getOrNull(it) == item } else indexOf(item).takeIf { it >= 0 }
+
+/** How near the list's top or bottom a drag must be to scroll it, and how fast it scrolls (per second). */
+private val AutoScrollEdge = 48.dp
+private val AutoScrollSpeed = 600.dp
+
 /** Where an opened slot sits: before the item at [before] in [zone]'s list, or at the end when [before] is null. */
 private data class DropSlot(val zone: DragZone, val before: Int?)
 
@@ -753,7 +857,7 @@ private fun DragGhost(item: ReaderBarItem, removing: Boolean, modifier: Modifier
         shape = MaterialTheme.shapes.small,
         color = color,
         shadowElevation = 8.dp,
-        modifier = modifier.graphicsLayer {
+        modifier = modifier.testTag(ReaderBarSettingsTags.Ghost).graphicsLayer {
             scaleX = lift
             scaleY = lift
         },

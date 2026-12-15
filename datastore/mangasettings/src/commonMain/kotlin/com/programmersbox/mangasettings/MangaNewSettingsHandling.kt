@@ -3,6 +3,7 @@ package com.programmersbox.mangasettings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.State
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.remember
 import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.GenericSerializer
 import com.programmersbox.datastore.ProtoStoreHandler
@@ -87,10 +88,13 @@ class MangaNewSettingsHandling(
     fun readerBarLayout(device: ReaderBarDevice): Flow<ReaderBarLayout> =
         all.map { it.readerBarLayout(device) }
 
-    /** Null until the stored layout loads, so callers draw nothing rather than flash the default first. */
+    /**
+     * Null until the stored layout loads, so callers draw nothing rather than flash the default first.
+     * The flow is kept per [device], so a caller's recomposition doesn't restart the collection.
+     */
     @Composable
     fun rememberReaderBarLayout(device: ReaderBarDevice): State<ReaderBarLayout?> =
-        readerBarLayout(device).collectAsState(initial = null)
+        remember(this, device) { readerBarLayout(device) }.collectAsState(initial = null)
 
     suspend fun updateReaderBarLayout(device: ReaderBarDevice, transform: (ReaderBarLayout) -> ReaderBarLayout) {
         preferences.updateData { settings ->
