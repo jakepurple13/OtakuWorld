@@ -8,8 +8,11 @@ import com.programmersbox.mangasettings.normalized
 
 enum class BarZone { Bar, More }
 
-/** [full] is true when the edit was refused because the bar already holds [MaxBarItems]. */
-data class EditOutcome(val layout: ReaderBarLayout, val full: Boolean = false)
+/**
+ * [full] is true when the edit was refused because the bar already holds [MaxBarItems].
+ * [overflowedToMore] is true when a tap-add found the bar full and put the item in More instead.
+ */
+data class EditOutcome(val layout: ReaderBarLayout, val full: Boolean = false, val overflowedToMore: Boolean = false)
 
 /** Top-bar actions that move into the bottom bar (or More) when the layout holds them. */
 private val TopBarItems = setOf(
@@ -76,7 +79,7 @@ object ReaderBarEditor {
         item.isSeparator || layout.counted() < MaxBarItems ->
             EditOutcome(layout.copy(items = layout.items + item).normalized())
         layout.moreMenuOff -> EditOutcome(layout, full = true)
-        else -> EditOutcome(layout.copy(more = layout.more + item).normalized())
+        else -> EditOutcome(layout.copy(more = layout.more + item).normalized(), overflowedToMore = true)
     }
 
     fun setMoreMenu(layout: ReaderBarLayout, on: Boolean): ReaderBarLayout =
@@ -91,15 +94,24 @@ object ReaderBarEditor {
     }
 
     /** [translateToolsSupported]: Compare and Bubbles only render where translate sits in the top bar (desktop). */
+    private fun supported(item: ReaderBarItem, editPageSupported: Boolean, translateToolsSupported: Boolean) = when (item) {
+        ReaderBarItem.EditPage -> editPageSupported
+        ReaderBarItem.Compare, ReaderBarItem.Bubbles -> translateToolsSupported
+        else -> true
+    }
+
     fun available(layout: ReaderBarLayout, editPageSupported: Boolean, translateToolsSupported: Boolean): List<ReaderBarItem> =
         ReaderBarItem.entries.filter { item ->
-            when (item) {
-                ReaderBarItem.Divider -> true
-                ReaderBarItem.EditPage -> editPageSupported && !layout.holds(item)
-                ReaderBarItem.Compare, ReaderBarItem.Bubbles -> translateToolsSupported && !layout.holds(item)
-                else -> !layout.holds(item)
-            }
+            supported(item, editPageSupported, translateToolsSupported) &&
+                (item == ReaderBarItem.Divider || !layout.holds(item))
         }
+
+    /** [layout] without the items this platform's reader can't show (for presets). */
+    fun supportedOnly(layout: ReaderBarLayout, editPageSupported: Boolean, translateToolsSupported: Boolean): ReaderBarLayout =
+        layout.copy(
+            items = layout.items.filter { supported(it, editPageSupported, translateToolsSupported) },
+            more = layout.more.filter { supported(it, editPageSupported, translateToolsSupported) },
+        ).normalized()
 
     fun hiddenFromTopBar(layout: ReaderBarLayout): Set<ReaderBarItem> {
         val shown = if (layout.moreMenuOff) layout.items else layout.items + layout.more

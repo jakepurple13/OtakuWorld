@@ -34,6 +34,14 @@ import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsConte
 import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsTags
 import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.defaultReaderBarLayout
+import com.programmersbox.datastore.createProtobuf
+import com.programmersbox.mangasettings.MangaNewSettingsHandling
+import com.programmersbox.mangasettings.MangaNewSettingsSerializer
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsHost
+import androidx.compose.ui.test.onAllNodesWithTag
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -50,17 +58,21 @@ class ReaderBarSettingsScreenTest {
     /** Six counted items: the default plus Bookmark. */
     private val sixItems = phoneDefault.copy(items = phoneDefault.items + ReaderBarItem.Bookmark)
 
+    /** [layout] is what the screen shows; [stored] is the saved value edits apply to. */
     private class Screen {
         var layout by mutableStateOf(ReaderBarLayout())
-        var fullCount = 0
+        var stored = ReaderBarLayout()
+        val messages = mutableListOf<String>()
     }
 
+    /** [live] false keeps the shown layout stale, as before the store emits. */
     private fun ComposeUiTest.show(
         initial: ReaderBarLayout = phoneDefault,
         devices: List<ReaderBarDevice> = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet),
         hidePages: Boolean = false,
+        live: Boolean = true,
     ): Screen {
-        val screen = Screen().apply { layout = initial }
+        val screen = Screen().apply { layout = initial; stored = initial }
         setContent {
             MaterialExpressiveTheme {
                 CompositionLocalProvider(
@@ -73,8 +85,13 @@ class ReaderBarSettingsScreenTest {
                         devices = devices,
                         layout = screen.layout,
                         onDeviceChange = {},
-                        onLayoutChange = { screen.layout = it },
-                        onFull = { screen.fullCount++ },
+                        onEdit = { edit ->
+                            edit(screen.stored).also {
+                                screen.stored = it.layout
+                                if (live) screen.layout = it.layout
+                            }
+                        },
+                        onMessage = { screen.messages += it },
                         editPageSupported = false,
                         translateToolsSupported = false,
                         hidePages = hidePages,
@@ -115,7 +132,8 @@ class ReaderBarSettingsScreenTest {
     fun tapChipAdds() = runComposeUiTest {
         val screen = show()
         chip(ReaderBarItem.Bookmark).performClick()
-        assertEquals(ReaderBarItem.Bookmark, screen.layout.items.last())
+        waitForIdle()
+        assertEquals(ReaderBarItem.Bookmark, screen.stored.items.last())
         onNodeWithTag(ReaderBarSettingsTags.Count).assertTextEquals("6 / 6")
     }
 
@@ -124,15 +142,17 @@ class ReaderBarSettingsScreenTest {
         runComposeUiTest {
             val screen = show(initial = sixItems)
             chip(ReaderBarItem.Settings).performClick()
-            assertTrue(ReaderBarItem.Settings in screen.layout.more)
-            assertEquals(0, screen.fullCount)
+            waitForIdle()
+            assertTrue(ReaderBarItem.Settings in screen.stored.more)
+            assertEquals(listOf("Bar is full, Settings went to More"), screen.messages)
         }
         runComposeUiTest {
             val off = sixItems.copy(moreMenuOff = true)
             val screen = show(initial = off)
             chip(ReaderBarItem.Settings).performClick()
-            assertEquals(1, screen.fullCount)
-            assertEquals(off, screen.layout)
+            waitForIdle()
+            assertEquals(listOf("Bar is full (6 max)"), screen.messages)
+            assertEquals(off, screen.stored)
         }
     }
 
@@ -141,8 +161,9 @@ class ReaderBarSettingsScreenTest {
         val screen = show(initial = phoneDefault.copy(more = listOf(ReaderBarItem.Settings)))
         onNodeWithText("Shown behind ⋯ at the end of the bar. Off: no ⋯, only what fits on the bar.").assertExists()
         onNodeWithTag(ReaderBarSettingsTags.MoreSwitch).performScrollTo().performClick()
-        assertTrue(screen.layout.moreMenuOff)
-        assertTrue(screen.layout.more.isEmpty())
+        waitForIdle()
+        assertTrue(screen.stored.moreMenuOff)
+        assertTrue(screen.stored.more.isEmpty())
         onNodeWithText("Shown behind ⋯ at the end of the bar. Off: no ⋯, only what fits on the bar.").assertDoesNotExist()
         chip(ReaderBarItem.Settings).assertExists()
     }
@@ -151,23 +172,25 @@ class ReaderBarSettingsScreenTest {
     fun presetAndResetApply() = runComposeUiTest {
         val screen = show(hidePages = true)
         onNodeWithTag(ReaderBarSettingsTags.preset("Split")).performScrollTo().performClick()
-        assertEquals(ReaderBarStyle.Split, screen.layout.style)
+        waitForIdle()
+        assertEquals(ReaderBarStyle.Split, screen.stored.style)
         onNodeWithText("Reset").performClick()
-        assertEquals(defaultReaderBarLayout(ReaderBarDevice.Phone, hidePages = true), screen.layout)
+        waitForIdle()
+        assertEquals(defaultReaderBarLayout(ReaderBarDevice.Phone, hidePages = true), screen.stored)
     }
 
     @Test
     fun customActionsMoveItems() = runComposeUiTest {
         val screen = show()
         customAction(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Next, 1)), "Move left")
-        assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Previous), screen.layout.items.take(2))
+        assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Previous), screen.stored.items.take(2))
 
         customAction(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Next, 0)), "Remove")
-        assertFalse(ReaderBarItem.Next in screen.layout.items)
+        assertFalse(ReaderBarItem.Next in screen.stored.items)
         chip(ReaderBarItem.Next).assertExists()
 
         customAction(chip(ReaderBarItem.Settings), "Move to More")
-        assertTrue(ReaderBarItem.Settings in screen.layout.more)
+        assertTrue(ReaderBarItem.Settings in screen.stored.more)
     }
 
     @Test
@@ -177,5 +200,57 @@ class ReaderBarSettingsScreenTest {
         onNodeWithText("Right").assertIsNotEnabled()
         onNodeWithText("Toolbar").performClick()
         onNodeWithText("Left").assertIsEnabled()
+    }
+
+    @Test
+    fun quickEditsAllLand() = runComposeUiTest {
+        val screen = show(live = false)
+        chip(ReaderBarItem.Bookmark).performClick()
+        chip(ReaderBarItem.Settings).performClick()
+        waitForIdle()
+        assertEquals(phoneDefault.items + ReaderBarItem.Bookmark, screen.stored.items)
+        assertEquals(listOf(ReaderBarItem.Settings), screen.stored.more)
+    }
+
+    @Test
+    fun presetsSkipItemsTheReaderCantShow() = runComposeUiTest {
+        val screen = show()
+        onNodeWithTag(ReaderBarSettingsTags.preset("Translator")).performScrollTo().performClick()
+        waitForIdle()
+        assertEquals(listOf(ReaderBarItem.Previous, ReaderBarItem.Translate, ReaderBarItem.Next), screen.stored.items)
+        assertFalse(ReaderBarItem.Compare in screen.stored.more || ReaderBarItem.Bubbles in screen.stored.more)
+    }
+
+    @Test
+    fun deviceSwitchEditsOnlyThatDevice() = runComposeUiTest {
+        val file = File.createTempFile("manga-settings-test", ".preferences_pb").also {
+            it.delete()
+            it.deleteOnExit()
+        }
+        val handling = MangaNewSettingsHandling(createProtobuf(serializer = MangaNewSettingsSerializer, fileName = file.absolutePath))
+        fun stored(d: ReaderBarDevice) = runBlocking { handling.readerBarLayout(d).first() }
+        setContent {
+            MaterialExpressiveTheme {
+                CompositionLocalProvider(
+                    LocalReducedMotionOverride provides true,
+                    LocalNavHostPadding provides PaddingValues(0.dp),
+                ) {
+                    ReaderBarSettingsHost(
+                        mangaSettingsHandling = handling,
+                        devices = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet),
+                        startDevice = ReaderBarDevice.Phone,
+                        editPageSupported = false,
+                        translateToolsSupported = false,
+                        onMessage = {},
+                    )
+                }
+            }
+        }
+        waitUntil { onAllNodesWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Tablet)).fetchSemanticsNodes().isNotEmpty() }
+        onNodeWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Tablet)).performClick()
+        waitUntil { onAllNodesWithTag(ReaderBarSettingsTags.chip(ReaderBarItem.Bookmark)).fetchSemanticsNodes().isNotEmpty() }
+        chip(ReaderBarItem.Bookmark).performClick()
+        waitUntil { ReaderBarItem.Bookmark in stored(ReaderBarDevice.Tablet).items }
+        assertEquals(phoneDefault, stored(ReaderBarDevice.Phone))
     }
 }

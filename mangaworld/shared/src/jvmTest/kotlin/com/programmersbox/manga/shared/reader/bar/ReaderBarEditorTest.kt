@@ -13,6 +13,7 @@ import com.programmersbox.datastore.mangasettings.ReaderBarItem.Pages
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Previous
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Settings
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Translate
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.defaultReaderBarLayout
 import kotlin.test.Test
@@ -64,7 +65,10 @@ class ReaderBarEditorTest {
     fun tapAddFallsBackToMoreThenFull() {
         val six = today.copy(items = today.items + Bookmark)
         assertEquals(listOf(Settings), ReaderBarEditor.tapAdd(six, Settings).layout.more)
+        assertTrue(ReaderBarEditor.tapAdd(six, Settings).overflowedToMore)
+        assertFalse(ReaderBarEditor.tapAdd(today, Settings).overflowedToMore)
         assertTrue(ReaderBarEditor.tapAdd(six.copy(moreMenuOff = true), Settings).full)
+        assertFalse(ReaderBarEditor.tapAdd(six.copy(moreMenuOff = true), Settings).overflowedToMore)
     }
 
     @Test
@@ -93,6 +97,15 @@ class ReaderBarEditorTest {
         assertTrue(EditPage in desktop)
         assertTrue(Compare in desktop)
         assertTrue(Bubbles in desktop)
+    }
+
+    @Test
+    fun supportedOnlyDropsUnsupportedItems() {
+        val translator = ReaderBarLayout(items = listOf(Previous, Translate, Compare, Bubbles, Next), more = listOf(EditPage, Chapters))
+        val android = ReaderBarEditor.supportedOnly(translator, editPageSupported = false, translateToolsSupported = false)
+        assertEquals(listOf(Previous, Translate, Next), android.items)
+        assertEquals(listOf(Chapters), android.more)
+        assertEquals(translator, ReaderBarEditor.supportedOnly(translator, editPageSupported = true, translateToolsSupported = true))
     }
 
     @Test

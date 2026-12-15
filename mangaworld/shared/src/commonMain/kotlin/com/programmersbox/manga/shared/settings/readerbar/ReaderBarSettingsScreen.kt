@@ -98,6 +98,8 @@ import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.defaultReaderBarLayout
 import com.programmersbox.mangasettings.isSeparator
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import org.koin.compose.koinInject
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
@@ -116,26 +118,53 @@ object ReaderBarSettingsTags {
 @Composable
 fun ReaderBarSettings(mangaSettingsHandling: MangaNewSettingsHandling) {
     HideNavBarWhileOnScreen()
+    val notifier = koinInject<InAppNotifier>()
+    // Edit page, Compare and Bubbles only exist in the desktop reader.
+    val desktop = ReaderBarDevice.Desktop in platformBarDevices
+    ReaderBarSettingsHost(
+        mangaSettingsHandling = mangaSettingsHandling,
+        devices = platformBarDevices,
+        startDevice = rememberCurrentReaderBarDevice(),
+        editPageSupported = desktop,
+        translateToolsSupported = desktop,
+        onMessage = { notifier.info(it, key = "reader_bar_full") },
+    )
+}
 
-    val scope = rememberCoroutineScope()
-    val startDevice = rememberCurrentReaderBarDevice()
+/** Loads and saves the layout of the picked device. Edits run as transforms on the stored value, so quick edits all land. */
+@Composable
+internal fun ReaderBarSettingsHost(
+    mangaSettingsHandling: MangaNewSettingsHandling,
+    devices: List<ReaderBarDevice>,
+    startDevice: ReaderBarDevice,
+    editPageSupported: Boolean,
+    translateToolsSupported: Boolean,
+    onMessage: (String) -> Unit,
+) {
     var device by rememberSaveable { mutableStateOf(startDevice) }
-    val layout by mangaSettingsHandling.rememberReaderBarLayout(device)
+    val stored by remember(mangaSettingsHandling, device) {
+        val d = device
+        mangaSettingsHandling.readerBarLayout(d).map { d to it }
+    }.collectAsState(initial = null)
     val hidePages by remember(mangaSettingsHandling) {
         mangaSettingsHandling.preferences.data.map { it.hidePageNumberInBar }
     }.collectAsState(initial = false)
-    // Edit page, Compare and Bubbles only exist in the desktop reader.
-    val desktop = ReaderBarDevice.Desktop in platformBarDevices
 
+    // Until the picked device's layout loads, show nothing rather than the last device's layout.
+    val (layoutDevice, layout) = stored?.takeIf { it.first == device } ?: return
     ReaderBarSettingsContent(
-        device = device,
-        devices = platformBarDevices,
+        device = layoutDevice,
+        devices = devices,
         layout = layout,
         onDeviceChange = { device = it },
-        onLayoutChange = { new -> scope.launch { mangaSettingsHandling.updateReaderBarLayout(device) { new } } },
-        onFull = {},
-        editPageSupported = desktop,
-        translateToolsSupported = desktop,
+        onEdit = { edit ->
+            var outcome = EditOutcome(layout)
+            mangaSettingsHandling.updateReaderBarLayout(layoutDevice) { current -> edit(current).also { outcome = it }.layout }
+            outcome
+        },
+        onMessage = onMessage,
+        editPageSupported = editPageSupported,
+        translateToolsSupported = translateToolsSupported,
         hidePages = hidePages,
     )
 }
@@ -162,8 +191,9 @@ internal fun ReaderBarSettingsContent(
     devices: List<ReaderBarDevice>,
     layout: ReaderBarLayout,
     onDeviceChange: (ReaderBarDevice) -> Unit,
-    onLayoutChange: (ReaderBarLayout) -> Unit,
-    onFull: () -> Unit,
+    /** Applies an edit to the current stored layout and returns its outcome. */
+    onEdit: suspend ((ReaderBarLayout) -> EditOutcome) -> EditOutcome,
+    onMessage: (String) -> Unit,
     editPageSupported: Boolean,
     translateToolsSupported: Boolean,
     hidePages: Boolean,
@@ -182,10 +212,21 @@ internal fun ReaderBarSettingsContent(
                 -2f at 320
             })
         }
-        onFull()
+        onMessage("Bar is full (6 max)")
     }
 
-    fun apply(outcome: EditOutcome) = if (outcome.full) refuse() else onLayoutChange(outcome.layout)
+    /** [added] names the item in the "went to More" message. */
+    fun edit(added: ReaderBarItem? = null, block: (ReaderBarLayout) -> EditOutcome) {
+        scope.launch {
+            val outcome = onEdit(block)
+            when {
+                outcome.full -> refuse()
+                outcome.overflowedToMore && added != null -> onMessage("Bar is full, ${added.displayName()} went to More")
+            }
+        }
+    }
+
+    fun set(block: (ReaderBarLayout) -> ReaderBarLayout) = edit { EditOutcome(block(it)) }
 
     fun action(label: String, block: () -> Unit) = CustomAccessibilityAction(label) { block(); true }
 
@@ -203,7 +244,7 @@ internal fun ReaderBarSettingsContent(
                 title = { Text("Reader bar") },
                 navigationIcon = { BackButton() },
                 actions = {
-                    TextButton(onClick = { onLayoutChange(defaultReaderBarLayout(device, hidePages)) }) { Text("Reset") }
+                    TextButton(onClick = { set { defaultReaderBarLayout(device, hidePages) } }) { Text("Reset") }
                 },
                 scrollBehavior = it,
             )
@@ -241,15 +282,15 @@ internal fun ReaderBarSettingsContent(
                             Modifier.semantics {
                                 customActions = buildList {
                                     if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
-                                        apply(ReaderBarEditor.move(layout, BarZone.Bar, index, BarZone.More, layout.more.size))
+                                        edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.More, it.more.size) }
                                     })
                                     if (index > 0) add(action("Move left") {
-                                        apply(ReaderBarEditor.move(layout, BarZone.Bar, index, BarZone.Bar, index - 1))
+                                        edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index - 1) }
                                     })
                                     if (index < layout.items.lastIndex) add(action("Move right") {
-                                        apply(ReaderBarEditor.move(layout, BarZone.Bar, index, BarZone.Bar, index + 1))
+                                        edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index + 1) }
                                     })
-                                    add(action("Remove") { onLayoutChange(ReaderBarEditor.remove(layout, BarZone.Bar, index)) })
+                                    add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.Bar, index) } })
                                 }
                             }
                         },
@@ -275,7 +316,7 @@ internal fun ReaderBarSettingsContent(
                     Text("More menu", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
                     Switch(
                         checked = !layout.moreMenuOff,
-                        onCheckedChange = { onLayoutChange(ReaderBarEditor.setMoreMenu(layout, it)) },
+                        onCheckedChange = { on -> set { ReaderBarEditor.setMoreMenu(it, on) } },
                         modifier = Modifier.testTag(ReaderBarSettingsTags.MoreSwitch),
                     )
                 }
@@ -289,19 +330,19 @@ internal fun ReaderBarSettingsContent(
                         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (layout.more.isEmpty()) SubText("Drop here to tuck into ⋯")
                             layout.more.forEachIndexed { index, item ->
-                                val toBar = { apply(ReaderBarEditor.move(layout, BarZone.More, index, BarZone.Bar, layout.items.size)) }
+                                val toBar = { edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.Bar, it.items.size) } }
                                 ItemChip(
                                     item = item,
                                     onClick = toBar,
                                     actions = buildList {
                                         add(action("Add to bar", toBar))
                                         if (index > 0) add(action("Move left") {
-                                            apply(ReaderBarEditor.move(layout, BarZone.More, index, BarZone.More, index - 1))
+                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index - 1) }
                                         })
                                         if (index < layout.more.lastIndex) add(action("Move right") {
-                                            apply(ReaderBarEditor.move(layout, BarZone.More, index, BarZone.More, index + 1))
+                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index + 1) }
                                         })
-                                        add(action("Remove") { onLayoutChange(ReaderBarEditor.remove(layout, BarZone.More, index)) })
+                                        add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.More, index) } })
                                     },
                                     modifier = chipModifier,
                                 )
@@ -316,13 +357,13 @@ internal fun ReaderBarSettingsContent(
                     ReaderBarEditor.available(layout, editPageSupported, translateToolsSupported).forEach { item ->
                         ItemChip(
                             item = item,
-                            onClick = { apply(ReaderBarEditor.tapAdd(layout, item)) },
+                            onClick = { edit(item) { ReaderBarEditor.tapAdd(it, item) } },
                             actions = buildList {
                                 add(action("Add to bar") {
-                                    apply(ReaderBarEditor.insert(layout, item, BarZone.Bar, layout.items.size))
+                                    edit { ReaderBarEditor.insert(it, item, BarZone.Bar, it.items.size) }
                                 })
                                 if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
-                                    apply(ReaderBarEditor.insert(layout, item, BarZone.More, layout.more.size))
+                                    edit { ReaderBarEditor.insert(it, item, BarZone.More, it.more.size) }
                                 })
                             },
                             modifier = chipModifier,
@@ -336,28 +377,28 @@ internal fun ReaderBarSettingsContent(
                     options = listOf(ReaderBarStyle.Bar, ReaderBarStyle.Toolbar, ReaderBarStyle.Split),
                     selected = layout.style,
                     label = { it.name },
-                    onSelect = { onLayoutChange(layout.copy(style = it)) },
+                    onSelect = { set { l -> l.copy(style = it) } },
                 )
                 LookRow(
                     title = "Labels",
                     options = listOf(false, true),
                     selected = layout.hideLabels,
                     label = { if (it) "Hide" else "Show" },
-                    onSelect = { onLayoutChange(layout.copy(hideLabels = it)) },
+                    onSelect = { set { l -> l.copy(hideLabels = it) } },
                 )
                 LookRow(
                     title = "Shape",
                     options = listOf(ReaderBarShape.PillShape, ReaderBarShape.Soft, ReaderBarShape.Square),
                     selected = layout.shape,
                     label = { if (it == ReaderBarShape.PillShape) "Pill" else it.name },
-                    onSelect = { onLayoutChange(layout.copy(shape = it)) },
+                    onSelect = { set { l -> l.copy(shape = it) } },
                 )
                 LookRow(
                     title = "Height",
                     options = listOf(false, true),
                     selected = layout.compact,
                     label = { if (it) "Compact" else "Regular" },
-                    onSelect = { onLayoutChange(layout.copy(compact = it)) },
+                    onSelect = { set { l -> l.copy(compact = it) } },
                 )
                 LookRow(
                     title = "Position",
@@ -372,14 +413,15 @@ internal fun ReaderBarSettingsContent(
                     },
                     // A Bar spans the width, so only Toolbar and Split can sit left or right.
                     enabled = layout.style != ReaderBarStyle.Bar,
-                    onSelect = { onLayoutChange(layout.copy(align = it)) },
+                    onSelect = { set { l -> l.copy(align = it) } },
                 )
 
                 Text("Start from", style = MaterialTheme.typography.titleMedium)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     readerBarPresets(device, hidePages).forEach { preset ->
+                        val presetLayout = ReaderBarEditor.supportedOnly(preset.layout, editPageSupported, translateToolsSupported)
                         AssistChip(
-                            onClick = { onLayoutChange(preset.layout) },
+                            onClick = { set { presetLayout } },
                             label = { Text(preset.name) },
                             modifier = Modifier.testTag(ReaderBarSettingsTags.preset(preset.name)),
                         )
