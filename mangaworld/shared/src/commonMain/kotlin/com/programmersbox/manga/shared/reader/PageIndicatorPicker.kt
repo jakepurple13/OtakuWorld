@@ -285,11 +285,13 @@ private val PreviewShape = RoundedCornerShape(12.dp)
 internal fun PageNumberSettings(
     mangaSettingsHandling: MangaNewSettingsHandling,
     previewScale: Float,
+    /** In-app messages, such as the bar being full when the Pages switch can't add Pages. */
+    onMessage: (String) -> Unit,
     modifier: Modifier = Modifier,
     showLargePreview: Boolean = false,
 ) {
     var style by mangaSettingsHandling.rememberPageIndicatorStyle()
-    val pagesInBar = rememberPagesInBar(mangaSettingsHandling)
+    val pagesInBar = rememberPagesInBar(mangaSettingsHandling, onMessage)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxWidth()

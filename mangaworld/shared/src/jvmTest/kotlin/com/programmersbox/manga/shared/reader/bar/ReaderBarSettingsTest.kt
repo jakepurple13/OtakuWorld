@@ -96,7 +96,7 @@ class ReaderBarSettingsTest {
     @Test
     fun pagesSwitchEditsCurrentLayout() = runBlocking {
         val h = handling()
-        h.updateReaderBarLayout(ReaderBarDevice.Phone) { ReaderBarEditor.setPages(it, false) }
+        h.updateReaderBarLayout(ReaderBarDevice.Phone) { ReaderBarEditor.setPages(it, false).layout }
         assertFalse(Pages in h.readerBarLayout(ReaderBarDevice.Phone).first().items)
         assertEquals(listOf(Previous, Next, Chapters, Pages, Translate), h.readerBarLayout(ReaderBarDevice.Tablet).first().items)
     }

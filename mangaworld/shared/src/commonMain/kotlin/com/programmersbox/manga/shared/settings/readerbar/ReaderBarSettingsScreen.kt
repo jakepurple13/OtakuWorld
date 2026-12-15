@@ -104,6 +104,8 @@ import com.programmersbox.datastore.mangasettings.ReaderBarShape
 import com.programmersbox.datastore.mangasettings.ReaderBarStyle
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
+import com.programmersbox.manga.shared.reader.bar.BarFullMessage
+import com.programmersbox.manga.shared.reader.bar.BarFullMessageKey
 import com.programmersbox.manga.shared.reader.bar.BarZone
 import com.programmersbox.manga.shared.reader.bar.EditOutcome
 import com.programmersbox.manga.shared.reader.bar.ReaderBar
@@ -149,7 +151,7 @@ fun ReaderBarSettings(mangaSettingsHandling: MangaNewSettingsHandling) {
         startDevice = rememberCurrentReaderBarDevice(),
         editPageSupported = desktop,
         translateToolsSupported = desktop,
-        onMessage = { notifier.info(it, key = "reader_bar_full") },
+        onMessage = { notifier.info(it, key = BarFullMessageKey) },
     )
 }
 
@@ -243,7 +245,7 @@ internal fun ReaderBarSettingsContent(
 
     fun refuse() {
         shakeBar()
-        currentOnMessage("Bar is full (6 max)")
+        currentOnMessage(BarFullMessage)
     }
 
     /** [added] names the item in the "went to More" message. */

@@ -79,10 +79,20 @@ class ReaderBarEditorTest {
 
     @Test
     fun setPagesAddsAndRemovesEveryPages() {
-        val without = ReaderBarEditor.setPages(today, shown = false)
+        val without = ReaderBarEditor.setPages(today, shown = false).layout
         assertFalse(Pages in without.items)
-        assertEquals(today, ReaderBarEditor.setPages(without, shown = true).copy(items = today.items))
-        assertTrue(Pages in ReaderBarEditor.setPages(without, shown = true).items)
+        assertEquals(today, ReaderBarEditor.setPages(without, shown = true).layout.copy(items = today.items))
+        assertTrue(Pages in ReaderBarEditor.setPages(without, shown = true).layout.items)
+    }
+
+    @Test
+    fun setPagesOnFullBarWithMoreOffIsRefused() {
+        val full = ReaderBarLayout(items = listOf(Previous, Next, Chapters, Translate, Bookmark, Settings), moreMenuOff = true)
+        val outcome = ReaderBarEditor.setPages(full, shown = true)
+        assertTrue(outcome.full)
+        assertEquals(full, outcome.layout)
+        // With More on, Pages goes to More instead.
+        assertFalse(ReaderBarEditor.setPages(full.copy(moreMenuOff = false), shown = true).full)
     }
 
     @Test

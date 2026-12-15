@@ -6,6 +6,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.manga.shared.reader.bar.ReaderBarEditor
+import com.programmersbox.manga.shared.reader.bar.BarFullMessage
 import com.programmersbox.manga.shared.reader.bar.readerBarDevice
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import kotlinx.coroutines.launch
@@ -154,14 +155,19 @@ internal fun rememberCurrentReaderBarDevice(): ReaderBarDevice {
 /** Whether the current device's bar layout holds Pages (bar or More), and a setter that edits that layout. */
 internal class PagesInBar(val shown: Boolean, val set: (Boolean) -> Unit)
 
+/** [onMessage] gets [BarFullMessage] when Pages can't be added (bar full, More off). */
 @Composable
-internal fun rememberPagesInBar(handling: MangaNewSettingsHandling): PagesInBar {
+internal fun rememberPagesInBar(handling: MangaNewSettingsHandling, onMessage: (String) -> Unit): PagesInBar {
     val device = rememberCurrentReaderBarDevice()
     val layout by handling.rememberReaderBarLayout(device)
     val scope = rememberCoroutineScope()
     val shown = layout?.let { ReaderBarItem.Pages in it.items || ReaderBarItem.Pages in it.more } == true
     return PagesInBar(shown) { on ->
-        scope.launch { handling.updateReaderBarLayout(device) { ReaderBarEditor.setPages(it, on) } }
+        scope.launch {
+            var full = false
+            handling.updateReaderBarLayout(device) { current -> ReaderBarEditor.setPages(current, on).also { full = it.full }.layout }
+            if (full) onMessage(BarFullMessage)
+        }
     }
 }
 

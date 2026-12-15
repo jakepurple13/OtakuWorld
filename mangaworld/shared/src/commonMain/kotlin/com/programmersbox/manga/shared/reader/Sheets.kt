@@ -2,6 +2,8 @@ package com.programmersbox.manga.shared.reader
 
 import androidx.compose.animation.ExperimentalAnimationApi
 import org.koin.compose.koinInject
+import com.programmersbox.manga.shared.reader.bar.BarFullMessageKey
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.ReaderSettingChanged
 import com.programmersbox.telemetry.Analytics
 import androidx.compose.animation.animateColorAsState
@@ -117,7 +119,12 @@ internal fun SettingsSheet(
                 settingTitle = { Text("Settings") }
             )
 
-            PageNumberSettings(mangaSettingsHandling = mangaSettingsHandling, previewScale = .2f)
+            val notifier = koinInject<InAppNotifier>()
+            PageNumberSettings(
+                mangaSettingsHandling = mangaSettingsHandling,
+                previewScale = .2f,
+                onMessage = { notifier.info(it, key = BarFullMessageKey) },
+            )
 
             HorizontalDivider()
 

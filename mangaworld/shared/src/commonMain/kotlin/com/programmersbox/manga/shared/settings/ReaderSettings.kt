@@ -77,6 +77,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.Preference
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.utils.ComposableUtils
+import com.programmersbox.manga.shared.reader.bar.BarFullMessageKey
 import com.programmersbox.manga.shared.reader.bar.ReaderBar
 import com.programmersbox.manga.shared.reader.bar.ReaderBarActions
 import com.programmersbox.manga.shared.reader.bar.ReaderBarSetting
@@ -92,6 +93,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.Serializable
+import org.koin.compose.koinInject
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 
 @Serializable
 data object ReaderSettingsScreen : NavKey
@@ -110,6 +113,7 @@ fun ReaderSettings(
     var includeInsets by mangaSettingsHandling.rememberIncludeInsetsForReader()
 
     val barLayout by mangaSettingsHandling.rememberReaderBarLayout(rememberCurrentReaderBarDevice())
+    val notifier = koinInject<InAppNotifier>()
 
     val savedImageLoaderType by mangaSettingsHandling.rememberImageLoaderType()
     val imageLoaderType = savedImageLoaderType.orWorkingLoader()
@@ -171,6 +175,7 @@ fun ReaderSettings(
             PageNumberSettings(
                 mangaSettingsHandling = mangaSettingsHandling,
                 previewScale = .27f,
+                onMessage = { notifier.info(it, key = BarFullMessageKey) },
                 showLargePreview = true,
                 modifier = modifier,
             )

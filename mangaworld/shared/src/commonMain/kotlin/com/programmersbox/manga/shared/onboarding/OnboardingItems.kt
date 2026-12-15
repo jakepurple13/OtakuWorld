@@ -62,6 +62,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import com.programmersbox.datastore.mangasettings.ReaderBarLayout
+import com.programmersbox.manga.shared.reader.bar.BarFullMessageKey
 import com.programmersbox.manga.shared.reader.bar.ReaderBar
 import com.programmersbox.manga.shared.reader.bar.ReaderBarActions
 import com.programmersbox.manga.shared.reader.bar.ReaderBarState
@@ -96,6 +97,8 @@ import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 
 internal const val ReaderPaddingTag = "onb_reader_padding"
 internal const val ReaderDrawerTag = "onb_reader_drawer"
@@ -122,7 +125,12 @@ private val ReaderType.summaryLabel: String
 /** Step 5 for MangaWorld: reader type, page gap, page number style, bar, gestures, insets and image loader. */
 fun OnboardingScope.readerSetupStep(handling: MangaNewSettingsHandling) = readerSetupStep(handling, workingImageLoaders)
 
-internal fun OnboardingScope.readerSetupStep(handling: MangaNewSettingsHandling, imageLoaders: List<ImageLoaderType>) {
+/** [onMessage] gets in-app messages (the bar being full); null sends them to the app's [InAppNotifier]. */
+internal fun OnboardingScope.readerSetupStep(
+    handling: MangaNewSettingsHandling,
+    imageLoaders: List<ImageLoaderType>,
+    onMessage: ((String) -> Unit)? = null,
+) {
     val spec = OnboardingStepSpec(
         id = "app",
         title = "Set up the reader",
@@ -135,7 +143,11 @@ internal fun OnboardingScope.readerSetupStep(handling: MangaNewSettingsHandling,
             type.summaryLabel
         },
     )
-    step(spec) { ReaderSetupContent(spec, handling, imageLoaders) }
+    step(spec) {
+        val notifier = if (onMessage == null) koinInject<InAppNotifier>() else null
+        val notify: (String) -> Unit = onMessage ?: { notifier?.info(it, key = BarFullMessageKey) }
+        ReaderSetupContent(spec, handling, imageLoaders, notify)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -144,11 +156,12 @@ private fun ReaderSetupContent(
     spec: OnboardingStepSpec,
     handling: MangaNewSettingsHandling,
     imageLoaders: List<ImageLoaderType>,
+    onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var readerType by handling.rememberReaderType()
     var style by handling.rememberPageIndicatorStyle()
-    val pagesInBar = rememberPagesInBar(handling)
+    val pagesInBar = rememberPagesInBar(handling, onMessage)
     val barLayout by handling.rememberReaderBarLayout(rememberCurrentReaderBarDevice())
     var drawerGesture by handling.rememberUserGestureEnabled()
     var includeInsets by handling.rememberIncludeInsetsForReader()

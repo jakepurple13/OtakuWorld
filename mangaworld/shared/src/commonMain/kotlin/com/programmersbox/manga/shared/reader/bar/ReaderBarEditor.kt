@@ -14,6 +14,12 @@ enum class BarZone { Bar, More }
  */
 data class EditOutcome(val layout: ReaderBarLayout, val full: Boolean = false, val overflowedToMore: Boolean = false)
 
+/** The message shown when an edit is refused because the bar already holds [MaxBarItems]. */
+const val BarFullMessage = "Bar is full ($MaxBarItems max)"
+
+/** Banner key for bar edit messages, so a repeat replaces the last one. */
+const val BarFullMessageKey = "reader_bar_full"
+
 /** Top-bar actions that move into the bottom bar (or More) when the layout holds them. */
 private val TopBarItems = setOf(
     ReaderBarItem.Bookmark,
@@ -85,12 +91,15 @@ object ReaderBarEditor {
     fun setMoreMenu(layout: ReaderBarLayout, on: Boolean): ReaderBarLayout =
         layout.copy(moreMenuOff = !on).normalized()
 
-    fun setPages(layout: ReaderBarLayout, shown: Boolean): ReaderBarLayout = when {
-        shown -> if (layout.holds(ReaderBarItem.Pages)) layout else tapAdd(layout, ReaderBarItem.Pages).layout
-        else -> layout.copy(
-            items = layout.items.filterNot { it == ReaderBarItem.Pages },
-            more = layout.more.filterNot { it == ReaderBarItem.Pages },
-        ).normalized()
+    /** [EditOutcome.full] when Pages can't go on: the bar is full and More is off. */
+    fun setPages(layout: ReaderBarLayout, shown: Boolean): EditOutcome = when {
+        shown -> if (layout.holds(ReaderBarItem.Pages)) EditOutcome(layout) else tapAdd(layout, ReaderBarItem.Pages)
+        else -> EditOutcome(
+            layout.copy(
+                items = layout.items.filterNot { it == ReaderBarItem.Pages },
+                more = layout.more.filterNot { it == ReaderBarItem.Pages },
+            ).normalized()
+        )
     }
 
     /** [translateToolsSupported]: Compare and Bubbles only render where translate sits in the top bar (desktop). */

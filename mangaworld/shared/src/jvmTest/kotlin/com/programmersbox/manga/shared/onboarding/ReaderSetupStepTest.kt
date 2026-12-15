@@ -21,6 +21,7 @@ import com.programmersbox.datastore.createProtobuf
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.MangaSettings
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.rememberOnboardingScope
@@ -55,13 +56,14 @@ class ReaderSetupStepTest {
     private fun ComposeUiTest.show(
         handling: MangaNewSettingsHandling,
         loaders: List<ImageLoaderType> = workingImageLoaders,
+        onMessage: (String) -> Unit = {},
     ) = setContent {
         MaterialExpressiveTheme {
             CompositionLocalProvider(
                 LocalReducedMotionOverride provides true,
                 LocalWindowSizeClass provides WindowSizeClass.calculateFromSize(DpSize(400.dp, 3000.dp)),
             ) {
-                val scope = rememberOnboardingScope { readerSetupStep(handling, loaders) }
+                val scope = rememberOnboardingScope { readerSetupStep(handling, loaders, onMessage) }
                 scope[0].content()
             }
         }
@@ -98,6 +100,26 @@ class ReaderSetupStepTest {
         waitUntil(timeoutMillis = 5_000) {
             ReaderBarItem.Pages !in runBlocking { h.readerBarLayout(device).first() }.items
         }
+    }
+
+    @Test
+    fun pagesSwitchOnFullBarSaysSo() = runComposeUiTest {
+        val h = handling()
+        val device = ReaderBarDevice.Desktop
+        val full = ReaderBarLayout(
+            items = listOf(
+                ReaderBarItem.Previous, ReaderBarItem.Next, ReaderBarItem.Chapters,
+                ReaderBarItem.Bookmark, ReaderBarItem.Settings, ReaderBarItem.Reload,
+            ),
+            moreMenuOff = true,
+        )
+        runBlocking { h.updateReaderBarLayout(device) { full } }
+        val messages = mutableListOf<String>()
+        show(h, onMessage = { messages += it })
+        onNodeWithText("Pages button in the bar").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { messages.isNotEmpty() }
+        assertEquals(listOf("Bar is full (6 max)"), messages)
+        assertEquals(full, runBlocking { h.readerBarLayout(device).first() })
     }
 
     @Test
