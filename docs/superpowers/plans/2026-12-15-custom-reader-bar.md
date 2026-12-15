@@ -222,7 +222,7 @@ object ReaderBarTags { fun item(i: ReaderBarItem, index: Int) = "reader_bar_${i.
   - `splitMakesTwoSurfaces`: `[Previous, Gap, Next]` style Split → `onAllNodesWithTag(Surface)` count 2; Bar style → 1.
   - `translateHoldOpensOptions`: long-press Translate → `onTranslateOptions` called.
 - [ ] **Step 2: Run** `--tests "*ReaderBarUiTest"` → FAIL.
-- [ ] **Step 3: Implement.** Bar = `FloatingNavigationBar` + `NavigationBarItem` (today's colors, Lemon for Translate on, reuse `TranslateAnchor`, `onHold`, `TRANSLATE_BUTTON_TAG`, `PageIndicator`). Toolbar = `HorizontalFloatingToolbar(expanded = true)` wrapped, placed with `Alignment` from `align`. Split = one surface per Gap side. Shapes: Pill `extraLarge`, Soft `large`, Square `small`. Height 80 dp / 64 dp. Divider = 1 dp line at 40% height; Gap = `weight(1f)` (Bar, Split) or 20 dp (Toolbar). ⋯ = `DropdownMenu`. Bar items use `animateBounds` in a `LookaheadScope`; style change `animateContentSize()`, labels `AnimatedVisibility`.
+- [ ] **Step 3: Implement.** Bar = `FloatingNavigationBar` + `NavigationBarItem` (today's colors, Lemon for Translate on, reuse `TranslateAnchor`, `onHold`, `TRANSLATE_BUTTON_TAG`, `PageIndicator`). Toolbar = `HorizontalFloatingToolbar(expanded = true)` wrapped, placed with `Alignment` from `align`. Split = one surface per Gap side. Shapes: `PillShape` `extraLarge`, Soft `large`, Square `small`. Height 80 dp / 64 dp. Divider = 1 dp line at 40% height; Gap = `weight(1f)` (Bar, Split) or 20 dp (Toolbar). ⋯ = `DropdownMenu`. Bar items use `animateBounds` in a `LookaheadScope`; style change `animateContentSize()`, labels `AnimatedVisibility`.
 - [ ] **Step 4: Run** → PASS.
 - [ ] **Step 5: Commit** `feat(reader-bar): ReaderBar composable with Bar, Toolbar and Split styles`
 

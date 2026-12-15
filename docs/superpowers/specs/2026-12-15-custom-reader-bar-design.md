@@ -46,7 +46,7 @@ enum ReaderBarItem {
   Bubbles = 10; Reload = 11; Dictionary = 12; Exit = 13; Gap = 14; Divider = 15;
 }
 enum ReaderBarStyle { Bar = 0; Toolbar = 1; Split = 2; }
-enum ReaderBarShape { Pill = 0; Soft = 1; Square = 2; }
+enum ReaderBarShape { PillShape = 0; Soft = 1; Square = 2; } // PillShape: Wire forbids sharing PageIndicatorStyle.Pill
 enum ReaderBarAlign { Center = 0; Start = 1; End = 2; }
 
 message ReaderBarLayout {
