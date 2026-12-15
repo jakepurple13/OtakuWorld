@@ -400,7 +400,8 @@ private fun ReaderBarEditorBody(
     Box(Modifier.onGloballyPositioned { drag.origin = it.positionInRoot() }) {
         LookaheadScope {
             val lookahead = this
-            val chipModifier = Modifier.animateBounds(lookahead, boundsTransform = boundsTransform)
+            // A new instance for each chip, never one shared between them.
+            fun chipModifier() = Modifier.animateBounds(lookahead, boundsTransform = boundsTransform)
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
@@ -522,7 +523,7 @@ private fun ReaderBarEditorBody(
                                             onItem { l, i -> EditOutcome(ReaderBarEditor.remove(l, BarZone.More, i)) }
                                         })
                                     },
-                                    modifier = chipModifier
+                                    modifier = chipModifier()
                                         .barDraggable(drag, DragSource(item, DragZone.More, index), pickUp, onDrop),
                                 )
                             }
@@ -549,7 +550,7 @@ private fun ReaderBarEditorBody(
                                     edit { ReaderBarEditor.insert(it, item, BarZone.More, it.more.size) }
                                 })
                             },
-                            modifier = chipModifier
+                            modifier = chipModifier()
                                 .barDraggable(drag, DragSource(item, DragZone.Available, index), pickUp, onDrop),
                         )
                     }
