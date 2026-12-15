@@ -58,6 +58,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.unit.Dp
 import kotlin.math.abs
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -486,6 +487,11 @@ class ReaderBarSettingsScreenTest {
         mainClock.autoAdvance = false
         mainClock.advanceTimeBy(1000)
         val held = countTop()
+        // The ghost stays under the pointer while the content scrolls beneath it.
+        // Unclipped: near the window's bottom the ghost hangs past it.
+        val ghost = onNodeWithTag(ReaderBarSettingsTags.Ghost).getUnclippedBoundsInRoot()
+        val ghostY = (ghost.top + ghost.bottom).value / 2 * density.density
+        assertTrue(abs(ghostY - edge.y) < 2f, "ghost centre $ghostY pointer $edge")
         previous.performMouseInput { release() }
         mainClock.autoAdvance = true
         waitForIdle()

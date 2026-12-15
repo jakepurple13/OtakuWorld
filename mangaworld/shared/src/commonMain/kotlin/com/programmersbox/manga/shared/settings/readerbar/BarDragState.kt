@@ -85,7 +85,10 @@ class BarDragState {
     /** True from a drop until its ghost has landed and faded; no new pickup starts meanwhile. */
     var dropping: Boolean by mutableStateOf(false)
 
-    /** Where the screen's root Box sits, so the ghost can be drawn inside it. */
+    /**
+     * Where the editor's root Box sits with the list scrolled to the top, so the ghost can be drawn inside it. The
+     * ghost takes the current scroll off this as it is placed, so a scroll never leaves it a frame behind.
+     */
     internal var origin: Offset by mutableStateOf(Offset.Zero)
 
     /** Centre of the slot the hovered drop opens, reported by the slot itself; where the ghost settles. */

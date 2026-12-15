@@ -454,7 +454,7 @@ private fun ReaderBarEditorBody(
 
     Box(
         Modifier.onGloballyPositioned {
-            drag.origin = it.positionInRoot()
+            drag.origin = it.positionInRoot() + Offset(0f, scrollState.value.toFloat())
             rootHeight = it.findRootCoordinates().size.height.toFloat()
         }
     ) {
@@ -681,7 +681,9 @@ private fun ReaderBarEditorBody(
                 modifier = Modifier.layout { measurable, constraints ->
                     val placeable = measurable.measure(constraints)
                     layout(placeable.width, placeable.height) {
-                        val at = (if (settling) settle.value else drag.pointer) - drag.origin
+                        // Reads the scroll here, so a scroll this frame re-places the ghost this frame.
+                        val origin = drag.origin - Offset(0f, scrollState.value.toFloat())
+                        val at = (if (settling) settle.value else drag.pointer) - origin
                         placeable.place(at.round() - IntOffset(placeable.width / 2, placeable.height / 2))
                     }
                 }.graphicsLayer { alpha = ghostAlpha.value },
