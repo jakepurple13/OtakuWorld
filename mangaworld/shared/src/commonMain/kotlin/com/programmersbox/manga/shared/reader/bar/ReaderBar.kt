@@ -4,6 +4,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -45,6 +47,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -199,6 +202,9 @@ private fun specFor(item: ReaderBarItem, state: ReaderBarState, actions: ReaderB
 private sealed interface Slot {
     data class Entry(val index: Int, val item: ReaderBarItem) : Slot
     data object More : Slot
+
+    /** The editor's drop slot: an empty space where a dragged item will land. */
+    data object Opening : Slot
 }
 
 private val ItemWidth = 58.dp
@@ -232,12 +238,18 @@ fun ReaderBar(
     /** Blur, applied per surface (each island in Split). */
     surfaceModifier: Modifier = Modifier,
     itemModifier: @Composable (index: Int, item: ReaderBarItem) -> Modifier = { _, _ -> Modifier },
+    /** Editor only: an empty slot opens before the item at this index in `layout.items` (`items.size` is the end). */
+    openSlotAt: Int? = null,
+    /** Applied to the open slot. */
+    slotModifier: Modifier = Modifier,
 ) {
     val moreItems = layout.more.filter { !it.isSeparator && it.applies(state) }
     val slots = buildList {
         layout.items.forEachIndexed { index, item ->
+            if (index == openSlotAt) add(Slot.Opening)
             if (item.isSeparator || item.applies(state)) add(Slot.Entry(index, item))
         }
+        if (openSlotAt != null && openSlotAt >= layout.items.size) add(Slot.Opening)
         if (!layout.moreMenuOff && moreItems.isNotEmpty()) add(Slot.More)
     }
     if (slots.none { it is Slot.More || (it is Slot.Entry && !it.item.isSeparator) }) return
@@ -262,6 +274,7 @@ fun ReaderBar(
         hideLabels = layout.hideLabels,
         contentColor = contentColor,
         itemModifier = itemModifier,
+        slotModifier = slotModifier,
     )
 
     LookaheadScope {
@@ -318,7 +331,7 @@ fun ReaderBar(
                         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
                             toolbarContainerColor = if (showBlur) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
                         ),
-                    ) { slots.forEach { content.ToolbarSlot(this, it) } }
+                    ) { slots.forEach { content.ToolbarSlot(this, scope, it) } }
                 }
             }
         }
@@ -334,6 +347,7 @@ private class BarContent(
     val hideLabels: Boolean,
     val contentColor: Color,
     val itemModifier: @Composable (index: Int, item: ReaderBarItem) -> Modifier,
+    val slotModifier: Modifier,
 ) {
     /** Translate in More: ⋯ carries the translate options popover, as 文A does on the bar. */
     private val translateInMore = ReaderBarItem.Translate in moreItems
@@ -350,11 +364,20 @@ private class BarContent(
     fun BarSlot(row: RowScope, scope: LookaheadScope, slot: Slot) = with(row) {
         when {
             slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.weight(1f).then(itemModifier(slot.index, slot.item)))
+            // The line sits centred in a box as wide as the line, unless [itemModifier] widens it (the editor's hit area).
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
-                Modifier.width(1.dp).fillMaxHeight().then(itemModifier(slot.index, slot.item)),
+                Modifier.animateBounds(scope).fillMaxHeight().then(itemModifier(slot.index, slot.item)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.width(1.dp).fillMaxHeight(0.4f).background(MaterialTheme.colorScheme.outlineVariant))
+            }
+
+            slot is Slot.Opening -> {
+                // Grows in from nothing, so the neighbours slide aside.
+                var open by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { open = true }
+                val weight by animateFloatAsState(if (open) 1f else 0.001f)
+                Spacer(Modifier.weight(weight).then(slotModifier))
             }
 
             slot is Slot.Entry -> BarItem(
@@ -412,23 +435,36 @@ private class BarContent(
         )
     }
 
+    @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
-    fun ToolbarSlot(row: RowScope, slot: Slot) = with(row) {
+    fun ToolbarSlot(row: RowScope, scope: LookaheadScope, slot: Slot) = with(row) {
         when {
-            slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.width(20.dp).then(itemModifier(slot.index, slot.item)))
+            slot is Slot.Entry && slot.item == ReaderBarItem.Gap ->
+                Spacer(Modifier.animateBounds(scope).width(20.dp).then(itemModifier(slot.index, slot.item)))
+
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
-                Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant)
-                    .then(itemModifier(slot.index, slot.item))
-            )
+                Modifier.animateBounds(scope).then(itemModifier(slot.index, slot.item)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            }
+
+            slot is Slot.Opening -> {
+                var open by remember { mutableStateOf(false) }
+                LaunchedEffect(Unit) { open = true }
+                val width by animateDpAsState(if (open) ItemWidth else 0.dp)
+                Spacer(Modifier.width(width).then(slotModifier))
+            }
 
             slot is Slot.Entry -> ToolbarItem(
                 specFor(slot.item, state, actions),
-                itemModifier(slot.index, slot.item).testTag(ReaderBarTags.item(slot.item, slot.index)),
+                Modifier.animateBounds(scope).then(itemModifier(slot.index, slot.item))
+                    .testTag(ReaderBarTags.item(slot.item, slot.index)),
             )
 
             else -> ToolbarItem(
                 ItemSpec("More", { Icon(Icons.Default.MoreVert, null) }, { onMenuOpenChange(true) }),
-                Modifier.testTag(ReaderBarTags.More),
+                Modifier.animateBounds(scope).testTag(ReaderBarTags.More),
                 anchor = { MoreAnchor() },
             )
         }

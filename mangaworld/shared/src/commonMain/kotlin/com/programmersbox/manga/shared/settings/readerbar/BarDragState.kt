@@ -16,7 +16,9 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.PointerType
 import androidx.compose.ui.input.pointer.changedToUpIgnoreConsumed
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.unit.toSize
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.datastore.mangasettings.ReaderBarLayout
@@ -49,12 +51,17 @@ internal fun insertionIndex(itemBounds: List<Rect>, pointer: Offset, horizontalO
 
 private fun DragZone.barZone() = if (this == DragZone.Bar) BarZone.Bar else BarZone.More
 
-/**
- * What dropping [source] on [zone] at [index] does. Off every zone, on Available, or (Gap, Divider) on More, a placed
- * item goes back to Available.
- */
+/** Where [source] would land on [zone]: null means nowhere (off every zone, on Available, or Gap/Divider on More). */
+private fun landingZone(source: DragSource, zone: DragZone?) =
+    zone?.takeUnless { it == DragZone.Available || (it == DragZone.More && source.item.isSeparator) }
+
+/** True when dropping a placed item on [zone] sends it back to Available. */
+internal fun isRemoval(source: DragSource, zone: DragZone?) =
+    source.zone != DragZone.Available && landingZone(source, zone) == null
+
+/** What dropping [source] on [zone] at [index] does. A removal (see [isRemoval]) takes the item off. */
 internal fun dropOutcome(layout: ReaderBarLayout, source: DragSource, zone: DragZone?, index: Int): EditOutcome {
-    val target = zone?.takeUnless { it == DragZone.Available || (it == DragZone.More && source.item.isSeparator) }
+    val target = landingZone(source, zone)
     return when {
         source.zone == DragZone.Available ->
             if (target == null) EditOutcome(layout) else ReaderBarEditor.insert(layout, source.item, target.barZone(), index)
@@ -63,6 +70,9 @@ internal fun dropOutcome(layout: ReaderBarLayout, source: DragSource, zone: Drag
         else -> ReaderBarEditor.move(layout, source.zone.barZone(), source.index, target.barZone(), index)
     }
 }
+
+/** Root bounds not clipped by a scrolling parent, so a part-scrolled item still maps pointer positions right. */
+internal fun LayoutCoordinates.unclippedBoundsInRoot() = Rect(positionInRoot(), size.toSize())
 
 /** Drag state for the reader bar editor. Bounds are in root coordinates. */
 @Stable
@@ -121,7 +131,7 @@ fun Modifier.barDraggable(
     onPickUp: () -> Unit = {},
     onDrop: (DragSource, DragZone?, Int) -> Unit,
 ): Modifier = this
-    .onGloballyPositioned { state.registerItem(source.zone, source.index, it.boundsInRoot()) }
+    .onGloballyPositioned { state.registerItem(source.zone, source.index, it.unclippedBoundsInRoot()) }
     .graphicsLayer { alpha = if (state.dragging == source) 0.3f else 1f }
     .pointerInput(source) {
         awaitEachGesture {

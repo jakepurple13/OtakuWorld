@@ -7,10 +7,12 @@ import com.programmersbox.manga.shared.settings.readerbar.DragSource
 import com.programmersbox.manga.shared.settings.readerbar.DragZone
 import com.programmersbox.manga.shared.settings.readerbar.dropOutcome
 import com.programmersbox.manga.shared.settings.readerbar.insertionIndex
+import com.programmersbox.manga.shared.settings.readerbar.isRemoval
 import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.defaultReaderBarLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class BarDragMathTest {
@@ -58,5 +60,15 @@ class BarDragMathTest {
         val outcome = dropOutcome(six, DragSource(ReaderBarItem.Settings, DragZone.Available, 0), DragZone.Bar, 2)
         assertTrue(outcome.full)
         assertEquals(six, outcome.layout)
+    }
+
+    @Test
+    fun removalCoversOutsideAvailableAndSeparatorOnMore() {
+        val pages = DragSource(ReaderBarItem.Pages, DragZone.Bar, 3)
+        assertTrue(isRemoval(pages, null))
+        assertTrue(isRemoval(pages, DragZone.Available))
+        assertFalse(isRemoval(pages, DragZone.More))
+        assertTrue(isRemoval(DragSource(ReaderBarItem.Divider, DragZone.Bar, 0), DragZone.More))
+        assertFalse(isRemoval(DragSource(ReaderBarItem.Bookmark, DragZone.Available, 0), null))
     }
 }

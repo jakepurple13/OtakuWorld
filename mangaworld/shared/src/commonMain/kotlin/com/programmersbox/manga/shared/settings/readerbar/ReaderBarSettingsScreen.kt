@@ -11,6 +11,7 @@ import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -27,6 +28,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowCircleLeft
 import androidx.compose.material.icons.filled.ArrowCircleRight
@@ -68,6 +70,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -90,8 +93,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.round
@@ -222,7 +223,7 @@ internal fun ReaderBarSettingsContent(
     val scope = rememberCoroutineScope()
     val shake = remember { Animatable(0f) }
 
-    fun refuse() {
+    fun shakeBar() {
         scope.launch {
             shake.animateTo(0f, keyframes {
                 durationMillis = 360
@@ -233,7 +234,16 @@ internal fun ReaderBarSettingsContent(
                 -2f at 320
             })
         }
-        onMessage("Bar is full (6 max)")
+    }
+
+    // A drag's gesture outlives recompositions, so drop reads these through state, never a stale capture.
+    val currentLayout by rememberUpdatedState(layout)
+    val currentOnEdit by rememberUpdatedState(onEdit)
+    val currentOnMessage by rememberUpdatedState(onMessage)
+
+    fun refuse() {
+        shakeBar()
+        currentOnMessage("Bar is full (6 max)")
     }
 
     /** [added] names the item in the "went to More" message. */
@@ -253,54 +263,69 @@ internal fun ReaderBarSettingsContent(
 
     val drag = remember { BarDragState() }
     val settle = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    val ghostAlpha = remember { Animatable(1f) }
     var settling by remember { mutableStateOf(false) }
+
+    /** The ghost while it fades into the real item, after the drag state has cleared. */
+    var landing by remember { mutableStateOf<Hover?>(null) }
     val haptics = LocalHapticFeedback.current
     val pickUp = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     SideEffect {
         drag.counts[DragZone.Bar] = layout.items.size
         drag.counts[DragZone.More] = if (layout.moreMenuOff) 0 else layout.more.size
     }
-    val hover by remember(layout) {
+    val hover by remember {
         derivedStateOf {
             val source = drag.dragging ?: return@derivedStateOf null
+            val layout = currentLayout
             val target = drag.dropTarget(source)
             val outcome = dropOutcome(layout, source, target.zone, target.index)
-            val removing = source.zone != DragZone.Available && (target.zone == null || target.zone == DragZone.Available)
+            val removing = isRemoval(source, target.zone)
             val opens = !removing && !outcome.full && outcome.layout != layout
             val slot = target.zone?.takeIf { opens }?.let { zone ->
-                val others = drag.others(zone, source)
-                DropSlot(zone, before = others.getOrNull(target.index), last = others.lastOrNull())
+                DropSlot(zone, before = drag.others(zone, source).getOrNull(target.index))
             }
-            Hover(source, removing = removing && target.zone == null, slot = slot)
+            Hover(source, removing = removing, overFullBar = target.zone == DragZone.Bar && outcome.full, slot = slot)
         }
     }
+    // Shake once each time a 7th item enters the bar.
+    val overFullBar = hover?.overFullBar == true
+    LaunchedEffect(overFullBar) { if (overFullBar) shakeBar() }
 
     fun centreOf(source: DragSource) = drag.itemBounds(source.zone, source.index)?.center ?: drag.pointer
 
-    /** Lands the drop: the ghost springs to the opened slot (or home, when nothing changes), then the edit commits. */
+    /**
+     * Lands the drop: the ghost springs to the opened slot (or home, when nothing changes), the edit commits, then the
+     * ghost fades into the real item. A removal fades where it was let go.
+     */
     fun drop(source: DragSource, zone: DragZone?, index: Int) {
+        val shown = hover
+        val layout = currentLayout
         val preview = dropOutcome(layout, source, zone, index)
-        val removal = source.zone != DragZone.Available && (zone == null || zone == DragZone.Available)
-        val slotCentre = drag.slotCentre.takeIf { hover?.slot != null }
+        val changes = !preview.full && preview.layout != layout
+        val slotCentre = drag.slotCentre.takeIf { shown?.slot != null }
         scope.launch {
             if (preview.full) refuse()
-            if (!removal) {
-                settle.snapTo(drag.pointer)
-                settling = true
-                val home = preview.full || preview.layout == layout
-                settle.animateTo(if (home) centreOf(source) else slotCentre ?: drag.pointer, spring(dampingRatio = 0.7f))
+            settle.snapTo(drag.pointer)
+            settling = true
+            if (!isRemoval(source, zone)) {
+                settle.animateTo(if (changes) slotCentre ?: drag.pointer else centreOf(source), spring(dampingRatio = 0.7f))
             }
-            if (!preview.full && preview.layout != layout) {
-                if (onEdit { dropOutcome(it, source, zone, index) }.full) refuse()
-            }
-            settling = false
+            if (changes && currentOnEdit { dropOutcome(it, source, zone, index) }.full) refuse()
+            landing = shown?.copy(slot = null)
             drag.dragging = null
+            ghostAlpha.animateTo(0f, tween(150))
+            landing = null
+            settling = false
+            ghostAlpha.snapTo(1f)
         }
     }
 
+    val onDrop: (DragSource, DragZone?, Int) -> Unit = ::drop
+
     val counted = layout.items.count { !it.isSeparator }
     val countColor by animateColorAsState(
-        if (counted >= MaxBarItems) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
+        if (counted >= MaxBarItems || overFullBar) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
     )
     val boundsSpec = MaterialTheme.motionScheme.fastSpatialSpec<Rect>()
     val boundsTransform = remember(boundsSpec) { BoundsTransform { _, _ -> boundsSpec } }
@@ -348,24 +373,12 @@ internal fun ReaderBarSettingsContent(
                             modifier = Modifier
                                 .padding(12.dp)
                                 .graphicsLayer { translationX = shake.value.dp.toPx() },
+                            openSlotAt = hover?.slot?.takeIf { it.zone == DragZone.Bar }?.let { it.before ?: layout.items.size },
+                            slotModifier = Modifier.onGloballyPositioned { drag.slotCentre = it.unclippedBoundsInRoot().center },
                             itemModifier = { index, item ->
-                                val slot = hover?.slot?.takeIf { it.zone == DragZone.Bar }
-                                val density = LocalDensity.current
-                                val start by animateDpAsState(if (slot != null && slot.before == index) BarSlotWidth else 0.dp)
-                                val end by animateDpAsState(
-                                    if (slot != null && slot.before == null && slot.last == index) BarSlotWidth else 0.dp
-                                )
-                                Modifier
-                                    .onGloballyPositioned {
-                                        val b = it.boundsInRoot()
-                                        if (slot != null && slot.before == index) {
-                                            drag.slotCentre = Offset(b.left + BarSlotWidth.toPx(density) / 2, b.center.y)
-                                        } else if (slot != null && slot.before == null && slot.last == index) {
-                                            drag.slotCentre = Offset(b.right - BarSlotWidth.toPx(density) / 2, b.center.y)
-                                        }
-                                    }
-                                    .padding(start = start, end = end)
-                                    .barDraggable(drag, DragSource(item, DragZone.Bar, index), pickUp, ::drop)
+                                // A wider, invisible hit area so the 1dp Divider can be grabbed.
+                                (if (item == ReaderBarItem.Divider) Modifier.widthIn(min = 24.dp) else Modifier)
+                                    .barDraggable(drag, DragSource(item, DragZone.Bar, index), pickUp, onDrop)
                                     .semantics {
                                         customActions = buildList {
                                             if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
@@ -438,7 +451,7 @@ internal fun ReaderBarSettingsContent(
                                             add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.More, index) } })
                                         },
                                         modifier = chipModifier
-                                            .barDraggable(drag, DragSource(item, DragZone.More, index), pickUp, ::drop),
+                                            .barDraggable(drag, DragSource(item, DragZone.More, index), pickUp, onDrop),
                                     )
                                 }
                                 if (slot != null && slot.before == null) ChipSlot(drag, hover?.source)
@@ -465,7 +478,7 @@ internal fun ReaderBarSettingsContent(
                                     })
                                 },
                                 modifier = chipModifier
-                                    .barDraggable(drag, DragSource(item, DragZone.Available, index), pickUp, ::drop),
+                                    .barDraggable(drag, DragSource(item, DragZone.Available, index), pickUp, onDrop),
                             )
                         }
                     }
@@ -528,7 +541,7 @@ internal fun ReaderBarSettingsContent(
                     }
                 }
             }
-            hover?.let { h ->
+            (hover ?: landing)?.let { h ->
                 DragGhost(
                     item = h.source.item,
                     removing = h.removing,
@@ -538,7 +551,7 @@ internal fun ReaderBarSettingsContent(
                             val at = (if (settling) settle.value else drag.pointer) - drag.origin
                             placeable.place(at.round() - IntOffset(placeable.width / 2, placeable.height / 2))
                         }
-                    },
+                    }.graphicsLayer { alpha = ghostAlpha.value },
                 )
             }
         }
@@ -659,15 +672,14 @@ private fun <T> LookRow(
     }
 }
 
-private val BarSlotWidth = 56.dp
+/** Where an opened slot sits: before the item at [before] in [zone]'s list, or at the end when [before] is null. */
+private data class DropSlot(val zone: DragZone, val before: Int?)
 
-private fun Dp.toPx(density: Density) = with(density) { toPx() }
-
-/** Where an opened slot sits: before the item at [before] in [zone]'s list, or after [last] when [before] is null. */
-private data class DropSlot(val zone: DragZone, val before: Int?, val last: Int?)
-
-/** [removing]: dropping now sends the item back to Available, so the ghost turns red. */
-private data class Hover(val source: DragSource, val removing: Boolean, val slot: DropSlot?)
+/**
+ * [removing]: dropping now sends the item back to Available, so the ghost turns red.
+ * [overFullBar]: the bar would refuse it (a 7th item).
+ */
+private data class Hover(val source: DragSource, val removing: Boolean, val overFullBar: Boolean, val slot: DropSlot?)
 
 /** The gap a chip opens in the More row, as wide as the dragged item; it grows in and reports where the ghost lands. */
 @Composable
@@ -680,7 +692,7 @@ private fun ChipSlot(drag: BarDragState, source: DragSource?) {
     Box(
         Modifier
             .size(shown, AssistChipDefaults.Height)
-            .onGloballyPositioned { drag.slotCentre = it.boundsInRoot().center }
+            .onGloballyPositioned { drag.slotCentre = it.unclippedBoundsInRoot().center }
     )
 }
 

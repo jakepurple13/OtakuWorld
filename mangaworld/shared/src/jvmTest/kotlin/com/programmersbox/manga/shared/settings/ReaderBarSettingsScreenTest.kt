@@ -41,6 +41,7 @@ import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsHost
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performTouchInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -129,6 +130,55 @@ class ReaderBarSettingsScreenTest {
             release()
         }
         waitForIdle()
+    }
+
+    /** Touch drag: long-press to pick up, then move to [to] (root coordinates). */
+    private fun ComposeUiTest.touchDrag(node: SemanticsNodeInteraction, to: Offset) {
+        val topLeft = node.fetchSemanticsNode().boundsInRoot.topLeft
+        node.performTouchInput {
+            down(center)
+            advanceEventTime(viewConfiguration.longPressTimeoutMillis + 100)
+            moveTo(to - topLeft)
+            moveTo(to - topLeft + Offset(1f, 0f))
+            up()
+        }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.barItem(item: ReaderBarItem, index: Int) = onNodeWithTag(ReaderBarTags.item(item, index))
+
+    @Test
+    fun touchLongPressReordersBar() = runComposeUiTest {
+        val screen = show()
+        val chapters = center(barItem(ReaderBarItem.Chapters, 2))
+        val pages = center(barItem(ReaderBarItem.Pages, 3))
+        touchDrag(barItem(ReaderBarItem.Previous, 0), Offset((chapters.x + pages.x) / 2, chapters.y))
+        assertEquals(
+            listOf(ReaderBarItem.Next, ReaderBarItem.Chapters, ReaderBarItem.Previous, ReaderBarItem.Pages, ReaderBarItem.Translate),
+            screen.stored.items,
+        )
+    }
+
+    @Test
+    fun dragBarToMore() = runComposeUiTest {
+        val screen = show()
+        mouseDrag(barItem(ReaderBarItem.Pages, 3), center(onNodeWithText("Drop here to tuck into ⋯")))
+        assertEquals(listOf(ReaderBarItem.Pages), screen.stored.more)
+        assertFalse(ReaderBarItem.Pages in screen.stored.items)
+    }
+
+    @Test
+    fun twoDragsInARowUseTheNewLayout() = runComposeUiTest {
+        // Full bar; Exit sorts after Page grid in Available, so Page grid's chip (and its gesture) stays the same.
+        val full = phoneDefault.copy(items = phoneDefault.items + ReaderBarItem.Exit)
+        val screen = show(initial = full)
+        mouseDrag(barItem(ReaderBarItem.Exit, 5), center(onNodeWithTag(ReaderBarSettingsTags.Count)))
+        assertFalse(ReaderBarItem.Exit in screen.stored.items)
+
+        val pageGrid = chip(ReaderBarItem.PageGrid)
+        mouseDrag(pageGrid, center(barItem(ReaderBarItem.Previous, 0)))
+        assertEquals(ReaderBarItem.PageGrid, screen.stored.items.first(), screen.stored.toString())
+        assertTrue(screen.messages.isEmpty())
     }
 
     @Test
