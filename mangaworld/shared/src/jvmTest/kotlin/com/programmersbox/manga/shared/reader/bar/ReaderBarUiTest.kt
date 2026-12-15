@@ -1,6 +1,12 @@
 package com.programmersbox.manga.shared.reader.bar
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import com.programmersbox.datastore.mangasettings.ReaderBarAlign
+import kotlin.test.assertTrue
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.test.ExperimentalTestApi
@@ -9,6 +15,7 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -22,7 +29,6 @@ import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.defaultReaderBarLayout
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
 class ReaderBarUiTest {
@@ -109,7 +115,72 @@ class ReaderBarUiTest {
     fun toolbarShowsItems() = runComposeUiTest {
         show(ReaderBarLayout(items = listOf(ReaderBarItem.Previous, ReaderBarItem.Next), style = ReaderBarStyle.Toolbar))
         onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Next, 1)).assertExists()
-        onNodeWithTag(ReaderBarTags.More).assertExists()
+        onNodeWithTag(ReaderBarTags.More).assertDoesNotExist()
+    }
+
+    @Test
+    fun defaultLayoutHasNoMore() = runComposeUiTest {
+        show(ReaderBarLayout(items = listOf(ReaderBarItem.Previous), more = emptyList(), moreMenuOff = false))
+        onNodeWithTag(ReaderBarTags.More).assertDoesNotExist()
+    }
+
+    @Test
+    fun toolbarHidesLabelsWhenAsked() = runComposeUiTest {
+        show(ReaderBarLayout(items = listOf(ReaderBarItem.Previous), style = ReaderBarStyle.Toolbar, hideLabels = true))
+        onNodeWithText("Previous").assertDoesNotExist()
+        onNodeWithContentDescription("Previous").assertExists()
+    }
+
+    @Test
+    fun toolbarShowsLabels() = runComposeUiTest {
+        show(ReaderBarLayout(items = listOf(ReaderBarItem.Previous), style = ReaderBarStyle.Toolbar))
+        onNodeWithText("Previous").assertExists()
+    }
+
+    @Test
+    fun translateKeepsItsDescription() = runComposeUiTest {
+        show(ReaderBarLayout(items = listOf(ReaderBarItem.Translate), moreMenuOff = true))
+        onNodeWithContentDescription("Translate page").assertExists()
+    }
+
+    @Test
+    fun singleSplitIslandFollowsAlign() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Next), moreMenuOff = true,
+            style = ReaderBarStyle.Split, align = ReaderBarAlign.End,
+        )
+        show(layout)
+        val bounds = onNodeWithTag(ReaderBarTags.Surface).getUnclippedBoundsInRoot()
+        val root = onRoot().getUnclippedBoundsInRoot()
+        assertEquals(root.right, bounds.right)
+    }
+
+    @Test
+    fun splitPresetFitsPhoneWidth() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Chapters, ReaderBarItem.Gap, ReaderBarItem.Pages, ReaderBarItem.Next),
+            more = listOf(ReaderBarItem.Settings), style = ReaderBarStyle.Split,
+        )
+        setContent {
+            CompositionLocalProvider(LocalReducedMotionOverride provides true) {
+                MaterialExpressiveTheme {
+                    Box(Modifier.width(360.dp)) {
+                        ReaderBar(layout = layout, state = state, actions = ReaderBarActions(), showBlur = false, isAmoledMode = false)
+                    }
+                }
+            }
+        }
+        val root = onRoot().getUnclippedBoundsInRoot()
+        val islands = onAllNodesWithTag(ReaderBarTags.Surface)
+        islands.assertCountEquals(2)
+        (0..1).forEach {
+            val b = islands[it].getUnclippedBoundsInRoot()
+            assertTrue(b.left >= root.left && b.right <= root.right, "island $it $b outside $root")
+        }
+        // Chapters text fits inside its item
+        val text = onNodeWithText("#12/40", useUnmergedTree = true).getUnclippedBoundsInRoot()
+        val item = onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Chapters, 1)).getUnclippedBoundsInRoot()
+        assertTrue(text.left >= item.left && text.right <= item.right, "text $text item $item")
     }
 
     @Test
@@ -120,6 +191,6 @@ class ReaderBarUiTest {
             actions = ReaderBarActions(onTranslateOptions = { options++ }),
         )
         onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Translate, 0)).performTouchInput { longClick() }
-        assertTrue(options >= 1)
+        assertEquals(1, options)
     }
 }

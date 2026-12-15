@@ -13,7 +13,8 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowCircleLeft
@@ -129,6 +130,10 @@ private class ItemSpec(
     /** The icon is text wider than a normal icon (chapter count, page number, 文A). */
     val textIcon: Boolean = false,
     val translate: Boolean = false,
+    /** What a screen reader says; the old Translate wording keeps its on/off state. */
+    val description: String = label,
+    /** The visible label under the icon. */
+    val shownLabel: String = label,
 )
 
 private fun ReaderBarItem.displayName() = when (this) {
@@ -167,6 +172,8 @@ private fun specFor(item: ReaderBarItem, state: ReaderBarState, actions: ReaderB
                 label,
                 { Text(state.translateLabel ?: TRANSLATE_LABEL, fontWeight = if (on) FontWeight.Bold else null) },
                 actions.onTranslate, selected = on, textIcon = true, translate = true,
+                description = if (on) "Turn off page translation" else "Translate page",
+                shownLabel = if (on) "On" else "Translate",
             )
         }
 
@@ -194,7 +201,7 @@ private sealed interface Slot {
     data object More : Slot
 }
 
-private val ItemWidth = 72.dp
+private val ItemWidth = 58.dp
 private const val ItemSpacing = 8
 private const val BarPadding = 16
 
@@ -218,15 +225,15 @@ fun ReaderBar(
     surfaceModifier: Modifier = Modifier,
     itemModifier: @Composable (index: Int, item: ReaderBarItem) -> Modifier = { _, _ -> Modifier },
 ) {
+    val moreItems = layout.more.filter { !it.isSeparator && it.applies(state) }
     val slots = buildList {
         layout.items.forEachIndexed { index, item ->
             if (item.isSeparator || item.applies(state)) add(Slot.Entry(index, item))
         }
-        if (!layout.moreMenuOff) add(Slot.More)
+        if (!layout.moreMenuOff && moreItems.isNotEmpty()) add(Slot.More)
     }
     if (slots.none { it is Slot.More || (it is Slot.Entry && !it.item.isSeparator) }) return
 
-    val moreItems = layout.more.filter { !it.isSeparator && it.applies(state) }
     val shape: Shape = when (layout.shape) {
         ReaderBarShape.PillShape -> MaterialTheme.shapes.extraLarge
         ReaderBarShape.Soft -> MaterialTheme.shapes.large
@@ -269,11 +276,17 @@ fun ReaderBar(
                     val gap = slots.indexOfFirst { it is Slot.Entry && it.item == ReaderBarItem.Gap }
                     val left = if (gap < 0) slots else slots.subList(0, gap)
                     val right = if (gap < 0) emptyList() else slots.subList(gap + 1, slots.size)
+                    val islands = listOf(left, right).filter { it.isNotEmpty() }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = if (left.isEmpty()) Arrangement.End else Arrangement.SpaceBetween,
+                        horizontalArrangement = when {
+                            islands.size > 1 -> Arrangement.SpaceBetween
+                            layout.align == ReaderBarAlign.Start -> Arrangement.Start
+                            layout.align == ReaderBarAlign.End -> Arrangement.End
+                            else -> Arrangement.Center
+                        },
                     ) {
-                        listOf(left, right).filter { it.isNotEmpty() }.forEach { island ->
+                        islands.forEach { island ->
                             FloatingNavigationBar(
                                 modifier = surfaceModifier.width(islandWidth(island)).testTag(ReaderBarTags.Surface),
                                 shape = shape,
@@ -296,7 +309,7 @@ fun ReaderBar(
                 ) {
                     HorizontalFloatingToolbar(
                         expanded = true,
-                        modifier = surfaceModifier.testTag(ReaderBarTags.Surface),
+                        modifier = surfaceModifier.height(height).testTag(ReaderBarTags.Surface),
                         shape = shape,
                         colors = FloatingToolbarDefaults.standardFloatingToolbarColors(
                             toolbarContainerColor = if (showBlur) Color.Transparent else MaterialTheme.colorScheme.surfaceContainer,
@@ -375,13 +388,13 @@ private class BarContent(
             },
             label = {
                 AnimatedVisibility(visible = !hideLabels) {
-                    Text(if (spec.translate) (if (spec.selected) "On" else "Translate") else spec.label)
+                    Text(spec.shownLabel)
                 }
             },
             colors = colors,
             modifier = modifier
                 .then(if (spec.translate) Modifier.onHold(actions.onTranslateOptions) else Modifier)
-                .semantics { contentDescription = spec.label },
+                .semantics { contentDescription = spec.description },
         )
     }
 
@@ -392,15 +405,31 @@ private class BarContent(
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider ->
                 Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))
 
-            slot is Slot.Entry -> Box(
-                itemModifier(slot.index, slot.item)
-                    .semantics(mergeDescendants = true) {}
-                    .testTag(ReaderBarTags.item(slot.item, slot.index)),
-            ) { ToolbarButton(specFor(slot.item, state, actions)) }
+            slot is Slot.Entry -> ToolbarItem(
+                specFor(slot.item, state, actions),
+                itemModifier(slot.index, slot.item).testTag(ReaderBarTags.item(slot.item, slot.index)),
+            )
 
-            else -> Box(Modifier.semantics(mergeDescendants = true) {}.testTag(ReaderBarTags.More)) {
-                ToolbarButton(ItemSpec("More", { Icon(Icons.Default.MoreVert, null) }, { onMenuOpenChange(true) }))
-                MoreMenu()
+            else -> ToolbarItem(
+                ItemSpec("More", { Icon(Icons.Default.MoreVert, null) }, { onMenuOpenChange(true) }),
+                Modifier.testTag(ReaderBarTags.More),
+                anchor = { MoreMenu() },
+            )
+        }
+    }
+
+    /** The button with its label under it (icon-only with [hideLabels]); ~60dp wide, ~52dp without a label. */
+    @Composable
+    private fun ToolbarItem(spec: ItemSpec, modifier: Modifier, anchor: @Composable () -> Unit = {}) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = modifier
+                .semantics(mergeDescendants = true) {}
+                .widthIn(min = if (hideLabels) 52.dp else 60.dp),
+        ) {
+            Box { ToolbarButton(spec); anchor() }
+            AnimatedVisibility(visible = !hideLabels) {
+                Text(spec.shownLabel, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -439,6 +468,7 @@ private class BarContent(
                 val spec = specFor(item, state, actions)
                 DropdownMenuItem(
                     text = { Text(spec.label) },
+                    modifier = Modifier.semantics { contentDescription = spec.description },
                     leadingIcon = if (spec.textIcon) null else spec.icon,
                     enabled = spec.enabled,
                     onClick = {
