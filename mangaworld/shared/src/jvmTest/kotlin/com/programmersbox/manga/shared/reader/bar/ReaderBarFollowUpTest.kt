@@ -45,6 +45,30 @@ import kotlin.test.assertEquals
 )
 class ReaderBarFollowUpTest {
 
+    @Test
+    fun pagesSwitchWaitsForTheLayout() = runComposeUiTest {
+        val store = FakeMangaSettingsStore(initial = null)
+        val handling = MangaNewSettingsHandling(store)
+        setContent {
+            MaterialExpressiveTheme {
+                CompositionLocalProvider(
+                    LocalReducedMotionOverride provides true,
+                    LocalNavHostPadding provides PaddingValues(0.dp),
+                    LocalWindowSizeClass provides WindowSizeClass.calculateFromSize(DpSize(400.dp, 900.dp)),
+                ) {
+                    PageNumberSettings(mangaSettingsHandling = handling, previewScale = .27f, onMessage = {})
+                }
+            }
+        }
+        // Still loading: neither the row nor the switch takes a tap, so it never shows a wrong value.
+        onNodeWithText("Page number in floating bar").assertIsNotEnabled()
+        onNode(isToggleable()).assertIsNotEnabled()
+
+        // The phone default holds Pages.
+        store.settings.value = MangaNewSettingsSerializer.defaultValue
+        waitForIdle()
+        onNode(isToggleable()).assertIsEnabled().assertIsOn()
+    }
 
     @Test
     fun hoverSeesBoundsRegisteredWithoutPointerMoves() = runComposeUiTest {

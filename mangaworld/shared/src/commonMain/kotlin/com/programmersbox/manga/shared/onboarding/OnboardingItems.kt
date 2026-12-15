@@ -220,7 +220,9 @@ private fun ReaderSetupContent(
             CategoryGroup {
                 item {
                     SwitchSetting(
-                        value = pagesInBar.shown,
+                        // Off and untappable until the layout loads, so it never shows a wrong value.
+                        value = pagesInBar.shown == true,
+                        enabled = pagesInBar.shown != null,
                         updateValue = pagesInBar.set,
                         settingTitle = { Text("Pages button in the bar") },
                         summaryValue = { Text("Shows 3 / 24 and opens the page list") },

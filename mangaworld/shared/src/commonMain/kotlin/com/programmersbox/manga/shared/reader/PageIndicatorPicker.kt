@@ -310,7 +310,9 @@ internal fun PageNumberSettings(
             previewScale = previewScale,
         )
         SwitchSetting(
-            value = pagesInBar.shown,
+            // Off and untappable until the layout loads, so it never shows a wrong value.
+            value = pagesInBar.shown == true,
+            enabled = pagesInBar.shown != null,
             updateValue = pagesInBar.set,
             settingTitle = { Text("Page number in floating bar") },
             summaryValue = { Text("Adds a Pages item to the floating bar. Tapping it opens the page grid.") },
