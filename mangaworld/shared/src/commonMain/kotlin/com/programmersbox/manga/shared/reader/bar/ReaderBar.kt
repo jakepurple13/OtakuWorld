@@ -258,7 +258,8 @@ fun ReaderBar(
         if (openSlotAt != null && openSlotAt >= layout.items.size) add(Slot.Opening)
         if (!layout.moreMenuOff && moreItems.isNotEmpty()) add(Slot.More)
     }
-    if (slots.none { it is Slot.More || (it is Slot.Entry && !it.item.isSeparator) }) return
+    // Nothing to tap draws nothing, unless the editor is opening a slot (a drop onto an empty bar).
+    if (openSlotAt == null && slots.none { it is Slot.More || (it is Slot.Entry && !it.item.isSeparator) }) return
 
     val shape = layout.shape.toShape()
     val height = if (layout.compact) 64.dp else 80.dp

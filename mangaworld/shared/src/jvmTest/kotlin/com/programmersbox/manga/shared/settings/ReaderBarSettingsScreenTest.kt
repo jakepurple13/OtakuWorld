@@ -54,6 +54,7 @@ import androidx.compose.ui.test.performTouchInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
+import androidx.compose.ui.test.onRoot
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -430,4 +431,36 @@ class ReaderBarSettingsScreenTest {
         waitUntil { ReaderBarItem.Bookmark in stored(ReaderBarDevice.Tablet).items }
         assertEquals(phoneDefault, stored(ReaderBarDevice.Phone))
     }
+
+    @Test
+    fun emptyBarShowsAPlaceholderThatOpensASlot() = runComposeUiTest {
+        val screen = show(initial = ReaderBarLayout(items = emptyList(), moreMenuOff = true))
+        onNodeWithText("Drag buttons here").assertExists()
+        onAllNodesWithTag(ReaderBarTags.Surface).assertCountEquals(0)
+
+        val target = center(onNodeWithText("Drag buttons here"))
+        val bookmark = chip(ReaderBarItem.Bookmark)
+        val topLeft = bookmark.fetchSemanticsNode().boundsInRoot.topLeft
+        bookmark.performMouseInput {
+            moveTo(center)
+            press()
+            moveTo(center + Offset(30f, 0f))
+            moveTo(target - topLeft)
+            moveTo(target - topLeft + Offset(1f, 0f))
+        }
+        waitForIdle()
+        // Hovering opens a slot on a bar surface.
+        onAllNodesWithTag(ReaderBarTags.Surface).assertCountEquals(1)
+        bookmark.performMouseInput { release() }
+        waitForIdle()
+        assertEquals(listOf(ReaderBarItem.Bookmark), screen.stored.items)
+
+        // Tapping a chip still adds.
+        chip(ReaderBarItem.Settings).performClick()
+        waitForIdle()
+        assertEquals(listOf(ReaderBarItem.Bookmark, ReaderBarItem.Settings), screen.stored.items)
+    }
+
+
+
 }

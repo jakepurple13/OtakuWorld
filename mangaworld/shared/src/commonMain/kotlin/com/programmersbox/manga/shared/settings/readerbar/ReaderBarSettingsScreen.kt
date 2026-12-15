@@ -406,6 +406,17 @@ private fun ReaderBarEditorBody(
                 ) {
                     // The dimmed page behind the bar.
                     Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)))
+                    val barSlot = hover?.slot?.takeIf { it.zone == DragZone.Bar }
+                    // The preview draws nothing for an empty bar, so say where buttons go until a drag opens a slot.
+                    val barEmpty = layout.items.none { !it.isSeparator } && (layout.moreMenuOff || layout.more.isEmpty())
+                    if (barEmpty && barSlot == null) {
+                        Text(
+                            "Drag buttons here",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.align(Alignment.Center),
+                        )
+                    }
                     ReaderBar(
                         layout = layout,
                         state = PreviewState,
@@ -415,7 +426,7 @@ private fun ReaderBarEditorBody(
                         modifier = Modifier
                             .padding(12.dp)
                             .graphicsLayer { translationX = shake.value.dp.toPx() },
-                        openSlotAt = hover?.slot?.takeIf { it.zone == DragZone.Bar }?.let { it.before ?: layout.items.size },
+                        openSlotAt = barSlot?.let { it.before ?: layout.items.size },
                         slotModifier = Modifier.onGloballyPositioned { drag.slotCentre = it.unclippedBoundsInRoot().center },
                         // A wider, invisible hit area so the 1dp Divider line can be grabbed.
                         dividerWidth = 24.dp,
