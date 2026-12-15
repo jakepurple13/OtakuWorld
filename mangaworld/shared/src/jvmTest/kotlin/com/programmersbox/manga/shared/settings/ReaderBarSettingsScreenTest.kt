@@ -39,6 +39,7 @@ import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
 import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsHost
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
@@ -319,6 +320,42 @@ class ReaderBarSettingsScreenTest {
         waitForIdle()
         assertEquals(listOf(ReaderBarItem.Previous, ReaderBarItem.Translate, ReaderBarItem.Next), screen.stored.items)
         assertFalse(ReaderBarItem.Compare in screen.stored.more || ReaderBarItem.Bubbles in screen.stored.more)
+    }
+
+    @Test
+    fun loadingKeepsTopBarAndDevicePicker() = runComposeUiTest {
+        var layout by mutableStateOf<ReaderBarLayout?>(null)
+        setContent {
+            MaterialExpressiveTheme {
+                CompositionLocalProvider(
+                    LocalReducedMotionOverride provides true,
+                    LocalNavHostPadding provides PaddingValues(0.dp),
+                ) {
+                    ReaderBarSettingsContent(
+                        device = ReaderBarDevice.Tablet,
+                        devices = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet),
+                        layout = layout,
+                        onDeviceChange = {},
+                        onEdit = { edit -> edit(phoneDefault) },
+                        onMessage = {},
+                        editPageSupported = false,
+                        translateToolsSupported = false,
+                        hidePages = false,
+                    )
+                }
+            }
+        }
+        // Still loading: the top bar and device picker stay, Reset waits, the editor isn't drawn.
+        onNodeWithText("Reader bar").assertExists()
+        onNodeWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Phone)).assertExists()
+        onNodeWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Tablet)).assertExists()
+        onNodeWithText("Reset").assertIsNotEnabled()
+        onAllNodesWithTag(ReaderBarSettingsTags.Count).assertCountEquals(0)
+
+        layout = phoneDefault
+        waitForIdle()
+        onNodeWithText("Reset").assertIsEnabled()
+        onNodeWithTag(ReaderBarSettingsTags.Count).assertExists()
     }
 
     @Test
