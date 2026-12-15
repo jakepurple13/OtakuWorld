@@ -17,6 +17,12 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
+import androidx.compose.ui.layout.findRootCoordinates
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.gestures.scrollBy
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -227,11 +233,16 @@ internal fun ReaderBarSettingsContent(
     hidePages: Boolean,
 ) {
     val scope = rememberCoroutineScope()
+    val scrollState = rememberScrollState()
+    // The list scrolls under the top bar, so its visible part starts at the top bar's bottom edge.
+    var viewportTop by remember { mutableFloatStateOf(0f) }
     SettingsScaffold(
         title = "Reader bar",
         verticalArrangement = Arrangement.spacedBy(12.dp),
+        scrollState = scrollState,
         topBar = {
             TopAppBar(
+                modifier = Modifier.onGloballyPositioned { viewportTop = it.boundsInRoot().bottom },
                 title = { Text("Reader bar") },
                 navigationIcon = { BackButton() },
                 actions = {
@@ -259,6 +270,8 @@ internal fun ReaderBarSettingsContent(
                 editPageSupported = editPageSupported,
                 translateToolsSupported = translateToolsSupported,
                 hidePages = hidePages,
+                scrollState = scrollState,
+                viewportTop = { viewportTop },
             )
         }
     }
@@ -275,6 +288,10 @@ private fun ReaderBarEditorBody(
     editPageSupported: Boolean,
     translateToolsSupported: Boolean,
     hidePages: Boolean,
+    /** The settings list's scroll, which a drag near its top or bottom edge moves. */
+    scrollState: ScrollState,
+    /** Root y where the list's visible part starts (under the top bar). */
+    viewportTop: () -> Float,
 ) {
     val scope = rememberCoroutineScope()
     val shake = remember { Animatable(0f) }
@@ -390,6 +407,35 @@ private fun ReaderBarEditorBody(
 
     val onDrop: (DragSource, DragZone?, Int) -> Unit = ::drop
 
+    // While a drag holds within AutoScrollEdge of the list's top or bottom, scroll it at a steady speed. The ghost is
+    // placed from the pointer's root position, so it stays under the pointer as the content moves.
+    var rootHeight by remember { mutableFloatStateOf(0f) }
+    val density = LocalDensity.current
+    val edge = with(density) { AutoScrollEdge.toPx() }
+    val speed = with(density) { AutoScrollSpeed.toPx() }
+    val scrollDirection by remember(edge) {
+        derivedStateOf {
+            val y = drag.pointer.y
+            when {
+                drag.dragging == null || drag.dropping -> 0f
+                y < viewportTop() + edge -> -1f
+                y > rootHeight - edge -> 1f
+                else -> 0f
+            }
+        }
+    }
+    // Frames run only while scrolling: it stops when the pointer leaves the edge, the drag ends, or the list can't move.
+    LaunchedEffect(scrollDirection) {
+        if (scrollDirection == 0f) return@LaunchedEffect
+        var last = withFrameNanos { it }
+        while (true) {
+            val now = withFrameNanos { it }
+            val delta = scrollDirection * speed * (now - last) / 1_000_000_000f
+            last = now
+            if (delta != 0f && scrollState.scrollBy(delta) == 0f) break
+        }
+    }
+
     val counted = layout.items.count { !it.isSeparator }
     val countColor by animateColorAsState(
         if (counted >= MaxBarItems || overFullBar) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -397,7 +443,12 @@ private fun ReaderBarEditorBody(
     val boundsSpec = MaterialTheme.motionScheme.fastSpatialSpec<Rect>()
     val boundsTransform = remember(boundsSpec) { BoundsTransform { _, _ -> boundsSpec } }
 
-    Box(Modifier.onGloballyPositioned { drag.origin = it.positionInRoot() }) {
+    Box(
+        Modifier.onGloballyPositioned {
+            drag.origin = it.positionInRoot()
+            rootHeight = it.findRootCoordinates().size.height.toFloat()
+        }
+    ) {
         LookaheadScope {
             val lookahead = this
             // A new instance for each chip, never one shared between them.
@@ -752,6 +803,10 @@ private fun <T> LookRow(
  */
 internal fun List<ReaderBarItem>.currentIndexOf(item: ReaderBarItem, shownIndex: Int): Int? =
     if (item.isSeparator) shownIndex.takeIf { getOrNull(it) == item } else indexOf(item).takeIf { it >= 0 }
+
+/** How near the list's top or bottom a drag must be to scroll it, and how fast it scrolls (per second). */
+private val AutoScrollEdge = 48.dp
+private val AutoScrollSpeed = 600.dp
 
 /** Where an opened slot sits: before the item at [before] in [zone]'s list, or at the end when [before] is null. */
 private data class DropSlot(val zone: DragZone, val before: Int?)

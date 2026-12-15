@@ -461,6 +461,31 @@ class ReaderBarSettingsScreenTest {
         assertEquals(listOf(ReaderBarItem.Bookmark, ReaderBarItem.Settings), screen.stored.items)
     }
 
+    @Test
+    fun draggingNearTheBottomEdgeScrolls() = runComposeUiTest {
+        show()
+        fun countTop() = onNodeWithTag(ReaderBarSettingsTags.Count).fetchSemanticsNode().boundsInRoot.top
+        val before = countTop()
+        val rootHeight = onRoot().fetchSemanticsNode().size.height
+        val previous = barItem(ReaderBarItem.Previous, 0)
+        val topLeft = previous.fetchSemanticsNode().boundsInRoot.topLeft
+        val start = center(previous)
+        val edge = Offset(start.x, rootHeight - 10f)
+        previous.performMouseInput {
+            moveTo(start - topLeft)
+            press()
+            moveTo(start - topLeft + Offset(30f, 0f))
+            moveTo(edge - topLeft)
+        }
+        // Holding at the edge keeps frames coming, so step the clock by hand rather than wait for idle.
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(1000)
+        val held = countTop()
+        previous.performMouseInput { release() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(held < before - 50f, "before $before held $held")
+    }
 
     @Test
     fun addToBarActionOverflowsLikeATap() = runComposeUiTest {
