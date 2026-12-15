@@ -244,6 +244,19 @@ class ReaderBarUiTest {
     }
 
     @Test
+    fun fullBarFitsPhoneWidth() = runComposeUiTest {
+        assertFullBarFits(
+            ReaderBarLayout(
+                items = listOf(
+                    ReaderBarItem.Previous, ReaderBarItem.Chapters, ReaderBarItem.Pages,
+                    ReaderBarItem.Next, ReaderBarItem.Bookmark, ReaderBarItem.Settings,
+                ),
+                more = listOf(ReaderBarItem.Reload), style = ReaderBarStyle.Bar,
+            )
+        )
+    }
+
+    @Test
     fun fullSplitFitsPhoneWidth() = runComposeUiTest {
         assertFullBarFits(
             ReaderBarLayout(
