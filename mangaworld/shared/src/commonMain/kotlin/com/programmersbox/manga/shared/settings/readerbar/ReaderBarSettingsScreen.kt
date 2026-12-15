@@ -315,6 +315,16 @@ private fun ReaderBarEditorBody(
 
     fun set(block: (ReaderBarLayout) -> ReaderBarLayout) = edit { EditOutcome(block(it)) }
 
+    /**
+     * Edits [item], shown at [shownIndex] in [zone], where it sits in the stored layout now: the shown layout can lag
+     * behind it. Nothing happens once the item is gone.
+     */
+    fun editItem(zone: BarZone, item: ReaderBarItem, shownIndex: Int, block: (ReaderBarLayout, Int) -> EditOutcome) =
+        edit { current ->
+            val list = if (zone == BarZone.Bar) current.items else current.more
+            list.currentIndexOf(item, shownIndex)?.let { block(current, it) } ?: EditOutcome(current)
+        }
+
     fun action(label: String, block: () -> Unit) = CustomAccessibilityAction(label) { block(); true }
 
     val drag = remember { BarDragState() }
@@ -435,16 +445,20 @@ private fun ReaderBarEditorBody(
                                 .barDraggable(drag, DragSource(item, DragZone.Bar, index), pickUp, onDrop)
                                 .semantics {
                                     customActions = buildList {
+                                        fun onItem(block: (ReaderBarLayout, Int) -> EditOutcome) =
+                                            editItem(BarZone.Bar, item, index, block)
                                         if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
-                                            edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.More, it.more.size) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.Bar, i, BarZone.More, l.more.size) }
                                         })
                                         if (index > 0) add(action("Move left") {
-                                            edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index - 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.Bar, i, BarZone.Bar, i - 1) }
                                         })
                                         if (index < layout.items.lastIndex) add(action("Move right") {
-                                            edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index + 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.Bar, i, BarZone.Bar, i + 1) }
                                         })
-                                        add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.Bar, index) } })
+                                        add(action("Remove") {
+                                            onItem { l, i -> EditOutcome(ReaderBarEditor.remove(l, BarZone.Bar, i)) }
+                                        })
                                     }
                                 }
                         },
@@ -490,19 +504,23 @@ private fun ReaderBarEditorBody(
                             if (layout.more.isEmpty()) SubText("Drop here to tuck into ⋯")
                             layout.more.forEachIndexed { index, item ->
                                 if (slot != null && slot.before == index) ChipSlot(drag, hover?.source)
-                                val toBar = { edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.Bar, it.items.size) } }
+                                fun onItem(block: (ReaderBarLayout, Int) -> EditOutcome) =
+                                    editItem(BarZone.More, item, index, block)
+                                val toBar = { onItem { l, i -> ReaderBarEditor.move(l, BarZone.More, i, BarZone.Bar, l.items.size) } }
                                 ItemChip(
                                     item = item,
                                     onClick = toBar,
                                     actions = buildList {
                                         add(action("Add to bar", toBar))
                                         if (index > 0) add(action("Move left") {
-                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index - 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.More, i, BarZone.More, i - 1) }
                                         })
                                         if (index < layout.more.lastIndex) add(action("Move right") {
-                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index + 1) }
+                                            onItem { l, i -> ReaderBarEditor.move(l, BarZone.More, i, BarZone.More, i + 1) }
                                         })
-                                        add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.More, index) } })
+                                        add(action("Remove") {
+                                            onItem { l, i -> EditOutcome(ReaderBarEditor.remove(l, BarZone.More, i)) }
+                                        })
                                     },
                                     modifier = chipModifier
                                         .barDraggable(drag, DragSource(item, DragZone.More, index), pickUp, onDrop),
@@ -726,6 +744,13 @@ private fun <T> LookRow(
         }
     }
 }
+
+/**
+ * Where [item], shown at [shownIndex], sits in this list now. A separator can repeat, so it counts only while it still
+ * sits at [shownIndex]; any other item is found by itself. Null when it's gone.
+ */
+internal fun List<ReaderBarItem>.currentIndexOf(item: ReaderBarItem, shownIndex: Int): Int? =
+    if (item.isSeparator) shownIndex.takeIf { getOrNull(it) == item } else indexOf(item).takeIf { it >= 0 }
 
 /** Where an opened slot sits: before the item at [before] in [zone]'s list, or at the end when [before] is null. */
 private data class DropSlot(val zone: DragZone, val before: Int?)

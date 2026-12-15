@@ -470,4 +470,15 @@ class ReaderBarSettingsScreenTest {
         assertEquals(listOf("Bar is full, Settings went to More"), screen.messages)
     }
 
+    @Test
+    fun actionsTargetTheItemWhenTheShownLayoutIsStale() = runComposeUiTest {
+        // The shown layout stays stale, so its indices no longer match the stored one.
+        val screen = show(live = false)
+        customAction(barItem(ReaderBarItem.Previous, 0), "Remove")
+        customAction(barItem(ReaderBarItem.Chapters, 2), "Remove")
+        assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Pages, ReaderBarItem.Translate), screen.stored.items)
+
+        customAction(barItem(ReaderBarItem.Translate, 4), "Move left")
+        assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Translate, ReaderBarItem.Pages), screen.stored.items)
+    }
 }
