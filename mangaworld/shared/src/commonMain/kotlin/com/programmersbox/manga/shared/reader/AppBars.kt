@@ -36,19 +36,12 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
-import androidx.compose.material.icons.filled.ArrowCircleLeft
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ArrowCircleRight
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Refresh
@@ -60,24 +53,17 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
-import androidx.compose.material3.FilledIconButton
-import androidx.compose.material3.FloatingToolbarDefaults
-import androidx.compose.material3.FloatingToolbarScrollBehavior
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedIconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
-import androidx.compose.material3.VerticalFloatingToolbar
 import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -85,21 +71,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
-import com.programmersbox.manga.shared.reader.translate.Lemon
-import com.programmersbox.manga.shared.reader.translate.OnLemon
-import com.programmersbox.manga.shared.reader.translate.TRANSLATE_BUTTON_TAG
-import com.programmersbox.manga.shared.reader.translate.TRANSLATE_LABEL
 import com.programmersbox.manga.shared.reader.translate.TranslateAnchor
 import com.programmersbox.manga.shared.reader.translate.TranslateIconButton
 import com.programmersbox.manga.shared.reader.translate.onHold
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @ExperimentalAnimationApi
@@ -131,6 +111,8 @@ fun ReaderTopBar(
     /** Desktop: null hides the Bubbles toggle, else whether the bubble panel is open. */
     bubblePanelOpen: Boolean? = null,
     onBubblePanelClick: () -> Unit = {},
+    /** Actions the floating bar shows instead; skipped here. */
+    hidden: Set<ReaderBarItem> = emptySet(),
 ) {
     TopAppBar(
         windowInsets = windowInsets,
@@ -144,18 +126,18 @@ fun ReaderTopBar(
             )
         },
         actions = {
-            if (allowBookmark) {
+            if (allowBookmark && ReaderBarItem.Bookmark !in hidden) {
                 BookmarkToggle(
                     isBookmarked = isBookmarked,
                     onBookmarkClick = onBookmarkClick,
                 )
             }
-            if (onEditPageClick != null) {
+            if (onEditPageClick != null && ReaderBarItem.EditPage !in hidden) {
                 IconButton(
                     onClick = onEditPageClick,
                 ) { Icon(Icons.Default.Edit, contentDescription = "Edit page") }
             }
-            if (translateOn != null) {
+            if (translateOn != null && ReaderBarItem.Translate !in hidden) {
                 TranslateAnchor(popover = translateOptions) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TranslateIconButton(
@@ -172,118 +154,39 @@ fun ReaderTopBar(
                     }
                 }
             }
-            if (compareOn != null) {
+            if (compareOn != null && ReaderBarItem.Compare !in hidden) {
                 IconToggleButton(
                     checked = compareOn,
                     onCheckedChange = { onCompareClick() },
                 ) { Icon(Icons.Default.Compare, contentDescription = "Compare original") }
             }
-            if (bubblePanelOpen != null) {
+            if (bubblePanelOpen != null && ReaderBarItem.Bubbles !in hidden) {
                 IconToggleButton(
                     checked = bubblePanelOpen,
                     onCheckedChange = { onBubblePanelClick() },
                 ) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Bubbles") }
             }
-            IconButton(
-                onClick = onRefreshClick,
-            ) { Icon(Icons.Default.Refresh, null) }
-            IconButton(
-                onClick = onAddToDictionaryClick,
-            ) { Icon(Icons.Default.MenuBook, contentDescription = "Add to Dictionary") }
-            IconButton(
-                onClick = onSettingsClick,
-            ) { Icon(Icons.Default.Settings, null) }
+            if (ReaderBarItem.Reload !in hidden) {
+                IconButton(
+                    onClick = onRefreshClick,
+                ) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            }
+            if (ReaderBarItem.Dictionary !in hidden) {
+                IconButton(
+                    onClick = onAddToDictionaryClick,
+                ) { Icon(Icons.Default.MenuBook, contentDescription = "Add to Dictionary") }
+            }
+            if (ReaderBarItem.Settings !in hidden) {
+                IconButton(
+                    onClick = onSettingsClick,
+                ) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
+            }
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = if (showBlur) Color.Transparent else Color.Unspecified,
             actionIconContentColor = MaterialTheme.colorScheme.onSurface
         )
     )
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-internal fun FloatingFloatingActionButton(
-    vm: ReadViewModel,
-    onPageSelectClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    chapterChange: (name: String, isNext: Boolean) -> Unit,
-    onChapterShow: () -> Unit,
-    modifier: Modifier = Modifier,
-    showFloatBar: Boolean = true,
-    onShowFloatBarChange: (Boolean) -> Unit = {},
-    exitAlwaysScrollBehavior: FloatingToolbarScrollBehavior? = null,
-    /** Null hides 文A, else whether translation is on. */
-    translateOn: Boolean? = null,
-    onTranslateClick: () -> Unit = {},
-    /** The title's own target code (e.g. "ES") in place of 文A, or null. */
-    translateLabel: String? = null,
-    /** Hold 文A (desktop also its ▾): open the options popover. */
-    onTranslateOptions: () -> Unit = {},
-    /** The options popover, placed next to 文A so it anchors there. */
-    translateOptions: @Composable () -> Unit = {},
-) {
-    //TODO: Maybe have a setting to choose between vertical and horizontal?
-    VerticalFloatingToolbar(
-        expanded = showFloatBar,
-        scrollBehavior = exitAlwaysScrollBehavior,
-        floatingActionButton = {
-            FloatingToolbarDefaults.StandardFloatingActionButton(
-                onClick = { onShowFloatBarChange(!showFloatBar) },
-            ) {
-                Icon(
-                    if (showFloatBar) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
-                    contentDescription = "Localized description"
-                )
-            }
-        },
-        modifier = modifier
-    ) {
-        val prevShown = vm.currentChapter < vm.chapterCount - 1
-        val nextShown = vm.currentChapter > 0
-
-        AnimatedVisibility(
-            visible = prevShown && vm.chapterCount > 1,
-            enter = expandHorizontally(expandFrom = Alignment.Start),
-            exit = shrinkHorizontally(shrinkTowards = Alignment.Start)
-        ) {
-            PreviousIconButton(
-                previousChapter = { chapterChange(it, false) },
-                vm = vm,
-            )
-        }
-
-        GoBackIconButton()
-
-        AnimatedVisibility(
-            visible = nextShown && vm.chapterCount > 1,
-            enter = expandHorizontally(),
-            exit = shrinkHorizontally()
-        ) {
-            NextIconButton(
-                nextChapter = { chapterChange(it, true) },
-                vm = vm,
-            )
-        }
-
-        IconButton(
-            onClick = onPageSelectClick,
-        ) { Icon(Icons.Default.GridOn, null) }
-
-        IconButton(
-            onClick = onChapterShow,
-        ) { Icon(Icons.Default.Numbers, null) }
-
-        if (translateOn != null) {
-            TranslateAnchor(popover = translateOptions) {
-                TranslateIconButton(on = translateOn, onClick = onTranslateClick, label = translateLabel, onHold = onTranslateOptions)
-            }
-        }
-
-        IconButton(
-            onClick = onSettingsClick,
-        ) { Icon(Icons.Default.Settings, null) }
-    }
 }
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -416,173 +319,14 @@ private fun PreviousButton(
 }
 
 @Composable
-private fun PreviousIconButton(
-    vm: ReadViewModel,
-    modifier: Modifier = Modifier,
-    previousChapter: (String) -> Unit,
-) {
-    IconButton(
-        onClick = { vm.loadPreviousChapter(previousChapter) },
-        modifier = modifier
-    ) { Icon(Icons.Default.ArrowBack, null) }
-}
-
-@Composable
-private fun GoBackIconButton(modifier: Modifier = Modifier) {
-    val navController = LocalNavActions.current
-    OutlinedIconButton(
-        onClick = { navController.popBackStack() },
-        modifier = modifier,
-        border = BorderStroke(ButtonDefaults.outlinedButtonBorder(true).width, MaterialTheme.colorScheme.primary)
-    ) { Icon(Icons.Default.Home, null) }
-}
-
-@Composable
-private fun NextIconButton(
-    vm: ReadViewModel,
-    modifier: Modifier = Modifier,
-    nextChapter: (String) -> Unit,
-) {
-    FilledIconButton(
-        onClick = { vm.loadNextChapter(nextChapter) },
-        modifier = modifier
-    ) { Icon(Icons.Default.ArrowForward, null) }
-}
-
-@OptIn(ExperimentalAnimationApi::class)
-@Composable
-fun FloatingBottomBar(
-    onPageSelectClick: () -> Unit,
-    onNextChapter: () -> Unit,
-    onPreviousChapter: () -> Unit,
-    onChapterShow: () -> Unit,
-    chapterNumber: String,
-    chapterCount: String,
-    currentPage: Int,
-    pages: Int,
-    showBlur: Boolean,
-    isAmoledMode: Boolean,
-    previousButtonEnabled: Boolean,
-    nextButtonEnabled: Boolean,
-    modifier: Modifier = Modifier,
-    showPageNumber: Boolean = true,
-    shape: Shape = MaterialTheme.shapes.extraLarge,
-    containerColor: Color = when {
-        showBlur -> Color.Transparent
-        isAmoledMode -> MaterialTheme.colorScheme.surface
-        else -> NavigationBarDefaults.containerColor
-    },
-    contentColor: Color = MaterialTheme
-        .colorScheme
-        .contentColorFor(containerColor)
-        .takeOrElse { MaterialTheme.colorScheme.onSurface },
-    tonalElevation: Dp = NavigationBarDefaults.Elevation,
-    /** Null hides 文A, else whether translation is on. */
-    translateOn: Boolean? = null,
-    onTranslateClick: () -> Unit = {},
-    /** The title's own target code (e.g. "ES") in place of 文A, or null. */
-    translateLabel: String? = null,
-    /** Hold 文A (desktop also its ▾): open the options popover. */
-    onTranslateOptions: () -> Unit = {},
-    /** The options popover, placed next to 文A so it anchors there. */
-    translateOptions: @Composable () -> Unit = {},
-) {
-    FloatingNavigationBar(
-        modifier = modifier,
-        shape = shape,
-        containerColor = containerColor,
-        contentColor = contentColor,
-        tonalElevation = tonalElevation
-    ) {
-        val navBarColors = NavigationBarItemDefaults.colors(
-            unselectedIconColor = contentColor,
-            unselectedTextColor = contentColor,
-        )
-
-        NavigationBarItem(
-            selected = false,
-            onClick = onPreviousChapter,
-            enabled = previousButtonEnabled,
-            icon = { Icon(Icons.Default.ArrowCircleLeft, null) },
-            label = { Text("Previous") },
-            colors = navBarColors
-        )
-
-        NavigationBarItem(
-            selected = false,
-            onClick = onNextChapter,
-            enabled = nextButtonEnabled,
-            icon = { Icon(Icons.Default.ArrowCircleRight, null) },
-            label = { Text("Next") },
-            colors = navBarColors
-        )
-
-        NavigationBarItem(
-            selected = false,
-            onClick = onChapterShow,
-            icon = { Text("#$chapterNumber/$chapterCount") },
-            label = { Text("Chapters") },
-            colors = navBarColors
-        )
-
-        if (showPageNumber) {
-            NavigationBarItem(
-                selected = false,
-                onClick = onPageSelectClick,
-                icon = {
-                    PageIndicator(
-                        currentPage = currentPage + 1,
-                        pageCount = pages,
-                        modifier = Modifier
-                    )
-                },
-                label = { Text("Pages") },
-                colors = navBarColors
-            )
-        }
-
-        if (translateOn != null) {
-            NavigationBarItem(
-                selected = translateOn,
-                onClick = onTranslateClick,
-                icon = {
-                    TranslateAnchor(popover = translateOptions) {
-                        Text(translateLabel ?: TRANSLATE_LABEL, fontWeight = if (translateOn) FontWeight.Bold else null)
-                    }
-                },
-                label = { Text(if (translateOn) "On" else "Translate") },
-                colors = NavigationBarItemDefaults.colors(
-                    selectedIconColor = OnLemon,
-                    selectedTextColor = contentColor,
-                    indicatorColor = Lemon,
-                    unselectedIconColor = contentColor,
-                    unselectedTextColor = contentColor,
-                ),
-                modifier = Modifier
-                    .testTag(TRANSLATE_BUTTON_TAG)
-                    .onHold(onTranslateOptions)
-                    .semantics { contentDescription = if (translateOn) "Turn off page translation" else "Translate page" },
-            )
-        }
-
-        //TODO: Maybe? Gotta think about this more.
-        // Might switch to the actual FloatingHorizontalToolBar
-        // maybe with the floating action bar menu for more options like translations
-        /*NavigationBarItem(
-            selected = false,
-            onClick = {},
-            icon = { Icon(Icons.Default.MoreVert, null) },
-        )*/
-    }
-}
-
-@Composable
-private fun FloatingNavigationBar(
+internal fun FloatingNavigationBar(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.extraLarge,
     containerColor: Color = NavigationBarDefaults.containerColor,
     contentColor: Color = MaterialTheme.colorScheme.contentColorFor(containerColor),
     tonalElevation: Dp = NavigationBarDefaults.Elevation,
+    height: Dp = 80.dp,
+    fillWidth: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     Surface(
@@ -605,8 +349,8 @@ private fun FloatingNavigationBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .padding(horizontal = 8.dp)
-                .fillMaxWidth()
-                .height(80.dp)
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                .height(height)
                 .selectableGroup(),
             content = content,
         )

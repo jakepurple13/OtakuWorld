@@ -66,6 +66,8 @@ import com.programmersbox.manga.shared.settings.ImageLoaderSettings
 import com.programmersbox.manga.shared.settings.ImageLoaderSettingsRoute
 import com.programmersbox.manga.shared.settings.ReaderSettings
 import com.programmersbox.manga.shared.settings.ReaderSettingsScreen
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettings
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsRoute
 import com.programmersbox.manga.shared.translate.ChapterTranslatePromptHost
 import com.programmersbox.manga.shared.translate.ChapterTranslateRequests
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
@@ -449,8 +451,13 @@ abstract class GenericSharedManga(
         navGraph.entry<ReaderSettingsScreen> {
             ReaderSettings(
                 mangaSettingsHandling = mangaSettingsHandling,
-                settingsHandling = settingsHandling
+                settingsHandling = settingsHandling,
+                onReaderBarClick = { navigationActions.navigateTo(ReaderBarSettingsRoute) },
             )
+        }
+
+        navGraph.entry<ReaderBarSettingsRoute> {
+            ReaderBarSettings(mangaSettingsHandling)
         }
     }
 }

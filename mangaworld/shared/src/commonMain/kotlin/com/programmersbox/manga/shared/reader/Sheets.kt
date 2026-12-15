@@ -2,6 +2,8 @@ package com.programmersbox.manga.shared.reader
 
 import androidx.compose.animation.ExperimentalAnimationApi
 import org.koin.compose.koinInject
+import com.programmersbox.manga.shared.reader.bar.BarFullMessageKey
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.ReaderSettingChanged
 import com.programmersbox.telemetry.Analytics
 import androidx.compose.animation.animateColorAsState
@@ -21,7 +23,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.BorderBottom
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.FavoriteBorder
@@ -67,6 +68,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategorySetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.PreferenceSetting
+import com.programmersbox.manga.shared.reader.bar.ReaderBarSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.utils.ComposableUtils
@@ -92,6 +94,7 @@ internal fun SettingsSheet(
     readerType: ReaderType,
     readerTypeChange: (ReaderType) -> Unit,
     modifier: Modifier = Modifier,
+    onReaderBarClick: () -> Unit = {},
     settingsHandling: NewSettingsHandling = LocalSettingsHandling.current,
 ) {
     val scope = rememberCoroutineScope()
@@ -116,7 +119,12 @@ internal fun SettingsSheet(
                 settingTitle = { Text("Settings") }
             )
 
-            PageNumberSettings(mangaSettingsHandling = mangaSettingsHandling, previewScale = .2f)
+            val notifier = koinInject<InAppNotifier>()
+            PageNumberSettings(
+                mangaSettingsHandling = mangaSettingsHandling,
+                previewScale = .2f,
+                onMessage = { notifier.info(it, key = BarFullMessageKey) },
+            )
 
             HorizontalDivider()
 
@@ -161,16 +169,7 @@ internal fun SettingsSheet(
                 settingIcon = { Icon(Icons.Default.Gesture, null, modifier = Modifier.fillMaxSize()) }
             )
 
-            var useFloatingBottomBar by mangaSettingsHandling.rememberUseFloatingReaderBottomBar()
-            SwitchSetting(
-                value = useFloatingBottomBar,
-                updateValue = {
-                    useFloatingBottomBar = it
-                    logSetting("floating_bottom_bar", it)
-                },
-                settingTitle = { Text("Use a Floating Bottom Bar in Reader") },
-                settingIcon = { Icon(Icons.Default.BorderBottom, null, modifier = Modifier.fillMaxSize()) }
-            )
+            ReaderBarSetting(onClick = onReaderBarClick)
 
             HorizontalDivider()
 

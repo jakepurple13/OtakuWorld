@@ -1,6 +1,16 @@
 package com.programmersbox.manga.shared.reader
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.manga.shared.reader.bar.ReaderBarEditor
+import com.programmersbox.manga.shared.reader.bar.BarFullMessage
+import com.programmersbox.manga.shared.reader.bar.readerBarDevice
+import com.programmersbox.mangasettings.MangaNewSettingsHandling
+import kotlinx.coroutines.launch
+import com.programmersbox.mangasettings.ReaderBarDevice
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -125,10 +135,41 @@ internal class ReaderPlatformActions(
      * so setup can link to the Translation page. Elsewhere it is in the bottom bar, only when available.
      */
     val translateInToolbar: Boolean = false,
+    /** Devices whose bar layouts the platform offers: Android and iOS phone/tablet, desktop only desktop. */
+    val barDevices: List<ReaderBarDevice>,
 )
 
 @Composable
 internal expect fun rememberReaderPlatformActions(): ReaderPlatformActions
+
+/** Devices whose bar layouts the platform offers; [ReaderPlatformActions.barDevices] without needing a reader window. */
+internal expect val platformBarDevices: List<ReaderBarDevice>
+
+/** The device whose bar layout applies at the current window size on this platform. */
+@Composable
+internal fun rememberCurrentReaderBarDevice(): ReaderBarDevice {
+    val sizeClass = LocalWindowSizeClass.current
+    return readerBarDevice(sizeClass.widthSizeClass, sizeClass.heightSizeClass, platformBarDevices)
+}
+
+/** Whether the current device's bar layout holds Pages (bar or More), and a setter that edits that layout. */
+internal class PagesInBar(val shown: Boolean, val set: (Boolean) -> Unit)
+
+/** [onMessage] gets [BarFullMessage] when Pages can't be added (bar full, More off). */
+@Composable
+internal fun rememberPagesInBar(handling: MangaNewSettingsHandling, onMessage: (String) -> Unit): PagesInBar {
+    val device = rememberCurrentReaderBarDevice()
+    val layout by handling.rememberReaderBarLayout(device)
+    val scope = rememberCoroutineScope()
+    val shown = layout?.let { ReaderBarItem.Pages in it.items || ReaderBarItem.Pages in it.more } == true
+    return PagesInBar(shown) { on ->
+        scope.launch {
+            var full = false
+            handling.updateReaderBarLayout(device) { current -> ReaderBarEditor.setPages(current, on).also { full = it.full }.layout }
+            if (full) onMessage(BarFullMessage)
+        }
+    }
+}
 
 /** The reader's key handling, off while [enabled] is false (a panel field is open). */
 internal fun Modifier.readerKeys(enabled: () -> Boolean, onKey: (KeyEvent) -> Boolean): Modifier =

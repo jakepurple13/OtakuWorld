@@ -1,12 +1,15 @@
 package com.programmersbox.mangasettings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.GenericSerializer
 import com.programmersbox.datastore.ProtoStoreHandler
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.MangaSettings
 import com.programmersbox.datastore.mangasettings.PageIndicatorStyle
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.datastore.rememberPreference
 import kotlinx.coroutines.flow.Flow
@@ -26,7 +29,6 @@ object MangaNewSettingsSerializer : GenericSerializer<MangaSettings> {
             imageLoaderType = ImageLoaderType.Kamel,
             useFlipPager = false,
             allowUserDrawerGesture = false,
-            useFloatingReaderBottomBar = false,
             hasMigrated = false,
             includeInsetsForReader = true
         )
@@ -76,25 +78,30 @@ class MangaNewSettingsHandling(
     )
 
     @Composable
-    fun rememberUseFloatingReaderBottomBar() = preferences.rememberPreference(
-        key = { it.useFloatingReaderBottomBar },
-        update = { copy(useFloatingReaderBottomBar = it) },
-        defaultValue = true
-    )
-
-    @Composable
     fun rememberPageIndicatorStyle() = preferences.rememberPreference(
         key = { it.pageIndicatorStyle },
         update = { copy(pageIndicatorStyle = it) },
         defaultValue = PageIndicatorStyle.Classic
     )
 
+    fun readerBarLayout(device: ReaderBarDevice): Flow<ReaderBarLayout> =
+        all.map { it.readerBarLayout(device) }
+
+    /** Null until the stored layout loads, so callers draw nothing rather than flash the default first. */
     @Composable
-    fun rememberShowPageNumberInBar() = preferences.rememberPreference(
-        key = { !it.hidePageNumberInBar },
-        update = { copy(hidePageNumberInBar = !it) },
-        defaultValue = true
-    )
+    fun rememberReaderBarLayout(device: ReaderBarDevice): State<ReaderBarLayout?> =
+        readerBarLayout(device).collectAsState(initial = null)
+
+    suspend fun updateReaderBarLayout(device: ReaderBarDevice, transform: (ReaderBarLayout) -> ReaderBarLayout) {
+        preferences.updateData { settings ->
+            val updated = transform(settings.readerBarLayout(device))
+            when (device) {
+                ReaderBarDevice.Phone -> settings.copy(phoneBar = updated)
+                ReaderBarDevice.Tablet -> settings.copy(tabletBar = updated)
+                ReaderBarDevice.Desktop -> settings.copy(desktopBar = updated)
+            }
+        }
+    }
 
     val hasMigrated = ProtoStoreHandler(
         preferences = preferences,

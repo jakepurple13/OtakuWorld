@@ -23,6 +23,9 @@ import com.programmersbox.manga.shared.translate.MangaPageTranslationScreen
 import com.programmersbox.manga.shared.settings.ImageLoaderSettingsRoute
 import com.programmersbox.manga.shared.settings.ReaderSettings
 import com.programmersbox.manga.shared.settings.ReaderSettingsScreen
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettings
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsRoute
+import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.singleOf
@@ -61,9 +64,15 @@ fun mangaSharedModule() = module {
     }
 
     navigation<ReaderSettingsScreen> {
+        val navigationActions = koinInject<NavigationActions>()
         ReaderSettings(
             mangaSettingsHandling = koinInject(),
-            settingsHandling = koinInject()
+            settingsHandling = koinInject(),
+            onReaderBarClick = { navigationActions.navigateTo(ReaderBarSettingsRoute) },
         )
+    }
+
+    navigation<ReaderBarSettingsRoute> {
+        ReaderBarSettings(koinInject())
     }
 }

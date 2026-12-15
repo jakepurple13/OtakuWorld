@@ -8,6 +8,7 @@ import dev.nucleusframework.application.NucleusWindow
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutEntry
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutSection
+import com.programmersbox.mangasettings.ReaderBarDevice
 import org.koin.compose.koinInject
 
 /** Fullscreen of the window hosting the reader; left again when the reader leaves composition. */
@@ -20,6 +21,8 @@ private class ReaderFullscreen(private val window: NucleusWindow) {
         return true
     }
 }
+
+internal actual val platformBarDevices: List<ReaderBarDevice> = listOf(ReaderBarDevice.Desktop)
 
 @Composable
 internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions {
@@ -36,6 +39,7 @@ internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions {
             openShortcuts = quickActions::openShortcuts,
             showEditPageButton = true,
             translateInToolbar = true,
+            barDevices = platformBarDevices,
         )
     }
 }

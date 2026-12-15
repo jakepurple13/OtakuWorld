@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -20,13 +21,17 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.createProtobuf
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.MangaSettings
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.rememberOnboardingScope
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.manga.shared.reader.bar.ReaderBarTags
 import com.programmersbox.manga.shared.settings.workingImageLoaders
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
+import com.programmersbox.mangasettings.ReaderBarDevice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -53,13 +58,14 @@ class ReaderSetupStepTest {
     private fun ComposeUiTest.show(
         handling: MangaNewSettingsHandling,
         loaders: List<ImageLoaderType> = workingImageLoaders,
+        onMessage: (String) -> Unit = {},
     ) = setContent {
         MaterialExpressiveTheme {
             CompositionLocalProvider(
                 LocalReducedMotionOverride provides true,
                 LocalWindowSizeClass provides WindowSizeClass.calculateFromSize(DpSize(400.dp, 3000.dp)),
             ) {
-                val scope = rememberOnboardingScope { readerSetupStep(handling, loaders) }
+                val scope = rememberOnboardingScope { readerSetupStep(handling, loaders, onMessage) }
                 scope[0].content()
             }
         }
@@ -86,25 +92,53 @@ class ReaderSetupStepTest {
     }
 
     @Test
-    fun pages_button_only_with_floating_bar() = runComposeUiTest {
+    fun pagesSwitchRemovesPagesFromBar() = runComposeUiTest {
         val h = handling()
         show(h)
-        // Serializer default: floating bar off
-        onNodeWithText("Pages button in the bar").assertDoesNotExist()
-        onNodeWithText("Floating bottom bar").performClick()
-        waitUntil(timeoutMillis = 5_000) { h.settings().useFloatingReaderBottomBar }
-        onNodeWithText("Pages button in the bar").assertIsDisplayed()
+        // The test window is Desktop on the JVM, so that is the layout the switch edits.
+        val device = ReaderBarDevice.Desktop
+        assertTrue(ReaderBarItem.Pages in runBlocking { h.readerBarLayout(device).first() }.items)
+        onNodeWithText("Pages button in the bar").performClick()
+        waitUntil(timeoutMillis = 5_000) {
+            ReaderBarItem.Pages !in runBlocking { h.readerBarLayout(device).first() }.items
+        }
     }
 
     @Test
-    fun pages_button_inverts_hide_flag() = runComposeUiTest {
+    fun pagesSwitchOnFullBarSaysSo() = runComposeUiTest {
         val h = handling()
+        val device = ReaderBarDevice.Desktop
+        val full = ReaderBarLayout(
+            items = listOf(
+                ReaderBarItem.Previous, ReaderBarItem.Next, ReaderBarItem.Chapters,
+                ReaderBarItem.Bookmark, ReaderBarItem.Settings, ReaderBarItem.Reload,
+            ),
+            moreMenuOff = true,
+        )
+        runBlocking { h.updateReaderBarLayout(device) { full } }
+        val messages = mutableListOf<String>()
+        show(h, onMessage = { messages += it })
+        onNodeWithText("Pages button in the bar").performScrollTo().performClick()
+        waitUntil(timeoutMillis = 5_000) { messages.isNotEmpty() }
+        assertEquals(listOf("Bar is full (6 max)"), messages)
+        assertEquals(full, runBlocking { h.readerBarLayout(device).first() })
+    }
+
+    @Test
+    fun previewShowsTranslateWhenLayoutHoldsIt() = runComposeUiTest {
+        val h = handling()
+        val layout = ReaderBarLayout(items = listOf(ReaderBarItem.Previous, ReaderBarItem.Translate), moreMenuOff = true)
+        runBlocking { h.updateReaderBarLayout(ReaderBarDevice.Desktop) { layout } }
         show(h)
-        onNodeWithText("Floating bottom bar").performClick()
-        waitUntil(timeoutMillis = 5_000) { h.settings().useFloatingReaderBottomBar }
-        onNodeWithText("Pages button in the bar").performClick()
-        waitUntil(timeoutMillis = 5_000) { h.settings().hidePageNumberInBar }
-        assertTrue(h.settings().hidePageNumberInBar)
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithTag(ReaderBarTags.item(ReaderBarItem.Translate, 1)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    @Test
+    fun previewBarHeightFollowsCompact() {
+        assertEquals(80.dp * .6f, previewBarHeight(ReaderBarLayout()))
+        assertEquals(64.dp * .6f, previewBarHeight(ReaderBarLayout(compact = true)))
     }
 
     @Test

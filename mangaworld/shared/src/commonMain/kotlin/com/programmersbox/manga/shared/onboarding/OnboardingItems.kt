@@ -1,19 +1,12 @@
 package com.programmersbox.manga.shared.onboarding
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.keyframes
 import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -25,7 +18,6 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -41,8 +33,6 @@ import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.BorderOuter
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.SwipeRight
-import androidx.compose.material.icons.filled.Menu
-import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Pageview
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -61,6 +51,13 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
+import com.programmersbox.manga.shared.reader.bar.BarFullMessageKey
+import com.programmersbox.manga.shared.reader.bar.ReaderBar
+import com.programmersbox.manga.shared.reader.bar.ReaderBarActions
+import com.programmersbox.manga.shared.reader.bar.ReaderBarState
+import com.programmersbox.manga.shared.reader.rememberCurrentReaderBarDevice
+import com.programmersbox.manga.shared.reader.rememberPagesInBar
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -90,10 +87,11 @@ import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 
 internal const val ReaderPaddingTag = "onb_reader_padding"
 internal const val ReaderDrawerTag = "onb_reader_drawer"
-internal const val ReaderPagesChipTag = "onb_reader_pages_chip"
 
 private const val PaddingMax = 16f
 private const val DrawerPeekMs = 1500
@@ -117,7 +115,12 @@ private val ReaderType.summaryLabel: String
 /** Step 5 for MangaWorld: reader type, page gap, page number style, bar, gestures, insets and image loader. */
 fun OnboardingScope.readerSetupStep(handling: MangaNewSettingsHandling) = readerSetupStep(handling, workingImageLoaders)
 
-internal fun OnboardingScope.readerSetupStep(handling: MangaNewSettingsHandling, imageLoaders: List<ImageLoaderType>) {
+/** [onMessage] gets in-app messages (the bar being full); null sends them to the app's [InAppNotifier]. */
+internal fun OnboardingScope.readerSetupStep(
+    handling: MangaNewSettingsHandling,
+    imageLoaders: List<ImageLoaderType>,
+    onMessage: ((String) -> Unit)? = null,
+) {
     val spec = OnboardingStepSpec(
         id = "app",
         title = "Set up the reader",
@@ -130,7 +133,11 @@ internal fun OnboardingScope.readerSetupStep(handling: MangaNewSettingsHandling,
             type.summaryLabel
         },
     )
-    step(spec) { ReaderSetupContent(spec, handling, imageLoaders) }
+    step(spec) {
+        val notifier = if (onMessage == null) koinInject<InAppNotifier>() else null
+        val notify: (String) -> Unit = onMessage ?: { notifier?.info(it, key = BarFullMessageKey) }
+        ReaderSetupContent(spec, handling, imageLoaders, notify)
+    }
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -139,12 +146,13 @@ private fun ReaderSetupContent(
     spec: OnboardingStepSpec,
     handling: MangaNewSettingsHandling,
     imageLoaders: List<ImageLoaderType>,
+    onMessage: (String) -> Unit,
 ) {
     val scope = rememberCoroutineScope()
     var readerType by handling.rememberReaderType()
     var style by handling.rememberPageIndicatorStyle()
-    var floatingBar by handling.rememberUseFloatingReaderBottomBar()
-    var showPages by handling.rememberShowPageNumberInBar()
+    val pagesInBar = rememberPagesInBar(handling, onMessage)
+    val barLayout by handling.rememberReaderBarLayout(rememberCurrentReaderBarDevice())
     var drawerGesture by handling.rememberUserGestureEnabled()
     var includeInsets by handling.rememberIncludeInsetsForReader()
     var imageLoader by handling.rememberImageLoaderType()
@@ -162,8 +170,7 @@ private fun ReaderSetupContent(
                     readerType = readerType,
                     gap = padding.toInt().dp,
                     style = style,
-                    floatingBar = floatingBar,
-                    showPages = showPages,
+                    barLayout = barLayout,
                     peekTrigger = peekTrigger,
                     includeInsets = includeInsets,
                 )
@@ -213,23 +220,12 @@ private fun ReaderSetupContent(
             CategoryGroup {
                 item {
                     SwitchSetting(
-                        value = floatingBar,
-                        updateValue = { floatingBar = it },
-                        settingTitle = { Text("Floating bottom bar") },
-                        summaryValue = { Text("A pill instead of a full-width bar") },
-                        settingIcon = { Icon(Icons.Default.Navigation, null, modifier = Modifier.fillMaxSize()) },
+                        value = pagesInBar.shown,
+                        updateValue = pagesInBar.set,
+                        settingTitle = { Text("Pages button in the bar") },
+                        summaryValue = { Text("Shows 3 / 24 and opens the page list") },
+                        settingIcon = { Icon(Icons.Default.Pageview, null, modifier = Modifier.fillMaxSize()) },
                     )
-                }
-                if (floatingBar) {
-                    item {
-                        SwitchSetting(
-                            value = showPages,
-                            updateValue = { showPages = it },
-                            settingTitle = { Text("Pages button in the bar") },
-                            summaryValue = { Text("Shows 3 / 24 and opens the page list") },
-                            settingIcon = { Icon(Icons.Default.Pageview, null, modifier = Modifier.fillMaxSize()) },
-                        )
-                    }
                 }
                 item {
                     SwitchSetting(
@@ -297,7 +293,9 @@ private fun SectionLabel(text: String) {
 }
 
 private val PreviewHeight = 178.dp
-private val BarHeight = 34.dp
+private const val BarScale = .6f
+/** The scaled preview bar's height: a compact bar is 64dp tall, a regular one 80dp. */
+internal fun previewBarHeight(layout: ReaderBarLayout?): Dp = (if (layout?.compact == true) 64.dp else 80.dp) * BarScale
 private val PaperColor = Color(0xFFF4F1EA)
 
 /**
@@ -310,8 +308,8 @@ private fun ReaderPreview(
     readerType: ReaderType,
     gap: Dp,
     style: PageIndicatorStyle,
-    floatingBar: Boolean,
-    showPages: Boolean,
+    /** Null while loading: no bar until the stored layout arrives. */
+    barLayout: ReaderBarLayout?,
     peekTrigger: Int,
     includeInsets: Boolean,
 ) {
@@ -331,10 +329,6 @@ private fun ReaderPreview(
         label = "phase",
     )
     val phase = { if (reduced) 0f else looping }
-
-    val barSide by animateDpAsState(if (floatingBar) 28.dp else 0.dp, if (reduced) snap() else tween(300), label = "barSide")
-    val barBottom by animateDpAsState(if (floatingBar) 8.dp else 0.dp, if (reduced) snap() else tween(300), label = "barBottom")
-    val barCorner by animateDpAsState(if (floatingBar) 17.dp else 0.dp, if (reduced) snap() else tween(300), label = "barCorner")
 
     var peeking by remember { mutableStateOf(false) }
     val peek = remember { Animatable(0f) }
@@ -377,43 +371,38 @@ private fun ReaderPreview(
                 showItems = true,
                 scrolling = false,
                 topPadding = 0.dp,
-                bottomPadding = BarHeight + barBottom,
+                bottomPadding = previewBarHeight(barLayout),
                 onOpenPages = {},
                 onJumpToPage = {},
             )
 
-            Surface(
-                shape = RoundedCornerShape(barCorner),
-                color = MaterialTheme.colorScheme.surfaceContainerHigh,
-                shadowElevation = if (floatingBar) 6.dp else 0.dp,
-                modifier = Modifier
+            // The real bar at full size, scaled down to fit the preview.
+            if (barLayout != null) Box(
+                Modifier
                     .align(Alignment.BottomCenter)
-                    .padding(start = barSide, end = barSide, bottom = barBottom)
                     .fillMaxWidth()
-                    .height(BarHeight),
+                    .graphicsLayer {
+                        scaleX = BarScale
+                        scaleY = BarScale
+                        transformOrigin = TransformOrigin(0.5f, 1f)
+                    },
             ) {
-                Row(
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxSize(),
-                ) {
-                    Icon(Icons.Default.Menu, null, Modifier.size(16.dp))
-                    AnimatedVisibility(
-                        visible = floatingBar && showPages,
-                        enter = if (reduced) fadeIn() else scaleIn(initialScale = 0.4f) + fadeIn(),
-                        exit = if (reduced) fadeOut() else scaleOut(targetScale = 0.4f) + fadeOut(),
-                    ) {
-                        Text(
-                            "3 / 24",
-                            style = MaterialTheme.typography.labelMedium,
-                            modifier = Modifier
-                                .testTag(ReaderPagesChipTag)
-                                .background(MaterialTheme.colorScheme.secondaryContainer, CircleShape)
-                                .padding(horizontal = 10.dp, vertical = 3.dp),
-                        )
-                    }
-                    Icon(Icons.Default.Navigation, null, Modifier.size(16.dp))
-                }
+                ReaderBar(
+                    layout = barLayout,
+                    state = ReaderBarState(
+                        chapterNumber = "13",
+                        chapterCount = "13",
+                        currentPage = 2,
+                        pages = 24,
+                        previousEnabled = true,
+                        nextEnabled = true,
+                        // Non-null, so a layout holding Translate shows it.
+                        translateOn = false,
+                    ),
+                    actions = ReaderBarActions(),
+                    showBlur = false,
+                    isAmoledMode = false,
+                )
             }
 
             if (peeking) {
