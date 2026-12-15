@@ -1,0 +1,116 @@
+package com.programmersbox.manga.shared.reader.bar
+
+import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Bookmark
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Chapters
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Compare
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Divider
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.EditPage
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Gap
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Next
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Pages
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Previous
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Settings
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Translate
+import com.programmersbox.mangasettings.ReaderBarDevice
+import com.programmersbox.mangasettings.defaultReaderBarLayout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class ReaderBarEditorTest {
+    private val today = defaultReaderBarLayout(ReaderBarDevice.Phone, hidePages = false)
+
+    @Test
+    fun seventhItemRefused() {
+        val six = today.copy(items = today.items + Bookmark)
+        val r = ReaderBarEditor.insert(six, Settings, BarZone.Bar, 0)
+        assertTrue(r.full)
+        assertEquals(six, r.layout)
+        assertFalse(ReaderBarEditor.insert(six, Divider, BarZone.Bar, 2).full)
+    }
+
+    @Test
+    fun reorderWithinBarIsNeverFull() {
+        val six = today.copy(items = today.items + Bookmark)
+        assertEquals(
+            listOf(Next, Previous, Chapters, Pages, Translate, Bookmark),
+            ReaderBarEditor.move(six, BarZone.Bar, 0, BarZone.Bar, 1).layout.items
+        )
+    }
+
+    @Test
+    fun separatorsStayOutOfMore() {
+        assertEquals(today, ReaderBarEditor.insert(today, Divider, BarZone.More, 0).layout)
+        val withGap = ReaderBarEditor.insert(today, Gap, BarZone.Bar, 2).layout
+        assertEquals(withGap, ReaderBarEditor.insert(withGap, Gap, BarZone.Bar, 0).layout)
+    }
+
+    @Test
+    fun insertExistingItemMoves() {
+        val r = ReaderBarEditor.insert(today, Translate, BarZone.Bar, 0)
+        assertFalse(r.full)
+        assertEquals(listOf(Translate, Previous, Next, Chapters, Pages), r.layout.items)
+        val withMore = today.copy(more = listOf(Bookmark))
+        val m = ReaderBarEditor.insert(withMore, Bookmark, BarZone.Bar, 1).layout
+        assertEquals(listOf(Previous, Bookmark, Next, Chapters, Pages, Translate), m.items)
+        assertEquals(emptyList(), m.more)
+        assertEquals(today, ReaderBarEditor.tapAdd(today, Next).layout)
+    }
+
+    @Test
+    fun tapAddFallsBackToMoreThenFull() {
+        val six = today.copy(items = today.items + Bookmark)
+        assertEquals(listOf(Settings), ReaderBarEditor.tapAdd(six, Settings).layout.more)
+        assertTrue(ReaderBarEditor.tapAdd(six.copy(moreMenuOff = true), Settings).full)
+    }
+
+    @Test
+    fun moreOffClearsMore() {
+        assertEquals(emptyList(), ReaderBarEditor.setMoreMenu(today.copy(more = listOf(Bookmark)), on = false).more)
+    }
+
+    @Test
+    fun setPagesAddsAndRemovesEveryPages() {
+        val without = ReaderBarEditor.setPages(today, shown = false)
+        assertFalse(Pages in without.items)
+        assertEquals(today, ReaderBarEditor.setPages(without, shown = true).copy(items = today.items))
+        assertTrue(Pages in ReaderBarEditor.setPages(without, shown = true).items)
+    }
+
+    @Test
+    fun availableListsUnusedAndAlwaysDivider() {
+        val a = ReaderBarEditor.available(today, editPageSupported = false)
+        assertFalse(Previous in a)
+        assertFalse(EditPage in a)
+        assertTrue(Divider in a)
+        assertTrue(Gap in a)
+        assertTrue(EditPage in ReaderBarEditor.available(today, editPageSupported = true))
+    }
+
+    @Test
+    fun topBarLosesActionsOnBarOrInMore() {
+        val l = today.copy(items = today.items + Bookmark, more = listOf(Settings))
+        assertEquals(setOf(Translate, Bookmark, Settings), ReaderBarEditor.hiddenFromTopBar(l))
+        assertEquals(setOf(Translate, Bookmark), ReaderBarEditor.hiddenFromTopBar(l.copy(moreMenuOff = true, more = emptyList())))
+    }
+
+    @Test
+    fun desktopDefaultPresetMatchesDefault() {
+        assertEquals(defaultReaderBarLayout(ReaderBarDevice.Desktop, false), readerBarPresets(ReaderBarDevice.Desktop, false).first().layout)
+        assertEquals(
+            listOf("Default", "Minimal", "Divided", "Translator", "Split", "Right hand", "Left hand"),
+            readerBarPresets(ReaderBarDevice.Phone, false).map { it.name }
+        )
+    }
+
+    @Test
+    fun deviceForWidthClass() {
+        val android = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet)
+        assertEquals(ReaderBarDevice.Phone, readerBarDevice(WindowWidthSizeClass.Compact, android))
+        assertEquals(ReaderBarDevice.Tablet, readerBarDevice(WindowWidthSizeClass.Medium, android))
+        assertEquals(ReaderBarDevice.Tablet, readerBarDevice(WindowWidthSizeClass.Expanded, android))
+        assertEquals(ReaderBarDevice.Desktop, readerBarDevice(WindowWidthSizeClass.Compact, listOf(ReaderBarDevice.Desktop)))
+    }
+}

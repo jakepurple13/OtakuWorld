@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared.reader
 
 import androidx.compose.runtime.Composable
+import com.programmersbox.mangasettings.ReaderBarDevice
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEvent
@@ -125,6 +126,8 @@ internal class ReaderPlatformActions(
      * so setup can link to the Translation page. Elsewhere it is in the bottom bar, only when available.
      */
     val translateInToolbar: Boolean = false,
+    /** Devices whose bar layouts the platform offers: Android and iOS phone/tablet, desktop only desktop. */
+    val barDevices: List<ReaderBarDevice>,
 )
 
 @Composable
