@@ -479,7 +479,8 @@ private fun ReadViewContent(
     // Page translation: no factory registered means no controller, and the reader is unchanged.
     val translationFactory = getKoin().getOrNull<PageTranslationControllerFactory>()
     val translation = remember(viewModel, translationFactory) { viewModel.attachTranslation(translationFactory) }
-    val translateOn = translateButtonState(translation, alwaysShow = platformActions.translateInToolbar)
+    // 文A the user placed (bar, More, or desktop's top bar) always shows; tapping it without a translator opens setup.
+    val translateOn = translateButtonState(translation, alwaysShow = optionsAnchor != TranslateOptionsAnchor.None)
     val translateLabel = translateTargetLabel(translation)
     // The From / To popover; it opens whether translation is on or not.
     var translateOptionsOpen by remember { mutableStateOf(false) }
