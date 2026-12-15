@@ -289,7 +289,7 @@ internal fun PageNumberSettings(
     showLargePreview: Boolean = false,
 ) {
     var style by mangaSettingsHandling.rememberPageIndicatorStyle()
-    var showInBar by mangaSettingsHandling.rememberShowPageNumberInBar()
+    val pagesInBar = rememberPagesInBar(mangaSettingsHandling)
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = modifier.fillMaxWidth()
@@ -308,8 +308,8 @@ internal fun PageNumberSettings(
             previewScale = previewScale,
         )
         SwitchSetting(
-            value = showInBar,
-            updateValue = { showInBar = it },
+            value = pagesInBar.shown,
+            updateValue = pagesInBar.set,
             settingTitle = { Text("Page number in floating bar") },
             summaryValue = { Text("Adds a Pages item to the floating bar. Tapping it opens the page grid.") },
             settingIcon = { Icon(Icons.Default.Numbers, null, modifier = Modifier.fillMaxSize()) },

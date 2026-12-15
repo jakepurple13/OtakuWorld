@@ -22,6 +22,8 @@ private class ReaderFullscreen(private val window: NucleusWindow) {
     }
 }
 
+internal actual val platformBarDevices: List<ReaderBarDevice> = listOf(ReaderBarDevice.Desktop)
+
 @Composable
 internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions {
     val window = LocalNucleusWindow.current
@@ -37,7 +39,7 @@ internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions {
             openShortcuts = quickActions::openShortcuts,
             showEditPageButton = true,
             translateInToolbar = true,
-            barDevices = listOf(ReaderBarDevice.Desktop),
+            barDevices = platformBarDevices,
         )
     }
 }

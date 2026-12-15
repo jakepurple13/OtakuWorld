@@ -1,6 +1,14 @@
 package com.programmersbox.manga.shared.reader
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberCoroutineScope
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.manga.shared.reader.bar.ReaderBarEditor
+import com.programmersbox.manga.shared.reader.bar.readerBarDevice
+import com.programmersbox.mangasettings.MangaNewSettingsHandling
+import kotlinx.coroutines.launch
 import com.programmersbox.mangasettings.ReaderBarDevice
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
@@ -132,6 +140,27 @@ internal class ReaderPlatformActions(
 
 @Composable
 internal expect fun rememberReaderPlatformActions(): ReaderPlatformActions
+
+/** Devices whose bar layouts the platform offers; [ReaderPlatformActions.barDevices] without needing a reader window. */
+internal expect val platformBarDevices: List<ReaderBarDevice>
+
+/** The device whose bar layout applies at the current window width on this platform. */
+@Composable
+internal fun rememberCurrentReaderBarDevice(): ReaderBarDevice =
+    readerBarDevice(LocalWindowSizeClass.current.widthSizeClass, platformBarDevices)
+
+/** Whether the current device's bar layout holds Pages (bar or More), and a setter that edits that layout. */
+internal class PagesInBar(val shown: Boolean, val set: (Boolean) -> Unit)
+
+@Composable
+internal fun rememberPagesInBar(handling: MangaNewSettingsHandling): PagesInBar {
+    val device = rememberCurrentReaderBarDevice()
+    val layout by handling.rememberReaderBarLayout(device)
+    val scope = rememberCoroutineScope()
+    return PagesInBar(ReaderBarItem.Pages in layout.items || ReaderBarItem.Pages in layout.more) { on ->
+        scope.launch { handling.updateReaderBarLayout(device) { ReaderBarEditor.setPages(it, on) } }
+    }
+}
 
 /** The reader's key handling, off while [enabled] is false (a panel field is open). */
 internal fun Modifier.readerKeys(enabled: () -> Boolean, onKey: (KeyEvent) -> Boolean): Modifier =

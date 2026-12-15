@@ -77,7 +77,12 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.Preference
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.utils.ComposableUtils
-import com.programmersbox.manga.shared.reader.FloatingBottomBar
+import com.programmersbox.manga.shared.reader.bar.ReaderBar
+import com.programmersbox.manga.shared.reader.bar.ReaderBarActions
+import com.programmersbox.manga.shared.reader.bar.ReaderBarSetting
+import com.programmersbox.manga.shared.reader.bar.ReaderBarState
+import com.programmersbox.manga.shared.reader.rememberCurrentReaderBarDevice
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.manga.shared.reader.PageNumberSettings
 import com.programmersbox.manga.shared.reader.ReaderTopBar
 import com.programmersbox.manga.shared.reader.dpToPx
@@ -96,6 +101,7 @@ data object ReaderSettingsScreen : NavKey
 fun ReaderSettings(
     mangaSettingsHandling: MangaNewSettingsHandling,
     settingsHandling: NewSettingsHandling,
+    onReaderBarClick: () -> Unit = {},
 ) {
     HideNavBarWhileOnScreen()
 
@@ -103,9 +109,7 @@ fun ReaderSettings(
 
     var includeInsets by mangaSettingsHandling.rememberIncludeInsetsForReader()
 
-    var useFloatingBar by mangaSettingsHandling.rememberUseFloatingReaderBottomBar()
-
-    val showPageNumberInBar by mangaSettingsHandling.rememberShowPageNumberInBar()
+    val barLayout by mangaSettingsHandling.rememberReaderBarLayout(rememberCurrentReaderBarDevice())
 
     val savedImageLoaderType by mangaSettingsHandling.rememberImageLoaderType()
     val imageLoaderType = savedImageLoaderType.orWorkingLoader()
@@ -154,8 +158,8 @@ fun ReaderSettings(
         onImageLoaderClick = { showImageLoaderSettings = true },
         readerType = readerType,
         onReaderTypeChange = { readerType = it },
-        useFloatingBar = useFloatingBar,
-        onUseFloatingBarChange = { useFloatingBar = it },
+        barLayout = barLayout,
+        onReaderBarClick = onReaderBarClick,
         allowUserGesture = allowUserGesture,
         onAllowUserGestureChange = { allowUserGesture = it },
         readerPadding = padding,
@@ -163,7 +167,6 @@ fun ReaderSettings(
         onIncludeInsetsChange = { includeInsets = it },
         onPaddingChange = { padding = it },
         onPaddingChangeFinished = { scope.launch { mangaSettingsHandling.pagePadding.updateSetting(padding.toInt()) } },
-        showPageNumberInBar = showPageNumberInBar,
         pageNumberSettings = { modifier ->
             PageNumberSettings(
                 mangaSettingsHandling = mangaSettingsHandling,
@@ -179,7 +182,7 @@ fun ReaderSettings(
 @Composable
 private fun ReaderSettings(
     imageLoaderType: ImageLoaderType,
-    useFloatingBar: Boolean,
+    barLayout: ReaderBarLayout,
     readerPadding: Float,
     allowUserGesture: Boolean,
     readerType: ReaderType = ReaderType.List,
@@ -190,8 +193,7 @@ private fun ReaderSettings(
     onPaddingChange: (Float) -> Unit = {},
     onPaddingChangeFinished: () -> Unit = {},
     onImageLoaderClick: () -> Unit = {},
-    onUseFloatingBarChange: (Boolean) -> Unit = {},
-    showPageNumberInBar: Boolean = true,
+    onReaderBarClick: () -> Unit = {},
     pageNumberSettings: @Composable (Modifier) -> Unit = {},
 ) {
     Scaffold(
@@ -211,33 +213,25 @@ private fun ReaderSettings(
             }
         },
         bottomBar = {
-            if (!useFloatingBar) {
-                //BottomBar()
-                FloatingBottomBar(
-                    onChapterShow = {},
-                    onPageSelectClick = {},
-                    onNextChapter = {},
-                    onPreviousChapter = {},
-                    showBlur = false,
-                    isAmoledMode = false,
-                    currentPage = 0,
-                    pages = 13,
+            ReaderBar(
+                layout = barLayout,
+                state = ReaderBarState(
                     chapterNumber = "13",
                     chapterCount = "13",
-                    previousButtonEnabled = true,
-                    nextButtonEnabled = true,
-                    showPageNumber = showPageNumberInBar,
-                    modifier = Modifier
-                        .padding(16.dp)
-                        .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
-                )
-            }
+                    currentPage = 0,
+                    pages = 13,
+                    previousEnabled = true,
+                    nextEnabled = true,
+                    translateOn = null,
+                ),
+                actions = ReaderBarActions(),
+                showBlur = false,
+                isAmoledMode = false,
+                modifier = Modifier
+                    .padding(16.dp)
+                    .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
+            )
         },
-        floatingActionButton = {
-            if (useFloatingBar) {
-                FloatingBottomBar()
-            }
-        }
     ) { padding ->
         LazyColumn(
             contentPadding = padding,
@@ -292,15 +286,7 @@ private fun ReaderSettings(
 
             item { HorizontalDivider(modifier = Modifier.animateItem()) }
 
-            item {
-                SwitchSetting(
-                    value = useFloatingBar,
-                    updateValue = onUseFloatingBarChange,
-                    settingTitle = { Text("Use a Floating Bottom Bar in Reader") },
-                    settingIcon = { Icon(Icons.Default.BorderBottom, null, modifier = Modifier.fillMaxSize()) },
-                    modifier = Modifier.animateItem(),
-                )
-            }
+            item { ReaderBarSetting(onClick = onReaderBarClick, modifier = Modifier.animateItem()) }
 
             item {
                 SwitchSetting(
@@ -434,53 +420,5 @@ fun SpacingSetting(
                 .height(16.dp)
                 .background(Color.White)
         )
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
-fun FloatingBottomBar(
-    modifier: Modifier = Modifier,
-) {
-    var showFloatBar by remember { mutableStateOf(false) }
-    val onShowFloatBarChange: (Boolean) -> Unit = { showFloatBar = it }
-    VerticalFloatingToolbar(
-        expanded = showFloatBar,
-        floatingActionButton = {
-            FloatingToolbarDefaults.StandardFloatingActionButton(
-                onClick = { onShowFloatBarChange(!showFloatBar) },
-            ) {
-                Icon(
-                    if (showFloatBar) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
-                    contentDescription = "Localized description"
-                )
-            }
-        },
-        modifier = modifier
-    ) {
-        IconButton(
-            onClick = {},
-        ) { Icon(Icons.Default.ArrowBack, null) }
-
-        OutlinedIconButton(
-            onClick = {},
-            border = BorderStroke(ButtonDefaults.outlinedButtonBorder(true).width, MaterialTheme.colorScheme.primary)
-        ) { Icon(Icons.Default.Home, null) }
-
-        FilledIconButton(
-            onClick = {},
-        ) { Icon(Icons.Default.ArrowForward, null) }
-
-        IconButton(
-            onClick = {},
-        ) { Icon(Icons.Default.GridOn, null) }
-
-        IconButton(
-            onClick = {},
-        ) { Icon(Icons.Default.Numbers, null) }
-
-        IconButton(
-            onClick = {},
-        ) { Icon(Icons.Default.Settings, null) }
     }
 }

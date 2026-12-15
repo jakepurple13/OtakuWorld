@@ -19,11 +19,15 @@ import com.programmersbox.mangasettings.MangaNewSettingsSerializer
 import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.normalized
 import com.programmersbox.mangasettings.readerBarLayout
+import com.squareup.wire.ProtoAdapter
+import com.squareup.wire.ProtoWriter
+import okio.Buffer
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 
 class ReaderBarSettingsTest {
     private fun handling(): MangaNewSettingsHandling {
@@ -75,5 +79,25 @@ class ReaderBarSettingsTest {
             phoneBar = ReaderBarLayout(items = listOf(Divider, Pages, Divider), style = ReaderBarStyle.Split, compact = true)
         )
         assertEquals(s.phoneBar, MangaSettings.ADAPTER.decode(s.encode()).phoneBar)
+    }
+
+    @Test
+    fun oldSettingsWithFloatingFabDecode() {
+        val buffer = Buffer()
+        // Field 9 was useFloatingReaderBottomBar; it is reserved now and must be skipped on decode.
+        ProtoAdapter.BOOL.encodeWithTag(ProtoWriter(buffer), 9, true)
+        val decoded = MangaSettings.ADAPTER.decode(buffer.readByteArray())
+        assertEquals(
+            MangaNewSettingsSerializer.defaultValue.readerBarLayout(ReaderBarDevice.Phone),
+            decoded.readerBarLayout(ReaderBarDevice.Phone),
+        )
+    }
+
+    @Test
+    fun pagesSwitchEditsCurrentLayout() = runBlocking {
+        val h = handling()
+        h.updateReaderBarLayout(ReaderBarDevice.Phone) { ReaderBarEditor.setPages(it, false) }
+        assertFalse(Pages in h.readerBarLayout(ReaderBarDevice.Phone).first().items)
+        assertEquals(listOf(Previous, Next, Chapters, Pages, Translate), h.readerBarLayout(ReaderBarDevice.Tablet).first().items)
     }
 }

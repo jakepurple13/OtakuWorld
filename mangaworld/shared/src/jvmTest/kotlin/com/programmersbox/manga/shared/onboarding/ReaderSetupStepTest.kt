@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.createProtobuf
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.MangaSettings
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.rememberOnboardingScope
@@ -27,6 +28,7 @@ import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.manga.shared.settings.workingImageLoaders
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
+import com.programmersbox.mangasettings.ReaderBarDevice
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -86,25 +88,16 @@ class ReaderSetupStepTest {
     }
 
     @Test
-    fun pages_button_only_with_floating_bar() = runComposeUiTest {
+    fun pagesSwitchRemovesPagesFromBar() = runComposeUiTest {
         val h = handling()
         show(h)
-        // Serializer default: floating bar off
-        onNodeWithText("Pages button in the bar").assertDoesNotExist()
-        onNodeWithText("Floating bottom bar").performClick()
-        waitUntil(timeoutMillis = 5_000) { h.settings().useFloatingReaderBottomBar }
-        onNodeWithText("Pages button in the bar").assertIsDisplayed()
-    }
-
-    @Test
-    fun pages_button_inverts_hide_flag() = runComposeUiTest {
-        val h = handling()
-        show(h)
-        onNodeWithText("Floating bottom bar").performClick()
-        waitUntil(timeoutMillis = 5_000) { h.settings().useFloatingReaderBottomBar }
+        // The test window is Desktop on the JVM, so that is the layout the switch edits.
+        val device = ReaderBarDevice.Desktop
+        assertTrue(ReaderBarItem.Pages in runBlocking { h.readerBarLayout(device).first() }.items)
         onNodeWithText("Pages button in the bar").performClick()
-        waitUntil(timeoutMillis = 5_000) { h.settings().hidePageNumberInBar }
-        assertTrue(h.settings().hidePageNumberInBar)
+        waitUntil(timeoutMillis = 5_000) {
+            ReaderBarItem.Pages !in runBlocking { h.readerBarLayout(device).first() }.items
+        }
     }
 
     @Test

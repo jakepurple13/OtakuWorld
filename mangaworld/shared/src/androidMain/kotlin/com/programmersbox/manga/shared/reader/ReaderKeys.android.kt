@@ -4,6 +4,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import com.programmersbox.mangasettings.ReaderBarDevice
 
+internal actual val platformBarDevices: List<ReaderBarDevice> = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet)
+
 @Composable
 internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions = remember {
     ReaderPlatformActions(
@@ -11,7 +13,7 @@ internal actual fun rememberReaderPlatformActions(): ReaderPlatformActions = rem
         exitFullscreen = { false },
         openShortcuts = null,
         showEditPageButton = false,
-        barDevices = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet),
+        barDevices = platformBarDevices,
     )
 }
 

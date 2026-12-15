@@ -29,7 +29,6 @@ object MangaNewSettingsSerializer : GenericSerializer<MangaSettings> {
             imageLoaderType = ImageLoaderType.Kamel,
             useFlipPager = false,
             allowUserDrawerGesture = false,
-            useFloatingReaderBottomBar = false,
             hasMigrated = false,
             includeInsetsForReader = true
         )
@@ -79,24 +78,10 @@ class MangaNewSettingsHandling(
     )
 
     @Composable
-    fun rememberUseFloatingReaderBottomBar() = preferences.rememberPreference(
-        key = { it.useFloatingReaderBottomBar },
-        update = { copy(useFloatingReaderBottomBar = it) },
-        defaultValue = true
-    )
-
-    @Composable
     fun rememberPageIndicatorStyle() = preferences.rememberPreference(
         key = { it.pageIndicatorStyle },
         update = { copy(pageIndicatorStyle = it) },
         defaultValue = PageIndicatorStyle.Classic
-    )
-
-    @Composable
-    fun rememberShowPageNumberInBar() = preferences.rememberPreference(
-        key = { !it.hidePageNumberInBar },
-        update = { copy(hidePageNumberInBar = !it) },
-        defaultValue = true
     )
 
     fun readerBarLayout(device: ReaderBarDevice): Flow<ReaderBarLayout> =
