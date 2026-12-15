@@ -182,7 +182,8 @@ fun ReaderSettings(
 @Composable
 private fun ReaderSettings(
     imageLoaderType: ImageLoaderType,
-    barLayout: ReaderBarLayout,
+    /** Null while loading: the bar previews wait for it instead of flashing the default. */
+    barLayout: ReaderBarLayout?,
     readerPadding: Float,
     allowUserGesture: Boolean,
     readerType: ReaderType = ReaderType.List,
@@ -204,33 +205,37 @@ private fun ReaderSettings(
                     navigationIcon = { BackButton() }
                 )
 
-                ReaderTopBar(
-                    currentChapter = "13",
-                    onSettingsClick = {},
-                    showBlur = false,
-                    isBookmarked = false,
-                )
+                if (barLayout != null) {
+                    ReaderTopBar(
+                        currentChapter = "13",
+                        onSettingsClick = {},
+                        showBlur = false,
+                        isBookmarked = false,
+                    )
+                }
             }
         },
         bottomBar = {
-            ReaderBar(
-                layout = barLayout,
-                state = ReaderBarState(
-                    chapterNumber = "13",
-                    chapterCount = "13",
-                    currentPage = 0,
-                    pages = 13,
-                    previousEnabled = true,
-                    nextEnabled = true,
-                    translateOn = null,
-                ),
-                actions = ReaderBarActions(),
-                showBlur = false,
-                isAmoledMode = false,
-                modifier = Modifier
-                    .padding(16.dp)
-                    .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
-            )
+            if (barLayout != null) {
+                ReaderBar(
+                    layout = barLayout,
+                    state = ReaderBarState(
+                        chapterNumber = "13",
+                        chapterCount = "13",
+                        currentPage = 0,
+                        pages = 13,
+                        previousEnabled = true,
+                        nextEnabled = true,
+                        translateOn = null,
+                    ),
+                    actions = ReaderBarActions(),
+                    showBlur = false,
+                    isAmoledMode = false,
+                    modifier = Modifier
+                        .padding(16.dp)
+                        .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
+                )
+            }
         },
     ) { padding ->
         LazyColumn(

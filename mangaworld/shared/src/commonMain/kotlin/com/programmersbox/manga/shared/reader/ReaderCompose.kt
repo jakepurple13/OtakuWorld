@@ -127,6 +127,7 @@ import com.programmersbox.manga.shared.translate.MangaPageTranslationRoute
 import com.programmersbox.manga.shared.reader.translate.peekable
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 import com.programmersbox.datastore.mangasettings.ReaderBarLayout
+import com.programmersbox.datastore.mangasettings.ReaderBarShape
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.manga.shared.reader.bar.ReaderBar
 import com.programmersbox.manga.shared.reader.bar.ReaderBarActions
@@ -471,7 +472,9 @@ private fun ReadViewContent(
     val windowSizeClass = LocalWindowSizeClass.current
     val barDevice = readerBarDevice(windowSizeClass.widthSizeClass, windowSizeClass.heightSizeClass, platformActions.barDevices)
     val barLayout by mangaSettingsHandling.rememberReaderBarLayout(barDevice)
-    val optionsAnchor = translateOptionsAnchor(barLayout, translateOnTopBar = platformActions.translateInToolbar)
+    val optionsAnchor = barLayout
+        ?.let { translateOptionsAnchor(it, translateOnTopBar = platformActions.translateInToolbar) }
+        ?: TranslateOptionsAnchor.None
 
     // Page translation: no factory registered means no controller, and the reader is unchanged.
     val translationFactory = getKoin().getOrNull<PageTranslationControllerFactory>()
@@ -810,7 +813,7 @@ private fun ReadViewContent(
                 }
             },
             bottomBar = {
-                val barShape = barLayout.shape.toShape()
+                val barShape = (barLayout?.shape ?: ReaderBarShape.PillShape).toShape()
                 ReaderFloatingBarSlot(
                     layout = barLayout,
                     state = ReaderBarState(
@@ -1393,14 +1396,16 @@ internal fun List<PageItem>.lazyKeys(): List<String> {
 /**
  * The reader's top bar, sliding in from the top. [content] gets `hidden`, the actions [layout] puts
  * on the floating bar or in its More menu (`ReaderBarEditor.hiddenFromTopBar`), for the top bar to skip.
+ * Nothing draws while [layout] is null (still loading), so the bar never flashes the default's items.
  */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReaderTopBarSlot(
-    layout: ReaderBarLayout,
+    layout: ReaderBarLayout?,
     showItems: Boolean,
     content: @Composable (hidden: Set<ReaderBarItem>) -> Unit,
 ) {
+    if (layout == null) return
     AnimatedVisibility(
         visible = showItems,
         enter = slideInVertically { -it } + fadeIn(
@@ -1414,11 +1419,11 @@ internal fun ReaderTopBarSlot(
     }
 }
 
-/** The user's floating bar, sliding in from the bottom. */
+/** The user's floating bar, sliding in from the bottom; nothing while [layout] is still loading (null). */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReaderFloatingBarSlot(
-    layout: ReaderBarLayout,
+    layout: ReaderBarLayout?,
     state: ReaderBarState,
     actions: ReaderBarActions,
     showItems: Boolean,
@@ -1427,6 +1432,7 @@ internal fun ReaderFloatingBarSlot(
     modifier: Modifier = Modifier,
     surfaceModifier: Modifier = Modifier,
 ) {
+    if (layout == null) return
     AnimatedVisibility(
         visible = showItems,
         enter = slideInVertically { it } + fadeIn(

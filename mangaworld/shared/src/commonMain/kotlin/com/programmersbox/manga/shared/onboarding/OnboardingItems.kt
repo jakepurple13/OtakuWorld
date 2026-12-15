@@ -304,7 +304,8 @@ private fun ReaderPreview(
     readerType: ReaderType,
     gap: Dp,
     style: PageIndicatorStyle,
-    barLayout: ReaderBarLayout,
+    /** Null while loading: no bar until the stored layout arrives. */
+    barLayout: ReaderBarLayout?,
     peekTrigger: Int,
     includeInsets: Boolean,
 ) {
@@ -372,7 +373,7 @@ private fun ReaderPreview(
             )
 
             // The real bar at full size, scaled down to fit the preview.
-            Box(
+            if (barLayout != null) Box(
                 Modifier
                     .align(Alignment.BottomCenter)
                     .fillMaxWidth()

@@ -159,7 +159,8 @@ internal fun rememberPagesInBar(handling: MangaNewSettingsHandling): PagesInBar 
     val device = rememberCurrentReaderBarDevice()
     val layout by handling.rememberReaderBarLayout(device)
     val scope = rememberCoroutineScope()
-    return PagesInBar(ReaderBarItem.Pages in layout.items || ReaderBarItem.Pages in layout.more) { on ->
+    val shown = layout?.let { ReaderBarItem.Pages in it.items || ReaderBarItem.Pages in it.more } == true
+    return PagesInBar(shown) { on ->
         scope.launch { handling.updateReaderBarLayout(device) { ReaderBarEditor.setPages(it, on) } }
     }
 }

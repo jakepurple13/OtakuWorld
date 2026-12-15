@@ -87,9 +87,10 @@ class MangaNewSettingsHandling(
     fun readerBarLayout(device: ReaderBarDevice): Flow<ReaderBarLayout> =
         all.map { it.readerBarLayout(device) }
 
+    /** Null until the stored layout loads, so callers draw nothing rather than flash the default first. */
     @Composable
-    fun rememberReaderBarLayout(device: ReaderBarDevice): State<ReaderBarLayout> =
-        readerBarLayout(device).collectAsState(initial = defaultReaderBarLayout(device, hidePages = false))
+    fun rememberReaderBarLayout(device: ReaderBarDevice): State<ReaderBarLayout?> =
+        readerBarLayout(device).collectAsState(initial = null)
 
     suspend fun updateReaderBarLayout(device: ReaderBarDevice, transform: (ReaderBarLayout) -> ReaderBarLayout) {
         preferences.updateData { settings ->
