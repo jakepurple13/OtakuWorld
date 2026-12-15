@@ -90,11 +90,13 @@ object ReaderBarEditor {
         ).normalized()
     }
 
-    fun available(layout: ReaderBarLayout, editPageSupported: Boolean): List<ReaderBarItem> =
+    /** [translateToolsSupported]: Compare and Bubbles only render where translate sits in the top bar (desktop). */
+    fun available(layout: ReaderBarLayout, editPageSupported: Boolean, translateToolsSupported: Boolean): List<ReaderBarItem> =
         ReaderBarItem.entries.filter { item ->
             when (item) {
                 ReaderBarItem.Divider -> true
                 ReaderBarItem.EditPage -> editPageSupported && !layout.holds(item)
+                ReaderBarItem.Compare, ReaderBarItem.Bubbles -> translateToolsSupported && !layout.holds(item)
                 else -> !layout.holds(item)
             }
         }

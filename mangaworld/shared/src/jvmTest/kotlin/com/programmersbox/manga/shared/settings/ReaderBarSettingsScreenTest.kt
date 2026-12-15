@@ -1,0 +1,181 @@
+package com.programmersbox.manga.shared.settings
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.MaterialExpressiveTheme
+import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
+import androidx.compose.material3.windowsizeclass.WindowSizeClass
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsNodeInteraction
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.dp
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
+import com.programmersbox.datastore.mangasettings.ReaderBarStyle
+import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
+import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.manga.shared.reader.bar.ReaderBarTags
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsContent
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsTags
+import com.programmersbox.mangasettings.ReaderBarDevice
+import com.programmersbox.mangasettings.defaultReaderBarLayout
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+@OptIn(
+    ExperimentalTestApi::class,
+    ExperimentalMaterial3ExpressiveApi::class,
+    ExperimentalMaterial3WindowSizeClassApi::class,
+)
+class ReaderBarSettingsScreenTest {
+    private val phoneDefault = defaultReaderBarLayout(ReaderBarDevice.Phone, hidePages = false)
+
+    /** Six counted items: the default plus Bookmark. */
+    private val sixItems = phoneDefault.copy(items = phoneDefault.items + ReaderBarItem.Bookmark)
+
+    private class Screen {
+        var layout by mutableStateOf(ReaderBarLayout())
+        var fullCount = 0
+    }
+
+    private fun ComposeUiTest.show(
+        initial: ReaderBarLayout = phoneDefault,
+        devices: List<ReaderBarDevice> = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet),
+        hidePages: Boolean = false,
+    ): Screen {
+        val screen = Screen().apply { layout = initial }
+        setContent {
+            MaterialExpressiveTheme {
+                CompositionLocalProvider(
+                    LocalReducedMotionOverride provides true,
+                    LocalNavHostPadding provides PaddingValues(0.dp),
+                    LocalWindowSizeClass provides WindowSizeClass.calculateFromSize(DpSize(400.dp, 900.dp)),
+                ) {
+                    ReaderBarSettingsContent(
+                        device = devices.first(),
+                        devices = devices,
+                        layout = screen.layout,
+                        onDeviceChange = {},
+                        onLayoutChange = { screen.layout = it },
+                        onFull = { screen.fullCount++ },
+                        editPageSupported = false,
+                        translateToolsSupported = false,
+                        hidePages = hidePages,
+                    )
+                }
+            }
+        }
+        return screen
+    }
+
+    private fun ComposeUiTest.customAction(node: SemanticsNodeInteraction, label: String) {
+        val actions = node.fetchSemanticsNode().config[SemanticsActions.CustomActions]
+        val action = actions.firstOrNull { it.label == label }
+            ?: error("No \"$label\" action; has ${actions.map { it.label }}")
+        runOnIdle { action.action() }
+        waitForIdle()
+    }
+
+    private fun ComposeUiTest.chip(item: ReaderBarItem) =
+        onNodeWithTag(ReaderBarSettingsTags.chip(item)).performScrollTo()
+
+    @Test
+    fun onlyUsableDevicesShown() {
+        runComposeUiTest {
+            show(initial = defaultReaderBarLayout(ReaderBarDevice.Desktop, false), devices = listOf(ReaderBarDevice.Desktop))
+            onNodeWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Phone)).assertDoesNotExist()
+            onNodeWithText("Desktop layout").assertExists()
+        }
+        runComposeUiTest {
+            show()
+            onNodeWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Phone)).assertExists()
+            onNodeWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Tablet)).assertExists()
+            onNodeWithTag(ReaderBarSettingsTags.device(ReaderBarDevice.Desktop)).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun tapChipAdds() = runComposeUiTest {
+        val screen = show()
+        chip(ReaderBarItem.Bookmark).performClick()
+        assertEquals(ReaderBarItem.Bookmark, screen.layout.items.last())
+        onNodeWithTag(ReaderBarSettingsTags.Count).assertTextEquals("6 / 6")
+    }
+
+    @Test
+    fun fullBarSendsToMoreOrRefuses() {
+        runComposeUiTest {
+            val screen = show(initial = sixItems)
+            chip(ReaderBarItem.Settings).performClick()
+            assertTrue(ReaderBarItem.Settings in screen.layout.more)
+            assertEquals(0, screen.fullCount)
+        }
+        runComposeUiTest {
+            val off = sixItems.copy(moreMenuOff = true)
+            val screen = show(initial = off)
+            chip(ReaderBarItem.Settings).performClick()
+            assertEquals(1, screen.fullCount)
+            assertEquals(off, screen.layout)
+        }
+    }
+
+    @Test
+    fun moreSwitchOffClears() = runComposeUiTest {
+        val screen = show(initial = phoneDefault.copy(more = listOf(ReaderBarItem.Settings)))
+        onNodeWithText("Shown behind ⋯ at the end of the bar. Off: no ⋯, only what fits on the bar.").assertExists()
+        onNodeWithTag(ReaderBarSettingsTags.MoreSwitch).performScrollTo().performClick()
+        assertTrue(screen.layout.moreMenuOff)
+        assertTrue(screen.layout.more.isEmpty())
+        onNodeWithText("Shown behind ⋯ at the end of the bar. Off: no ⋯, only what fits on the bar.").assertDoesNotExist()
+        chip(ReaderBarItem.Settings).assertExists()
+    }
+
+    @Test
+    fun presetAndResetApply() = runComposeUiTest {
+        val screen = show(hidePages = true)
+        onNodeWithTag(ReaderBarSettingsTags.preset("Split")).performScrollTo().performClick()
+        assertEquals(ReaderBarStyle.Split, screen.layout.style)
+        onNodeWithText("Reset").performClick()
+        assertEquals(defaultReaderBarLayout(ReaderBarDevice.Phone, hidePages = true), screen.layout)
+    }
+
+    @Test
+    fun customActionsMoveItems() = runComposeUiTest {
+        val screen = show()
+        customAction(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Next, 1)), "Move left")
+        assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Previous), screen.layout.items.take(2))
+
+        customAction(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Next, 0)), "Remove")
+        assertFalse(ReaderBarItem.Next in screen.layout.items)
+        chip(ReaderBarItem.Next).assertExists()
+
+        customAction(chip(ReaderBarItem.Settings), "Move to More")
+        assertTrue(ReaderBarItem.Settings in screen.layout.more)
+    }
+
+    @Test
+    fun positionOnlyForToolbarAndSplit() = runComposeUiTest {
+        show()
+        onNodeWithText("Left").performScrollTo().assertIsNotEnabled()
+        onNodeWithText("Right").assertIsNotEnabled()
+        onNodeWithText("Toolbar").performClick()
+        onNodeWithText("Left").assertIsEnabled()
+    }
+}

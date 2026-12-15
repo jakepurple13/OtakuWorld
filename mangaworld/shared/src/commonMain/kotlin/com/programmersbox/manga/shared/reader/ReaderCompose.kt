@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared.reader
 
+import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsRoute
 import androidx.compose.ui.platform.testTag
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import kotlinx.coroutines.flow.first
@@ -436,6 +437,10 @@ private fun ReadViewContent(
             mangaSettingsHandling = mangaSettingsHandling,
             readerType = readerType,
             readerTypeChange = { readerType = it },
+            onReaderBarClick = {
+                settingsPopup = false
+                navActions.navigateTo(ReaderBarSettingsRoute)
+            },
         )
     }
 

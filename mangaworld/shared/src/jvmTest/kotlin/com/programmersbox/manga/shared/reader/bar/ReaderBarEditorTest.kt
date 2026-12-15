@@ -2,6 +2,7 @@ package com.programmersbox.manga.shared.reader.bar
 
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Bookmark
+import com.programmersbox.datastore.mangasettings.ReaderBarItem.Bubbles
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Chapters
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Compare
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Divider
@@ -81,12 +82,17 @@ class ReaderBarEditorTest {
 
     @Test
     fun availableListsUnusedAndAlwaysDivider() {
-        val a = ReaderBarEditor.available(today, editPageSupported = false)
+        val a = ReaderBarEditor.available(today, editPageSupported = false, translateToolsSupported = false)
         assertFalse(Previous in a)
         assertFalse(EditPage in a)
+        assertFalse(Compare in a)
+        assertFalse(Bubbles in a)
         assertTrue(Divider in a)
         assertTrue(Gap in a)
-        assertTrue(EditPage in ReaderBarEditor.available(today, editPageSupported = true))
+        val desktop = ReaderBarEditor.available(today, editPageSupported = true, translateToolsSupported = true)
+        assertTrue(EditPage in desktop)
+        assertTrue(Compare in desktop)
+        assertTrue(Bubbles in desktop)
     }
 
     @Test

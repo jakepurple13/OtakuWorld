@@ -136,7 +136,7 @@ private class ItemSpec(
     val shownLabel: String = label,
 )
 
-private fun ReaderBarItem.displayName() = when (this) {
+internal fun ReaderBarItem.displayName() = when (this) {
     ReaderBarItem.PageGrid -> "Page grid"
     ReaderBarItem.EditPage -> "Edit page"
     else -> name
@@ -349,9 +349,9 @@ private class BarContent(
     @Composable
     fun BarSlot(row: RowScope, scope: LookaheadScope, slot: Slot) = with(row) {
         when {
-            slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.weight(1f))
+            slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.weight(1f).then(itemModifier(slot.index, slot.item)))
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
-                Modifier.width(1.dp).fillMaxHeight(),
+                Modifier.width(1.dp).fillMaxHeight().then(itemModifier(slot.index, slot.item)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.width(1.dp).fillMaxHeight(0.4f).background(MaterialTheme.colorScheme.outlineVariant))
@@ -415,9 +415,11 @@ private class BarContent(
     @Composable
     fun ToolbarSlot(row: RowScope, slot: Slot) = with(row) {
         when {
-            slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.width(20.dp))
-            slot is Slot.Entry && slot.item == ReaderBarItem.Divider ->
-                Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))
+            slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.width(20.dp).then(itemModifier(slot.index, slot.item)))
+            slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
+                Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant)
+                    .then(itemModifier(slot.index, slot.item))
+            )
 
             slot is Slot.Entry -> ToolbarItem(
                 specFor(slot.item, state, actions),
