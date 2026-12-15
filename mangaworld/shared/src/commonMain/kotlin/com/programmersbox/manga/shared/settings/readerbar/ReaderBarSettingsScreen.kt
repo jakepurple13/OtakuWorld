@@ -433,7 +433,8 @@ private fun ReaderBarEditorBody(
             }
         }
     }
-    // Frames run only while scrolling: it stops when the pointer leaves the edge, the drag ends, or the list can't move.
+    // Frames run only while the pointer holds at an edge: it stops when the pointer leaves it or the drag ends. At the
+    // end of the list it keeps waiting, so the scroll picks up again if the list grows.
     LaunchedEffect(scrollDirection) {
         if (scrollDirection == 0f) return@LaunchedEffect
         var last = withFrameNanos { it }
@@ -441,7 +442,7 @@ private fun ReaderBarEditorBody(
             val now = withFrameNanos { it }
             val delta = scrollDirection * speed * (now - last) / 1_000_000_000f
             last = now
-            if (delta != 0f && scrollState.scrollBy(delta) == 0f) break
+            if (delta != 0f) scrollState.scrollBy(delta)
         }
     }
 

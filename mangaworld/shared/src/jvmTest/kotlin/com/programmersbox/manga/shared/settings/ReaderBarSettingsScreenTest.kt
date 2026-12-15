@@ -549,4 +549,23 @@ class ReaderBarSettingsScreenTest {
         assertTrue(after < before - 50f, "before $before after $after")
     }
 
+    @Test
+    fun autoScrollResumesWhenTheListGrows() = runComposeUiTest {
+        val screen = show(initial = phoneDefault.copy(moreMenuOff = true))
+        fun countTop() = onNodeWithTag(ReaderBarSettingsTags.Count).fetchSemanticsNode().boundsInRoot.top
+        val rootHeight = onRoot().fetchSemanticsNode().size.height
+        val held = holdDragAt(Offset(center(barItem(ReaderBarItem.Previous, 0)).x, rootHeight - 10f))
+        mainClock.autoAdvance = false
+        // Long enough to reach the end of the list.
+        mainClock.advanceTimeBy(5000)
+        val atEnd = countTop()
+        // The More section opens, so there is more list to scroll into.
+        screen.layout = phoneDefault
+        mainClock.advanceTimeBy(2000)
+        val after = countTop()
+        held.performMouseInput { release() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(after < atEnd - 20f, "at end $atEnd after growing $after")
+    }
 }
