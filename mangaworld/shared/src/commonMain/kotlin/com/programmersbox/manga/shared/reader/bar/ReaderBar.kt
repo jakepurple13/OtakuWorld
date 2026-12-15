@@ -4,6 +4,7 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -311,8 +312,20 @@ fun ReaderBar(
                     ) {
                         islands.forEachIndexed { i, island ->
                             if (i > 0) Spacer(Modifier.width(IslandSpacing))
+                            // The drop slot's share grows in with the slot itself, so the island doesn't jump wide
+                            // while the slot is still opening; it goes at once when the slot closes.
+                            val placed = island.filterNot { it is Slot.Opening }
+                            val opening = island.size != placed.size
+                            val slotShare = remember { Animatable(0f) }
+                            LaunchedEffect(opening) {
+                                if (opening) {
+                                    slotShare.animateTo(ItemWidth.value + if (placed.isEmpty()) 0 else ItemSpacing)
+                                } else {
+                                    slotShare.snapTo(0f)
+                                }
+                            }
                             // Weighted by its natural width, so on a narrow screen both islands shrink alike.
-                            val natural = islandWidth(island, dividerWidth)
+                            val natural = islandWidth(placed, dividerWidth) + slotShare.value.dp
                             FloatingNavigationBar(
                                 modifier = surfaceModifier
                                     .weight(natural.value, fill = false)

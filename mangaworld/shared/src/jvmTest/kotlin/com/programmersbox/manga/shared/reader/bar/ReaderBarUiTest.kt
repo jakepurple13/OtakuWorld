@@ -329,4 +329,37 @@ class ReaderBarUiTest {
         }
     }
 
+    @Test
+    fun splitIslandGrowsWithTheOpeningSlot() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Next, ReaderBarItem.Gap, ReaderBarItem.Pages),
+            moreMenuOff = true, style = ReaderBarStyle.Split,
+        )
+        var open by mutableStateOf<Int?>(null)
+        setContent {
+            CompositionLocalProvider(LocalReducedMotionOverride provides true) {
+                MaterialExpressiveTheme {
+                    Box(Modifier.width(800.dp)) {
+                        ReaderBar(
+                            layout = layout, state = state, actions = ReaderBarActions(), showBlur = false, isAmoledMode = false,
+                            openSlotAt = open,
+                        )
+                    }
+                }
+            }
+        }
+        fun left() = onAllNodesWithTag(ReaderBarTags.Surface)[0].getUnclippedBoundsInRoot().let { it.right - it.left }
+        val closed = left()
+        mainClock.autoAdvance = false
+        open = 1
+        mainClock.advanceTimeByFrame()
+        mainClock.advanceTimeByFrame()
+        val early = left()
+        mainClock.autoAdvance = true
+        waitForIdle()
+        val opened = left()
+        assertTrue(opened - closed > 50.dp, "closed $closed opened $opened")
+        // Two frames in, the island has only started to grow rather than jumping to its full width.
+        assertTrue(early - closed < (opened - closed) / 2, "closed $closed early $early opened $opened")
+    }
 }
