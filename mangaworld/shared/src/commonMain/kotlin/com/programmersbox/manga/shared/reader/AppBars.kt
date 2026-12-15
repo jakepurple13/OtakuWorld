@@ -100,6 +100,7 @@ import com.programmersbox.manga.shared.reader.translate.onHold
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
 
 @OptIn(ExperimentalMaterial3Api::class)
 @ExperimentalAnimationApi
@@ -131,6 +132,8 @@ fun ReaderTopBar(
     /** Desktop: null hides the Bubbles toggle, else whether the bubble panel is open. */
     bubblePanelOpen: Boolean? = null,
     onBubblePanelClick: () -> Unit = {},
+    /** Actions the floating bar shows instead; skipped here. */
+    hidden: Set<ReaderBarItem> = emptySet(),
 ) {
     TopAppBar(
         windowInsets = windowInsets,
@@ -144,18 +147,18 @@ fun ReaderTopBar(
             )
         },
         actions = {
-            if (allowBookmark) {
+            if (allowBookmark && ReaderBarItem.Bookmark !in hidden) {
                 BookmarkToggle(
                     isBookmarked = isBookmarked,
                     onBookmarkClick = onBookmarkClick,
                 )
             }
-            if (onEditPageClick != null) {
+            if (onEditPageClick != null && ReaderBarItem.EditPage !in hidden) {
                 IconButton(
                     onClick = onEditPageClick,
                 ) { Icon(Icons.Default.Edit, contentDescription = "Edit page") }
             }
-            if (translateOn != null) {
+            if (translateOn != null && ReaderBarItem.Translate !in hidden) {
                 TranslateAnchor(popover = translateOptions) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         TranslateIconButton(
@@ -172,27 +175,33 @@ fun ReaderTopBar(
                     }
                 }
             }
-            if (compareOn != null) {
+            if (compareOn != null && ReaderBarItem.Compare !in hidden) {
                 IconToggleButton(
                     checked = compareOn,
                     onCheckedChange = { onCompareClick() },
                 ) { Icon(Icons.Default.Compare, contentDescription = "Compare original") }
             }
-            if (bubblePanelOpen != null) {
+            if (bubblePanelOpen != null && ReaderBarItem.Bubbles !in hidden) {
                 IconToggleButton(
                     checked = bubblePanelOpen,
                     onCheckedChange = { onBubblePanelClick() },
                 ) { Icon(Icons.Default.ChatBubbleOutline, contentDescription = "Bubbles") }
             }
-            IconButton(
-                onClick = onRefreshClick,
-            ) { Icon(Icons.Default.Refresh, null) }
-            IconButton(
-                onClick = onAddToDictionaryClick,
-            ) { Icon(Icons.Default.MenuBook, contentDescription = "Add to Dictionary") }
-            IconButton(
-                onClick = onSettingsClick,
-            ) { Icon(Icons.Default.Settings, null) }
+            if (ReaderBarItem.Reload !in hidden) {
+                IconButton(
+                    onClick = onRefreshClick,
+                ) { Icon(Icons.Default.Refresh, contentDescription = "Reload") }
+            }
+            if (ReaderBarItem.Dictionary !in hidden) {
+                IconButton(
+                    onClick = onAddToDictionaryClick,
+                ) { Icon(Icons.Default.MenuBook, contentDescription = "Add to Dictionary") }
+            }
+            if (ReaderBarItem.Settings !in hidden) {
+                IconButton(
+                    onClick = onSettingsClick,
+                ) { Icon(Icons.Default.Settings, contentDescription = "Settings") }
+            }
         },
         colors = TopAppBarDefaults.topAppBarColors(
             containerColor = if (showBlur) Color.Transparent else Color.Unspecified,
