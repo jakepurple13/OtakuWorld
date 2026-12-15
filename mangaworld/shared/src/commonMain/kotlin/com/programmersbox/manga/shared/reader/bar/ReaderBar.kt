@@ -62,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.mangasettings.ReaderBarAlign
@@ -210,6 +211,7 @@ private sealed interface Slot {
 private val ItemWidth = 58.dp
 private const val ItemSpacing = 8
 private const val BarPadding = 16
+private val IslandSpacing = 8.dp
 
 private fun islandWidth(slots: List<Slot>): Dp {
     val content = slots.sumOf { slot ->
@@ -303,9 +305,15 @@ fun ReaderBar(
                             else -> Arrangement.Center
                         },
                     ) {
-                        islands.forEach { island ->
+                        islands.forEachIndexed { i, island ->
+                            if (i > 0) Spacer(Modifier.width(IslandSpacing))
+                            // Weighted by its natural width, so on a narrow screen both islands shrink alike.
+                            val natural = islandWidth(island)
                             FloatingNavigationBar(
-                                modifier = surfaceModifier.width(islandWidth(island)).testTag(ReaderBarTags.Surface),
+                                modifier = surfaceModifier
+                                    .weight(natural.value, fill = false)
+                                    .width(natural)
+                                    .testTag(ReaderBarTags.Surface),
                                 shape = shape,
                                 containerColor = containerColor,
                                 contentColor = contentColor,
@@ -425,7 +433,7 @@ private class BarContent(
             },
             label = {
                 AnimatedVisibility(visible = !hideLabels) {
-                    Text(spec.shownLabel)
+                    Text(spec.shownLabel, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             },
             colors = colors,
@@ -458,19 +466,22 @@ private class BarContent(
 
             slot is Slot.Entry -> ToolbarItem(
                 specFor(slot.item, state, actions),
-                Modifier.animateBounds(scope).then(itemModifier(slot.index, slot.item))
+                Modifier.weight(1f, fill = false).animateBounds(scope).then(itemModifier(slot.index, slot.item))
                     .testTag(ReaderBarTags.item(slot.item, slot.index)),
             )
 
             else -> ToolbarItem(
                 ItemSpec("More", { Icon(Icons.Default.MoreVert, null) }, { onMenuOpenChange(true) }),
-                Modifier.animateBounds(scope).testTag(ReaderBarTags.More),
+                Modifier.weight(1f, fill = false).animateBounds(scope).testTag(ReaderBarTags.More),
                 anchor = { MoreAnchor() },
             )
         }
     }
 
-    /** The button with its label under it (icon-only with [hideLabels]); ~60dp wide, ~52dp without a label. */
+    /**
+     * The button with its label under it (icon-only with [hideLabels]); ~60dp wide, ~52dp without a label,
+     * narrower when the row's weight leaves less (a full bar on a phone).
+     */
     @Composable
     private fun ToolbarItem(spec: ItemSpec, modifier: Modifier, anchor: @Composable () -> Unit = {}) {
         Column(
@@ -481,7 +492,12 @@ private class BarContent(
         ) {
             Box { ToolbarButton(spec); anchor() }
             AnimatedVisibility(visible = !hideLabels) {
-                Text(spec.shownLabel, style = MaterialTheme.typography.labelSmall)
+                Text(
+                    spec.shownLabel,
+                    style = MaterialTheme.typography.labelSmall,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
         }
     }
