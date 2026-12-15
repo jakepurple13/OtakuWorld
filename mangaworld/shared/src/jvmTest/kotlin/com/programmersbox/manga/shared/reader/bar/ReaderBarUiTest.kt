@@ -362,4 +362,35 @@ class ReaderBarUiTest {
         // Two frames in, the island has only started to grow rather than jumping to its full width.
         assertTrue(early - closed < (opened - closed) / 2, "closed $closed early $early opened $opened")
     }
+
+    @Test
+    fun splitIslandShrinksAtOnceWhenTheSlotCloses() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Next, ReaderBarItem.Gap, ReaderBarItem.Pages),
+            moreMenuOff = true, style = ReaderBarStyle.Split,
+        )
+        var open by mutableStateOf<Int?>(null)
+        setContent {
+            CompositionLocalProvider(LocalReducedMotionOverride provides true) {
+                MaterialExpressiveTheme {
+                    Box(Modifier.width(800.dp)) {
+                        ReaderBar(
+                            layout = layout, state = state, actions = ReaderBarActions(), showBlur = false, isAmoledMode = false,
+                            openSlotAt = open,
+                        )
+                    }
+                }
+            }
+        }
+        fun left() = onAllNodesWithTag(ReaderBarTags.Surface)[0].getUnclippedBoundsInRoot().let { it.right - it.left }
+        val closed = left()
+        open = 1
+        waitForIdle()
+        mainClock.autoAdvance = false
+        open = null
+        mainClock.advanceTimeByFrame()
+        // The very first frame without the slot already drops its share.
+        assertEquals(closed, left())
+        mainClock.autoAdvance = true
+    }
 }

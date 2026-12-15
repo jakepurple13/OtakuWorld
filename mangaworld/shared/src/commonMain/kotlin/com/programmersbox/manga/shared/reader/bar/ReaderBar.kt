@@ -50,6 +50,7 @@ import androidx.compose.material3.contentColorFor
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -301,7 +302,8 @@ fun ReaderBar(
                     val gap = slots.indexOfFirst { it is Slot.Entry && it.item == ReaderBarItem.Gap }
                     val left = if (gap < 0) slots else slots.subList(0, gap)
                     val right = if (gap < 0) emptyList() else slots.subList(gap + 1, slots.size)
-                    val islands = listOf(left, right).filter { it.isNotEmpty() }
+                    // Keyed by side, so each island keeps its own state when the other comes or goes.
+                    val islands = listOf("left" to left, "right" to right).filter { it.second.isNotEmpty() }
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = when {
@@ -311,7 +313,7 @@ fun ReaderBar(
                             else -> Arrangement.Center
                         },
                     ) {
-                        islands.forEachIndexed { i, island ->
+                        islands.forEachIndexed { i, (side, island) -> key(side) {
                             if (i > 0) Spacer(Modifier.width(IslandSpacing))
                             // The drop slot's share grows in with the slot itself, so the island doesn't jump wide
                             // while the slot is still opening; it goes at once when the slot closes.
@@ -325,8 +327,9 @@ fun ReaderBar(
                                     slotShare.snapTo(0f)
                                 }
                             }
-                            // Weighted by its natural width, so on a narrow screen both islands shrink alike.
-                            val natural = islandWidth(placed, dividerWidth) + slotShare.value.dp
+                            // Weighted by its natural width, so on a narrow screen both islands shrink alike. A closing
+                            // slot's share drops at once, before the snap below has run.
+                            val natural = islandWidth(placed, dividerWidth) + (if (opening) slotShare.value else 0f).dp
                             FloatingNavigationBar(
                                 modifier = surfaceModifier
                                     .weight(natural.value, fill = false)
@@ -338,7 +341,7 @@ fun ReaderBar(
                                 height = height,
                                 fillWidth = false,
                             ) { island.forEach { content.BarSlot(this, scope, it) } }
-                        }
+                        } }
                     }
                 }
 
