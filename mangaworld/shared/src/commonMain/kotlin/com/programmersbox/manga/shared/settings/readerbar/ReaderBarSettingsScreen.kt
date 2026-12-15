@@ -328,8 +328,8 @@ private fun ReaderBarEditorBody(
     val haptics = LocalHapticFeedback.current
     val pickUp = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
     SideEffect {
-        drag.counts[DragZone.Bar] = layout.items.size
-        drag.counts[DragZone.More] = if (layout.moreMenuOff) 0 else layout.more.size
+        drag.setCount(DragZone.Bar, layout.items.size)
+        drag.setCount(DragZone.More, if (layout.moreMenuOff) 0 else layout.more.size)
     }
     val hover by remember {
         derivedStateOf {

@@ -46,6 +46,29 @@ import kotlin.test.assertEquals
 class ReaderBarFollowUpTest {
 
 
+    @Test
+    fun hoverSeesBoundsRegisteredWithoutPointerMoves() = runComposeUiTest {
+        val drag = BarDragState()
+        val source = DragSource(ReaderBarItem.Bookmark, DragZone.Available, 0)
+        drag.dragging = source
+        drag.pointer = Offset(150f, 10f)
+        setContent {
+            val target by remember { derivedStateOf { drag.dropTarget(source) } }
+            Text("${target.zone?.name ?: "none"} ${target.index}")
+        }
+        onNodeWithText("none 0").assertExists()
+
+        // A zone appears under a still pointer.
+        runOnIdle {
+            drag.setCount(DragZone.Bar, 1)
+            drag.registerZone(DragZone.Bar, Rect(0f, 0f, 200f, 20f))
+        }
+        onNodeWithText("Bar 0").assertExists()
+
+        // An item's bounds land left of the pointer.
+        runOnIdle { drag.registerItem(DragZone.Bar, 0, Rect(0f, 0f, 100f, 20f)) }
+        onNodeWithText("Bar 1").assertExists()
+    }
 
     @Test
     fun barLayoutCollectsOnceAcrossRecompositions() = runComposeUiTest {

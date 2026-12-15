@@ -6,7 +6,9 @@ import androidx.compose.foundation.gestures.awaitLongPressOrCancellation
 import androidx.compose.foundation.gestures.awaitTouchSlopOrCancellation
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.snapshots.SnapshotStateMap
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
@@ -89,16 +91,24 @@ class BarDragState {
     /** Centre of the slot the hovered drop opens, reported by the slot itself; where the ghost settles. */
     internal var slotCentre: Offset? = null
 
-    /** Items in each drop zone's list; registered bounds past this are stale. */
-    internal val counts = mutableMapOf<DragZone, Int>()
+    // Snapshot maps, so a hover derived from them follows bounds that change without the pointer moving.
+    // Writes only happen on a real change, so a layout pass with the same bounds invalidates nothing.
 
-    private val zones = mutableMapOf<DragZone, Rect>()
-    private val items = mutableMapOf<DragZone, MutableMap<Int, Rect>>()
+    /** Items in each drop zone's list; registered bounds past this are stale. Set through [setCount]. */
+    internal val counts: Map<DragZone, Int> get() = countMap
+    private val countMap = mutableStateMapOf<DragZone, Int>()
+
+    private val zones = mutableStateMapOf<DragZone, Rect>()
+    private val items = mutableStateMapOf<DragZone, SnapshotStateMap<Int, Rect>>()
+
+    internal fun setCount(zone: DragZone, count: Int) {
+        if (countMap[zone] != count) countMap[zone] = count
+    }
 
     fun zoneAt(p: Offset): DragZone? = zones.entries.firstOrNull { it.value.contains(p) }?.key
 
     fun registerZone(zone: DragZone, bounds: Rect) {
-        zones[zone] = bounds
+        if (zones[zone] != bounds) zones[zone] = bounds
     }
 
     fun unregisterZone(zone: DragZone) {
@@ -106,7 +116,8 @@ class BarDragState {
     }
 
     fun registerItem(zone: DragZone, index: Int, bounds: Rect) {
-        items.getOrPut(zone) { mutableMapOf() }[index] = bounds
+        val zoneItems = items.getOrPut(zone) { mutableStateMapOf() }
+        if (zoneItems[index] != bounds) zoneItems[index] = bounds
     }
 
     fun itemBounds(zone: DragZone, index: Int): Rect? = items[zone]?.get(index)
