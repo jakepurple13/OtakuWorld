@@ -80,6 +80,7 @@ import com.programmersbox.kmpuiviews.utils.ComposableUtils
 import com.programmersbox.manga.shared.reader.bar.BarFullMessageKey
 import com.programmersbox.manga.shared.reader.bar.ReaderBar
 import com.programmersbox.manga.shared.reader.bar.ReaderBarActions
+import com.programmersbox.manga.shared.reader.bar.ReaderBarEditor
 import com.programmersbox.manga.shared.reader.bar.ReaderBarSetting
 import com.programmersbox.manga.shared.reader.bar.ReaderBarState
 import com.programmersbox.manga.shared.reader.rememberCurrentReaderBarDevice
@@ -185,7 +186,7 @@ fun ReaderSettings(
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class, ExperimentalAnimationApi::class)
 @Composable
-private fun ReaderSettings(
+internal fun ReaderSettings(
     imageLoaderType: ImageLoaderType,
     /** Null while loading: the bar previews wait for it instead of flashing the default. */
     barLayout: ReaderBarLayout?,
@@ -216,6 +217,7 @@ private fun ReaderSettings(
                         onSettingsClick = {},
                         showBlur = false,
                         isBookmarked = false,
+                        hidden = ReaderBarEditor.hiddenFromTopBar(barLayout),
                     )
                 }
             }
@@ -231,7 +233,8 @@ private fun ReaderSettings(
                         pages = 13,
                         previousEnabled = true,
                         nextEnabled = true,
-                        translateOn = null,
+                        // Non-null, so a layout holding Translate shows it.
+                        translateOn = false,
                     ),
                     actions = ReaderBarActions(),
                     showBlur = false,

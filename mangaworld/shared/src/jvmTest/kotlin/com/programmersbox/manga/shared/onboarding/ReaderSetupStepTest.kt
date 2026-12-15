@@ -10,6 +10,7 @@ import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -26,6 +27,7 @@ import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.rememberOnboardingScope
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.manga.shared.reader.bar.ReaderBarTags
 import com.programmersbox.manga.shared.settings.workingImageLoaders
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
@@ -120,6 +122,17 @@ class ReaderSetupStepTest {
         waitUntil(timeoutMillis = 5_000) { messages.isNotEmpty() }
         assertEquals(listOf("Bar is full (6 max)"), messages)
         assertEquals(full, runBlocking { h.readerBarLayout(device).first() })
+    }
+
+    @Test
+    fun previewShowsTranslateWhenLayoutHoldsIt() = runComposeUiTest {
+        val h = handling()
+        val layout = ReaderBarLayout(items = listOf(ReaderBarItem.Previous, ReaderBarItem.Translate), moreMenuOff = true)
+        runBlocking { h.updateReaderBarLayout(ReaderBarDevice.Desktop) { layout } }
+        show(h)
+        waitUntil(timeoutMillis = 5_000) {
+            onAllNodesWithTag(ReaderBarTags.item(ReaderBarItem.Translate, 1)).fetchSemanticsNodes().isNotEmpty()
+        }
     }
 
     @Test

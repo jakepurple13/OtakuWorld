@@ -405,7 +405,8 @@ private fun ReaderPreview(
                         pages = 24,
                         previousEnabled = true,
                         nextEnabled = true,
-                        translateOn = null,
+                        // Non-null, so a layout holding Translate shows it.
+                        translateOn = false,
                     ),
                     actions = ReaderBarActions(),
                     showBlur = false,
