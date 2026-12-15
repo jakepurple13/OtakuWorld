@@ -468,7 +468,8 @@ private fun ReadViewContent(
     }
 
     val platformActions = rememberReaderPlatformActions()
-    val barDevice = readerBarDevice(LocalWindowSizeClass.current.widthSizeClass, platformActions.barDevices)
+    val windowSizeClass = LocalWindowSizeClass.current
+    val barDevice = readerBarDevice(windowSizeClass.widthSizeClass, windowSizeClass.heightSizeClass, platformActions.barDevices)
     val barLayout by mangaSettingsHandling.rememberReaderBarLayout(barDevice)
     val optionsAnchor = translateOptionsAnchor(barLayout, translateOnTopBar = platformActions.translateInToolbar)
 

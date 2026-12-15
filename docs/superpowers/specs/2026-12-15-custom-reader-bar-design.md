@@ -95,8 +95,9 @@ A `ReaderBarEditor` object of pure functions over `ReaderBarLayout`:
 ## Which layout the reader uses
 
 New `ReaderPlatformActions.barDevices: List<ReaderBarDevice>`: Android `[Phone, Tablet]`,
-desktop `[Desktop]`. On Android the reader picks by `LocalWindowSizeClass`: Compact width is
-Phone, Medium and Expanded are Tablet, so a foldable switches when opened. Desktop is always
+desktop `[Desktop]`. On Android the reader picks by `LocalWindowSizeClass`: a Compact width or a
+Compact height is Phone (so a phone in landscape keeps the Phone layout); anything else is
+Tablet, so a foldable switches when opened. Desktop is always
 Desktop, at any window size. The editor's device picker lists `barDevices` and starts on the
 one in use; with one entry it shows a label instead of the picker.
 

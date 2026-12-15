@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared.reader.bar
 
+import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.programmersbox.datastore.mangasettings.ReaderBarAlign
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Bookmark
@@ -67,8 +68,16 @@ fun readerBarPresets(device: ReaderBarDevice, hidePages: Boolean): List<ReaderBa
     ).map { it.copy(layout = it.layout.normalized()) }
 }
 
-/** The device whose layout applies at [width]; [devices] is what the platform offers. */
-fun readerBarDevice(width: WindowWidthSizeClass, devices: List<ReaderBarDevice>): ReaderBarDevice {
-    val wanted = if (width == WindowWidthSizeClass.Compact) ReaderBarDevice.Phone else ReaderBarDevice.Tablet
+/**
+ * The device whose layout applies at [width] by [height]; [devices] is what the platform offers.
+ * A Compact side in either direction is a phone (so a landscape phone stays Phone).
+ */
+fun readerBarDevice(
+    width: WindowWidthSizeClass,
+    height: WindowHeightSizeClass,
+    devices: List<ReaderBarDevice>,
+): ReaderBarDevice {
+    val phone = width == WindowWidthSizeClass.Compact || height == WindowHeightSizeClass.Compact
+    val wanted = if (phone) ReaderBarDevice.Phone else ReaderBarDevice.Tablet
     return if (wanted in devices) wanted else devices.first()
 }

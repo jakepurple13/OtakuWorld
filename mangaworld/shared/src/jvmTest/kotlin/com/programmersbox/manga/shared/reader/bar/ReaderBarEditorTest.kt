@@ -1,5 +1,6 @@
 package com.programmersbox.manga.shared.reader.bar
 
+import androidx.compose.material3.windowsizeclass.WindowHeightSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Bookmark
 import com.programmersbox.datastore.mangasettings.ReaderBarItem.Bubbles
@@ -125,11 +126,20 @@ class ReaderBarEditorTest {
     }
 
     @Test
-    fun deviceForWidthClass() {
+    fun deviceForWindowSizeClass() {
         val android = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet)
-        assertEquals(ReaderBarDevice.Phone, readerBarDevice(WindowWidthSizeClass.Compact, android))
-        assertEquals(ReaderBarDevice.Tablet, readerBarDevice(WindowWidthSizeClass.Medium, android))
-        assertEquals(ReaderBarDevice.Tablet, readerBarDevice(WindowWidthSizeClass.Expanded, android))
-        assertEquals(ReaderBarDevice.Desktop, readerBarDevice(WindowWidthSizeClass.Compact, listOf(ReaderBarDevice.Desktop)))
+        // Portrait phone.
+        assertEquals(ReaderBarDevice.Phone, readerBarDevice(WindowWidthSizeClass.Compact, WindowHeightSizeClass.Medium, android))
+        // Landscape phone: Medium width but Compact height stays Phone.
+        assertEquals(ReaderBarDevice.Phone, readerBarDevice(WindowWidthSizeClass.Medium, WindowHeightSizeClass.Compact, android))
+        assertEquals(ReaderBarDevice.Phone, readerBarDevice(WindowWidthSizeClass.Expanded, WindowHeightSizeClass.Compact, android))
+        // Unfolded foldable.
+        assertEquals(ReaderBarDevice.Tablet, readerBarDevice(WindowWidthSizeClass.Medium, WindowHeightSizeClass.Medium, android))
+        assertEquals(ReaderBarDevice.Tablet, readerBarDevice(WindowWidthSizeClass.Expanded, WindowHeightSizeClass.Expanded, android))
+        // Desktop at any size.
+        assertEquals(
+            ReaderBarDevice.Desktop,
+            readerBarDevice(WindowWidthSizeClass.Compact, WindowHeightSizeClass.Compact, listOf(ReaderBarDevice.Desktop))
+        )
     }
 }

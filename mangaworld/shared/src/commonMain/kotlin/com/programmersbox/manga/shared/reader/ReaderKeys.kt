@@ -144,10 +144,12 @@ internal expect fun rememberReaderPlatformActions(): ReaderPlatformActions
 /** Devices whose bar layouts the platform offers; [ReaderPlatformActions.barDevices] without needing a reader window. */
 internal expect val platformBarDevices: List<ReaderBarDevice>
 
-/** The device whose bar layout applies at the current window width on this platform. */
+/** The device whose bar layout applies at the current window size on this platform. */
 @Composable
-internal fun rememberCurrentReaderBarDevice(): ReaderBarDevice =
-    readerBarDevice(LocalWindowSizeClass.current.widthSizeClass, platformBarDevices)
+internal fun rememberCurrentReaderBarDevice(): ReaderBarDevice {
+    val sizeClass = LocalWindowSizeClass.current
+    return readerBarDevice(sizeClass.widthSizeClass, sizeClass.heightSizeClass, platformBarDevices)
+}
 
 /** Whether the current device's bar layout holds Pages (bar or More), and a setter that edits that layout. */
 internal class PagesInBar(val shown: Boolean, val set: (Boolean) -> Unit)

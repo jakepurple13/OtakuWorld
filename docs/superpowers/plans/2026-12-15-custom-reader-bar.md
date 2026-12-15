@@ -15,7 +15,7 @@
 - Bar cap: **6** counted items. `Gap` and `Divider` never count.
 - At most **one Gap** per layout; any number of Dividers. Neither may be in `more`.
 - `moreMenuOff = true` means no ⋯ and an empty `more`.
-- Devices: Android app = `[Phone, Tablet]` (Compact width = Phone, Medium/Expanded = Tablet); desktop app = `[Desktop]` at any size.
+- Devices: Android app = `[Phone, Tablet]` (Compact width or Compact height = Phone, else Tablet); desktop app = `[Desktop]` at any size.
 - Default layout: `[Previous, Next, Chapters, Pages, Translate]`; minus `Pages` when `hidePageNumberInBar`; minus `Translate` on Desktop. The Default preset and Reset return exactly the default for that device.
 - Presets: Default, Minimal, Divided, Translator, Split, Right hand, Left hand (contents as in the mockup's `PRESETS`).
 - An item on the bar or (More on) in `more` is not shown in the top bar.
