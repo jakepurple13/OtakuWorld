@@ -80,6 +80,9 @@ class BarDragState {
     var dragging: DragSource? by mutableStateOf(null)
     var pointer: Offset by mutableStateOf(Offset.Zero)
 
+    /** True from a drop until its ghost has landed and faded; no new pickup starts meanwhile. */
+    var dropping: Boolean by mutableStateOf(false)
+
     /** Where the screen's root Box sits, so the ghost can be drawn inside it. */
     internal var origin: Offset by mutableStateOf(Offset.Zero)
 
@@ -136,12 +139,14 @@ fun Modifier.barDraggable(
     .pointerInput(source) {
         awaitEachGesture {
             val down = awaitFirstDown(requireUnconsumed = false)
-            if (state.dragging != null) return@awaitEachGesture
+            if (state.dragging != null || state.dropping) return@awaitEachGesture
             val start = if (down.type == PointerType.Mouse) {
                 awaitTouchSlopOrCancellation(down.id) { change, _ -> change.consume() }
             } else {
                 awaitLongPressOrCancellation(down.id)
             } ?: return@awaitEachGesture
+            // The last drop may have started landing during the long press.
+            if (state.dragging != null || state.dropping) return@awaitEachGesture
             // From the item's current bounds, since neighbours opening a slot can shift the item mid-drag.
             fun rootOf(local: Offset) = (state.itemBounds(source.zone, source.index)?.topLeft ?: Offset.Zero) + local
             state.pointer = rootOf(start.position)

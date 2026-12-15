@@ -1,6 +1,14 @@
 package com.programmersbox.manga.shared.settings
 
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import com.programmersbox.manga.shared.settings.readerbar.BarDragState
+import com.programmersbox.manga.shared.settings.readerbar.DragSource
+import com.programmersbox.manga.shared.settings.readerbar.DragZone
+import com.programmersbox.manga.shared.settings.readerbar.barDraggable
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialExpressiveTheme
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
@@ -356,6 +364,38 @@ class ReaderBarSettingsScreenTest {
         waitForIdle()
         onNodeWithText("Reset").assertIsEnabled()
         onNodeWithTag(ReaderBarSettingsTags.Count).assertExists()
+    }
+
+    @Test
+    fun noPickupWhileTheLastDropLands() = runComposeUiTest {
+        val drag = BarDragState()
+        val drops = mutableListOf<DragSource>()
+        val source = DragSource(ReaderBarItem.Bookmark, DragZone.Available, 0)
+        setContent {
+            Box(Modifier.size(200.dp)) {
+                Box(Modifier.size(40.dp).testTag("chip").barDraggable(drag, source, onDrop = { s, _, _ -> drops += s }))
+            }
+        }
+        fun dragChip() = onNodeWithTag("chip").performMouseInput {
+            moveTo(center)
+            press()
+            moveTo(center + Offset(30f, 0f))
+            moveTo(center + Offset(120f, 0f))
+            release()
+        }
+
+        // The last drop is still landing: a new drag never picks up.
+        drag.dropping = true
+        dragChip()
+        waitForIdle()
+        assertEquals(null, drag.dragging)
+        assertEquals(emptyList(), drops)
+
+        // Once it has landed, the same drag picks up and drops.
+        drag.dropping = false
+        dragChip()
+        waitForIdle()
+        assertEquals(listOf(source), drops)
     }
 
     @Test

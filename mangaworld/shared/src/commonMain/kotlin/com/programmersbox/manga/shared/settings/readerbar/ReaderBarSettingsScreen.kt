@@ -361,6 +361,7 @@ private fun ReaderBarEditorBody(
         val preview = dropOutcome(layout, source, zone, index)
         val changes = !preview.full && preview.layout != layout
         val slotCentre = drag.slotCentre.takeIf { shown?.slot != null }
+        drag.dropping = true
         scope.launch {
             if (preview.full) refuse()
             settle.snapTo(drag.pointer)
@@ -375,7 +376,7 @@ private fun ReaderBarEditorBody(
             landing = null
             settling = false
             ghostAlpha.snapTo(1f)
-        }
+        }.invokeOnCompletion { drag.dropping = false }
     }
 
     val onDrop: (DragSource, DragZone?, Int) -> Unit = ::drop
