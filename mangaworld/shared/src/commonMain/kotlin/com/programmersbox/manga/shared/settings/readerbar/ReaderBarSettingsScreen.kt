@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowCircleLeft
 import androidx.compose.material.icons.filled.ArrowCircleRight
@@ -418,9 +417,10 @@ private fun ReaderBarEditorBody(
                             .graphicsLayer { translationX = shake.value.dp.toPx() },
                         openSlotAt = hover?.slot?.takeIf { it.zone == DragZone.Bar }?.let { it.before ?: layout.items.size },
                         slotModifier = Modifier.onGloballyPositioned { drag.slotCentre = it.unclippedBoundsInRoot().center },
+                        // A wider, invisible hit area so the 1dp Divider line can be grabbed.
+                        dividerWidth = 24.dp,
                         itemModifier = { index, item ->
-                            // A wider, invisible hit area so the 1dp Divider can be grabbed.
-                            (if (item == ReaderBarItem.Divider) Modifier.widthIn(min = 24.dp) else Modifier)
+                            Modifier
                                 .barDraggable(drag, DragSource(item, DragZone.Bar, index), pickUp, onDrop)
                                 .semantics {
                                     customActions = buildList {

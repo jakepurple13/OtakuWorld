@@ -213,11 +213,12 @@ private const val ItemSpacing = 8
 private const val BarPadding = 16
 private val IslandSpacing = 8.dp
 
-private fun islandWidth(slots: List<Slot>): Dp {
+/** [dividerWidth]: what a Divider takes, so an editor's wider grab area doesn't squeeze the island's items. */
+private fun islandWidth(slots: List<Slot>, dividerWidth: Dp): Dp {
     val content = slots.sumOf { slot ->
-        if (slot is Slot.Entry && slot.item == ReaderBarItem.Divider) 1 else ItemWidth.value.toInt()
+        (if (slot is Slot.Entry && slot.item == ReaderBarItem.Divider) dividerWidth else ItemWidth).value.toDouble()
     }
-    return (content + ItemSpacing * (slots.size - 1).coerceAtLeast(0) + BarPadding).dp
+    return content.dp + (ItemSpacing * (slots.size - 1).coerceAtLeast(0) + BarPadding).dp
 }
 
 /** The corners each bar surface uses; callers clip blur to the same shape. */
@@ -244,6 +245,8 @@ fun ReaderBar(
     openSlotAt: Int? = null,
     /** Applied to the open slot. */
     slotModifier: Modifier = Modifier,
+    /** How wide a Divider sits on the bar; the editor widens it into a grab area. */
+    dividerWidth: Dp = 1.dp,
 ) {
     val moreItems = layout.more.filter { !it.isSeparator && it.applies(state) }
     val slots = buildList {
@@ -277,6 +280,7 @@ fun ReaderBar(
         contentColor = contentColor,
         itemModifier = itemModifier,
         slotModifier = slotModifier,
+        dividerWidth = dividerWidth,
     )
 
     LookaheadScope {
@@ -308,7 +312,7 @@ fun ReaderBar(
                         islands.forEachIndexed { i, island ->
                             if (i > 0) Spacer(Modifier.width(IslandSpacing))
                             // Weighted by its natural width, so on a narrow screen both islands shrink alike.
-                            val natural = islandWidth(island)
+                            val natural = islandWidth(island, dividerWidth)
                             FloatingNavigationBar(
                                 modifier = surfaceModifier
                                     .weight(natural.value, fill = false)
@@ -356,6 +360,7 @@ private class BarContent(
     val contentColor: Color,
     val itemModifier: @Composable (index: Int, item: ReaderBarItem) -> Modifier,
     val slotModifier: Modifier,
+    val dividerWidth: Dp,
 ) {
     /** Translate in More: ⋯ carries the translate options popover, as 文A does on the bar. */
     private val translateInMore = ReaderBarItem.Translate in moreItems
@@ -372,9 +377,9 @@ private class BarContent(
     fun BarSlot(row: RowScope, scope: LookaheadScope, slot: Slot) = with(row) {
         when {
             slot is Slot.Entry && slot.item == ReaderBarItem.Gap -> Spacer(Modifier.weight(1f).then(itemModifier(slot.index, slot.item)))
-            // The line sits centred in a box as wide as the line, unless [itemModifier] widens it (the editor's hit area).
+            // The line sits centred in a box [dividerWidth] wide (wider in the editor, as a hit area).
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
-                Modifier.animateBounds(scope).fillMaxHeight().then(itemModifier(slot.index, slot.item)),
+                Modifier.animateBounds(scope).fillMaxHeight().width(dividerWidth).then(itemModifier(slot.index, slot.item)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.width(1.dp).fillMaxHeight(0.4f).background(MaterialTheme.colorScheme.outlineVariant))
@@ -451,7 +456,7 @@ private class BarContent(
                 Spacer(Modifier.animateBounds(scope).width(20.dp).then(itemModifier(slot.index, slot.item)))
 
             slot is Slot.Entry && slot.item == ReaderBarItem.Divider -> Box(
-                Modifier.animateBounds(scope).then(itemModifier(slot.index, slot.item)),
+                Modifier.animateBounds(scope).width(dividerWidth).then(itemModifier(slot.index, slot.item)),
                 contentAlignment = Alignment.Center,
             ) {
                 Box(Modifier.width(1.dp).height(24.dp).background(MaterialTheme.colorScheme.outlineVariant))

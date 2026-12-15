@@ -35,6 +35,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import kotlin.test.assertEquals
+import androidx.compose.ui.unit.Dp
+import kotlin.math.abs
 
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
 class ReaderBarUiTest {
@@ -297,4 +299,34 @@ class ReaderBarUiTest {
         waitForIdle()
         onNodeWithText("options-popover", useUnmergedTree = true).assertExists()
     }
+
+    private fun androidx.compose.ui.test.ComposeUiTest.width(tag: String): Dp =
+        onNodeWithTag(tag).getUnclippedBoundsInRoot().let { it.right - it.left }
+
+    @Test
+    fun splitIslandMakesRoomForAWideDivider() = runComposeUiTest {
+        val layout = ReaderBarLayout(
+            items = listOf(ReaderBarItem.Previous, ReaderBarItem.Divider, ReaderBarItem.Next, ReaderBarItem.Gap, ReaderBarItem.Pages),
+            moreMenuOff = true, style = ReaderBarStyle.Split,
+        )
+        setContent {
+            CompositionLocalProvider(LocalReducedMotionOverride provides true) {
+                MaterialExpressiveTheme {
+                    Box(Modifier.width(800.dp)) {
+                        ReaderBar(
+                            layout = layout, state = state, actions = ReaderBarActions(), showBlur = false, isAmoledMode = false,
+                            dividerWidth = 24.dp,
+                        )
+                    }
+                }
+            }
+        }
+        // The left island holds the 24dp divider, yet its items are as wide as the right island's.
+        val pages = width(ReaderBarTags.item(ReaderBarItem.Pages, 4))
+        listOf(ReaderBarTags.item(ReaderBarItem.Previous, 0), ReaderBarTags.item(ReaderBarItem.Next, 2)).forEach { tag ->
+            val w = width(tag)
+            assertTrue(abs((w - pages).value) < 1f, "$tag is $w, Pages is $pages")
+        }
+    }
+
 }
