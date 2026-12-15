@@ -1,12 +1,15 @@
 package com.programmersbox.mangasettings
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.collectAsState
 import androidx.datastore.core.DataStore
 import com.programmersbox.datastore.GenericSerializer
 import com.programmersbox.datastore.ProtoStoreHandler
 import com.programmersbox.datastore.mangasettings.ImageLoaderType
 import com.programmersbox.datastore.mangasettings.MangaSettings
 import com.programmersbox.datastore.mangasettings.PageIndicatorStyle
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
 import com.programmersbox.datastore.mangasettings.ReaderType
 import com.programmersbox.datastore.rememberPreference
 import kotlinx.coroutines.flow.Flow
@@ -95,6 +98,24 @@ class MangaNewSettingsHandling(
         update = { copy(hidePageNumberInBar = !it) },
         defaultValue = true
     )
+
+    fun readerBarLayout(device: ReaderBarDevice): Flow<ReaderBarLayout> =
+        all.map { it.readerBarLayout(device) }
+
+    @Composable
+    fun rememberReaderBarLayout(device: ReaderBarDevice): State<ReaderBarLayout> =
+        readerBarLayout(device).collectAsState(initial = defaultReaderBarLayout(device, hidePages = false))
+
+    suspend fun updateReaderBarLayout(device: ReaderBarDevice, transform: (ReaderBarLayout) -> ReaderBarLayout) {
+        preferences.updateData { settings ->
+            val updated = transform(settings.readerBarLayout(device))
+            when (device) {
+                ReaderBarDevice.Phone -> settings.copy(phoneBar = updated)
+                ReaderBarDevice.Tablet -> settings.copy(tabletBar = updated)
+                ReaderBarDevice.Desktop -> settings.copy(desktopBar = updated)
+            }
+        }
+    }
 
     val hasMigrated = ProtoStoreHandler(
         preferences = preferences,

@@ -18,6 +18,32 @@ message MangaSettings {
   PageIndicatorStyle pageIndicatorStyle = 13;
   // Inverted so the proto3 default (false) keeps the Pages item in the floating bar.
   bool hidePageNumberInBar = 14;
+  // Unset (null) = the default layout for that device.
+  ReaderBarLayout phoneBar = 15;
+  ReaderBarLayout tabletBar = 16;
+  ReaderBarLayout desktopBar = 17;
+}
+
+enum ReaderBarItem {
+  Previous = 0; Next = 1; Chapters = 2; Pages = 3; Translate = 4;
+  Bookmark = 5; PageGrid = 6; Settings = 7; EditPage = 8; Compare = 9;
+  Bubbles = 10; Reload = 11; Dictionary = 12; Exit = 13; Gap = 14; Divider = 15;
+}
+enum ReaderBarStyle { Bar = 0; Toolbar = 1; Split = 2; }
+// PillShape, not Pill: proto enum constants must be unique across the file (PageIndicatorStyle.Pill).
+enum ReaderBarShape { PillShape = 0; Soft = 1; Square = 2; }
+enum ReaderBarAlign { Center = 0; Start = 1; End = 2; }
+
+message ReaderBarLayout {
+  repeated ReaderBarItem items = 1;
+  repeated ReaderBarItem more = 2;
+  // Inverted so the proto3 default (false) keeps the More menu on.
+  bool moreMenuOff = 3;
+  ReaderBarStyle style = 4;
+  bool hideLabels = 5;
+  ReaderBarShape shape = 6;
+  bool compact = 7;
+  ReaderBarAlign align = 8;
 }
 
 enum ImageLoaderType {
