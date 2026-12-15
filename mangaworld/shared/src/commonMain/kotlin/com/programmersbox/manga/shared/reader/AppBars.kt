@@ -577,12 +577,14 @@ fun FloatingBottomBar(
 }
 
 @Composable
-private fun FloatingNavigationBar(
+internal fun FloatingNavigationBar(
     modifier: Modifier = Modifier,
     shape: Shape = MaterialTheme.shapes.extraLarge,
     containerColor: Color = NavigationBarDefaults.containerColor,
     contentColor: Color = MaterialTheme.colorScheme.contentColorFor(containerColor),
     tonalElevation: Dp = NavigationBarDefaults.Elevation,
+    height: Dp = 80.dp,
+    fillWidth: Boolean = true,
     content: @Composable RowScope.() -> Unit,
 ) {
     Surface(
@@ -605,8 +607,8 @@ private fun FloatingNavigationBar(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             modifier = Modifier
                 .padding(horizontal = 8.dp)
-                .fillMaxWidth()
-                .height(80.dp)
+                .then(if (fillWidth) Modifier.fillMaxWidth() else Modifier)
+                .height(height)
                 .selectableGroup(),
             content = content,
         )
