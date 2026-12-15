@@ -36,9 +36,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowCircleLeft
 import androidx.compose.material.icons.filled.ArrowDropDown
-import androidx.compose.material.icons.filled.ArrowCircleRight
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Compare
@@ -60,8 +58,6 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBarDefaults
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -75,21 +71,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.takeOrElse
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
-import com.programmersbox.manga.shared.reader.translate.Lemon
-import com.programmersbox.manga.shared.reader.translate.OnLemon
-import com.programmersbox.manga.shared.reader.translate.TRANSLATE_BUTTON_TAG
-import com.programmersbox.manga.shared.reader.translate.TRANSLATE_LABEL
 import com.programmersbox.manga.shared.reader.translate.TranslateAnchor
 import com.programmersbox.manga.shared.reader.translate.TranslateIconButton
 import com.programmersbox.manga.shared.reader.translate.onHold
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.font.FontWeight
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
 
 @OptIn(ExperimentalMaterial3Api::class)
