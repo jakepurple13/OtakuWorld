@@ -462,5 +462,12 @@ class ReaderBarSettingsScreenTest {
     }
 
 
+    @Test
+    fun addToBarActionOverflowsLikeATap() = runComposeUiTest {
+        val screen = show(initial = sixItems)
+        customAction(chip(ReaderBarItem.Settings), "Add to bar")
+        assertTrue(ReaderBarItem.Settings in screen.stored.more)
+        assertEquals(listOf("Bar is full, Settings went to More"), screen.messages)
+    }
 
 }

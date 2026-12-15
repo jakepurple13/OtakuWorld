@@ -520,13 +520,13 @@ private fun ReaderBarEditorBody(
                     modifier = Modifier.onGloballyPositioned { drag.registerZone(DragZone.Available, it.boundsInRoot()) },
                 ) {
                     ReaderBarEditor.available(layout, editPageSupported, translateToolsSupported).forEachIndexed { index, item ->
+                        // The action does what a tap does: a full bar sends the item to More, with the same message.
+                        val addToBar = { edit(item) { ReaderBarEditor.tapAdd(it, item) } }
                         ItemChip(
                             item = item,
-                            onClick = { edit(item) { ReaderBarEditor.tapAdd(it, item) } },
+                            onClick = addToBar,
                             actions = buildList {
-                                add(action("Add to bar") {
-                                    edit { ReaderBarEditor.insert(it, item, BarZone.Bar, it.items.size) }
-                                })
+                                add(action("Add to bar", addToBar))
                                 if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
                                     edit { ReaderBarEditor.insert(it, item, BarZone.More, it.more.size) }
                                 })
