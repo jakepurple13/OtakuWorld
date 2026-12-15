@@ -25,6 +25,8 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -139,6 +141,7 @@ data object ReaderBarSettingsRoute : NavKey
 object ReaderBarSettingsTags {
     const val Count = "rb_count"
     const val MoreSwitch = "rb_more_switch"
+    const val Ghost = "rb_ghost"
     fun chip(i: ReaderBarItem) = "rb_chip_${i.name}"
     fun device(d: ReaderBarDevice) = "rb_device_${d.name}"
     fun preset(n: String) = "rb_preset_$n"
@@ -231,6 +234,8 @@ internal fun ReaderBarSettingsContent(
     editPageSupported: Boolean,
     translateToolsSupported: Boolean,
     hidePages: Boolean,
+    /** What covers the list's bottom (the system nav bar); a drag scrolls from just above it. */
+    bottomInsets: WindowInsets = WindowInsets.navigationBars,
 ) {
     val scope = rememberCoroutineScope()
     val scrollState = rememberScrollState()
@@ -272,6 +277,7 @@ internal fun ReaderBarSettingsContent(
                 hidePages = hidePages,
                 scrollState = scrollState,
                 viewportTop = { viewportTop },
+                bottomInsets = bottomInsets,
             )
         }
     }
@@ -292,6 +298,8 @@ private fun ReaderBarEditorBody(
     scrollState: ScrollState,
     /** Root y where the list's visible part starts (under the top bar). */
     viewportTop: () -> Float,
+    /** What covers the list's bottom (the system nav bar), so the bottom scroll zone sits just above it. */
+    bottomInsets: WindowInsets,
 ) {
     val scope = rememberCoroutineScope()
     val shake = remember { Animatable(0f) }
@@ -413,13 +421,14 @@ private fun ReaderBarEditorBody(
     val density = LocalDensity.current
     val edge = with(density) { AutoScrollEdge.toPx() }
     val speed = with(density) { AutoScrollSpeed.toPx() }
-    val scrollDirection by remember(edge) {
+    val bottomInset = bottomInsets.getBottom(density)
+    val scrollDirection by remember(edge, bottomInset) {
         derivedStateOf {
             val y = drag.pointer.y
             when {
                 drag.dragging == null || drag.dropping -> 0f
                 y < viewportTop() + edge -> -1f
-                y > rootHeight - edge -> 1f
+                y > rootHeight - bottomInset - edge -> 1f
                 else -> 0f
             }
         }
@@ -845,7 +854,7 @@ private fun DragGhost(item: ReaderBarItem, removing: Boolean, modifier: Modifier
         shape = MaterialTheme.shapes.small,
         color = color,
         shadowElevation = 8.dp,
-        modifier = modifier.graphicsLayer {
+        modifier = modifier.testTag(ReaderBarSettingsTags.Ghost).graphicsLayer {
             scaleX = lift
             scaleY = lift
         },

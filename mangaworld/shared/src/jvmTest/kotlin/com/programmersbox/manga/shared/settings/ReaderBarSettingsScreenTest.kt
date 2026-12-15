@@ -55,6 +55,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
 import androidx.compose.ui.test.onRoot
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.ui.unit.Dp
+import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -84,6 +87,7 @@ class ReaderBarSettingsScreenTest {
         devices: List<ReaderBarDevice> = listOf(ReaderBarDevice.Phone, ReaderBarDevice.Tablet),
         hidePages: Boolean = false,
         live: Boolean = true,
+        bottomInset: Dp = 0.dp,
     ): Screen {
         val screen = Screen().apply { layout = initial; stored = initial }
         setContent {
@@ -108,6 +112,7 @@ class ReaderBarSettingsScreenTest {
                         editPageSupported = false,
                         translateToolsSupported = false,
                         hidePages = hidePages,
+                        bottomInsets = WindowInsets(bottom = bottomInset),
                     )
                 }
             }
@@ -506,4 +511,36 @@ class ReaderBarSettingsScreenTest {
         customAction(barItem(ReaderBarItem.Translate, 4), "Move left")
         assertEquals(listOf(ReaderBarItem.Next, ReaderBarItem.Translate, ReaderBarItem.Pages), screen.stored.items)
     }
+
+    /** Mouse-drags the first bar item to [to] (root px) and leaves it held there. */
+    private fun ComposeUiTest.holdDragAt(to: Offset): SemanticsNodeInteraction {
+        val previous = barItem(ReaderBarItem.Previous, 0)
+        val topLeft = previous.fetchSemanticsNode().boundsInRoot.topLeft
+        val start = center(previous)
+        previous.performMouseInput {
+            moveTo(start - topLeft)
+            press()
+            moveTo(start - topLeft + Offset(30f, 0f))
+            moveTo(to - topLeft)
+        }
+        return previous
+    }
+
+    @Test
+    fun autoScrollZoneSitsAboveTheNavBar() = runComposeUiTest {
+        show(bottomInset = 100.dp)
+        fun countTop() = onNodeWithTag(ReaderBarSettingsTags.Count).fetchSemanticsNode().boundsInRoot.top
+        val before = countTop()
+        val rootHeight = onRoot().fetchSemanticsNode().size.height
+        // 24dp above the nav bar: inside the edge zone, though 124dp above the window's bottom.
+        val held = holdDragAt(Offset(center(barItem(ReaderBarItem.Previous, 0)).x, rootHeight - with(density) { 124.dp.toPx() }))
+        mainClock.autoAdvance = false
+        mainClock.advanceTimeBy(1000)
+        val after = countTop()
+        held.performMouseInput { release() }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(after < before - 50f, "before $before after $after")
+    }
+
 }
