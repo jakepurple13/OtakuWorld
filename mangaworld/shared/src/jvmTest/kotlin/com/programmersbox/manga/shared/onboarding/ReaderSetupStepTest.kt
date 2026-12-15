@@ -136,6 +136,12 @@ class ReaderSetupStepTest {
     }
 
     @Test
+    fun previewBarHeightFollowsCompact() {
+        assertEquals(80.dp * .6f, previewBarHeight(ReaderBarLayout()))
+        assertEquals(64.dp * .6f, previewBarHeight(ReaderBarLayout(compact = true)))
+    }
+
+    @Test
     fun drawer_toggle_peeks_drawer() = runComposeUiTest {
         val h = handling()
         show(h)

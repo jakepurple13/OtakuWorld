@@ -304,7 +304,8 @@ private fun SectionLabel(text: String) {
 
 private val PreviewHeight = 178.dp
 private const val BarScale = .6f
-private val BarHeight = 80.dp * BarScale
+/** The scaled preview bar's height: a compact bar is 64dp tall, a regular one 80dp. */
+internal fun previewBarHeight(layout: ReaderBarLayout?): Dp = (if (layout?.compact == true) 64.dp else 80.dp) * BarScale
 private val PaperColor = Color(0xFFF4F1EA)
 
 /**
@@ -380,7 +381,7 @@ private fun ReaderPreview(
                 showItems = true,
                 scrolling = false,
                 topPadding = 0.dp,
-                bottomPadding = BarHeight,
+                bottomPadding = previewBarHeight(barLayout),
                 onOpenPages = {},
                 onJumpToPage = {},
             )
