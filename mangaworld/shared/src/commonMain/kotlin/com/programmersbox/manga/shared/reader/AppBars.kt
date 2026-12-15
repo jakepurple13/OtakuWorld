@@ -36,19 +36,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.ArrowCircleLeft
 import androidx.compose.material.icons.filled.ArrowDropDown
 import androidx.compose.material.icons.filled.ArrowCircleRight
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.ChatBubbleOutline
 import androidx.compose.material.icons.filled.Compare
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.GridOn
-import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Numbers
 import androidx.compose.material.icons.filled.Refresh
@@ -212,91 +207,6 @@ fun ReaderTopBar(
 
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-internal fun FloatingFloatingActionButton(
-    vm: ReadViewModel,
-    onPageSelectClick: () -> Unit,
-    onSettingsClick: () -> Unit,
-    chapterChange: (name: String, isNext: Boolean) -> Unit,
-    onChapterShow: () -> Unit,
-    modifier: Modifier = Modifier,
-    showFloatBar: Boolean = true,
-    onShowFloatBarChange: (Boolean) -> Unit = {},
-    exitAlwaysScrollBehavior: FloatingToolbarScrollBehavior? = null,
-    /** Null hides 文A, else whether translation is on. */
-    translateOn: Boolean? = null,
-    onTranslateClick: () -> Unit = {},
-    /** The title's own target code (e.g. "ES") in place of 文A, or null. */
-    translateLabel: String? = null,
-    /** Hold 文A (desktop also its ▾): open the options popover. */
-    onTranslateOptions: () -> Unit = {},
-    /** The options popover, placed next to 文A so it anchors there. */
-    translateOptions: @Composable () -> Unit = {},
-) {
-    //TODO: Maybe have a setting to choose between vertical and horizontal?
-    VerticalFloatingToolbar(
-        expanded = showFloatBar,
-        scrollBehavior = exitAlwaysScrollBehavior,
-        floatingActionButton = {
-            FloatingToolbarDefaults.StandardFloatingActionButton(
-                onClick = { onShowFloatBarChange(!showFloatBar) },
-            ) {
-                Icon(
-                    if (showFloatBar) Icons.Default.ArrowDownward else Icons.Default.ArrowUpward,
-                    contentDescription = "Localized description"
-                )
-            }
-        },
-        modifier = modifier
-    ) {
-        val prevShown = vm.currentChapter < vm.chapterCount - 1
-        val nextShown = vm.currentChapter > 0
-
-        AnimatedVisibility(
-            visible = prevShown && vm.chapterCount > 1,
-            enter = expandHorizontally(expandFrom = Alignment.Start),
-            exit = shrinkHorizontally(shrinkTowards = Alignment.Start)
-        ) {
-            PreviousIconButton(
-                previousChapter = { chapterChange(it, false) },
-                vm = vm,
-            )
-        }
-
-        GoBackIconButton()
-
-        AnimatedVisibility(
-            visible = nextShown && vm.chapterCount > 1,
-            enter = expandHorizontally(),
-            exit = shrinkHorizontally()
-        ) {
-            NextIconButton(
-                nextChapter = { chapterChange(it, true) },
-                vm = vm,
-            )
-        }
-
-        IconButton(
-            onClick = onPageSelectClick,
-        ) { Icon(Icons.Default.GridOn, null) }
-
-        IconButton(
-            onClick = onChapterShow,
-        ) { Icon(Icons.Default.Numbers, null) }
-
-        if (translateOn != null) {
-            TranslateAnchor(popover = translateOptions) {
-                TranslateIconButton(on = translateOn, onClick = onTranslateClick, label = translateLabel, onHold = onTranslateOptions)
-            }
-        }
-
-        IconButton(
-            onClick = onSettingsClick,
-        ) { Icon(Icons.Default.Settings, null) }
-    }
-}
-
-@OptIn(ExperimentalMaterial3ExpressiveApi::class)
-@Composable
 internal fun BottomBar(
     vm: ReadViewModel,
     onPageSelectClick: () -> Unit,
@@ -422,40 +332,6 @@ private fun PreviousButton(
         onClick = { vm.loadPreviousChapter(previousChapter) },
         modifier = modifier
     ) { Text("Previous") }
-}
-
-@Composable
-private fun PreviousIconButton(
-    vm: ReadViewModel,
-    modifier: Modifier = Modifier,
-    previousChapter: (String) -> Unit,
-) {
-    IconButton(
-        onClick = { vm.loadPreviousChapter(previousChapter) },
-        modifier = modifier
-    ) { Icon(Icons.Default.ArrowBack, null) }
-}
-
-@Composable
-private fun GoBackIconButton(modifier: Modifier = Modifier) {
-    val navController = LocalNavActions.current
-    OutlinedIconButton(
-        onClick = { navController.popBackStack() },
-        modifier = modifier,
-        border = BorderStroke(ButtonDefaults.outlinedButtonBorder(true).width, MaterialTheme.colorScheme.primary)
-    ) { Icon(Icons.Default.Home, null) }
-}
-
-@Composable
-private fun NextIconButton(
-    vm: ReadViewModel,
-    modifier: Modifier = Modifier,
-    nextChapter: (String) -> Unit,
-) {
-    FilledIconButton(
-        onClick = { vm.loadNextChapter(nextChapter) },
-        modifier = modifier
-    ) { Icon(Icons.Default.ArrowForward, null) }
 }
 
 @OptIn(ExperimentalAnimationApi::class)

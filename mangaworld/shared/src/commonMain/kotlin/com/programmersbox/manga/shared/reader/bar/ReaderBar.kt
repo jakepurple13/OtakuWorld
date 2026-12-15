@@ -212,6 +212,14 @@ private fun islandWidth(slots: List<Slot>): Dp {
     return (content + ItemSpacing * (slots.size - 1).coerceAtLeast(0) + BarPadding).dp
 }
 
+/** The corners each bar surface uses; callers clip blur to the same shape. */
+@Composable
+fun ReaderBarShape.toShape(): Shape = when (this) {
+    ReaderBarShape.PillShape -> MaterialTheme.shapes.extraLarge
+    ReaderBarShape.Soft -> MaterialTheme.shapes.large
+    ReaderBarShape.Square -> MaterialTheme.shapes.small
+}
+
 @OptIn(ExperimentalSharedTransitionApi::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun ReaderBar(
@@ -234,11 +242,7 @@ fun ReaderBar(
     }
     if (slots.none { it is Slot.More || (it is Slot.Entry && !it.item.isSeparator) }) return
 
-    val shape: Shape = when (layout.shape) {
-        ReaderBarShape.PillShape -> MaterialTheme.shapes.extraLarge
-        ReaderBarShape.Soft -> MaterialTheme.shapes.large
-        ReaderBarShape.Square -> MaterialTheme.shapes.small
-    }
+    val shape = layout.shape.toShape()
     val height = if (layout.compact) 64.dp else 80.dp
     val containerColor = when {
         showBlur -> Color.Transparent

@@ -97,7 +97,6 @@ import com.programmersbox.manga.shared.settings.orWorkingLoader
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.sharedcomponents.components.HideNavBarWhileOnScreen
 import dev.chrisbanes.haze.HazeProgressive
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import net.engawapg.lib.zoomable.ExperimentalZoomableApi
@@ -125,6 +124,15 @@ import com.programmersbox.manga.shared.reader.translate.TranslateSetupSheet
 import com.programmersbox.manga.shared.reader.translate.TranslateStatusChip
 import com.programmersbox.manga.shared.translate.MangaPageTranslationRoute
 import com.programmersbox.manga.shared.reader.translate.peekable
+import com.programmersbox.datastore.mangasettings.ReaderBarItem
+import com.programmersbox.datastore.mangasettings.ReaderBarLayout
+import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.manga.shared.reader.bar.ReaderBar
+import com.programmersbox.manga.shared.reader.bar.ReaderBarActions
+import com.programmersbox.manga.shared.reader.bar.ReaderBarEditor
+import com.programmersbox.manga.shared.reader.bar.ReaderBarState
+import com.programmersbox.manga.shared.reader.bar.readerBarDevice
+import com.programmersbox.manga.shared.reader.bar.toShape
 import com.programmersbox.manga.shared.reader.translate.translateButtonState
 import com.programmersbox.manga.shared.reader.translate.translateTargetLabel
 import com.programmersbox.manga.shared.reader.translate.twoFingerPeek
@@ -386,9 +394,7 @@ private fun ReadViewContent(
     val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
     var showBottomSheet by remember { mutableStateOf(false) }
 
-    val floatingBottomBar by mangaSettingsHandling.rememberUseFloatingReaderBottomBar()
     val pageIndicatorStyle by mangaSettingsHandling.rememberPageIndicatorStyle()
-    val showPageNumberInBar by mangaSettingsHandling.rememberShowPageNumberInBar()
 
     // localIndex is 0-based within the current chapter
     fun jumpToPage(localIndex: Int) {
@@ -401,16 +407,8 @@ private fun ReadViewContent(
         }
     }
 
-    var showFloatBar by remember { mutableStateOf(false) }
-
     LaunchedEffect(showItems) {
         if (includeInsets) insetsController = showItems
-        if (showItems) {
-            delay(250)
-            showFloatBar = true
-        } else {
-            showFloatBar = false
-        }
     }
 
     BackHandler(drawerState.isOpen || showBottomSheet) {
@@ -463,6 +461,8 @@ private fun ReadViewContent(
     }
 
     val platformActions = rememberReaderPlatformActions()
+    val barDevice = readerBarDevice(LocalWindowSizeClass.current.widthSizeClass, platformActions.barDevices)
+    val barLayout by mangaSettingsHandling.rememberReaderBarLayout(barDevice)
 
     // Page translation: no factory registered means no controller, and the reader is unchanged.
     val translationFactory = getKoin().getOrNull<PageTranslationControllerFactory>()
@@ -521,6 +521,9 @@ private fun ReadViewContent(
     var compareAt by remember { mutableStateOf<Float?>(null) }
     // On / off only, so dragging the divider never recomposes the reader.
     val compareOn by remember { derivedStateOf { compareAt != null } }
+    // Compare and the bubble panel are desktop tools, offered only while translation is on.
+    val barCompareOn = compareOn.takeIf { platformActions.translateInToolbar && translateOn == true }
+    val barBubblePanelOpen = bubblePanelOpen.takeIf { platformActions.translateInToolbar && translateOn == true }
     var compareSlide by remember { mutableStateOf<Job?>(null) }
     val reducedMotion = rememberReducedMotion()
     fun moveCompare(fraction: Float?) {
@@ -760,15 +763,7 @@ private fun ReadViewContent(
                 .focusable()
                 .testTag(ProfileTags.Reader),
             topBar = {
-                AnimatedVisibility(
-                    visible = showItems,
-                    enter = slideInVertically { -it } + fadeIn(
-                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                    ),
-                    exit = slideOutVertically { -it } + fadeOut(
-                        animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                    )
-                ) {
+                ReaderTopBarSlot(layout = barLayout, showItems = showItems) { hidden ->
                     ReaderTopBar(
                         currentChapter = viewModel
                             .currentChapterModel
@@ -789,10 +784,11 @@ private fun ReadViewContent(
                         translateLabel = translateLabel,
                         onTranslateOptions = { translateOptionsOpen = true },
                         translateOptions = translateOptions,
-                        compareOn = compareOn.takeIf { platformActions.translateInToolbar && translateOn == true },
+                        compareOn = barCompareOn,
                         onCompareClick = ::toggleCompare,
-                        bubblePanelOpen = bubblePanelOpen.takeIf { platformActions.translateInToolbar && translateOn == true },
+                        bubblePanelOpen = barBubblePanelOpen,
                         onBubblePanelClick = { bubblePanelOpen = !bubblePanelOpen },
+                        hidden = hidden,
                         modifier = Modifier.setBlurKind(
                             blurKindState = blurKind,
                             hazeScope = {
@@ -804,75 +800,52 @@ private fun ReadViewContent(
                 }
             },
             bottomBar = {
-                if (!floatingBottomBar) {
-                    AnimatedVisibility(
-                        visible = showItems,
-                        enter = slideInVertically { it } + fadeIn(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                        ),
-                        exit = slideOutVertically { it } + fadeOut(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                        )
-                    ) {
-                        //TODO: Can't really use key since it doesn't give the button animation
-                        //key(scrollAlpha) {
-                        FloatingBottomBar(
-                            onPageSelectClick = { showBottomSheet = true },
-                            onNextChapter = { viewModel.loadNextChapter { onChapterChange(it, isNext = true) } },
-                            onPreviousChapter = { viewModel.loadPreviousChapter { onChapterChange(it, isNext = false) } },
-                            onChapterShow = { scope.launch { drawerState.open() } },
-                            showBlur = blurKind.showBlur,
-                            isAmoledMode = isAmoledMode,
-                            chapterNumber = (viewModel.chapterCount - viewModel.currentChapter).toString(),
-                            chapterCount = viewModel.chapterCount.toString(),
-                            currentPage = currentPage,
-                            pages = animateIntAsState(pagesInCurrentChapter).value,
-                            previousButtonEnabled = viewModel.currentChapter < viewModel.chapterCount - 1 && viewModel.chapterCount > 1,
-                            nextButtonEnabled = viewModel.currentChapter > 0 && viewModel.chapterCount > 1,
-                            showPageNumber = showPageNumberInBar,
-                            translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
-                            onTranslateClick = { translation?.toggle() },
-                            translateLabel = translateLabel,
-                            onTranslateOptions = { translateOptionsOpen = true },
-                            translateOptions = translateOptions,
-                            modifier = Modifier
-                                .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
-                                .padding(16.dp)
-                                .clip(MaterialTheme.shapes.extraLarge)
-                                .setBlurKind(blurKindState = blurKind)
-                        )
-                        //}
-                    }
-                }
+                val barShape = barLayout.shape.toShape()
+                ReaderFloatingBarSlot(
+                    layout = barLayout,
+                    state = ReaderBarState(
+                        chapterNumber = (viewModel.chapterCount - viewModel.currentChapter).toString(),
+                        chapterCount = viewModel.chapterCount.toString(),
+                        currentPage = currentPage,
+                        pages = animateIntAsState(pagesInCurrentChapter).value,
+                        previousEnabled = viewModel.currentChapter < viewModel.chapterCount - 1 && viewModel.chapterCount > 1,
+                        nextEnabled = viewModel.currentChapter > 0 && viewModel.chapterCount > 1,
+                        translateOn = translateOn,
+                        translateLabel = translateLabel,
+                        compareOn = barCompareOn,
+                        bubblePanelOpen = barBubblePanelOpen,
+                        isBookmarked = isBookmarked,
+                        allowBookmark = !viewModel.currentChapterIsDownloaded,
+                        editPageSupported = platformActions.showEditPageButton,
+                    ),
+                    actions = ReaderBarActions(
+                        onPrevious = { viewModel.loadPreviousChapter { onChapterChange(it, isNext = false) } },
+                        onNext = { viewModel.loadNextChapter { onChapterChange(it, isNext = true) } },
+                        onChapters = { scope.launch { drawerState.open() } },
+                        onPages = { showBottomSheet = true },
+                        onTranslate = { translation?.toggle() },
+                        onTranslateOptions = { translateOptionsOpen = true },
+                        translateOptions = translateOptions,
+                        onBookmark = viewModel::toggleBookmark,
+                        onSettings = { settingsPopup = true },
+                        onEditPage = ::editCurrentPage,
+                        onCompare = ::toggleCompare,
+                        onBubbles = { bubblePanelOpen = !bubblePanelOpen },
+                        onReload = viewModel::refresh,
+                        onDictionary = { navActions.dictionaryForm(null) },
+                        onExit = { navActions.popBackStack() },
+                    ),
+                    showItems = showItems,
+                    showBlur = blurKind.showBlur,
+                    isAmoledMode = isAmoledMode,
+                    modifier = Modifier
+                        .windowInsetsPadding(if (includeInsets) NavigationBarDefaults.windowInsets else WindowInsets(0.dp))
+                        .padding(16.dp),
+                    surfaceModifier = Modifier
+                        .clip(barShape)
+                        .setBlurKind(blurKindState = blurKind),
+                )
             },
-            floatingActionButton = {
-                if (floatingBottomBar) {
-                    AnimatedVisibility(
-                        visible = showItems,
-                        enter = slideInVertically { it } + fadeIn(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                        ),
-                        exit = slideOutVertically { it } + fadeOut(
-                            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
-                        )
-                    ) {
-                        FloatingFloatingActionButton(
-                            onPageSelectClick = { showBottomSheet = true },
-                            onSettingsClick = { settingsPopup = true },
-                            chapterChange = ::onChapterChange,
-                            onChapterShow = { scope.launch { drawerState.open() } },
-                            vm = viewModel,
-                            showFloatBar = showFloatBar,
-                            onShowFloatBarChange = { showFloatBar = it },
-                            translateOn = translateOn.takeUnless { platformActions.translateInToolbar },
-                            onTranslateClick = { translation?.toggle() },
-                            translateLabel = translateLabel,
-                            onTranslateOptions = { translateOptionsOpen = true },
-                            translateOptions = translateOptions,
-                        )
-                    }
-                }
-            }
         ) { p ->
             val density = LocalDensity.current
             var readerContainerWidth by remember { mutableStateOf(0.dp) }
@@ -1404,6 +1377,61 @@ internal fun List<PageItem>.lazyKeys(): List<String> {
         val count = seen[base] ?: 0
         seen[base] = count + 1
         if (count == 0) base else "${base}_$count"
+    }
+}
+
+/** The reader's top bar, sliding in from the top; [content] gets the actions the floating bar shows instead. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ReaderTopBarSlot(
+    layout: ReaderBarLayout,
+    showItems: Boolean,
+    content: @Composable (hidden: Set<ReaderBarItem>) -> Unit,
+) {
+    AnimatedVisibility(
+        visible = showItems,
+        enter = slideInVertically { -it } + fadeIn(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+        ),
+        exit = slideOutVertically { -it } + fadeOut(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+        )
+    ) {
+        content(ReaderBarEditor.hiddenFromTopBar(layout))
+    }
+}
+
+/** The user's floating bar, sliding in from the bottom. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
+@Composable
+internal fun ReaderFloatingBarSlot(
+    layout: ReaderBarLayout,
+    state: ReaderBarState,
+    actions: ReaderBarActions,
+    showItems: Boolean,
+    showBlur: Boolean,
+    isAmoledMode: Boolean,
+    modifier: Modifier = Modifier,
+    surfaceModifier: Modifier = Modifier,
+) {
+    AnimatedVisibility(
+        visible = showItems,
+        enter = slideInVertically { it } + fadeIn(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+        ),
+        exit = slideOutVertically { it } + fadeOut(
+            animationSpec = MaterialTheme.motionScheme.fastSpatialSpec()
+        )
+    ) {
+        ReaderBar(
+            layout = layout,
+            state = state,
+            actions = actions,
+            showBlur = showBlur,
+            isAmoledMode = isAmoledMode,
+            modifier = modifier,
+            surfaceModifier = surfaceModifier,
+        )
     }
 }
 
