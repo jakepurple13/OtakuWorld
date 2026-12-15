@@ -6,7 +6,11 @@ import androidx.compose.animation.ExperimentalSharedTransitionApi
 import androidx.compose.animation.animateBounds
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.keyframes
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -50,12 +54,17 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,15 +74,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LookaheadScope
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.round
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.datastore.mangasettings.ReaderBarAlign
 import com.programmersbox.datastore.mangasettings.ReaderBarItem
@@ -230,6 +251,53 @@ internal fun ReaderBarSettingsContent(
 
     fun action(label: String, block: () -> Unit) = CustomAccessibilityAction(label) { block(); true }
 
+    val drag = remember { BarDragState() }
+    val settle = remember { Animatable(Offset.Zero, Offset.VectorConverter) }
+    var settling by remember { mutableStateOf(false) }
+    val haptics = LocalHapticFeedback.current
+    val pickUp = { haptics.performHapticFeedback(HapticFeedbackType.LongPress) }
+    SideEffect {
+        drag.counts[DragZone.Bar] = layout.items.size
+        drag.counts[DragZone.More] = if (layout.moreMenuOff) 0 else layout.more.size
+    }
+    val hover by remember(layout) {
+        derivedStateOf {
+            val source = drag.dragging ?: return@derivedStateOf null
+            val target = drag.dropTarget(source)
+            val outcome = dropOutcome(layout, source, target.zone, target.index)
+            val removing = source.zone != DragZone.Available && (target.zone == null || target.zone == DragZone.Available)
+            val opens = !removing && !outcome.full && outcome.layout != layout
+            val slot = target.zone?.takeIf { opens }?.let { zone ->
+                val others = drag.others(zone, source)
+                DropSlot(zone, before = others.getOrNull(target.index), last = others.lastOrNull())
+            }
+            Hover(source, removing = removing && target.zone == null, slot = slot)
+        }
+    }
+
+    fun centreOf(source: DragSource) = drag.itemBounds(source.zone, source.index)?.center ?: drag.pointer
+
+    /** Lands the drop: the ghost springs to the opened slot (or home, when nothing changes), then the edit commits. */
+    fun drop(source: DragSource, zone: DragZone?, index: Int) {
+        val preview = dropOutcome(layout, source, zone, index)
+        val removal = source.zone != DragZone.Available && (zone == null || zone == DragZone.Available)
+        val slotCentre = drag.slotCentre.takeIf { hover?.slot != null }
+        scope.launch {
+            if (preview.full) refuse()
+            if (!removal) {
+                settle.snapTo(drag.pointer)
+                settling = true
+                val home = preview.full || preview.layout == layout
+                settle.animateTo(if (home) centreOf(source) else slotCentre ?: drag.pointer, spring(dampingRatio = 0.7f))
+            }
+            if (!preview.full && preview.layout != layout) {
+                if (onEdit { dropOutcome(it, source, zone, index) }.full) refuse()
+            }
+            settling = false
+            drag.dragging = null
+        }
+    }
+
     val counted = layout.items.count { !it.isSeparator }
     val countColor by animateColorAsState(
         if (counted >= MaxBarItems) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant
@@ -250,183 +318,228 @@ internal fun ReaderBarSettingsContent(
             )
         },
     ) {
-        LookaheadScope {
-            val lookahead = this
-            val chipModifier = Modifier.animateBounds(lookahead, boundsTransform = boundsTransform)
-            Column(
-                verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-            ) {
-                DevicePicker(device = device, devices = devices, onDeviceChange = onDeviceChange)
-
-                Box(
-                    contentAlignment = Alignment.BottomCenter,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(160.dp)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+        Box(Modifier.onGloballyPositioned { drag.origin = it.positionInRoot() }) {
+            LookaheadScope {
+                val lookahead = this
+                val chipModifier = Modifier.animateBounds(lookahead, boundsTransform = boundsTransform)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 ) {
-                    // The dimmed page behind the bar.
-                    Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)))
-                    ReaderBar(
-                        layout = layout,
-                        state = PreviewState,
-                        actions = ReaderBarActions(),
-                        showBlur = false,
-                        isAmoledMode = false,
+                    DevicePicker(device = device, devices = devices, onDeviceChange = onDeviceChange)
+
+                    Box(
+                        contentAlignment = Alignment.BottomCenter,
                         modifier = Modifier
-                            .padding(12.dp)
-                            .graphicsLayer { translationX = shake.value.dp.toPx() },
-                        itemModifier = { index, item ->
-                            Modifier.semantics {
-                                customActions = buildList {
-                                    if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
-                                        edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.More, it.more.size) }
-                                    })
-                                    if (index > 0) add(action("Move left") {
-                                        edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index - 1) }
-                                    })
-                                    if (index < layout.items.lastIndex) add(action("Move right") {
-                                        edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index + 1) }
-                                    })
-                                    add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.Bar, index) } })
+                            .onGloballyPositioned { drag.registerZone(DragZone.Bar, it.boundsInRoot()) }
+                            .fillMaxWidth()
+                            .height(160.dp)
+                            .clip(MaterialTheme.shapes.large)
+                            .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                    ) {
+                        // The dimmed page behind the bar.
+                        Box(Modifier.matchParentSize().background(MaterialTheme.colorScheme.scrim.copy(alpha = 0.32f)))
+                        ReaderBar(
+                            layout = layout,
+                            state = PreviewState,
+                            actions = ReaderBarActions(),
+                            showBlur = false,
+                            isAmoledMode = false,
+                            modifier = Modifier
+                                .padding(12.dp)
+                                .graphicsLayer { translationX = shake.value.dp.toPx() },
+                            itemModifier = { index, item ->
+                                val slot = hover?.slot?.takeIf { it.zone == DragZone.Bar }
+                                val density = LocalDensity.current
+                                val start by animateDpAsState(if (slot != null && slot.before == index) BarSlotWidth else 0.dp)
+                                val end by animateDpAsState(
+                                    if (slot != null && slot.before == null && slot.last == index) BarSlotWidth else 0.dp
+                                )
+                                Modifier
+                                    .onGloballyPositioned {
+                                        val b = it.boundsInRoot()
+                                        if (slot != null && slot.before == index) {
+                                            drag.slotCentre = Offset(b.left + BarSlotWidth.toPx(density) / 2, b.center.y)
+                                        } else if (slot != null && slot.before == null && slot.last == index) {
+                                            drag.slotCentre = Offset(b.right - BarSlotWidth.toPx(density) / 2, b.center.y)
+                                        }
+                                    }
+                                    .padding(start = start, end = end)
+                                    .barDraggable(drag, DragSource(item, DragZone.Bar, index), pickUp, ::drop)
+                                    .semantics {
+                                        customActions = buildList {
+                                            if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
+                                                edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.More, it.more.size) }
+                                            })
+                                            if (index > 0) add(action("Move left") {
+                                                edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index - 1) }
+                                            })
+                                            if (index < layout.items.lastIndex) add(action("Move right") {
+                                                edit { ReaderBarEditor.move(it, BarZone.Bar, index, BarZone.Bar, index + 1) }
+                                            })
+                                            add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.Bar, index) } })
+                                        }
+                                    }
+                            },
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            "Drag here · drag off to remove",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.weight(1f),
+                        )
+                        Text(
+                            "$counted / $MaxBarItems",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = countColor,
+                            modifier = Modifier.testTag(ReaderBarSettingsTags.Count),
+                        )
+                    }
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text("More menu", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                        Switch(
+                            checked = !layout.moreMenuOff,
+                            onCheckedChange = { on -> set { ReaderBarEditor.setMoreMenu(it, on) } },
+                            modifier = Modifier.testTag(ReaderBarSettingsTags.MoreSwitch),
+                        )
+                    }
+                    AnimatedVisibility(
+                        visible = !layout.moreMenuOff,
+                        enter = expandVertically() + fadeIn(),
+                        exit = shrinkVertically() + fadeOut(),
+                    ) {
+                        DisposableEffect(drag) { onDispose { drag.unregisterZone(DragZone.More) } }
+                        val slot = hover?.slot?.takeIf { it.zone == DragZone.More }
+                        Column(
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.onGloballyPositioned { drag.registerZone(DragZone.More, it.boundsInRoot()) },
+                        ) {
+                            SubText("Shown behind ⋯ at the end of the bar. Off: no ⋯, only what fits on the bar.")
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (layout.more.isEmpty()) SubText("Drop here to tuck into ⋯")
+                                layout.more.forEachIndexed { index, item ->
+                                    if (slot != null && slot.before == index) ChipSlot(drag, hover?.source)
+                                    val toBar = { edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.Bar, it.items.size) } }
+                                    ItemChip(
+                                        item = item,
+                                        onClick = toBar,
+                                        actions = buildList {
+                                            add(action("Add to bar", toBar))
+                                            if (index > 0) add(action("Move left") {
+                                                edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index - 1) }
+                                            })
+                                            if (index < layout.more.lastIndex) add(action("Move right") {
+                                                edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index + 1) }
+                                            })
+                                            add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.More, index) } })
+                                        },
+                                        modifier = chipModifier
+                                            .barDraggable(drag, DragSource(item, DragZone.More, index), pickUp, ::drop),
+                                    )
                                 }
+                                if (slot != null && slot.before == null) ChipSlot(drag, hover?.source)
+                            }
+                        }
+                    }
+
+                    Text("Available", style = MaterialTheme.typography.titleMedium)
+                    SubText("Gap pushes buttons apart (in Split style, it makes two islands). Divider draws a line between groups; use as many as you like. Neither counts toward the 6.")
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.onGloballyPositioned { drag.registerZone(DragZone.Available, it.boundsInRoot()) },
+                    ) {
+                        ReaderBarEditor.available(layout, editPageSupported, translateToolsSupported).forEachIndexed { index, item ->
+                            ItemChip(
+                                item = item,
+                                onClick = { edit(item) { ReaderBarEditor.tapAdd(it, item) } },
+                                actions = buildList {
+                                    add(action("Add to bar") {
+                                        edit { ReaderBarEditor.insert(it, item, BarZone.Bar, it.items.size) }
+                                    })
+                                    if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
+                                        edit { ReaderBarEditor.insert(it, item, BarZone.More, it.more.size) }
+                                    })
+                                },
+                                modifier = chipModifier
+                                    .barDraggable(drag, DragSource(item, DragZone.Available, index), pickUp, ::drop),
+                            )
+                        }
+                    }
+
+                    Text("Look", style = MaterialTheme.typography.titleMedium)
+                    LookRow(
+                        title = "Style",
+                        options = listOf(ReaderBarStyle.Bar, ReaderBarStyle.Toolbar, ReaderBarStyle.Split),
+                        selected = layout.style,
+                        label = { it.name },
+                        onSelect = { set { l -> l.copy(style = it) } },
+                    )
+                    LookRow(
+                        title = "Labels",
+                        options = listOf(false, true),
+                        selected = layout.hideLabels,
+                        label = { if (it) "Hide" else "Show" },
+                        onSelect = { set { l -> l.copy(hideLabels = it) } },
+                    )
+                    LookRow(
+                        title = "Shape",
+                        options = listOf(ReaderBarShape.PillShape, ReaderBarShape.Soft, ReaderBarShape.Square),
+                        selected = layout.shape,
+                        label = { if (it == ReaderBarShape.PillShape) "Pill" else it.name },
+                        onSelect = { set { l -> l.copy(shape = it) } },
+                    )
+                    LookRow(
+                        title = "Height",
+                        options = listOf(false, true),
+                        selected = layout.compact,
+                        label = { if (it) "Compact" else "Regular" },
+                        onSelect = { set { l -> l.copy(compact = it) } },
+                    )
+                    LookRow(
+                        title = "Position",
+                        options = listOf(ReaderBarAlign.Start, ReaderBarAlign.Center, ReaderBarAlign.End),
+                        selected = layout.align,
+                        label = {
+                            when (it) {
+                                ReaderBarAlign.Start -> "Left"
+                                ReaderBarAlign.Center -> "Center"
+                                ReaderBarAlign.End -> "Right"
                             }
                         },
+                        // A Bar spans the width, so only Toolbar and Split can sit left or right.
+                        enabled = layout.style != ReaderBarStyle.Bar,
+                        onSelect = { set { l -> l.copy(align = it) } },
                     )
-                }
 
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        "Drag here · drag off to remove",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Text(
-                        "$counted / $MaxBarItems",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = countColor,
-                        modifier = Modifier.testTag(ReaderBarSettingsTags.Count),
-                    )
-                }
-
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("More menu", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-                    Switch(
-                        checked = !layout.moreMenuOff,
-                        onCheckedChange = { on -> set { ReaderBarEditor.setMoreMenu(it, on) } },
-                        modifier = Modifier.testTag(ReaderBarSettingsTags.MoreSwitch),
-                    )
-                }
-                AnimatedVisibility(
-                    visible = !layout.moreMenuOff,
-                    enter = expandVertically() + fadeIn(),
-                    exit = shrinkVertically() + fadeOut(),
-                ) {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        SubText("Shown behind ⋯ at the end of the bar. Off: no ⋯, only what fits on the bar.")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            if (layout.more.isEmpty()) SubText("Drop here to tuck into ⋯")
-                            layout.more.forEachIndexed { index, item ->
-                                val toBar = { edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.Bar, it.items.size) } }
-                                ItemChip(
-                                    item = item,
-                                    onClick = toBar,
-                                    actions = buildList {
-                                        add(action("Add to bar", toBar))
-                                        if (index > 0) add(action("Move left") {
-                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index - 1) }
-                                        })
-                                        if (index < layout.more.lastIndex) add(action("Move right") {
-                                            edit { ReaderBarEditor.move(it, BarZone.More, index, BarZone.More, index + 1) }
-                                        })
-                                        add(action("Remove") { set { ReaderBarEditor.remove(it, BarZone.More, index) } })
-                                    },
-                                    modifier = chipModifier,
-                                )
-                            }
+                    Text("Start from", style = MaterialTheme.typography.titleMedium)
+                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        readerBarPresets(device, hidePages).forEach { preset ->
+                            val presetLayout = ReaderBarEditor.supportedOnly(preset.layout, editPageSupported, translateToolsSupported)
+                            AssistChip(
+                                onClick = { set { presetLayout } },
+                                label = { Text(preset.name) },
+                                modifier = Modifier.testTag(ReaderBarSettingsTags.preset(preset.name)),
+                            )
                         }
                     }
                 }
-
-                Text("Available", style = MaterialTheme.typography.titleMedium)
-                SubText("Gap pushes buttons apart (in Split style, it makes two islands). Divider draws a line between groups; use as many as you like. Neither counts toward the 6.")
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ReaderBarEditor.available(layout, editPageSupported, translateToolsSupported).forEach { item ->
-                        ItemChip(
-                            item = item,
-                            onClick = { edit(item) { ReaderBarEditor.tapAdd(it, item) } },
-                            actions = buildList {
-                                add(action("Add to bar") {
-                                    edit { ReaderBarEditor.insert(it, item, BarZone.Bar, it.items.size) }
-                                })
-                                if (!item.isSeparator && !layout.moreMenuOff) add(action("Move to More") {
-                                    edit { ReaderBarEditor.insert(it, item, BarZone.More, it.more.size) }
-                                })
-                            },
-                            modifier = chipModifier,
-                        )
-                    }
-                }
-
-                Text("Look", style = MaterialTheme.typography.titleMedium)
-                LookRow(
-                    title = "Style",
-                    options = listOf(ReaderBarStyle.Bar, ReaderBarStyle.Toolbar, ReaderBarStyle.Split),
-                    selected = layout.style,
-                    label = { it.name },
-                    onSelect = { set { l -> l.copy(style = it) } },
-                )
-                LookRow(
-                    title = "Labels",
-                    options = listOf(false, true),
-                    selected = layout.hideLabels,
-                    label = { if (it) "Hide" else "Show" },
-                    onSelect = { set { l -> l.copy(hideLabels = it) } },
-                )
-                LookRow(
-                    title = "Shape",
-                    options = listOf(ReaderBarShape.PillShape, ReaderBarShape.Soft, ReaderBarShape.Square),
-                    selected = layout.shape,
-                    label = { if (it == ReaderBarShape.PillShape) "Pill" else it.name },
-                    onSelect = { set { l -> l.copy(shape = it) } },
-                )
-                LookRow(
-                    title = "Height",
-                    options = listOf(false, true),
-                    selected = layout.compact,
-                    label = { if (it) "Compact" else "Regular" },
-                    onSelect = { set { l -> l.copy(compact = it) } },
-                )
-                LookRow(
-                    title = "Position",
-                    options = listOf(ReaderBarAlign.Start, ReaderBarAlign.Center, ReaderBarAlign.End),
-                    selected = layout.align,
-                    label = {
-                        when (it) {
-                            ReaderBarAlign.Start -> "Left"
-                            ReaderBarAlign.Center -> "Center"
-                            ReaderBarAlign.End -> "Right"
+            }
+            hover?.let { h ->
+                DragGhost(
+                    item = h.source.item,
+                    removing = h.removing,
+                    modifier = Modifier.layout { measurable, constraints ->
+                        val placeable = measurable.measure(constraints)
+                        layout(placeable.width, placeable.height) {
+                            val at = (if (settling) settle.value else drag.pointer) - drag.origin
+                            placeable.place(at.round() - IntOffset(placeable.width / 2, placeable.height / 2))
                         }
                     },
-                    // A Bar spans the width, so only Toolbar and Split can sit left or right.
-                    enabled = layout.style != ReaderBarStyle.Bar,
-                    onSelect = { set { l -> l.copy(align = it) } },
                 )
-
-                Text("Start from", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    readerBarPresets(device, hidePages).forEach { preset ->
-                        val presetLayout = ReaderBarEditor.supportedOnly(preset.layout, editPageSupported, translateToolsSupported)
-                        AssistChip(
-                            onClick = { set { presetLayout } },
-                            label = { Text(preset.name) },
-                            modifier = Modifier.testTag(ReaderBarSettingsTags.preset(preset.name)),
-                        )
-                    }
-                }
             }
         }
     }
@@ -483,18 +596,22 @@ private fun ItemChip(
     AssistChip(
         onClick = onClick,
         label = { Text(item.displayName()) },
-        leadingIcon = {
-            val icon = item.icon()
-            if (icon != null) {
-                Icon(icon, null, Modifier.size(AssistChipDefaults.IconSize))
-            } else {
-                Box(Modifier.width(1.dp).height(AssistChipDefaults.IconSize).background(MaterialTheme.colorScheme.outline))
-            }
-        },
+        leadingIcon = { ItemIcon(item) },
         modifier = modifier
             .testTag(ReaderBarSettingsTags.chip(item))
             .semantics { customActions = actions },
     )
+}
+
+/** The item's icon, or a vertical line for Divider. */
+@Composable
+private fun ItemIcon(item: ReaderBarItem) {
+    val icon = item.icon()
+    if (icon != null) {
+        Icon(icon, null, Modifier.size(AssistChipDefaults.IconSize))
+    } else {
+        Box(Modifier.width(1.dp).height(AssistChipDefaults.IconSize).background(MaterialTheme.colorScheme.outline))
+    }
 }
 
 /** Null draws a vertical line (Divider). */
@@ -536,6 +653,73 @@ private fun <T> LookRow(
                     shape = SegmentedButtonDefaults.itemShape(index, options.size),
                     enabled = enabled,
                     label = { Text(label(option), maxLines = 1) },
+                )
+            }
+        }
+    }
+}
+
+private val BarSlotWidth = 56.dp
+
+private fun Dp.toPx(density: Density) = with(density) { toPx() }
+
+/** Where an opened slot sits: before the item at [before] in [zone]'s list, or after [last] when [before] is null. */
+private data class DropSlot(val zone: DragZone, val before: Int?, val last: Int?)
+
+/** [removing]: dropping now sends the item back to Available, so the ghost turns red. */
+private data class Hover(val source: DragSource, val removing: Boolean, val slot: DropSlot?)
+
+/** The gap a chip opens in the More row, as wide as the dragged item; it grows in and reports where the ghost lands. */
+@Composable
+private fun ChipSlot(drag: BarDragState, source: DragSource?) {
+    val density = LocalDensity.current
+    val width = source?.let { drag.itemBounds(it.zone, it.index) }?.width?.let { with(density) { it.toDp() } } ?: 80.dp
+    var open by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { open = true }
+    val shown by animateDpAsState(if (open) width else 0.dp)
+    Box(
+        Modifier
+            .size(shown, AssistChipDefaults.Height)
+            .onGloballyPositioned { drag.slotCentre = it.boundsInRoot().center }
+    )
+}
+
+/** The dragged item under the pointer: lifted 1.08 with a shadow; red with "Remove" when a drop would take it off. */
+@Composable
+private fun DragGhost(item: ReaderBarItem, removing: Boolean, modifier: Modifier) {
+    var lifted by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { lifted = true }
+    val lift by animateFloatAsState(if (lifted) 1.08f else 1f)
+    val color by animateColorAsState(
+        if (removing) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainerHigh
+    )
+    Surface(
+        shape = MaterialTheme.shapes.small,
+        color = color,
+        shadowElevation = 8.dp,
+        modifier = modifier.graphicsLayer {
+            scaleX = lift
+            scaleY = lift
+        },
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier
+                .height(AssistChipDefaults.Height)
+                .padding(horizontal = 12.dp),
+        ) {
+            ItemIcon(item)
+            Text(item.displayName(), style = MaterialTheme.typography.labelLarge)
+            AnimatedVisibility(visible = removing) {
+                Text(
+                    "Remove",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onError,
+                    modifier = Modifier
+                        .clip(MaterialTheme.shapes.extraSmall)
+                        .background(MaterialTheme.colorScheme.error)
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
                 )
             }
         }

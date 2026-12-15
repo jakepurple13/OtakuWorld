@@ -39,6 +39,8 @@ import com.programmersbox.mangasettings.MangaNewSettingsHandling
 import com.programmersbox.mangasettings.MangaNewSettingsSerializer
 import com.programmersbox.manga.shared.settings.readerbar.ReaderBarSettingsHost
 import androidx.compose.ui.test.onAllNodesWithTag
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.test.performMouseInput
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import java.io.File
@@ -112,6 +114,54 @@ class ReaderBarSettingsScreenTest {
 
     private fun ComposeUiTest.chip(item: ReaderBarItem) =
         onNodeWithTag(ReaderBarSettingsTags.chip(item)).performScrollTo()
+
+    private fun ComposeUiTest.center(node: SemanticsNodeInteraction) = node.fetchSemanticsNode().boundsInRoot.center
+
+    /** Mouse drag from [node] to [to] (root coordinates). */
+    private fun ComposeUiTest.mouseDrag(node: SemanticsNodeInteraction, to: Offset) {
+        val topLeft = node.fetchSemanticsNode().boundsInRoot.topLeft
+        node.performMouseInput {
+            moveTo(center)
+            press()
+            moveTo(center + Offset(30f, 0f))
+            moveTo(to - topLeft)
+            moveTo(to - topLeft + Offset(1f, 0f))
+            release()
+        }
+        waitForIdle()
+    }
+
+    @Test
+    fun dragChipOntoBar() = runComposeUiTest {
+        val screen = show()
+        val bookmark = chip(ReaderBarItem.Bookmark)
+        val previous = center(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Previous, 0)))
+        val next = center(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Next, 1)))
+        mouseDrag(bookmark, Offset((previous.x + next.x) / 2, previous.y))
+        assertEquals(
+            listOf(ReaderBarItem.Previous, ReaderBarItem.Bookmark, ReaderBarItem.Next),
+            screen.stored.items.take(3),
+        )
+        assertTrue(screen.messages.isEmpty())
+    }
+
+    @Test
+    fun dragOffBarRemoves() = runComposeUiTest {
+        val screen = show()
+        mouseDrag(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Pages, 3)), center(onNodeWithTag(ReaderBarSettingsTags.Count)))
+        assertFalse(ReaderBarItem.Pages in screen.stored.items)
+        chip(ReaderBarItem.Pages).assertExists()
+    }
+
+    @Test
+    fun dragSeventhRefused() = runComposeUiTest {
+        val screen = show(initial = sixItems)
+        val settings = chip(ReaderBarItem.Settings)
+        val previous = center(onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Previous, 0)))
+        mouseDrag(settings, previous)
+        assertEquals(sixItems, screen.stored)
+        assertEquals(listOf("Bar is full (6 max)"), screen.messages)
+    }
 
     @Test
     fun onlyUsableDevicesShown() {
