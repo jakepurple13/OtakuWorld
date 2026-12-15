@@ -104,3 +104,14 @@ object ReaderBarEditor {
         return shown.filterTo(mutableSetOf()) { it in TopBarItems }
     }
 }
+
+/** Where the translate options popover anchors: 文A on the floating bar, ⋯ (Translate in More), 文A in the top bar, or nowhere. */
+enum class TranslateOptionsAnchor { Bar, More, TopBar, None }
+
+/** [translateOnTopBar] is true where the platform puts 文A in the top bar (desktop) unless the layout holds it. */
+fun translateOptionsAnchor(layout: ReaderBarLayout, translateOnTopBar: Boolean): TranslateOptionsAnchor = when {
+    ReaderBarItem.Translate in layout.items -> TranslateOptionsAnchor.Bar
+    !layout.moreMenuOff && ReaderBarItem.Translate in layout.more -> TranslateOptionsAnchor.More
+    translateOnTopBar -> TranslateOptionsAnchor.TopBar
+    else -> TranslateOptionsAnchor.None
+}

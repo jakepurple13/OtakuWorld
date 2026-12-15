@@ -335,6 +335,16 @@ private class BarContent(
     val contentColor: Color,
     val itemModifier: @Composable (index: Int, item: ReaderBarItem) -> Modifier,
 ) {
+    /** Translate in More: ⋯ carries the translate options popover, as 文A does on the bar. */
+    private val translateInMore = ReaderBarItem.Translate in moreItems
+
+    /** Sits next to ⋯ in its box, so the menu and the translate options popover anchor on ⋯. */
+    @Composable
+    private fun MoreAnchor() {
+        MoreMenu()
+        if (translateInMore) actions.translateOptions()
+    }
+
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Composable
     fun BarSlot(row: RowScope, scope: LookaheadScope, slot: Slot) = with(row) {
@@ -358,7 +368,7 @@ private class BarContent(
             else -> BarItem(
                 spec = ItemSpec("More", { Icon(Icons.Default.MoreVert, null) }, { onMenuOpenChange(true) }),
                 modifier = Modifier.animateBounds(scope).testTag(ReaderBarTags.More),
-                anchor = { MoreMenu() },
+                anchor = { MoreAnchor() },
             )
         }
     }
@@ -417,7 +427,7 @@ private class BarContent(
             else -> ToolbarItem(
                 ItemSpec("More", { Icon(Icons.Default.MoreVert, null) }, { onMenuOpenChange(true) }),
                 Modifier.testTag(ReaderBarTags.More),
-                anchor = { MoreMenu() },
+                anchor = { MoreAnchor() },
             )
         }
     }
@@ -480,6 +490,15 @@ private class BarContent(
                         spec.onClick()
                     },
                 )
+                if (spec.translate) {
+                    DropdownMenuItem(
+                        text = { Text("Translation options") },
+                        onClick = {
+                            onMenuOpenChange(false)
+                            actions.onTranslateOptions()
+                        },
+                    )
+                }
             }
         }
     }

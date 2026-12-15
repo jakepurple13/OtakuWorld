@@ -133,6 +133,8 @@ import com.programmersbox.manga.shared.reader.bar.ReaderBarEditor
 import com.programmersbox.manga.shared.reader.bar.ReaderBarState
 import com.programmersbox.manga.shared.reader.bar.readerBarDevice
 import com.programmersbox.manga.shared.reader.bar.toShape
+import com.programmersbox.manga.shared.reader.bar.TranslateOptionsAnchor
+import com.programmersbox.manga.shared.reader.bar.translateOptionsAnchor
 import com.programmersbox.manga.shared.reader.translate.translateButtonState
 import com.programmersbox.manga.shared.reader.translate.translateTargetLabel
 import com.programmersbox.manga.shared.reader.translate.twoFingerPeek
@@ -463,6 +465,7 @@ private fun ReadViewContent(
     val platformActions = rememberReaderPlatformActions()
     val barDevice = readerBarDevice(LocalWindowSizeClass.current.widthSizeClass, platformActions.barDevices)
     val barLayout by mangaSettingsHandling.rememberReaderBarLayout(barDevice)
+    val optionsAnchor = translateOptionsAnchor(barLayout, translateOnTopBar = platformActions.translateInToolbar)
 
     // Page translation: no factory registered means no controller, and the reader is unchanged.
     val translationFactory = getKoin().getOrNull<PageTranslationControllerFactory>()
@@ -677,8 +680,9 @@ private fun ReadViewContent(
             }
             ReaderKeyAction.EditPage -> editCurrentPage()
             ReaderKeyAction.Translate -> if (translateOn != null) translation?.toggle() else return false
-            ReaderKeyAction.TranslateOptions -> if (translateOn != null) {
-                // The popover anchors to 文A, which is only there while the bars are.
+            // No 文A or ⋯ to anchor on: leave everything as it is.
+            ReaderKeyAction.TranslateOptions -> if (translateOn != null && optionsAnchor != TranslateOptionsAnchor.None) {
+                // The popover anchors to 文A (or ⋯), which is only there while the bars are.
                 if (!translateOptionsOpen) barsBeforeOptions = viewModel.showInfo
                 viewModel.showInfo = true
                 translateOptionsOpen = true
@@ -1380,7 +1384,10 @@ internal fun List<PageItem>.lazyKeys(): List<String> {
     }
 }
 
-/** The reader's top bar, sliding in from the top; [content] gets the actions the floating bar shows instead. */
+/**
+ * The reader's top bar, sliding in from the top. [content] gets `hidden`, the actions [layout] puts
+ * on the floating bar or in its More menu (`ReaderBarEditor.hiddenFromTopBar`), for the top bar to skip.
+ */
 @OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun ReaderTopBarSlot(

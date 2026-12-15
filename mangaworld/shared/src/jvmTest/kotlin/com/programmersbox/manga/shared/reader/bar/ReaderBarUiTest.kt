@@ -28,6 +28,10 @@ import com.programmersbox.datastore.mangasettings.ReaderBarStyle
 import com.programmersbox.mangasettings.ReaderBarDevice
 import com.programmersbox.mangasettings.defaultReaderBarLayout
 import kotlin.test.Test
+import androidx.compose.material3.Text
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import kotlin.test.assertEquals
 
 @OptIn(ExperimentalTestApi::class, ExperimentalMaterial3ExpressiveApi::class)
@@ -192,5 +196,23 @@ class ReaderBarUiTest {
         )
         onNodeWithTag(ReaderBarTags.item(ReaderBarItem.Translate, 0)).performTouchInput { longClick() }
         assertEquals(1, options)
+    }
+
+    @Test
+    fun translateInMoreOffersOptionsAnchoredOnMore() = runComposeUiTest {
+        var open by mutableStateOf(false)
+        val layout = ReaderBarLayout(items = listOf(ReaderBarItem.Previous), more = listOf(ReaderBarItem.Translate))
+        show(
+            layout,
+            actions = ReaderBarActions(
+                onTranslateOptions = { open = true },
+                translateOptions = { if (open) Text("options-popover") },
+            ),
+        )
+        onNodeWithTag(ReaderBarTags.More).performClick()
+        onNodeWithText("Translate").assertExists()
+        onNodeWithText("Translation options").assertExists().performClick()
+        waitForIdle()
+        onNodeWithText("options-popover", useUnmergedTree = true).assertExists()
     }
 }
