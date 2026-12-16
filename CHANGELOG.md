@@ -24,9 +24,30 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - **Launch and quit animations on Desktop**, with three of each per app
   ([#2727](https://github.com/jakepurple13/OtakuWorld/pull/2727))
+- **Manga page translation.** MangaWorld reads the text on each page on your device, translates
+  it, and letters the translation back into the bubbles. Translate whole chapters from Details or
+  Downloads, and add your own text readers for more scripts
+  ([#2782](https://github.com/jakepurple13/OtakuWorld/pull/2782),
+  [#2784](https://github.com/jakepurple13/OtakuWorld/pull/2784),
+  [#2785](https://github.com/jakepurple13/OtakuWorld/pull/2785),
+  [#2786](https://github.com/jakepurple13/OtakuWorld/pull/2786),
+  [#2787](https://github.com/jakepurple13/OtakuWorld/pull/2787))
+- **Video upscaling in AnimeWorld:** Off, FSR or Anime4K on Android and Desktop
+  ([#2757](https://github.com/jakepurple13/OtakuWorld/pull/2757))
+- **Redesigned settings:** Content & Reading, Theme & Colors, App lock, Layout, Blur,
+  Notifications and Background work screens, plus real color vision correction
+  ([#2752](https://github.com/jakepurple13/OtakuWorld/pull/2752),
+  [#2760](https://github.com/jakepurple13/OtakuWorld/pull/2760),
+  [#2761](https://github.com/jakepurple13/OtakuWorld/pull/2761),
+  [#2764](https://github.com/jakepurple13/OtakuWorld/pull/2764),
+  [#2789](https://github.com/jakepurple13/OtakuWorld/pull/2789))
 
-> **Upgrade note:** this release moves the local databases forward (favorites to v12, lists to
+> **Upgrade note:** this release moves the local databases forward (favorites to v13, lists to
 > v14, exceptions to v3). You can't go back to 33.1.0 or older without uninstalling.
+
+> **MangaWorld `full` build:** it now ships for 64-bit phones only (arm64-v8a). On a 32-bit-only
+> phone it no longer installs or updates. Use the `noFirebase` APK instead; it installs as a
+> separate app ([#2788](https://github.com/jakepurple13/OtakuWorld/pull/2788)).
 
 ---
 
@@ -44,6 +65,58 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   (Open website, Check for extension update, Browse source, Source settings). Deleting slides the
   error away with Undo. Desktop shows the timeline and the details side by side, with keyboard
   shortcuts and a right-click menu
+  ([#2740](https://github.com/jakepurple13/OtakuWorld/pull/2740),
+  [#2742](https://github.com/jakepurple13/OtakuWorld/pull/2742))
+- **Background work screen redesigned** (formerly Worker Info): a Running now card with live
+  progress and Stop, a timeline of the last 2 hours and next 22 hours, filter chips (All,
+  Scheduled, Waiting, Done, Failed), and a card per job with recent runs, Copy details, Run now and
+  Cancel. On Android it lists every background job, not just a few. Run now starts a one-time run
+  and leaves the schedule alone. Two panes on wide windows
+  ([#2752](https://github.com/jakepurple13/OtakuWorld/pull/2752))
+- **Notification settings redesigned:** a top card with the main switch, the next check time,
+  counts from the last check, Check now and View errors; a 24-hour dial with a − / + stepper for
+  the check interval; Network, Charging and Battery tiles; and an Activity section with the last
+  check and failed sources. Deleting saved notifications was removed from this screen
+  ([#2760](https://github.com/jakepurple13/OtakuWorld/pull/2760),
+  [#2763](https://github.com/jakepurple13/OtakuWorld/pull/2763))
+- **Blur settings redesigned:** a live preview pinned at the top, a "Look" carousel (Native, Haze,
+  Haze Glass, Liquid Glass) and settings for each style with Reset all. Haze gets a Material
+  picker (Material 3, Haze, Cupertino, Fluent with Acrylic and Mica), Blur shape and Quality.
+  Haze Glass gets corner, rim highlight and edge outline options. Favorites, History, Recent,
+  Global search, the readers and the video player follow these settings
+  ([#2761](https://github.com/jakepurple13/OtakuWorld/pull/2761),
+  [#2766](https://github.com/jakepurple13/OtakuWorld/pull/2766))
+- **Native blur:** a new blur style built on Compose's own blur, with Uniform or Progressive
+  shape, radius, fade length and tint. Android 12 shows Uniform only; Desktop shows the tint only
+  ([#2750](https://github.com/jakepurple13/OtakuWorld/pull/2750))
+- **Settings screens overhaul** ([#2764](https://github.com/jakepurple13/OtakuWorld/pull/2764)):
+  - Details and Player settings moved into **Content & Reading**, with a live swipe demo and a
+    History card. Player settings are AnimeWorld only
+  - Colors moved into **Theme & Colors**: a large light/dark preview, every theme color, palette
+    style, cover-color samples and a color-blindness strip
+  - **App lock** shows its status, which unlock methods are ready, and a "Try it" card
+  - **Layout** has a live preview of grid columns, list-detail and the nav bar
+  - Changing the theme peels the old screen away from the corner
+- **Color vision correction** replaces the Color blindness filter. It corrects colors for
+  Protanopia, Deuteranopia or Tritanopia across the whole app, not just covers, with a strength
+  slider and a drag-to-compare split. Simulate mode is still there. Needs Android 12 or newer
+  ([#2789](https://github.com/jakepurple13/OtakuWorld/pull/2789))
+- **Moods on custom lists:** pin moods on a list by hand or with the on-device AI. The
+  add-to-list sheet suggests up to 2 lists whose moods match the title, and list cards show the
+  description and moods. Locked lists are never suggested. A new "Suggested lists" AI switch.
+  Moods stay on the device ([#2777](https://github.com/jakepurple13/OtakuWorld/pull/2777))
+- **Settings › Translation:** a new hub with the default Translate to language, how chapter
+  translation picks languages (Hold to pick or Ask every time), and links to Translation models
+  and (MangaWorld) Manga page translation
+  ([#2786](https://github.com/jakepurple13/OtakuWorld/pull/2786))
+- **When downloading** setting (MangaWorld and AnimeWorld, Settings › Behavior › Content &
+  Reading): Keep unread, or mark chapters read / episodes watched when the download finishes.
+  Each download gets a small `.otaku.json` file that links it to its chapter
+  ([#2751](https://github.com/jakepurple13/OtakuWorld/pull/2751))
+- **Screen transitions by type:** top-level tabs slide like pages (up and down on the nav rail
+  and Desktop sidebar), Details dives in from the cover, Settings rows hand their label to the
+  page title, wizards rise like a sheet, list items expand into their page, and utility screens
+  slide up ([#2769](https://github.com/jakepurple13/OtakuWorld/pull/2769))
 - **New onboarding:** 9 steps (Welcome, Look, Layout, Sources, an app-specific step, Sync &
   privacy, Updates, Tips, Done) with a progress bar, live previews, and a Skip button that asks
   before skipping. Each app adds its own step: MangaWorld reader settings, AnimeWorld player and
@@ -109,6 +182,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 - Custom repos sheet shows each repo's name, catalog and extension count, explains links that can't
   be read, and lets you refresh, browse, copy or remove a repo
   ([#2739](https://github.com/jakepurple13/OtakuWorld/pull/2739))
+- The list detail floating toolbar morphs between Browse, Search and Select, the shuffle button
+  turns into Remove, and the selected count rolls
+  ([#2770](https://github.com/jakepurple13/OtakuWorld/pull/2770))
 
 #### Bug Fixes
 
@@ -143,8 +219,22 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   ([#2709](https://github.com/jakepurple13/OtakuWorld/pull/2709))
 - Details no longer loads forever when a source fails. It shows the error, with a **Retry** button
   on Android and iOS ([#2734](https://github.com/jakepurple13/OtakuWorld/pull/2734))
+- Onboarding: the progress bar and icon no longer jump up on the last page
+  ([#2771](https://github.com/jakepurple13/OtakuWorld/pull/2771))
+- Fixed a crash when turning glass blur on or off in Blur settings
+  ([#2768](https://github.com/jakepurple13/OtakuWorld/pull/2768))
+- Haze Glass bars no longer look light gray in dark mode
+  ([#2762](https://github.com/jakepurple13/OtakuWorld/pull/2762))
 
 ### Android Only
+
+#### New Features
+
+- **Storage access screen** for AnimeWorld's video library and MangaWorld's downloaded chapters:
+  Allow access, Try again or Open Settings depending on the permission state, with an unlock
+  animation into the list. Android 14 "selected only" access shows a banner with Allow all. The
+  system prompt now opens only when you tap the button, and access is checked again when you
+  come back from Settings ([#2758](https://github.com/jakepurple13/OtakuWorld/pull/2758))
 
 #### Bug Fixes
 
@@ -156,12 +246,15 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - Manual and scheduled update checks no longer run at the same time
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
+- Android 12 and older: the reader no longer stays blank after the chapter-open animation
+  ([#2755](https://github.com/jakepurple13/OtakuWorld/pull/2755))
 
 ### Desktop Only
 
 #### New Features
 
-- **Built-in offline translator** ([#2790](https://github.com/jakepurple13/OtakuWorld/pull/2790)):
+- **Built-in offline translator** ([#2790](https://github.com/jakepurple13/OtakuWorld/pull/2790),
+  [#2791](https://github.com/jakepurple13/OtakuWorld/pull/2791)):
   - Firefox's translation engine is now the default desktop translation engine. It needs no setup:
     the translator and each language pair's models download the first time you translate, then
     work without internet
@@ -171,13 +264,17 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   - MangaWorld page translation shows the download in the reader chip with MB progress
   - A working Ollama or Custom setup is kept
   - Runs on macOS (Apple silicon and Intel), Windows x64, and Linux x64
+  - The Built-in card updates live when a pair or the translator is installed, the first-run
+    sheet lists what will download, and translations started together share one download banner
+    ([#2792](https://github.com/jakepurple13/OtakuWorld/pull/2792))
 - **Browser-style tabs** ([#2732](https://github.com/jakepurple13/OtakuWorld/pull/2732)):
   - Each tab has its own back and forward history. Home is a pinned tab
   - Open in a new tab with ⌘/Ctrl-click, middle-click, or the right-click menu on covers and
     chapter rows
   - Browser shortcuts: ⌘T, ⌘W, ⌘⇧T, ⌃Tab, ⌘1–9, ⌘L, ⌘N. The shortcuts dialog lists them all
-  - Tabs across the top or down the side
-  - Drag a tab out into its own window, or between windows
+  - Native tab windows with hover previews. Drag a tab out into its own window, or between
+    windows. Every window has its own Home tab, and the app quits when the last window closes
+    ([#2765](https://github.com/jakepurple13/OtakuWorld/pull/2765))
   - Restore on launch: your tabs, Home only, or the new-tab page
   - Unused tabs sleep to save memory
   - A Notes side panel inside each title's tab
@@ -207,6 +304,10 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   - **Go to open tab** in the right-click menu on covers switches to a tab already showing that
     title, in any window
   - ⌘L / Ctrl+L goes to the Search tab already open in the window
+- **Download updates in the background** (Settings › Updates, off by default): checks on launch
+  and every 6 hours, downloads new versions quietly, and shows the progress in the toolbar, then
+  **Restart to update**. It never installs without a click
+  ([#2753](https://github.com/jakepurple13/OtakuWorld/pull/2753))
 - **Home sidebar** replaces the Home rail: Home pages and pages that open a tab are in separate
   sections, the list scrolls, and it collapses to icons. The Notifications count moves to the
   bell when collapsed. Hover a Home page to open it in a new tab
@@ -216,6 +317,10 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 
 - macOS: quitting no longer interrupts logout, restart, or shutdown
   ([#2727](https://github.com/jakepurple13/OtakuWorld/pull/2727))
+- The app no longer closes right after launch when installed in a folder with a space in its
+  name ([#2767](https://github.com/jakepurple13/OtakuWorld/pull/2767))
+- The launch splash screen is gone; it could hang the app on macOS
+  ([#2765](https://github.com/jakepurple13/OtakuWorld/pull/2765))
 - Scheduled update checks now run on Desktop
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - Extension updates signed with a different key are rejected
@@ -236,16 +341,37 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 - Faster builds: configuration cache, non-transitive R classes, iOS targets opt-in with
   `-Potaku.includeIos=true`, and PR checks build `noFirebase` only
   ([#2705](https://github.com/jakepurple13/OtakuWorld/pull/2705))
+- PR checks build only the targets a change can reach, using `ci/module-graph.json` and
+  `scripts/ci/affected_targets.py`. See `docs/CI.md`
+  ([#2747](https://github.com/jakepurple13/OtakuWorld/pull/2747))
+- `:kmpuiviews` split into core, `designsystem`, 10 `feature:*` modules, `shell` and `testing`.
+  Nightly and release builds now require the full unit test suite to pass
+  ([#2772](https://github.com/jakepurple13/OtakuWorld/pull/2772))
+- Baseline and startup profiles for all three Android apps, generated from built-in example
+  sources
+  ([#2773](https://github.com/jakepurple13/OtakuWorld/pull/2773),
+  [#2778](https://github.com/jakepurple13/OtakuWorld/pull/2778),
+  [#2780](https://github.com/jakepurple13/OtakuWorld/pull/2780))
+- Desktop moved to Nucleus 3 (now 3.0.5) and Compose Multiplatform 1.13
+  ([#2765](https://github.com/jakepurple13/OtakuWorld/pull/2765),
+  [#2781](https://github.com/jakepurple13/OtakuWorld/pull/2781))
+- Haze updated to 2.2 ([#2761](https://github.com/jakepurple13/OtakuWorld/pull/2761))
+- README rewritten for users first, with new Android and Desktop screenshots
+  ([#2743](https://github.com/jakepurple13/OtakuWorld/pull/2743),
+  [#2749](https://github.com/jakepurple13/OtakuWorld/pull/2749))
 - `versionCode` is now minutes since 2024-01-01 (`OTAKU_VERSION_CODE`)
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - New help site at https://jakepurple13.github.io/OtakuWorld/, built from `docs/` with Zensical
   and published by `.github/workflows/docs.yml`
   ([#2736](https://github.com/jakepurple13/OtakuWorld/pull/2736)). It has page-change, sidebar,
   theme-switch, search and scroll-to-section animations, and follows reduced motion
+  ([#2737](https://github.com/jakepurple13/OtakuWorld/pull/2737),
+  [#2738](https://github.com/jakepurple13/OtakuWorld/pull/2738))
 - Release steps and checklist in `docs/RELEASING.md`
   ([#2706](https://github.com/jakepurple13/OtakuWorld/pull/2706))
 - Flaky ViewModel tests fixed ([#2703](https://github.com/jakepurple13/OtakuWorld/pull/2703),
-  [#2731](https://github.com/jakepurple13/OtakuWorld/pull/2731))
+  [#2731](https://github.com/jakepurple13/OtakuWorld/pull/2731)), and Compose UI and subtitle test
+  flakes on Desktop ([#2779](https://github.com/jakepurple13/OtakuWorld/pull/2779))
 
 ---
 
@@ -270,6 +396,43 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 - Reader: a **None** page number style hides every page indicator, top progress line included.
   The floating bar's Pages item still follows its own switch
   ([#2776](https://github.com/jakepurple13/OtakuWorld/pull/2776))
+- **Page translation** in the reader. Tap 文A: each page's text is found and read on your device,
+  translated, and lettered back into its bubbles. Only the text leaves the device, and only if
+  your translator is online. Android uses ML Kit; Desktop uses the built-in translator, Ollama or
+  Custom
+  ([#2782](https://github.com/jakepurple13/OtakuWorld/pull/2782),
+  [#2784](https://github.com/jakepurple13/OtakuWorld/pull/2784),
+  [#2785](https://github.com/jakepurple13/OtakuWorld/pull/2785),
+  [#2786](https://github.com/jakepurple13/OtakuWorld/pull/2786),
+  [#2787](https://github.com/jakepurple13/OtakuWorld/pull/2787)):
+  - A progress chip (Finding, Translating, Lettering, Done) and a badge on each bubble
+  - From ⇄ To options (hold 文A, or Shift+T): sound effects, lettering size, remember for this
+    title, show original, and retranslate page
+  - Tap a bubble to edit, retranslate or copy it. Peek at the original with a two-finger hold
+    (Alt on Desktop). Desktop also has Compare (a divider slider) and a Bubbles side panel
+  - **Translate chapters** from Details and from Downloads. Chapters download first if needed,
+    and the translation is stored with the download. Rows show a progress ring and a language
+    badge. On Android a queue runs in the background with a notification and Cancel
+  - Opening a translated chapter turns translation on; moving to an untranslated one turns it off
+  - **Settings › Manga page translation:** model downloads, a translated-pages cache with Clear,
+    and **Your readers**: add your own text readers from a Hugging Face link or from files, for
+    scripts the built-in readers don't cover
+- **Customizable reader bar:** a new **Reader bar** settings screen where you drag buttons onto
+  the reader's floating bar. Up to 6 items plus Gap and Divider, an optional ⋯ More menu, and
+  separate layouts for Phone, Tablet and Desktop. Top-bar actions such as Bookmark and Translate
+  can move to the bar. Styles: Bar, Toolbar and Split, with presets. Replaces the old
+  floating-button bar mode. Included in backups, not in cloud sync
+  ([#2794](https://github.com/jakepurple13/OtakuWorld/pull/2794),
+  [#2795](https://github.com/jakepurple13/OtakuWorld/pull/2795))
+- **Page editor:** press and hold a page (right-click, the pencil, or `E` on Desktop) to crop,
+  draw, add text or arrows, or blur part of it, then save as PNG, JPEG or WebP, or share it
+  ([#2754](https://github.com/jakepurple13/OtakuWorld/pull/2754))
+- **Downloaded Chapters:** read chapters fade with an eye strip, covers show an unread count, and
+  All / Unread / Read chips filter the list. Swipe right to mark read or unread. Select several
+  chapters to mark them or delete them; deleted rows dissolve away. Desktop has a right-click
+  menu
+  ([#2774](https://github.com/jakepurple13/OtakuWorld/pull/2774),
+  [#2775](https://github.com/jakepurple13/OtakuWorld/pull/2775))
 
 #### Improvements
 
@@ -308,6 +471,17 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   files ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - Android 9/10: deleting a download now removes it
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
+- Details shows the downloaded icon for chapters it missed before, by matching each download to
+  its chapter link ([#2774](https://github.com/jakepurple13/OtakuWorld/pull/2774))
+- Reading a downloaded chapter no longer asks to add the title to Favorites
+  ([#2774](https://github.com/jakepurple13/OtakuWorld/pull/2774))
+
+### Android
+
+#### Improvements
+
+- The `full` APK ships for arm64-v8a only, so it is 22 MB smaller (54 MB). `noFirebase` still
+  includes 32-bit ([#2788](https://github.com/jakepurple13/OtakuWorld/pull/2788))
 
 ---
 
@@ -318,7 +492,21 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 #### New Features
 
 - **Picture size in the video player:** Fit, Fill, Stretch (and 1:1 on Desktop), zoom from 50%
-  to 300% with pinch or Ctrl/⌘ + scroll, remembered per show.
+  to 300% with pinch or Ctrl/⌘ + scroll, remembered per show
+  ([#2746](https://github.com/jakepurple13/OtakuWorld/pull/2746))
+- **Upscaling:** Off, FSR (AMD FSR 1) or Anime4K, with a before/after preview in settings and a
+  sparkle button in the player. Greyed out on devices that can't run it. On Desktop, `U` cycles
+  modes and right-clicking the video opens a menu
+  ([#2757](https://github.com/jakepurple13/OtakuWorld/pull/2757))
+- Episodes are marked watched once 90% has played, streamed or downloaded
+  ([#2751](https://github.com/jakepurple13/OtakuWorld/pull/2751))
+
+#### Bug Fixes
+
+- The player no longer ignores every tap and key after the episode loading animation
+  ([#2759](https://github.com/jakepurple13/OtakuWorld/pull/2759))
+- The Cinematic player style's top bar is centered, and settings call it "Cinematic" to match the
+  picker ([#2733](https://github.com/jakepurple13/OtakuWorld/pull/2733))
 
 ### Android
 
@@ -333,6 +521,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - Cast and download buttons keep working after an error
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
+- Player controls no longer hide at random, and taps while paused no longer hide them
+  ([#2733](https://github.com/jakepurple13/OtakuWorld/pull/2733))
+- **Raise from bottom** in subtitle settings now moves ASS and SRT subtitles
+  ([#2744](https://github.com/jakepurple13/OtakuWorld/pull/2744))
+- A finished episode leaves the player instead of playing again from the start
+  ([#2756](https://github.com/jakepurple13/OtakuWorld/pull/2756))
 
 ### Desktop
 
@@ -356,7 +550,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 - Cancelling an export or quitting no longer leaves ffmpeg, whisper, or `.part` files behind
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
 - The video player no longer shows only the top-left corner of the picture after a stream
-  switches quality.
+  switches quality ([#2746](https://github.com/jakepurple13/OtakuWorld/pull/2746))
+- Subtitle generation no longer fails when the downloaded whisper-cli was deleted; it downloads
+  it again ([#2748](https://github.com/jakepurple13/OtakuWorld/pull/2748))
 
 ---
 
