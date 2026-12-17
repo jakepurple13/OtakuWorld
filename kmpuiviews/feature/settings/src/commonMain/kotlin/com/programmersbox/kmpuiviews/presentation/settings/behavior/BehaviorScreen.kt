@@ -13,14 +13,12 @@ import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
-import androidx.compose.foundation.layout.fillMaxSize
 import com.programmersbox.datastore.NewSettingsHandling
-import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
@@ -76,13 +74,14 @@ fun BehaviorScreen(
         }
 
         var detailsErrorAutoSearch by settings.detailsErrorAutoSearch.rememberPreference()
-        SwitchSetting(
-            settingTitle = { Text(stringResource(Res.string.details_error_auto_search_title)) },
-            summaryValue = { Text(stringResource(Res.string.details_error_auto_search_summary)) },
-            settingIcon = { Icon(Icons.Default.TravelExplore, null, modifier = Modifier.fillMaxSize()) },
-            value = detailsErrorAutoSearch,
-            updateValue = { detailsErrorAutoSearch = it },
-        )
+        CategoryGroupListItem {
+            segmentedListItem(
+                onClick = { detailsErrorAutoSearch = !detailsErrorAutoSearch },
+                leadingContent = { Icon(Icons.Default.TravelExplore, null) },
+                supportingContent = { Text(stringResource(Res.string.details_error_auto_search_summary)) },
+                trailingContent = { Switch(checked = detailsErrorAutoSearch, onCheckedChange = { detailsErrorAutoSearch = it }) },
+            ) { Text(stringResource(Res.string.details_error_auto_search_title)) }
+        }
 
         composeSettingsDsl.behaviorSettings()
     }
