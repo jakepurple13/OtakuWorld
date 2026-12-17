@@ -23,6 +23,7 @@
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
@@ -60,6 +61,7 @@
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
@@ -96,6 +98,7 @@
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
@@ -135,6 +138,7 @@
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
@@ -172,6 +176,7 @@
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
@@ -207,6 +212,7 @@
                 ":kmpuiviews:feature:notifications",
                 ":kmpuiviews:feature:onboarding",
                 ":kmpuiviews:feature:quickactions",
+                ":kmpuiviews:feature:releasenotes",
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
@@ -360,6 +366,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
@@ -448,6 +455,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
@@ -482,6 +490,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
@@ -1543,6 +1552,75 @@
                 }
             }
         },
+        ":kmpuiviews:feature:releasenotes": {
+            "dir": "kmpuiviews/feature/releasenotes",
+            "kind": "kmp",
+            "sourceSets": {
+                "androidMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android"
+                    ]
+                },
+                "commonMain": {
+                    "role": "main",
+                    "platforms": [
+                        "android",
+                        "desktop"
+                    ]
+                },
+                "commonTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmDev": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmMain": {
+                    "role": "main",
+                    "platforms": [
+                        "desktop"
+                    ]
+                },
+                "jvmTest": {
+                    "role": "test",
+                    "platforms": [
+                        "desktop"
+                    ]
+                }
+            },
+            "processors": {
+                
+            },
+            "tests": {
+                "jvmTest": {
+                    "platform": "desktop",
+                    "modules": [
+                        ":datastore",
+                        ":favoritesdatabase",
+                        ":favoritesdatabase:supabase-integration",
+                        ":kmpmodels",
+                        ":kmpmodels:extensioninterfaces",
+                        ":kmpuiviews",
+                        ":kmpuiviews:designsystem",
+                        ":kmpuiviews:feature:releasenotes",
+                        ":kmpuiviews:koogintegration",
+                        ":kmpuiviews:testing",
+                        ":sharedcomponents",
+                        ":sharedtools",
+                        ":sharedutils:jsextensionloader",
+                        ":sharedutils:kmpextensionloader",
+                        ":showcase:annotations",
+                        ":telemetry"
+                    ]
+                }
+            }
+        },
         ":kmpuiviews:feature:screensaver": {
             "dir": "kmpuiviews/feature/screensaver",
             "kind": "kmp",
@@ -1888,6 +1966,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
@@ -2041,6 +2120,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
@@ -2191,6 +2271,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
@@ -2364,6 +2445,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
@@ -2444,6 +2526,7 @@
                         ":kmpuiviews:feature:notifications",
                         ":kmpuiviews:feature:onboarding",
                         ":kmpuiviews:feature:quickactions",
+                        ":kmpuiviews:feature:releasenotes",
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
