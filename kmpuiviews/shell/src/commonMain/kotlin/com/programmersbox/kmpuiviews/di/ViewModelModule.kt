@@ -61,7 +61,7 @@ val viewModels: Module = module {
     viewModelOf(::NotificationSettingsViewModel)
     viewModelOf(::NotificationScreenViewModel)
     viewModelOf(::DailyOverviewViewModel)
-    viewModelOf(::ReleaseNotesViewModel)
+    viewModel { ReleaseNotesViewModel(get(), get()) }
     viewModel { (version: String) -> ReleaseNotesDetailViewModel(version, get(), get()) }
     viewModelOf(::DailyOverviewSettingsViewModel)
     viewModelOf(::CatchUpViewModel)

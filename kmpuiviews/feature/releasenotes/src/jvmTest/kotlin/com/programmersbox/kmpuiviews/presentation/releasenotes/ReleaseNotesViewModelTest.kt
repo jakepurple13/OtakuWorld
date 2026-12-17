@@ -14,7 +14,13 @@ import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withTimeout
+import kotlin.time.Clock
+import kotlin.time.Instant
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
@@ -73,12 +79,15 @@ class ReleaseNotesViewModelTest {
         mainThread.close()
     }
 
-    private fun repo(store: InMemoryReleaseNotesStore, ok: Boolean) = ReleaseNotesRepository(
+    private fun repo(store: InMemoryReleaseNotesStore, ok: Boolean, body: String = markdown) = ReleaseNotesRepository(
         store = store,
         client = HttpClient(MockEngine {
-            if (ok) respond(markdown, HttpStatusCode.OK) else respond("", HttpStatusCode.InternalServerError)
+            if (ok) respond(body, HttpStatusCode.OK) else respond("", HttpStatusCode.InternalServerError)
         }),
     )
+
+    private suspend fun ReleaseNotesViewModel.awaitLoaded() =
+        withTimeout(5.seconds) { state.first { !it.isFirstLoad } }
 
     private val info = ReleaseNotesBuildInfo("MangaWorld", "33.1.0", isPrerelease = false)
 
@@ -88,7 +97,7 @@ class ReleaseNotesViewModelTest {
     @Test
     fun firstOpenFetchesWhenNothingSaved() = runBlocking {
         val vm = viewModel(repo(InMemoryReleaseNotesStore(), ok = true))
-        val state = vm.state.first { !it.isFirstLoad }
+        val state = vm.awaitLoaded()
         assertEquals(listOf("Unreleased", "33.1.0"), state.cards.map { it.name })
         assertFalse(state.loadFailed)
     }
@@ -97,7 +106,7 @@ class ReleaseNotesViewModelTest {
     fun firstOpenFailureShowsLoadFailed() = runBlocking {
         val vm = viewModel(repo(InMemoryReleaseNotesStore(), ok = false))
         vm.messages.test {
-            val state = vm.state.first { !it.isFirstLoad }
+            val state = vm.awaitLoaded()
             assertTrue(state.loadFailed)
             assertTrue(state.cards.isEmpty())
             expectNoEvents()
@@ -110,7 +119,7 @@ class ReleaseNotesViewModelTest {
             write(SavedReleaseNotes(markdown, 1L))
         }
         val vm = viewModel(repo(store, ok = false))
-        val before = vm.state.first { !it.isFirstLoad }
+        val before = vm.awaitLoaded()
         assertEquals(2, before.cards.size)
         vm.messages.test {
             vm.refresh()
@@ -123,20 +132,62 @@ class ReleaseNotesViewModelTest {
     @Test
     fun cardsMarkInstalled() = runBlocking {
         val vm = viewModel(repo(InMemoryReleaseNotesStore(), ok = true))
-        val state = vm.state.first { !it.isFirstLoad }
+        val state = vm.awaitLoaded()
         assertEquals(listOf("33.1.0"), state.cards.filter { it.isInstalled }.map { it.name })
     }
 
     @Test
     fun detailTabsHideEmptyKinds() = runBlocking {
-        val store = InMemoryReleaseNotesStore().apply { write(SavedReleaseNotes(markdown, 1L)) }
+        val withOther = """
+            ## [Unreleased]
+
+            ## Shared (all apps)
+
+            ### All Platforms
+
+            #### New Features
+
+            - **Shiny** thing
+
+            #### Bug Fixes
+
+            - **Fixed A**
+            - **Fixed B**
+
+            #### Misc
+
+            - **Loose** thing
+        """.trimIndent()
+        val store = InMemoryReleaseNotesStore().apply { write(SavedReleaseNotes(withOther, 1L)) }
         val detailVm = ReleaseNotesDetailViewModel("Unreleased", repo(store, ok = false), info)
             .also { viewModelStore.put("detail", it) }
-        val detail = detailVm.detail.first { it != null }
+        val detail = withTimeout(5.seconds) { detailVm.detail.first { it != null } }
         assertNotNull(detail)
         assertEquals(
-            listOf(null to 4, ChangeKind.New to 2, ChangeKind.Fixed to 2),
+            listOf(null to 4, ChangeKind.New to 1, ChangeKind.Fixed to 2),
             detail.tabs.map { it.kind to it.count },
         )
+    }
+
+    @Test
+    fun checkedLabelMovesWithClockTicks() = runBlocking {
+        val store = InMemoryReleaseNotesStore().apply { write(SavedReleaseNotes(markdown, 0L)) }
+        var nowMillis = 10_000L
+        val clock = object : Clock {
+            override fun now() = Instant.fromEpochMilliseconds(nowMillis)
+        }
+        val ticks = MutableStateFlow(0)
+        val vm = ReleaseNotesViewModel(
+            repo(store, ok = false), info, clock, ticks.map { },
+        ).also { viewModelStore.put("list", it) }
+        vm.state.test {
+            // Collecting runs the combine; wait for the saved copy to be derived.
+            var s = awaitItem()
+            while (s.isFirstLoad || s.cards.isEmpty()) s = awaitItem()
+            assertEquals(CheckedLabel.JustNow, s.checked)
+            nowMillis = 5 * 60_000L
+            ticks.value = 1
+            assertEquals(CheckedLabel.Minutes(5), awaitItem().checked)
+        }
     }
 }

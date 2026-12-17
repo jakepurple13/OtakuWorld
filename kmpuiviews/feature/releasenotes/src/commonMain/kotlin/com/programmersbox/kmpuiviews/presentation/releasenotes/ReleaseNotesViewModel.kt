@@ -6,11 +6,13 @@ import com.programmersbox.kmpuiviews.releasenotes.ChangelogApp
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -29,6 +31,14 @@ data class ReleaseNotesListState(
 class ReleaseNotesViewModel(
     private val repository: ReleaseNotesRepository,
     private val buildInfo: ReleaseNotesBuildInfo,
+    private val clock: Clock = Clock.System,
+    /** Re-derives the "checked" label over time; emits once immediately. */
+    ticker: Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            delay(60_000)
+        }
+    },
 ) : ViewModel() {
 
     private val isFirstLoad = MutableStateFlow(true)
@@ -38,8 +48,8 @@ class ReleaseNotesViewModel(
     val messages: Flow<ReleaseNotesMessage> = messageChannel.receiveAsFlow()
 
     val state: StateFlow<ReleaseNotesListState> = combine(
-        repository.state, isFirstLoad, loadFailed,
-    ) { notes, first, failed ->
+        repository.state, isFirstLoad, loadFailed, ticker,
+    ) { notes, first, failed, _ ->
         val versions = notes.versions.orEmpty()
         val app = ChangelogApp.fromAppName(buildInfo.appName)
         val installed = installedVersionName(versions, buildInfo.version, buildInfo.isPrerelease)
@@ -55,7 +65,7 @@ class ReleaseNotesViewModel(
                     counts = kindCounts(entries),
                 )
             },
-            checked = checkedLabel(notes.fetchedAtMillis, Clock.System.now().toEpochMilliseconds(), notes.isRefreshing),
+            checked = checkedLabel(notes.fetchedAtMillis, clock.now().toEpochMilliseconds(), notes.isRefreshing),
             isRefreshing = notes.isRefreshing,
             isFirstLoad = first,
             loadFailed = failed,

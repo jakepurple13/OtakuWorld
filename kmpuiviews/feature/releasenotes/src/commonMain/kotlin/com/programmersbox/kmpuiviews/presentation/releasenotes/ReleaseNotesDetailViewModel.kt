@@ -27,7 +27,7 @@ class ReleaseNotesDetailViewModel(
             version = found,
             entries = entries,
             tabs = listOf(DetailTab(null, entries.size)) +
-                    ChangeKind.entries.mapNotNull { kind -> byKind[kind]?.let { DetailTab(kind, it) } },
+                    ChangeKind.entries.filter { it != ChangeKind.Other }.mapNotNull { kind -> byKind[kind]?.let { DetailTab(kind, it) } },
             isInstalled = found.name == installedVersionName(versions, buildInfo.version, buildInfo.isPrerelease),
             counts = kindCounts(entries),
         )
