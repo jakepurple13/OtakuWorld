@@ -29,6 +29,8 @@ kotlin {
                 implementation(commonLibs.ktorMock)
                 implementation(commonLibs.turbine)
                 implementation(commonLibs.koin.test)
+                implementation(commonLibs.cmp.ui.test)
+                implementation(compose.desktop.currentOs)
             }
         }
     }
