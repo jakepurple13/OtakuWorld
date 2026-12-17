@@ -166,6 +166,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   source again, skipping the cache. A progress line runs along the top bar, and the chapter count,
   description and genres flash briefly if they changed. If the refresh fails, the details you
   already had stay and a banner says so ([#2734](https://github.com/jakepurple13/OtakuWorld/pull/2734))
+- **Find the title on another source when Details fails.** The error card has **Find elsewhere**,
+  which opens Global Search with the title. Turn on Settings › Behavior › **Search other sources
+  when Details fails** (or use the error screen's ⋮ menu) to search every other installed source
+  right on the error page the first time a title fails. Tapping a match replaces the broken page,
+  so Back skips it. After two failed retries, Find elsewhere becomes the main button
+  ([#2797](https://github.com/jakepurple13/OtakuWorld/pull/2797))
 
 #### Improvements
 
@@ -225,6 +231,10 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   ([#2768](https://github.com/jakepurple13/OtakuWorld/pull/2768))
 - Haze Glass bars no longer look light gray in dark mode
   ([#2762](https://github.com/jakepurple13/OtakuWorld/pull/2762))
+- Titles opened from Saved Notifications no longer show "NA" when the source sends no title, so
+  Find elsewhere searches the real title ([#2800](https://github.com/jakepurple13/OtakuWorld/pull/2800))
+- Swiping back from a reader or the video player no longer cross-fades over Details. Readers close
+  in a circle to the chapter again ([#2800](https://github.com/jakepurple13/OtakuWorld/pull/2800))
 
 ### Android Only
 
@@ -355,7 +365,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 - Desktop moved to Nucleus 3 (now 3.0.5) and Compose Multiplatform 1.13
   ([#2765](https://github.com/jakepurple13/OtakuWorld/pull/2765),
   [#2781](https://github.com/jakepurple13/OtakuWorld/pull/2781))
-- Haze updated to 2.2 ([#2761](https://github.com/jakepurple13/OtakuWorld/pull/2761))
+- Kotlin 2.5, Compose Multiplatform 1.14.0-alpha01 (Material 3 1.14, adaptive 1.4,
+  Navigation3 1.3) and other dependency updates ([#2798](https://github.com/jakepurple13/OtakuWorld/pull/2798))
+- CI builds APKs, unit tests and baseline profiles on JDK 25. Desktop builds and the bundled
+  Desktop runtime stay on JDK 21 ([#2799](https://github.com/jakepurple13/OtakuWorld/pull/2799))
+- Haze updated to 2.2 ([#2761](https://github.com/jakepurple13/OtakuWorld/pull/2761)), then 2.3
+  ([#2798](https://github.com/jakepurple13/OtakuWorld/pull/2798))
 - README rewritten for users first, with new Android and Desktop screenshots
   ([#2743](https://github.com/jakepurple13/OtakuWorld/pull/2743),
   [#2749](https://github.com/jakepurple13/OtakuWorld/pull/2749))

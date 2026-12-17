@@ -254,7 +254,7 @@ fun NotificationScreen(
                     ?.onStart { showLoadingDialog = true }
                     ?.onEach {
                         showLoadingDialog = false
-                        navController.details(it, OpenedFrom.NOTIFICATION)
+                        navController.details(it.withNotificationFallbacks(item), OpenedFrom.NOTIFICATION)
                     }
                     ?.launchIn(scope) ?: onError(item)
             }
@@ -868,7 +868,7 @@ private fun notificationOptionsSheet(
             ?.onStart { onLoadingChange(true) }
             ?.onEach {
                 onLoadingChange(false)
-                navController.details(it, OpenedFrom.NOTIFICATION)
+                navController.details(it.withNotificationFallbacks(i), OpenedFrom.NOTIFICATION)
             }
             ?.launchIn(scope) ?: onError(i)
     }
