@@ -14,12 +14,14 @@ import java.util.concurrent.atomic.AtomicInteger
  *
  * [recentUrls] is returned from [recent] unless [recentError] is set, in which case it is thrown.
  * [onItemInfo] produces the info for a fetched item (or throws / suspends).
+ * [onSearch] produces result titles for [search] (urls are `"$serviceName/$title"`).
  */
 class FakeApiService(
     override val serviceName: String = "FakeService",
     private val recentUrls: List<String> = emptyList(),
     private val recentError: Throwable? = null,
     private val onItemInfo: suspend FakeApiService.(KmpItemModel) -> KmpInfoModel = { infoModel(it.url, chapters = 0) },
+    private val onSearch: suspend (String) -> List<String> = { emptyList() },
 ) : KmpApiService {
     override val baseUrl: String = "https://$serviceName.example"
     override val displayName: String = "$serviceName Display"
@@ -40,6 +42,11 @@ class FakeApiService(
         fetchedUrls += model.url
         return onItemInfo(model)
     }
+
+    override suspend fun search(searchText: CharSequence, page: Int, list: List<KmpItemModel>): List<KmpItemModel> =
+        onSearch(searchText.toString()).map {
+            KmpItemModel(title = it, description = "", url = "$serviceName/$it", imageUrl = "", source = this)
+        }
 
     fun infoModel(url: String, chapters: Int) = KmpInfoModel(
         title = url,
