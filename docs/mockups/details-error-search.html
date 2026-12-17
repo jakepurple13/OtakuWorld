@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Details error: search elsewhere</title>
+<meta name="claude:search" content="Interactive phone mockups for an app's item details error state. A setting picks between an automatic inline search on failure and a button that opens Global Search, next to Retry. Tap through retry, search, the overflow menu toggle and opening a result with animated transitions.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0c0c0c);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#555,#a8a8a8);--mint:#b8f5d0;--line:light-dark(#e3e3e3,#2a2a2a);
+/* phone (M3 dark scheme, app-like) */
+--p-bg:#141218;--p-sur:#1d1b20;--p-sc:#211f26;--p-sch:#2b2930;--p-on:#e6e0e9;--p-onv:#cac4d0;--p-pri:#d0bcff;--p-onp:#381e72;--p-pc:#4f378b;--p-onpc:#eaddff;--p-err:#f2b8b5;--p-ec:#8c1d18;--p-onec:#f9dedc;--p-out:#938f99}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.05;margin:0}
+button{font:inherit;cursor:pointer}
+button:focus-visible,select:focus-visible{outline:3px solid var(--p-pri);outline-offset:2px}
+header{background:var(--mint);color:#0b0b0b;padding:28px 20px 20px}
+header .in,main{max-width:1240px;margin:0 auto}
+header h1{font-size:clamp(32px,5vw,48px)}
+header p{max-width:68ch;margin:10px 0 0}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.tabs button{min-height:44px;padding:8px 16px;border-radius:999px;border:2px solid #0b0b0b;background:transparent;color:#0b0b0b;font-weight:600}
+.tabs button[aria-selected=true]{background:#0b0b0b;color:var(--mint)}
+main{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:40px;padding:32px 20px 48px}
+@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
+.ctrl{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:14px;font-size:14px}
+.ctrl label{display:flex;flex-direction:column;gap:4px;color:var(--mut)}
+.ctrl select{font-size:16px;min-height:44px;padding:6px 10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.reset{min-height:44px;align-self:end;padding:0 14px;border-radius:10px;border:1px solid var(--line);background:none;color:var(--ink)}
+/* phone */
+.phone{width:100%;max-width:380px;aspect-ratio:9/19;background:var(--p-bg);color:var(--p-on);border-radius:36px;border:10px solid #000;position:relative;overflow:hidden;font-size:14px;box-shadow:0 20px 50px rgba(0,0,0,.25)}
+.stack{position:absolute;inset:0}
+.scr{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--p-bg);transition:transform .38s cubic-bezier(.2,0,0,1),opacity .3s}
+.scr.off{transform:translateX(100%)}
+.scr.under{transform:translateX(-25%);opacity:.5}
+.bar{display:flex;align-items:center;gap:4px;height:56px;padding:0 4px;flex:none}
+.bar .t{flex:1;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-left:4px}
+.ib{width:44px;height:44px;border:0;border-radius:50%;background:none;color:var(--p-onv);display:grid;place-items:center}
+.ib svg{width:22px;height:22px;fill:currentColor}
+.body{flex:1;overflow-y:auto;padding:12px 16px 24px}
+.card{background:var(--p-sc);border-radius:20px;padding:20px}
+.err-ic{width:48px;height:48px;border-radius:16px;background:var(--p-ec);color:var(--p-onec);display:grid;place-items:center;margin-bottom:12px}
+.err-ic svg{width:26px;height:26px;fill:currentColor}
+.h{font-size:20px;font-weight:600;margin:0 0 4px;font-family:Inter,sans-serif}
+.m{color:var(--p-onv);margin:0 0 16px;font-size:14px}
+.btn{min-height:44px;border-radius:999px;padding:0 20px;border:0;font-weight:600;display:inline-flex;align-items:center;justify-content:center;gap:8px;transition:width .3s,background .2s}
+.btn svg{width:18px;height:18px;fill:currentColor}
+.fill{background:var(--p-pri);color:var(--p-onp)}
+.ton{background:var(--p-pc);color:var(--p-onpc)}
+.out{background:none;color:var(--p-pri);border:1px solid var(--p-out)}
+.txt{background:none;color:var(--p-pri);padding:0 12px}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+.col{display:flex;flex-direction:column;gap:8px}
+.btn[disabled]{opacity:.7}
+.spin{width:18px;height:18px;border-radius:50%;border:2.5px solid currentColor;border-right-color:transparent;animation:r .8s linear infinite}
+@keyframes r{to{transform:rotate(360deg)}}
+.shake{animation:sh .4s}
+@keyframes sh{20%,60%{transform:translateX(-6px)}40%,80%{transform:translateX(6px)}}
+.cover{border-radius:12px;flex:none;display:grid;place-items:end start;padding:6px;font:600 10px/1.1 Inter;color:#fff;text-shadow:0 1px 2px #000}
+.det{margin-top:12px;font:12px/1.4 ui-monospace,Menlo,monospace;color:var(--p-onv);background:var(--p-bg);border-radius:12px;padding:10px;display:none;white-space:pre-wrap;overflow-wrap:anywhere}
+.det.on{display:block}
+.chip{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;border:1px solid var(--p-out);background:none;color:var(--p-onv);font-size:13px}
+/* hero */
+.hero{position:relative;height:260px;flex:none;overflow:hidden}
+.hero .bgc{position:absolute;inset:-30px;filter:blur(24px) brightness(.55)}
+.hero .fg{position:absolute;inset:0;display:flex;gap:14px;align-items:flex-end;padding:16px;background:linear-gradient(transparent 30%,var(--p-bg))}
+.hero .bar{position:absolute;top:0;left:0;right:0;z-index:2}
+.badge{display:inline-flex;align-items:center;gap:6px;background:var(--p-ec);color:var(--p-onec);border-radius:8px;padding:2px 8px;font-size:12px;font-weight:600}
+/* results */
+.sec{font-size:13px;font-weight:600;color:var(--p-onv);margin:20px 0 8px;display:flex;align-items:center;gap:8px}
+.res{display:flex;gap:12px;align-items:center;padding:8px;border-radius:14px;background:var(--p-sc);margin-bottom:8px;border:0;color:inherit;width:100%;text-align:left;animation:in .35s cubic-bezier(.2,0,0,1) both}
+.res:hover{background:var(--p-sch)}
+.res .n{font-weight:600}
+.res .s{font-size:12px;color:var(--p-onv)}
+.match{margin-left:auto;font-size:11px;font-weight:600;padding:2px 8px;border-radius:6px;background:#1f3d2b;color:#b8f5d0;flex:none}
+@keyframes in{from{opacity:0;transform:translateY(12px)}}
+.srcrow{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--p-onv);padding:4px 0}
+.dot{width:8px;height:8px;border-radius:50%;background:var(--p-out)}
+.dot.ok{background:#8fdba9}.dot.no{background:var(--p-err)}
+.hscroll{display:flex;gap:10px;overflow-x:auto;padding-bottom:6px;scroll-snap-type:x mandatory}
+.tile{flex:none;width:104px;scroll-snap-align:start;border:0;background:none;color:inherit;text-align:left;padding:0;animation:in .35s both}
+.tile .cover{width:104px;height:148px}
+.tile .n{font-size:12px;font-weight:600;margin-top:6px;line-height:1.2}
+.tile .s{font-size:11px;color:var(--p-onv)}
+.skel{background:linear-gradient(90deg,var(--p-sc),var(--p-sch),var(--p-sc));background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+/* search screen */
+.sfield{display:flex;align-items:center;gap:8px;background:var(--p-sch);border-radius:28px;height:52px;padding:0 6px 0 16px;margin:0 12px}
+.sfield input{flex:1;background:none;border:0;color:var(--p-on);font-size:16px;outline:none}
+.prog{height:4px;background:var(--p-sch);border-radius:2px;overflow:hidden;margin:12px 16px 0}
+.prog i{display:block;height:100%;background:var(--p-pri);width:0;transition:width .4s}
+/* sheet */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .3s;z-index:5}
+.scrim.on{opacity:1;pointer-events:auto}
+.sheet{position:absolute;left:0;right:0;bottom:0;height:78%;background:var(--p-sur);border-radius:28px 28px 0 0;z-index:6;transform:translateY(105%);transition:transform .42s cubic-bezier(.05,.7,.1,1);display:flex;flex-direction:column}
+.sheet.on{transform:none}
+.handle{width:32px;height:4px;border-radius:2px;background:var(--p-out);margin:12px auto 8px}
+.sheet .body{padding-top:4px}
+/* success */
+.ok-hero{display:flex;gap:14px;padding:8px 16px}
+.chap{padding:12px 0;border-bottom:1px solid var(--p-sch);display:flex;justify-content:space-between}
+.chap span{color:var(--p-onv);font-size:12px}
+.toast{position:absolute;left:16px;right:16px;bottom:16px;background:var(--p-on);color:var(--p-bg);border-radius:12px;padding:12px 16px;font-size:13px;z-index:9;transform:translateY(150%);transition:transform .35s cubic-bezier(.2,0,0,1)}
+.toast.on{transform:none}
+/* menu + switch */
+.menu{position:absolute;top:52px;right:8px;z-index:8;background:var(--p-sch);border-radius:12px;padding:6px 0;min-width:230px;box-shadow:0 8px 24px rgba(0,0,0,.5);transform-origin:top right;transform:scale(.85);opacity:0;pointer-events:none;transition:transform .2s cubic-bezier(.2,0,0,1),opacity .15s}
+.menu.on{transform:none;opacity:1;pointer-events:auto}
+.mi{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-height:48px;padding:0 16px;border:0;background:none;color:var(--p-on);font-size:14px;text-align:left}
+.mi:hover{background:rgba(255,255,255,.06)}
+.sw{flex:none;width:40px;height:24px;border-radius:12px;border:2px solid var(--p-out);background:var(--p-sch);position:relative;padding:0;transition:background .2s,border-color .2s}
+.sw i{position:absolute;top:4px;left:4px;width:12px;height:12px;border-radius:50%;background:var(--p-out);transition:all .2s cubic-bezier(.2,0,0,1)}
+.sw.on{background:var(--p-pri);border-color:var(--p-pri)}
+.sw.on i{left:19px;top:2px;width:16px;height:16px;background:var(--p-onp)}
+.sw.big{width:52px;height:32px;border-radius:16px}.sw.big i{top:6px;left:6px;width:16px;height:16px}.sw.big.on i{left:23px;top:3px;width:22px;height:22px}
+.setrow{display:flex;gap:16px;align-items:center;justify-content:space-between;padding:14px 16px;border:1px solid var(--line);border-radius:14px}
+#s0{transition:transform .38s cubic-bezier(.2,0,0,1),opacity .2s}
+/* notes */
+.notes h2{font-size:clamp(28px,4vw,40px);margin-bottom:8px}
+.notes .lede{color:var(--mut);margin:0 0 20px;max-width:62ch}
+.notes h3{font-size:18px;margin:24px 0 8px}
+.notes ul{margin:0;padding-left:20px}
+.notes li{margin-bottom:6px}
+.api{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr);border-top:1px solid var(--line);font-size:14px}
+.api div{padding:8px 8px 8px 0;border-bottom:1px solid var(--line)}
+.api div:nth-child(odd){color:var(--mut)}
+code{font:13px ui-monospace,Menlo,monospace;overflow-wrap:anywhere}
+.qs{background:var(--mint);color:#0b0b0b;border-radius:16px;padding:16px 20px;margin-top:24px}
+.qs h3{margin-top:0}
+.small{font-size:13px;color:var(--mut);margin-top:10px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header><div class="in">
+  <h1>Details error: auto-search or Global Search</h1>
+  <p>One new setting, <b>Search other sources when Details fails</b>. On: the error card searches by itself and shows matches inline (C). Off (default): Retry plus a Find elsewhere button that opens Global Search with the title typed in (D). Flip it with the buttons below or from the ⋮ menu inside the phone.</p>
+  <div class="tabs" role="tablist" id="tabs"></div>
+</div></header>
+<main>
+  <div>
+    <div class="ctrl">
+      <label>Error<select id="errSel">
+        <option value="timeout">Timeout</option>
+        <option value="404">Removed from source (404)</option>
+        <option value="parse">Source parse failure</option>
+        <option value="missing">Source not installed</option>
+      </select></label>
+      <label>Retry result<select id="retrySel">
+        <option value="fail">Fails again</option>
+        <option value="ok">Succeeds</option>
+      </select></label>
+      <button class="reset" id="reset">Reset</button>
+    </div>
+    <div class="phone" id="phone"></div>
+    <p class="small">Sample titles and sources. Desktop would use the same card inside the tab; the toolbar Refresh already covers Retry there.</p>
+  </div>
+  <section class="notes" id="notes" aria-live="polite"></section>
+</main>
+
+<script>
+{
+const ICON={
+ back:'<svg viewBox="0 0 24 24"><path d="M20 11H7.8l5.6-5.6L12 4l-8 8 8 8 1.4-1.4L7.8 13H20z"/></svg>',
+ share:'<svg viewBox="0 0 24 24"><path d="M18 16a3 3 0 0 0-2 .8L8.9 12.7a3 3 0 0 0 0-1.4L16 7.2A3 3 0 1 0 15 5l-7 4.1a3 3 0 1 0 0 5.8l7.1 4.2A3 3 0 1 0 18 16z"/></svg>',
+ web:'<svg viewBox="0 0 24 24"><path d="M19 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h4v-2H5V8h14v10h-4v2h4a2 2 0 0 0 2-2V6a2 2 0 0 0-2-2zm-7 6-4 4h3v6h2v-6h3z"/></svg>',
+ more:'<svg viewBox="0 0 24 24"><path d="M12 8a2 2 0 1 0 0-4 2 2 0 0 0 0 4zm0 2a2 2 0 1 0 0 4 2 2 0 0 0 0-4zm0 6a2 2 0 1 0 0 4 2 2 0 0 0 0-4z"/></svg>',
+ warn:'<svg viewBox="0 0 24 24"><path d="M1 21h22L12 2zm12-3h-2v-2h2zm0-4h-2v-4h2z"/></svg>',
+ cloud:'<svg viewBox="0 0 24 24"><path d="M19.4 10A7.5 7.5 0 0 0 5.4 8 6 6 0 0 0 6 20h13a5 5 0 0 0 .4-10zM13 17h-2v-2h2zm0-4h-2V8h2z"/></svg>',
+ retry:'<svg viewBox="0 0 24 24"><path d="M17.7 6.3A8 8 0 1 0 19.7 14h-2.1A6 6 0 1 1 12 6a5.9 5.9 0 0 1 4.2 1.8L13 11h7V4z"/></svg>',
+ search:'<svg viewBox="0 0 24 24"><path d="M15.5 14h-.8l-.3-.3A6.5 6.5 0 1 0 14 15.5l.3.3v.8l5 5 1.5-1.5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z"/></svg>',
+ travel:'<svg viewBox="0 0 24 24"><path d="M9.5 3a6.5 6.5 0 0 1 5.2 10.4l.3.3h.8l5 5-1.5 1.5-5-5v-.8l-.3-.3A6.5 6.5 0 1 1 9.5 3zm0 2a4.5 4.5 0 1 0 0 9 4.5 4.5 0 0 0 0-9zm-1 2h2v2h2v2h-2v2h-2v-2h-2V9h2z"/></svg>',
+ close:'<svg viewBox="0 0 24 24"><path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4l5.6 5.6L5 17.6 6.4 19l5.6-5.6 5.6 5.6 1.4-1.4-5.6-5.6z"/></svg>',
+};
+const ITEM={title:'The Moonlit Cartographer',source:'MangaDex',grad:'linear-gradient(150deg,#5b3a8c,#c2588c 60%,#f3b27a)'};
+const ERR={
+ timeout:{h:'MangaDex took too long',m:'The source did not answer in time. It may be down or slow right now.',d:'SocketTimeoutException: timeout\n  at okhttp3.internal.http2.Http2Stream...'},
+ '404':{h:'Not found on MangaDex',m:'This title may have been removed or moved to a new link.',d:'HttpException: HTTP 404 Not Found\n  GET https://api.mangadex.org/manga/…'},
+ parse:{h:'MangaDex sent something unexpected',m:'The source page changed and the extension could not read it. An update may fix it.',d:'SerializationException: Unexpected JSON token at offset 412'},
+ missing:{h:'MangaDex isn\u2019t installed',m:'The extension for this title was removed. Install it again or find the title elsewhere.',d:'SourceNotFoundException: eu.kanade.tachiyomi.extension.all.mangadex'},
+};
+const SRC=[
+ {s:'Comick',t:'The Moonlit Cartographer',c:'142 chapters',g:'linear-gradient(150deg,#5b3a8c,#c2588c 60%,#f3b27a)',x:'Exact',ms:700},
+ {s:'Weeb Central',t:'Moonlit Cartographer',c:'139 chapters',g:'linear-gradient(150deg,#4b3a8c,#b2588c 60%,#e3a27a)',x:'Exact',ms:1300},
+ {s:'Bato.to',t:'The Moonlit Cartographer (Official)',c:'98 chapters',g:'linear-gradient(150deg,#2e4a7a,#5c8cc2 60%,#a6d0f3)',x:'Close',ms:1900},
+ {s:'MangaPark',t:'Cartographer of the Moon',c:'51 chapters',g:'linear-gradient(150deg,#2a5d4a,#6ab08c)',x:'',ms:2500},
+];
+const NONE0=[{s:'Asura',ms:1000},{s:'MangaFire',ms:2200}];
+let NONE=NONE0;
+
+const V={
+ C:{name:'Auto-search on',lede:'Load fails, and the card starts a global search right away, skipping the source that failed. Matches fill a row under the card. Tap one to open it in place of the broken page.',
+  how:['Details VM starts the search when state becomes Error and the setting is on.','Sources: the user\u2019s global search picks, minus the failing source.','Each source shows 1 result, No match or Searching. See all opens Global Search with the title.','Opening a match replaces this Details entry, so Back goes to the list, not the error.','Runs once, on the first failure. A failed Retry does not search again.']},
+ D:{name:'Auto-search off (default)',lede:'Nothing runs until asked. Retry and Find elsewhere sit on the card. Find elsewhere opens the Global Search screen with the title already typed.',
+  how:['Find elsewhere calls navigationActions.globalSearch(title), which already exists. No new search UI.','Global Search searches every selected source, including the failing one, since the title may have a new link there.','After two failed retries, Find elsewhere becomes the filled button and Retry drops to tonal.','Opening a result from Global Search pushes Details as it does today, so Back returns to Global Search, then the error.']},
+};
+const API=[
+ ['Match opens in place','AnimatedContent fade + scale on the Details entry swap'],
+ ['Search button promoted','animateColorAsState on container colors'],
+ ['Setting flipped on error','AnimatedContent between C and D layouts'],
+ ['Retry spinner in button','AnimatedContent on isRefreshing, LoadingIndicator'],
+ ['Fail again','Modifier.offset shake with Animatable keyframes'],
+ ['Error to success','Existing AnimatedContent on DetailState (crossfade)'],
+ ['Results arriving','LazyRow / LazyColumn items with Modifier.animateItem()'],
+ ['Push Global Search','Nav3 default slide (already in Nav transitions)'],
+];
+
+let cur='D',st={};
+const $=id=>document.getElementById(id);
+const phone=$('phone');
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+function bar(title,extra=''){return `<div class="bar"><button class="ib" data-a="back" aria-label="Back">${ICON.back}</button><div class="t">${esc(title)}</div>${extra}</div>`}
+const acts=`<button class="ib" aria-label="Share">${ICON.share}</button><button class="ib" aria-label="Open in browser">${ICON.web}</button><button class="ib" data-a="more" aria-label="More">${ICON.more}</button>`;
+const e=()=>ERR[$('errSel').value];
+const retryBtn=(cls='fill',full)=>`<button class="btn ${cls}" data-a="retry" ${full?'style="width:100%"':''}>${st.retrying?'<span class="spin"></span>Retrying':ICON.retry+'Retry'}</button>`;
+const searchBtn=(label,cls='out',full)=>`<button class="btn ${cls}" data-a="search" ${full?'style="width:100%"':''}>${ICON.travel}${label}</button>`;
+const details=()=>`<button class="chip" data-a="det" style="margin-top:12px">${st.det?'Hide':'Show'} error</button><div class="det ${st.det?'on':''}">${esc(e().d)}</div>`;
+
+function errorScreen(){
+ const er=e();
+ if(cur==='A') return `${bar(ITEM.title,acts)}<div class="body" style="display:grid;place-items:center"><div class="card" id="card" style="width:100%">
+  <div class="err-ic">${ICON.cloud}</div><h3 class="h">${esc(er.h)}</h3><p class="m">${esc(er.m)}</p>
+  <div class="row">${retryBtn()}${searchBtn('Search other sources')}</div>${details()}</div></div>`;
+ if(cur==='B') return `<div class="hero"><div class="bgc" style="background:${ITEM.grad}"></div>${bar('',acts)}
+  <div class="fg"><div class="cover" style="width:96px;height:136px;background:${ITEM.grad}"></div><div><span class="badge">${ICON.warn.replace('<svg','<svg width="14" height="14" fill="currentColor"')}${esc(ITEM.source)}</span><h3 class="h" style="margin-top:8px">${esc(ITEM.title)}</h3></div></div></div>
+  <div class="body" id="card"><h3 class="h" style="font-size:17px">${esc(er.h)}</h3><p class="m">${esc(er.m)}</p>
+  <div class="col">${retryBtn('fill',1)}${searchBtn('Find on other sources','ton',1)}</div>${details()}</div>`;
+ if(cur==='C') return `${bar(ITEM.title,acts)}<div class="body"><div class="card" id="card">
+  <div style="display:flex;gap:12px"><div class="err-ic" style="flex:none">${ICON.cloud}</div><div><h3 class="h" style="font-size:17px">${esc(er.h)}</h3><p class="m" style="margin:0">${esc(er.m)}</p></div></div>
+  <div class="row" style="margin-top:14px">${retryBtn()}<button class="btn txt" data-a="det">${st.det?'Hide':'Show'} error</button></div><div class="det ${st.det?'on':''}">${esc(er.d)}</div></div>
+  <div class="sec">Found on other sources ${st.done<SRC.length+NONE.length?'<span class="spin" style="width:12px;height:12px;border-width:2px"></span>':''}<button class="btn txt" data-a="search" style="margin-left:auto;min-height:32px;padding:0 6px;font-size:13px">See all</button></div>
+  <div class="hscroll" id="inl">${inlineTiles()}</div>
+  <div id="srcs">${srcRows()}</div></div>${menu()}`;
+ return `${bar(ITEM.title,acts)}<div class="body" style="display:grid;place-items:center"><div class="card" id="card" style="width:100%">
+  <div class="err-ic">${ICON.cloud}</div><h3 class="h">${esc(er.h)}</h3><p class="m">${esc(er.m)}</p>
+  <div class="row">${st.fails>=2?searchBtn('Find elsewhere','fill')+retryBtn('ton'):retryBtn()+searchBtn('Find elsewhere','ton')}</div>${details()}</div></div>${menu()}`;
+}
+function inlineTiles(){
+ const got=SRC.filter((r,i)=>st.got.has(i));
+ const sk=st.done<SRC.length+NONE.length?Array(Math.max(0,3-got.length)).fill('<div class="tile"><div class="cover skel"></div><div class="skel" style="height:10px;border-radius:4px;margin-top:8px;width:80%"></div></div>').join(''):'';
+ return got.map(r=>`<button class="tile" data-a="open" data-i="${SRC.indexOf(r)}"><div class="cover" style="background:${r.g}"></div><div class="n">${esc(r.t)}</div><div class="s">${esc(r.s)} · ${esc(r.c)}</div></button>`).join('')+sk;
+}
+function srcRows(){
+ const all=[...SRC.map((r,i)=>({s:r.s,ok:st.got.has(i)})),...NONE.map((r,i)=>({s:r.s,no:st.none.has(i)}))];
+ return `<div style="margin-top:10px">${all.map(r=>`<div class="srcrow"><span class="dot ${r.ok?'ok':r.no?'no':''}"></span>${esc(r.s)}<span style="margin-left:auto">${r.ok?'1 result':r.no?'No match':'Searching…'}</span></div>`).join('')}</div>`;
+}
+function listRes(){
+ const groups=SRC.map((r,i)=>st.got.has(i)?`<button class="res" data-a="open" data-i="${i}"><div class="cover" style="width:48px;height:68px;background:${r.g}"></div><div><div class="n">${esc(r.t)}</div><div class="s">${esc(r.s)} · ${esc(r.c)}</div></div></button>`:'').join('');
+ const pending=SRC.length+NONE.length-st.done;
+ return groups+(pending?`<div class="srcrow"><span class="spin" style="width:12px;height:12px;border-width:2px"></span>Searching ${pending} more source${pending>1?'s':''}…</div>`:`<div class="srcrow">${st.none.size} source${st.none.size!==1?'s':''} had no match${cur==='C'?' · skipped '+esc(ITEM.source):''}</div>`);
+}
+function searchScreen(){
+ return `${bar('Global search')}<div class="sfield">${ICON.search.replace('<svg','<svg width="20" height="20" fill="#cac4d0"')}<input value="${esc(ITEM.title)}" aria-label="Search"></div>
+ <div class="prog"><i style="width:${st.done/(SRC.length+NONE.length)*100}%"></i></div><div class="body" id="gres">${listRes()}</div>`;
+}
+function okScreen(i){
+ const r=i==null?{t:ITEM.title,s:ITEM.source,c:'142 chapters',g:ITEM.grad}:SRC[i];
+ const n=parseInt(r.c);
+ return `${bar(r.t,acts)}<div class="ok-hero"><div class="cover" style="width:110px;height:156px;background:${r.g}"></div><div><h3 class="h">${esc(r.t)}</h3><div class="s" style="color:var(--p-onv);font-size:13px;margin:6px 0 12px">${esc(r.s)}</div><button class="btn fill">Add to favorites</button></div></div>
+ <div class="body">${[0,1,2,3,4,5].map(k=>`<div class="chap">Chapter ${n-k}<span>${k+1}d ago</span></div>`).join('')}</div>`;
+}
+
+function menu(){
+ return `<div class="menu ${st.menu?'on':''}" role="menu"><button class="mi" data-a="toggleAuto" role="menuitemcheckbox" aria-checked="${cur==='C'}"><span>Auto-search other sources</span><span class="sw ${cur==='C'?'on':''}"><i></i></span></button><button class="mi" data-a="more"><span>Open in browser</span></button><button class="mi" data-a="more"><span>Report source</span></button></div>`;
+}
+function setAuto(on,fromMenu){
+ cur=on?'C':'D';
+ tabs.querySelectorAll('button').forEach(x=>x.setAttribute('aria-selected',x.dataset.k===cur));
+ renderNotes();
+ if(st.view!=='err'){reset();return}
+ timers.forEach(clearTimeout);timers=[];
+ Object.assign(st,{menu:false,sheet:false,got:new Set(),none:new Set(),done:0,started:false});
+ NONE=cur==='D'?[...NONE0,{s:ITEM.source,ms:1600}]:NONE0;
+ $('s0').style.opacity=0;
+ setTimeout(()=>{$('s0').innerHTML=errorScreen();$('s0').style.opacity=1;if(cur==='C')runSearch();if(fromMenu)toast(on?'Auto-search on':'Auto-search off')},200);
+}
+function render(){
+ phone.innerHTML=`<div class="stack"><div class="scr ${st.view!=='err'?'under':''}" id="s0">${errorScreen()}</div>
+  <div class="scr ${st.view==='search'?'':'off'}" id="s1">${st.view==='search'||st.leaving==='search'?searchScreen():''}</div>
+  <div class="scr ${st.view==='ok'?'':'off'}" id="s2">${st.view==='ok'||st.leaving==='ok'?okScreen(st.okI):''}</div></div><div class="toast" id="toast"></div>`;
+}
+function soft(){ // refresh dynamic regions without rebuilding (keeps animations calm)
+ const s0=$('s0');
+ if(cur==='C'){const a=$('inl'),b=$('srcs');if(a)a.innerHTML=inlineTiles();if(b)b.innerHTML=srcRows();const sec=s0.querySelector('.sec .spin');if(sec&&st.done>=SRC.length+NONE.length)sec.remove();}
+ for(const id of['sres','gres']){const el=$(id);if(el)el.innerHTML=listRes();}
+ phone.querySelectorAll('.prog i').forEach(p=>p.style.width=st.done/(SRC.length+NONE.length)*100+'%');
+}
+let timers=[];
+function runSearch(){
+ if(st.started)return;st.started=true;
+ SRC.forEach((r,i)=>timers.push(setTimeout(()=>{st.got.add(i);st.done++;soft()},r.ms)));
+ NONE.forEach((r,i)=>timers.push(setTimeout(()=>{st.none.add(i);st.done++;soft()},r.ms)));
+}
+function toast(t){const el=$('toast');if(!el)return;el.textContent=t;el.classList.add('on');setTimeout(()=>el.classList.remove('on'),2200)}
+function reset(){
+ timers.forEach(clearTimeout);timers=[];
+ st={view:'err',fails:0,menu:false,retrying:false,det:false,sheet:false,got:new Set(),none:new Set(),done:0,started:false,okI:null,leaving:null};
+ NONE=cur==='D'?[...NONE0,{s:ITEM.source,ms:1600}]:NONE0;
+ render();renderNotes();
+ if(cur==='C')runSearch();
+}
+function animatePush(view,okI){
+ // render target off-screen first, then slide it in
+ st.okI=okI??st.okI;
+ const tgt=view==='search'?$('s1'):$('s2');
+ tgt.innerHTML=view==='search'?searchScreen():okScreen(st.okI);
+ tgt.getBoundingClientRect();
+ st.view=view;
+ $('s0').classList.add('under');
+ $('s1').classList.toggle('off',view!=='search');
+ if(view==='ok'){$('s1').classList.add('under');}
+ $('s2').classList.toggle('off',view!=='ok');
+}
+function pop(){
+ if(st.view==='ok'&&$('s1').innerHTML&&!$('s1').classList.contains('off')){ // ok over search
+  $('s2').classList.add('off');$('s1').classList.remove('under');st.view='search';return}
+ if(st.view==='ok'&&st.from==='search'){$('s2').classList.add('off');$('s1').classList.remove('under','off');st.view='search';return}
+ $('s1').classList.add('off');$('s2').classList.add('off');$('s0').classList.remove('under');st.view='err';
+}
+
+phone.addEventListener('click',ev=>{
+ const b=ev.target.closest('[data-a]');if(!b)return;
+ const a=b.dataset.a;
+ if(a==='more'){st.menu=!st.menu;const m=phone.querySelector('.menu');if(m)m.classList.toggle('on',st.menu);else if(st.menu)toast('Menu');return}
+ if(a==='toggleAuto'){setAuto(cur!=='C',true);return}
+ if(st.menu){st.menu=false;const m=phone.querySelector('.menu');if(m)m.classList.remove('on')}
+ if(a==='back'){if(st.view==='search'||(st.view==='ok'&&st.from==='search'))pop();else toast('Back to the list');return}
+ if(a==='det'){st.det=!st.det;const s0=$('s0');s0.innerHTML=errorScreen();return}
+ if(a==='retry'){
+  if(st.retrying)return;st.retrying=true;$('s0').innerHTML=errorScreen();
+  timers.push(setTimeout(()=>{
+   st.retrying=false;
+   if($('retrySel').value==='ok'){st.from='err';$('s0').style.opacity=0;setTimeout(()=>{$('s0').innerHTML=okScreen(null);$('s0').style.opacity=1},250);return}
+   st.fails++;$('s0').innerHTML=errorScreen();const c=$('card');c.classList.remove('shake');void c.offsetWidth;c.classList.add('shake');toast(cur==='D'&&st.fails===2?'Still failing. Find elsewhere is now the main action':'Still failing. Try another source?');
+  },1400));return}
+ if(a==='search'){
+  st.from='search';runSearch();animatePush('search');return}
+ if(a==='open'){
+  const i=+b.dataset.i;
+  if(st.view==='search'){animatePush('ok',i);toast('Opened on '+SRC[i].s);return}
+  // replace this Details entry in place
+  st.from='replaced';const s0=$('s0');
+  setTimeout(()=>{s0.style.transition='opacity .2s, transform .3s';s0.style.opacity=0;s0.style.transform='scale(.96)';
+   setTimeout(()=>{s0.innerHTML=okScreen(i);s0.style.opacity=1;s0.style.transform='none';toast('Opened on '+SRC[i].s+' · Back goes to the list')},200)},0);
+  st.view='replaced';return}
+});
+
+function renderNotes(){
+ const v=V[cur];
+ $('notes').innerHTML=`<h2>${esc(v.name)}</h2><p class="lede">${esc(v.lede)}</p>
+ <h3>How it works</h3><ul>${v.how.map(x=>`<li>${esc(x)}</li>`).join('')}</ul>
+ <h3>The setting · Settings › Behavior</h3>
+ <div class="setrow"><div><div style="font-weight:600">Search other sources when Details fails</div><div class="small" style="margin:2px 0 0">Look for the same title elsewhere as soon as a page won\u2019t load. Skips the source that failed.</div></div><button class="sw big ${cur==='C'?'on':''}" data-set aria-label="Auto-search" aria-pressed="${cur==='C'}"><i></i></button></div>
+ <p class="small">Also in the Details error \u22ee menu, so it can be flipped where the problem shows up.</p>
+ <h3>Motion, mapped to Compose</h3><div class="api">${API.map(([a,b])=>`<div>${esc(a)}</div><div><code>${esc(b)}</code></div>`).join('')}</div>
+ <div class="qs"><h3>Decided</h3><ul>
+  <li>Setting is off by default and lives on Settings › Behavior.</li>
+  <li>Auto-search runs on the first failure only, not after failed retries.</li>
+  <li>Auto-search skips the failing source; Global Search does not.</li>
+  <li>Inline match opens by replacing this Details entry (new replaceDetails in NavigationActions).</li>
+  <li>After two failed retries, Find elsewhere becomes the main button.</li>
+ </ul></div>`;
+ $('notes').querySelector('[data-set]').onclick=()=>setAuto(cur!=='C');
+}
+const tabs=$('tabs');
+tabs.innerHTML=Object.entries(V).map(([k,v])=>`<button role="tab" id="tab-${k}" data-k="${k}" aria-selected="${k===cur}">${esc(v.name)}</button>`).join('');
+tabs.addEventListener('click',ev=>{const b=ev.target.closest('[data-k]');if(!b||b.dataset.k===cur)return;setAuto(b.dataset.k==='C')});
+$('errSel').addEventListener('change',()=>{if(st.view==='err'&&!st.retrying)$('s0').innerHTML=errorScreen()});
+$('reset').addEventListener('click',reset);
+reset();
+}
+</script>
+</body>
+</html>
