@@ -29,7 +29,6 @@ fun Project.otakuDesktopApp(title: String): DesktopVersion {
         jvm()
 
         compilerOptions {
-            freeCompilerArgs.add("-Xwhen-guards")
             freeCompilerArgs.add("-Xcontext-parameters")
         }
     }

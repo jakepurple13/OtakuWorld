@@ -67,7 +67,7 @@ class BergamotEngine(
         handle
     }
 
-    private fun closeBanner() = synchronized(bannerLock) {
+    private fun closeBanner(): Unit = synchronized(bannerLock) {
         if (--bannerUsers > 0) return
         banner?.dismiss()
         banner = null
