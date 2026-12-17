@@ -21,6 +21,7 @@ kotlin {
             dependencies {
                 api(projects.kmpuiviews.designsystem)
                 implementation(projects.favoritesdatabase)
+                implementation(commonLibs.androidx.navigation3.runtime)
                 implementation(commonLibs.urlencoder.lib)
             }
         }

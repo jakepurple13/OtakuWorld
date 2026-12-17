@@ -21,7 +21,6 @@ internal fun DependencyHandlerScope.implementation(dependency: Any) = add("imple
 internal fun Project.setupKotlinCompileOptions() {
     tasks.withType<KotlinCompile>().configureEach {
         compilerOptions {
-            freeCompilerArgs.add("-Xwhen-guards")
             freeCompilerArgs.add("-Xcontext-parameters")
             jvmTarget.set(JvmTarget.JVM_21)
         }

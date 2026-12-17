@@ -1,5 +1,4 @@
 import dev.nucleusframework.desktop.application.dsl.TargetFormat
-import org.jetbrains.kotlin.compose.compiler.gradle.ComposeFeatureFlag
 
 plugins {
     id("kotlin-multiplatform")
@@ -60,10 +59,6 @@ kotlin {
             implementation(commonLibs.kotlin.test)
         }
     }
-}
-
-composeCompiler {
-    featureFlags.add(ComposeFeatureFlag.OptimizeNonSkippingGroups)
 }
 
 // Hot reload's hotRunJvm defaults its main class from compose.desktop.application, which is no longer applied.

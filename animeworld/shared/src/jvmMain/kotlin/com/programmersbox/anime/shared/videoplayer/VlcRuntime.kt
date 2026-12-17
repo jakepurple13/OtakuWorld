@@ -62,7 +62,7 @@ object VlcRuntime {
             error("libVLC was loaded from $loadedFile instead of the bundled $libDir")
         }
 
-        loadedFrom = loadedFile.parentFile.path
+        loadedFrom = libDir.path
         version = factory.application().version()
         println("[VlcRuntime] loaded libVLC $version from $loadedFrom")
         return factory
