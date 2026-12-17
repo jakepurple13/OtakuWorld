@@ -50,6 +50,8 @@ interface NavigationActions {
     fun notificationsSettings()
     fun otherSettings()
     fun workerInfo()
+    fun releaseNotes()
+    fun releaseNotesDetail(version: String)
     fun about()
     fun importList(uri: String)
     fun importFullList(uri: String)

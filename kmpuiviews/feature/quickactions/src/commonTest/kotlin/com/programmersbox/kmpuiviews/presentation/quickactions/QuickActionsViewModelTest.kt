@@ -105,6 +105,14 @@ private class RecordingNav : NavigationActions {
         calls += "workerInfo"
     }
 
+    override fun releaseNotes() {
+        calls += "releaseNotes"
+    }
+
+    override fun releaseNotesDetail(version: String) {
+        calls += "releaseNotesDetail:$version"
+    }
+
     override fun <T : Any> navigate(nav: T) {
         calls += "navigate:$nav"
     }

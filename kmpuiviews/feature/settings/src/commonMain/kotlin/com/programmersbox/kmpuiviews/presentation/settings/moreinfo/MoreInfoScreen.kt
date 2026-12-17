@@ -15,6 +15,7 @@ import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.Engineering
 import androidx.compose.material.icons.filled.Error
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -23,6 +24,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -40,6 +42,8 @@ import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.platform
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
+import com.programmersbox.kmpuiviews.releasenotes.whatsNewTarget
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
@@ -83,6 +87,15 @@ fun MoreInfoScreen(
 
     val appUpdate by appUpdateCheck.updateAppCheck.collectAsStateWithLifecycle(null)
 
+    val releaseNotesRepository: ReleaseNotesRepository = koinInject()
+    val releaseNotes by releaseNotesRepository.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { releaseNotesRepository.loadSaved() }
+    val openWhatsNew = {
+        whatsNewTarget(releaseNotes.versions, appUpdate?.updateRealVersion)
+            ?.let(navController::releaseNotesDetail)
+            ?: navController.releaseNotes()
+    }
+
     var showDialog by remember { mutableStateOf(false) }
 
     val appVersion = appVersion()
@@ -99,6 +112,12 @@ fun MoreInfoScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showDialog = false }) { Text(stringResource(Res.string.notNow)) }
+                TextButton(
+                    onClick = {
+                        showDialog = false
+                        openWhatsNew()
+                    }
+                ) { Text("What's new") }
                 TextButton(
                     onClick = {
                         uriHandler.openUri("https://github.com/jakepurple13/OtakuWorld/releases/latest")
@@ -185,11 +204,19 @@ fun MoreInfoScreen(
                 onClick = { scope.launch(Dispatchers.IO) { infoViewModel.updateChecker() } }
             )
 
+            segmentedListItem(
+                content = { Text("Release notes") },
+                supportingContent = { Text("What changed in each version") },
+                leadingContent = { Icon(Icons.Default.NewReleases, null) },
+                onClick = navController::releaseNotes,
+            )
+
             if (AppUpdate.checkForUpdate(appVersion, appUpdate?.updateRealVersion.orEmpty())) {
                 segmentedListItem(
                     content = { Text(stringResource(Res.string.update_available)) },
                     supportingContent = { Text(stringResource(Res.string.updateTo, appUpdate?.updateRealVersion.orEmpty())) },
                     onClick = { showDialog = true },
+                    trailingContent = { TextButton(onClick = { openWhatsNew() }) { Text("What's new") } },
                     leadingContent = {
                         Icon(
                             Icons.Default.SystemUpdateAlt,

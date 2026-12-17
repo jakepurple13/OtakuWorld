@@ -77,6 +77,8 @@ import com.programmersbox.kmpuiviews.presentation.settings.sourceorder.SourceOrd
 import com.programmersbox.kmpuiviews.presentation.settings.sources.SourcesScreen
 import com.programmersbox.kmpuiviews.presentation.settings.utils.ColorHelperScreen
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesScreen
 import com.programmersbox.kmpuiviews.presentation.tips.TipsScreen
 import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.updatesources.UpdateSourcesScreen
@@ -236,6 +238,12 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.DailyOverview.Engine> { SummaryEngineScreen() }
 
     detailEntry<Screen.WorkerInfoScreen> { WorkerInfoScreen() }
+
+    detailEntry<Screen.ReleaseNotesScreen> {
+        ReleaseNotesScreen(onVersionClick = LocalNavActions.current::releaseNotesDetail)
+    }
+
+    twoPaneEntry<Screen.ReleaseNotesDetail> { ReleaseNotesDetailScreen(it.version) }
 
     detailEntry<Screen.OrderScreen> {
         SourceOrderScreen()

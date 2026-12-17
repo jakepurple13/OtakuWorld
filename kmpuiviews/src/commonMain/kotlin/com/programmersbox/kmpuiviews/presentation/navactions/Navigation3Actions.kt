@@ -191,6 +191,14 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
         push(Screen.WorkerInfoScreen)
     }
 
+    override fun releaseNotes() {
+        push(Screen.ReleaseNotesScreen)
+    }
+
+    override fun releaseNotesDetail(version: String) {
+        push(Screen.ReleaseNotesDetail(version))
+    }
+
     override fun about() {
         push(Screen.AboutScreen)
     }
