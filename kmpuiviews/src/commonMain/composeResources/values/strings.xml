@@ -1217,4 +1217,6 @@
     <string name="theme_wallpaper">Wallpaper</string>
     <string name="theme_my_eyes">My eyes</string>
     <string name="theme_colors_title">Theme &amp; Colors</string>
+    <string name="details_error_auto_search_title">Search other sources when Details fails</string>
+    <string name="details_error_auto_search_summary">If a title fails to load, look for it in your other sources automatically. Only after the first failure.</string>
 </resources>

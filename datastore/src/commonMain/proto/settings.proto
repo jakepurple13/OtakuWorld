@@ -72,6 +72,8 @@ message Settings {
   optional float colorVisionStrength = 54;
   // Whether the color vision filter corrects colors or simulates the color blindness type.
   ColorVisionMode colorVisionMode = 55;
+  // Search other sources automatically when Details fails to load (first failure only).
+  bool detailsErrorAutoSearch = 56;
 }
 
 message GlobalSearchLanguageOverride {

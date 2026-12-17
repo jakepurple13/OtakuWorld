@@ -123,6 +123,13 @@ class NewSettingsHandling(
         defaultValue = true
     )
 
+    val detailsErrorAutoSearch = ProtoStoreHandler(
+        preferences = preferences,
+        key = { it.detailsErrorAutoSearch },
+        update = { copy(detailsErrorAutoSearch = it) },
+        defaultValue = false
+    )
+
     @Composable
     fun rememberShareChapter() = preferences.rememberPreference(
         key = { it.shareChapter },

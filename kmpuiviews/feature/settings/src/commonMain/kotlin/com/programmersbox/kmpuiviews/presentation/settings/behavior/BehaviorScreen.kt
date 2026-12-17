@@ -9,11 +9,18 @@ import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Today
+import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.foundation.layout.fillMaxSize
+import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
@@ -23,12 +30,15 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.details_error_auto_search_summary
+import otakuworld.kmpuiviews.generated.resources.details_error_auto_search_title
 import otakuworld.kmpuiviews.generated.resources.do_settings_title
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 fun BehaviorScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
+    settings: NewSettingsHandling = koinInject(),
 ) {
     val navActions = LocalNavActions.current
 
@@ -64,6 +74,15 @@ fun BehaviorScreen(
                 onClick = navActions::privacySecurity,
             )
         }
+
+        var detailsErrorAutoSearch by settings.detailsErrorAutoSearch.rememberPreference()
+        SwitchSetting(
+            settingTitle = { Text(stringResource(Res.string.details_error_auto_search_title)) },
+            summaryValue = { Text(stringResource(Res.string.details_error_auto_search_summary)) },
+            settingIcon = { Icon(Icons.Default.TravelExplore, null, modifier = Modifier.fillMaxSize()) },
+            value = detailsErrorAutoSearch,
+            updateValue = { detailsErrorAutoSearch = it },
+        )
 
         composeSettingsDsl.behaviorSettings()
     }

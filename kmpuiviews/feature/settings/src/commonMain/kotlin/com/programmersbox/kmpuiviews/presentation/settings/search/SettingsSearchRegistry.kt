@@ -179,6 +179,14 @@ class DefaultSettingsItems(
                 targetScreen = Screen.Settings.Blur,
                 highlightKey = "blur_kind",
             ),
+            // ── Behavior ─────────────────────────────────────────────
+            SettingSearchItem(
+                displayName = "Search other sources when Details fails",
+                keywords = listOf("details", "error", "search", "other sources", "find elsewhere"),
+                breadcrumb = listOf(Screen.Settings.Behavior),
+                targetScreen = Screen.Settings.Behavior,
+                highlightKey = "details_error_auto_search",
+            ),
             // ── Behavior > Layout ────────────────────────────────────
             SettingSearchItem(
                 displayName = "Grid Type",
