@@ -82,6 +82,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -240,9 +242,18 @@ class DetailsViewModel(
     init {
         load(force = false)
 
-        // Turning the setting on while on the error searches right away
-        autoSearchOnError
-            .onEach { on -> if (on && detailState is DetailState.Error) searchOtherSources() }
+        // Only real toggles: turning the setting on while on the error searches right away, off clears it.
+        // The stored value at open is skipped; onLoadFailed reads it for the first failure.
+        settings.detailsErrorAutoSearch.asFlow()
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach { on ->
+                if (on) {
+                    if (detailState is DetailState.Error) searchOtherSources()
+                } else {
+                    clearOtherSources()
+                }
+            }
             .launchIn(viewModelScope)
 
         snapshotFlow { info }
@@ -552,7 +563,7 @@ class DetailsViewModel(
             detailState = DetailState.Error(error)
             failedLoads++
             // Only the first failure searches; a failed Retry never does
-            if (failedLoads == 1 && autoSearchOnError.value) searchOtherSources()
+            if (failedLoads == 1 && settings.detailsErrorAutoSearch.get()) searchOtherSources()
         }
     }
 

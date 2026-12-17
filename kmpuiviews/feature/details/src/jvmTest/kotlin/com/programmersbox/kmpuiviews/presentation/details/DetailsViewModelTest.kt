@@ -801,10 +801,10 @@ class DetailsViewModelTest {
         autoSearch: Boolean,
         vararg services: KmpApiService,
         details: Screen.DetailsScreen.Details = details(source = "Failing"),
+        settings: NewSettingsHandling = createTestNewSettingsHandling(),
     ): DetailsViewModel {
         sourceRepository.setSources(emptyList())
         sourceRepository.register(*services)
-        val settings = createTestNewSettingsHandling()
         runBlocking { settings.detailsErrorAutoSearch.set(autoSearch) }
         return viewModel(details = details, settings = settings)
     }
@@ -957,6 +957,25 @@ class DetailsViewModelTest {
         withContext(Dispatchers.Main) { vm.setAutoSearchOnError(true) }
         awaitCondition { vm.searchDone() }
         assertEquals(2, searches.get())
+    }
+
+    @Test
+    fun turningSettingOffElsewhereClearsSearch() = runTest {
+        val settings = createTestNewSettingsHandling()
+        val vm = searchViewModel(
+            false,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { listOf("Example") }),
+            settings = settings,
+        )
+        awaitCondition { vm.currentState is DetailState.Error }
+
+        // Written straight to the setting (as the Behavior page would), so only the collector sees it
+        settings.detailsErrorAutoSearch.set(true)
+        awaitCondition { vm.searchDone() }
+
+        settings.detailsErrorAutoSearch.set(false)
+        awaitCondition { vm.otherSources == null }
     }
 
     @Test
