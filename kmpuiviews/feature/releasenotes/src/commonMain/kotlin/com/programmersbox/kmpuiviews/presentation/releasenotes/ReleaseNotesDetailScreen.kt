@@ -58,6 +58,7 @@ import com.programmersbox.kmpuiviews.releasenotes.ChangeKind
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogApp
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogPlatform
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -270,7 +271,7 @@ private fun KindMixBar(counts: Map<ChangeKind, Int>, total: Int, modifier: Modif
                 }
             }
             Text(
-                stringResource(Res.string.release_notes_changes, total),
+                pluralStringResource(Res.plurals.release_notes_changes, total, total),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )

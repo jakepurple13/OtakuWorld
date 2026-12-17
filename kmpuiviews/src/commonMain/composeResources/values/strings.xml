@@ -1238,13 +1238,19 @@
     <string name="release_notes_checked_just_now">Checked just now</string>
     <string name="release_notes_checked_minutes">Checked %1$d min ago</string>
     <string name="release_notes_checked_hours">Checked %1$d h ago</string>
-    <string name="release_notes_checked_days">Checked %1$d days ago</string>
+    <plurals name="release_notes_checked_days">
+        <item quantity="one">Checked %1$d day ago</item>
+        <item quantity="other">Checked %1$d days ago</item>
+    </plurals>
     <string name="release_notes_footer">Checked once a week. Pull down to check now.</string>
     <string name="release_notes_unreleased">Unreleased</string>
     <string name="release_notes_unreleased_subtitle">Merged to develop, not in a release yet</string>
     <string name="release_notes_on_develop">On develop</string>
     <string name="release_notes_installed">Installed</string>
-    <string name="release_notes_changes">%1$d changes</string>
+    <plurals name="release_notes_changes">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
     <string name="release_notes_tab_all">All</string>
     <string name="release_notes_new">New</string>
     <string name="release_notes_improved">Improved</string>

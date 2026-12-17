@@ -52,6 +52,7 @@ import kotlinx.datetime.format.MonthNames
 import kotlinx.datetime.format.Padding
 import kotlinx.datetime.format.char
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.pluralStringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -187,7 +188,7 @@ private fun checkedText(checked: CheckedLabel): String = when (checked) {
     CheckedLabel.JustNow -> stringResource(Res.string.release_notes_checked_just_now)
     is CheckedLabel.Minutes -> stringResource(Res.string.release_notes_checked_minutes, checked.n)
     is CheckedLabel.Hours -> stringResource(Res.string.release_notes_checked_hours, checked.n)
-    is CheckedLabel.Days -> stringResource(Res.string.release_notes_checked_days, checked.n)
+    is CheckedLabel.Days -> pluralStringResource(Res.plurals.release_notes_checked_days, checked.n, checked.n)
 }
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -247,7 +248,7 @@ private fun VersionCardItem(
                     card.date?.releaseDate().orEmpty()
                 }
                 Text(
-                    listOf(subtitle, stringResource(Res.string.release_notes_changes, card.total))
+                    listOf(subtitle, pluralStringResource(Res.plurals.release_notes_changes, card.total, card.total))
                         .filter { it.isNotEmpty() }
                         .joinToString(" · "),
                     style = MaterialTheme.typography.bodySmall,
