@@ -30,7 +30,6 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -136,6 +135,33 @@ class ReleaseNotesViewModelTest {
         assertEquals(listOf("33.1.0"), state.cards.filter { it.isInstalled }.map { it.name })
     }
 
+    private suspend fun ReleaseNotesDetailViewModel.awaitSettled() =
+        withTimeout(5.seconds) { detail.first { it != DetailState.Loading } }
+
+    private fun detailViewModel(version: String, repository: ReleaseNotesRepository) =
+        ReleaseNotesDetailViewModel(version, repository, info).also { viewModelStore.put("detail", it) }
+
+    @Test
+    fun detailUnknownVersionWithSavedIsNotFound() = runBlocking {
+        val store = InMemoryReleaseNotesStore().apply { write(SavedReleaseNotes(markdown, 1L)) }
+        val vm = detailViewModel("99.0.0", repo(store, ok = false))
+        assertEquals(DetailState.NotFound, vm.awaitSettled())
+    }
+
+    @Test
+    fun detailNothingSavedAndFetchFailsIsNotFound() = runBlocking {
+        val vm = detailViewModel("33.1.0", repo(InMemoryReleaseNotesStore(), ok = false))
+        assertEquals(DetailState.NotFound, vm.awaitSettled())
+    }
+
+    @Test
+    fun detailNothingSavedAndFetchSucceedsIsLoaded() = runBlocking {
+        val vm = detailViewModel("33.1.0", repo(InMemoryReleaseNotesStore(), ok = true))
+        val state = vm.awaitSettled()
+        assertTrue(state is DetailState.Loaded)
+        assertEquals("33.1.0", state.detail.version.name)
+    }
+
     @Test
     fun detailTabsHideEmptyKinds() = runBlocking {
         val withOther = """
@@ -159,10 +185,8 @@ class ReleaseNotesViewModelTest {
             - **Loose** thing
         """.trimIndent()
         val store = InMemoryReleaseNotesStore().apply { write(SavedReleaseNotes(withOther, 1L)) }
-        val detailVm = ReleaseNotesDetailViewModel("Unreleased", repo(store, ok = false), info)
-            .also { viewModelStore.put("detail", it) }
-        val detail = withTimeout(5.seconds) { detailVm.detail.first { it != null } }
-        assertNotNull(detail)
+        val detailVm = detailViewModel("Unreleased", repo(store, ok = false))
+        val detail = (detailVm.awaitSettled() as DetailState.Loaded).detail
         assertEquals(
             listOf(null to 4, ChangeKind.New to 1, ChangeKind.Fixed to 2),
             detail.tabs.map { it.kind to it.count },

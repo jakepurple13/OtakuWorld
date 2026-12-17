@@ -42,6 +42,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuPullToRefreshBox
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
+import com.programmersbox.kmpuiviews.presentation.components.RegisterPageRefresh
 import com.programmersbox.kmpuiviews.presentation.components.plus
 import com.programmersbox.kmpuiviews.releasenotes.ChangeKind
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
@@ -90,6 +91,7 @@ fun ReleaseNotesScreen(
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val snackbarHostState = remember { SnackbarHostState() }
+    RegisterPageRefresh(state.isRefreshing, viewModel::refresh)
 
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { message ->

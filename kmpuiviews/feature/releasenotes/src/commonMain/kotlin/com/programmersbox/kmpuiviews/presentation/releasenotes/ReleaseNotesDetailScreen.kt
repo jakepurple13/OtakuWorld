@@ -19,6 +19,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -65,7 +66,9 @@ import otakuworld.kmpuiviews.generated.resources.release_notes_all_apps
 import otakuworld.kmpuiviews.generated.resources.release_notes_changes
 import otakuworld.kmpuiviews.generated.resources.release_notes_highlights
 import otakuworld.kmpuiviews.generated.resources.release_notes_installed
+import otakuworld.kmpuiviews.generated.resources.release_notes_load_failed
 import otakuworld.kmpuiviews.generated.resources.release_notes_on_develop
+import otakuworld.kmpuiviews.generated.resources.release_notes_retry
 import otakuworld.kmpuiviews.generated.resources.release_notes_tab_all
 import otakuworld.kmpuiviews.generated.resources.release_notes_unreleased
 
@@ -75,7 +78,8 @@ fun ReleaseNotesDetailScreen(
     version: String,
     viewModel: ReleaseNotesDetailViewModel = koinViewModel { parametersOf(version) },
 ) {
-    val detail by viewModel.detail.collectAsStateWithLifecycle()
+    val state by viewModel.detail.collectAsStateWithLifecycle()
+    val detail = (state as? DetailState.Loaded)?.detail
     var selectedTab by rememberSaveable(version) { mutableIntStateOf(0) }
 
     OtakuScaffold(
@@ -116,15 +120,32 @@ fun ReleaseNotesDetailScreen(
             }
         },
     ) { padding ->
-        val current = detail
-        if (current == null) {
-            Box(
-                contentAlignment = Alignment.Center,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(padding)
-            ) { CircularProgressIndicator() }
-            return@OtakuScaffold
+        val current = when (val s = state) {
+            DetailState.Loading -> {
+                Box(
+                    contentAlignment = Alignment.Center,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) { CircularProgressIndicator() }
+                return@OtakuScaffold
+            }
+
+            DetailState.NotFound -> {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(padding)
+                ) {
+                    Text(stringResource(Res.string.release_notes_load_failed))
+                    Button(onClick = viewModel::retry) { Text(stringResource(Res.string.release_notes_retry)) }
+                }
+                return@OtakuScaffold
+            }
+
+            is DetailState.Loaded -> s.detail
         }
 
         val tab = current.tabs.getOrNull(selectedTab.coerceIn(0, current.tabs.lastIndex)) ?: current.tabs.first()
