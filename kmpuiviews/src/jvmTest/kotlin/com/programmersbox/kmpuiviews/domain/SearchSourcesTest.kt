@@ -45,6 +45,22 @@ class SearchSourcesTest {
     }
 
     @Test
+    fun linkageErrorEmitsEmptyAndOthersContinue() = runTest {
+        val a = info(FakeApiService(serviceName = "A", onSearch = { throw NoSuchMethodError("stale") }))
+        val b = info(FakeApiService(serviceName = "B", onSearch = { listOf("Moon") }))
+        val errors = mutableListOf<Pair<KmpSourceInformation, Throwable>>()
+
+        val results = searchSources(listOf(a, b), "moon", onError = { s, t -> errors += s to t }).toList()
+
+        assertEquals(2, results.size)
+        assertTrue(results.first { it.source.name == "A" }.items.isEmpty())
+        assertEquals(1, results.first { it.source.name == "B" }.items.size)
+        assertEquals(1, errors.size)
+        assertEquals("A", errors.single().first.name)
+        assertIs<NoSuchMethodError>(errors.single().second)
+    }
+
+    @Test
     fun emptySourcesCompletesEmpty() = runTest {
         assertTrue(searchSources(emptyList(), "x").toList().isEmpty())
     }

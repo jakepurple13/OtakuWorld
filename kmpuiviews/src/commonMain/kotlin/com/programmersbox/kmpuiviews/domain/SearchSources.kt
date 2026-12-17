@@ -22,7 +22,7 @@ fun searchSources(
             val items = try {
                 // searchSourceList swallows source errors, so call search directly to surface them.
                 withContext(Dispatchers.IO) { source.apiService.search(query, 1, emptyList()) }
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // Errors too: extensions throw NoSuchMethodError etc.
                 if (e is CancellationException) throw e
                 onError(source, e)
                 emptyList()

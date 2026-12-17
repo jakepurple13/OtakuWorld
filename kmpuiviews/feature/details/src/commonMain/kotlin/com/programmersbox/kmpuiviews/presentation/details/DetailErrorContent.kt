@@ -30,6 +30,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -99,11 +100,15 @@ internal fun DetailErrorContent(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     if (promoteFindElsewhere) {
-                        FindElsewhereButton(promoted = true, onClick = onFindElsewhere)
-                        DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry, style = RetryStyle.Tonal)
+                        key("find") { FindElsewhereButton(promoted = true, onClick = onFindElsewhere) }
+                        key("retry") {
+                            DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry, style = RetryStyle.Tonal)
+                        }
                     } else {
-                        DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry, style = RetryStyle.Filled)
-                        FindElsewhereButton(promoted = false, onClick = onFindElsewhere)
+                        key("retry") {
+                            DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry, style = RetryStyle.Filled)
+                        }
+                        key("find") { FindElsewhereButton(promoted = false, onClick = onFindElsewhere) }
                     }
                 }
             }
