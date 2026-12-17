@@ -28,6 +28,12 @@ class TabHistory(start: NavKey) {
         _index.intValue = _entries.lastIndex
     }
 
+    /** Swaps the shown entry for [key] and drops forward entries. */
+    fun replaceCurrent(key: NavKey) {
+        while (_entries.lastIndex > index) _entries.removeAt(_entries.lastIndex)
+        _entries[index] = key
+    }
+
     fun back(): Boolean = jumpTo(index - 1)
 
     fun forward(): Boolean = jumpTo(index + 1)

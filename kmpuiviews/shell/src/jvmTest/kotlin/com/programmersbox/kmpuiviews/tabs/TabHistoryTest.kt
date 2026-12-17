@@ -126,4 +126,23 @@ class TabHistoryTest {
         h.restore(listOf(r, a), -1)
         assertEquals(1, h.index)
     }
+
+    @Test
+    fun replaceCurrentKeepsEarlierEntriesAndDropsForward() {
+        val h = TabHistory(a)
+        h.push(b)
+        h.push(c)
+        h.back()
+        h.replaceCurrent(r)
+        assertEquals(listOf(a, r), h.entries.toList())
+        assertEquals(1, h.index)
+        assertFalse(h.canGoForward)
+    }
+
+    @Test
+    fun replaceCurrentOnStartEntry() {
+        val h = TabHistory(a)
+        h.replaceCurrent(b)
+        assertEquals(listOf(b), h.entries.toList())
+    }
 }

@@ -36,6 +36,11 @@ class TabNavigation3Actions(start: NavKey, railKeys: Set<NavKey> = setOf(start))
         record(key)
     }
 
+    override fun replaceTop(key: NavKey) {
+        if (interceptor?.intercept(this, key) == true) return
+        change { history.replaceCurrent(key) }
+    }
+
     /**
      * Returns false when the interceptor handled [key] and nothing was recorded. [rail] marks [key] as a rail page
      * before the back stack is rebuilt, so the switch to it is seen.

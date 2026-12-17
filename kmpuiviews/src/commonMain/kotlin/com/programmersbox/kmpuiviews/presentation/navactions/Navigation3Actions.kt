@@ -38,6 +38,12 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
         navBackStack.add(key)
     }
 
+    protected open fun replaceTop(key: NavKey) {
+        if (interceptor?.intercept(this, key) == true) return
+        navBackStack.removeLast()
+        navBackStack.add(key)
+    }
+
     val backStack by derivedStateOf { navBackStack.backStack }
 
     override fun recent() {
@@ -65,17 +71,21 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
     }
 
     override fun details(model: KmpItemModel, from: String) {
-        push(
-            Screen.DetailsScreen.Details(
-                title = model.title.ifEmpty { "NA" },
-                description = model.description.ifEmpty { "NA" },
-                url = model.url.let { UrlEncoderUtil.encode(it) },
-                imageUrl = model.imageUrl.let { UrlEncoderUtil.encode(it) },
-                source = model.source.serviceName,
-                from = from,
-            )
-        )
+        push(detailsKey(model, from))
     }
+
+    override fun replaceDetails(model: KmpItemModel, from: String) {
+        replaceTop(detailsKey(model, from))
+    }
+
+    private fun detailsKey(model: KmpItemModel, from: String) = Screen.DetailsScreen.Details(
+        title = model.title.ifEmpty { "NA" },
+        description = model.description.ifEmpty { "NA" },
+        url = model.url.let { UrlEncoderUtil.encode(it) },
+        imageUrl = model.imageUrl.let { UrlEncoderUtil.encode(it) },
+        source = model.source.serviceName,
+        from = from,
+    )
 
     override fun onboarding() {
         push(Screen.OnboardingScreen)

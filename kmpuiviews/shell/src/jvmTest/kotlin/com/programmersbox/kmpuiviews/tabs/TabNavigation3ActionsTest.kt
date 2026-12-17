@@ -2,12 +2,15 @@ package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.runComposeUiTest
+import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.di.navigationModule
+import com.programmersbox.kmpuiviews.testing.FakeApiService
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.NavInterceptor
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.navactions.TabSwitch
+import com.programmersbox.telemetry.events.OpenedFrom
 import org.koin.dsl.koinApplication
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -28,6 +31,18 @@ class TabNavigation3ActionsTest {
         imageUrl = "img-$name",
         source = "src",
     )
+
+    @Test
+    fun replaceDetailsSwapsTopOfBackStack() {
+        val service = FakeApiService()
+        fun model(name: String) = KmpItemModel(name, "d", "url-$name", "img-$name", service)
+        nav.details(model("A"))
+        nav.replaceDetails(model("B"))
+        assertEquals(
+            listOf(r, Screen.DetailsScreen.Details("B", "d", "url-B", "img-B", service.serviceName, OpenedFrom.OTHER)),
+            nav.backStack.toList()
+        )
+    }
 
     @Test
     fun pushRecordsAndRebuildsBackStack() {
