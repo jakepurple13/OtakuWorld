@@ -73,9 +73,10 @@ import androidx.compose.material.icons.filled.OpenInBrowser
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.Translate
-import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material.icons.outlined.BookmarkBorder
-import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularWavyProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -164,10 +165,12 @@ import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.jetbrains.compose.resources.getString
+import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.details_error_auto_search_menu
 import otakuworld.kmpuiviews.generated.resources.hadAnUpdate
 import kotlin.time.Clock
 import kotlin.time.ExperimentalTime
@@ -770,6 +773,9 @@ private fun DetailError(
     val qrCodeRepository = koinInject<QrCodeRepository>()
     val shareAnalytics = koinInject<Analytics>()
     val scope = rememberCoroutineScope()
+    val navActions = LocalNavActions.current
+    val autoSearch by details.autoSearchOnError.collectAsStateWithLifecycle()
+    var showMenu by remember { mutableStateOf(false) }
     Scaffold(
         topBar = {
             TopAppBar(
@@ -800,7 +806,21 @@ private fun DetailError(
                         }
                     ) { Icon(Icons.Default.OpenInBrowser, null) }
 
-                    IconButton(onClick = {}) { Icon(Icons.Default.MoreVert, null) }
+                    Box {
+                        IconButton(onClick = { showMenu = true }) { Icon(Icons.Default.MoreVert, null) }
+                        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(Res.string.details_error_auto_search_menu)) },
+                                onClick = { details.setAutoSearchOnError(!autoSearch) },
+                                trailingIcon = {
+                                    Checkbox(
+                                        checked = autoSearch,
+                                        onCheckedChange = { details.setAutoSearchOnError(it) },
+                                    )
+                                },
+                            )
+                        }
+                    }
                 },
             )
         }
@@ -812,17 +832,16 @@ private fun DetailError(
                 .padding(padding),
             contentAlignment = Alignment.Center
         ) {
-            Card {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    modifier = Modifier.padding(16.dp)
-                ) {
-                    Icon(Icons.Default.Warning, null)
-                    Text("Something happened!")
-                    Text(state.e.message.orEmpty())
-                    DetailErrorRetry(isRefreshing = details.isRefreshing, onRetry = details::refresh)
-                }
-            }
+            DetailErrorContent(
+                sourceName = details.itemModel?.source?.let { it.displayName.ifEmpty { it.serviceName } }.orEmpty(),
+                message = state.e.message,
+                isRefreshing = details.isRefreshing,
+                otherSources = details.otherSources,
+                promoteFindElsewhere = details.promoteFindElsewhere,
+                onRetry = details::refresh,
+                onFindElsewhere = { navActions.globalSearch(details.itemModel?.title) },
+                onOpen = { navActions.replaceDetails(it) },
+            )
         }
     }
 }
