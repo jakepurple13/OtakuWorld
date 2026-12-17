@@ -61,8 +61,9 @@ object ChapterOpenMotion {
         get() = EnterTransition.None togetherWith
                 (scaleOut(tween(DEPTH_MS, easing = Emphasized), targetScale = 0.92f) + fadeOut(tween(DEPTH_OUT_MS)))
 
-    // Holds the outgoing screen until the reader's own motion is done (ExitTransition.KeepUntilTransitionsFinished is internal)
-    private val keepBehind get() = EnterTransition.None togetherWith fadeOut(tween(1, delayMillis = REVEAL_MS))
+    // Holds the outgoing screen until the reader's own motion is done (ExitTransition.KeepUntilTransitionsFinished is internal).
+    // A step easing, not delayMillis: since Navigation3 1.3 a predictive back commit plays the delayed fade as a cross-fade.
+    private val keepBehind get() = EnterTransition.None togetherWith fadeOut(tween(REVEAL_MS, easing = { if (it < 1f) 0f else 1f }))
 
     /** Reader entries: reveal when Details recorded a tap point, depth otherwise. */
     fun readerMetadata(): Map<String, Any> =
