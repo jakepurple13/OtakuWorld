@@ -15,6 +15,7 @@ import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableStateSetOf
 import androidx.compose.runtime.setValue
@@ -44,7 +45,10 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.searchLanguagesState
+import com.programmersbox.kmpuiviews.domain.searchSources
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiTask
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
@@ -78,6 +82,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -98,7 +104,7 @@ class DetailsViewModel(
     details: Screen.DetailsScreen.Details?,
     private val genericInfo: KmpGenericInfo,
     private val blurHashDao: BlurHashDao,
-    sourceRepository: SourceRepository,
+    private val sourceRepository: SourceRepository,
     private val favoritesRepository: FavoritesRepository,
     private val translationHandler: TranslationHandler,
     private val exceptionDao: ExceptionDao,
@@ -109,6 +115,7 @@ class DetailsViewModel(
     private val tldrCache: TldrCache,
     moodRepository: MoodRepository,
     private val crashReporter: CrashReporter,
+    private val settings: NewSettingsHandling,
     private val analytics: Analytics = NoOpAnalytics,
     private val sourceNamer: TelemetrySourceNamer? = null,
     private val notifier: InAppNotifier? = null,
@@ -213,12 +220,41 @@ class DetailsViewModel(
 
     private var loadJob: Job? = null
 
+    /** Other sources searched for this title after a failed load; null when no search has started. */
+    var otherSources: List<OtherSourceRow>? by mutableStateOf(null)
+        private set
+
+    private var otherSourcesJob: Job? = null
+
+    /** Failed loads that left the screen on the error: the first load plus each failed Retry. */
+    var failedLoads: Int by mutableIntStateOf(0)
+        private set
+
+    val promoteFindElsewhere: Boolean get() = failedLoads >= 3
+
+    val autoSearchOnError: StateFlow<Boolean> = settings.detailsErrorAutoSearch.asFlow()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
     // Bumped by every load, so a cancelled load finishing late can't clear a newer refresh's flag.
     private var loadGeneration = 0
     private var setupDone = false
 
     init {
         load(force = false)
+
+        // Only real toggles: turning the setting on while on the error searches right away, off clears it.
+        // The stored value at open is skipped; onLoadFailed reads it for the first failure.
+        settings.detailsErrorAutoSearch.asFlow()
+            .distinctUntilChanged()
+            .drop(1)
+            .onEach { on ->
+                if (on) {
+                    if (detailState is DetailState.Error) searchOtherSources()
+                } else {
+                    clearOtherSources()
+                }
+            }
+            .launchIn(viewModelScope)
 
         snapshotFlow { info }
             .filterNotNull()
@@ -494,6 +530,7 @@ class DetailsViewModel(
     }
 
     private suspend fun onLoaded(item: KmpInfoModel) {
+        clearOtherSources()
         info = item
         if (!viewLogged) {
             viewLogged = true
@@ -524,6 +561,48 @@ class DetailsViewModel(
             notifier?.error(getString(Res.string.details_refresh_failed), getString(Res.string.details_refresh_failed_subtitle))
         } else {
             detailState = DetailState.Error(error)
+            failedLoads++
+            // Only the first failure searches; a failed Retry never does
+            if (failedLoads == 1 && settings.detailsErrorAutoSearch.get()) searchOtherSources()
+        }
+    }
+
+    fun setAutoSearchOnError(on: Boolean) {
+        if (!on) clearOtherSources() else if (detailState is DetailState.Error) searchOtherSources()
+        viewModelScope.launch { settings.detailsErrorAutoSearch.set(on) }
+    }
+
+    private fun clearOtherSources() {
+        otherSourcesJob?.cancel()
+        otherSourcesJob = null
+        otherSources = null
+    }
+
+    /** Searches every global search source but the failing one for this title. Runs once until cleared. */
+    private fun searchOtherSources() {
+        val model = itemModel ?: return
+        if (model.title.isBlank() || otherSources != null || otherSourcesJob?.isActive == true) return
+        otherSourcesJob = viewModelScope.launch {
+            val sources = searchLanguagesState(sourceRepository, settings).first()
+                .sourcesToSearch()
+                .filter { it.apiService.serviceName != model.source.serviceName }
+            otherSources = sources.map {
+                OtherSourceRow(
+                    serviceName = it.apiService.serviceName,
+                    sourceName = it.apiService.displayName,
+                    status = OtherSourceStatus.Searching,
+                )
+            }
+            searchSources(sources, model.title) { _, e -> exceptionDao.insertException(e) }
+                .collect { result ->
+                    val index = sources.indexOf(result.source)
+                    otherSources = otherSources?.toMutableList()?.apply {
+                        this[index] = this[index].copy(
+                            status = if (result.items.isEmpty()) OtherSourceStatus.NoMatch else OtherSourceStatus.Found,
+                            items = result.items,
+                        )
+                    }
+                }
         }
     }
 

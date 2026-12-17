@@ -27,4 +27,11 @@ class SettingsSearchRegistryTargetsTest {
             assertEquals(listOf(Screen.Settings.Appearance, Screen.ThemeSettings), it.breadcrumb, it.displayName)
         }
     }
+
+    @Test
+    fun detailsErrorAutoSearchTargetsBehavior() {
+        val entry = items.single { it.highlightKey == "details_error_auto_search" }
+        assertEquals(Screen.Settings.Behavior, entry.targetScreen)
+        assertEquals(listOf(Screen.Settings.Behavior), entry.breadcrumb)
+    }
 }

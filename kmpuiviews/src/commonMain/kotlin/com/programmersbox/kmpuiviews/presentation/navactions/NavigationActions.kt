@@ -21,6 +21,9 @@ interface NavigationActions {
 
     fun details(model: KmpItemModel, from: String = OpenedFrom.OTHER)
 
+    /** Opens [model]'s details in place of the current screen. */
+    fun replaceDetails(model: KmpItemModel, from: String = OpenedFrom.OTHER) = details(model, from)
+
     fun onboarding()
     fun all()
     fun scanQrCode()

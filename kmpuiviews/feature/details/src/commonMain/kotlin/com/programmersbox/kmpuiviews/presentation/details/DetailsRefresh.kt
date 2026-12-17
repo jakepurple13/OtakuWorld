@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
@@ -103,11 +105,18 @@ internal fun Modifier.highlightOnChange(key: Any?): Modifier {
     }
 }
 
+internal enum class RetryStyle { Text, Filled, Tonal }
+
 /** Retry on the Details error card. The desktop toolbar's Refresh does this there, so it shows on mobile only. */
 @Composable
-internal fun DetailErrorRetry(isRefreshing: Boolean, onRetry: () -> Unit) {
+internal fun DetailErrorRetry(isRefreshing: Boolean, onRetry: () -> Unit, style: RetryStyle = RetryStyle.Text) {
     if (LocalPageRefreshHost.current != null) return
-    TextButton(onClick = onRetry, enabled = !isRefreshing) {
+    val label: @Composable () -> Unit = {
         Text(stringResource(if (isRefreshing) Res.string.details_retrying else Res.string.details_retry))
+    }
+    when (style) {
+        RetryStyle.Text -> TextButton(onClick = onRetry, enabled = !isRefreshing) { label() }
+        RetryStyle.Filled -> Button(onClick = onRetry, enabled = !isRefreshing) { label() }
+        RetryStyle.Tonal -> FilledTonalButton(onClick = onRetry, enabled = !isRefreshing) { label() }
     }
 }

@@ -923,6 +923,18 @@
     <string name="details_refreshing">Refreshing…</string>
     <string name="details_retry">Retry</string>
     <string name="details_retrying">Retrying…</string>
+    <string name="details_error_title">Couldn't load from %1$s</string>
+    <string name="details_error_unknown">Unknown error</string>
+    <string name="details_find_elsewhere">Find elsewhere</string>
+    <string name="details_other_sources_title">Found on other sources</string>
+    <string name="details_other_sources_see_all">See all</string>
+    <string name="details_other_source_searching">Searching…</string>
+    <plurals name="details_other_source_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <string name="details_other_source_no_match">No match</string>
+    <string name="details_error_auto_search_menu">Auto-search other sources</string>
     <string name="details_refresh_failed">Couldn't refresh</string>
     <string name="details_refresh_failed_subtitle">Showing the details you already had</string>
     <string name="tabs_downloads">Downloads</string>
@@ -1217,4 +1229,6 @@
     <string name="theme_wallpaper">Wallpaper</string>
     <string name="theme_my_eyes">My eyes</string>
     <string name="theme_colors_title">Theme &amp; Colors</string>
+    <string name="details_error_auto_search_title">Search other sources when Details fails</string>
+    <string name="details_error_auto_search_summary">Look for the same title elsewhere as soon as a page won't load. Skips the source that failed.</string>
 </resources>

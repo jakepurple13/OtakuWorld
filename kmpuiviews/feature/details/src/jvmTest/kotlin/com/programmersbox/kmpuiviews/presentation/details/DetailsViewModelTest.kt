@@ -44,6 +44,11 @@ import com.programmersbox.telemetry.events.FavoriteAdded
 import com.programmersbox.telemetry.events.ItemViewed
 import com.programmersbox.telemetry.events.OpenedFrom
 import com.programmersbox.kmpuiviews.testing.FakeAuthManager
+import com.programmersbox.kmpuiviews.testing.FakeApiService
+import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
+import com.programmersbox.kmpuiviews.testing.register
+import com.programmersbox.datastore.NewSettingsHandling
+import java.util.concurrent.atomic.AtomicInteger
 import com.programmersbox.kmpuiviews.testing.FakeKmpGenericInfo
 import com.programmersbox.kmpuiviews.testing.FakeTranslationHandler
 import com.programmersbox.kmpuiviews.utils.Cached
@@ -140,6 +145,7 @@ class DetailsViewModelTest {
         tldrCache: TldrCache = TldrCache(),
         notifier: InAppNotifier? = null,
         crashReporter: FakeCrashReporter = FakeCrashReporter(),
+        settings: NewSettingsHandling = createTestNewSettingsHandling(),
     ) = DetailsViewModel(
         details = details,
         genericInfo = FakeKmpGenericInfo(),
@@ -164,6 +170,7 @@ class DetailsViewModelTest {
         tldrCache = tldrCache,
         moodRepository = com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository(itemDatabase.itemDao(), aiText),
         crashReporter = crashReporter,
+        settings = settings,
         analytics = analytics,
         notifier = notifier,
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
@@ -783,6 +790,192 @@ class DetailsViewModelTest {
         awaitCondition { vm.tldr.value == AiTextState.Idle }
         assertEquals(AiTextState.Idle, vm.tldr.value)
         assertNotNull(cache["https://example.com/"])
+    }
+
+    // Other-source search on a load failure: "Failing" is the item's source; the rest are searched.
+    private fun failingSource(
+        onItemInfo: suspend FakeApiService.(KmpItemModel) -> KmpInfoModel = { throw IllegalStateException("down") },
+    ) = FakeApiService(serviceName = "Failing", onItemInfo = onItemInfo)
+
+    private fun searchViewModel(
+        autoSearch: Boolean,
+        vararg services: KmpApiService,
+        details: Screen.DetailsScreen.Details = details(source = "Failing"),
+        settings: NewSettingsHandling = createTestNewSettingsHandling(),
+    ): DetailsViewModel {
+        sourceRepository.setSources(emptyList())
+        sourceRepository.register(*services)
+        runBlocking { settings.detailsErrorAutoSearch.set(autoSearch) }
+        return viewModel(details = details, settings = settings)
+    }
+
+    private fun DetailsViewModel.searchDone() =
+        otherSources?.let { rows -> rows.isNotEmpty() && rows.none { it.status == OtherSourceStatus.Searching } } == true
+
+    @Test
+    fun settingOffNoSearch() = runTest {
+        val searches = AtomicInteger(0)
+        val vm = searchViewModel(
+            false,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { searches.incrementAndGet(); listOf("Example") }),
+        )
+        awaitCondition { vm.currentState is DetailState.Error }
+
+        assertNull(vm.otherSources)
+        assertEquals(1, vm.failedLoads)
+        assertEquals(0, searches.get())
+    }
+
+    @Test
+    fun firstFailureSearchesOtherSourcesSkippingFailing() = runTest {
+        val vm = searchViewModel(
+            true,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { listOf("Example") }),
+            FakeApiService(serviceName = "B", onSearch = { emptyList() }),
+        )
+        awaitCondition { vm.searchDone() }
+
+        val rows = vm.otherSources!!
+        assertEquals(listOf("A", "B"), rows.map { it.serviceName })
+        assertEquals("A Display", rows[0].sourceName)
+        assertEquals(OtherSourceStatus.Found, rows[0].status)
+        assertEquals(1, rows[0].items.size)
+        assertEquals(OtherSourceStatus.NoMatch, rows[1].status)
+        assertTrue(rows[1].items.isEmpty())
+    }
+
+    @Test
+    fun searchErrorCountsAsNoMatchAndIsLogged() = runTest {
+        val vm = searchViewModel(
+            true,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { error("search down") }),
+        )
+        awaitCondition { vm.searchDone() }
+
+        assertEquals(OtherSourceStatus.NoMatch, vm.otherSources!!.single().status)
+        // One for the failed load, one for the failed search
+        awaitCondition { exceptionDatabase.exceptionDao().getExceptionCount().first() == 2 }
+    }
+
+    @Test
+    fun retryFailureDoesNotSearchAgain() = runTest {
+        val searches = AtomicInteger(0)
+        val vm = searchViewModel(
+            true,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { searches.incrementAndGet(); listOf("Example") }),
+        )
+        awaitCondition { vm.searchDone() }
+        val before = searches.get()
+
+        withContext(Dispatchers.Main) { vm.refresh() }
+        awaitCondition { vm.failedLoads == 2 && !vm.isRefreshing }
+
+        assertEquals(1, before)
+        assertEquals(before, searches.get())
+        assertTrue(vm.searchDone())
+    }
+
+    @Test
+    fun promoteAfterTwoFailedRetries() = runTest {
+        val vm = searchViewModel(false, failingSource())
+        awaitCondition { vm.currentState is DetailState.Error }
+        assertFalse(vm.promoteFindElsewhere)
+
+        withContext(Dispatchers.Main) { vm.refresh() }
+        awaitCondition { vm.failedLoads == 2 && !vm.isRefreshing }
+        assertFalse(vm.promoteFindElsewhere)
+
+        withContext(Dispatchers.Main) { vm.refresh() }
+        awaitCondition { vm.failedLoads == 3 && !vm.isRefreshing }
+        assertTrue(vm.promoteFindElsewhere)
+    }
+
+    @Test
+    fun successfulRetryCancelsSearch() = runTest {
+        val loads = AtomicInteger(0)
+        val neverAnswers = CompletableDeferred<List<String>>()
+        val vm = searchViewModel(
+            true,
+            failingSource { if (loads.incrementAndGet() == 1) throw IllegalStateException("down") else infoModel(it.url, chapters = 0) },
+            FakeApiService(serviceName = "A", onSearch = { neverAnswers.await() }),
+        )
+        awaitCondition { vm.otherSources?.singleOrNull()?.status == OtherSourceStatus.Searching }
+
+        withContext(Dispatchers.Main) { vm.refresh() }
+
+        awaitCondition { vm.currentState is DetailState.Success }
+        assertNull(vm.otherSources)
+        assertEquals(1, vm.failedLoads)
+    }
+
+    @Test
+    fun noOtherSourcesGivesEmptyList() = runTest {
+        val vm = searchViewModel(true, failingSource())
+        awaitCondition { vm.otherSources != null }
+
+        assertEquals(emptyList(), vm.otherSources)
+    }
+
+    @Test
+    fun blankTitleSkipsSearch() = runTest {
+        val searches = AtomicInteger(0)
+        val vm = searchViewModel(
+            true,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { searches.incrementAndGet(); listOf("Example") }),
+            details = details(source = "Failing").copy(title = " "),
+        )
+        awaitCondition { vm.currentState is DetailState.Error && vm.autoSearchOnError.value }
+
+        assertNull(vm.otherSources)
+        assertEquals(0, searches.get())
+    }
+
+    @Test
+    fun togglingSettingOnErrorStartsAndClearsSearch() = runTest {
+        val searches = AtomicInteger(0)
+        val vm = searchViewModel(
+            false,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { searches.incrementAndGet(); listOf("Example") }),
+        )
+        awaitCondition { vm.currentState is DetailState.Error }
+        assertNull(vm.otherSources)
+
+        withContext(Dispatchers.Main) { vm.setAutoSearchOnError(true) }
+        awaitCondition { vm.searchDone() }
+        assertEquals(1, searches.get())
+
+        withContext(Dispatchers.Main) { vm.setAutoSearchOnError(false) }
+        assertNull(vm.otherSources)
+        awaitCondition { !vm.autoSearchOnError.value }
+
+        withContext(Dispatchers.Main) { vm.setAutoSearchOnError(true) }
+        awaitCondition { vm.searchDone() }
+        assertEquals(2, searches.get())
+    }
+
+    @Test
+    fun turningSettingOffElsewhereClearsSearch() = runTest {
+        val settings = createTestNewSettingsHandling()
+        val vm = searchViewModel(
+            false,
+            failingSource(),
+            FakeApiService(serviceName = "A", onSearch = { listOf("Example") }),
+            settings = settings,
+        )
+        awaitCondition { vm.currentState is DetailState.Error }
+
+        // Written straight to the setting (as the Behavior page would), so only the collector sees it
+        settings.detailsErrorAutoSearch.set(true)
+        awaitCondition { vm.searchDone() }
+
+        settings.detailsErrorAutoSearch.set(false)
+        awaitCondition { vm.otherSources == null }
     }
 
     @Test
