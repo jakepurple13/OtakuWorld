@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.repository
 
+import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.MediaCheckerNetworkType
 import com.programmersbox.datastore.NewSettingsHandling
@@ -228,43 +229,45 @@ class BackgroundWorkHandlerImpl(
         val RestoreId = TaskId("restore")
         val ReleaseNotesId = TaskId("releaseNotes")
 
-        fun setupSyncCheckers(args: Array<String>, kmpModule: Module): Boolean {
-            if (DesktopBootReceiver.isSchedulerInvocation(args)) {
-                startKoin {
-                    modules(
-                        module {
-                            single {
-                                AppConfig(
-                                    "MangaWorld",
-                                    BuildType.NoFirebase,
-                                    false
-                                )
-                            }
-                            single {
-                                ExtensionWatcher(
-                                    extensionsDir = get<MangaDesktopSettings>()
-                                        .extensionDirectory
-                                        .asFlow()
-                                )
-                            }
-                        },
-                        module {
-                            includes(kmpModule, noOpTelemetryModule(printToConsole = true))
-                            singleOf(::DataStoreHandling)
-                            single {
-                                NewSettingsHandling(
-                                    createProtobuf(
-                                        serializer = SettingsSerializer(),
-                                        fileName = File(
-                                            System.getProperty("user.home"),
-                                            "Settings.preferences_pb"
-                                        ).absolutePath,
-                                    ),
-                                )
-                            }
-                        }
+        /** Koin modules of the headless scheduler process; [appDirs] keeps its stores on the UI process's files. */
+        fun headlessModules(appDirs: AppDirs, kmpModule: Module): List<Module> = listOf(
+            module {
+                single { appDirs }
+                single {
+                    AppConfig(
+                        "MangaWorld",
+                        BuildType.NoFirebase,
+                        false
                     )
                 }
+                single {
+                    ExtensionWatcher(
+                        extensionsDir = get<MangaDesktopSettings>()
+                            .extensionDirectory
+                            .asFlow()
+                    )
+                }
+            },
+            module {
+                includes(kmpModule, noOpTelemetryModule(printToConsole = true))
+                singleOf(::DataStoreHandling)
+                single {
+                    NewSettingsHandling(
+                        createProtobuf(
+                            serializer = SettingsSerializer(),
+                            fileName = File(
+                                System.getProperty("user.home"),
+                                "Settings.preferences_pb"
+                            ).absolutePath,
+                        ),
+                    )
+                }
+            }
+        )
+
+        fun setupSyncCheckers(args: Array<String>, appDirs: AppDirs, kmpModule: Module): Boolean {
+            if (DesktopBootReceiver.isSchedulerInvocation(args)) {
+                startKoin { modules(headlessModules(appDirs, kmpModule)) }
 
                 val registry = TaskRegistry.Builder()
                     .register(SyncId) { SyncCheckWorker() }
