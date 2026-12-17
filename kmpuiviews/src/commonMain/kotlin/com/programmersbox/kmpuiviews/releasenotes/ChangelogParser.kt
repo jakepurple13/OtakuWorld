@@ -5,7 +5,7 @@ import kotlinx.datetime.LocalDate
 object ChangelogParser {
     private val versionRegex = Regex("""^## \[([^\]]+)](?:\s*-\s*(\d{4}-\d{2}-\d{2}))?""")
     private val prRegex = Regex("""\[#(\d+)]\([^)]*\)""")
-    private val prGroupRegex = Regex("""\s*\(\[#\d+]\([^)]*\)(?:,\s*\[#\d+]\([^)]*\))*\)""")
+    private val prGroupRegex = Regex("""\s*\(\[[^\]]+]\([^)]*\)(?:,\s*\[[^\]]+]\([^)]*\))*\)""")
     private val linkRegex = Regex("""\[([^\]]*)]\([^)]*\)""")
     private val spaceRegex = Regex("""\s+""")
 

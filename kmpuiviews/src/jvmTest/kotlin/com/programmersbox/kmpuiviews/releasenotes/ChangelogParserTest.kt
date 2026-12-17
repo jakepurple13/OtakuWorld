@@ -82,6 +82,16 @@ class ChangelogParserTest {
     }
 
     @Test
+    fun mixedTrailingGroupStripsCommitLinksButKeepsOnlyPrs() {
+        val v = ChangelogParser.parse(
+            "## [1.0.0] - 2026-01-01\n\n## Shared (all apps)\n\n### All Platforms\n\n#### Bug Fixes\n\n- Bump Kotlin ([#2573](https://github.com/a/b/pull/2573), [e850dba7e](https://github.com/a/b/commit/e850dba7e), [#2525](https://github.com/a/b/pull/2525))\n"
+        )
+        val body = v.single().entries.single().body
+        assertEquals("Bump Kotlin", body.text)
+        assertEquals(listOf(2573, 2525), body.prs)
+    }
+
+    @Test
     fun emptyAndGarbageInput() {
         assertEquals(emptyList(), ChangelogParser.parse(""))
         assertEquals(emptyList(), ChangelogParser.parse("<!DOCTYPE html><html>404: Not Found</html>"))
