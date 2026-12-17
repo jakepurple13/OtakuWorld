@@ -39,7 +39,7 @@
 - GitHub answers 404/500 or an HTML error page, or the body parses to zero versions: the saved copy must not be overwritten and the screen keeps showing it (Task 2 test `badBodyKeepsSavedCopy`).
 - The weekly job and a pull to refresh run at the same time: only one request goes out and both callers get the same result (Task 2 test `concurrentRefreshSendsOneRequest`).
 - The saved file is corrupt or from an older format: treat it as nothing saved, don't crash (Task 2 test `corruptSavedFileReadsAsNull`).
-- The app name doesn't match a changelog section exactly (e.g. a future AnimeWorldTV or a renamed flavor): show Shared only, don't crash or show every app (Task 4 test `unknownAppShowsSharedOnly`).
+- The app name doesn't match a changelog section exactly (e.g. a renamed flavor): show Shared only, don't crash or show every app (Task 4 test `unknownAppShowsSharedOnly`). `fromAppName` uses a contains match, so a future AnimeWorldTV maps to AnimeWorld.
 - App version has a suffix (`33.1.0-noFirebase`) or isn't in the file: suffix is ignored; no card is marked when nothing matches (Task 4 tests `installedIgnoresSuffix`, `installedNoneWhenMissing`).
 
 ---
