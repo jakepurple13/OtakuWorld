@@ -196,7 +196,9 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
     }
 
     override fun releaseNotesDetail(version: String) {
-        push(Screen.ReleaseNotesDetail(version))
+        val key = Screen.ReleaseNotesDetail(version)
+        // Side-by-side shows the list beside the detail, so a version tap swaps the detail instead of stacking.
+        if (navBackStack.backStack.lastOrNull() is Screen.ReleaseNotesDetail) replaceTop(key) else push(key)
     }
 
     override fun about() {
