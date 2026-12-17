@@ -38,7 +38,6 @@ class ReleaseNotesRepository(
     val state: StateFlow<ReleaseNotesState> = _state.asStateFlow()
 
     private val loadMutex = Mutex()
-    private var loaded = false
 
     private val refreshMutex = Mutex()
     private var inFlight: Deferred<Boolean>? = null
@@ -48,16 +47,16 @@ class ReleaseNotesRepository(
     }
 
     private suspend fun loadSavedLocked() {
-        if (loaded) return
         val saved = store.read() ?: return
         val versions = ChangelogParser.parse(saved.markdown)
         if (versions.isEmpty()) return
-        // A refresh that finished first already has newer data.
+        // Re-read every call: another process (the Desktop headless task) may have written a newer copy.
+        // Never replace data that is at least as new, e.g. from a refresh that finished first.
         _state.update {
-            if (it.versions != null) it
+            val current = it.fetchedAtMillis
+            if (it.versions != null && current != null && current >= saved.fetchedAtMillis) it
             else it.copy(versions = versions, fetchedAtMillis = saved.fetchedAtMillis)
         }
-        loaded = true
     }
 
     /** @return true when a new copy was saved. Concurrent callers share one repository-owned fetch. */

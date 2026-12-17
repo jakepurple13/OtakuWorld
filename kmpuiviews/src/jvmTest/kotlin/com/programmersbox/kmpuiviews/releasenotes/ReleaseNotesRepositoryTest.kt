@@ -122,6 +122,28 @@ class ReleaseNotesRepositoryTest {
     }
 
     @Test
+    fun loadSavedPicksUpNewerExternalWrite() = runBlocking {
+        val store = FakeStore(SavedReleaseNotes(fixture, 10L))
+        val r = repo(store, MockEngine { error("no network") })
+        r.loadSaved()
+        assertEquals(10L, r.state.value.fetchedAtMillis)
+        store.saved = SavedReleaseNotes(fixture, 20L)
+        r.loadSaved()
+        assertEquals(20L, r.state.value.fetchedAtMillis)
+    }
+
+    @Test
+    fun loadSavedDoesNotOverwriteNewerInMemoryData() = runBlocking {
+        val store = FakeStore()
+        val r = repo(store, MockEngine { respond(fixture, HttpStatusCode.OK) })
+        assertTrue(r.refresh())
+        assertEquals(1234L, r.state.value.fetchedAtMillis)
+        store.saved = SavedReleaseNotes(fixture, 5L)
+        r.loadSaved()
+        assertEquals(1234L, r.state.value.fetchedAtMillis)
+    }
+
+    @Test
     fun corruptSavedFileReadsAsNull() = runBlocking {
         val f = File.createTempFile("rnotes", ".json").apply { writeText("{not json"); deleteOnExit() }
         assertNull(FileReleaseNotesStore(f).read())
