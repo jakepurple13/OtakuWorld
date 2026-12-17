@@ -199,7 +199,7 @@ fun CatchUpScreen(
                     ?.onStart { showLoadingDialog = true }
                     ?.onEach {
                         showLoadingDialog = false
-                        navController.details(it, OpenedFrom.NOTIFICATION)
+                        navController.details(it.withNotificationFallbacks(item), OpenedFrom.NOTIFICATION)
                     }
                     ?.launchIn(scope) ?: onError(item)
             }
