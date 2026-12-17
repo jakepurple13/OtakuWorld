@@ -69,11 +69,12 @@ internal fun DetailErrorContent(
     modifier: Modifier = Modifier,
 ) {
     AnimatedContent(
-        targetState = otherSources != null,
+        targetState = otherSources,
+        contentKey = { it != null },
         modifier = modifier,
         contentAlignment = Alignment.Center,
-    ) { searching ->
-        if (searching) {
+    ) { rows ->
+        if (rows != null) {
             Column(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
@@ -82,7 +83,7 @@ internal fun DetailErrorContent(
                     DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry)
                 }
                 OtherSourcesSection(
-                    rows = otherSources.orEmpty(),
+                    rows = rows,
                     onSeeAll = onFindElsewhere,
                     onOpen = onOpen,
                 )
@@ -99,9 +100,9 @@ internal fun DetailErrorContent(
                 ) {
                     if (promoteFindElsewhere) {
                         FindElsewhereButton(promoted = true, onClick = onFindElsewhere)
-                        DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry)
+                        DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry, style = RetryStyle.Tonal)
                     } else {
-                        DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry)
+                        DetailErrorRetry(isRefreshing = isRefreshing, onRetry = onRetry, style = RetryStyle.Filled)
                         FindElsewhereButton(promoted = false, onClick = onFindElsewhere)
                     }
                 }

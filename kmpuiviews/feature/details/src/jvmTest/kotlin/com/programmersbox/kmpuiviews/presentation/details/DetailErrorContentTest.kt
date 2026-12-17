@@ -16,6 +16,7 @@ class DetailErrorContentTest {
     private val moon = KmpItemModel(title = "Moon", description = "", url = "A/Moon", imageUrl = "", source = service)
 
     private var findElsewhere = 0
+    private var retries = 0
     private val opened = mutableListOf<KmpItemModel>()
 
     private val rows = listOf(
@@ -29,13 +30,14 @@ class DetailErrorContentTest {
         otherSources: List<OtherSourceRow>?,
         sourceName: String = "Failing",
         message: String? = "Boom",
+        promoteFindElsewhere: Boolean = false,
     ) = DetailErrorContent(
         sourceName = sourceName,
         message = message,
         isRefreshing = false,
         otherSources = otherSources,
-        promoteFindElsewhere = false,
-        onRetry = {},
+        promoteFindElsewhere = promoteFindElsewhere,
+        onRetry = { retries++ },
         onFindElsewhere = { findElsewhere++ },
         onOpen = { opened += it },
     )
@@ -45,6 +47,15 @@ class DetailErrorContentTest {
         setContent { Content(otherSources = null) }
         onNodeWithText("Find elsewhere").performClick()
         assertEquals(1, findElsewhere)
+    }
+
+    @Test
+    fun promotedLayoutDKeepsBothActions() = runComposeUiTest {
+        setContent { Content(otherSources = null, promoteFindElsewhere = true) }
+        onNodeWithText("Find elsewhere").performClick()
+        onNodeWithText("Retry").performClick()
+        assertEquals(1, findElsewhere)
+        assertEquals(1, retries)
     }
 
     @Test

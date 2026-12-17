@@ -1230,5 +1230,5 @@
     <string name="theme_my_eyes">My eyes</string>
     <string name="theme_colors_title">Theme &amp; Colors</string>
     <string name="details_error_auto_search_title">Search other sources when Details fails</string>
-    <string name="details_error_auto_search_summary">Look for the same title elsewhere as soon as a page won\'t load. Skips the source that failed.</string>
+    <string name="details_error_auto_search_summary">Look for the same title elsewhere as soon as a page won't load. Skips the source that failed.</string>
 </resources>
