@@ -34,6 +34,8 @@ import com.programmersbox.kmpuiviews.presentation.notifications.CatchUpScreen
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreen
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScreen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentView
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesScreen
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.AboutScreen
@@ -77,8 +79,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.sourceorder.SourceOrd
 import com.programmersbox.kmpuiviews.presentation.settings.sources.SourcesScreen
 import com.programmersbox.kmpuiviews.presentation.settings.utils.ColorHelperScreen
 import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoScreen
-import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailScreen
-import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesScreen
 import com.programmersbox.kmpuiviews.presentation.tips.TipsScreen
 import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.updatesources.UpdateSourcesScreen

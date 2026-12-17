@@ -42,11 +42,11 @@ import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.platform
-import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
-import com.programmersbox.kmpuiviews.releasenotes.whatsNewTarget
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
+import com.programmersbox.kmpuiviews.releasenotes.whatsNewTarget
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.icons.Discord
@@ -65,6 +65,8 @@ import otakuworld.kmpuiviews.generated.resources.join_discord
 import otakuworld.kmpuiviews.generated.resources.more_info_category
 import otakuworld.kmpuiviews.generated.resources.notNow
 import otakuworld.kmpuiviews.generated.resources.please_update_for_latest_features
+import otakuworld.kmpuiviews.generated.resources.release_notes
+import otakuworld.kmpuiviews.generated.resources.release_notes_summary
 import otakuworld.kmpuiviews.generated.resources.support
 import otakuworld.kmpuiviews.generated.resources.support_summary
 import otakuworld.kmpuiviews.generated.resources.update
@@ -72,6 +74,7 @@ import otakuworld.kmpuiviews.generated.resources.updateTo
 import otakuworld.kmpuiviews.generated.resources.update_available
 import otakuworld.kmpuiviews.generated.resources.view_libraries_used
 import otakuworld.kmpuiviews.generated.resources.view_on_github
+import otakuworld.kmpuiviews.generated.resources.whats_new
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -117,7 +120,7 @@ fun MoreInfoScreen(
                         showDialog = false
                         openWhatsNew()
                     }
-                ) { Text("What's new") }
+                ) { Text(stringResource(Res.string.whats_new)) }
                 TextButton(
                     onClick = {
                         uriHandler.openUri("https://github.com/jakepurple13/OtakuWorld/releases/latest")
@@ -205,8 +208,8 @@ fun MoreInfoScreen(
             )
 
             segmentedListItem(
-                content = { Text("Release notes") },
-                supportingContent = { Text("What changed in each version") },
+                content = { Text(stringResource(Res.string.release_notes)) },
+                supportingContent = { Text(stringResource(Res.string.release_notes_summary)) },
                 leadingContent = { Icon(Icons.Default.NewReleases, null) },
                 onClick = navController::releaseNotes,
             )
@@ -216,7 +219,7 @@ fun MoreInfoScreen(
                     content = { Text(stringResource(Res.string.update_available)) },
                     supportingContent = { Text(stringResource(Res.string.updateTo, appUpdate?.updateRealVersion.orEmpty())) },
                     onClick = { showDialog = true },
-                    trailingContent = { TextButton(onClick = { openWhatsNew() }) { Text("What's new") } },
+                    trailingContent = { TextButton(onClick = { openWhatsNew() }) { Text(stringResource(Res.string.whats_new)) } },
                     leadingContent = {
                         Icon(
                             Icons.Default.SystemUpdateAlt,
