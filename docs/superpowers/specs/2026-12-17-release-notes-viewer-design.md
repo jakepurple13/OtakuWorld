@@ -95,8 +95,9 @@ version is already split by `## Shared (all apps)`, `## MangaWorld`, `## AnimeWo
 
 ### Where it lives
 
-- Settings › More info › **Release notes**, a new row directly under the current version row in
-  `MoreInfoScreen.kt`.
+- Settings › About › **Release notes**, a new row in the first group of `AboutScreen.kt`, after
+  "Update available" when it shows. *(Moved from More info on 2026-12-17: More info is no longer
+  reachable from Settings.)*
 - The "Update available" row and the update dialog on that screen get a "What's new" link.
   *(Builder-check call)* It opens the detail of the version being offered
   (`appUpdate.updateRealVersion`). If that version isn't in the saved copy, it opens the list.
