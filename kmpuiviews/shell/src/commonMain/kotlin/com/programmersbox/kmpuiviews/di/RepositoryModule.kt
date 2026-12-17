@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.repository.IncognitoRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.PrereleaseRepository
 import com.programmersbox.kmpuiviews.repository.SetupRepository
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
 import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.singleOf
@@ -38,6 +39,7 @@ val repositories = module {
     singleOf(::ListRepository)
     singleOf(::IncognitoRepository)
     singleOf(::BookmarkRepository)
+    single { ReleaseNotesRepository(get()) }
 }
 
 expect fun platformRepositories(): Module
