@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -154,8 +155,15 @@ fun ChangelogRow(
     val prs = text.prs
     val click: Modifier = when (prs.size) {
         0 -> Modifier
-        1 -> Modifier.clickable { uriHandler.openUri(prUrl(prs.single())) }
-        else -> Modifier.clickable { showPicker = true }
+        1 -> Modifier.clickable(
+            onClickLabel = stringResource(Res.string.release_notes_pr, prs.single()),
+            role = Role.Button,
+        ) { uriHandler.openUri(prUrl(prs.single())) }
+
+        else -> Modifier.clickable(
+            onClickLabel = stringResource(Res.string.release_notes_pick_pr, prs.size),
+            role = Role.Button,
+        ) { showPicker = true }
     }
 
     Row(
