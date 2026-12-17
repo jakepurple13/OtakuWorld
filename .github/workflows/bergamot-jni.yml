@@ -117,7 +117,7 @@ jobs:
         uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '21'
+          java-version: '25'
 
       # MSVC, dumpbin and the Windows SDK on PATH for the Configure, Build and Smoke test steps.
       - name: Set up MSVC (Windows)
