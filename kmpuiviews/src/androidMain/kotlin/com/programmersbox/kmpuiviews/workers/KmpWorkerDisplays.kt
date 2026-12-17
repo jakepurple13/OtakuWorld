@@ -44,6 +44,13 @@ fun Module.kmpWorkerDisplays() {
         allowRunNow = true,
     )
     workerDisplay(
+        ReleaseNotesWorker::class.java,
+        "Check release notes",
+        "Downloads the latest release notes from GitHub.",
+        WorkerIcon.ReleaseNotes,
+        allowRunNow = true,
+    )
+    workerDisplay(
         AppCleanupWorker::class.java,
         "Clean up cache",
         "Removes old images and temp files.",

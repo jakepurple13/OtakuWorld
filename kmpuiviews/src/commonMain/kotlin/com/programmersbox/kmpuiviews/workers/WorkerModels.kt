@@ -11,7 +11,7 @@ enum class WorkerState { Running, Scheduled, Waiting, Succeeded, Failed, Cancell
 
 enum class WorkerIcon {
     Update, Extension, AppUpdate, Cleanup, CloudUp, CloudDown, Sync, Download,
-    Install, Overview, Reminder, Backup, Restore, Generic
+    Install, Overview, Reminder, Backup, Restore, ReleaseNotes, Generic
 }
 
 data class WorkerProgress(val current: Int, val max: Int, val label: String?)

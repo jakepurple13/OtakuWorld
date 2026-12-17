@@ -46,6 +46,7 @@ kotlin {
                 api(projects.kmpuiviews.feature.favorite)
                 api(projects.kmpuiviews.feature.details)
                 api(projects.kmpuiviews.feature.dailyoverview)
+                api(projects.kmpuiviews.feature.releasenotes)
                 api(projects.kmpuiviews.feature.notifications)
                 api(projects.kmpuiviews.feature.globalsearch)
                 api(projects.kmpuiviews.feature.quickactions)

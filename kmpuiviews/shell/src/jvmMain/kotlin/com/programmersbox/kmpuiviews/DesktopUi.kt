@@ -203,7 +203,7 @@ fun desktopSetup(
 ) {
     DataStoreSettings { File(appDirs.getUserDataDir(), it).absolutePath }
 
-    if (BackgroundWorkHandlerImpl.setupSyncCheckers(args, kmpModule)) return
+    if (BackgroundWorkHandlerImpl.setupSyncCheckers(args, appDirs, kmpModule)) return
     val desktopViewModelStoreOwner = DesktopViewModelStoreOwner()
     // nucleusApplication() returns only after the composition is disposed (exitProcessOnExit = false), so every
     // onDispose teardown has queued its writes before the process exits.
@@ -250,7 +250,7 @@ fun baseDesktopSetup(
 ) {
     DataStoreSettings { File(appDirs.getUserDataDir(), it).absolutePath }
 
-    if (BackgroundWorkHandlerImpl.setupSyncCheckers(args, kmpModule)) return
+    if (BackgroundWorkHandlerImpl.setupSyncCheckers(args, appDirs, kmpModule)) return
     val desktopViewModelStoreOwner = DesktopViewModelStoreOwner()
     nucleusApplication(args, enableSingleInstance = false) {
         CompositionLocalProvider(

@@ -1231,4 +1231,41 @@
     <string name="theme_colors_title">Theme &amp; Colors</string>
     <string name="details_error_auto_search_title">Search other sources when Details fails</string>
     <string name="details_error_auto_search_summary">Look for the same title elsewhere as soon as a page won't load. Skips the source that failed.</string>
+    <string name="release_notes">Release notes</string>
+    <string name="release_notes_summary">What changed in each version</string>
+    <string name="release_notes_checking">Checking…</string>
+    <string name="release_notes_never_checked">Not checked yet</string>
+    <string name="release_notes_checked_just_now">Checked just now</string>
+    <string name="release_notes_checked_minutes">Checked %1$d min ago</string>
+    <string name="release_notes_checked_hours">Checked %1$d h ago</string>
+    <plurals name="release_notes_checked_days">
+        <item quantity="one">Checked %1$d day ago</item>
+        <item quantity="other">Checked %1$d days ago</item>
+    </plurals>
+    <string name="release_notes_footer">Checked once a week. Pull down to check now.</string>
+    <string name="release_notes_unreleased">Unreleased</string>
+    <string name="release_notes_unreleased_subtitle">Merged to develop, not in a release yet</string>
+    <string name="release_notes_on_develop">On develop</string>
+    <string name="release_notes_installed">Installed</string>
+    <plurals name="release_notes_changes">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
+    <string name="release_notes_tab_all">All</string>
+    <string name="release_notes_new">New</string>
+    <string name="release_notes_improved">Improved</string>
+    <string name="release_notes_fixed">Fixed</string>
+    <string name="release_notes_under_the_hood">Under the hood</string>
+    <string name="release_notes_removed">Removed</string>
+    <string name="release_notes_highlights">Highlights</string>
+    <string name="release_notes_all_apps">All apps</string>
+    <string name="release_notes_android">Android</string>
+    <string name="release_notes_desktop">Desktop</string>
+    <string name="release_notes_pick_pr">This change has %1$d pull requests</string>
+    <string name="release_notes_pr">Pull request #%1$d</string>
+    <string name="release_notes_refresh_failed">Couldn't check for new release notes</string>
+    <string name="release_notes_load_failed">Couldn't load release notes</string>
+    <string name="release_notes_retry">Retry</string>
+    <string name="release_notes_refresh">Refresh</string>
+    <string name="whats_new">What's new</string>
 </resources>

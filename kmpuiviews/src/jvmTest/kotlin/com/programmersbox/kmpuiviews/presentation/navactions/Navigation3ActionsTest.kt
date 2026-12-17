@@ -98,4 +98,17 @@ class Navigation3ActionsTest {
     @Test fun `startKeyIsRoot`() {
         assertEquals(listOf<NavKey>(Screen.Settings), Navigation3Actions(Screen.Settings).backStack.toList())
     }
+
+    @Test fun `release notes detail replaces an open detail instead of stacking`() {
+        val actions = Navigation3Actions()
+        actions.releaseNotes()
+        actions.releaseNotesDetail("A")
+        actions.releaseNotesDetail("B")
+        actions.releaseNotesDetail("C")
+
+        assertEquals(
+            listOf(Screen.RecentScreen, Screen.ReleaseNotesScreen, Screen.ReleaseNotesDetail("C")),
+            actions.navBackStack.backStack.toList(),
+        )
+    }
 }

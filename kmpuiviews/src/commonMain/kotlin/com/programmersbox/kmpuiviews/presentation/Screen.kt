@@ -220,6 +220,12 @@ sealed class Screen(val route: String) : NavKey {
     data object WorkerInfoScreen : Screen("worker_info")
 
     @Serializable
+    data object ReleaseNotesScreen : Screen("release_notes")
+
+    @Serializable
+    data class ReleaseNotesDetail(val version: String) : Screen("release_notes_detail")
+
+    @Serializable
     data object UrlOpener : Screen("url_opener")
 
     @Serializable

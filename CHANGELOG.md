@@ -172,6 +172,14 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   right on the error page the first time a title fails. Tapping a match replaces the broken page,
   so Back skips it. After two failed retries, Find elsewhere becomes the main button
   ([#2797](https://github.com/jakepurple13/OtakuWorld/pull/2797))
+- **Release notes in the app:** Settings › About › **Release notes** lists every version from this
+  changelog, starting with Unreleased, with the installed version marked. Open a version to see
+  its highlights and every change, sorted into New, Improved, Fixed, Under the hood and Removed
+  tabs. Each app shows shared changes plus its own. Tap a change to open its pull request. The
+  notes are checked once a week in the background (listed on the Background work screen) and
+  saved for offline use; pull down to check now. When an update is available, **What's new**
+  opens that version's notes. Desktop shows the list and the notes side by side
+  ([#2802](https://github.com/jakepurple13/OtakuWorld/pull/2802))
 
 #### Improvements
 

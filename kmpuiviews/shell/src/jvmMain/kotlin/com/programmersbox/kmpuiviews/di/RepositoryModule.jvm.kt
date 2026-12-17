@@ -12,6 +12,11 @@ import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.repository.WorkerRepositoryImpl
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.kmpextensionloader.SourceLoader
+import com.programmersbox.kmpuiviews.BuildKonfig
+import com.programmersbox.kmpuiviews.releasenotes.FileReleaseNotesStore
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesStore
+import com.programmersbox.kmpuiviews.utils.AppConfig
 import io.ktor.client.HttpClient
 import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
@@ -22,6 +27,14 @@ import java.io.File
 
 actual fun platformRepositories(): Module = module {
     singleOf(::NotificationRepository)
+    single<ReleaseNotesStore> { FileReleaseNotesStore(File(get<AppDirs>().getUserDataDir(), "release-notes.json")) }
+    single {
+        ReleaseNotesBuildInfo(
+            appName = get<AppConfig>().appName,
+            version = BuildKonfig.VERSION_NAME_KMP,
+            isPrerelease = BuildKonfig.IS_PRERELEASE,
+        )
+    }
     singleOf(::DesktopManualCheckTracker)
     singleOf(::WorkerRepositoryImpl) { bind<WorkRepository>() }
     single {

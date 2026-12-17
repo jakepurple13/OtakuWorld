@@ -34,6 +34,8 @@ import com.programmersbox.kmpuiviews.presentation.notifications.CatchUpScreen
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreen
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScreen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentView
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesScreen
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.AboutScreen
@@ -236,6 +238,12 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.DailyOverview.Engine> { SummaryEngineScreen() }
 
     detailEntry<Screen.WorkerInfoScreen> { WorkerInfoScreen() }
+
+    detailEntry<Screen.ReleaseNotesScreen> {
+        ReleaseNotesScreen(onVersionClick = LocalNavActions.current::releaseNotesDetail)
+    }
+
+    twoPaneEntry<Screen.ReleaseNotesDetail> { ReleaseNotesDetailScreen(it.version) }
 
     detailEntry<Screen.OrderScreen> {
         SourceOrderScreen()

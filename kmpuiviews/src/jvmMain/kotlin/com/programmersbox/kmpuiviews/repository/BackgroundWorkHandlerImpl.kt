@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.repository
 
+import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.MediaCheckerNetworkType
 import com.programmersbox.datastore.NewSettingsHandling
@@ -10,6 +11,7 @@ import com.programmersbox.kmpuiviews.ExtensionWatcher
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckMode
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
 import com.programmersbox.telemetry.CrashReporter
 import com.programmersbox.kmpuiviews.workers.WorkerDisplayRegistry
 import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
@@ -33,6 +35,7 @@ import dev.nucleusframework.scheduler.testing.TestTaskRunner
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.Flow
@@ -56,6 +59,8 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import com.programmersbox.telemetry.noOpTelemetryModule
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.measureTimedValue
 
@@ -95,6 +100,15 @@ class BackgroundWorkHandlerImpl(
                 println("Work run history prune failed: ${e.message}")
             }
         }
+        scheduler.enqueue(
+            TaskRequest.periodic(
+                taskId = ReleaseNotesId,
+                interval = 7.days,
+            ) {
+                constraints { requiredNetworkType = NetworkType.CONNECTED }
+                existingTaskPolicy(ExistingTaskPolicy.KEEP)
+            }
+        )
         // KEEP on launch so opening the app doesn't restart the interval; REPLACE afterwards so
         // interval and network changes made in settings take effect.
         var isFirstEmission = true
@@ -162,6 +176,9 @@ class BackgroundWorkHandlerImpl(
     }
 
     override fun runNow(workerKey: String): Boolean {
+        if (workerKey == ReleaseNotesId.value) {
+            return releaseNotesRun.tryRun { TestTaskRunner.runTask(ReleaseNotesTask(), ReleaseNotesId) }
+        }
         if (workerKey != SyncId.value || tracker.isRunning) return false
         workRepository.checkManually()
         return true
@@ -182,6 +199,7 @@ class BackgroundWorkHandlerImpl(
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val releaseNotesRun = SingleRun(scope)
 
     override fun startBackup(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>?) {
         scope.launch {
@@ -211,50 +229,54 @@ class BackgroundWorkHandlerImpl(
         val ManualSyncId = TaskId("manualSync")
         val BackupId = TaskId("backup")
         val RestoreId = TaskId("restore")
+        val ReleaseNotesId = TaskId("releaseNotes")
 
-        fun setupSyncCheckers(args: Array<String>, kmpModule: Module): Boolean {
-            if (DesktopBootReceiver.isSchedulerInvocation(args)) {
-                startKoin {
-                    modules(
-                        module {
-                            single {
-                                AppConfig(
-                                    "MangaWorld",
-                                    BuildType.NoFirebase,
-                                    false
-                                )
-                            }
-                            single {
-                                ExtensionWatcher(
-                                    extensionsDir = get<MangaDesktopSettings>()
-                                        .extensionDirectory
-                                        .asFlow()
-                                )
-                            }
-                        },
-                        module {
-                            includes(kmpModule, noOpTelemetryModule(printToConsole = true))
-                            singleOf(::DataStoreHandling)
-                            single {
-                                NewSettingsHandling(
-                                    createProtobuf(
-                                        serializer = SettingsSerializer(),
-                                        fileName = File(
-                                            System.getProperty("user.home"),
-                                            "Settings.preferences_pb"
-                                        ).absolutePath,
-                                    ),
-                                )
-                            }
-                        }
+        /** Koin modules of the headless scheduler process; [appDirs] keeps its stores on the UI process's files. */
+        fun headlessModules(appDirs: AppDirs, kmpModule: Module): List<Module> = listOf(
+            module {
+                single { appDirs }
+                single {
+                    AppConfig(
+                        "MangaWorld",
+                        BuildType.NoFirebase,
+                        false
                     )
                 }
+                single {
+                    ExtensionWatcher(
+                        extensionsDir = get<MangaDesktopSettings>()
+                            .extensionDirectory
+                            .asFlow()
+                    )
+                }
+            },
+            module {
+                includes(kmpModule, noOpTelemetryModule(printToConsole = true))
+                singleOf(::DataStoreHandling)
+                single {
+                    NewSettingsHandling(
+                        createProtobuf(
+                            serializer = SettingsSerializer(),
+                            fileName = File(
+                                System.getProperty("user.home"),
+                                "Settings.preferences_pb"
+                            ).absolutePath,
+                        ),
+                    )
+                }
+            }
+        )
+
+        fun setupSyncCheckers(args: Array<String>, appDirs: AppDirs, kmpModule: Module): Boolean {
+            if (DesktopBootReceiver.isSchedulerInvocation(args)) {
+                startKoin { modules(headlessModules(appDirs, kmpModule)) }
 
                 val registry = TaskRegistry.Builder()
                     .register(SyncId) { SyncCheckWorker() }
                     .register(ManualSyncId) { SyncCheckWorker() }
                     .register(BackupId) { BackupWorker() }
                     .register(RestoreId) { RestoreWorker() }
+                    .register(ReleaseNotesId) { ReleaseNotesTask() }
                     .build()
                 DesktopBootReceiver.handle(args = args, registry = registry)
                 return true// Don't open the UI
@@ -345,6 +367,35 @@ class SyncCheckWorker : DesktopTask, KoinComponent {
         val retryFailed: Boolean = false,
         val checkAll: Boolean = true,
     )
+}
+
+/** Runs one [tryRun] block at a time on [scope]; a call made while one is running returns false. */
+internal class SingleRun(private val scope: CoroutineScope) {
+    private val running = AtomicBoolean(false)
+
+    fun tryRun(block: suspend () -> Unit): Boolean {
+        if (!running.compareAndSet(false, true)) return false
+        scope.launch(start = CoroutineStart.ATOMIC) {
+            try {
+                block()
+            } finally {
+                running.set(false)
+            }
+        }
+        return true
+    }
+}
+
+class ReleaseNotesTask : DesktopTask, KoinComponent {
+    private val repository: ReleaseNotesRepository by inject()
+    private val history: WorkRunHistory by inject()
+
+    override suspend fun doWork(context: TaskContext): TaskResult = history.recordDesktopRun(
+        taskId = context.taskId,
+        now = System::currentTimeMillis,
+    ) {
+        if (repository.refresh()) TaskResult.Success else TaskResult.Failure("Could not fetch release notes")
+    }
 }
 
 class BackupWorker : DesktopTask, KoinComponent {

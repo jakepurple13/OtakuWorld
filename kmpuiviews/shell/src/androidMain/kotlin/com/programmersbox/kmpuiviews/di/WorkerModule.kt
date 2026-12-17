@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.workers.DownloadWorker
 import com.programmersbox.kmpuiviews.workers.InstallWorker
 import com.programmersbox.kmpuiviews.workers.LocalToCloudSyncWorker
 import com.programmersbox.kmpuiviews.workers.NotifySingleWorker
+import com.programmersbox.kmpuiviews.workers.ReleaseNotesWorker
 import com.programmersbox.kmpuiviews.workers.RestoreWorker
 import com.programmersbox.kmpuiviews.workers.SourceUpdateChecker
 import com.programmersbox.kmpuiviews.workers.UpdateFlowWorker
@@ -24,6 +25,7 @@ fun Module.kmpWorkers() {
     workerOf(::UpdateFlowWorker)
     workerOf(::SourceUpdateChecker)
     workerOf(::AppCheckWorker)
+    workerOf(::ReleaseNotesWorker)
     workerOf(::DownloadAndInstallWorker)
     workerOf(::DownloadWorker)
     workerOf(::InstallWorker)

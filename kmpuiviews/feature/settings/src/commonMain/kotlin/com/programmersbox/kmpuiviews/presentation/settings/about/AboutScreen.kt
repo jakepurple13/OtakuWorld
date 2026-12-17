@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.AttachMoney
 import androidx.compose.material.icons.filled.BugReport
 import androidx.compose.material.icons.filled.CatchingPokemon
 import androidx.compose.material.icons.filled.Engineering
+import androidx.compose.material.icons.filled.NewReleases
 import androidx.compose.material.icons.filled.SystemUpdateAlt
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -18,6 +19,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -35,6 +37,8 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGr
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoViewModel
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
+import com.programmersbox.kmpuiviews.releasenotes.whatsNewTarget
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -48,6 +52,8 @@ import otakuworld.kmpuiviews.generated.resources.gotoBrowser
 import otakuworld.kmpuiviews.generated.resources.join_discord
 import otakuworld.kmpuiviews.generated.resources.notNow
 import otakuworld.kmpuiviews.generated.resources.please_update_for_latest_features
+import otakuworld.kmpuiviews.generated.resources.release_notes
+import otakuworld.kmpuiviews.generated.resources.release_notes_summary
 import otakuworld.kmpuiviews.generated.resources.support
 import otakuworld.kmpuiviews.generated.resources.support_summary
 import otakuworld.kmpuiviews.generated.resources.update
@@ -55,6 +61,7 @@ import otakuworld.kmpuiviews.generated.resources.updateTo
 import otakuworld.kmpuiviews.generated.resources.update_available
 import otakuworld.kmpuiviews.generated.resources.view_libraries_used
 import otakuworld.kmpuiviews.generated.resources.view_on_github
+import otakuworld.kmpuiviews.generated.resources.whats_new
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
@@ -74,6 +81,15 @@ fun AboutScreen(
     val appVersion = appVersion()
     var showUpdateDialog by remember { mutableStateOf(false) }
 
+    val releaseNotesRepository: ReleaseNotesRepository = koinInject()
+    val releaseNotes by releaseNotesRepository.state.collectAsStateWithLifecycle()
+    LaunchedEffect(Unit) { releaseNotesRepository.loadSaved() }
+    val openWhatsNew = {
+        whatsNewTarget(releaseNotes.versions, appUpdate?.updateRealVersion)
+            ?.let(navActions::releaseNotesDetail)
+            ?: navActions.releaseNotes()
+    }
+
     if (showUpdateDialog) {
         AlertDialog(
             onDismissRequest = { showUpdateDialog = false },
@@ -84,6 +100,12 @@ fun AboutScreen(
             },
             dismissButton = {
                 TextButton(onClick = { showUpdateDialog = false }) { Text(stringResource(Res.string.notNow)) }
+                TextButton(
+                    onClick = {
+                        showUpdateDialog = false
+                        openWhatsNew()
+                    }
+                ) { Text(stringResource(Res.string.whats_new)) }
                 TextButton(
                     onClick = {
                         uriHandler.openUri("https://github.com/jakepurple13/OtakuWorld/releases/latest")
@@ -108,8 +130,16 @@ fun AboutScreen(
                         Icon(Icons.Default.SystemUpdateAlt, null, tint = Color(0xFF00E676))
                     },
                     onClick = { showUpdateDialog = true },
+                    trailingContent = { TextButton(onClick = { openWhatsNew() }) { Text(stringResource(Res.string.whats_new)) } },
                 )
             }
+
+            segmentedListItem(
+                content = { Text(stringResource(Res.string.release_notes)) },
+                supportingContent = { Text(stringResource(Res.string.release_notes_summary)) },
+                leadingContent = { Icon(Icons.Default.NewReleases, null) },
+                onClick = navActions::releaseNotes,
+            )
 
             segmentedListItem(
                 content = { Text("View Onboarding Again") },

@@ -4,6 +4,8 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.presentation.all.AllViewModel
 import com.programmersbox.kmpuiviews.presentation.bookmarks.BookmarkChaptersViewModel
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewViewModel
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailViewModel
+import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.DailyOverviewSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.debug.navmap.NavMapViewModel
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
@@ -59,6 +61,8 @@ val viewModels: Module = module {
     viewModelOf(::NotificationSettingsViewModel)
     viewModelOf(::NotificationScreenViewModel)
     viewModelOf(::DailyOverviewViewModel)
+    viewModel { ReleaseNotesViewModel(get(), get()) }
+    viewModel { (version: String) -> ReleaseNotesDetailViewModel(version, get(), get()) }
     viewModelOf(::DailyOverviewSettingsViewModel)
     viewModelOf(::CatchUpViewModel)
     viewModelOf(::PrereleaseViewModel)
