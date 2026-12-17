@@ -35,6 +35,7 @@ import dev.nucleusframework.scheduler.testing.TestTaskRunner
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.GlobalScope
 import kotlinx.coroutines.flow.Flow
@@ -58,6 +59,7 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import com.programmersbox.telemetry.noOpTelemetryModule
 import java.io.File
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.measureTimedValue
@@ -175,8 +177,7 @@ class BackgroundWorkHandlerImpl(
 
     override fun runNow(workerKey: String): Boolean {
         if (workerKey == ReleaseNotesId.value) {
-            scope.launch { TestTaskRunner.runTask(ReleaseNotesTask(), ReleaseNotesId) }
-            return true
+            return releaseNotesRun.tryRun { TestTaskRunner.runTask(ReleaseNotesTask(), ReleaseNotesId) }
         }
         if (workerKey != SyncId.value || tracker.isRunning) return false
         workRepository.checkManually()
@@ -198,6 +199,7 @@ class BackgroundWorkHandlerImpl(
     }
 
     private val scope = CoroutineScope(Dispatchers.IO)
+    private val releaseNotesRun = SingleRun(scope)
 
     override fun startBackup(file: PlatformFile, selectedKeys: Set<String>, selectedListIds: Set<String>?) {
         scope.launch {
@@ -365,6 +367,23 @@ class SyncCheckWorker : DesktopTask, KoinComponent {
         val retryFailed: Boolean = false,
         val checkAll: Boolean = true,
     )
+}
+
+/** Runs one [tryRun] block at a time on [scope]; a call made while one is running returns false. */
+internal class SingleRun(private val scope: CoroutineScope) {
+    private val running = AtomicBoolean(false)
+
+    fun tryRun(block: suspend () -> Unit): Boolean {
+        if (!running.compareAndSet(false, true)) return false
+        scope.launch(start = CoroutineStart.ATOMIC) {
+            try {
+                block()
+            } finally {
+                running.set(false)
+            }
+        }
+        return true
+    }
 }
 
 class ReleaseNotesTask : DesktopTask, KoinComponent {

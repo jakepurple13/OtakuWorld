@@ -118,7 +118,7 @@ actual fun platformModule(): Module = module {
     desktopWorkerDisplay(
         BackgroundWorkHandlerImpl.ReleaseNotesId,
         "Check release notes",
-        "Saves the latest changelog so release notes are available offline.",
+        "Downloads the latest release notes from GitHub.",
         WorkerIcon.ReleaseNotes,
         allowRunNow = true,
     )

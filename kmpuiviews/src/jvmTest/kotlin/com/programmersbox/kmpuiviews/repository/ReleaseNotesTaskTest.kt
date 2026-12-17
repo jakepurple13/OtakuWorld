@@ -24,7 +24,13 @@ import org.koin.dsl.module
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.yield
 
 class ReleaseNotesTaskTest {
 
@@ -80,6 +86,23 @@ class ReleaseNotesTaskTest {
         val (result, history) = run(HttpStatusCode.InternalServerError)
         assertTrue(result is TaskResult.Failure)
         assertEquals(listOf("start releaseNotes", "finish Failed"), history.calls)
+    }
+
+    @Test
+    fun secondRunIsRejectedWhileFirstIsRunning() = runBlocking {
+        val gate = CompletableDeferred<Unit>()
+        val started = CompletableDeferred<Unit>()
+        val runs = AtomicInteger(0)
+        val guard = SingleRun(CoroutineScope(Dispatchers.Default))
+        assertTrue(guard.tryRun { runs.incrementAndGet(); started.complete(Unit); gate.await() })
+        started.await()
+        assertFalse(guard.tryRun { runs.incrementAndGet() })
+        gate.complete(Unit)
+        // Cleared in finally, so a later press runs again
+        val again = CompletableDeferred<Unit>()
+        while (!guard.tryRun { runs.incrementAndGet(); again.complete(Unit) }) yield()
+        again.await()
+        assertEquals(2, runs.get())
     }
 
     @Test
