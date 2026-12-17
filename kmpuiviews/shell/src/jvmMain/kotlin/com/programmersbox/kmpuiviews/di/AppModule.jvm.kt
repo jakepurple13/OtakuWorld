@@ -115,6 +115,13 @@ actual fun platformModule(): Module = module {
         "Reads favorites and lists from a backup file.",
         WorkerIcon.Restore,
     )
+    desktopWorkerDisplay(
+        BackgroundWorkHandlerImpl.ReleaseNotesId,
+        "Check release notes",
+        "Saves the latest changelog so release notes are available offline.",
+        WorkerIcon.ReleaseNotes,
+        allowRunNow = true,
+    )
     single { DesktopTranslationSettings() }
     single<LanguageDetector> { LibraryLanguageDetector() }
     single { OllamaClient(HttpClient { installOllamaTimeouts() }, get()) }

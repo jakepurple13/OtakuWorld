@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.ExtensionWatcher
 import com.programmersbox.kmpuiviews.MangaDesktopSettings
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckMode
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
 import com.programmersbox.telemetry.CrashReporter
 import com.programmersbox.kmpuiviews.workers.WorkerDisplayRegistry
 import com.programmersbox.kmpuiviews.workers.WorkerInfoModel
@@ -56,6 +57,7 @@ import org.koin.core.module.dsl.singleOf
 import org.koin.dsl.module
 import com.programmersbox.telemetry.noOpTelemetryModule
 import java.io.File
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.measureTimedValue
 
@@ -95,6 +97,15 @@ class BackgroundWorkHandlerImpl(
                 println("Work run history prune failed: ${e.message}")
             }
         }
+        scheduler.enqueue(
+            TaskRequest.periodic(
+                taskId = ReleaseNotesId,
+                interval = 7.days,
+            ) {
+                constraints { requiredNetworkType = NetworkType.CONNECTED }
+                existingTaskPolicy(ExistingTaskPolicy.KEEP)
+            }
+        )
         // KEEP on launch so opening the app doesn't restart the interval; REPLACE afterwards so
         // interval and network changes made in settings take effect.
         var isFirstEmission = true
@@ -162,6 +173,10 @@ class BackgroundWorkHandlerImpl(
     }
 
     override fun runNow(workerKey: String): Boolean {
+        if (workerKey == ReleaseNotesId.value) {
+            scope.launch { TestTaskRunner.runTask(ReleaseNotesTask(), ReleaseNotesId) }
+            return true
+        }
         if (workerKey != SyncId.value || tracker.isRunning) return false
         workRepository.checkManually()
         return true
@@ -211,6 +226,7 @@ class BackgroundWorkHandlerImpl(
         val ManualSyncId = TaskId("manualSync")
         val BackupId = TaskId("backup")
         val RestoreId = TaskId("restore")
+        val ReleaseNotesId = TaskId("releaseNotes")
 
         fun setupSyncCheckers(args: Array<String>, kmpModule: Module): Boolean {
             if (DesktopBootReceiver.isSchedulerInvocation(args)) {
@@ -255,6 +271,7 @@ class BackgroundWorkHandlerImpl(
                     .register(ManualSyncId) { SyncCheckWorker() }
                     .register(BackupId) { BackupWorker() }
                     .register(RestoreId) { RestoreWorker() }
+                    .register(ReleaseNotesId) { ReleaseNotesTask() }
                     .build()
                 DesktopBootReceiver.handle(args = args, registry = registry)
                 return true// Don't open the UI
@@ -345,6 +362,18 @@ class SyncCheckWorker : DesktopTask, KoinComponent {
         val retryFailed: Boolean = false,
         val checkAll: Boolean = true,
     )
+}
+
+class ReleaseNotesTask : DesktopTask, KoinComponent {
+    private val repository: ReleaseNotesRepository by inject()
+    private val history: WorkRunHistory by inject()
+
+    override suspend fun doWork(context: TaskContext): TaskResult = history.recordDesktopRun(
+        taskId = context.taskId,
+        now = System::currentTimeMillis,
+    ) {
+        if (repository.refresh()) TaskResult.Success else TaskResult.Failure("Could not fetch release notes")
+    }
 }
 
 class BackupWorker : DesktopTask, KoinComponent {

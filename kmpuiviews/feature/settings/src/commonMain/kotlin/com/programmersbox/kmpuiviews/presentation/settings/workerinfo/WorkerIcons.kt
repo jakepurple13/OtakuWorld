@@ -5,6 +5,7 @@ import androidx.compose.material.icons.filled.Backup
 import androidx.compose.material.icons.filled.CleaningServices
 import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.CloudUpload
+import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.InstallMobile
@@ -36,6 +37,7 @@ fun WorkerIcon.imageVector(): ImageVector = when (this) {
     WorkerIcon.Reminder -> Icons.Default.NotificationsActive
     WorkerIcon.Backup -> Icons.Default.Backup
     WorkerIcon.Restore -> Icons.Default.Restore
+    WorkerIcon.ReleaseNotes -> Icons.Default.Description
     WorkerIcon.Generic -> Icons.Default.Work
 }
 

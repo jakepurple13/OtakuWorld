@@ -23,6 +23,7 @@ import com.programmersbox.kmpuiviews.workers.BackupWorker
 import com.programmersbox.kmpuiviews.workers.CloudToLocalSyncWorker
 import com.programmersbox.kmpuiviews.workers.LocalToCloudSyncWorker
 import com.programmersbox.kmpuiviews.workers.OrphanSidecarWorker
+import com.programmersbox.kmpuiviews.workers.ReleaseNotesWorker
 import com.programmersbox.kmpuiviews.workers.RestoreWorker
 import com.programmersbox.kmpuiviews.workers.SourceUpdateChecker
 import com.programmersbox.kmpuiviews.workers.UpdateFlowWorker
@@ -141,6 +142,22 @@ class BackgroundWorkHandlerImpl(
                         .setRequiresCharging(false)
                         .setRequiresDeviceIdle(false)
                         .setRequiresStorageNotLow(false)
+                        .build()
+                )
+                .setInitialDelay(10, TimeUnit.SECONDS)
+                .build()
+        )
+
+        workManager.enqueueUniquePeriodicWork(
+            "releaseNotes",
+            ExistingPeriodicWorkPolicy.KEEP,
+            PeriodicWorkRequestBuilder<ReleaseNotesWorker>(
+                repeatInterval = 7,
+                repeatIntervalTimeUnit = TimeUnit.DAYS
+            )
+                .setConstraints(
+                    Constraints.Builder()
+                        .setRequiredNetworkType(NetworkType.CONNECTED)
                         .build()
                 )
                 .setInitialDelay(10, TimeUnit.SECONDS)
