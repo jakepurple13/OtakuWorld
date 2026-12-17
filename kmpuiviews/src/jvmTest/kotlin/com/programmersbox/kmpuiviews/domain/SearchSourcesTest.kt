@@ -2,7 +2,10 @@ package com.programmersbox.kmpuiviews.domain
 
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.testing.FakeApiService
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -44,5 +47,18 @@ class SearchSourcesTest {
     @Test
     fun emptySourcesCompletesEmpty() = runTest {
         assertTrue(searchSources(emptyList(), "x").toList().isEmpty())
+    }
+
+    @Test
+    fun cancelledCollectorDoesNotCallOnError() = runTest {
+        val a = info(FakeApiService(serviceName = "A", onSearch = { awaitCancellation() }))
+        val errors = mutableListOf<Throwable>()
+
+        val job = launch { searchSources(listOf(a), "moon", onError = { _, t -> errors += t }).toList() }
+        advanceUntilIdle()
+        job.cancel()
+        job.join()
+
+        assertTrue(errors.isEmpty())
     }
 }

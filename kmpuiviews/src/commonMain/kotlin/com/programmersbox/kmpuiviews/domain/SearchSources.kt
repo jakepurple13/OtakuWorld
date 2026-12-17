@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.coroutines.cancellation.CancellationException
 
 data class SourceSearchResult(val source: KmpSourceInformation, val items: List<KmpItemModel>)
 
@@ -22,6 +23,7 @@ fun searchSources(
                 // searchSourceList swallows source errors, so call search directly to surface them.
                 withContext(Dispatchers.IO) { source.apiService.search(query, 1, emptyList()) }
             } catch (e: Exception) {
+                if (e is CancellationException) throw e
                 onError(source, e)
                 emptyList()
             }
