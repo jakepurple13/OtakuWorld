@@ -5,6 +5,7 @@ import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.http.HttpStatusCode
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -90,6 +91,26 @@ class ReleaseNotesRepositoryTest {
         val results = listOf(async { r.refresh() }, async { r.refresh() }).awaitAll()
         assertEquals(listOf(true, true), results)
         assertEquals(1, n.get())
+    }
+
+    @Test
+    fun cancelledOwnerDoesNotFailOtherCallerOrWedge() = runBlocking {
+        val n = AtomicInteger()
+        val r = repo(FakeStore(), MockEngine {
+            n.incrementAndGet()
+            delay(200)
+            respond(fixture, HttpStatusCode.OK)
+        })
+        val owner = launch { r.refresh() }
+        delay(50)
+        val other = async { r.refresh() }
+        delay(50)
+        owner.cancel()
+        assertTrue(other.await())
+        assertEquals(1, n.get())
+        assertFalse(r.state.value.isRefreshing)
+        assertTrue(r.refresh())
+        assertEquals(2, n.get())
     }
 
     @Test

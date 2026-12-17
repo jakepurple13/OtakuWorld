@@ -57,6 +57,8 @@ class KoinGraphTest {
                 WorkerIcon::class,
                 TabNavigation3Actions::class,
                 TabPrefsSnapshot::class,
+                // ReleaseNotesBuildInfo is built by hand in each platform module
+                Boolean::class,
             )
         )
     }

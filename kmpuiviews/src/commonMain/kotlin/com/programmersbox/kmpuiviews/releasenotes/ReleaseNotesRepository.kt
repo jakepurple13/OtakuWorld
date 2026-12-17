@@ -4,7 +4,13 @@ import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
-import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +32,7 @@ class ReleaseNotesRepository(
     private val store: ReleaseNotesStore,
     private val client: HttpClient = HttpClient(),
     private val clock: Clock = Clock.System,
+    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
 ) {
     private val _state = MutableStateFlow(ReleaseNotesState())
     val state: StateFlow<ReleaseNotesState> = _state.asStateFlow()
@@ -34,7 +41,7 @@ class ReleaseNotesRepository(
     private var loaded = false
 
     private val refreshMutex = Mutex()
-    private var inFlight: CompletableDeferred<Boolean>? = null
+    private var inFlight: Deferred<Boolean>? = null
 
     suspend fun loadSaved() {
         loadMutex.withLock { loadSavedLocked() }
@@ -53,30 +60,30 @@ class ReleaseNotesRepository(
         loaded = true
     }
 
-    /** @return true when a new copy was saved. */
+    /** @return true when a new copy was saved. Concurrent callers share one repository-owned fetch. */
     suspend fun refresh(): Boolean {
-        val mine = CompletableDeferred<Boolean>()
-        val running = refreshMutex.withLock {
-            inFlight ?: run { inFlight = mine; null }
+        val job = refreshMutex.withLock {
+            inFlight ?: run {
+                _state.update { it.copy(isRefreshing = true) }
+                scope.async {
+                    try {
+                        fetchAndSave()
+                    } catch (e: TimeoutCancellationException) {
+                        false
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        false
+                    } finally {
+                        withContext(NonCancellable) {
+                            refreshMutex.withLock { inFlight = null }
+                            _state.update { it.copy(isRefreshing = false) }
+                        }
+                    }
+                }.also { inFlight = it }
+            }
         }
-        if (running != null) return running.await()
-
-        _state.update { it.copy(isRefreshing = true) }
-        val result = try {
-            fetchAndSave()
-        } catch (_: TimeoutCancellationException) {
-            false
-        } catch (e: CancellationException) {
-            mine.cancel(e)
-            throw e
-        } catch (_: Exception) {
-            false
-        } finally {
-            refreshMutex.withLock { inFlight = null }
-            _state.update { it.copy(isRefreshing = false) }
-        }
-        mine.complete(result)
-        return result
+        return job.await()
     }
 
     private suspend fun fetchAndSave(): Boolean {
