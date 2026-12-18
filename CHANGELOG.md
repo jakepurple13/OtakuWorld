@@ -1,8 +1,8 @@
 # Changelog
 
-## [Unreleased]
+## [34.0.0] - 2026-12-18
 
-_Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
+_Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...v34.0.0_
 
 ### Highlights
 
@@ -41,9 +41,16 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   [#2761](https://github.com/jakepurple13/OtakuWorld/pull/2761),
   [#2764](https://github.com/jakepurple13/OtakuWorld/pull/2764),
   [#2789](https://github.com/jakepurple13/OtakuWorld/pull/2789))
+- **Page number styles in the MangaWorld reader.** Pick from 8 page indicator styles
+  ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
+- **Chapter open motion.** Opening a chapter or video reveals the reader or player from the row
+  you tapped, and AnimeWorld streams open with a cover dive
+  ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
+- **Crash fix for MangaWorld covers.** Fixes the "recycled bitmap" crashes from 33.0.0
+  ([#2699](https://github.com/jakepurple13/OtakuWorld/pull/2699))
 
 > **Upgrade note:** this release moves the local databases forward (favorites to v13, lists to
-> v14, exceptions to v3). You can't go back to 33.1.0 or older without uninstalling.
+> v14, exceptions to v3). You can't go back to 33.0.0 or older without uninstalling.
 
 > **MangaWorld `full` build:** it now ships for 64-bit phones only (arm64-v8a). On a 32-bit-only
 > phone it no longer installs or updates. Use the `noFirebase` APK instead; it installs as a
@@ -171,7 +178,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   when Details fails** (or use the error screen's ⋮ menu) to search every other installed source
   right on the error page the first time a title fails. Tapping a match replaces the broken page,
   so Back skips it. After two failed retries, Find elsewhere becomes the main button
-  ([#2797](https://github.com/jakepurple13/OtakuWorld/pull/2797))
+  ([#2797](https://github.com/jakepurple13/OtakuWorld/pull/2797),
+  [#2801](https://github.com/jakepurple13/OtakuWorld/pull/2801))
 - **Release notes in the app:** Settings › About › **Release notes** lists every version from this
   changelog, starting with Unreleased, with the installed version marked. Open a version to see
   its highlights and every change, sorted into New, Improved, Fixed, Under the hood and Removed
@@ -180,6 +188,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   saved for offline use; pull down to check now. When an update is available, **What's new**
   opens that version's notes. Desktop shows the list and the notes side by side
   ([#2802](https://github.com/jakepurple13/OtakuWorld/pull/2802))
+- Opening a chapter: the manga and novel readers reveal in a circle from the chapter row you
+  tapped, in Details and in manga Downloads. Back and predictive back close the reader onto the
+  same spot, and rotation keeps it. When there is no tap point (Daily overview, notifications,
+  multi-select "Read", desktop), Details sinks back and the reader fades in
+  ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
 
 #### Improvements
 
@@ -246,6 +259,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 - Mihon repos linked straight to their index file load again, such as Keiyoushi's new
   `.../repo/index.json`. Its extensions show in Browse and are trusted again
   ([#2803](https://github.com/jakepurple13/OtakuWorld/pull/2803))
+- The reader and player no longer replay their open or close animation when another screen, such
+  as the dictionary, opens over them or closes ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
+- Tapping a chapter in Details no longer marks it as read. Chapters are marked read when the
+  reader records them, as before 33.0.0. Daily overview no longer counts opening a chapter or
+  episode as activity ([#2698](https://github.com/jakepurple13/OtakuWorld/pull/2698))
 
 ### Android Only
 
@@ -372,7 +390,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   sources
   ([#2773](https://github.com/jakepurple13/OtakuWorld/pull/2773),
   [#2778](https://github.com/jakepurple13/OtakuWorld/pull/2778),
-  [#2780](https://github.com/jakepurple13/OtakuWorld/pull/2780))
+  [#2780](https://github.com/jakepurple13/OtakuWorld/pull/2780),
+  [#2783](https://github.com/jakepurple13/OtakuWorld/pull/2783))
 - Desktop moved to Nucleus 3 (now 3.0.5) and Compose Multiplatform 1.13
   ([#2765](https://github.com/jakepurple13/OtakuWorld/pull/2765),
   [#2781](https://github.com/jakepurple13/OtakuWorld/pull/2781))
@@ -459,6 +478,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   menu
   ([#2774](https://github.com/jakepurple13/OtakuWorld/pull/2774),
   [#2775](https://github.com/jakepurple13/OtakuWorld/pull/2775))
+- Reader: new **Page number** setting with 8 styles: Classic (default), Rolling pill, Scrubber,
+  Edge rail, Story segments, Printed folio, Morphing pill, and Line only. Pick a style from live
+  preview cards in Reader Settings or the in-reader settings sheet. Backups include the setting
+  ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
+- Reader: new **Page number in floating bar** switch (on by default) to show or hide the Pages
+  item in the floating bar ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
 
 #### Improvements
 
@@ -478,6 +503,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   - **Line only**: the line swells briefly on each page turn and has marks at 25, 50 and 75%.
 - Reader: the Progress ring and Dot window are announced as "Page N of M" by screen readers and
   have full-size touch targets ([#2735](https://github.com/jakepurple13/OtakuWorld/pull/2735))
+- Reader: the top progress line springs to each new page. Story segments splits it per page
+  ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
 
 #### Bug Fixes
 
@@ -509,6 +536,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 - The `full` APK ships for arm64-v8a only, so it is 22 MB smaller (54 MB). `noFirebase` still
   includes 32-bit ([#2788](https://github.com/jakepurple13/OtakuWorld/pull/2788))
 
+#### Bug Fixes
+
+- Fixed crashes (`Canvas: trying to use a recycled bitmap`) on the Details banner, cover handoff,
+  and cover fade-in. Glide no longer clears images that are still on screen
+  ([#2699](https://github.com/jakepurple13/OtakuWorld/pull/2699))
+
 ---
 
 ## AnimeWorld
@@ -526,6 +559,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   ([#2757](https://github.com/jakepurple13/OtakuWorld/pull/2757))
 - Episodes are marked watched once 90% has played, streamed or downloaded
   ([#2751](https://github.com/jakepurple13/OtakuWorld/pull/2751))
+- Streams: after the episode loads, the loading screen plays a "cover dive". The poster grows to
+  fill the screen, blurs and dims, then fades onto the player. Errors and cancels close the
+  loading screen without it ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
+- Library videos: the player reveals from the video row you tapped. On phones the forced
+  landscape rotation hides the reveal; it shows on tablets and desktop
+  ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
 
 #### Bug Fixes
 
@@ -605,87 +644,6 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
 
 - Release builds are now minified (R8), so the app is smaller
   ([#2708](https://github.com/jakepurple13/OtakuWorld/pull/2708))
-
----
-
-## [33.1.0] - 2026-11-12
-
-_Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...v33.1.0_
-
-### Highlights
-
-- **Page number styles in the MangaWorld reader.** Pick from 8 page indicator styles
-  ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
-- **Chapter open motion.** Opening a chapter or video reveals the reader or player from the row
-  you tapped, and AnimeWorld streams open with a cover dive
-  ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
-- **Crash fix for MangaWorld covers.** Fixes the "recycled bitmap" crashes from 33.0.0
-  ([#2699](https://github.com/jakepurple13/OtakuWorld/pull/2699))
-
----
-
-## Shared (all apps)
-
-### All Platforms
-
-#### New Features
-
-- Opening a chapter: the manga and novel readers reveal in a circle from the chapter row you
-  tapped, in Details and in manga Downloads. Back and predictive back close the reader onto the
-  same spot, and rotation keeps it. When there is no tap point (Daily overview, notifications,
-  multi-select "Read", desktop), Details sinks back and the reader fades in
-  ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
-
-#### Bug Fixes
-
-- The reader and player no longer replay their open or close animation when another screen, such
-  as the dictionary, opens over them or closes ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
-- Tapping a chapter in Details no longer marks it as read. Chapters are marked read when the
-  reader records them, as before 33.0.0. Daily overview no longer counts opening a chapter or
-  episode as activity ([#2698](https://github.com/jakepurple13/OtakuWorld/pull/2698))
-
----
-
-## MangaWorld
-
-### Android
-
-#### Bug Fixes
-
-- Fixed crashes (`Canvas: trying to use a recycled bitmap`) on the Details banner, cover handoff,
-  and cover fade-in. Glide no longer clears images that are still on screen
-  ([#2699](https://github.com/jakepurple13/OtakuWorld/pull/2699))
-
-### All Platforms (shared manga code)
-
-#### New Features
-
-- Reader: new **Page number** setting with 8 styles: Classic (default), Rolling pill, Scrubber,
-  Edge rail, Story segments, Printed folio, Morphing pill, and Line only. Pick a style from live
-  preview cards in Reader Settings or the in-reader settings sheet. Backups include the setting
-  ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
-- Reader: new **Page number in floating bar** switch (on by default) to show or hide the Pages
-  item in the floating bar ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
-
-#### Improvements
-
-- Reader: the top progress line springs to each new page. Story segments splits it per page
-  ([#2700](https://github.com/jakepurple13/OtakuWorld/pull/2700))
-
----
-
-## AnimeWorld
-
-### All Platforms (shared anime code)
-
-#### New Features
-
-- Streams: after the episode loads, the loading screen plays a "cover dive". The poster grows to
-  fill the screen, blurs and dims, then fades onto the player. Errors and cancels close the
-  loading screen without it ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
-- Library videos: the player reveals from the video row you tapped. On phones the forced
-  landscape rotation hides the reveal; it shows on tablets and desktop
-  ([#2701](https://github.com/jakepurple13/OtakuWorld/pull/2701))
 
 ---
 

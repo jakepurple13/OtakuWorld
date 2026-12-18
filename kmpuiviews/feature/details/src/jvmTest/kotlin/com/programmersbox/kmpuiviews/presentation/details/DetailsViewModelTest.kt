@@ -951,8 +951,8 @@ class DetailsViewModelTest {
         assertEquals(1, searches.get())
 
         withContext(Dispatchers.Main) { vm.setAutoSearchOnError(false) }
-        assertNull(vm.otherSources)
-        awaitCondition { !vm.autoSearchOnError.value }
+        // Only the settings collector clears it, so this also waits for it to see "off"
+        awaitCondition { vm.otherSources == null && !vm.autoSearchOnError.value }
 
         withContext(Dispatchers.Main) { vm.setAutoSearchOnError(true) }
         awaitCondition { vm.searchDone() }

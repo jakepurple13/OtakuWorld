@@ -7,12 +7,17 @@ import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.job
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -39,17 +44,28 @@ class MoodControllerTest {
     @AfterTest
     fun tearDown() = database.close()
 
+    // runTest cancels backgroundScope without joining it, so a Room query still running on Room's
+    // own thread would hit tearDown's close() ("statement is closed"). Join the controller's work first.
+    private fun moodTest(block: suspend TestScope.(CoroutineScope) -> Unit) = runTest {
+        val scope = backgroundScope + Job(backgroundScope.coroutineContext.job)
+        try {
+            block(scope)
+        } finally {
+            scope.coroutineContext.job.cancelAndJoin()
+        }
+    }
+
     @Test
-    fun `suggest chip shows for favorites without moods`() = runTest {
-        val c = backgroundScope.controller()
+    fun `suggest chip shows for favorites without moods`() = moodTest { scope ->
+        val c = scope.controller()
         c.canSuggest.await { it }
         favorite.value = false
         c.canSuggest.await { !it }
     }
 
     @Test
-    fun `suggesting adds moods and hides the chip`() = runTest {
-        val c = backgroundScope.controller()
+    fun `suggesting adds moods and hides the chip`() = moodTest { scope ->
+        val c = scope.controller()
         c.canSuggest.await { it }
         c.suggest("Frieren", "An elf mage")
         c.moods.await { it == listOf("cozy") }
@@ -57,9 +73,9 @@ class MoodControllerTest {
     }
 
     @Test
-    fun `suggesting stays on until the moods arrive`() = runTest {
+    fun `suggesting stays on until the moods arrive`() = moodTest { scope ->
         // Real time: the wait for the moods has a timeout, which virtual time would skip straight past
-        val c = (backgroundScope + Dispatchers.Default).controller()
+        val c = (scope + Dispatchers.Default).controller()
         c.canSuggest.await { it }
         c.suggest("Frieren", "An elf mage")
         c.suggesting.await { !it }
@@ -67,9 +83,9 @@ class MoodControllerTest {
     }
 
     @Test
-    fun `chip is hidden while suggesting`() = runTest {
+    fun `chip is hidden while suggesting`() = moodTest { scope ->
         val gate = CompletableDeferred<Unit>()
-        val c = backgroundScope.controller(FakeAiText(output = { _, _ -> flow { gate.await(); emit("cozy") } }))
+        val c = scope.controller(FakeAiText(output = { _, _ -> flow { gate.await(); emit("cozy") } }))
         c.canSuggest.await { it }
         c.suggest("Frieren", "An elf mage")
         c.suggesting.await { it }
@@ -79,8 +95,8 @@ class MoodControllerTest {
     }
 
     @Test
-    fun `removing the last mood brings the chip back`() = runTest {
-        val c = backgroundScope.controller()
+    fun `removing the last mood brings the chip back`() = moodTest { scope ->
+        val c = scope.controller()
         c.toggle("dark")
         c.canSuggest.await { !it }
         c.remove("dark")
@@ -88,10 +104,10 @@ class MoodControllerTest {
     }
 
     @Test
-    fun `chip hidden when ai is off but moods still work`() = runTest {
+    fun `chip hidden when ai is off but moods still work`() = moodTest { scope ->
         database.itemDao().insertFavorite(com.programmersbox.favoritesdatabase.DbModel("T", "D", "u1", "", "S"))
         val ai = FakeAiText(engine = null)
-        val c = backgroundScope.controller(ai)
+        val c = scope.controller(ai)
         c.create("comfort read")
         c.moods.await { it == listOf("comfort read") }
         assertEquals(false, c.canSuggest.value)
@@ -99,8 +115,8 @@ class MoodControllerTest {
     }
 
     @Test
-    fun `failed suggestion is reported`() = runTest {
-        val c = backgroundScope.controller(FakeAiText(output = { _, _ -> flowOf("nothing usable") }))
+    fun `failed suggestion is reported`() = moodTest { scope ->
+        val c = scope.controller(FakeAiText(output = { _, _ -> flowOf("nothing usable") }))
         c.canSuggest.await { it }
         val failed = kotlinx.coroutines.CompletableDeferred<Unit>()
         backgroundScope.launch(Dispatchers.Default) { c.suggestFailed.first(); failed.complete(Unit) }
@@ -109,8 +125,8 @@ class MoodControllerTest {
     }
 
     @Test
-    fun `add sheet state survives in the controller`() = runTest {
-        val c = backgroundScope.controller()
+    fun `add sheet state survives in the controller`() = moodTest { scope ->
+        val c = scope.controller()
         assertEquals(false, c.sheetOpen.value)
         c.openSheet()
         assertEquals(true, c.sheetOpen.value)

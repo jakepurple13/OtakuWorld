@@ -2,7 +2,7 @@ import com.android.build.api.dsl.CompileSdkSpec
 import org.gradle.api.Project
 
 object AppInfo {
-    const val otakuVersionName = "33.1.0"
+    const val otakuVersionName = "34.0.0"
     val versionBump = 5000
     val versionCode by lazy {
         val code = if (System.getenv("CI") != null) {

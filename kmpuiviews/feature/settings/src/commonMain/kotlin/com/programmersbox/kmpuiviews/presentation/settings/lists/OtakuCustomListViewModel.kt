@@ -37,12 +37,10 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.flatMapMerge
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
@@ -56,8 +54,6 @@ class OtakuCustomListViewModel(
     private val listMoodRepository: ListMoodRepository,
     moodRepository: MoodRepository,
 ) : ViewModel() {
-    var customItem: CustomList? by mutableStateOf(null)
-
     var customList by mutableStateOf<CustomList?>(null)
 
     val filtered = mutableStateListOf<String>()
@@ -110,14 +106,6 @@ class OtakuCustomListViewModel(
     }
 
     init {
-        snapshotFlow { customItem }
-            .flatMapMerge {
-                if (it == null) flowOf(null)
-                else listDao.getCustomListItemFlow(it.item.uuid)
-            }
-            .onEach { customList = it }
-            .launchIn(viewModelScope)
-
         listDao
             .getCustomListItemFlow(screen.uuid)
             .onEach { setList(it) }
