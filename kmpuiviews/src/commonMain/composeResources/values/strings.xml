@@ -1291,6 +1291,7 @@
     <string name="app_update_all_notes">All release notes</string>
     <string name="whats_new_youre_on">You're on %1$s</string>
     <string name="whats_new_got_it">Got it</string>
+    <string name="whats_new_notes_unavailable">See the release notes for everything in this version.</string>
     <string name="whats_new_all_notes">All release notes</string>
     <string name="app_update_download">Download and install · %1$s</string>
     <string name="app_update_download_no_size">Download and install</string>

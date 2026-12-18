@@ -16,7 +16,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Celebration
@@ -52,6 +52,7 @@ import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.whats_new_all_notes
 import otakuworld.kmpuiviews.generated.resources.whats_new_got_it
+import otakuworld.kmpuiviews.generated.resources.whats_new_notes_unavailable
 import otakuworld.kmpuiviews.generated.resources.whats_new_youre_on
 import kotlin.math.cos
 import kotlin.math.sin
@@ -102,9 +103,20 @@ internal fun WhatsNewAfterUpdateContent(
                         .weight(1f)
                         .fillMaxWidth()
                 ) {
+                    if (state.groups.isEmpty()) {
+                        item(key = "unavailable") {
+                            Text(
+                                stringResource(Res.string.whats_new_notes_unavailable),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                textAlign = TextAlign.Center,
+                                modifier = Modifier.fillMaxWidth().padding(16.dp)
+                            )
+                        }
+                    }
                     state.groups.forEach { (kind, entries) ->
                         item(key = "tag-$kind") { KindTag(kind, Modifier.animateItem()) }
-                        items(entries, key = { "${kind}-${it.body.text}" }) { entry: ChangelogEntry ->
+                        itemsIndexed(entries, key = { index, _ -> "$kind-$index" }) { _, entry: ChangelogEntry ->
                             ChangelogRow(
                                 text = entry.body,
                                 kind = null,

@@ -116,8 +116,13 @@ abstract class BaseMainActivity : FragmentActivity() {
                 val current = this@BaseMainActivity.versionCode.toLongOrNull()
                 if (current != null) {
                     val last = dataStoreHandling.lastSeenVersionCode.get()
-                    if (shouldShowWhatsNew(last, current) && intent.data == null) navigationActions.whatsNewAfterUpdate()
-                    dataStoreHandling.lastSeenVersionCode.set(current)
+                    // A deep-link launch defers What's new (and the stored code) to the next normal launch.
+                    if (intent.data == null) {
+                        if (shouldShowWhatsNew(last, current)) navigationActions.whatsNewAfterUpdate()
+                        dataStoreHandling.lastSeenVersionCode.set(current)
+                    } else if (last == -1L) {
+                        dataStoreHandling.lastSeenVersionCode.set(current)
+                    }
                 }
             }
         }

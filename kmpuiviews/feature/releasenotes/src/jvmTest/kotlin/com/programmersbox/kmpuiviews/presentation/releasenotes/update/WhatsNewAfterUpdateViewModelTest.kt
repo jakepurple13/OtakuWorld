@@ -123,4 +123,18 @@ class WhatsNewAfterUpdateViewModelTest {
         assertEquals(6, state.groups.sumOf { it.second.size })
         assertEquals(ChangeKind.New, state.groups.first().first)
     }
+
+    @Test
+    fun duplicateEntriesAreDeduped() = runBlocking {
+        val body = markdown().replace("- **New 1**", "- **New 0**")
+        val state = viewModel(body).loaded()
+        assertEquals(1, state.groups[0].second.size)
+    }
+
+    @Test
+    fun missingVersionGivesEmptyGroups() = runBlocking {
+        val vm = viewModel(markdown().replace("## [34.0.0]", "## [33.0.0]"))
+        kotlinx.coroutines.delay(300)
+        assertEquals(emptyList(), vm.state.value.groups)
+    }
 }

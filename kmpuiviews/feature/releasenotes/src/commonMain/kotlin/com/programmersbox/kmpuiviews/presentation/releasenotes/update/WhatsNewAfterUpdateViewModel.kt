@@ -36,7 +36,7 @@ class WhatsNewAfterUpdateViewModel(
                 .orEmpty()
                 .forApp(ChangelogApp.fromAppName(buildInfo.appName))
                 .filter { it.platform != ChangelogPlatform.Desktop }
-            val byKind = entries.groupBy { it.kind }
+            val byKind = entries.distinctBy { it.body.text }.groupBy { it.kind }
             var remaining = MAX_ENTRIES
             WhatsNewState(
                 version = buildInfo.version,
