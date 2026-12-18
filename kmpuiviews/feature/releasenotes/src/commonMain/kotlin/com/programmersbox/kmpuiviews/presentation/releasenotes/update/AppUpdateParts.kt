@@ -23,7 +23,8 @@ import androidx.compose.material.icons.filled.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.LinearWavyProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -377,6 +378,7 @@ private fun FooterRow(text: String, onClick: () -> Unit, shape: RoundedCornerSha
 }
 
 /** The bottom dock: one primary action per [phase], with the secondary links under it. */
+@OptIn(ExperimentalMaterial3ExpressiveApi::class)
 @Composable
 internal fun UpdateDock(
     state: AppUpdateUiState,
@@ -409,7 +411,7 @@ internal fun UpdateDock(
             is UpdatePhase.Downloading -> {
                 val percent = (phase.fraction * 100).roundToInt()
                 Text(stringResource(Res.string.app_update_downloading, percent), style = MaterialTheme.typography.titleSmall)
-                LinearProgressIndicator(progress = { phase.fraction }, modifier = Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(progress = { phase.fraction }, modifier = Modifier.fillMaxWidth())
                 state.sizeBytes?.let {
                     Text(
                         "${(it * phase.fraction).toLong().megabytes()} / ${it.megabytes()}",
@@ -438,12 +440,12 @@ internal fun UpdateDock(
 
             UpdatePhase.WaitingForConfirmation -> {
                 Text(stringResource(Res.string.app_update_waiting), style = MaterialTheme.typography.titleSmall)
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             }
 
             UpdatePhase.Installing -> {
                 Text(stringResource(Res.string.app_update_installing), style = MaterialTheme.typography.titleSmall)
-                LinearProgressIndicator(Modifier.fillMaxWidth())
+                LinearWavyProgressIndicator(Modifier.fillMaxWidth())
             }
 
             UpdatePhase.Cancelled -> {

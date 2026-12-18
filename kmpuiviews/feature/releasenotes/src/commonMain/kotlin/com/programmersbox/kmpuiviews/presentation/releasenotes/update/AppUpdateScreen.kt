@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyItemScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -40,6 +41,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
+import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
 import com.programmersbox.kmpuiviews.presentation.components.plus
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
@@ -106,6 +108,9 @@ fun AppUpdateScreen(viewModel: AppUpdateViewModel) {
     )
 }
 
+private fun LazyItemScope.motion(reduced: Boolean) =
+    if (reduced) Modifier.animateItem(fadeInSpec = null, placementSpec = null, fadeOutSpec = null) else Modifier.animateItem()
+
 internal fun githubReleaseUrl(version: String) = "https://github.com/jakepurple13/OtakuWorld/releases/tag/v$version"
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalAnimationApi::class)
@@ -119,6 +124,7 @@ internal fun AppUpdateContent(
     appName: String = "",
 ) {
     val hasOffer = state.offeredVersion != null
+    val reduced = rememberReducedMotion()
     val checking = state.isChecking || state.phase is UpdatePhase.Checking
 
     OtakuScaffold(
@@ -155,7 +161,7 @@ internal fun AppUpdateContent(
                 modifier = Modifier.fillMaxSize()
             ) {
                 item(key = "hero") {
-                    UpdateHero(state, actions.onCheck, Modifier.animateItem())
+                    UpdateHero(state, actions.onCheck, motion(reduced))
                 }
                 if (hasOffer) {
                     item(key = "before") {
@@ -165,25 +171,25 @@ internal fun AppUpdateContent(
                             alertsPermission = alertsPermission,
                             freeBytes = freeBytes,
                             appName = appName,
-                            modifier = Modifier.animateItem(),
+                            modifier = motion(reduced),
                         )
                     }
                     item(key = "whats-new-title") {
-                        SectionTitle(stringResource(Res.string.app_update_whats_new), Modifier.animateItem())
+                        SectionTitle(stringResource(Res.string.app_update_whats_new), motion(reduced))
                     }
                     if (state.notesAvailable) {
                         items(state.notes, key = { "notes-${it.name}" }) { version ->
-                            NotesVersionCard(version, Modifier.animateItem())
+                            NotesVersionCard(version, motion(reduced))
                         }
                     } else {
-                        item(key = "notes-missing") { NotesMissing(Modifier.animateItem()) }
+                        item(key = "notes-missing") { NotesMissing(motion(reduced)) }
                     }
                     item(key = "footer") {
-                        UpdateFooter(actions.onOpenGithub, actions.onAllNotes, Modifier.animateItem())
+                        UpdateFooter(actions.onOpenGithub, actions.onAllNotes, motion(reduced))
                     }
                 } else {
                     item(key = "footer") {
-                        UpdateFooter(null, actions.onAllNotes, Modifier.animateItem())
+                        UpdateFooter(null, actions.onAllNotes, motion(reduced))
                     }
                 }
             }
@@ -206,6 +212,7 @@ internal fun AppUpdateContent(
                         targetState = state.phase,
                         contentKey = { it::class },
                         transitionSpec = {
+                            if (reduced) return@AnimatedContent fadeIn(tween(0)) togetherWith fadeOut(tween(0))
                             (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 }) togetherWith
                                     (fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 4 }) using
                                     SizeTransform(clip = false)
