@@ -157,6 +157,8 @@ actual fun versionCode(): String = BuildKonfig.VERSION_CODE_KMP
 @Composable
 actual fun appVersion(): String = BuildKonfig.VERSION_NAME_KMP
 
+actual fun currentAppVersion(): String = BuildKonfig.VERSION_NAME_KMP
+
 @Composable
 actual fun painterLogo(): Painter = rememberVectorPainter(Icons.Default.AcUnit)
 actual class AboutLibraryBuilder {

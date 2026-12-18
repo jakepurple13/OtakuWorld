@@ -73,6 +73,7 @@ import my.nanihadesuka.compose.ScrollbarSettings
 import org.koin.compose.koinInject
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import org.koin.mp.KoinPlatform
 
 actual fun platform() = "Android"
 
@@ -219,6 +220,8 @@ actual fun appVersion(): String {
         remember(context) { context.appVersion }
     }
 }
+
+actual fun currentAppVersion(): String = KoinPlatform.getKoin().get<Context>().appVersion
 
 @Composable
 actual fun versionCode(): String {

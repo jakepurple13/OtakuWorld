@@ -156,6 +156,8 @@ actual fun readPlatformFile(uri: String): PlatformFile = PlatformFile(uri)
 @Composable
 actual fun appVersion(): String = BuildKonfig.VERSION_NAME_KMP
 
+actual fun currentAppVersion(): String = BuildKonfig.VERSION_NAME_KMP
+
 @Composable
 actual fun versionCode(): String = BuildKonfig.VERSION_CODE_KMP
 

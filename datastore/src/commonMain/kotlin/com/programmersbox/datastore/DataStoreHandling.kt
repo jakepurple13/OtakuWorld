@@ -144,4 +144,20 @@ class DataStoreHandling {
         key = stringPreferencesKey("dailyOverviewCache"),
         defaultValue = ""
     )
+
+    val skippedUpdateVersion = DataStoreHandler(
+        key = stringPreferencesKey("skippedUpdateVersion"),
+        defaultValue = ""
+    )
+
+    val updateSnoozedUntil = DataStoreHandler(
+        key = longPreferencesKey("updateSnoozedUntil"),
+        defaultValue = 0L
+    )
+
+    /** -1 means unset (fresh install). */
+    val lastSeenVersionCode = DataStoreHandler(
+        key = longPreferencesKey("lastSeenVersionCode"),
+        defaultValue = -1L
+    )
 }

@@ -103,7 +103,7 @@ import com.programmersbox.kmpuiviews.InitialSetup
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.appVersion
 import com.programmersbox.kmpuiviews.domain.AppUpdate
-import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
 import com.programmersbox.kmpuiviews.presentation.components.HazeScaffold
@@ -666,17 +666,10 @@ private fun NavigationRailItem(
 }
 
 @Composable
-fun updateCheck(
-    appUpdateCheck: AppUpdateCheck = koinInject(),
-): Boolean {
-    val appUpdate by appUpdateCheck
-        .updateAppCheck
-        .collectAsStateWithLifecycle(null)
-    return AppUpdate.checkForUpdate(
-        appVersion(),
-        appUpdate?.updateRealVersion.orEmpty()
-    )
-}
+fun updateCheck(): Boolean = koinInject<AppUpdateRepository>()
+    .promptedUpdate
+    .collectAsStateWithLifecycle(null)
+    .value != null
 
 private fun NavDestination?.isTopLevelDestinationInHierarchy(destination: Screen) = isTopLevelDestinationInHierarchy(destination.route)
 
