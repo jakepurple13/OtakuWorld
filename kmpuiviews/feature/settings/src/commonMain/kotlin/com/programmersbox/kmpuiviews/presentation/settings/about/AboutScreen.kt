@@ -85,6 +85,17 @@ fun AboutScreen(
     val releaseNotesRepository: ReleaseNotesRepository = koinInject()
     val releaseNotes by releaseNotesRepository.state.collectAsStateWithLifecycle()
     LaunchedEffect(Unit) { releaseNotesRepository.loadSaved() }
+    // CategoryGroupListItem caches its content lambda, so read state here: plain values change the lambda.
+    val updateVersion = appUpdate?.updateRealVersion
+    val showUpdateRow = AppUpdate.checkForUpdate(appVersion, updateVersion.orEmpty())
+    val skipped = updateVersion == skippedVersion
+    val checkStatus = when {
+        selfUpdate -> null
+        isChecking -> Res.string.app_update_checking
+        lastCheckFailed -> Res.string.app_update_check_failed
+        lastCheckedMillis != null && appUpdate == null -> Res.string.app_update_up_to_date
+        else -> null
+    }
     val openWhatsNew = {
         whatsNewTarget(releaseNotes.versions, appUpdate?.updateRealVersion)
             ?.let(navActions::releaseNotesDetail)
@@ -97,14 +108,13 @@ fun AboutScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
-            if (AppUpdate.checkForUpdate(appVersion, appUpdate?.updateRealVersion.orEmpty())) {
-                val skipped = appUpdate?.updateRealVersion == skippedVersion
+            if (showUpdateRow) {
                 segmentedListItem(
                     content = { Text(stringResource(Res.string.update_available)) },
                     supportingContent = {
                         Text(
                             if (skipped) stringResource(Res.string.app_update_skipped)
-                            else stringResource(Res.string.updateTo, appUpdate?.updateRealVersion.orEmpty())
+                            else stringResource(Res.string.updateTo, updateVersion.orEmpty())
                         )
                     },
                     leadingContent = {
@@ -118,13 +128,7 @@ fun AboutScreen(
             segmentedListItem(
                 content = { Text(stringResource(Res.string.app_update_check)) },
                 // Desktop checks in place, so the row itself reports the result
-                supportingContent = when {
-                    selfUpdate -> null
-                    isChecking -> Res.string.app_update_checking
-                    lastCheckFailed -> Res.string.app_update_check_failed
-                    lastCheckedMillis != null && appUpdate == null -> Res.string.app_update_up_to_date
-                    else -> null
-                }?.let { res -> @Composable { Text(stringResource(res)) } },
+                supportingContent = checkStatus?.let { res -> @Composable { Text(stringResource(res)) } },
                 leadingContent = { Icon(Icons.Default.Refresh, null) },
                 onClick = { if (selfUpdate) navActions.appUpdate() else scope.launch { appUpdateRepository.check() } },
             )
