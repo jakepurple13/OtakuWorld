@@ -243,6 +243,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...develop_
   Find elsewhere searches the real title ([#2800](https://github.com/jakepurple13/OtakuWorld/pull/2800))
 - Swiping back from a reader or the video player no longer cross-fades over Details. Readers close
   in a circle to the chapter again ([#2800](https://github.com/jakepurple13/OtakuWorld/pull/2800))
+- Mihon repos linked straight to their index file load again, such as Keiyoushi's new
+  `.../repo/index.json`. Its extensions show in Browse and are trusted again
+  ([#2803](https://github.com/jakepurple13/OtakuWorld/pull/2803))
 
 ### Android Only
 
