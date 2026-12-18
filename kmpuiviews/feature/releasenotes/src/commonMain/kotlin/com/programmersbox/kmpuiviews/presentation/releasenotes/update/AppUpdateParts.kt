@@ -93,6 +93,7 @@ import otakuworld.kmpuiviews.generated.resources.app_update_skip
 import otakuworld.kmpuiviews.generated.resources.app_update_skipped
 import otakuworld.kmpuiviews.generated.resources.app_update_storage
 import otakuworld.kmpuiviews.generated.resources.app_update_storage_detail
+import otakuworld.kmpuiviews.generated.resources.app_update_storage_free
 import otakuworld.kmpuiviews.generated.resources.app_update_storage_low
 import otakuworld.kmpuiviews.generated.resources.app_update_turn_on
 import otakuworld.kmpuiviews.generated.resources.app_update_undo
@@ -192,7 +193,7 @@ internal fun UpdateHero(state: AppUpdateUiState, onRetry: () -> Unit, modifier: 
                                 )
                             }
                         }
-                        Text(state.installedVersion, style = MaterialTheme.typography.bodyMedium)
+                        Text(AppUpdate.displayVersion(state.installedVersion), style = MaterialTheme.typography.bodyMedium)
                         state.lastCheckedMillis?.let { HeroChip(relativeChecked(it)) }
                     }
                 }
@@ -266,6 +267,7 @@ internal fun BeforeInstalling(
                     stringResource(Res.string.app_update_storage_detail, size.megabytes(), freeBytes.megabytes())
 
                 size != null -> size.megabytes()
+                freeBytes != null -> stringResource(Res.string.app_update_storage_free, freeBytes.megabytes())
                 else -> ""
             },
             ok = !low,

@@ -1278,6 +1278,7 @@
     <string name="app_update_turn_on">Turn on</string>
     <string name="app_update_storage">Storage</string>
     <string name="app_update_storage_detail">%1$s needed · %2$s free</string>
+    <string name="app_update_storage_free">%1$s free</string>
     <string name="app_update_storage_low">Not enough space. Free up %1$s.</string>
     <string name="app_update_whats_new">What's new</string>
     <string name="app_update_notes_missing">Release notes aren't available yet</string>

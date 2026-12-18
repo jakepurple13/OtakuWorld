@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.releasenotes.update
 
+import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.ExperimentalAnimationApi
 import androidx.compose.animation.SizeTransform
@@ -82,6 +83,7 @@ data class AppUpdateActions(
 
 @Composable
 fun AppUpdateScreen(viewModel: AppUpdateViewModel) {
+    HideNavBarFromTransitionStart()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val installPermission = rememberInstallPermission()
     val alertsPermission = rememberAlertsPermission()
@@ -233,8 +235,9 @@ internal fun AppUpdateContent(
                         .fillMaxWidth()
                         .background(
                             Brush.verticalGradient(
-                                listOf(Color.Transparent, MaterialTheme.colorScheme.background.copy(alpha = 0.96f)),
-                                startY = 0f,
+                                0f to Color.Transparent,
+                                0.3f to MaterialTheme.colorScheme.background,
+                                1f to MaterialTheme.colorScheme.background,
                             )
                         )
                         .onSizeChanged { dockHeightPx = it.height }
