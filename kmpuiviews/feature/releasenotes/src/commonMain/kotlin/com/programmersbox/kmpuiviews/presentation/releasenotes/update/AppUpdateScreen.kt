@@ -10,6 +10,7 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -29,7 +30,9 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -241,20 +244,29 @@ internal fun AppUpdateContent(
                                 WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
                             )
                         )
-                        .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp)
+                        .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp)
                 ) {
-                    AnimatedContent(
-                        targetState = state.phase,
-                        contentKey = { it::class },
-                        transitionSpec = {
-                            if (reduced) return@AnimatedContent fadeIn(tween(0)) togetherWith fadeOut(tween(0))
-                            (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 }) togetherWith
-                                    (fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 4 }) using
-                                    SizeTransform(clip = false)
-                        },
-                        label = "dock",
-                    ) { phase ->
-                        UpdateDock(state, phase, installPermission, actions)
+                    ElevatedCard(
+                        shape = RoundedCornerShape(28.dp),
+                        colors = CardDefaults.elevatedCardColors(
+                            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+                        ),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        AnimatedContent(
+                            targetState = state.phase,
+                            contentKey = { it::class },
+                            transitionSpec = {
+                                if (reduced) return@AnimatedContent fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                (fadeIn(tween(220)) + slideInVertically(tween(220)) { it / 4 }) togetherWith
+                                        (fadeOut(tween(120)) + slideOutVertically(tween(120)) { it / 4 }) using
+                                        SizeTransform(clip = false)
+                            },
+                            label = "dock",
+                            modifier = Modifier.padding(16.dp),
+                        ) { phase ->
+                            UpdateDock(state, phase, installPermission, actions)
+                        }
                     }
                 }
             }

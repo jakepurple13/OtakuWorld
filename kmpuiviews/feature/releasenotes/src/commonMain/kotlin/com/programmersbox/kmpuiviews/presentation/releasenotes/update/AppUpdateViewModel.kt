@@ -121,6 +121,10 @@ class AppUpdateViewModel(
         viewModelScope.launch {
             releaseNotesRepository.loadSaved()
             if (offered.first() == null) repository.check()
+            // The saved notes can predate the release on offer: fetch them again so its notes show.
+            val offeredVersion = offered.first()?.updateRealVersion
+            val savedNames = releaseNotesRepository.state.value.versions.orEmpty().map { it.name }
+            if (offeredVersion != null && offeredVersion !in savedNames) releaseNotesRepository.refresh()
         }
         viewModelScope.launch {
             offered

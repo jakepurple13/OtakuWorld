@@ -87,6 +87,7 @@ class AppUpdateViewModelTest {
         installed: String = "33.1.0",
         startDownload: Boolean = false,
         fixture: Fixture = Fixture(installed),
+        notesClient: HttpClient = HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }),
     ): Pair<AppUpdateViewModel, Fixture> {
         val repository = AppUpdateRepository(
             appUpdateCheck = AppUpdateCheck(),
@@ -98,7 +99,7 @@ class AppUpdateViewModelTest {
         )
         val notes = ReleaseNotesRepository(
             store = InMemoryReleaseNotesStore(),
-            client = HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }),
+            client = notesClient,
         )
         val vm = AppUpdateViewModel(
             startDownload, repository, notes, fixture.store, fixture.downloads, FakeKmpGenericInfo(), fixture.info,
@@ -189,5 +190,24 @@ class AppUpdateViewModelTest {
     fun sizeComesFromHead() = runBlocking {
         val (vm, _) = viewModel()
         assertEquals(1234L, vm.await { it.sizeBytes != null }.sizeBytes)
+    }
+
+    @Test
+    fun refreshesNotesWhenOfferedVersionMissing() = runBlocking {
+        val changelog = buildString {
+            appendLine("# Changelog")
+            appendLine()
+            appendLine("## [34.0.0] - 2026-12-18")
+            appendLine()
+            appendLine("## Shared (all apps)")
+            appendLine()
+            appendLine("### All Platforms")
+            appendLine()
+            appendLine("#### New Features")
+            appendLine()
+            appendLine("- **Fresh notes**")
+        }
+        val (vm, _) = viewModel(notesClient = HttpClient(MockEngine { respond(changelog, HttpStatusCode.OK) }))
+        assertEquals("34.0.0", vm.await { it.notesAvailable }.notes.first().name)
     }
 }

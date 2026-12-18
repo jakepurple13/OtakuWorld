@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.presentation.releasenotes.update
 
+import com.programmersbox.kmpuiviews.domain.AppUpdate
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
@@ -18,6 +19,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.OpenInNew
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.InstallMobile
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Verified
@@ -145,7 +147,7 @@ internal fun UpdateHero(state: AppUpdateUiState, onRetry: () -> Unit, modifier: 
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        state.installedVersion,
+                        AppUpdate.displayVersion(state.installedVersion),
                         style = MaterialTheme.typography.titleMedium,
                         textDecoration = TextDecoration.LineThrough,
                         color = strikeColor(),
@@ -227,7 +229,7 @@ internal fun BeforeInstalling(
         SectionTitle(stringResource(Res.string.app_update_before_installing), Modifier.padding(bottom = 6.dp))
         val urgent = state.phase is UpdatePhase.PermissionRequired && !installPermission.granted
         ChecklistRow(
-            icon = Icons.Default.CheckCircle,
+            icon = Icons.Default.InstallMobile,
             title = stringResource(Res.string.app_update_install_from, appName),
             detail = stringResource(
                 if (urgent) Res.string.app_update_install_needed_now else Res.string.app_update_install_needed_once

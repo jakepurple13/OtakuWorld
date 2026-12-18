@@ -66,6 +66,7 @@ import com.programmersbox.datastore.ChapterLanguageMode
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.appVersion
 import com.programmersbox.kmpuiviews.currentAppVersion
+import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.selfUpdateSupported
 import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
@@ -184,7 +185,7 @@ fun SettingScreen(
                                         Text(
                                             stringResource(
                                                 Res.string.settings_update_card_detail,
-                                                currentAppVersion(),
+                                                AppUpdate.displayVersion(currentAppVersion()),
                                                 update.updateRealVersion.orEmpty(),
                                             )
                                         )
