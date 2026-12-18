@@ -107,7 +107,7 @@ fun phaseFor(
         DownloadAndInstallStatus.PendingUserAction -> UpdatePhase.WaitingForConfirmation
         DownloadAndInstallStatus.PermissionRequired -> UpdatePhase.PermissionRequired
         DownloadAndInstallStatus.Installed -> UpdatePhase.Installing
-        DownloadAndInstallStatus.Cancelled -> UpdatePhase.Cancelled
+        DownloadAndInstallStatus.Cancelled -> if (hasFile) UpdatePhase.Cancelled else UpdatePhase.Idle
         is DownloadAndInstallStatus.Error -> when {
             status.reason in installFailureReasons || hasFile -> UpdatePhase.InstallFailed(status.reason, status.message)
             else -> UpdatePhase.DownloadFailed(status.message)

@@ -136,6 +136,8 @@ class DownloadAndInstallWorker(
         result.exceptionOrNull()?.let {
             if (it is CancellationException) {
                 notificationManager.cancel(NOTIFICATION_ID + url.hashCode())
+                // Otherwise the Update screen keeps showing the last progress
+                if (targetVersion != null) statusStore.update(url, DownloadAndInstallStatus.Cancelled)
                 throw it
             }
         }
@@ -191,8 +193,9 @@ class DownloadAndInstallWorker(
         fun downloadAndInstall(context: Context, url: String, targetVersion: String? = null) {
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(
-                    "downloadAndInstall",
-                    ExistingWorkPolicy.APPEND_OR_REPLACE,
+                    // App updates get their own chain so they never queue behind or replace extension installs
+                    if (targetVersion == null) "downloadAndInstall" else appUpdateTag(url),
+                    if (targetVersion == null) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
                     OneTimeWorkRequestBuilder<DownloadAndInstallWorker>()
                         .setInputData(
                             if (targetVersion == null) workDataOf("url" to url)
@@ -504,6 +507,7 @@ class InstallWorker(
         result.exceptionOrNull()?.let {
             if (it is CancellationException) {
                 notificationManager.cancel(notificationId)
+                if (targetVersion != null) statusStore.update(urlString, DownloadAndInstallStatus.Cancelled)
                 throw it
             }
         }

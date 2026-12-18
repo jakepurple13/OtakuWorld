@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.core.net.toUri
 import androidx.work.WorkManager
 import com.programmersbox.kmpuiviews.appVersion
+import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
 import com.programmersbox.kmpuiviews.domain.isCachedApkUsable
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.workers.DownloadAndInstallWorker
 import com.programmersbox.kmpuiviews.workers.DownloadWorker
@@ -17,6 +19,7 @@ import java.util.UUID
 class DownloadStateRepository(
     private val context: Context,
     private val downloadAndInstaller: DownloadAndInstaller,
+    private val statusStore: AppUpdateStatusStore,
 ) : DownloadStateInterface {
     private val workManager = WorkManager.getInstance(context)
     override val downloadList = DownloadAndInstallWorker.listToDownloads(context)
@@ -47,6 +50,7 @@ class DownloadStateRepository(
 
     override fun cancelAppUpdate(url: String) {
         workManager.cancelAllWorkByTag(appUpdateTag(url))
+        statusStore.update(url, DownloadAndInstallStatus.Cancelled)
     }
 
     // Every release is cached under the same name, so a file left from an older update must not count

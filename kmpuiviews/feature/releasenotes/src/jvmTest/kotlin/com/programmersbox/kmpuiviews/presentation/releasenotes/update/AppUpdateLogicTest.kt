@@ -98,7 +98,7 @@ class AppUpdateLogicTest {
     fun downloadingPermissionAndCancelledStatusesMap() {
         assertEquals(UpdatePhase.Downloading(.3f), phaseFor(DownloadAndInstallStatus.Downloading(.3f), false, false, false))
         assertEquals(UpdatePhase.PermissionRequired, phaseFor(DownloadAndInstallStatus.PermissionRequired, false, false, false))
-        assertEquals(UpdatePhase.Cancelled, phaseFor(DownloadAndInstallStatus.Cancelled, false, false, false))
+        assertEquals(UpdatePhase.Cancelled, phaseFor(DownloadAndInstallStatus.Cancelled, true, false, false))
     }
 
     @Test
@@ -113,6 +113,10 @@ class AppUpdateLogicTest {
     @Test
     fun fileOnDiskWithNoStatusIsCancelled() =
         assertEquals(UpdatePhase.Cancelled, phaseFor(null, hasFile = true, upToDate = false, userCancelled = false))
+
+    @Test
+    fun storeCancelledWithoutFileIsIdle() =
+        assertEquals(UpdatePhase.Idle, phaseFor(DownloadAndInstallStatus.Cancelled, hasFile = false, upToDate = false, userCancelled = false))
 
     @Test
     fun noStatusNoFileIsIdle() =
