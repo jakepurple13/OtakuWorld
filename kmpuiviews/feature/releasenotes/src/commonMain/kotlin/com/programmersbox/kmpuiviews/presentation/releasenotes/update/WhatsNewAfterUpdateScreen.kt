@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.releasenotes.update
 
+import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.sharedcomponents.components.HideNavBarFromTransitionStart
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.Spring
@@ -60,6 +62,7 @@ import kotlin.random.Random
 
 @Composable
 fun WhatsNewAfterUpdateScreen(viewModel: WhatsNewAfterUpdateViewModel) {
+    HideNavBarFromTransitionStart()
     val state by viewModel.state.collectAsStateWithLifecycle()
     val nav = LocalNavActions.current
     WhatsNewAfterUpdateContent(
@@ -92,7 +95,7 @@ internal fun WhatsNewAfterUpdateContent(
             ) {
                 CelebrationIcon(reduced)
                 Text(
-                    stringResource(Res.string.whats_new_youre_on, state.version),
+                    stringResource(Res.string.whats_new_youre_on, AppUpdate.displayVersion(state.version)),
                     style = MaterialTheme.typography.headlineMedium,
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 16.dp, bottom = 12.dp)
