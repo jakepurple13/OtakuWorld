@@ -1,0 +1,392 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>App update flow proposals</title>
+<meta name="claude:search" content="Interactive mockup comparing three ways an Android reading app can tell people about a new version and install it. Each proposal is a clickable phone prototype with a step list, scenario switches for several versions behind, missing install permission and a failed download, and notes mapping each motion to Jetpack Compose APIs. Also called an update screen, release notes flow or in-app updater.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Spectral:wght@500;600&family=Roboto+Flex:opsz,wght@8..144,400;8..144,500;8..144,600;8..144,700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,0..1,0&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0d0e18);--ink:light-dark(#14110f,#ecebf3);--mute:light-dark(#5d5a66,#a3a1b3);--line:light-dark(#e4e3ea,#262838);--acc:light-dark(#1d2bd8,#8f98ff);--soft:light-dark(#f3f3f8,#161827)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:Spectral,Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:clamp(32px,5vw,48px)}
+h2{font-size:24px}
+.wrap{max-width:1240px;margin:0 auto;padding:28px 20px 60px}
+.lead{max-width:70ch;color:var(--mute);margin:12px 0 0}
+.lead b{color:var(--ink)}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin:28px 0 18px}
+.tabs button{font:600 15px Inter,sans-serif;min-height:44px;padding:0 18px;border-radius:22px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+.tabs button[aria-selected=true]{background:var(--acc);color:#fff;border-color:var(--acc)}
+button:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.grid{display:grid;grid-template-columns:minmax(0,400px) minmax(0,1fr);gap:36px;align-items:start}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+.stage{display:flex;flex-direction:column;align-items:center;gap:14px;position:sticky;top:16px}
+@media(max-width:860px){.stage{position:static}}
+.chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:center}
+.chips button{font:500 13px Inter,sans-serif;min-height:36px;padding:0 12px;border-radius:18px;border:1px solid var(--line);background:transparent;color:var(--ink);cursor:pointer}
+.chips button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+.nav{display:flex;gap:8px}
+.nav button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:var(--soft);color:var(--ink);cursor:pointer}
+.side h2{margin-bottom:6px}
+.pitch{color:var(--mute);margin:0 0 18px;max-width:68ch}
+.steps{list-style:none;margin:0 0 22px;padding:0;display:grid;gap:6px}
+.steps button{width:100%;text-align:left;display:grid;grid-template-columns:28px minmax(0,1fr);gap:10px;padding:10px 12px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink);font:15px/1.4 Inter,sans-serif;cursor:pointer}
+.steps button[aria-current=true]{border-color:var(--acc);background:var(--soft)}
+.steps .n{width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:var(--soft);font-weight:600;font-size:13px}
+.steps button[aria-current=true] .n{background:var(--acc);color:#fff}
+.steps small{display:block;color:var(--mute);font-size:13px}
+.note{border-left:3px solid var(--acc);padding:4px 0 4px 14px;margin:0 0 20px}
+.note p{margin:0 0 8px}
+.note code{font-size:13px;background:var(--soft);padding:1px 5px;border-radius:5px}
+.pc{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:16px;margin-bottom:22px}
+.pc h3{font-size:15px;margin:0 0 6px}
+.pc ul{margin:0;padding-left:18px;color:var(--mute);font-size:15px}
+.shared{border-top:1px solid var(--line);margin-top:34px;padding-top:22px}
+.shared ul{padding-left:18px;max-width:80ch}
+.sample{font-size:13px;color:var(--mute)}
+
+/* ---------- phone ---------- */
+.phone{--p:#b8c3ff;--onp:#0b1a7a;--pc:#2d3a9a;--onpc:#dee1ff;--s:#121318;--s1:#1b1c22;--s2:#22232a;--s3:#2b2c34;--on:#e4e1e9;--onv:#c6c5d0;--out:#45464f;--ok:#7bdba0;--err:#ffb4ab;
+ width:360px;max-width:100%;aspect-ratio:9/18.5;border-radius:42px;background:#050507;padding:10px;box-shadow:0 30px 60px -20px rgba(10,14,60,.45)}
+.scr{position:relative;width:100%;height:100%;border-radius:33px;overflow:hidden;background:var(--s);color:var(--on);font:14px/1.4 "Roboto Flex",Roboto,sans-serif}
+.ms{font-family:"Material Symbols Rounded";font-weight:normal;font-style:normal;font-size:22px;line-height:1;display:inline-block;-webkit-font-feature-settings:"liga";font-feature-settings:"liga";user-select:none}
+.fill{font-variation-settings:"FILL" 1}
+.status{position:absolute;inset:0 0 auto;height:30px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:600;z-index:30}
+.status .ms{font-size:15px}
+.view{position:absolute;inset:0;padding-top:30px;display:flex;flex-direction:column}
+.view.fwd{animation:fwd .38s cubic-bezier(.2,0,0,1)}
+.view.back{animation:bk .38s cubic-bezier(.2,0,0,1)}
+.view.up{animation:upv .45s cubic-bezier(.05,.7,.1,1)}
+.view.fade{animation:fd .5s ease}
+@keyframes fwd{from{transform:translateX(30%);opacity:0}}
+@keyframes bk{from{transform:translateX(-30%);opacity:0}}
+@keyframes upv{from{transform:translateY(12%) scale(.96);opacity:0}}
+@keyframes fd{from{opacity:0}}
+.top{display:flex;align-items:center;gap:10px;padding:10px 14px;min-height:56px}
+.top .t{font-size:20px;font-weight:500;flex:1}
+.ib{width:40px;height:40px;border-radius:20px;display:grid;place-items:center;background:none;border:0;color:var(--on);cursor:pointer}
+.body{flex:1;overflow:auto;padding:0 14px 120px;scrollbar-width:none}
+.body::-webkit-scrollbar{display:none}
+.tap{cursor:pointer}
+.covers{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+.cv{aspect-ratio:2/3;border-radius:10px;position:relative;overflow:hidden}
+.cv::after{content:"";position:absolute;inset:auto 6px 6px;height:6px;border-radius:3px;background:rgba(255,255,255,.55)}
+.sec{font-size:13px;color:var(--onv);margin:16px 4px 8px;font-weight:500}
+.fnav{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);display:flex;gap:4px;padding:6px;background:var(--s3);border-radius:30px;box-shadow:0 6px 20px rgba(0,0,0,.4);z-index:10}
+.fnav span{position:relative;width:52px;height:44px;border-radius:22px;display:grid;place-items:center;color:var(--onv)}
+.fnav span.on{background:var(--pc);color:var(--onpc)}
+.dot{position:absolute;top:8px;right:12px;width:8px;height:8px;border-radius:4px;background:var(--err)}
+.card{background:var(--s1);border-radius:18px;padding:14px}
+.list{display:grid;gap:2px;border-radius:18px;overflow:hidden;margin-bottom:14px}
+.row{display:flex;align-items:center;gap:14px;padding:13px 14px;background:var(--s1)}
+.row .tx{flex:1}
+.row small{display:block;color:var(--onv);font-size:12px}
+.hl{background:var(--pc);color:var(--onpc)}
+.hl small{color:var(--onpc);opacity:.85}
+.btn{font:600 14px "Roboto Flex",sans-serif;border:0;border-radius:24px;min-height:44px;padding:0 20px;cursor:pointer;background:var(--p);color:var(--onp)}
+.btn.t{background:transparent;color:var(--p);padding:0 12px}
+.btn.o{background:transparent;color:var(--p);border:1px solid var(--out)}
+.btn.w{width:100%}
+.hero{padding:18px 4px 8px;text-align:left}
+.vj{display:flex;align-items:center;gap:10px;font-size:15px;color:var(--onv)}
+.vj b{font-size:34px;line-height:1;color:var(--on);font-weight:600}
+.vj .old{text-decoration:line-through;opacity:.7}
+.meta{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 4px}
+.meta span{font-size:12px;padding:5px 10px;border-radius:8px;background:var(--s2);color:var(--onv)}
+.grp{margin:14px 0 4px;font-size:12px;font-weight:600;color:var(--p);display:flex;gap:6px;align-items:center}
+.grp .ms{font-size:16px}
+.item{display:flex;gap:10px;padding:8px 2px;font-size:13.5px;line-height:1.35}
+.item .ms{font-size:18px;color:var(--onv);margin-top:1px}
+.ver{margin-top:8px;border-radius:14px;background:var(--s1);overflow:hidden}
+.ver summary{list-style:none;padding:12px 14px;display:flex;justify-content:space-between;cursor:pointer;font-weight:600}
+.ver summary::-webkit-details-marker{display:none}
+.ver[open] summary .ms{transform:rotate(180deg)}
+.ver .in{padding:0 14px 10px}
+.dock{position:absolute;left:0;right:0;bottom:0;padding:12px 16px 22px;background:linear-gradient(transparent,var(--s) 28%);z-index:8}
+.dock .alt{display:flex;justify-content:center;gap:4px;margin-top:6px}
+.prog{position:relative;height:48px;border-radius:24px;background:var(--s3);overflow:hidden;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font-weight:600;animation:morph .4s cubic-bezier(.2,0,0,1)}
+@keyframes morph{from{transform:scaleX(.6);border-radius:24px;opacity:.4}}
+.prog i{position:absolute;inset:0 auto 0 0;background:var(--pc);transition:width .2s linear}
+.prog span{position:relative}
+.fail{background:#3b1d1d;color:var(--err)}
+.ind{position:absolute;inset:0 auto 0 0;width:40%!important;background:var(--pc);animation:ind 1.1s ease-in-out infinite}
+@keyframes ind{from{left:-40%}to{left:100%}}
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.5);z-index:20;animation:fd .3s}
+.sheet{position:absolute;left:0;right:0;bottom:0;background:var(--s1);border-radius:28px 28px 0 0;z-index:21;padding:10px 18px 24px;animation:sh .45s cubic-bezier(.05,.7,.1,1);max-height:88%;overflow:auto;scrollbar-width:none}
+.sheet .grab{width:32px;height:4px;border-radius:2px;background:var(--out);margin:4px auto 14px}
+@keyframes sh{from{transform:translateY(100%)}}
+.sysd{position:absolute;left:18px;right:18px;top:50%;transform:translateY(-50%);background:#2f3036;border-radius:26px;padding:22px;z-index:22;animation:pop .3s cubic-bezier(.2,0,0,1)}
+@keyframes pop{from{transform:translateY(-50%) scale(.9);opacity:0}}
+.sysd .acts{display:flex;justify-content:flex-end;gap:6px;margin-top:18px}
+.appicon{width:44px;height:44px;border-radius:14px;background:linear-gradient(135deg,#5b6bff,#c04fd6);display:grid;place-items:center;color:#fff;font-weight:700}
+.banner{position:absolute;left:12px;right:12px;top:40px;z-index:15;background:var(--s3);border-radius:20px;padding:12px 12px 12px 14px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 30px rgba(0,0,0,.45);animation:bn .5s cubic-bezier(.34,1.56,.64,1)}
+@keyframes bn{from{transform:translateY(-140%)}}
+.banner .tx{flex:1;font-size:13px}
+.banner b{display:block;font-size:14px}
+.pill{position:absolute;left:50%;bottom:84px;transform:translateX(-50%);z-index:11;display:flex;align-items:center;gap:10px;padding:8px 16px 8px 8px;border-radius:24px;background:var(--pc);color:var(--onpc);font-weight:600;font-size:13px;white-space:nowrap;box-shadow:0 6px 18px rgba(0,0,0,.4);animation:pl .45s cubic-bezier(.34,1.56,.64,1);cursor:pointer}
+@keyframes pl{from{transform:translate(-50%,40px) scale(.6);opacity:0}}
+.ring{width:30px;height:30px}
+.ring circle{fill:none;stroke-width:3.5}
+.shade{position:absolute;inset:0;z-index:25;background:rgba(14,15,20,.96);padding:44px 12px;animation:shd .4s cubic-bezier(.2,0,0,1)}
+@keyframes shd{from{transform:translateY(-100%)}}
+.clock{font-size:42px;font-weight:400;padding:0 8px 14px}
+.notif{background:#26272e;border-radius:22px;padding:14px}
+.notif .h{display:flex;gap:8px;align-items:center;font-size:12px;color:var(--onv)}
+.notif .acts{display:flex;gap:6px;margin-top:10px}
+.notif .acts button{font:600 13px "Roboto Flex",sans-serif;border:0;border-radius:16px;padding:8px 14px;background:var(--s3);color:var(--on);cursor:pointer}
+.bigicon{width:88px;height:88px;border-radius:28px;display:grid;place-items:center;background:var(--pc);color:var(--onpc);margin:22px auto 16px;animation:bump .6s cubic-bezier(.34,1.56,.64,1)}
+.bigicon .ms{font-size:46px}
+@keyframes bump{from{transform:scale(.4) rotate(-20deg);opacity:0}}
+.center{text-align:center}
+.pager{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;gap:12px;padding:6px 2px;scrollbar-width:none}
+.pager::-webkit-scrollbar{display:none}
+.pg{flex:0 0 100%;scroll-snap-align:center;background:var(--s1);border-radius:24px;padding:18px;min-height:280px}
+.art{height:130px;border-radius:16px;margin-bottom:14px;display:grid;place-items:center}
+.art .ms{font-size:56px;color:rgba(255,255,255,.9)}
+.dots{display:flex;justify-content:center;gap:6px;margin:10px 0}
+.dots i{width:8px;height:8px;border-radius:4px;background:var(--out);transition:width .3s}
+.dots i.on{width:22px;background:var(--p)}
+.toggle{width:52px;height:32px;border-radius:16px;background:var(--p);position:relative;flex:none}
+.toggle::after{content:"";position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:12px;background:var(--onp)}
+.warn{background:#3a2f12;color:#f5d27a;border-radius:16px;padding:12px 14px;display:flex;gap:10px;font-size:13px;margin-top:12px}
+.stagger>*{animation:st .45s cubic-bezier(.2,0,0,1) both}
+.stagger>*:nth-child(2){animation-delay:.05s}.stagger>*:nth-child(3){animation-delay:.1s}.stagger>*:nth-child(4){animation-delay:.15s}.stagger>*:nth-child(5){animation-delay:.2s}.stagger>*:nth-child(6){animation-delay:.25s}.stagger>*:nth-child(n+7){animation-delay:.3s}
+@keyframes st{from{transform:translateY(14px);opacity:0}}
+.confetti{position:absolute;inset:0;pointer-events:none;z-index:9;overflow:hidden}
+.confetti i{position:absolute;top:-10px;width:7px;height:12px;border-radius:2px;animation:fall 1.6s cubic-bezier(.3,.6,.6,1) forwards}
+@keyframes fall{to{transform:translateY(780px) rotate(540deg)}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Three ways to ship an update to people</h1>
+  <p class="lead">Today the update check posts a notification that opens nothing, puts a dot on Settings, and adds a row in About whose dialog’s <b>Update</b> button only closes the dialog. Each proposal below replaces that with a real flow: find out, read what changed, download, install, and see what’s new after. Tap inside the phone or use the steps.</p>
+
+  <div class="tabs" role="tablist" id="tabs"></div>
+
+  <div class="grid">
+    <div class="stage">
+      <div class="phone"><div class="scr" id="scr"></div></div>
+      <div class="nav"><button id="prev">Back</button><button id="restart">Restart</button><button id="next">Next</button></div>
+      <div class="chips" id="chips"></div>
+      <div class="sample">Sample versions, sizes and notes.</div>
+    </div>
+    <div class="side" id="side"></div>
+  </div>
+
+  <section class="shared">
+    <h2>What all three share</h2>
+    <ul>
+      <li><b>One Update screen</b> (new <code>Screen.AppUpdate</code> NavKey) owns the version, size, notes and the button. Notification tap, Settings card and About row all open it, so the dialogs in About and MoreInfo go away.</li>
+      <li><b>Notes come from the changelog viewer</b> (<code>ReleaseNotesRepository</code>, PR #2802), filtered to versions newer than the installed one. When people are several releases behind, each version is its own collapsible group, newest open.</li>
+      <li><b>Download and install reuse <code>DownloadAndInstaller</code></b> and its states (Downloading, Waiting for confirmation, Permission required, Error), so the screen only needs to show them well.</li>
+      <li><b>Error paths:</b> missing “Install unknown apps” permission gets an inline card that opens the system setting and resumes; a failed download offers Retry and Open on GitHub.</li>
+      <li><b>After install</b>, the first launch on a new <code>versionCode</code> shows what’s new once (tracked in DataStore).</li>
+      <li><b>More Info screen is deleted.</b> Nothing opens it any more; every row already lives in About, Diagnostics, Developer or Settings → Data. The one thing only it had, tap-the-version to check for updates, moves to the Update screen’s refresh button. About’s “Update available” row opens the Update screen instead of a dialog.</li>
+    </ul>
+  </section>
+</div>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const covers=['#4b3f8f,#c46ad1','#0f5f73,#53c1b8','#7a2e2e,#e2894f','#2f4a1f,#a3c95a','#1f2d6b,#6e8cf2','#5a1f4a,#e76fa3','#3b3b3b,#b4b4b4','#174a3f,#4fd1a5','#6b4a12,#e8b84f'];
+const NOTES={
+ '34.0.0':[['Added','add_circle',['Track lists on MyAnimeList, AniList and Kitsu','Changelog viewer under About','Custom reader bar: drag buttons where you want them']],['Changed','tune',['Details can search other sources when a source fails','Reader page number has 8 styles']],['Fixed','bug_report',['Mihon catalog empty on some tablets','Notification titles showing NA']]],
+ '33.1.0':[['Added','add_circle',['Color vision correction','Translate manga pages offline']],['Fixed','bug_report',['Blur preview crash on small screens']]],
+ '33.0.0':[['Added','add_circle',['Moods on custom lists','Downloads read state']],['Fixed','bug_report',['Reader skipped pages after rotation']]]
+};
+const S={p:0,step:0,behind:false,perm:false,fail:false,cancel:false,notifoff:false,granted:true,notif:true,dir:'fwd',pct:0,timer:null,pageIdx:0};
+const cur=()=>S.behind?'32.1.0':'33.1.0';
+const vers=()=>S.behind?['34.0.0','33.1.0','33.0.0']:['34.0.0'];
+const ms=(n,c='')=>`<span class="ms ${c}">${n}</span>`;
+const status=`<div class="status"><span>10:58</span><span>${ms('signal_cellular_alt')} ${ms('wifi')} ${ms('battery_full')}</span></div>`;
+
+function notesHtml(){
+ const v=vers();
+ if(v.length===1) return groups(NOTES['34.0.0']);
+ return v.map((x,i)=>`<details class="ver" ${i?'':'open'}><summary>${x}<span class="ms">expand_more</span></summary><div class="in">${groups(NOTES[x])}</div></details>`).join('');
+}
+function groups(g){return g.map(([t,ic,items])=>`<div class="grp">${ms(ic)}${t}</div>`+items.map(i=>`<div class="item">${ms('fiber_manual_record')}<span>${i}</span></div>`).join('')).join('')}
+function home({badge=true,extra=''}={}){
+ return `<div class="view ${S.dir}"><div class="top"><span class="t">Recent</span><button class="ib">${ms('search')}</button></div>
+ <div class="body"><div class="sec">MangaDex · updated today</div><div class="covers">${covers.map(c=>`<div class="cv" style="background:linear-gradient(160deg,${c})"></div>`).join('')}</div>
+ <div class="sec">Continue reading</div><div class="covers">${covers.slice(3,6).map(c=>`<div class="cv" style="background:linear-gradient(160deg,${c})"></div>`).join('')}</div></div>
+ <div class="fnav"><span class="on">${ms('schedule','fill')}</span><span>${ms('favorite')}</span><span>${ms('list')}</span><span class="tap" data-go="settings">${ms('settings')}${badge?'<i class="dot"></i>':''}</span></div></div>${extra}`;
+}
+function settings(){
+ return `<div class="view ${S.dir}"><div class="top"><span class="t">Settings</span></div><div class="body stagger">
+ <div class="list"><div class="row hl tap" data-go="update">${ms('system_update','fill')}<div class="tx"><b>Update available</b><small>${cur()} → 34.0.0 · tap to see what’s new</small></div>${ms('chevron_right')}</div></div>
+ <div class="list">${[['palette','Appearance'],['menu_book','Reader'],['notifications','Notifications'],['extension','Extensions']].map(([i,t])=>`<div class="row">${ms(i)}<div class="tx">${t}</div></div>`).join('')}</div>
+ <div class="list"><div class="row tap" data-go="update">${ms('info')}<div class="tx">About<small>Version ${cur()} · update ready</small></div><i class="dot" style="position:static"></i></div></div>
+ </div><div class="fnav"><span>${ms('schedule')}</span><span>${ms('favorite')}</span><span>${ms('list')}</span><span class="on">${ms('settings','fill')}</span></div></div>`;
+}
+function updateScreen(mode){
+ let dock;
+ const mb=`${(28.4*S.pct/100).toFixed(1)} / 28.4 MB`;
+ if(mode==='idle') dock=`<button class="btn w tap" data-go="download">${ms('download')} Download and install · 28.4 MB</button><div class="alt"><button class="btn t">Remind me later</button><button class="btn t">Skip 34.0.0</button></div>`;
+ else if(mode==='dl') dock=`<div class="prog" id="prog"><i style="width:${S.pct}%"></i><span id="ptx">Downloading… ${S.pct}%</span><span id="pmb">${mb}</span></div><div class="alt"><button class="btn t tap" data-go="update">Cancel</button></div>`;
+ else if(mode==='fail') dock=`<div class="prog fail"><span>${ms('error')} Download failed · connection lost</span></div><div class="alt"><button class="btn o tap" data-go="download">Retry</button><button class="btn t">Open on GitHub</button></div>`;
+ else if(mode==='perm') dock=`<button class="btn w tap" data-go="permsys">${ms('open_in_new')} Allow installs to finish</button><div class="alt"><span style="font-size:12px;color:var(--onv)">Downloaded · we’ll pick up where you left off</span></div>`;
+ else if(mode==='waiting') dock=`<div class="prog"><i style="width:100%;background:var(--s2)"></i><span>${ms('touch_app')} Waiting for confirmation</span><span style="font-size:12px;color:var(--onv)">system dialog</span></div>`;
+ else if(mode==='installing') dock=`<div class="prog" style="justify-content:center;gap:10px"><i class="ind"></i><span>Installing… the app will restart</span></div>`;
+ else if(mode==='cancelled') dock=`<button class="btn w tap" data-go="install">${ms('install_mobile')} Install · already downloaded</button><div class="alt"><span style="font-size:12px;color:var(--onv)">Install was cancelled. The file is kept for 7 days.</span></div>`;
+ const hot=mode==='perm';
+ const permRow=S.granted
+  ?`<div class="row">${ms('verified_user','fill')}<div class="tx">Install from MangaWorld<small>Allowed</small></div><span class="ms" style="color:var(--ok)">check_circle</span></div>`
+  :`<div class="row${hot?' hl':''}">${ms('shield')}<div class="tx">Install from MangaWorld<small>${hot?'Needed to finish. Opens Android settings, then comes back.':'Needed once to install updates'}</small></div><button class="btn ${hot?'':'o'} tap" data-go="permsys" style="min-height:36px;padding:0 14px">Allow</button></div>`;
+ const notifRow=S.notif
+  ?`<div class="row">${ms('notifications_active')}<div class="tx">Update alerts<small>Notify me about new versions</small></div><span class="toggle"></span></div>`
+  :`<div class="row">${ms('notifications_off')}<div class="tx">Update alerts<small>Notifications are off for MangaWorld</small></div><button class="btn o tap" data-go="notif-on" style="min-height:36px;padding:0 14px">Turn on</button></div>`;
+ const spaceRow=`<div class="row">${ms('sd_storage')}<div class="tx">Storage<small>28.4 MB needed · 12.3 GB free</small></div><span class="ms" style="color:var(--ok)">check_circle</span></div>`;
+ return `<div class="view ${S.dir}"><div class="top"><button class="ib tap" data-go="back">${ms('arrow_back')}</button><span class="t">Update</span><button class="ib tap" data-go="check" title="Check for updates">${ms('refresh')}</button></div>
+ <div class="body"><div class="hero"><div class="vj"><span class="old">${cur()}</span>${ms('arrow_forward')}<b>34.0.0</b></div>
+ <div class="meta"><span>Released Dec 18</span><span>28.4 MB</span>${S.behind?'<span>3 releases behind</span>':''}<span>noFirebase · arm64</span><span>Checked just now</span></div></div>
+ <div class="sec">Before installing</div><div class="list">${permRow}${notifRow}${spaceRow}</div>
+ <div class="sec">What’s new</div><div class="stagger">${notesHtml()}</div>
+ <div class="list" style="margin-top:16px"><div class="row">${ms('open_in_new')}<div class="tx">Open release on GitHub</div></div><div class="row">${ms('history')}<div class="tx">All release notes</div></div></div></div><div class="dock">${dock}</div></div>`;
+}
+function sysDialog(next,cancel=''){
+ return `<div class="scrim"></div><div class="sysd"><div style="display:flex;gap:12px;align-items:center"><div class="appicon">M</div><b style="font-size:17px">MangaWorld</b></div><p style="margin:14px 0 0;color:var(--onv)">Do you want to update this app? Your existing data will not be lost.</p><div class="acts"><button class="btn t ${cancel?'tap':''}" data-go="${cancel}">Cancel</button><button class="btn t tap" data-go="${next}">Update</button></div></div>`;
+}
+function permScreen(){
+ return `<div class="view ${S.dir}" style="background:#1a1b20"><div class="top"><button class="ib tap" data-go="back">${ms('arrow_back')}</button><span class="t">Install unknown apps</span></div><div class="body"><div class="list"><div class="row"><div class="appicon" style="width:36px;height:36px">M</div><div class="tx">MangaWorld<small>34.0.0</small></div></div><div class="row tap" data-go="perm-ok"><div class="tx">Allow from this source</div><span class="toggle" style="background:var(--s3)"></span></div></div><p style="color:var(--onv);font-size:12px;padding:0 6px">System settings page. Tap the switch.</p></div></div>`;
+}
+function whatsNewScreen(kind){
+ const conf=`<div class="confetti">${Array.from({length:24},(_,i)=>`<i style="left:${(i*41)%100}%;background:${['#b8c3ff','#7bdba0','#ffb4ab','#f5d27a'][i%4]};animation-delay:${(i%8)*.07}s"></i>`).join('')}</div>`;
+ if(kind==='pager'){
+  const pages=[['format_list_bulleted','linear-gradient(135deg,#2d3a9a,#6e8cf2)','Track your lists','Sync reading progress to MyAnimeList, AniList or Kitsu from Details.'],['view_week','linear-gradient(135deg,#0f5f73,#53c1b8)','Build your reader bar','Drag the buttons you use most into the reader bar.'],['travel_explore','linear-gradient(135deg,#7a2e2e,#e2894f)','Smarter Details','When a source fails, we look for the title elsewhere.']];
+  return `<div class="view up">${conf}<div class="top"><span class="t">What’s new in 34.0.0</span><button class="btn t tap" data-go="done">Skip</button></div><div class="body" style="padding-bottom:20px"><div class="pager" id="pager">${pages.map(([i,bg,t,d])=>`<div class="pg"><div class="art" style="background:${bg}">${ms(i)}</div><b style="font-size:18px">${t}</b><p style="color:var(--onv);margin:6px 0 0">${d}</p></div>`).join('')}</div><div class="dots" id="dots">${pages.map((_,i)=>`<i class="${i?'':'on'}"></i>`).join('')}</div><button class="btn w tap" data-go="pnext">Next</button><button class="btn t w tap" data-go="notes">All release notes</button></div></div>`;
+ }
+ return `<div class="view up">${conf}<div class="body center" style="padding-top:10px"><div class="bigicon">${ms('celebration','fill')}</div><div style="font-size:24px;font-weight:600">You’re on 34.0.0</div><p style="color:var(--onv);margin:6px 0 16px">${S.behind?'Three releases in one go. Here’s the best of them.':'Here’s what changed.'}</p><div style="text-align:left" class="stagger">${groups(NOTES['34.0.0'].slice(0,2))}</div></div><div class="dock"><button class="btn w tap" data-go="done">Got it</button></div></div>`;
+}
+function shade(title,sub,acts){
+ return `<div class="shade"><div class="clock">10:58</div><div class="notif"><div class="h"><div class="appicon" style="width:20px;height:20px;border-radius:6px;font-size:11px">M</div>MangaWorld · now</div><b style="display:block;margin-top:8px">${title}</b><div style="color:var(--onv);font-size:13px">${sub}</div><div class="acts">${acts}</div></div><p style="color:var(--onv);font-size:12px;text-align:center;margin-top:16px">Notification shade</p></div>`;
+}
+function sheet(){
+ return `<div class="scrim tap" data-go="back"></div><div class="sheet"><div class="grab"></div><div class="vj"><span class="old">${cur()}</span>${ms('arrow_forward')}<b style="font-size:28px">34.0.0</b></div><div class="meta"><span>28.4 MB</span><span>Released Dec 18</span>${S.behind?'<span>3 releases behind</span>':''}</div>
+ <div class="stagger">${['Track lists on MyAnimeList, AniList and Kitsu','Custom reader bar','Details searches other sources when one fails'].map((t,i)=>`<div class="row" style="border-radius:14px;margin-top:6px">${ms(['format_list_bulleted','view_week','travel_explore'][i])}<div class="tx">${t}</div></div>`).join('')}</div>
+ <button class="btn t tap" data-go="notes" style="margin:8px 0">All release notes ${ms('chevron_right')}</button>
+ <div style="display:flex;gap:8px"><button class="btn o tap" data-go="back" style="flex:1">Later</button><button class="btn tap" data-go="download" style="flex:2">${ms('download')} Update</button></div></div>`;
+}
+function fullNotes(){
+ return `<div class="view up"><div class="top"><button class="ib tap" data-go="back">${ms('arrow_back')}</button><span class="t">Release notes</span></div><div class="body"><div class="hero"><div class="vj"><span class="old">${cur()}</span>${ms('arrow_forward')}<b>34.0.0</b></div></div><div class="stagger">${notesHtml()}</div></div><div class="dock"><button class="btn w tap" data-go="download">${ms('download')} Update · 28.4 MB</button></div></div>`;
+}
+function ring(p){const c=2*Math.PI*12;return `<svg class="ring" viewBox="0 0 30 30"><circle cx="15" cy="15" r="12" stroke="rgba(255,255,255,.2)"/><circle id="rg" cx="15" cy="15" r="12" stroke="currentColor" stroke-dasharray="${c}" stroke-dashoffset="${c*(1-p/100)}" transform="rotate(-90 15 15)" stroke-linecap="round"/></svg>`}
+function readyScreen(){
+ return `<div class="view ${S.dir}"><div class="top"><button class="ib tap" data-go="back">${ms('arrow_back')}</button><span class="t">Update</span></div><div class="body center"><div class="bigicon" style="background:#1e4b33;color:var(--ok)">${ms('download_done','fill')}</div><div style="font-size:22px;font-weight:600">34.0.0 is ready</div><p style="color:var(--onv);margin:4px 0 14px">Downloaded on Wi-Fi · 28.4 MB · install takes a few seconds</p><div style="text-align:left" class="stagger">${notesHtml()}</div>
+ <div class="list" style="margin-top:16px;text-align:left"><div class="row">${ms('wifi')}<div class="tx">Download updates automatically<small>Wi-Fi only · checks every 6 hours</small></div><span class="toggle"></span></div></div></div>
+ <div class="dock"><button class="btn w tap" data-go="${S.perm?'perm':'install'}">${ms('install_mobile')} Install now</button><div class="alt"><button class="btn t">Install later</button></div></div></div>`;
+}
+
+const P=[
+{key:'a',name:'A · Update page (picked)',title:'A dedicated Update page',
+ pitch:'Settings gets a loud “Update available” card at the top. It opens a full Update screen: version jump, size, a “Before installing” checklist (install permission, update alerts, storage), grouped notes, and one button that walks through every download and install state. Replaces the update dialogs in About and the orphaned More Info screen.',
+ pros:['One place for everything update-related, including permissions','Every DownloadAndInstaller state has a home, no separate Downloads screen needed for the app APK','Manual “Check for updates” lives in the top bar (the only thing More Info had that nothing else does)'],
+ cons:['Needs people to go to Settings, or tap the notification','Download blocks the screen unless they leave it (it keeps going in the background)'],
+ steps:[
+  {id:'home',t:'Dot on Settings',d:'Same badge as today, nothing else changes on Home.',c:'Existing <code>BadgedBox</code> on the Settings nav item.',r:()=>home()},
+  {id:'notif',t:'Or: notification',d:'The worker notification now opens the Update screen and has a Download action.',c:'<code>AppCheckWorker</code> adds a <code>PendingIntent</code> deep link to <code>Screen.AppUpdate</code> plus an action that starts the download.',r:()=>home({extra:shade('MangaWorld 34.0.0 is available','Track lists, custom reader bar, and 12 more changes',`<button class="tap" data-go="update">See what’s new</button><button class="tap" data-go="download">Download</button>`)})},
+  {id:'settings',t:'Update card in Settings',d:'A tonal card pinned above the groups, plus a dot on the About row.',c:'Items enter with a stagger: <code>Modifier.animateItem()</code> + delayed <code>animateEnterExit</code>.',r:settings},
+  {id:'update',t:'Update screen',d:'Version jump, size, “Before installing” checklist, notes grouped by Added / Changed / Fixed. Refresh in the top bar re-checks (replaces More Info’s tap-the-version check). Toggle “Install permission off” and “Notifications off” below the phone to see the rows change.',c:'Shared-axis X push via Nav3 <code>transitionSpec</code>; checklist rows swap with <code>AnimatedContent</code> (Allow button → check icon).',r:()=>updateScreen('idle')},
+  {id:'download',t:'Button becomes progress',d:'The button morphs into a progress bar showing percent and MB. Cancel stays one tap away. Leaving the screen keeps downloading.',c:'<code>AnimatedContent</code> with <code>SizeTransform</code> between button and <code>LinearWavyProgressIndicator</code>.',r:()=>S.fail?updateScreen('fail'):updateScreen('dl'),dl:true},
+  {id:'perm',t:'Permission needed to finish',d:'Downloaded but “Install unknown apps” is off. The checklist row lights up and the button says what to do. People can also tap Allow on that row before downloading.',c:'<code>packageManager.canRequestPackageInstalls()</code> re-checked on <code>Lifecycle.Event.ON_RESUME</code>.',r:()=>updateScreen('perm'),only:'perm'},
+  {id:'permsys',t:'System permission page',d:'Android’s own screen. Coming back flips the row to Allowed and goes straight to install.',c:'<code>Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES</code> with <code>package:</code> URI.',r:permScreen,only:'perm'},
+  {id:'install',t:'Waiting for confirmation',d:'Android asks to confirm. Behind it the bar says “Waiting for confirmation”. Tap Cancel in the dialog to see the cancelled state.',c:'<code>PackageInstaller</code> session → <code>STATUS_PENDING_USER_ACTION</code>.',r:()=>updateScreen('waiting')+sysDialog('installing','cancelled')},
+  {id:'cancelled',t:'If they cancel',d:'The APK is kept. One tap reinstalls without downloading again.',c:'<code>STATUS_FAILURE_ABORTED</code> → Cancelled state; file cleaned up by the existing orphan sweep after 7 days.',r:()=>updateScreen('cancelled'),only:'cancel'},
+  {id:'installing',t:'Installing',d:'Short indeterminate bar while Android swaps the app.',c:'<code>LinearWavyProgressIndicator()</code> without progress.',r:()=>updateScreen('installing'),auto:'whatsnew'},
+  {id:'whatsnew',t:'After restart: what’s new',d:'First launch on the new version shows a one-time summary with a short burst of confetti.',c:'<code>versionCode</code> stored in DataStore; icon uses spring <code>scaleIn</code>, confetti is a <code>Canvas</code> with a 1.6 s <code>Animatable</code>.',r:()=>whatsNewScreen('summary')}
+ ]},
+{key:'b',name:'B · Banner and sheet',title:'Banner, sheet, keep reading',
+ pitch:'On launch an in-app banner slides in. Tapping it opens a tall sheet with the three biggest changes and an Update button. The download runs in the background as a pill above the nav bar, so people keep reading.',
+ pros:['Seen without visiting Settings','Never blocks reading','Reuses the floating banner stack (PR on in-app banners)'],
+ cons:['A banner every launch can nag: needs a “once per version” rule','Pill competes with other bottom bar additions'],
+ steps:[
+  {id:'banner',t:'Banner on launch',d:'Shown once per new version, auto-hides after 8 s, swipe to dismiss. Dot stays on Settings.',c:'<code>InAppNotifier.send()</code> with a spring <code>slideInVertically</code> (overshoot).',r:()=>home({extra:`<div class="banner tap" data-go="sheet"><div class="appicon" style="width:36px;height:36px;border-radius:10px">${ms('system_update')}</div><div class="tx"><b>34.0.0 is out</b>Track lists, custom reader bar, more</div><button class="btn t" style="padding:0 8px">See</button></div>`})},
+  {id:'sheet',t:'Highlights sheet',d:'Three headline changes, size, and Update / Later. “All release notes” expands it to a full page.',c:'<code>ModalBottomSheet(rememberModalBottomSheetState(skipPartiallyExpanded = true))</code>.',r:()=>home({badge:true,extra:sheet()})},
+  {id:'notes',t:'Full notes',d:'The sheet grows into a full page with every change, grouped by version when several behind.',c:'Sheet → screen container transform via <code>SharedTransitionLayout</code> + <code>sharedBounds</code>.',r:fullNotes},
+  {id:'download',t:'Background download pill',d:'Back on Recent. A pill with a progress ring floats above the nav bar. Tap to see details or cancel.',c:'<code>BottomBarAdditions</code> slot in the floating nav; ring is <code>CircularWavyProgressIndicator</code>.',r:()=>S.fail?home({extra:`<div class="pill tap" data-go="download" style="background:#3b1d1d;color:var(--err)">${ms('error')} Download failed · Retry</div>`}):home({extra:`<div class="pill" id="pill">${ring(S.pct)}<span id="ptx">Downloading 34.0.0 · ${S.pct}%</span></div>`}),dl:true},
+  {id:'ready',t:'Pill: Tap to install',d:'Ring fills, pill turns into “Tap to install”.',c:'<code>AnimatedContent</code> inside the pill, width animates with <code>animateContentSize()</code>.',r:()=>home({extra:`<div class="pill tap" data-go="${S.perm?'permsys':'install'}">${ms('install_mobile','fill')} Tap to install 34.0.0</div>`})},
+  {id:'permsys',t:'System permission page',d:'Only when “Install unknown apps” is off. Returns to the pill afterwards.',c:'<code>ACTION_MANAGE_UNKNOWN_APP_SOURCES</code>.',r:permScreen,only:'perm'},
+  {id:'install',t:'System install prompt',d:'Android asks to confirm.',c:'<code>PackageInstaller</code> session.',r:()=>home({extra:sysDialog('after')})},
+  {id:'after',t:'After restart: banner',d:'A light banner, “Updated to 34.0.0”, tapping it opens the same highlights sheet. No full-screen interruption.',c:'Same <code>InAppNotifier</code> banner.',r:()=>home({badge:false,extra:`<div class="banner tap" data-go="notes"><div class="appicon" style="width:36px;height:36px;border-radius:10px;background:#1e4b33;color:var(--ok)">${ms('check_circle','fill')}</div><div class="tx"><b>Updated to 34.0.0</b>Tap to see what’s new</div></div>`})}
+ ]},
+{key:'c',name:'C · Ready to install',title:'Download quietly, install when ready',
+ pitch:'An opt-in setting downloads new versions on Wi-Fi in the background. People hear about it only once it is ready: the notification and Settings say “Ready to install”. After install, a short swipeable tour shows the highlights.',
+ pros:['Fastest path: one tap from notification to installed','No waiting on a progress bar','Matches the desktop background-download setting'],
+ cons:['Uses storage and data without asking each time','Install still needs the system prompt (no silent install for sideloaded apps)'],
+ steps:[
+  {id:'notif',t:'Notification: ready',d:'Sent only after the APK is downloaded and verified. Install acts straight away.',c:'Download runs in a <code>CoroutineWorker</code> with <code>NetworkType.UNMETERED</code>; notification action starts install.',r:()=>home({extra:shade('MangaWorld 34.0.0 is ready to install','Downloaded on Wi-Fi · 28.4 MB',`<button class="tap" data-go="${S.perm?'perm':'install'}">Install</button><button class="tap" data-go="ready">What’s new</button>`)})},
+  {id:'ready',t:'Ready screen',d:'Big “ready” state, notes, and the auto-download switch right there so people can turn it off.',c:'Icon <code>scaleIn</code> with bouncy spring; notes stagger.',r:readyScreen},
+  {id:'fail',t:'If the background download fails',d:'Silent retry with backoff. After 3 failures the Update screen shows Retry and Open on GitHub; no notification spam.',c:'<code>BackoffPolicy.EXPONENTIAL</code>, <code>runAttemptCount</code>.',r:()=>updateScreen('fail'),only:'fail'},
+  {id:'perm',t:'System permission page',d:'Only when “Install unknown apps” is off.',c:'<code>ACTION_MANAGE_UNKNOWN_APP_SOURCES</code>.',r:permScreen,only:'perm'},
+  {id:'install',t:'System install prompt',d:'Android asks to confirm.',c:'<code>PackageInstaller</code> session.',r:()=>readyScreen()+sysDialog('whatsnew')},
+  {id:'whatsnew',t:'After restart: tour',d:'Three swipeable cards for the headline changes, then “All release notes”. Skip anytime. Shown once.',c:'<code>HorizontalPager</code> with page-offset parallax; indicator dots animate width.',r:()=>whatsNewScreen('pager')},
+  {id:'notes',t:'All release notes',d:'The full notes, grouped by version.',c:'Same notes list as the Update screen.',r:fullNotes}
+ ]}
+];
+
+const steps=()=>P[S.p].steps.filter(s=>!s.only||S[s.only]);
+function renderTabs(){$('#tabs').innerHTML=P.map((p,i)=>`<button role="tab" aria-selected="${i===S.p}" data-p="${i}">${p.name}</button>`).join('')}
+function renderChips(){$('#chips').innerHTML=[['behind','3 versions behind'],['perm','Install permission off'],['notifoff','Notifications off'],['fail','Download fails'],['cancel','Cancel at prompt']].map(([k,l])=>`<button aria-pressed="${S[k]}" data-k="${k}">${l}</button>`).join('')}
+function renderSide(){
+ const p=P[S.p],st=steps();
+ $('#side').innerHTML=`<h2>${p.title}</h2><p class="pitch">${p.pitch}</p>
+ <ol class="steps">${st.map((s,i)=>`<li><button data-s="${i}" aria-current="${i===S.step}"><span class="n">${i+1}</span><span>${s.t}<small>${i===S.step?s.d:''}</small></span></button></li>`).join('')}</ol>
+ <div class="note"><p><b>Motion and Compose:</b> ${st[S.step].c}</p></div>
+ <div class="pc"><div><h3>Good</h3><ul>${p.pros.map(x=>`<li>${x}</li>`).join('')}</ul></div><div><h3>Watch out</h3><ul>${p.cons.map(x=>`<li>${x}</li>`).join('')}</ul></div></div>`;
+}
+function render(){
+ clearInterval(S.timer);clearTimeout(S.timer);
+ const st=steps();S.step=Math.max(0,Math.min(S.step,st.length-1));
+ const s=st[S.step];
+ $('#scr').innerHTML=status+s.r();
+ renderSide();
+ if(s.dl&&!S.fail){
+  S.pct=0;
+  S.timer=setInterval(()=>{
+   S.pct=Math.min(100,S.pct+4);
+   const bar=$('#prog i');if(bar)bar.style.width=S.pct+'%';
+   const t=$('#ptx');if(t)t.textContent=S.p===1?`Downloading 34.0.0 · ${S.pct}%`:`Downloading… ${S.pct}%`;
+   const m=$('#pmb');if(m)m.textContent=`${(28.4*S.pct/100).toFixed(1)} / 28.4 MB`;
+   const rg=$('#rg');if(rg){const c=2*Math.PI*12;rg.setAttribute('stroke-dashoffset',c*(1-S.pct/100))}
+   if(S.pct>=100){clearInterval(S.timer);S.downloaded=true;setTimeout(()=>go(S.p===1?'ready':(S.granted?'install':'perm')),350)}
+  },110);
+ }
+ if(s.auto)S.timer=setTimeout(()=>go(s.auto),1800);
+ const pg=$('#pager');
+ if(pg)pg.addEventListener('scroll',()=>{const i=Math.round(pg.scrollLeft/pg.clientWidth);S.pageIdx=i;document.querySelectorAll('#dots i').forEach((d,j)=>d.classList.toggle('on',j===i))},{passive:true});
+}
+function go(id){
+ const st=steps();
+ if(id==='back'){S.dir='back';S.step=Math.max(0,S.step-1);return render()}
+ if(id==='done'){S.dir='fade';S.step=0;return render()}
+ if(id==='perm-ok'){S.granted=true;id=st.some(s=>s.id==='install')?(S.downloaded||S.p!==0?'install':'update'):'ready'}
+ if(id==='notif-on'){S.notif=true;return render()}
+ if(id==='check'){S.dir='fade';return render()}
+ if(id==='pnext'){const pg=$('#pager');if(pg){const n=S.pageIdx+1;if(n>2)return go('notes');pg.scrollTo({left:n*pg.clientWidth,behavior:'smooth'})}return}
+ let i=st.findIndex(s=>s.id===id);
+ if(i<0&&id==='download')i=st.findIndex(s=>s.id==='ready');
+ if(i<0)return;
+ S.dir=i<S.step?'back':'fwd';S.step=i;render();
+}
+$('#scr').addEventListener('click',e=>{const t=e.target.closest('[data-go]');if(t)go(t.dataset.go)});
+$('#tabs').addEventListener('click',e=>{const b=e.target.closest('[data-p]');if(!b)return;S.p=+b.dataset.p;S.step=0;reset();S.dir='fade';renderTabs();render();try{localStorage.setItem('upd-tab',S.p)}catch(_){}});
+$('#chips').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const id=steps()[S.step].id;S[b.dataset.k]=!S[b.dataset.k];reset();renderChips();const i=steps().findIndex(s=>s.id===id);S.step=i<0?0:i;S.dir='fade';render()});
+$('#side').addEventListener('click',e=>{const b=e.target.closest('[data-s]');if(!b)return;const i=+b.dataset.s;S.dir=i<S.step?'back':'fwd';S.step=i;render()});
+$('#next').onclick=()=>{S.dir='fwd';S.step=Math.min(steps().length-1,S.step+1);render()};
+$('#prev').onclick=()=>{S.dir='back';S.step=Math.max(0,S.step-1);render()};
+$('#restart').onclick=()=>{S.dir='fade';S.step=0;reset();render()};
+function reset(){S.granted=!S.perm;S.notif=!S.notifoff;S.downloaded=false}
+addEventListener('keydown',e=>{if(e.key==='ArrowRight')$('#next').click();if(e.key==='ArrowLeft')$('#prev').click()});
+try{const t=+localStorage.getItem('upd-tab');if(t>=0&&t<3)S.p=t}catch(_){}
+reset();renderTabs();renderChips();render();
+}
+</script>
+</body>
+</html>
