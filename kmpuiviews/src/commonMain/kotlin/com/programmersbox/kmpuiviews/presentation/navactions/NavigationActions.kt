@@ -43,6 +43,8 @@ interface NavigationActions {
     fun order()
     fun general()
     fun moreInfo()
+    fun appUpdate(startDownload: Boolean = false)
+    fun whatsNewAfterUpdate()
     fun moreSettings()
     fun security()
     fun accountInfo()

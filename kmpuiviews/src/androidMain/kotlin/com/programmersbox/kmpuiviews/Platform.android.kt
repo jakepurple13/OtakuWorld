@@ -223,6 +223,8 @@ actual fun appVersion(): String {
 
 actual fun currentAppVersion(): String = KoinPlatform.getKoin().get<Context>().appVersion
 
+actual fun selfUpdateSupported(): Boolean = true
+
 @Composable
 actual fun versionCode(): String {
     return if (LocalInspectionMode.current) {

@@ -159,6 +159,14 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
         push(Screen.GeneralSettings)
     }
 
+    override fun appUpdate(startDownload: Boolean) {
+        push(Screen.AppUpdate(startDownload))
+    }
+
+    override fun whatsNewAfterUpdate() {
+        push(Screen.WhatsNewAfterUpdate)
+    }
+
     override fun moreInfo() {
         push(Screen.MoreInfoSettings)
     }

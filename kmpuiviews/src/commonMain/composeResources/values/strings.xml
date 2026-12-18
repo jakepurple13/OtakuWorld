@@ -79,6 +79,9 @@
     <string name="searchFor">Search: %1$s</string>
     <string name="theresAnUpdate">There's an Update!</string>
     <string name="versionAvailable">Version %1$s is now available!</string>
+    <string name="update_notification_title">%1$s %2$s is available</string>
+    <string name="update_notification_text">Tap to see what\'s new</string>
+    <string name="update_notification_download">Download</string>
     <string name="startingCheck">Starting Check</string>
     <string name="checking">Checking</string>
     <string name="about">About</string>

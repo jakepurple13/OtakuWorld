@@ -35,6 +35,13 @@ class DeepLinks(
         )
     }
 
+    val appUpdate by lazy {
+        DeepLinkRoute(
+            serializer = Screen.AppUpdate.serializer(),
+            schemeAndHost = genericInfo.deepLinkUri
+        )
+    }
+
     val dailyOverview by lazy {
         DeepLinkRoute(
             serializer = Screen.DailyOverview.serializer(),
@@ -48,5 +55,6 @@ class DeepLinks(
         settings.toMatcher(),
         updateCheckErrors.toMatcher(),
         dailyOverview.toMatcher(),
+        appUpdate.toMatcher(),
     )
 }
