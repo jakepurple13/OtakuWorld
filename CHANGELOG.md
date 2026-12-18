@@ -4,6 +4,46 @@
 
 _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
+## Shared (all apps)
+
+### All Platforms
+
+#### Removed
+
+- The unreachable More info settings screen. Everything on it is already in About, Diagnostics,
+  Developer, and Data
+  ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+### Android Only
+
+#### New Features
+
+- **Update screen:** when a new version is out, the Settings card, the About row, or the update
+  notification (which now has a **Download** action) opens a full Update screen. It shows the
+  version jump and download size, a **Before installing** checklist (allow installs from the app,
+  update alerts, free space) with a button for each, and the release notes since your version.
+  The bottom card follows each step: download with progress and cancel, allow installs, waiting
+  for confirmation, installing, and install again without re-downloading. **Remind me later**
+  hides the prompt for 3 days and **Skip** hides that version until a newer one is out
+  ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+- **What's new after an update:** the first launch of a new version shows a short summary of
+  what's new in it, with a link to all release notes
+  ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+#### Bug Fixes
+
+- App update downloads no longer crawl: progress is reported once per percent instead of for
+  every network chunk, so a 60 MB update downloads in seconds instead of minutes
+  ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+### Desktop Only
+
+#### Improvements
+
+- Settings › About › **Check for updates** checks in place and shows whether it's checking, up to
+  date, or couldn't check
+  ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
 ---
 
 ## [34.0.0] - 2026-12-18
