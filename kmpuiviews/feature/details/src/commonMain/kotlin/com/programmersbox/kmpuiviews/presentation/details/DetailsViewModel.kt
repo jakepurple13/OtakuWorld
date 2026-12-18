@@ -567,8 +567,9 @@ class DetailsViewModel(
         }
     }
 
+    // The settings collector in init starts or clears the search; acting here too let a late "off" from
+    // that collector cancel the search this call had just started.
     fun setAutoSearchOnError(on: Boolean) {
-        if (!on) clearOtherSources() else if (detailState is DetailState.Error) searchOtherSources()
         viewModelScope.launch { settings.detailsErrorAutoSearch.set(on) }
     }
 
