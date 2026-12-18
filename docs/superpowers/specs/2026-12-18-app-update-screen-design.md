@@ -63,7 +63,7 @@ including the permission steps, and a short "what's new" after the restart.
 
 ## Constraints
 
-- KMP layout: screen + ViewModel in `:kmpuiviews:feature:settings` (`presentation/settings/appupdate/`),
+- KMP layout: screen + ViewModel in `:kmpuiviews:feature:releasenotes` (`presentation/releasenotes/update/`),
   NavKey in core `Screen.kt`, nav entry + DI in `:kmpuiviews:shell`. Android-only pieces (permission
   checks, storage, notification state) go behind a small interface in core with an Android `actual`
   and a JVM/iOS no-op.
@@ -182,7 +182,7 @@ and its dialog. Regenerate `ci/module-graph.json` only if module dependencies ch
 
 - Android only; on desktop the About "Update available" row opens the existing release notes for that
   version (today's "What's new" target) instead of the broken dialog, and no Settings card is shown.
-- Screen lives in `:kmpuiviews:feature:settings`, not a new feature module (expected well under 1k lines).
+- Screens live in `:kmpuiviews:feature:releasenotes` (it owns `forApp` and changelog UI; features can't depend on each other), not a new module. Settings/About only navigate.
 - Size comes from an HTTP `HEAD` on the APK URL (`Content-Length`); the chip is hidden if it fails.
 - "Remind me later" = 3 days.
 - Up-to-date state added (not in the mockup) so "Check for updates" always has somewhere to land.
