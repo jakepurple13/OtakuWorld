@@ -37,6 +37,7 @@ import com.programmersbox.kmpuiviews.presentation.recent.RecentView
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailScreen
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesScreen
 import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.WhatsNewAfterUpdateScreen
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.AboutScreen
@@ -247,6 +248,8 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.AppUpdate> {
         AppUpdateScreen(viewModel = koinViewModel { parametersOf(it.startDownload) })
     }
+
+    detailEntry<Screen.WhatsNewAfterUpdate> { WhatsNewAfterUpdateScreen(viewModel = koinViewModel()) }
 
     twoPaneEntry<Screen.ReleaseNotesDetail> { ReleaseNotesDetailScreen(it.version) }
 

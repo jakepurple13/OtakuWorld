@@ -23,6 +23,8 @@ import com.programmersbox.jsextensionloader.JSExtensionLoader
 import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.EXTRA_CANCEL_NOTIFICATION_ID
+import com.programmersbox.kmpuiviews.domain.shouldShowWhatsNew
+import com.programmersbox.kmpuiviews.versionCode
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
@@ -108,6 +110,15 @@ abstract class BaseMainActivity : FragmentActivity() {
                 dataStoreHandling.hasGoneThroughOnboarding.set(true)
             } else if (dataStoreHandling.hasGoneThroughOnboarding.getOrNull() == false) {
                 navigationActions.toOnboarding()
+                // A fresh install must never show What's new.
+                this@BaseMainActivity.versionCode.toLongOrNull()?.let { dataStoreHandling.lastSeenVersionCode.set(it) }
+            } else {
+                val current = this@BaseMainActivity.versionCode.toLongOrNull()
+                if (current != null) {
+                    val last = dataStoreHandling.lastSeenVersionCode.get()
+                    if (shouldShowWhatsNew(last, current) && intent.data == null) navigationActions.whatsNewAfterUpdate()
+                    dataStoreHandling.lastSeenVersionCode.set(current)
+                }
             }
         }
 
