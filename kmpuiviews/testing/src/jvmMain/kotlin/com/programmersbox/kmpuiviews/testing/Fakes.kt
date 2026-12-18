@@ -253,6 +253,22 @@ class FakeDownloadStateInterface : DownloadStateInterface {
     override fun install(url: String): Flow<DownloadAndInstallStatus> = emptyFlow()
     override fun downloadAndInstall(url: String) {}
     override fun downloadThenInstall(url: String) {}
+
+    val calls = mutableListOf<String>()
+    var downloadedFiles = mutableSetOf<String>()
+    override fun downloadAndInstallAppUpdate(url: String, targetVersion: String) {
+        calls += "download:$url"
+    }
+
+    override fun installAppUpdate(url: String, targetVersion: String) {
+        calls += "install:$url"
+    }
+
+    override fun cancelAppUpdate(url: String) {
+        calls += "cancel:$url"
+    }
+
+    override fun hasDownloadedFile(url: String): Boolean = url in downloadedFiles
 }
 
 class FakeExceptionDao : ExceptionDao {

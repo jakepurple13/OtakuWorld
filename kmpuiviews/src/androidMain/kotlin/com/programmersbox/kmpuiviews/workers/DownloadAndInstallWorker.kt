@@ -18,6 +18,9 @@ import androidx.work.WorkInfo
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.workDataOf
+import com.programmersbox.kmpuiviews.appVersion
+import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
+import com.programmersbox.kmpuiviews.domain.isStaleUpdateWork
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.utils.ConfirmationType
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
@@ -39,12 +42,18 @@ class DownloadAndInstallWorker(
     workerParams: WorkerParameters,
     private val notificationLogo: NotificationLogo,
     private val downloadAndInstaller: DownloadAndInstaller,
+    private val statusStore: AppUpdateStatusStore,
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         // Literal name: class names are renamed by R8 in release builds
         koinCrashReporter().setKey("last_worker", "DownloadAndInstallWorker")
         val url = inputData.getString("url") ?: return Result.failure()
+        val targetVersion = inputData.getString("targetVersion")
+        if (isStaleUpdateWork(applicationContext.appVersion, targetVersion)) {
+            File(applicationContext.cacheDir, "${url.toUri().lastPathSegment}.apk").delete()
+            return Result.success()
+        }
 
         koinCrashReporter().log("Downloading and installing")
 
@@ -58,6 +67,7 @@ class DownloadAndInstallWorker(
             )
                 .onEach {
                     lastStatus = it
+                    if (targetVersion != null) statusStore.update(url, it)
                     notify(notificationLogo, url) {
                         when (it) {
                             is DownloadAndInstallStatus.Error -> {
@@ -126,6 +136,8 @@ class DownloadAndInstallWorker(
         result.exceptionOrNull()?.let {
             if (it is CancellationException) {
                 notificationManager.cancel(NOTIFICATION_ID + url.hashCode())
+                // Otherwise the Update screen keeps showing the last progress
+                if (targetVersion != null) statusStore.update(url, DownloadAndInstallStatus.Cancelled)
                 throw it
             }
         }
@@ -178,14 +190,19 @@ class DownloadAndInstallWorker(
     companion object {
         private const val NOTIFICATION_ID = 40234
 
-        fun downloadAndInstall(context: Context, url: String) {
+        fun downloadAndInstall(context: Context, url: String, targetVersion: String? = null) {
             WorkManager.getInstance(context)
                 .enqueueUniqueWork(
-                    "downloadAndInstall",
-                    ExistingWorkPolicy.APPEND_OR_REPLACE,
+                    // App updates get their own chain so they never queue behind or replace extension installs
+                    if (targetVersion == null) "downloadAndInstall" else appUpdateTag(url),
+                    if (targetVersion == null) ExistingWorkPolicy.APPEND_OR_REPLACE else ExistingWorkPolicy.KEEP,
                     OneTimeWorkRequestBuilder<DownloadAndInstallWorker>()
-                        .setInputData(workDataOf("url" to url))
+                        .setInputData(
+                            if (targetVersion == null) workDataOf("url" to url)
+                            else workDataOf("url" to url, "targetVersion" to targetVersion)
+                        )
                         .addTag("downloadAndInstall")
+                        .apply { if (targetVersion != null) addTag(appUpdateTag(url)) }
                         .keepResultsForAtLeast(10, TimeUnit.MINUTES)
                         .setConstraints(
                             Constraints.Builder()
@@ -402,13 +419,19 @@ class InstallWorker(
     workerParams: WorkerParameters,
     private val notificationLogo: NotificationLogo,
     private val downloadAndInstaller: DownloadAndInstaller,
+    private val statusStore: AppUpdateStatusStore,
 ) : CoroutineWorker(context, workerParams) {
 
     override suspend fun doWork(): Result {
         // Literal name: class names are renamed by R8 in release builds
         koinCrashReporter().setKey("last_worker", "InstallWorker")
         val urlString = inputData.getString("url") ?: return Result.failure()
+        val targetVersion = inputData.getString("targetVersion")
         val url = File(applicationContext.cacheDir, "${urlString.toUri().lastPathSegment}.apk")
+        if (isStaleUpdateWork(applicationContext.appVersion, targetVersion)) {
+            url.delete()
+            return Result.success()
+        }
 
         val notificationId = inputData.getInt("notification_id", NOTIFICATION_ID + urlString.hashCode())
 
@@ -420,10 +443,13 @@ class InstallWorker(
         val result = runCatching {
             downloadAndInstaller.install(
                 file = PlatformFile(url),
-                confirmationType = ConfirmationType.DEFERRED
+                confirmationType = inputData.getString("confirmation")
+                    ?.let(ConfirmationType::valueOf)
+                    ?: ConfirmationType.DEFERRED
             )
                 .onEach {
                     lastStatus = it
+                    if (targetVersion != null) statusStore.update(urlString, it)
                     notify(notificationLogo, notificationId) {
                         when (it) {
                             is DownloadAndInstallStatus.Error -> {
@@ -481,6 +507,7 @@ class InstallWorker(
         result.exceptionOrNull()?.let {
             if (it is CancellationException) {
                 notificationManager.cancel(notificationId)
+                if (targetVersion != null) statusStore.update(urlString, DownloadAndInstallStatus.Cancelled)
                 throw it
             }
         }
@@ -532,8 +559,29 @@ class InstallWorker(
 
     companion object {
         private const val NOTIFICATION_ID = 40234
+
+        fun install(context: Context, url: String, targetVersion: String) {
+            WorkManager.getInstance(context)
+                .enqueueUniqueWork(
+                    "appUpdateInstall:$url",
+                    ExistingWorkPolicy.KEEP,
+                    OneTimeWorkRequestBuilder<InstallWorker>()
+                        .setInputData(
+                            workDataOf(
+                                "url" to url,
+                                "targetVersion" to targetVersion,
+                                "confirmation" to ConfirmationType.IMMEDIATE.name,
+                            )
+                        )
+                        .addTag("downloadAndInstall")
+                        .addTag(appUpdateTag(url))
+                        .build()
+                )
+        }
     }
 }
+
+internal fun appUpdateTag(url: String) = "appUpdate:$url"
 
 // Stable keys so progress survives R8 renaming the status classes.
 private fun DownloadAndInstallStatus.progressKey(): String = when (this) {

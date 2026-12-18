@@ -11,6 +11,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
+import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.updates.DesktopUpdater
 import com.programmersbox.kmpuiviews.updates.UpdatePrefs
@@ -85,6 +87,8 @@ class TabToolbarTest {
             single { tabKeys }
             single { AppConfig("MangaWorld", BuildType.NoFirebase, isDebug = true) }
             single { AppUpdateCheck() }
+            single { createTestDataStoreHandling() }
+            single { AppUpdateRepository(get(), get(), installedVersion = { "1.0.0" }, fetch = { null }) }
             single { DesktopUpdater(NoUpdates, NoPrefs, CoroutineScope(StandardTestDispatcher())) }
             single<ToolbarExtra> { ToolbarExtra { Box(it.size(24.dp).testTag("extra")) } }
         }

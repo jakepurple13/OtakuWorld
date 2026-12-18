@@ -85,6 +85,11 @@ actual interface PlatformGenericInfo : KmpGenericInfo {
         .createUri(Screen.UpdateCheckErrors)
         .toUri()
 
+    fun deepLinkAppUpdateUri(startDownload: Boolean): Uri = deepLinks
+        .appUpdate
+        .createUri(Screen.AppUpdate(startDownload))
+        .toUri()
+
     fun deepLinkDailyOverviewUri(): Uri = deepLinks
         .dailyOverview
         .createUri(Screen.DailyOverview(OpenedFrom.NOTIFICATION))

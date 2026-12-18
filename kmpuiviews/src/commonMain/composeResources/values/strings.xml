@@ -51,8 +51,6 @@
 
     <string name="searchFavorites">Search Favorites</string>
 
-    <string name="notNow">Not Now</string>
-    <string name="gotoBrowser">Go to Browser</string>
     <string name="update">Update</string>
     <string name="updateTitle">There's an update! %1$s</string>
 
@@ -77,12 +75,12 @@
 
     <string name="you_re_offline">You're Offline</string>
     <string name="searchFor">Search: %1$s</string>
-    <string name="theresAnUpdate">There's an Update!</string>
-    <string name="versionAvailable">Version %1$s is now available!</string>
+    <string name="update_notification_title">%1$s %2$s is available</string>
+    <string name="update_notification_text">Tap to see what\'s new</string>
+    <string name="update_notification_download">Download</string>
     <string name="startingCheck">Starting Check</string>
     <string name="checking">Checking</string>
     <string name="about">About</string>
-    <string name="more_info_category">More Info</string>
     <string name="account_category_title">Account</string>
     <string name="view_libraries_used">Libraries Used</string>
     <string name="view_menu_category_title">View</string>
@@ -96,7 +94,6 @@
     <string name="update_available">Update Available</string>
     <string name="currentSource">Current Source: %1$s</string>
     <string name="currentVersion">Version: %1$s</string>
-    <string name="please_update_for_latest_features">There's an update! Please update if you want to have the latest features!</string>
     <string name="updateTo">Update to %1$s</string>
     <string name="finishing_dots">Finishing…</string>
     <string name="downloading_dots">Downloading…%1$d%%</string>
@@ -1268,4 +1265,55 @@
     <string name="release_notes_retry">Retry</string>
     <string name="release_notes_refresh">Refresh</string>
     <string name="whats_new">What's new</string>
+    <string name="app_update_title">Update</string>
+    <string name="app_update_before_installing">Before installing</string>
+    <string name="app_update_install_from">Install from %1$s</string>
+    <string name="app_update_install_needed_once">Needed once to install updates</string>
+    <string name="app_update_install_needed_now">Needed to finish. Opens Android settings, then comes back.</string>
+    <string name="app_update_allowed">Allowed</string>
+    <string name="app_update_allow">Allow</string>
+    <string name="app_update_alerts">Update alerts</string>
+    <string name="app_update_alerts_on">Notify me about new versions</string>
+    <string name="app_update_alerts_off">Notifications are off for %1$s</string>
+    <string name="app_update_turn_on">Turn on</string>
+    <string name="app_update_storage">Storage</string>
+    <string name="app_update_storage_detail">%1$s needed · %2$s free</string>
+    <string name="app_update_storage_free">%1$s free</string>
+    <string name="app_update_storage_low">Not enough space. Free up %1$s.</string>
+    <string name="app_update_whats_new">What's new</string>
+    <string name="app_update_notes_missing">Release notes aren't available yet</string>
+    <string name="app_update_open_github">Open release on GitHub</string>
+    <string name="app_update_all_notes">All release notes</string>
+    <string name="whats_new_youre_on">You're on %1$s</string>
+    <string name="whats_new_got_it">Got it</string>
+    <string name="whats_new_notes_unavailable">See the release notes for everything in this version.</string>
+    <string name="whats_new_all_notes">All release notes</string>
+    <string name="app_update_download">Download and install · %1$s</string>
+    <string name="app_update_download_no_size">Download and install</string>
+    <string name="app_update_downloading">Downloading… %1$d%</string>
+    <string name="app_update_cancel">Cancel</string>
+    <string name="app_update_retry">Retry</string>
+    <string name="app_update_download_failed">Download failed · %1$s</string>
+    <string name="app_update_allow_to_finish">Allow installs to finish</string>
+    <string name="app_update_waiting">Waiting for confirmation</string>
+    <string name="app_update_installing">Installing… the app will restart</string>
+    <string name="app_update_install_downloaded">Install · already downloaded</string>
+    <string name="app_update_cancelled_note">Install was cancelled. The file is kept.</string>
+    <string name="app_update_install_failed">Install failed · %1$s</string>
+    <string name="app_update_remind_later">Remind me later</string>
+    <string name="app_update_skip">Skip %1$s</string>
+    <string name="app_update_skipped">Skipped</string>
+    <string name="app_update_undo">Undo</string>
+    <string name="app_update_up_to_date">You're up to date</string>
+    <string name="app_update_checked">Checked %1$s</string>
+    <string name="app_update_releases_behind">%1$d releases behind</string>
+    <string name="settings_update_card_title">Update available</string>
+    <string name="settings_update_card_detail">%1$s → %2$s · tap to see what's new</string>
+    <string name="app_update_check">Check for updates</string>
+    <string name="app_update_checking">Checking for updates…</string>
+    <string name="app_update_check_failed">Couldn't check for updates</string>
+    <string name="app_update_just_now">just now</string>
+    <string name="app_update_minutes_ago">%1$d min ago</string>
+    <string name="app_update_hours_ago">%1$d h ago</string>
+    <string name="app_update_days_ago">%1$d d ago</string>
 </resources>

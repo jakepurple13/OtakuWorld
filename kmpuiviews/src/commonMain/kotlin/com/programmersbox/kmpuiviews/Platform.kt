@@ -58,6 +58,12 @@ expect fun versionCode(): String
 @Composable
 expect fun appVersion(): String
 
+/** Non-composable [appVersion] for code that runs outside composition. */
+expect fun currentAppVersion(): String
+
+/** Whether this platform can download and install its own app updates. */
+expect fun selfUpdateSupported(): Boolean
+
 @Composable
 expect fun painterLogo(): Painter
 

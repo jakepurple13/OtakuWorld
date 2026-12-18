@@ -7,7 +7,9 @@ import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import kotlinx.coroutines.CoroutineScope
@@ -48,13 +50,18 @@ class SetupRepositoryTest {
     private fun setupRepository(
         sourceRepository: SourceRepository = SourceRepository(),
         dataStoreHandling: com.programmersbox.datastore.DataStoreHandling = createTestDataStoreHandling(),
-        appUpdateCheck: AppUpdateCheck = AppUpdateCheck(),
+        appUpdateRepository: AppUpdateRepository = AppUpdateRepository(
+            appUpdateCheck = AppUpdateCheck(),
+            dataStoreHandling = dataStoreHandling,
+            installedVersion = { "33.1.0" },
+            fetch = { null },
+        ),
         currentSourceRepository: CurrentSourceRepository = CurrentSourceRepository(),
     ) = SetupRepository(
         sourceRepository = sourceRepository,
         itemDao = database.itemDao(),
         dataStoreHandling = dataStoreHandling,
-        appUpdateCheck = appUpdateCheck,
+        appUpdateRepository = appUpdateRepository,
         currentSourceRepository = currentSourceRepository,
         analytics = analytics,
     )
@@ -185,5 +192,33 @@ class SetupRepositoryTest {
         awaitCondition { analytics.events.isNotEmpty() }
 
         assertEquals<List<AnalyticsEvent>>(listOf(SourceSelected("First", "")), analytics.events)
+    }
+
+    @Test fun setupFillsOfferedUpdate() = runTest {
+        database = createTestItemDatabase()
+        job = Job()
+        val dataStore = createTestDataStoreHandling()
+        val appUpdateCheck = AppUpdateCheck()
+        val appUpdateRepository = AppUpdateRepository(
+            appUpdateCheck = appUpdateCheck,
+            dataStoreHandling = dataStore,
+            installedVersion = { "33.1.0" },
+            fetch = {
+                AppUpdate.AppUpdates(
+                    updateVersion = null, updateRealVersion = "34.0.0", updateUrl = "https://example.com/",
+                    mangaFile = "manga.apk", animeFile = null, novelFile = null, animetvFile = null,
+                    otakumanagerFile = null, mangaNoFirebaseFile = null, animeNoFirebaseFile = null,
+                    novelNoFirebaseFile = null, animetvNoFirebaseFile = null, mangaNoCloudFile = null,
+                    animeNoCloudFile = null, novelNoCloudFile = null, animetvNoCloudFile = null,
+                )
+            },
+        )
+        setupRepository(dataStoreHandling = dataStore, appUpdateRepository = appUpdateRepository)
+            .setup(CoroutineScope(job))
+
+        awaitCondition { appUpdateRepository.offered.value != null }
+
+        assertEquals("34.0.0", appUpdateRepository.offered.value?.updateRealVersion)
+        assertEquals("34.0.0", appUpdateCheck.updateAppCheck.value?.updateRealVersion)
     }
 }

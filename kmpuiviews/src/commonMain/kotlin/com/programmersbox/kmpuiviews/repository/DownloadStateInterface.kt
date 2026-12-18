@@ -9,6 +9,10 @@ interface DownloadStateInterface {
     fun install(url: String): Flow<DownloadAndInstallStatus>
     fun downloadAndInstall(url: String)
     fun downloadThenInstall(url: String)
+    fun downloadAndInstallAppUpdate(url: String, targetVersion: String) {}
+    fun installAppUpdate(url: String, targetVersion: String) {}
+    fun cancelAppUpdate(url: String) {}
+    fun hasDownloadedFile(url: String): Boolean = false
 }
 
 data class DownloadAndInstallState(

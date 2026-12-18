@@ -11,14 +11,11 @@ import com.programmersbox.telemetry.Analytics
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.SourceOrder
 import com.programmersbox.kmpmodels.SourceRepository
-import com.programmersbox.kmpuiviews.domain.AppUpdate
-import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
-import com.programmersbox.kmpuiviews.utils.dispatchIo
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
@@ -27,7 +24,7 @@ class SetupRepository(
     private val sourceRepository: SourceRepository,
     private val itemDao: ItemDao,
     private val dataStoreHandling: DataStoreHandling,
-    private val appUpdateCheck: AppUpdateCheck,
+    private val appUpdateRepository: AppUpdateRepository,
     private val currentSourceRepository: CurrentSourceRepository,
     private val analytics: Analytics = NoOpAnalytics,
     private val sourceNamer: TelemetrySourceNamer? = null,
@@ -77,10 +74,7 @@ class SetupRepository(
             .onEach { currentSourceRepository.emit(it.apiService) }
             .launchIn(scope)
 
-        flow { emit(AppUpdate.getUpdate()) }
-            .catch { emit(null) }
-            .dispatchIo()
-            .onEach(appUpdateCheck.updateAppCheck::emit)
-            .launchIn(scope)
+        // check() fills offered (badges, Settings card, About row) and keeps updateAppCheck in sync
+        scope.launch { appUpdateRepository.check() }
     }
 }

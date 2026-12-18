@@ -69,6 +69,9 @@ object AppUpdate {
 
     private fun String.removeVariantSuffix() = removeSuffix("-noFirebase")
 
+    /** The installed version as people should read it, without the build flavor suffix. */
+    fun displayVersion(version: String): String = version.removeVariantSuffix()
+
     fun checkForUpdate(oldVersion: String, newVersion: String): Boolean = try {
         val items = oldVersion.split(".").zip(newVersion.split("."))
         val major = items[0]

@@ -9,6 +9,8 @@ import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
+import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
 import com.programmersbox.kmpuiviews.presentation.quickactions.DaoQuickActionCounts
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionCounts
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
@@ -82,6 +84,8 @@ import kotlin.time.Duration.Companion.minutes
 
 val appModule = module {
     singleOf(::AppUpdateCheck)
+    single { AppUpdateRepository(get(), get()) }
+    singleOf(::AppUpdateStatusStore)
     single<InAppNotifier> { DefaultInAppNotifier() }
     singleOf(::QuickActionsController)
     // Explicit so clock and zone keep their defaults; singleOf would ask Koin for them

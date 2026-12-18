@@ -89,9 +89,6 @@ sealed class Screen(val route: String) : NavKey {
     data object GeneralSettings : Screen("general_settings")
 
     @Serializable
-    data object MoreInfoSettings : Screen("more_info_settings")
-
-    @Serializable
     data object PrereleaseScreen : Screen("prerelease")
 
     @Serializable
@@ -108,6 +105,12 @@ sealed class Screen(val route: String) : NavKey {
 
     @Serializable
     data object UpdateCheckErrors : Screen("update_check_errors")
+
+    @Serializable
+    data class AppUpdate(val startDownload: Boolean = false) : Screen("app_update")
+
+    @Serializable
+    data object WhatsNewAfterUpdate : Screen("whats_new_after_update")
 
     @Serializable
     data object UpdateSourcesSettings : Screen("update_sources_settings")

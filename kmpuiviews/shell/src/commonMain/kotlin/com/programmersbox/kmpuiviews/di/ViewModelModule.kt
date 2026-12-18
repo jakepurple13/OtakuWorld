@@ -6,6 +6,8 @@ import com.programmersbox.kmpuiviews.presentation.bookmarks.BookmarkChaptersView
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewViewModel
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailViewModel
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesViewModel
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateViewModel
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.WhatsNewAfterUpdateViewModel
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.DailyOverviewSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.debug.navmap.NavMapViewModel
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
@@ -36,7 +38,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomList
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListViewModel
-import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseViewModel
@@ -63,6 +64,8 @@ val viewModels: Module = module {
     viewModelOf(::DailyOverviewViewModel)
     viewModel { ReleaseNotesViewModel(get(), get()) }
     viewModel { (version: String) -> ReleaseNotesDetailViewModel(version, get(), get()) }
+    viewModel { (startDownload: Boolean) -> AppUpdateViewModel(startDownload, get(), get(), get(), get(), get(), get()) }
+    viewModel { WhatsNewAfterUpdateViewModel(get(), get()) }
     viewModelOf(::DailyOverviewSettingsViewModel)
     viewModelOf(::CatchUpViewModel)
     viewModelOf(::PrereleaseViewModel)
@@ -97,7 +100,6 @@ val viewModels: Module = module {
         )
     }
     viewModelOf(::SettingViewModel)
-    viewModelOf(::MoreInfoViewModel)
     viewModelOf(::DetailsViewModel)
     viewModelOf(::TranslationViewModel)
     viewModel { TranslationHubViewModel(get(), handler = getOrNull()) }

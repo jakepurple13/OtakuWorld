@@ -37,7 +37,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomList
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListView
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListScreen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListScreen
-import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettings
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseScreen
@@ -140,13 +139,6 @@ private fun EntryProviderScope<NavKey>.settingsEntryGraph(
 
     twoPaneEntry<Screen.GeneralSettings> {
         GeneralSettings(customPreferences.generalSettings)
-    }
-
-    twoPaneEntry<Screen.MoreInfoSettings> {
-        MoreInfoScreen(
-            usedLibraryClick = navigationActions::about,
-            onViewAccountInfoClick = navigationActions::accountInfo
-        )
     }
 
     entry<Screen.PrereleaseScreen> { PrereleaseScreen() }

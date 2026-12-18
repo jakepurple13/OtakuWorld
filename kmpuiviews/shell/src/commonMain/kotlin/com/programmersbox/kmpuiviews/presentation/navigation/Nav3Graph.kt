@@ -36,6 +36,8 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScreen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentView
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailScreen
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.WhatsNewAfterUpdateScreen
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.AboutScreen
@@ -69,7 +71,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomList
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListView
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListScreen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListScreen
-import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettings
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseScreen
@@ -243,6 +244,12 @@ fun buildKmpGraph(): Module = module {
         ReleaseNotesScreen(onVersionClick = LocalNavActions.current::releaseNotesDetail)
     }
 
+    detailEntry<Screen.AppUpdate> {
+        AppUpdateScreen(viewModel = koinViewModel { parametersOf(it.startDownload) })
+    }
+
+    detailEntry<Screen.WhatsNewAfterUpdate> { WhatsNewAfterUpdateScreen(viewModel = koinViewModel()) }
+
     twoPaneEntry<Screen.ReleaseNotesDetail> { ReleaseNotesDetailScreen(it.version) }
 
     detailEntry<Screen.OrderScreen> {
@@ -260,14 +267,6 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.GeneralSettings> {
         val customPreferences = koinInject<ComposeSettingsDsl>()
         GeneralSettings(customPreferences.generalSettings)
-    }
-
-    detailEntry<Screen.MoreInfoSettings> {
-        val navigationActions = LocalNavActions.current
-        MoreInfoScreen(
-            usedLibraryClick = navigationActions::about,
-            onViewAccountInfoClick = navigationActions::accountInfo
-        )
     }
 
     navigation<Screen.PrereleaseScreen>(
