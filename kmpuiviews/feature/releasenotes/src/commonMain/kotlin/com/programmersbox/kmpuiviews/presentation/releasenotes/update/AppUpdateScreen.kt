@@ -13,6 +13,13 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.ui.platform.LocalLayoutDirection
+import kotlinx.coroutines.delay
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -134,6 +141,13 @@ internal fun AppUpdateContent(
 ) {
     val hasOffer = state.offeredVersion != null
     val reduced = rememberReducedMotion()
+    var staggerDone by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        delay(900)
+        staggerDone = true
+    }
+    val stagger = reduced || staggerDone
+    val layoutDirection = LocalLayoutDirection.current
     var dockHeightPx by remember { mutableIntStateOf(0) }
     val dockHeight = with(LocalDensity.current) { dockHeightPx.toDp() }
     val checking = state.isChecking || state.phase is UpdatePhase.Checking
@@ -167,8 +181,13 @@ internal fun AppUpdateContent(
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = padding +
-                        PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = (if (hasOffer) dockHeight else 0.dp) + 24.dp),
+                contentPadding = PaddingValues(
+                    start = padding.calculateStartPadding(layoutDirection) + 16.dp,
+                    end = padding.calculateEndPadding(layoutDirection) + 16.dp,
+                    top = padding.calculateTopPadding() + 8.dp,
+                    // The measured dock already includes the bottom padding.
+                    bottom = (if (hasOffer) dockHeight else padding.calculateBottomPadding()) + 24.dp,
+                ),
                 modifier = Modifier.fillMaxSize()
             ) {
                 item(key = "hero") {
@@ -182,7 +201,7 @@ internal fun AppUpdateContent(
                             alertsPermission = alertsPermission,
                             freeBytes = freeBytes,
                             appName = appName,
-                            reduced = reduced,
+                            reduced = stagger,
                             modifier = motion(reduced),
                         )
                     }
@@ -191,7 +210,7 @@ internal fun AppUpdateContent(
                     }
                     if (state.notesAvailable) {
                         itemsIndexed(state.notes, key = { _, it -> "notes-${it.name}" }) { index, version ->
-                            NotesVersionCard(version, motion(reduced).staggerIn(index + 3, reduced))
+                            NotesVersionCard(version, motion(reduced).staggerIn(index + 3, stagger))
                         }
                     } else {
                         item(key = "notes-missing") { NotesMissing(motion(reduced)) }
@@ -217,7 +236,12 @@ internal fun AppUpdateContent(
                             )
                         )
                         .onSizeChanged { dockHeightPx = it.height }
-                        .padding(bottom = padding.calculateBottomPadding())
+                        .padding(
+                            bottom = maxOf(
+                                padding.calculateBottomPadding(),
+                                WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding(),
+                            )
+                        )
                         .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp)
                 ) {
                     AnimatedContent(
