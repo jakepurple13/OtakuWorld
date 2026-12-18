@@ -46,7 +46,10 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.app_update_check
+import otakuworld.kmpuiviews.generated.resources.app_update_check_failed
+import otakuworld.kmpuiviews.generated.resources.app_update_checking
 import otakuworld.kmpuiviews.generated.resources.app_update_skipped
+import otakuworld.kmpuiviews.generated.resources.app_update_up_to_date
 import otakuworld.kmpuiviews.generated.resources.join_discord
 import otakuworld.kmpuiviews.generated.resources.release_notes
 import otakuworld.kmpuiviews.generated.resources.release_notes_summary
@@ -73,6 +76,9 @@ fun AboutScreen(
     val appUpdateRepository: AppUpdateRepository = koinInject()
     val appUpdate by appUpdateRepository.offered.collectAsStateWithLifecycle()
     val skippedVersion by appUpdateRepository.skippedVersion.collectAsStateWithLifecycle("")
+    val isChecking by appUpdateRepository.isChecking.collectAsStateWithLifecycle()
+    val lastCheckFailed by appUpdateRepository.lastCheckFailed.collectAsStateWithLifecycle()
+    val lastCheckedMillis by appUpdateRepository.lastCheckedMillis.collectAsStateWithLifecycle()
     val selfUpdate = selfUpdateSupported()
     val appVersion = appVersion()
 
@@ -111,6 +117,14 @@ fun AboutScreen(
 
             segmentedListItem(
                 content = { Text(stringResource(Res.string.app_update_check)) },
+                // Desktop checks in place, so the row itself reports the result
+                supportingContent = when {
+                    selfUpdate -> null
+                    isChecking -> Res.string.app_update_checking
+                    lastCheckFailed -> Res.string.app_update_check_failed
+                    lastCheckedMillis != null && appUpdate == null -> Res.string.app_update_up_to_date
+                    else -> null
+                }?.let { res -> @Composable { Text(stringResource(res)) } },
                 leadingContent = { Icon(Icons.Default.Refresh, null) },
                 onClick = { if (selfUpdate) navActions.appUpdate() else scope.launch { appUpdateRepository.check() } },
             )

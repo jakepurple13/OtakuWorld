@@ -95,11 +95,14 @@ class WhatsNewAfterUpdateViewModelTest {
         appendLine("- **Desktop only**")
     }
 
+    private val store = InMemoryReleaseNotesStore()
+    private val notes = ReleaseNotesRepository(
+        store = store,
+        client = HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }),
+    )
+
     private fun viewModel(body: String): WhatsNewAfterUpdateViewModel {
-        val notes = ReleaseNotesRepository(
-            store = InMemoryReleaseNotesStore().apply { runBlocking { write(SavedReleaseNotes(body, 1L)) } },
-            client = HttpClient(MockEngine { respond("", HttpStatusCode.InternalServerError) }),
-        )
+        runBlocking { store.write(SavedReleaseNotes(body, 1L)) }
         return WhatsNewAfterUpdateViewModel(
             notes, ReleaseNotesBuildInfo("MangaWorld", "34.0.0", isPrerelease = false),
         ).also { viewModelStore.put("whats-new", it) }
@@ -133,8 +136,13 @@ class WhatsNewAfterUpdateViewModelTest {
 
     @Test
     fun missingVersionGivesEmptyGroups() = runBlocking {
-        val vm = viewModel(markdown().replace("## [34.0.0]", "## [33.0.0]"))
-        kotlinx.coroutines.delay(300)
-        assertEquals(emptyList(), vm.state.value.groups)
+        val vm = viewModel(markdown())
+        vm.loaded() // subscribed, and the notes for 34.0.0 are mapped
+        // A newer saved copy without 34.0.0: groups can only go empty by mapping these notes
+        store.write(SavedReleaseNotes(markdown().replace("## [34.0.0]", "## [33.0.0]"), 2L))
+        notes.loadSaved()
+        val state = withTimeout(5.seconds) { vm.state.first { it.groups.isEmpty() } }
+        assertEquals(emptyList(), state.groups)
+        assertEquals(listOf("Unreleased", "33.0.0"), notes.state.value.versions?.map { it.name })
     }
 }
