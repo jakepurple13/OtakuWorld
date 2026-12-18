@@ -36,6 +36,10 @@ fun shouldPrompt(
 fun isStaleUpdateWork(installed: String, targetVersion: String?): Boolean =
     targetVersion != null && !AppUpdate.checkForUpdate(installed, targetVersion)
 
+/** The cached APK keeps the same name for every release, so only one newer than the installed app may be installed. */
+fun isCachedApkUsable(archiveVersion: String?, installedVersion: String): Boolean =
+    archiveVersion != null && AppUpdate.checkForUpdate(installedVersion, archiveVersion)
+
 class AppUpdateRepository(
     private val appUpdateCheck: AppUpdateCheck,
     private val dataStoreHandling: DataStoreHandling,

@@ -50,7 +50,10 @@ class DownloadAndInstallWorker(
         koinCrashReporter().setKey("last_worker", "DownloadAndInstallWorker")
         val url = inputData.getString("url") ?: return Result.failure()
         val targetVersion = inputData.getString("targetVersion")
-        if (isStaleUpdateWork(applicationContext.appVersion, targetVersion)) return Result.success()
+        if (isStaleUpdateWork(applicationContext.appVersion, targetVersion)) {
+            File(applicationContext.cacheDir, "${url.toUri().lastPathSegment}.apk").delete()
+            return Result.success()
+        }
 
         koinCrashReporter().log("Downloading and installing")
 
@@ -421,8 +424,11 @@ class InstallWorker(
         koinCrashReporter().setKey("last_worker", "InstallWorker")
         val urlString = inputData.getString("url") ?: return Result.failure()
         val targetVersion = inputData.getString("targetVersion")
-        if (isStaleUpdateWork(applicationContext.appVersion, targetVersion)) return Result.success()
         val url = File(applicationContext.cacheDir, "${urlString.toUri().lastPathSegment}.apk")
+        if (isStaleUpdateWork(applicationContext.appVersion, targetVersion)) {
+            url.delete()
+            return Result.success()
+        }
 
         val notificationId = inputData.getInt("notification_id", NOTIFICATION_ID + urlString.hashCode())
 

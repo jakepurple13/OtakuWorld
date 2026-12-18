@@ -128,6 +128,25 @@ class AppUpdateRepositoryTest {
     }
 
     @Test
+    fun cachedApkOlderOrEqualIsUnusable() {
+        assertFalse(isCachedApkUsable(archiveVersion = "34.0.0", installedVersion = "34.0.0"))
+        assertFalse(isCachedApkUsable(archiveVersion = "33.1.0", installedVersion = "34.0.0"))
+        assertFalse(isCachedApkUsable(archiveVersion = "34.0.0-noFirebase", installedVersion = "34.0.0-noFirebase"))
+    }
+
+    @Test
+    fun cachedApkNewerIsUsable() {
+        assertTrue(isCachedApkUsable(archiveVersion = "34.1.0", installedVersion = "34.0.0"))
+        assertTrue(isCachedApkUsable(archiveVersion = "34.0.1-noFirebase", installedVersion = "34.0.0-noFirebase"))
+    }
+
+    @Test
+    fun unreadableCachedApkIsUnusable() {
+        assertFalse(isCachedApkUsable(archiveVersion = null, installedVersion = "34.0.0"))
+        assertFalse(isCachedApkUsable(archiveVersion = "", installedVersion = "34.0.0"))
+    }
+
+    @Test
     fun failedCheckSetsLastCheckFailed() = runTest {
         var next: AppUpdate.AppUpdates? = null
         val repo = AppUpdateRepository(

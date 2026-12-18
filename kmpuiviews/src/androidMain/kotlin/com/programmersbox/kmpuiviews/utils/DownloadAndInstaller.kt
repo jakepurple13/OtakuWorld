@@ -15,6 +15,7 @@ import io.ktor.client.statement.bodyAsChannel
 import io.ktor.util.cio.writeChannel
 import io.ktor.utils.io.copyAndClose
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.channelFlow
@@ -26,6 +27,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.transformWhile
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.io.IOException
 
 actual class DownloadAndInstaller(
     private val context: Context,
@@ -50,14 +52,7 @@ actual class DownloadAndInstaller(
 
         return channelFlow<DownloadAndInstallStatus> {
             trace("download_and_install") {
-                client.prepareGet(url) {
-                    onDownload { bytesSentTotal, contentLength ->
-                        send(DownloadAndInstallStatus.Downloading(bytesSentTotal.toFloat() / (contentLength ?: 1L)))
-                    }
-                }.execute {
-                    it.bodyAsChannel().copyAndClose(file.writeChannel())
-                    send(DownloadAndInstallStatus.Downloaded)
-                }
+                downloadTo(url, file)
 
                 printLogs { "Starting Install Session" }
 
@@ -85,14 +80,7 @@ actual class DownloadAndInstaller(
 
         return channelFlow<DownloadAndInstallStatus> {
             trace("download") {
-                client.prepareGet(url) {
-                    onDownload { bytesSentTotal, contentLength ->
-                        send(DownloadAndInstallStatus.Downloading(bytesSentTotal.toFloat() / (contentLength ?: 1L)))
-                    }
-                }.execute {
-                    it.bodyAsChannel().copyAndClose(file.writeChannel())
-                    send(DownloadAndInstallStatus.Downloaded)
-                }
+                downloadTo(url, file)
             }
         }
             .catch {
@@ -104,6 +92,25 @@ actual class DownloadAndInstaller(
                 if (it !is DownloadAndInstallStatus.Downloading) koinCrashReporter().log("app update: ${it::class.simpleName}")
             }
             .onCompletion { cause -> if (cause != null) file.delete() }
+    }
+
+    /** Writes to a .part file and only renames it to [file] once the whole body is on disk. */
+    private suspend fun ProducerScope<DownloadAndInstallStatus>.downloadTo(url: String, file: File) {
+        val part = File(file.path + ".part")
+        try {
+            client.prepareGet(url) {
+                onDownload { bytesSentTotal, contentLength ->
+                    send(DownloadAndInstallStatus.Downloading(bytesSentTotal.toFloat() / (contentLength ?: 1L)))
+                }
+            }.execute {
+                it.bodyAsChannel().copyAndClose(part.writeChannel())
+            }
+            file.delete()
+            if (!part.renameTo(file)) throw IOException("Unable to save ${file.name}")
+        } finally {
+            part.delete()
+        }
+        send(DownloadAndInstallStatus.Downloaded)
     }
 
     actual fun install(

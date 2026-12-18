@@ -3,6 +3,8 @@ package com.programmersbox.kmpuiviews.repository
 import android.content.Context
 import androidx.core.net.toUri
 import androidx.work.WorkManager
+import com.programmersbox.kmpuiviews.appVersion
+import com.programmersbox.kmpuiviews.domain.isCachedApkUsable
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.workers.DownloadAndInstallWorker
 import com.programmersbox.kmpuiviews.workers.DownloadWorker
@@ -47,6 +49,11 @@ class DownloadStateRepository(
         workManager.cancelAllWorkByTag(appUpdateTag(url))
     }
 
-    override fun hasDownloadedFile(url: String): Boolean =
-        File(context.cacheDir, "${url.toUri().lastPathSegment}.apk").exists()
+    // Every release is cached under the same name, so a file left from an older update must not count
+    override fun hasDownloadedFile(url: String): Boolean {
+        val file = File(context.cacheDir, "${url.toUri().lastPathSegment}.apk")
+        if (!file.exists()) return false
+        val archiveVersion = context.packageManager.getPackageArchiveInfo(file.path, 0)?.versionName
+        return isCachedApkUsable(archiveVersion, context.appVersion).also { usable -> if (!usable) file.delete() }
+    }
 }
