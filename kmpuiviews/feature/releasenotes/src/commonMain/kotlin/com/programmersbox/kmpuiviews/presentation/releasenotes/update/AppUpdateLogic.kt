@@ -18,6 +18,10 @@ data class UpdateNotesVersion(
 )
 
 sealed interface UpdatePhase {
+    /** No offer yet and a check is running or has not finished. */
+    data object Checking : UpdatePhase
+
+    /** A completed check found nothing newer. */
     data object UpToDate : UpdatePhase
     data object Idle : UpdatePhase
     data class Downloading(val fraction: Float) : UpdatePhase
@@ -67,6 +71,7 @@ fun updateNotes(
                 groups = ChangeKind.entries.mapNotNull { kind -> byKind[kind]?.let { kind to it } },
             )
         }
+        .filter { it.groups.isNotEmpty() }
 }
 
 private val installFailureReasons = setOf(
@@ -82,7 +87,10 @@ fun phaseFor(
     hasFile: Boolean,
     upToDate: Boolean,
     userCancelled: Boolean,
+    /** Only matters with no offer ([upToDate]): a check is running or never finished. */
+    checking: Boolean = false,
 ): UpdatePhase = when {
+    upToDate && checking -> UpdatePhase.Checking
     upToDate -> UpdatePhase.UpToDate
     userCancelled && (status is DownloadAndInstallStatus.Error || status is DownloadAndInstallStatus.Downloading) ->
         UpdatePhase.Idle

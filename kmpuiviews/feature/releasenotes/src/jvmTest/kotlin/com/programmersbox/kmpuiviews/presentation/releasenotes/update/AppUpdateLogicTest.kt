@@ -73,6 +73,29 @@ class AppUpdateLogicTest {
     }
 
     @Test
+    fun updateNotesDropsVersionsWithNoVisibleEntries() {
+        val v = listOf(
+            version("34.0.0", entry("desktop", platform = ChangelogPlatform.Desktop)),
+            version("33.1.0", entry("anime", app = ChangelogApp.AnimeWorld)),
+            version("33.0.0", entry("kept")),
+        )
+        assertEquals(listOf("33.0.0"), updateNotes(v, "32.0.0", "34.0.0", ChangelogApp.MangaWorld).map { it.name })
+    }
+
+    @Test
+    fun noOfferWhileCheckingIsChecking() = assertEquals(
+        UpdatePhase.Checking,
+        phaseFor(null, hasFile = false, upToDate = true, userCancelled = false, checking = true),
+    )
+
+    @Test
+    fun downloadingPermissionAndCancelledStatusesMap() {
+        assertEquals(UpdatePhase.Downloading(.3f), phaseFor(DownloadAndInstallStatus.Downloading(.3f), false, false, false))
+        assertEquals(UpdatePhase.PermissionRequired, phaseFor(DownloadAndInstallStatus.PermissionRequired, false, false, false))
+        assertEquals(UpdatePhase.Cancelled, phaseFor(DownloadAndInstallStatus.Cancelled, false, false, false))
+    }
+
+    @Test
     fun updateNotesNullVersionsIsEmpty() = assertEquals(emptyList(), updateNotes(null, "1.0.0", "2.0.0", null))
 
     @Test

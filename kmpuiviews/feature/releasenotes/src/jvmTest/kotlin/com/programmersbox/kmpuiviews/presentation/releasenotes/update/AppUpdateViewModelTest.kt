@@ -22,6 +22,7 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
@@ -110,11 +111,16 @@ class AppUpdateViewModelTest {
     private suspend fun AppUpdateViewModel.await(predicate: (AppUpdateUiState) -> Boolean) =
         withTimeout(5.seconds) { state.first(predicate) }
 
+    private suspend fun awaitCalls(f: Fixture, predicate: (List<String>) -> Boolean) = withTimeout(5.seconds) {
+        while (!predicate(f.downloads.calls.toList())) delay(10)
+    }
+
     @Test
     fun downloadEnqueuesAppUpdateWork() = runBlocking {
         val (vm, f) = viewModel()
         vm.await { it.offeredVersion != null }
         vm.download()
+        awaitCalls(f) { it.any { c -> c.startsWith("download:") } }
         assertEquals(listOf("download:$url"), f.downloads.calls)
     }
 
@@ -136,13 +142,14 @@ class AppUpdateViewModelTest {
         f.store.update(url, DownloadAndInstallStatus.Error(InstallErrorReason.UNKNOWN, "x"))
         vm.cancelDownload()
         assertEquals(UpdatePhase.Idle, vm.await { it.phase == UpdatePhase.Idle }.phase)
-        assertTrue("cancel:$url" in f.downloads.calls)
+        awaitCalls(f) { "cancel:$url" in it }
     }
 
     @Test
     fun startDownloadFlagDownloadsOnce() = runBlocking {
         val (vm, f) = viewModel(startDownload = true)
         vm.await { it.offeredVersion != null }
+        awaitCalls(f) { it.any { c -> c.startsWith("download:") } }
         vm.check()
         vm.await { !it.isChecking }
         assertEquals(1, f.downloads.calls.count { it.startsWith("download:") })
@@ -164,6 +171,12 @@ class AppUpdateViewModelTest {
         assertTrue(vm.await { it.skipped }.skipped)
         vm.undoSkip()
         assertEquals(false, vm.await { !it.skipped }.skipped)
+    }
+
+    @Test
+    fun initialPhaseIsCheckingNotUpToDate() = runBlocking {
+        val (vm, _) = viewModel(offered = "33.1.0")
+        assertEquals(UpdatePhase.Checking, vm.state.value.phase)
     }
 
     @Test

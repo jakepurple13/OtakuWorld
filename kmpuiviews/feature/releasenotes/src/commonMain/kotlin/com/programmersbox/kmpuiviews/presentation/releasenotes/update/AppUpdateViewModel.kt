@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogApp
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -20,6 +21,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -42,16 +44,20 @@ class AppUpdateViewModel(
 
     private fun AppUpdate.AppUpdates.url() = downloadUrl(genericInfo.apkString)
 
-    private val statusForOffer = repository.offered.flatMapLatest { offer ->
+    /** An offer without a version can't be installed or described, so it counts as no offer. */
+    private val offered = repository.offered.map { offer -> offer?.takeIf { !it.updateRealVersion.isNullOrBlank() } }
+
+    private val statusForOffer = offered.flatMapLatest { offer ->
         if (offer == null) flowOf(null) else statusStore.statusFor(offer.url())
     }
 
     private val core = combine(
-        repository.offered,
+        offered,
         statusForOffer,
         userCancelled,
         sizes,
-    ) { offer, status, cancelled, sizeMap ->
+        combine(repository.isChecking, repository.lastCheckedMillis) { checking, last -> checking || last == null },
+    ) { offer, status, cancelled, sizeMap, checking ->
         val url = offer?.url()
         Core(
             offer = offer,
@@ -60,10 +66,11 @@ class AppUpdateViewModel(
                 hasFile = url != null && downloads.hasDownloadedFile(url),
                 upToDate = offer == null,
                 userCancelled = cancelled,
+                checking = checking,
             ),
             sizeBytes = url?.let { sizeMap[it] },
         )
-    }
+    }.flowOn(Dispatchers.IO) // hasDownloadedFile touches the disk
 
     val state: StateFlow<AppUpdateUiState> = combine(
         core,
@@ -73,19 +80,19 @@ class AppUpdateViewModel(
         releaseNotesRepository.state,
     ) { core, checking, lastChecked, skippedVersion, notes ->
         val offeredVersion = core.offer?.updateRealVersion
-        val updateNotes = offeredVersion?.let {
+        val notesForUpdate = offeredVersion?.let {
             updateNotes(notes.versions, buildInfo.version, it, ChangelogApp.fromAppName(buildInfo.appName))
         }.orEmpty()
         AppUpdateUiState(
             installedVersion = buildInfo.version,
             offeredVersion = offeredVersion,
-            releaseDate = updateNotes.firstOrNull { it.name == offeredVersion?.substringBefore('-') }?.date,
+            releaseDate = notesForUpdate.firstOrNull { it.name == offeredVersion?.substringBefore('-') }?.date,
             sizeBytes = core.sizeBytes,
             isChecking = checking,
             lastCheckedMillis = lastChecked,
             skipped = offeredVersion != null && offeredVersion == skippedVersion,
-            notes = updateNotes,
-            notesAvailable = updateNotes.isNotEmpty(),
+            notes = notesForUpdate,
+            notesAvailable = notesForUpdate.isNotEmpty(),
             phase = core.phase,
         )
     }.stateIn(
@@ -101,17 +108,17 @@ class AppUpdateViewModel(
             skipped = false,
             notes = emptyList(),
             notesAvailable = false,
-            phase = UpdatePhase.UpToDate,
+            phase = UpdatePhase.Checking,
         ),
     )
 
     init {
         viewModelScope.launch {
             releaseNotesRepository.loadSaved()
-            if (repository.offered.value == null) repository.check()
+            if (offered.first() == null) repository.check()
         }
         viewModelScope.launch {
-            repository.offered
+            offered
                 .filterNotNull()
                 .map { it.url() }
                 .distinctUntilChanged()
@@ -124,7 +131,7 @@ class AppUpdateViewModel(
         }
         if (startDownload) {
             viewModelScope.launch {
-                repository.offered.filterNotNull().first()
+                offered.filterNotNull().first()
                 download()
             }
         }
@@ -132,7 +139,8 @@ class AppUpdateViewModel(
 
     private fun current(): Pair<String, String>? {
         val offer = repository.offered.value ?: return null
-        return offer.url() to offer.updateRealVersion.orEmpty()
+        val version = offer.updateRealVersion?.takeIf { it.isNotBlank() } ?: return null
+        return offer.url() to version
     }
 
     fun download() {
@@ -157,7 +165,7 @@ class AppUpdateViewModel(
     }
 
     fun skip() {
-        val version = repository.offered.value?.updateRealVersion ?: return
+        val (_, version) = current() ?: return
         viewModelScope.launch { repository.skip(version) }
     }
 
