@@ -101,8 +101,6 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.rememberFloatingNavigation
 import com.programmersbox.kmpuiviews.InitialSetup
 import com.programmersbox.kmpuiviews.KmpGenericInfo
-import com.programmersbox.kmpuiviews.appVersion
-import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.painterLogo
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost

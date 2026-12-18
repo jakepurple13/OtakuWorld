@@ -32,6 +32,10 @@ fun shouldPrompt(
         offered != skipped &&
         nowMillis > snoozedUntil
 
+/** Work queued for a version that is already installed (or older) must not run again after the app updates. */
+fun isStaleUpdateWork(installed: String, targetVersion: String?): Boolean =
+    targetVersion != null && !AppUpdate.checkForUpdate(installed, targetVersion)
+
 class AppUpdateRepository(
     private val appUpdateCheck: AppUpdateCheck,
     private val dataStoreHandling: DataStoreHandling,
@@ -86,7 +90,7 @@ class AppUpdateRepository(
     private suspend fun doCheck(): AppUpdate.AppUpdates? {
         _isChecking.value = true
         try {
-            val update = fetch()
+            val update = fetch() ?: return _offered.value
             appUpdateCheck.updateAppCheck.value = update
             _offered.value = update?.takeIf {
                 AppUpdate.checkForUpdate(installedVersion(), it.updateRealVersion.orEmpty())

@@ -118,4 +118,34 @@ class AppUpdateRepositoryTest {
         store.clear("a")
         assertNull(store.statuses.value["a"])
     }
+
+    @Test
+    fun staleUpdateWorkIsSkipped() {
+        assertTrue(isStaleUpdateWork(installed = "34.0.0", targetVersion = "34.0.0"))
+        assertTrue(isStaleUpdateWork(installed = "34.0.1", targetVersion = "34.0.0"))
+        assertFalse(isStaleUpdateWork(installed = "33.1.0", targetVersion = "34.0.0"))
+        assertFalse(isStaleUpdateWork(installed = "33.1.0", targetVersion = null)) // extension work
+    }
+
+    @Test
+    fun failedFetchKeepsPreviousOffer() = runTest {
+        var next: AppUpdate.AppUpdates? = updates("34.0.0")
+        val clock = FixedClock(Instant.fromEpochMilliseconds(10_000))
+        val repo = AppUpdateRepository(
+            appUpdateCheck = AppUpdateCheck(),
+            dataStoreHandling = createTestDataStoreHandling(),
+            installedVersion = { "33.1.0" },
+            clock = clock,
+            fetch = { next },
+        )
+        repo.check()
+        assertNotNull(repo.offered.value)
+        assertEquals(10_000L, repo.lastCheckedMillis.value)
+
+        next = null
+        clock.instant = Instant.fromEpochMilliseconds(20_000)
+        repo.check()
+        assertEquals("34.0.0", repo.offered.value?.updateRealVersion)
+        assertEquals(10_000L, repo.lastCheckedMillis.value)
+    }
 }
