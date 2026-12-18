@@ -50,14 +50,16 @@ class AppUpdateScreenTest {
     private fun androidx.compose.ui.test.ComposeUiTest.show(
         state: AppUpdateUiState,
         actions: AppUpdateActions = noActions,
+        installGranted: Boolean = true,
+        freeBytes: Long = 500_000_000L,
     ) = setContent {
         MaterialTheme {
             CompositionLocalProvider(LocalNavHostPadding provides PaddingValues()) {
                 AppUpdateContent(
                     state = state,
-                    installPermission = InstallPermission(true) {},
+                    installPermission = InstallPermission(installGranted) {},
                     alertsPermission = AlertsPermission(true) {},
-                    freeBytes = 500_000_000L,
+                    freeBytes = freeBytes,
                     actions = actions,
                 )
             }
@@ -99,5 +101,25 @@ class AppUpdateScreenTest {
         onNodeWithText("Couldn't check for updates").assertExists()
         onNodeWithText("Retry").performClick()
         assertEquals(1, checks)
+    }
+
+    @Test
+    fun permissionRequiredHighlightsRowAndButton() = runComposeUiTest {
+        show(state(UpdatePhase.PermissionRequired), installGranted = false)
+        onNodeWithText("Allow installs to finish").assertExists()
+        onNodeWithText("Needed to finish. Opens Android settings, then comes back.").assertExists()
+    }
+
+    @Test
+    fun storageLowShowsWarning() = runComposeUiTest {
+        show(state(), freeBytes = 1_000_000L)
+        onNodeWithText("Not enough space.", substring = true).assertExists()
+    }
+
+    @Test
+    fun downloadingShowsMegabytes() = runComposeUiTest {
+        show(state(UpdatePhase.Downloading(0.5f)))
+        onNodeWithText("14.2 MB / 28.4 MB").assertExists()
+        onNodeWithText("Downloading… 50%").assertExists()
     }
 }

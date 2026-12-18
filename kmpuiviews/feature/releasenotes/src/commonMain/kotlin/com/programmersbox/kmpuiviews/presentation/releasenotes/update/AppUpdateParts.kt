@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.releasenotes.update
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
@@ -33,6 +35,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.delay
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -142,7 +148,7 @@ internal fun UpdateHero(state: AppUpdateUiState, onRetry: () -> Unit, modifier: 
                         state.installedVersion,
                         style = MaterialTheme.typography.titleMedium,
                         textDecoration = TextDecoration.LineThrough,
-                        color = LocalContentAlpha(),
+                        color = strikeColor(),
                     )
                     Text("→", style = MaterialTheme.typography.titleMedium)
                     Text(offered, style = MaterialTheme.typography.displaySmall)
@@ -194,7 +200,7 @@ internal fun UpdateHero(state: AppUpdateUiState, onRetry: () -> Unit, modifier: 
 }
 
 @Composable
-private fun LocalContentAlpha() = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
+private fun strikeColor() = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.6f)
 
 @Composable
 private fun HeroChip(text: String) {
@@ -214,6 +220,7 @@ internal fun BeforeInstalling(
     alertsPermission: AlertsPermission,
     freeBytes: Long?,
     appName: String,
+    reduced: Boolean,
     modifier: Modifier = Modifier,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(2.dp), modifier = modifier) {
@@ -230,6 +237,7 @@ internal fun BeforeInstalling(
             onAction = installPermission.request,
             highlight = urgent,
             shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 6.dp, bottomEnd = 6.dp),
+            modifier = Modifier.staggerIn(0, reduced),
         )
         ChecklistRow(
             icon = Icons.Default.Notifications,
@@ -243,6 +251,7 @@ internal fun BeforeInstalling(
             onAction = alertsPermission.request,
             highlight = false,
             shape = RoundedCornerShape(6.dp),
+            modifier = Modifier.staggerIn(1, reduced),
         )
         val size = state.sizeBytes
         val low = size != null && freeBytes != null && freeBytes < size
@@ -263,6 +272,7 @@ internal fun BeforeInstalling(
             highlight = low,
             warning = low,
             shape = RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 20.dp, bottomEnd = 20.dp),
+            modifier = Modifier.staggerIn(2, reduced),
         )
     }
 }
@@ -277,10 +287,12 @@ private fun ChecklistRow(
     onAction: () -> Unit,
     highlight: Boolean,
     shape: RoundedCornerShape,
+    modifier: Modifier = Modifier,
     warning: Boolean = false,
 ) {
     val colors = MaterialTheme.colorScheme
     Surface(
+        modifier = modifier,
         shape = shape,
         color = if (highlight) colors.errorContainer else colors.surfaceContainer,
         contentColor = if (highlight) colors.onErrorContainer else colors.onSurface,
@@ -301,6 +313,7 @@ private fun ChecklistRow(
                         }
 
                         !allowed && actionLabel != null -> FilledTonalButton(onClick = onAction) { Text(actionLabel) }
+                        allowed -> Icon(Icons.Default.CheckCircle, contentDescription = null, tint = colors.primary)
                         else -> Unit
                     }
                 }
@@ -477,5 +490,20 @@ private fun FailureDock(message: String, onRetry: () -> Unit, onOpenGithub: () -
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Button(onClick = onRetry) { Text(stringResource(Res.string.app_update_retry)) }
         OutlinedButton(onClick = onOpenGithub) { Text(stringResource(Res.string.app_update_open_github)) }
+    }
+}
+
+/** Fades and slides a first-shown item in after an index-based delay; no-op with reduced motion. */
+@Composable
+internal fun Modifier.staggerIn(index: Int, reduced: Boolean): Modifier {
+    if (reduced) return this
+    val progress = remember { Animatable(0f) }
+    LaunchedEffect(Unit) {
+        delay((index * 40L).coerceAtMost(400L))
+        progress.animateTo(1f, tween(260))
+    }
+    return graphicsLayer {
+        alpha = progress.value
+        translationY = (1f - progress.value) * 24.dp.toPx()
     }
 }

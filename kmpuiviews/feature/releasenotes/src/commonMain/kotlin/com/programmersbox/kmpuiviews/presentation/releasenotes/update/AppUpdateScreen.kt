@@ -15,11 +15,10 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyItemScope
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Refresh
@@ -33,6 +32,13 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Brush
@@ -45,7 +51,6 @@ import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedM
 import com.programmersbox.kmpuiviews.presentation.components.plus
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
-import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -78,8 +83,12 @@ fun AppUpdateScreen(viewModel: AppUpdateViewModel) {
 
     // Coming back from Android settings with installs allowed finishes the install on its own.
     val needsPermission = state.phase is UpdatePhase.PermissionRequired
+    var autoInstallFired by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(needsPermission, installPermission.granted) {
-        if (needsPermission && installPermission.granted) viewModel.install()
+        if (needsPermission && installPermission.granted && !autoInstallFired) {
+            autoInstallFired = true
+            viewModel.install()
+        }
     }
 
     AppUpdateContent(
@@ -125,6 +134,8 @@ internal fun AppUpdateContent(
 ) {
     val hasOffer = state.offeredVersion != null
     val reduced = rememberReducedMotion()
+    var dockHeightPx by remember { mutableIntStateOf(0) }
+    val dockHeight = with(LocalDensity.current) { dockHeightPx.toDp() }
     val checking = state.isChecking || state.phase is UpdatePhase.Checking
 
     OtakuScaffold(
@@ -156,8 +167,8 @@ internal fun AppUpdateContent(
         Box(Modifier.fillMaxSize()) {
             LazyColumn(
                 verticalArrangement = Arrangement.spacedBy(14.dp),
-                contentPadding = padding + LocalNavHostPadding.current +
-                        PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = if (hasOffer) 220.dp else 24.dp),
+                contentPadding = padding +
+                        PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = (if (hasOffer) dockHeight else 0.dp) + 24.dp),
                 modifier = Modifier.fillMaxSize()
             ) {
                 item(key = "hero") {
@@ -171,6 +182,7 @@ internal fun AppUpdateContent(
                             alertsPermission = alertsPermission,
                             freeBytes = freeBytes,
                             appName = appName,
+                            reduced = reduced,
                             modifier = motion(reduced),
                         )
                     }
@@ -178,8 +190,8 @@ internal fun AppUpdateContent(
                         SectionTitle(stringResource(Res.string.app_update_whats_new), motion(reduced))
                     }
                     if (state.notesAvailable) {
-                        items(state.notes, key = { "notes-${it.name}" }) { version ->
-                            NotesVersionCard(version, motion(reduced))
+                        itemsIndexed(state.notes, key = { _, it -> "notes-${it.name}" }) { index, version ->
+                            NotesVersionCard(version, motion(reduced).staggerIn(index + 3, reduced))
                         }
                     } else {
                         item(key = "notes-missing") { NotesMissing(motion(reduced)) }
@@ -204,8 +216,8 @@ internal fun AppUpdateContent(
                                 startY = 0f,
                             )
                         )
-                        .padding(padding)
-                        .navigationBarsPadding()
+                        .onSizeChanged { dockHeightPx = it.height }
+                        .padding(bottom = padding.calculateBottomPadding())
                         .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 12.dp)
                 ) {
                     AnimatedContent(

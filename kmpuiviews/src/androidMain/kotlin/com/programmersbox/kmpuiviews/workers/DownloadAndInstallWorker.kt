@@ -552,7 +552,9 @@ class InstallWorker(
 
         fun install(context: Context, url: String, targetVersion: String) {
             WorkManager.getInstance(context)
-                .enqueue(
+                .enqueueUniqueWork(
+                    "appUpdateInstall:$url",
+                    ExistingWorkPolicy.KEEP,
                     OneTimeWorkRequestBuilder<InstallWorker>()
                         .setInputData(
                             workDataOf(

@@ -1291,7 +1291,7 @@
     <string name="app_update_all_notes">All release notes</string>
     <string name="app_update_download">Download and install · %1$s</string>
     <string name="app_update_download_no_size">Download and install</string>
-    <string name="app_update_downloading">Downloading… %1$d%%</string>
+    <string name="app_update_downloading">Downloading… %1$d%</string>
     <string name="app_update_cancel">Cancel</string>
     <string name="app_update_retry">Retry</string>
     <string name="app_update_download_failed">Download failed · %1$s</string>
