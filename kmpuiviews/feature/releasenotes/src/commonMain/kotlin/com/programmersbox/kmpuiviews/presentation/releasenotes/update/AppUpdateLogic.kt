@@ -21,6 +21,9 @@ sealed interface UpdatePhase {
     /** No offer yet and a check is running or has not finished. */
     data object Checking : UpdatePhase
 
+    /** No offer, nothing running, and the last check could not reach the server. */
+    data object CheckFailed : UpdatePhase
+
     /** A completed check found nothing newer. */
     data object UpToDate : UpdatePhase
     data object Idle : UpdatePhase
@@ -89,8 +92,10 @@ fun phaseFor(
     userCancelled: Boolean,
     /** Only matters with no offer ([upToDate]): a check is running or never finished. */
     checking: Boolean = false,
+    checkFailed: Boolean = false,
 ): UpdatePhase = when {
     upToDate && checking -> UpdatePhase.Checking
+    upToDate && checkFailed -> UpdatePhase.CheckFailed
     upToDate -> UpdatePhase.UpToDate
     userCancelled && (status is DownloadAndInstallStatus.Error || status is DownloadAndInstallStatus.Downloading) ->
         UpdatePhase.Idle

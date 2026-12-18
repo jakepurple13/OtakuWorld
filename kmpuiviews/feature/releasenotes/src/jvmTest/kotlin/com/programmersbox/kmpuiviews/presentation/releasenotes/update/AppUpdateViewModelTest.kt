@@ -83,7 +83,7 @@ class AppUpdateViewModelTest {
     }
 
     private fun viewModel(
-        offered: String = "34.0.0",
+        offered: String? = "34.0.0",
         installed: String = "33.1.0",
         startDownload: Boolean = false,
         fixture: Fixture = Fixture(installed),
@@ -93,7 +93,7 @@ class AppUpdateViewModelTest {
             dataStoreHandling = createTestDataStoreHandling(),
             installedVersion = { installed },
             clock = FixedClock(Instant.fromEpochMilliseconds(10_000)),
-            fetch = { updates(offered) },
+            fetch = { offered?.let(::updates) },
             client = fixture.client,
         )
         val notes = ReleaseNotesRepository(
@@ -158,8 +158,14 @@ class AppUpdateViewModelTest {
     @Test
     fun upToDateWhenNoOffer() = runBlocking {
         val (vm, _) = viewModel(offered = "33.1.0")
-        val s = vm.await { it.lastCheckedMillis != null }
-        assertEquals(UpdatePhase.UpToDate, s.phase)
+        val s = vm.await { it.phase == UpdatePhase.UpToDate }
+        assertNull(s.offeredVersion)
+    }
+
+    @Test
+    fun failedFirstCheckShowsCheckFailed() = runBlocking {
+        val (vm, _) = viewModel(offered = null)
+        val s = vm.await { it.phase == UpdatePhase.CheckFailed }
         assertNull(s.offeredVersion)
     }
 

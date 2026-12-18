@@ -89,6 +89,12 @@ class AppUpdateLogicTest {
     )
 
     @Test
+    fun noOfferAfterFailedCheckIsCheckFailed() = assertEquals(
+        UpdatePhase.CheckFailed,
+        phaseFor(null, hasFile = false, upToDate = true, userCancelled = false, checking = false, checkFailed = true),
+    )
+
+    @Test
     fun downloadingPermissionAndCancelledStatusesMap() {
         assertEquals(UpdatePhase.Downloading(.3f), phaseFor(DownloadAndInstallStatus.Downloading(.3f), false, false, false))
         assertEquals(UpdatePhase.PermissionRequired, phaseFor(DownloadAndInstallStatus.PermissionRequired, false, false, false))

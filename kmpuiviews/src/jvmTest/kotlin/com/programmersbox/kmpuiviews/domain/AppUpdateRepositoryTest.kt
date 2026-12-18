@@ -128,6 +128,25 @@ class AppUpdateRepositoryTest {
     }
 
     @Test
+    fun failedCheckSetsLastCheckFailed() = runTest {
+        var next: AppUpdate.AppUpdates? = null
+        val repo = AppUpdateRepository(
+            appUpdateCheck = AppUpdateCheck(),
+            dataStoreHandling = createTestDataStoreHandling(),
+            installedVersion = { "33.1.0" },
+            clock = FixedClock(Instant.fromEpochMilliseconds(10_000)),
+            fetch = { next },
+        )
+        assertFalse(repo.lastCheckFailed.value)
+        repo.check()
+        assertTrue(repo.lastCheckFailed.value)
+        assertNull(repo.lastCheckedMillis.value)
+        next = updates("34.0.0")
+        repo.check()
+        assertFalse(repo.lastCheckFailed.value)
+    }
+
+    @Test
     fun failedFetchKeepsPreviousOffer() = runTest {
         var next: AppUpdate.AppUpdates? = updates("34.0.0")
         val clock = FixedClock(Instant.fromEpochMilliseconds(10_000))

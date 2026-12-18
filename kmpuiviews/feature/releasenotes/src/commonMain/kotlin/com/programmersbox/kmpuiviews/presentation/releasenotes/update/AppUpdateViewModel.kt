@@ -56,8 +56,12 @@ class AppUpdateViewModel(
         statusForOffer,
         userCancelled,
         sizes,
-        combine(repository.isChecking, repository.lastCheckedMillis) { checking, last -> checking || last == null },
-    ) { offer, status, cancelled, sizeMap, checking ->
+        combine(
+            repository.isChecking,
+            repository.lastCheckedMillis,
+            repository.lastCheckFailed,
+        ) { checking, last, failed -> CheckInfo(checking || (last == null && !failed), failed) },
+    ) { offer, status, cancelled, sizeMap, check ->
         val url = offer?.url()
         Core(
             offer = offer,
@@ -66,7 +70,8 @@ class AppUpdateViewModel(
                 hasFile = url != null && downloads.hasDownloadedFile(url),
                 upToDate = offer == null,
                 userCancelled = cancelled,
-                checking = checking,
+                checking = check.checking,
+                checkFailed = check.failed,
             ),
             sizeBytes = url?.let { sizeMap[it] },
         )
@@ -176,6 +181,8 @@ class AppUpdateViewModel(
     fun remindLater() {
         viewModelScope.launch { repository.snooze() }
     }
+
+    private data class CheckInfo(val checking: Boolean, val failed: Boolean)
 
     private data class Core(
         val offer: AppUpdate.AppUpdates?,

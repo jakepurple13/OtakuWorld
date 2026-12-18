@@ -54,6 +54,9 @@ class AppUpdateRepository(
     private val _lastCheckedMillis = MutableStateFlow<Long?>(null)
     val lastCheckedMillis: StateFlow<Long?> = _lastCheckedMillis.asStateFlow()
 
+    private val _lastCheckFailed = MutableStateFlow(false)
+    val lastCheckFailed: StateFlow<Boolean> = _lastCheckFailed.asStateFlow()
+
     private val _isChecking = MutableStateFlow(false)
     val isChecking: StateFlow<Boolean> = _isChecking.asStateFlow()
 
@@ -90,7 +93,9 @@ class AppUpdateRepository(
     private suspend fun doCheck(): AppUpdate.AppUpdates? {
         _isChecking.value = true
         try {
-            val update = fetch() ?: return _offered.value
+            val update = fetch()
+            _lastCheckFailed.value = update == null
+            if (update == null) return _offered.value
             appUpdateCheck.updateAppCheck.value = update
             _offered.value = update?.takeIf {
                 AppUpdate.checkForUpdate(installedVersion(), it.updateRealVersion.orEmpty())
