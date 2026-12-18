@@ -223,6 +223,22 @@ class MihonRepoClientTest {
         assertEquals(listOf("pkg.dex", "pkg.six"), found.remotes.map { it.packageName })
     }
 
+    // Keiyoushi now publishes only index.json (no repo.json): the link is the index itself.
+    @Test
+    fun directV2IndexLinkIsFetched() = runTest {
+        val indexUrl = "https://raw.githubusercontent.com/keiyoushi/extensions/refs/heads/repo/index.json"
+        val index = """{"name":"Keiyoushi","signingKey":"indexKey","extensionList":{"extensions":[
+            {"name":"Six","packageName":"pkg.six","extensionLib":"1.6","versionName":"1.6.1",
+             "resources":{"apkUrl":"https://cdn.example/six.apk","iconUrl":"https://cdn.example/six.png"},
+             "contentWarning":"CONTENT_WARNING_MIXED",
+             "sources":[{"id":"1","name":"Six","language":"en","homeUrl":"https://six.example"}]}]}}"""
+        val client = MihonRepoClient(v2Client(mapOf(indexUrl to { index })))
+        assertEquals(listOf("pkg.six"), client.fetch(listOf(indexUrl)).map { it.packageName })
+        assertEquals(mapOf(indexUrl to "indexKey"), client.signingKeysByRepo)
+        val found = assertIs<RepoCheck.Found>(client.check(indexUrl))
+        assertEquals("Keiyoushi", found.name)
+    }
+
     @Test
     fun checkUndecodableV2IndexIsNotThisFormat() = runTest {
         val indexUrl = "https://cdn.example/index.json"

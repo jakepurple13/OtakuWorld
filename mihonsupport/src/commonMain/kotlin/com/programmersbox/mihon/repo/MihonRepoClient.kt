@@ -93,13 +93,25 @@ class MihonRepoClient(private val httpClient: HttpClient) {
         return results.filterNotNull().flatMap { it.sources }
     }
 
-    /** [rawCount] is the index size before the supported-version filter; [fingerprint] is null when the repo has none. */
-    private data class RepoFetch(val fingerprint: String?, val rawCount: Int, val sources: List<KmpRemoteSources>)
+    /**
+     * [rawCount] is the index size before the supported-version filter; [fingerprint] is null when the repo has none.
+     * [name] is the index's own name (index_v2 only).
+     */
+    private data class RepoFetch(
+        val fingerprint: String?,
+        val rawCount: Int,
+        val sources: List<KmpRemoteSources>,
+        val name: String = "",
+    )
 
     /** Returns null when the repo could not be fetched or parsed. Cancellation is rethrown. */
     private suspend fun fetchRepo(base: String): RepoFetch? = try {
-        val repo = json.decodeFromString<MihonRepo>(getText("$base/repo.json"))
-        readIndex(base, repo).also { requireNotNull(it.fingerprint) { "$base/repo.json has no signing key" } }
+        val read = if (isIndexLink(base)) {
+            fetchIndexV2(base, repoKey = null)
+        } else {
+            readIndex(base, json.decodeFromString<MihonRepo>(getText("$base/repo.json")))
+        }
+        read.also { requireNotNull(it.fingerprint) { "$base has no signing key" } }
     } catch (e: CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -109,7 +121,7 @@ class MihonRepoClient(private val httpClient: HttpClient) {
 
     private suspend fun readIndex(base: String, repo: MihonRepo): RepoFetch {
         val indexV2 = repo.indexV2
-        return if (indexV2 != null) fetchIndexV2(repo, indexV2) else fetchLegacy(base, repo)
+        return if (indexV2 != null) fetchIndexV2(indexV2, repo.meta.signingKeyFingerprint) else fetchLegacy(base, repo)
     }
 
     /**
@@ -121,6 +133,14 @@ class MihonRepoClient(private val httpClient: HttpClient) {
         val base = normalize(url)
         if (!base.startsWith("https://", ignoreCase = true)) return RepoCheck.Failed("Only https links are supported")
         return try {
+            if (isIndexLink(base)) {
+                val read = fetchIndexV2(base, repoKey = null)
+                return when {
+                    read.rawCount > 0 && read.sources.isEmpty() -> RepoCheck.NotThisFormat
+                    read.fingerprint == null -> RepoCheck.Failed("Repo has no signing key")
+                    else -> RepoCheck.Found(read.name.ifBlank { base }, read.sources)
+                }
+            }
             val text = getText("$base/repo.json")
             val root = json.parseToJsonElement(text) as? JsonObject ?: return RepoCheck.NotThisFormat
             if ("pluginLists" in root || "meta" !in root) return RepoCheck.NotThisFormat
@@ -153,7 +173,7 @@ class MihonRepoClient(private val httpClient: HttpClient) {
     }
 
     /** index_v2: protobuf or proto3-JSON, optionally gzipped; the extension list is inline or behind a URL. */
-    private suspend fun fetchIndexV2(repo: MihonRepo, indexV2: String): RepoFetch {
+    private suspend fun fetchIndexV2(indexV2: String, repoKey: String?): RepoFetch {
         val indexBytes = getBytes(requireHttps(indexV2))
         val index = decodeIndex {
             if (isJson(indexBytes)) {
@@ -176,7 +196,7 @@ class MihonRepoClient(private val httpClient: HttpClient) {
             }
             null -> V2ExtensionList()
         }
-        val fingerprint = repo.meta.signingKeyFingerprint?.takeIf { it.isNotBlank() }
+        val fingerprint = repoKey?.takeIf { it.isNotBlank() }
             ?: index.signingKey.takeIf { it.isNotBlank() }
         return RepoFetch(
             fingerprint = fingerprint,
@@ -184,8 +204,16 @@ class MihonRepoClient(private val httpClient: HttpClient) {
             sources = extensions.extensions
                 .filter { MihonLib.isSupported(it.extensionLib.toDoubleOrNull()) }
                 .map { it.toRemote() },
+            name = index.name,
         )
     }
+
+    /**
+     * True when the link names an index file (e.g. Keiyoushi's `.../repo/index.json`) rather than a repo folder with a
+     * `repo.json`. [normalize] has already stripped `repo.json` and `index.min.json`, so any remaining file name counts.
+     */
+    private fun isIndexLink(base: String): Boolean =
+        base.substringAfter("://").substringAfterLast('/', "").contains('.')
 
     /** Thrown when an index downloaded fine but is not in a shape this client can decode. */
     private class IndexFormatException(cause: Throwable) : Exception(cause.message, cause)
