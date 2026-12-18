@@ -36,6 +36,7 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingScreen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentView
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailScreen
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesScreen
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateScreen
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.SettingScreen
 import com.programmersbox.kmpuiviews.presentation.settings.about.AboutScreen
@@ -241,6 +242,10 @@ fun buildKmpGraph(): Module = module {
 
     detailEntry<Screen.ReleaseNotesScreen> {
         ReleaseNotesScreen(onVersionClick = LocalNavActions.current::releaseNotesDetail)
+    }
+
+    detailEntry<Screen.AppUpdate> {
+        AppUpdateScreen(viewModel = koinViewModel { parametersOf(it.startDownload) })
     }
 
     twoPaneEntry<Screen.ReleaseNotesDetail> { ReleaseNotesDetailScreen(it.version) }
