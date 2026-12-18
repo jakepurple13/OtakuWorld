@@ -1,5 +1,11 @@
 # Changelog
 
+## [Unreleased]
+
+_Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
+
+---
+
 ## [34.0.0] - 2026-12-18
 
 _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v33.0.0...v34.0.0_
