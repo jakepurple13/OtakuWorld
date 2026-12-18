@@ -97,10 +97,18 @@ actual class DownloadAndInstaller(
     /** Writes to a .part file and only renames it to [file] once the whole body is on disk. */
     private suspend fun ProducerScope<DownloadAndInstallStatus>.downloadTo(url: String, file: File) {
         val part = File(file.path + ".part")
+        // Each status fans out to a notification, WorkManager progress and the status store.
+        // Sending one per network chunk slowed the download itself to a crawl, so send one per whole percent.
+        var lastPercent = -1
         try {
             client.prepareGet(url) {
                 onDownload { bytesSentTotal, contentLength ->
-                    send(DownloadAndInstallStatus.Downloading(bytesSentTotal.toFloat() / (contentLength ?: 1L)))
+                    val fraction = bytesSentTotal.toFloat() / (contentLength ?: 1L)
+                    val percent = (fraction * 100).toInt()
+                    if (percent != lastPercent) {
+                        lastPercent = percent
+                        send(DownloadAndInstallStatus.Downloading(fraction))
+                    }
                 }
             }.execute {
                 it.bodyAsChannel().copyAndClose(part.writeChannel())
