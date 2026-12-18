@@ -71,7 +71,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomList
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListView
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListScreen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListScreen
-import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoScreen
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettings
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseScreen
@@ -268,14 +267,6 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.GeneralSettings> {
         val customPreferences = koinInject<ComposeSettingsDsl>()
         GeneralSettings(customPreferences.generalSettings)
-    }
-
-    detailEntry<Screen.MoreInfoSettings> {
-        val navigationActions = LocalNavActions.current
-        MoreInfoScreen(
-            usedLibraryClick = navigationActions::about,
-            onViewAccountInfoClick = navigationActions::accountInfo
-        )
     }
 
     navigation<Screen.PrereleaseScreen>(

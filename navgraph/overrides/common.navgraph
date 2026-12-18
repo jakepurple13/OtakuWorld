@@ -42,7 +42,6 @@ ignore navmap/NavMapScreen.kt
 
 # ---- Screens nothing navigates to (checked by hand) ----
 allow-orphan GeneralSettings          # replaced by Screen.Settings.* pages
-allow-orphan MoreInfoSettings         # replaced by Screen.Settings.About
 allow-orphan DownloadInstallScreen    # navActions.downloadInstall() has no callers
 allow-orphan ImportListScreen         # navActions.importList(uri) has no callers
 allow-orphan BackupRestoreRoute       # row commented out in SupabaseSettingsScreen; settings search only

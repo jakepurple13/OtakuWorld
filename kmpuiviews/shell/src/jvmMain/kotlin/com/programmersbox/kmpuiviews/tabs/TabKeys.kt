@@ -62,7 +62,6 @@ object CoreTabKeyProvider : TabKeyProvider {
         Screen.Settings.Developer,
         Screen.SettingsScreen,
         Screen.GeneralSettings,
-        Screen.MoreInfoSettings,
         Screen.MoreSettings,
         Screen.NotificationsSettings,
         Screen.UpdateSourcesSettings,

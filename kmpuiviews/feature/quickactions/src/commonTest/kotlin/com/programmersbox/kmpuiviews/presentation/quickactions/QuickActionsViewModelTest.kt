@@ -143,7 +143,6 @@ private class RecordingNav : NavigationActions {
     override fun downloadInstall() = Unit
     override fun order() = Unit
     override fun general() = Unit
-    override fun moreInfo() = Unit
     override fun appUpdate(startDownload: Boolean) = Unit
     override fun whatsNewAfterUpdate() = Unit
     override fun moreSettings() = Unit

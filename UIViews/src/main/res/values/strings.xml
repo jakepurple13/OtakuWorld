@@ -47,8 +47,6 @@
 
     <string name="searchFavorites">Search Favorites</string>
 
-    <string name="notNow">Not Now</string>
-    <string name="gotoBrowser">Go to Browser</string>
     <string name="update">Update</string>
     <string name="updateTitle">There\'s an update! %s</string>
 
@@ -73,12 +71,9 @@
 
     <string name="you_re_offline">You\'re Offline</string>
     <string name="searchFor">Search: %s</string>
-    <string name="theresAnUpdate">There\'s an Update!</string>
-    <string name="versionAvailable">Version %s is now available!</string>
     <string name="startingCheck">Starting Check</string>
     <string name="checking">Checking</string>
     <string name="about">About</string>
-    <string name="more_info_category">More Info</string>
     <string name="account_category_title">Account</string>
     <string name="last_update_check_time">Last Time Updates Were Checked</string>
     <string name="check_for_periodic_updates">Check for Updates Periodically</string>
@@ -95,7 +90,6 @@
     <string name="update_available">Update Available</string>
     <string name="currentSource">Current Source: %s</string>
     <string name="currentVersion">Version: %s</string>
-    <string name="please_update_for_latest_features">There\'s an update! Please update if you want to have the latest features!</string>
     <string name="updateTo">Update to %s</string>
     <string name="finishing_dots">Finishing…</string>
     <string name="downloading_dots">Downloading…%d%%</string>

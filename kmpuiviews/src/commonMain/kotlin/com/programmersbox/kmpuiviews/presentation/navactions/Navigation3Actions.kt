@@ -167,10 +167,6 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
         push(Screen.WhatsNewAfterUpdate)
     }
 
-    override fun moreInfo() {
-        push(Screen.MoreInfoSettings)
-    }
-
     override fun moreSettings() {
         push(Screen.MoreSettings)
     }

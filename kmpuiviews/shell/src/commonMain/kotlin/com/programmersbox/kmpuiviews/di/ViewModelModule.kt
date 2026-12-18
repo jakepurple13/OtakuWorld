@@ -38,7 +38,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomList
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListViewModel
-import com.programmersbox.kmpuiviews.presentation.settings.moreinfo.MoreInfoViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.moresettings.MoreSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.prerelease.PrereleaseViewModel
@@ -101,7 +100,6 @@ val viewModels: Module = module {
         )
     }
     viewModelOf(::SettingViewModel)
-    viewModelOf(::MoreInfoViewModel)
     viewModelOf(::DetailsViewModel)
     viewModelOf(::TranslationViewModel)
     viewModel { TranslationHubViewModel(get(), handler = getOrNull()) }

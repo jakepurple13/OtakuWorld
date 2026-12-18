@@ -89,9 +89,6 @@ sealed class Screen(val route: String) : NavKey {
     data object GeneralSettings : Screen("general_settings")
 
     @Serializable
-    data object MoreInfoSettings : Screen("more_info_settings")
-
-    @Serializable
     data object PrereleaseScreen : Screen("prerelease")
 
     @Serializable

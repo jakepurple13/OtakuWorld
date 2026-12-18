@@ -51,8 +51,6 @@
 
     <string name="searchFavorites">Search Favorites</string>
 
-    <string name="notNow">Not Now</string>
-    <string name="gotoBrowser">Go to Browser</string>
     <string name="update">Update</string>
     <string name="updateTitle">There's an update! %1$s</string>
 
@@ -77,15 +75,12 @@
 
     <string name="you_re_offline">You're Offline</string>
     <string name="searchFor">Search: %1$s</string>
-    <string name="theresAnUpdate">There's an Update!</string>
-    <string name="versionAvailable">Version %1$s is now available!</string>
     <string name="update_notification_title">%1$s %2$s is available</string>
     <string name="update_notification_text">Tap to see what\'s new</string>
     <string name="update_notification_download">Download</string>
     <string name="startingCheck">Starting Check</string>
     <string name="checking">Checking</string>
     <string name="about">About</string>
-    <string name="more_info_category">More Info</string>
     <string name="account_category_title">Account</string>
     <string name="view_libraries_used">Libraries Used</string>
     <string name="view_menu_category_title">View</string>
@@ -99,7 +94,6 @@
     <string name="update_available">Update Available</string>
     <string name="currentSource">Current Source: %1$s</string>
     <string name="currentVersion">Version: %1$s</string>
-    <string name="please_update_for_latest_features">There's an update! Please update if you want to have the latest features!</string>
     <string name="updateTo">Update to %1$s</string>
     <string name="finishing_dots">Finishing…</string>
     <string name="downloading_dots">Downloading…%1$d%%</string>
@@ -1312,6 +1306,8 @@
     <string name="app_update_up_to_date">You're up to date</string>
     <string name="app_update_checked">Checked %1$s</string>
     <string name="app_update_releases_behind">%1$d releases behind</string>
+    <string name="settings_update_card_title">Update available</string>
+    <string name="settings_update_card_detail">%1$s → %2$s · tap to see what's new</string>
     <string name="app_update_check">Check for updates</string>
     <string name="app_update_checking">Checking for updates…</string>
     <string name="app_update_check_failed">Couldn't check for updates</string>
