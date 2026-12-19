@@ -75,7 +75,7 @@ jobs:
 
       - name: Generate update yml
         id: yml
-        uses: NucleusFramework/Nucleus/.github/actions/generate-update-yml@v2.5.18
+        uses: NucleusFramework/Nucleus/.github/actions/generate-update-yml@v3.0.9
         with:
           artifacts-path: assets
           version: ${{ inputs.version }}
