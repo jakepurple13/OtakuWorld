@@ -108,7 +108,7 @@ plugins {
     alias(libs.plugins.google.firebase.performance) apply false
     alias(commonLibs.plugins.room) apply false
     alias(libs.plugins.composeMultiplatform) apply false
-    id("com.squareup.wire") version "6.4.7" apply false
+    id("com.squareup.wire") version "7.2.2" apply false
     id("org.jetbrains.compose.hot-reload") version "1.4.0-alpha01" apply false
     alias(libs.plugins.buildKonfig) apply false
     alias(libs.plugins.koin.compiler) apply false
