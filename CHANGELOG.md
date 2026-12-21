@@ -36,6 +36,13 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   every network chunk, so a 60 MB update downloads in seconds instead of minutes
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
 
+#### Improvements
+
+- The finished update-check notification counts sources instead of favorites: "3 updates from
+  2 sources" counts the sources that had updates, and "No updates from 5 sources" counts every
+  source checked
+  ([#2814](https://github.com/jakepurple13/OtakuWorld/pull/2814))
+
 ### Desktop Only
 
 #### Improvements
