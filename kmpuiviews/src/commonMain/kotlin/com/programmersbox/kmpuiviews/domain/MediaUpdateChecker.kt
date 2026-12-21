@@ -501,6 +501,8 @@ private class CheckRun(
             sourceFailures = sourceFailures.toList(),
             itemFailures = itemFailures.toList(),
             stoppedEarly = stoppedEarly,
+            sourceCount = progress.sources.size,
+            updatedSources = progress.sources.filter { it.updates > 0 }.map { it.name },
         )
     }
 }
