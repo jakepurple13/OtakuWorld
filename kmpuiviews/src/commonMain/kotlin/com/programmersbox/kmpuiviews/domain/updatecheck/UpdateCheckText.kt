@@ -10,6 +10,7 @@ import otakuworld.kmpuiviews.generated.resources.uc_failure_timeout
 import otakuworld.kmpuiviews.generated.resources.uc_failure_unreadable
 import otakuworld.kmpuiviews.generated.resources.uc_fallback_title
 import otakuworld.kmpuiviews.generated.resources.uc_finished_favorites
+import otakuworld.kmpuiviews.generated.resources.uc_finished_sources
 import otakuworld.kmpuiviews.generated.resources.uc_finished_stopped
 import otakuworld.kmpuiviews.generated.resources.uc_finished_text
 import otakuworld.kmpuiviews.generated.resources.uc_finished_title
@@ -85,12 +86,18 @@ suspend fun UpdateCheckProgress.sourceLines(): List<String> = sources.map {
     }
 }
 
+/** Updates name the sources that had them; no updates names every source checked. */
 suspend fun UpdateCheckReport.finishedTitle(): String {
-    val favorites = getPluralString(Res.plurals.uc_finished_favorites, favoriteCount, favoriteCount)
+    val from = when {
+        // Reports saved before sources were counted.
+        sourceCount == 0 -> getPluralString(Res.plurals.uc_finished_favorites, favoriteCount, favoriteCount)
+        updatedCount > 0 -> getPluralString(Res.plurals.uc_finished_sources, updatedSources.size, updatedSources.size)
+        else -> getPluralString(Res.plurals.uc_finished_sources, sourceCount, sourceCount)
+    }
     return if (updatedCount > 0) {
-        getPluralString(Res.plurals.uc_finished_title, updatedCount, updatedCount, favorites)
+        getPluralString(Res.plurals.uc_finished_title, updatedCount, updatedCount, from)
     } else {
-        getString(Res.string.uc_finished_title_none, favorites)
+        getString(Res.string.uc_finished_title_none, from)
     }
 }
 

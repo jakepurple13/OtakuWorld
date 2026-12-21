@@ -45,6 +45,8 @@ class UpdateCheckTextTest {
         items: Int = 0,
         sources: Int = 0,
         favorites: Int = 42,
+        checkedSources: Int = 0,
+        updatedSources: Int = 0,
     ) = UpdateCheckReport(
         startedAt = 0, finishedAt = 0, favoriteCount = favorites, checkedCount = 42, updatedCount = updated,
         sourceFailures = List(sources) { SourceFailure("S$it", FailureKind.TimedOut, null, "") },
@@ -52,6 +54,8 @@ class UpdateCheckTextTest {
             ItemFailure("u$it", "t", "", "S", FailureKind.CouldNotRead, null, "", false)
         },
         stoppedEarly = stopped,
+        sourceCount = checkedSources,
+        updatedSources = List(updatedSources) { "U$it" },
     )
 
     @Test
@@ -156,6 +160,10 @@ class UpdateCheckTextTest {
         assertEquals("1 update from 1 favorite", report(updated = 1, favorites = 1).finishedTitle())
         assertEquals("No updates from 1 favorite", report(favorites = 1).finishedTitle())
         assertEquals("3 updates from 1 favorite", report(updated = 3, favorites = 1).finishedTitle())
+        assertEquals("3 updates from 2 sources", report(updated = 3, checkedSources = 5, updatedSources = 2).finishedTitle())
+        assertEquals("1 update from 1 source", report(updated = 1, checkedSources = 5, updatedSources = 1).finishedTitle())
+        assertEquals("No updates from 5 sources", report(checkedSources = 5).finishedTitle())
+        assertEquals("No updates from 1 source", report(checkedSources = 1).finishedTitle())
         assertEquals("3 couldn't be checked. Tap to see why.", report(items = 3).finishedText())
         assertEquals("1 couldn't be checked. Tap to see why.", report(items = 1).finishedText())
         assertEquals("Check stopped early. Tap to see why.", report(stopped = "x").finishedText())

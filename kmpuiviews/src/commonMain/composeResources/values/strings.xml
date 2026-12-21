@@ -434,6 +434,10 @@
         <item quantity="one">1 favorite</item>
         <item quantity="other">%1$d favorites</item>
     </plurals>
+    <plurals name="uc_finished_sources">
+        <item quantity="one">1 source</item>
+        <item quantity="other">%1$d sources</item>
+    </plurals>
     <plurals name="uc_finished_title">
         <item quantity="one">1 update from %2$s</item>
         <item quantity="other">%1$d updates from %2$s</item>

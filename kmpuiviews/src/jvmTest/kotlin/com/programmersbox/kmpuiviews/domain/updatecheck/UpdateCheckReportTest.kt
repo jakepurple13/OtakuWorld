@@ -122,6 +122,14 @@ class UpdateCheckReportTest {
     }
 
     @Test
+    fun `merge adds the retry's updated sources without duplicates and keeps the source count`() {
+        val merged = report().copy(sourceCount = 5, updatedSources = listOf("A", "B"))
+            .mergeRetry(report().copy(sourceCount = 2, updatedSources = listOf("B", "C")), emptySet(), emptySet())
+        assertEquals(listOf("A", "B", "C"), merged.updatedSources)
+        assertEquals(5, merged.sourceCount)
+    }
+
+    @Test
     fun `merge keeps the original stoppedEarly unless the retry stopped early`() {
         val prev = report(items = listOf(fail("a")), stoppedEarly = "original")
         assertEquals("original", prev.mergeRetry(report(), setOf("a"), setOf("S")).stoppedEarly)
