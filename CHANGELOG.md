@@ -35,6 +35,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - If a model closes the app, it is moved to slower mode or turned off, and doesn't start again by
   itself
   ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
+- After a model closed the app, Notifications says that AI is paused where the update summary would
+  be, with a **Turn on again** button
+  ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
 - **Update screen:** when a new version is out, the Settings card, the About row, or the update
   notification (which now has a **Download** action) opens a full Update screen. It shows the
   version jump and download size, a **Before installing** checklist (allow installs from the app,
@@ -60,6 +63,11 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - App update downloads no longer crawl: progress is reported once per percent instead of for
   every network chunk, so a 60 MB update downloads in seconds instead of minutes
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+- The update summary at the top of Notifications is in view when it appears. On a list long enough to
+  scroll, it was hidden above the first row
+  ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
+- Notifications no longer keeps checking for an AI model while the app is in the background
+  ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
 
 #### Improvements
 

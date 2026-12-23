@@ -677,8 +677,10 @@ class LocalModelsTest {
             notices.pending.first(),
         )
         assertTrue(models.waitsForTap())
+        assertTrue(models.waiting.first())
         models.userStarted()
         assertFalse(models.waitsForTap())
+        assertFalse(models.waiting.first())
         assertFalse(models().waitsForTap())
     }
 

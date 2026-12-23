@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.domain.dailyoverview
 
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
@@ -48,6 +49,9 @@ interface SummaryEngine {
     suspend fun runs(model: AiModelId): Boolean = false
 
     suspend fun traits(): EngineTraits = EngineTraits()
+
+    /** [EngineTraits.waitsForTap] as it changes. */
+    val waiting: Flow<Boolean> get() = flow { emit(traits().waitsForTap) }
 
     /** The user started AI themselves, which ends [EngineTraits.waitsForTap]. */
     suspend fun userStarted() = Unit

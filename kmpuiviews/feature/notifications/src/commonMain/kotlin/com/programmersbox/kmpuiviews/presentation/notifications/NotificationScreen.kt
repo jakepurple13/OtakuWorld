@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.ai.AiCard
+import com.programmersbox.kmpuiviews.presentation.components.ai.AiPausedCard
 import otakuworld.kmpuiviews.generated.resources.ai_summary_label
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -79,6 +80,7 @@ import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.material3.rememberTimePickerState
 import androidx.compose.material3.rememberTopAppBarState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -339,6 +341,7 @@ private fun NotificationTimeline(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val is24Hour = koinInject<DateTimeFormatHandler>().is24Time()
     val updateSummary by vm.updateSummary.collectAsStateWithLifecycle()
+    val aiPaused by vm.aiPaused.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -416,18 +419,30 @@ private fun NotificationTimeline(
                 if (vm.filteredItems.isEmpty()) {
                     EmptyTimeline(Modifier.fillMaxSize())
                 } else {
+                    val showsAll = vm.filter == NotificationFilter.All
+                    KeepTopWhenCardAppears(listState, hasCard = showsAll && (updateSummary != null || aiPaused))
                     LazyColumn(
                         state = listState,
                         contentPadding = LocalNavHostPadding.current,
                         modifier = Modifier.fillMaxSize()
                     ) {
                         val summary = updateSummary
-                        if (summary != null && vm.filter == NotificationFilter.All) {
+                        if (summary != null && showsAll) {
                             item(key = "ai-summary") {
                                 AiCard(
                                     label = stringResource(Res.string.ai_summary_label),
                                     state = summary,
                                     onRetry = vm::retrySummary,
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        if (aiPaused && showsAll) {
+                            item(key = "ai-paused") {
+                                AiPausedCard(
+                                    onTurnOn = vm::turnOnAi,
                                     modifier = Modifier
                                         .animateItem()
                                         .padding(horizontal = 16.dp, vertical = 8.dp)
@@ -506,6 +521,19 @@ private fun NotificationTimeline(
                 }
             }
         }
+    }
+}
+
+/**
+ * The list keeps its first row in place by key, so a card that comes in above it would be out of sight. When the
+ * list is at its very top, this keeps it there, in the same frame.
+ */
+@Composable
+private fun KeepTopWhenCardAppears(listState: LazyListState, hasCard: Boolean) {
+    DisposableEffect(hasCard) {
+        val atTop = listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+        if (hasCard && atTop) listState.requestScrollToItem(0)
+        onDispose {}
     }
 }
 

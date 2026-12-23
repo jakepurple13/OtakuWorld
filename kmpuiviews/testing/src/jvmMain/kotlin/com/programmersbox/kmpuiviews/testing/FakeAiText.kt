@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.testing
 import com.programmersbox.kmpuiviews.domain.aitext.AiEngineInfo
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -48,6 +49,31 @@ class FakeAiText(
 
     override fun availability(feature: AiFeature<*>, inputLength: Int, retry: Duration): Flow<AiEngineInfo?> =
         changes.map { engineFor(feature, inputLength) }
+
+    /** Features that start by themselves wait for a tap. [userStarted] ends it. */
+    var waitsForTap = false
+        set(value) {
+            field = value
+            changeSettings()
+        }
+
+    /** What the last [automatic] call got. */
+    var visible: Flow<Boolean>? = null
+
+    override fun automatic(feature: AiFeature<*>, visible: Flow<Boolean>, retry: Duration): Flow<AutomaticAi> {
+        this.visible = visible
+        return changes.map {
+            when {
+                engineFor(feature) == null -> AutomaticAi.Off
+                waitsForTap -> AutomaticAi.WaitsForTap
+                else -> AutomaticAi.Ready
+            }
+        }
+    }
+
+    override suspend fun userStarted() {
+        waitsForTap = false
+    }
 
     override fun <I> run(feature: AiFeature<I>, input: I): Flow<String> {
         runs += feature to input

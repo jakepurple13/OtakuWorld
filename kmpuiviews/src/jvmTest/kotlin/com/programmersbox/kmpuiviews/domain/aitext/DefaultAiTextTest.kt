@@ -15,6 +15,8 @@ import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
@@ -22,13 +24,21 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.transformWhile
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -44,22 +54,28 @@ class DefaultAiTextTest {
         var status: EngineStatus = EngineStatus.Ready,
         override val onDevice: Boolean = true,
         private val deltas: List<String> = listOf("generated"),
-        private var traits: EngineTraits = EngineTraits(),
+        traits: EngineTraits = EngineTraits(),
         private val running: AiModelId? = AiModelId.Qwen3.takeIf { id == SummaryEngineId.Local },
     ) : SummaryEngine {
+        private val traits = MutableStateFlow(traits)
+        var statusCalls = 0
         var generateCalls = 0
         var asked: Pair<String, String>? = null
         var collectThread: String? = null
         var statusThread: String? = null
         override suspend fun label() = id.name
         override suspend fun status(): EngineStatus {
+            statusCalls++
             statusThread = Thread.currentThread().name
             return status
         }
         override suspend fun runs(model: AiModelId) = model == running
-        override suspend fun traits() = traits
+        override suspend fun traits() = traits.value
+
+        /** Ends with the wait, so a flow over it can end too. */
+        override val waiting = this.traits.map { it.waitsForTap }.transformWhile { emit(it); it }
         override suspend fun userStarted() {
-            traits = traits.copy(waitsForTap = false)
+            traits.update { it.copy(waitsForTap = false) }
         }
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf()
         override fun generate(system: String, user: String): Flow<String> {
@@ -286,6 +302,88 @@ class DefaultAiTextTest {
         assertNull(ai.engineFor(AiFeature.UpdateSummary))
         ai.run(AiFeature.Tldr, "x").toList()
         assertEquals("Local", ai.engineFor(AiFeature.UpdateSummary)?.label)
+    }
+
+    private val visible = MutableStateFlow(true)
+
+    /** What automatic features get to see, on the test's clock. */
+    private fun TestScope.automatic(settings: AiSettings, vararg engines: SummaryEngine): Pair<DefaultAiText, List<AutomaticAi>> {
+        val ai = DefaultAiText(
+            listOf<SummaryEngine>(TemplateEngine()) + engines, null, settings, order, io = StandardTestDispatcher(testScheduler),
+        )
+        val seen = mutableListOf<AutomaticAi>()
+        backgroundScope.launch { ai.automatic(AiFeature.UpdateSummary, visible).toList(seen) }
+        runCurrent()
+        return ai to seen
+    }
+
+    private fun crashed() = FakeEngine(SummaryEngineId.Local, EngineStatus.NeedsSetup("off"), traits = EngineTraits(waitsForTap = true))
+
+    @Test
+    fun `an automatic feature says that only a tap is missing`() = runTest {
+        val nano = FakeEngine(SummaryEngineId.Nano)
+        val (ai, seen) = automatic(InMemoryAiSettings(), nano, crashed())
+        assertEquals(listOf<AutomaticAi>(AutomaticAi.WaitsForTap), seen)
+        advanceTimeBy(10.minutes)
+        assertEquals(1, nano.statusCalls)
+
+        ai.userStarted()
+        runCurrent()
+        assertEquals(listOf(AutomaticAi.WaitsForTap, AutomaticAi.Ready), seen)
+    }
+
+    @Test
+    fun `availability asks no engine during the wait and goes on after it`() = runTest {
+        val nano = FakeEngine(SummaryEngineId.Nano)
+        val ai = DefaultAiText(listOf(TemplateEngine(), nano, crashed()), null, order = order, io = StandardTestDispatcher(testScheduler))
+        val seen = mutableListOf<AiEngineInfo?>()
+        backgroundScope.launch { ai.availability(AiFeature.UpdateSummary).toList(seen) }
+        advanceTimeBy(10.minutes)
+        assertEquals(listOf<AiEngineInfo?>(null), seen)
+        assertEquals(0, nano.statusCalls)
+
+        ai.run(AiFeature.Tldr, "x").toList()
+        runCurrent()
+        assertEquals("Nano", seen.last()?.label)
+    }
+
+    @Test
+    fun `no tap is missing when the feature couldn't run anyway`() = runTest {
+        fun off(settings: AiSettings, vararg engines: SummaryEngine) =
+            assertEquals(listOf<AutomaticAi>(AutomaticAi.Off), automatic(settings, *engines).second.distinct())
+        off(InMemoryAiSettings(enabled = false), FakeEngine(SummaryEngineId.Nano), crashed())
+        off(InMemoryAiSettings(disabled = setOf(AiToggle.UpdateSummary)), FakeEngine(SummaryEngineId.Nano), crashed())
+        off(InMemoryAiSettings(), crashed())
+        off(InMemoryAiSettings(), FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false, waitsForTap = true)))
+    }
+
+    @Test
+    fun `polling asks once per round, and not while the screen is out of sight`() = runTest {
+        val nano = FakeEngine(SummaryEngineId.Nano, EngineStatus.NeedsSetup("download"))
+        val (_, seen) = automatic(InMemoryAiSettings(pickedModel = AiModelId.Nano), nano)
+        advanceTimeBy(5.seconds)
+        assertEquals(3, nano.statusCalls)
+
+        visible.value = false
+        advanceTimeBy(10.minutes)
+        assertEquals(3, nano.statusCalls)
+
+        nano.status = EngineStatus.Ready
+        visible.value = true
+        runCurrent()
+        assertEquals(4, nano.statusCalls)
+        assertEquals(AutomaticAi.Ready, seen.last())
+    }
+
+    @Test
+    fun `a switch turned off out of sight still counts`() = runTest {
+        visible.value = false
+        val settings = InMemoryAiSettings()
+        val (_, seen) = automatic(settings, FakeEngine(SummaryEngineId.Nano))
+        assertEquals(AutomaticAi.Ready, seen.last())
+        settings.setEnabled(false)
+        runCurrent()
+        assertEquals(AutomaticAi.Off, seen.last())
     }
 
     @Test

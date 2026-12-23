@@ -19,6 +19,15 @@ sealed interface AiTextState {
     data class Error(val message: String) : AiTextState
 }
 
+/** Whether a feature that starts by itself may do so now. */
+sealed interface AutomaticAi {
+    data object Off : AutomaticAi
+
+    /** Only a tap is missing, because a model closed the app. [AiText.userStarted] ends it. */
+    data object WaitsForTap : AutomaticAi
+    data object Ready : AutomaticAi
+}
+
 interface AiText {
     /**
      * Null when no on-device engine is ready for [feature] with input of [inputLength] characters
@@ -38,22 +47,23 @@ interface AiText {
         inputLength: Int = 0,
         retry: Duration = 2.seconds,
     ): Flow<AiEngineInfo?> = pollAvailability(feature, inputLength, retry)
+
+    /**
+     * [availability] for a feature that starts by itself. It also tells when only a tap is missing, and
+     * re-checks only while [visible].
+     */
+    fun automatic(feature: AiFeature<*>, visible: Flow<Boolean>, retry: Duration = 2.seconds): Flow<AutomaticAi>
+
+    /** Call when the user starts AI without running a feature. Features that start by themselves may run again. */
+    suspend fun userStarted()
 }
 
-/**
- * Emits null and re-checks every [retry] until [AiText.engineFor] finds an engine, then emits it and completes.
- * Also completes after a null when [isFinal] says that waiting can't change it.
- */
-fun AiText.pollAvailability(
-    feature: AiFeature<*>,
-    inputLength: Int,
-    retry: Duration,
-    isFinal: suspend () -> Boolean = { false },
-): Flow<AiEngineInfo?> = flow {
+/** Emits null and re-checks every [retry] until [AiText.engineFor] finds an engine, then emits it and completes. */
+fun AiText.pollAvailability(feature: AiFeature<*>, inputLength: Int, retry: Duration): Flow<AiEngineInfo?> = flow {
     while (true) {
         val engine = engineFor(feature, inputLength)
         emit(engine)
-        if (engine != null || isFinal()) return@flow
+        if (engine != null) return@flow
         delay(retry)
     }
 }

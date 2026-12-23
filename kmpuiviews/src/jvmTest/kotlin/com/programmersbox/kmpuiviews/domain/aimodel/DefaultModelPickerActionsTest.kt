@@ -21,6 +21,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
@@ -30,6 +31,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -59,6 +61,7 @@ class DefaultModelPickerActionsTest {
 
     /** Modes the runtime was asked to load, in order. */
     private val loads: MutableList<RunMode> = Collections.synchronizedList(mutableListOf())
+    private var closes = 0
     private var reply: (RunMode) -> Flow<String> = { flowOf("ok") }
 
     private val runtime = object : LlmRuntime {
@@ -67,7 +70,9 @@ class DefaultModelPickerActionsTest {
             loads += mode
             return object : LlmSession {
                 override fun generate(system: String, user: String) = reply(mode)
-                override suspend fun close() = Unit
+                override suspend fun close() {
+                    closes++
+                }
             }
         }
     }
@@ -320,6 +325,40 @@ class DefaultModelPickerActionsTest {
         app.picker.use(AiModelId.Nano)
         assertEquals(listOf(AiModelId.Nano), app.inUse())
         assertEquals(emptyList(), loads)
+    }
+
+    @Test
+    fun `switching to Nano unloads the model`() = test {
+        val app = App(EngineStatus.Ready)
+        app.runner.setBackground(false)
+        app.install(AiModelId.Qwen3Light)
+        app.picker.use(AiModelId.Qwen3Light)
+        app.models.generate("", "").toList()
+        assertEquals(0, closes)
+        app.picker.use(AiModelId.Nano)
+        assertEquals(1, closes)
+        assertEquals(listOf(AiModelId.Nano), app.inUse())
+    }
+
+    @Test
+    fun `switching to Nano waits for the running answer`() = test {
+        val app = App(EngineStatus.Ready)
+        app.runner.setBackground(false)
+        app.install(AiModelId.Qwen3Light)
+        app.picker.use(AiModelId.Qwen3Light)
+        val started = CompletableDeferred<Unit>()
+        val finish = CompletableDeferred<Unit>()
+        reply = { flow { emit("a"); started.complete(Unit); finish.await(); emit("b") } }
+        val answer = async { app.models.generate("", "").toList() }
+        started.await()
+
+        val use = launch { app.picker.use(AiModelId.Nano) }
+        app.awaitTile(AiModelId.Nano) { it.busy }
+        assertEquals(0, closes)
+        finish.complete(Unit)
+        assertEquals(listOf("a", "b"), answer.await())
+        use.join()
+        assertEquals(1, closes)
     }
 
     @Test

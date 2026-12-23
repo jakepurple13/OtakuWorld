@@ -670,6 +670,8 @@
     <string name="ai_translated">Translated</string>
     <string name="ai_retry">Retry</string>
     <string name="ai_error">Something went wrong</string>
+    <string name="ai_paused">AI is paused because a model closed the app.</string>
+    <string name="ai_paused_turn_on">Turn on again</string>
     <plurals name="do_stat_read_chapters">
         <item quantity="one">chapter read</item>
         <item quantity="other">chapters read</item>

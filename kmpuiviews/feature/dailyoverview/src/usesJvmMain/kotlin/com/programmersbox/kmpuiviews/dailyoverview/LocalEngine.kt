@@ -60,6 +60,8 @@ class LocalEngine(private val models: LocalModels) : SummaryEngine {
         )
     }
 
+    override val waiting get() = models.waiting
+
     override suspend fun userStarted() = models.userStarted()
 
     override fun summarize(facts: DailyFacts): Flow<String> = flow {

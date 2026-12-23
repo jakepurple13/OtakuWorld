@@ -31,7 +31,7 @@ data class InstalledModel(val id: AiModelId, val file: File, val mode: RunMode)
 
 /**
  * Decides which model file answers, and remembers the ones that crash. Gemini Nano has no file, so it is
- * never in [ready] or [active]. It only counts here when another model has to take over the pick.
+ * never in [ready] or [active]. It only counts here when it is picked or has to take over the pick.
  */
 class LocalModels(
     private val modelsDir: File,
@@ -67,6 +67,12 @@ class LocalModels(
     suspend fun waitsForTap(): Boolean {
         start()
         return health.waitsForTap.value
+    }
+
+    /** [waitsForTap] as it changes. */
+    val waiting: Flow<Boolean> = flow {
+        start()
+        emitAll(health.waitsForTap)
     }
 
     suspend fun userStarted() {
@@ -204,7 +210,7 @@ class LocalModels(
         var ready = false
         runner.whileUnloaded {
             currentCoroutineContext().ensureActive()
-            ready = readyFiles().any { it.id == id }
+            ready = id == AiModelId.Nano || readyFiles().any { it.id == id }
             if (ready) dataStore.aiModel.set(id.name)
         }
         return ready
