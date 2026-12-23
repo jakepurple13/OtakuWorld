@@ -2,50 +2,58 @@
 
 package com.programmersbox.kmpuiviews.presentation.settings.ai
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.interaction.DragInteraction
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalUriHandler
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
-import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
-import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
-import com.programmersbox.kmpuiviews.presentation.components.ai.AiCard
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
-import com.programmersbox.kmpuiviews.utils.CategoryGroupScope
-import com.programmersbox.kmpuiviews.presentation.components.settings.categorySetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.components.settings.categorySetting
+import com.programmersbox.kmpuiviews.presentation.components.settings.formatModelSize
+import com.programmersbox.kmpuiviews.utils.CategoryGroupScope
+import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.conflate
+import kotlinx.coroutines.flow.first
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
@@ -57,13 +65,14 @@ import otakuworld.kmpuiviews.generated.resources.ai_feature_describe_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_errors
 import otakuworld.kmpuiviews.generated.resources.ai_feature_errors_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_lists
+import otakuworld.kmpuiviews.generated.resources.ai_feature_lists_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_moods
 import otakuworld.kmpuiviews.generated.resources.ai_feature_moods_desc
-import otakuworld.kmpuiviews.generated.resources.ai_feature_suggested_lists
-import otakuworld.kmpuiviews.generated.resources.ai_feature_suggested_lists_desc
-import otakuworld.kmpuiviews.generated.resources.ai_feature_lists_desc
+import otakuworld.kmpuiviews.generated.resources.ai_feature_not_available
 import otakuworld.kmpuiviews.generated.resources.ai_feature_recap
 import otakuworld.kmpuiviews.generated.resources.ai_feature_recap_desc
+import otakuworld.kmpuiviews.generated.resources.ai_feature_suggested_lists
+import otakuworld.kmpuiviews.generated.resources.ai_feature_suggested_lists_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_tldr
 import otakuworld.kmpuiviews.generated.resources.ai_feature_tldr_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_update_summary
@@ -75,26 +84,18 @@ import otakuworld.kmpuiviews.generated.resources.ai_group_details
 import otakuworld.kmpuiviews.generated.resources.ai_group_library
 import otakuworld.kmpuiviews.generated.resources.ai_group_reading
 import otakuworld.kmpuiviews.generated.resources.ai_group_updates
-import otakuworld.kmpuiviews.generated.resources.ai_pref_automatic
-import otakuworld.kmpuiviews.generated.resources.ai_pref_automatic_desc
-import otakuworld.kmpuiviews.generated.resources.ai_pref_gemma
-import otakuworld.kmpuiviews.generated.resources.ai_pref_gemma_desc
-import otakuworld.kmpuiviews.generated.resources.ai_pref_nano
-import otakuworld.kmpuiviews.generated.resources.ai_pref_nano_desc
-import otakuworld.kmpuiviews.generated.resources.ai_settings_engine
+import otakuworld.kmpuiviews.generated.resources.ai_import_remove
+import otakuworld.kmpuiviews.generated.resources.ai_picker_set_up_first
+import otakuworld.kmpuiviews.generated.resources.ai_picker_unused
 import otakuworld.kmpuiviews.generated.resources.ai_settings_footer
 import otakuworld.kmpuiviews.generated.resources.ai_settings_master
 import otakuworld.kmpuiviews.generated.resources.ai_settings_master_desc
-import otakuworld.kmpuiviews.generated.resources.ai_settings_nothing_ready
-import otakuworld.kmpuiviews.generated.resources.ai_settings_prefer
-import otakuworld.kmpuiviews.generated.resources.ai_settings_right_now
 import otakuworld.kmpuiviews.generated.resources.ai_settings_title
-import otakuworld.kmpuiviews.generated.resources.ai_status_ready
-import otakuworld.kmpuiviews.generated.resources.ai_status_setup
-import otakuworld.kmpuiviews.generated.resources.ai_status_unavailable
-import otakuworld.kmpuiviews.generated.resources.ai_try_hint
-import otakuworld.kmpuiviews.generated.resources.ai_try_it
-import otakuworld.kmpuiviews.generated.resources.ai_try_run
+
+private const val WHICH_MODEL_URL = "https://jakepurple13.github.io/OtakuWorld/tools/model-files/#which-model-should-i-pick"
+
+// Less would show as 0.0 MB
+private const val MIN_UNUSED_BYTES = 100_000L
 
 private data class FeatureRow(val toggle: AiToggle, val title: StringResource, val desc: StringResource)
 
@@ -124,18 +125,33 @@ fun AiSettingsScreen(
 ) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val sample by viewModel.sample.collectAsStateWithLifecycle()
-    val importState by viewModel.importState.collectAsStateWithLifecycle()
     val ollama by viewModel.ollamaState.collectAsStateWithLifecycle()
-    val picker = rememberModelPicker(viewModel::importModel)
+    val askMetered by viewModel.askMetered.collectAsStateWithLifecycle()
+    // Read only where progress is drawn
+    val progress = viewModel.progress.collectAsStateWithLifecycle()
+    val pickFile = rememberModelFilePicker(viewModel::importModel)
+    val uriHandler = LocalUriHandler.current
 
-    // Statuses change outside the app (Nano downloads)
+    // Ollama changes outside the app
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         onPauseOrDispose { }
     }
 
+    askMetered?.let { id ->
+        MeteredDialog(
+            size = formatModelSize(ModelCatalog.spec(id)?.sizeBytes ?: 0),
+            onAnswer = viewModel::answerMetered,
+            onDismiss = viewModel::dismissMetered,
+        )
+    }
+
+    val scrollState = rememberScrollState()
+    val sampleReveal = rememberSampleReveal(sample, scrollState)
+
     SettingsScaffold(
         title = stringResource(Res.string.ai_settings_title),
+        scrollState = scrollState,
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         val state = ui ?: return@SettingsScaffold
@@ -161,32 +177,56 @@ fun AiSettingsScreen(
                     enabled = state.enabled,
                     sample = sample,
                     onSelect = viewModel::selectOllamaModel,
-                    onTry = viewModel::trySample,
+                    onTry = {
+                        sampleReveal.start()
+                        viewModel.trySample()
+                    },
                     onRefresh = viewModel::refresh,
                     modifier = Modifier.padding(horizontal = 16.dp),
+                    sampleModifier = sampleReveal.modifier,
                 )
-            } else EngineCard(
-                state = state,
-                sample = sample,
-                onPreference = viewModel::setPreference,
-                onTry = viewModel::trySample,
-                localModel = if (state.canImport) {
-                    { engineReady ->
-                        LocalModelImport(
-                            state = importState,
-                            hasModel = state.localModel != null,
-                            engineReady = engineReady,
-                            picker = picker,
-                            onCancel = viewModel::cancelImport,
-                            onDismiss = viewModel::dismissImportError,
-                        )
+            } else state.picker?.let { picker ->
+                ModelPicker(
+                    ui = picker,
+                    progress = { progress.value },
+                    enabled = state.enabled,
+                    sample = sample,
+                    onSelect = viewModel::selectTile,
+                    onAction = { action, id ->
+                        when (action) {
+                            PanelAction.ChooseFile, PanelAction.ChooseAnotherFile, PanelAction.Replace -> pickFile()
+                            PanelAction.WhichModel -> uriHandler.openUri(WHICH_MODEL_URL)
+                            else -> {
+                                if (action == PanelAction.TryIt) sampleReveal.start()
+                                viewModel.onPanelAction(action, id)
+                            }
+                        }
+                    },
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                    sampleModifier = sampleReveal.modifier,
+                )
+            }
+
+            if (state.unusedBytes >= MIN_UNUSED_BYTES) {
+                CategoryGroupListItem {
+                    item {
+                        ListItem(
+                            supportingContent = { Text(formatModelSize(state.unusedBytes)) },
+                            trailingContent = {
+                                TextButton(onClick = viewModel::removeUnused, enabled = state.enabled) {
+                                    Text(stringResource(Res.string.ai_import_remove))
+                                }
+                            },
+                            colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+                            modifier = Modifier.clip(MaterialTheme.shapes.extraLarge),
+                        ) { Text(stringResource(Res.string.ai_picker_unused)) }
                     }
-                } else null,
-                localModelMenu = if (state.canImport && state.localModel != null && importState is ImportState.Idle) {
-                    { LocalModelMenu(onReplace = { picker.launch(true) }, onRemove = viewModel::removeModel) }
-                } else null,
-                modifier = Modifier.padding(horizontal = 16.dp)
-            )
+                }
+            }
+
+            if (state.showsSetUpNote) {
+                Note(stringResource(Res.string.ai_picker_set_up_first), Modifier.padding(horizontal = 16.dp))
+            }
 
             featureGroups.forEach { (group, rows) ->
                 CategoryGroupListItem {
@@ -220,146 +260,60 @@ private fun CategoryGroupScope.featureSwitch(
     onChange: (AiToggle, Boolean) -> Unit,
 ) {
     val on = row.toggle !in state.disabled
+    val available = state.isAvailable(row.toggle)
+    val enabled = state.enabled && state.featuresReady && available
     segmentedListItem(
         onClick = { onChange(row.toggle, !on) },
-        enabled = state.enabled,
-        supportingContent = { Text(stringResource(row.desc)) },
+        enabled = enabled,
+        supportingContent = { Text(stringResource(if (available) row.desc else Res.string.ai_feature_not_available)) },
         trailingContent = {
-            Switch(checked = on, enabled = state.enabled, onCheckedChange = { onChange(row.toggle, it) })
+            Switch(checked = on, enabled = enabled, onCheckedChange = { onChange(row.toggle, it) })
         },
     ) { Text(stringResource(row.title)) }
 }
 
+/** Keeps the "Try it" answer in view while it grows, from [start] until it is done or the user scrolls. */
+private class SampleReveal {
+    val requester = BringIntoViewRequester()
+    var active by mutableStateOf(false)
+    var size by mutableStateOf(IntSize.Zero)
+    val modifier = Modifier
+        .bringIntoViewRequester(requester)
+        .onSizeChanged { size = it }
+
+    fun start() {
+        active = true
+    }
+}
+
 @Composable
-private fun EngineCard(
-    state: AiSettingsUi,
-    sample: AiTextState,
-    onPreference: (AiEnginePreference) -> Unit,
-    onTry: () -> Unit,
-    /** Import UI under the local engine's row; null where models can't be imported. */
-    localModel: (@Composable (engineReady: Boolean) -> Unit)?,
-    /** ⋮ menu at the end of the local engine's row while it has an imported model. */
-    localModelMenu: (@Composable () -> Unit)?,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        color = MaterialTheme.colorScheme.surfaceContainer,
-        shape = MaterialTheme.shapes.extraLarge,
-        modifier = modifier.fillMaxWidth()
-    ) {
-        Column(
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.padding(16.dp)
-        ) {
-            Text(stringResource(Res.string.ai_settings_engine), style = MaterialTheme.typography.titleSmall)
-            Column {
-                Text(
-                    stringResource(Res.string.ai_settings_right_now),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                AnimatedContent(
-                    targetState = state.current,
-                    transitionSpec = {
-                        (slideInVertically { it / 2 } + fadeIn()) togetherWith (slideOutVertically { -it / 2 } + fadeOut())
-                    },
-                    label = "aiCurrentEngine",
-                ) { current ->
-                    Text(
-                        current ?: stringResource(Res.string.ai_settings_nothing_ready),
-                        style = MaterialTheme.typography.titleMedium,
-                    )
+private fun rememberSampleReveal(sample: AiTextState, scrollState: ScrollState): SampleReveal {
+    val reveal = remember { SampleReveal() }
+    // The page also scrolls behind the bottom bar
+    val covered = with(LocalDensity.current) { LocalNavHostPadding.current.calculateBottomPadding().toPx() }
+    if (reveal.active) {
+        LaunchedEffect(reveal, scrollState) {
+            scrollState.interactionSource.interactions.first { it is DragInteraction.Start }
+            reveal.active = false
+        }
+        LaunchedEffect(reveal, scrollState, covered) {
+            // The page gets longer a bit later than the card
+            snapshotFlow { reveal.size to scrollState.maxValue }.conflate().collect { (size, _) ->
+                try {
+                    reveal.requester.bringIntoView(Rect(0f, 0f, size.width.toFloat(), size.height + covered))
+                } catch (_: CancellationException) {
+                    // Also thrown when the page can't scroll that far yet
+                    currentCoroutineContext().ensureActive()
                 }
-            }
-
-            state.engines.forEach { engine ->
-                val local = engine.id == SummaryEngineId.Local
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(Modifier.weight(1f)) {
-                        Text(engine.name, style = MaterialTheme.typography.bodyLarge)
-                        if (local && localModel != null) state.localModel?.let { LocalModelSize(it) }
-                    }
-                    when (engine.status) {
-                        EngineStatus.Ready -> StatusLabel(stringResource(Res.string.ai_status_ready), good = true)
-                        EngineStatus.Unavailable -> StatusLabel(stringResource(Res.string.ai_status_unavailable), good = false)
-                        is EngineStatus.NeedsSetup -> StatusLabel(stringResource(Res.string.ai_status_setup), good = false)
-                    }
-                    if (local) localModelMenu?.invoke()
-                }
-                if (local) localModel?.invoke(engine.status == EngineStatus.Ready)
-            }
-
-            if (state.showPreference) {
-                Text(
-                    stringResource(Res.string.ai_settings_prefer),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val options = AiEnginePreference.entries
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    options.forEachIndexed { index, preference ->
-                        SegmentedButton(
-                            selected = state.preference == preference,
-                            onClick = { onPreference(preference) },
-                            enabled = state.enabled,
-                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        ) { Text(stringResource(preference.label())) }
-                    }
-                }
-                Text(
-                    stringResource(state.preference.description()),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
-            if (sample is AiTextState.Idle) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text(
-                        stringResource(Res.string.ai_try_hint),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.weight(1f)
-                    )
-                    Button(onClick = onTry, enabled = state.enabled) { Text(stringResource(Res.string.ai_try_run)) }
-                }
-            } else {
-                AiCard(
-                    label = stringResource(Res.string.ai_try_it),
-                    state = sample,
-                    onRetry = onTry,
-                    headerAction = {
-                        TextButton(onClick = onTry, enabled = state.enabled) { Text(stringResource(Res.string.ai_try_run)) }
-                    },
-                )
             }
         }
+        val finished = sample is AiTextState.Done || sample is AiTextState.Error
+        LaunchedEffect(finished) {
+            if (!finished) return@LaunchedEffect
+            // Until the last change of size has been animated
+            delay(1_000)
+            reveal.active = false
+        }
     }
-}
-
-@Composable
-private fun StatusLabel(text: String, good: Boolean) {
-    Surface(
-        color = if (good) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceContainerHighest,
-        contentColor = if (good) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.onSurfaceVariant,
-        shape = MaterialTheme.shapes.small,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
-    }
-}
-
-private fun AiEnginePreference.label() = when (this) {
-    AiEnginePreference.Automatic -> Res.string.ai_pref_automatic
-    AiEnginePreference.Nano -> Res.string.ai_pref_nano
-    AiEnginePreference.Gemma -> Res.string.ai_pref_gemma
-}
-
-private fun AiEnginePreference.description() = when (this) {
-    AiEnginePreference.Automatic -> Res.string.ai_pref_automatic_desc
-    AiEnginePreference.Nano -> Res.string.ai_pref_nano_desc
-    AiEnginePreference.Gemma -> Res.string.ai_pref_gemma_desc
+    return reveal
 }

@@ -1,14 +1,19 @@
 package com.programmersbox.kmpuiviews.domain.aitext
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.telemetry.events.AiTaskRun
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
+import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
@@ -17,9 +22,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.atomic.AtomicInteger
@@ -36,8 +44,11 @@ class DefaultAiTextTest {
         var status: EngineStatus = EngineStatus.Ready,
         override val onDevice: Boolean = true,
         private val deltas: List<String> = listOf("generated"),
+        private var traits: EngineTraits = EngineTraits(),
+        private val running: AiModelId? = AiModelId.Qwen3.takeIf { id == SummaryEngineId.Local },
     ) : SummaryEngine {
         var generateCalls = 0
+        var asked: Pair<String, String>? = null
         var collectThread: String? = null
         var statusThread: String? = null
         override suspend fun label() = id.name
@@ -45,9 +56,15 @@ class DefaultAiTextTest {
             statusThread = Thread.currentThread().name
             return status
         }
+        override suspend fun runs(model: AiModelId) = model == running
+        override suspend fun traits() = traits
+        override suspend fun userStarted() {
+            traits = traits.copy(waitsForTap = false)
+        }
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf()
         override fun generate(system: String, user: String): Flow<String> {
             generateCalls++
+            asked = system to user
             return flow {
                 collectThread = Thread.currentThread().name
                 deltas.forEach { emit(it) }
@@ -155,37 +172,120 @@ class DefaultAiTextTest {
     }
 
     @Test
-    fun `saved gemma or nano preference on desktop uses ollama`() = runTest {
-        listOf(AiEnginePreference.Gemma, AiEnginePreference.Nano).forEach { preference ->
-            val ai = DefaultAiText(
-                listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Ollama)),
-                null,
-                InMemoryAiSettings(preference = preference),
-                order = listOf(SummaryEngineId.Ollama),
-            )
-
-            assertEquals("Ollama", ai.engineFor(AiFeature.TrySample)?.label, preference.name)
-        }
-    }
-
-    @Test
-    fun `preferred engine not ready means none`() = runTest {
-        val ai = gated(
-            InMemoryAiSettings(preference = AiEnginePreference.Nano),
-            FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Local),
+    fun `picked model file on desktop still uses ollama`() = runTest {
+        val ai = DefaultAiText(
+            listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Ollama)),
+            null,
+            InMemoryAiSettings(pickedModel = AiModelId.Qwen3),
+            order = listOf(SummaryEngineId.Ollama),
         )
-        assertNull(ai.engineFor(AiFeature.Tldr))
+        assertEquals("Ollama", ai.engineFor(AiFeature.TrySample)?.label)
     }
 
     @Test
-    fun `preference gemma skips ready nano`() = runTest {
+    fun `picked local model runs before Nano`() = runTest {
+        val local = FakeEngine(SummaryEngineId.Local)
+        val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), local)
+        assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
+        local.status = EngineStatus.NeedsSetup("x")
+        assertEquals("Nano", ai.engineFor(AiFeature.Tldr)?.label)
+    }
+
+    @Test
+    fun `picked model that can't run does not skip Nano`() = runTest {
+        val own = FakeEngine(SummaryEngineId.Local, running = AiModelId.Own)
+        val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), own)
+        assertEquals("Nano", ai.engineFor(AiFeature.Tldr)?.label)
+    }
+
+    @Test
+    fun `long text skips Nano and uses the local model`() = runTest {
         val ai = gated(
-            InMemoryAiSettings(preference = AiEnginePreference.Gemma),
+            InMemoryAiSettings(pickedModel = AiModelId.Nano),
             FakeEngine(SummaryEngineId.Nano),
             FakeEngine(SummaryEngineId.Local),
         )
+        assertEquals("Nano", ai.engineFor(AiFeature.Proofread, 10)?.label)
+        assertEquals("Local", ai.engineFor(AiFeature.Proofread, AiTextPrompts.NANO_TEXT_LIMIT + 1)?.label)
+    }
+
+    @Test
+    fun `update summary is hidden for a model that failed the fact check`() = runTest {
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), local)
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        assertFailsWith<IllegalStateException> { ai.run(AiFeature.UpdateSummary, listOf(UpdateLine("a", "a", UpdateUnit.Chapters))).toList() }
         assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
+        assertEquals("Local", ai.engineFor(AiFeature.SuggestedListMoods)?.label)
+    }
+
+    /** Settings that never change, so availability ends when it stops asking. */
+    private fun fixed(picked: AiModelId?) = object : AiSettings by AlwaysOnAiSettings {
+        override val pickedModel = flowOf(picked)
+    }
+
+    @Test
+    fun `availability stops asking when only another model could help`() = runBlocking {
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = DefaultAiText(listOf(TemplateEngine(), local), null, settings = fixed(AiModelId.Qwen3), order = order)
+        val seen = withTimeout(5_000) { ai.availability(AiFeature.UpdateSummary, retry = 10.milliseconds).toList() }
+        assertEquals(listOf<AiEngineInfo?>(null), seen)
+    }
+
+    @Test
+    fun `availability asks again when another model is picked`() = runBlocking {
+        val settings = InMemoryAiSettings(pickedModel = AiModelId.Qwen3)
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = gated(settings, FakeEngine(SummaryEngineId.Nano), local)
+        withTimeout(5_000) {
+            // Only the pick can bring the second answer
+            ai.availability(AiFeature.UpdateSummary, retry = 1.days).first {
+                if (it == null) settings.setPickedModel(AiModelId.Nano)
+                it?.label == "Nano"
+            }
+        }
+        Unit
+    }
+
+    @Test
+    fun `availability keeps asking for a picked Nano while a model without facts stands in`() = runBlocking {
+        val nano = FakeEngine(SummaryEngineId.Nano, EngineStatus.NeedsSetup("download"))
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = DefaultAiText(listOf(TemplateEngine(), nano, local), null, settings = fixed(AiModelId.Nano), order = order)
+        val last = withTimeout(5_000) {
+            ai.availability(AiFeature.UpdateSummary, retry = 10.milliseconds)
+                .onEach { nano.status = EngineStatus.Ready }
+                .toList().last()
+        }
+        assertEquals("Nano", last?.label)
+    }
+
+    @Test
+    fun `automatic features wait for a tap after a crash`() = runTest {
+        val ai = aiText(FakeEngine(SummaryEngineId.Local, traits = EngineTraits(waitsForTap = true)))
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        assertNull(ai.engineFor(AiFeature.SuggestedListMoods))
+        assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
+    }
+
+    @Test
+    fun `automatic features wait even when Nano took over`() = runTest {
+        val local = FakeEngine(SummaryEngineId.Local, EngineStatus.NeedsSetup("off"), traits = EngineTraits(waitsForTap = true))
+        val ai = aiText(FakeEngine(SummaryEngineId.Nano), local)
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        ai.run(AiFeature.Tldr, "x").toList()
+        assertEquals("Nano", ai.engineFor(AiFeature.UpdateSummary)?.label)
+    }
+
+    @Test
+    fun `a tapped feature ends the wait`() = runTest {
+        val ai = aiText(FakeEngine(SummaryEngineId.Local, traits = EngineTraits(waitsForTap = true)))
+        // Asking what is available is not a tap
+        ai.engineFor(AiFeature.Tldr)
+        runCatching { ai.run(AiFeature.UpdateSummary, listOf(UpdateLine("a", "a", UpdateUnit.Chapters))).toList() }
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        ai.run(AiFeature.Tldr, "x").toList()
+        assertEquals("Local", ai.engineFor(AiFeature.UpdateSummary)?.label)
     }
 
     @Test
@@ -368,5 +468,21 @@ class DefaultAiTextTest {
             listOf("recap", "tldr", "proofread", "list_names", "list_description", "try_sample", "update_summary", "search_keywords", "mood_tags", "explain_error"),
             names,
         )
+    }
+
+    @Test
+    fun `the prompt follows the engine that answers, not the picked one`() = runTest {
+        val nano = FakeEngine(SummaryEngineId.Nano, status = EngineStatus.NeedsSetup("x"))
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(PromptStyle.Small))
+        val input = MoodInput("T", "D", listOf("dark"))
+
+        aiText(nano, local).run(AiFeature.MoodTags, input).toList()
+
+        assertEquals(
+            AiFeature.MoodTags.systemFor(PromptStyle.Small) to
+                    AiFeature.MoodTags.userPromptFor(PromptStyle.Small, input, AiFeature.MoodTags.prepare(input)),
+            local.asked,
+        )
+        assertNull(nano.asked)
     }
 }

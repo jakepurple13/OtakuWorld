@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.di
 
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModelFiles
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
 import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
 import com.programmersbox.kmpuiviews.ollama.DefaultOllamaModels
 import com.programmersbox.kmpuiviews.ollama.installOllamaTimeouts
@@ -153,6 +155,11 @@ actual fun platformModule(): Module = module {
     factory<TranslationModelHandler> { TranslationModelHandlerImpl() }
     single { OllamaSummaryEngine(get(), get()) } bind SummaryEngine::class
     single<OllamaModels> { DefaultOllamaModels(get(), get()) }
+    // Left by the versions that could run a model file. Nothing uses them now.
+    single<UnusedModels> {
+        val dataDir = File(get<AppDirs>().getUserDataDir())
+        UnusedModelFiles(listOf(File(dataDir, "models"), File(dataDir, "models-cache")), inUse = { emptySet() })
+    }
     single<DesktopNotifier> { NucleusDesktopNotifier() }
     singleOf(::AboutLibraryBuilder)
 

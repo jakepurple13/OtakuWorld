@@ -54,7 +54,50 @@ ten app prompts per column.
 
 - 1.7B follows instructions for moods and list names. 0.6B returned up to 14 moods and repeated titles.
 - 1.7B still got facts wrong in the update summary and daily overview on the GPU.
-- Reworded prompts fixed those facts for 1.7B on a Mac CPU (two runs). They are untested on a phone.
+- Reworded prompts fixed those facts for 1.7B on a Mac CPU (two runs). On the phone they
+  were not enough, see the release check below.
+
+## Phone check of the finished app
+
+Nothing A001, Android 16, 2026-12-23, MangaWorld noFirebase debug at 2e982df21. This is a different run from the
+one above, so the numbers differ.
+
+| | Load | First word | Full "Try it" answer | Peak memory | Weight cache |
+|---|---|---|---|---|---|
+| Qwen3, fast mode | about 9 s | 2 to 4 s when loaded | about 19 s from cold | 2.39 to 2.49 GB | 865 MB |
+| Qwen3, slower mode | part of the first word | 18 to 20 s from cold | about 50 s | 2.49 GB | 974 MB |
+| Qwen3 Light, slower mode | 3 to 4 s | not noted | about 9 s from cold | 1.68 GB | 339 MB |
+| Own file (0.8B), slower mode | about 3 s | not noted | about 10 s | 1.77 GB | not noted |
+
+LiteRT-LM writes the weight cache next to the model. Qwen3 takes 1.84 GB with the cache of fast mode, and took
+2.82 GB with both caches. The app now counts the cache in its space check and deletes the cache of the mode a model
+no longer uses.
+
+### Release check of facts
+
+2026-12-23, same phone. Five sample days and five sample update sets per model, one wrong fact fails an answer.
+
+| | Wrong answers | Failed samples | Time per answer |
+|---|---|---|---|
+| Qwen3, fast mode | 3 of 10 | day 4, updates 3, updates 4 | 3.6 to 22.3 s |
+| Qwen3 Light, slower mode | 8 of 10 | all but day 2 and updates 3 | 1.5 to 9 s |
+
+- Both fail, so both use the numbers-only daily overview and hide the update summary.
+- Two more samples with anime: each model got the day wrong and the updates right.
+- Qwen3 gave the same text, letter for letter, in a second run. Qwen3 Light ran once.
+- Updates 4 has a single update, which the app never sends to a model. Without it, Qwen3 still fails.
+- Moods worked, but the app dropped some because of an "and" or a full stop. That is fixed.
+- List names were poor with both models for a list of sports manga.
+
+### Not tested
+
+- Mobile data (the phone had no SIM), and too little storage for the weight cache.
+- A real low-memory kill, and the notice that suggests Qwen3 Light after it.
+- An automatic AI feature after a crash. Only the stored flag was checked.
+- Picking a file by hand, and Cancel in the download notification.
+- A phone with Gemini Nano, AnimeWorld, NovelWorld, and a release build while it runs.
+- A backup from a real older version, and an app update that clears a turned-off model.
+- The fixes made after this check.
 
 ## Android
 
@@ -113,7 +156,7 @@ until a model is ready. The "Summary engine" row under Daily overview goes away.
 ### Downloads
 
 - WorkManager job with a progress notification, so it survives leaving the app.
-- Resumes a partial file. Checks free space first, then SHA-256, then loads the model once.
+- Resumes a partial file. Checks free space first (rest of the download, weight cache and reserve), then SHA-256, then loads the model once.
 - On a metered connection, confirm first and show the size.
 - Uses its own staging folder, never listed as a model. The importer deletes its `.import` folder on every start and
   after every import, which would destroy a partial download.

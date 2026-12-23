@@ -24,6 +24,8 @@ interface InAppNotifier {
         action: String? = null,
         key: String? = null,
         durationMillis: Long? = null,
+        /** Shows all of the text instead of one line each. */
+        fullText: Boolean = false,
         onAction: suspend () -> Unit = {},
     ): BannerId
 

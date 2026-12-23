@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -34,7 +35,8 @@ class ModelImporterTest {
     private fun importer(
         verify: suspend (File) -> Unit = {},
         space: Long = Long.MAX_VALUE,
-    ) = ModelImporter(models, cache, scope, verify, usableSpace = { space })
+        install: suspend (File) -> Unit = { file -> file.renameTo(File(models, file.name)) },
+    ) = ModelImporter(models, cache, scope, verify, install, usableSpace = { space })
 
     /** [n] bytes of a model file: the LITERTLM header, then filler. */
     private fun bytes(n: Int) = ByteArray(n) { (it % 251).toByte() }.also { "LITERTLM".encodeToByteArray().copyInto(it) }
@@ -66,7 +68,7 @@ class ModelImporterTest {
     @Test
     fun `wrong extension fails NotAModel without writing`() {
         val i = importer()
-        i.import("model.task", 10, source(bytes(10)), replacing = null)
+        i.import("model.task", 10, source(bytes(10)))
         assertEquals(ImportState.Failed(ImportError.NotAModel), i.state.value)
         assertTrue(models.listFiles().isNullOrEmpty())
     }
@@ -77,7 +79,7 @@ class ModelImporterTest {
         var verified = false
         val i = importer(verify = { verified = true })
         val data = ByteArray(5000) { 7 }
-        i.import("m.litertlm", data.size.toLong(), source(data), replacing = null)
+        i.import("m.litertlm", data.size.toLong(), source(data))
         assertEquals(ImportState.Failed(ImportError.NotAModel), i.awaitEnd())
         assertFalse(verified)
         assertFalse(File(models, "m.litertlm").exists())
@@ -97,7 +99,7 @@ class ModelImporterTest {
     @Test
     fun `no space fails NoSpace with numbers`() {
         val i = importer(space = 50)
-        i.import("m.litertlm", 10, source(bytes(10)), replacing = null)
+        i.import("m.litertlm", 10, source(bytes(10)))
         val failed = assertIs<ImportState.Failed>(i.state.value)
         assertEquals(ImportError.NoSpace(needed = 10 + ModelImporter.HEADROOM_BYTES, available = 50), failed.reason)
     }
@@ -107,7 +109,7 @@ class ModelImporterTest {
         var verified: File? = null
         val i = importer(verify = { verified = it; assertTrue(it.exists()) })
         val data = bytes(5000)
-        i.import("Gemma.LITERTLM", data.size.toLong(), source(data), replacing = null)
+        i.import("Gemma.LITERTLM", data.size.toLong(), source(data))
         assertEquals(ImportState.Idle, i.awaitEnd())
         val out = File(models, "Gemma.LITERTLM")
         // Checked in the staging folder, before it appears in the models folder
@@ -121,7 +123,7 @@ class ModelImporterTest {
         val gate = CompletableDeferred<Unit>()
         val i = importer()
         val data = bytes(5000)
-        i.import("m.litertlm", data.size.toLong(), source(data, gate), replacing = null)
+        i.import("m.litertlm", data.size.toLong(), source(data, gate))
         val copying = withTimeout(5_000) {
             i.state.first { it is ImportState.Copying && it.copied > 0 } as ImportState.Copying
         }
@@ -135,7 +137,7 @@ class ModelImporterTest {
     fun `cancel deletes part and returns Idle`() = runBlocking {
         val gate = CompletableDeferred<Unit>()
         val i = importer()
-        i.import("m.litertlm", 5000, source(bytes(5000), gate), replacing = null)
+        i.import("m.litertlm", 5000, source(bytes(5000), gate))
         withTimeout(5_000) { i.state.first { it is ImportState.Copying && it.copied > 0 } }
         i.cancel()
         gate.complete(Unit)
@@ -145,11 +147,11 @@ class ModelImporterTest {
     }
 
     @Test
-    fun `failed verify deletes the copy and keeps the replaced file`() {
+    fun `failed verify deletes the copy and keeps the old file`() {
         models.mkdirs()
         val old = File(models, "old.litertlm").apply { writeText("old") }
         val i = importer(verify = { error("bad model") })
-        i.import("new.litertlm", 10, source(bytes(10)), replacing = "old.litertlm")
+        i.import("new.litertlm", 10, source(bytes(10)))
         assertEquals(ImportState.Failed(ImportError.WontLoad("bad model")), i.awaitEnd())
         assertFalse(File(models, "new.litertlm").exists())
         assertTrue(old.exists())
@@ -157,14 +159,12 @@ class ModelImporterTest {
     }
 
     @Test
-    fun `successful replace deletes the old file`() {
-        models.mkdirs()
-        val old = File(models, "old.litertlm").apply { writeText("old") }
-        val i = importer()
-        i.import("new.litertlm", 10, source(bytes(10)), replacing = "old.litertlm")
+    fun `passed file is installed from the staging folder`() {
+        var installed: File? = null
+        val i = importer(install = { installed = it })
+        i.import("new.litertlm", 10, source(bytes(10)))
         assertEquals(ImportState.Idle, i.awaitEnd())
-        assertFalse(old.exists())
-        assertTrue(File(models, "new.litertlm").exists())
+        assertEquals(File(models, "${ModelImporter.STAGING_DIR}/new.litertlm"), installed)
     }
 
     @Test
@@ -172,14 +172,14 @@ class ModelImporterTest {
         models.mkdirs()
         val existing = File(models, "m.litertlm").apply { writeText("old") }
         val failing = importer(verify = { error("nope") })
-        failing.import("m.litertlm", 10, source(bytes(10)), replacing = "m.litertlm")
+        failing.import("m.litertlm", 10, source(bytes(10)))
         assertIs<ImportState.Failed>(failing.awaitEnd())
         assertEquals("old", existing.readText())
         assertTrue(partFiles().isEmpty())
 
         val data = bytes(10)
         val passing = importer()
-        passing.import("m.litertlm", 10, source(data), replacing = "m.litertlm")
+        passing.import("m.litertlm", 10, source(data))
         assertEquals(ImportState.Idle, passing.awaitEnd())
         assertTrue(existing.readBytes().contentEquals(data))
         assertTrue(partFiles().isEmpty())
@@ -192,29 +192,45 @@ class ModelImporterTest {
         val stale = File(cache, "m.litertlm.xnnpack_cache").apply { writeText("old weights") }
         var sawStale = true
         val i = importer(verify = { sawStale = stale.exists() })
-        i.import("m.litertlm", 10, source(bytes(10)), replacing = "m.litertlm")
+        i.import("m.litertlm", 10, source(bytes(10)))
         assertEquals(ImportState.Idle, i.awaitEnd())
         assertFalse(sawStale)
+    }
+
+    @Test
+    fun `cancelled check deletes the weight cache it wrote`() = runBlocking {
+        val written = File(cache, "m.litertlm_1_10.xnnpack_cache")
+        val checking = CompletableDeferred<Unit>()
+        val i = importer(verify = { cache.mkdirs(); written.writeText("half"); checking.complete(Unit); awaitCancellation() })
+        i.import("m.litertlm", 10, source(bytes(10)))
+        withTimeout(5_000) { checking.await() }
+        i.cancel()
+        assertEquals(ImportState.Idle, i.awaitEnd())
+        assertFalse(written.exists())
+    }
+
+    @Test
+    fun `import that ended the app leaves no weight cache behind`() {
+        val staging = File(models, ModelImporter.STAGING_DIR).apply { mkdirs() }
+        File(staging, "m.litertlm").writeText("checked")
+        cache.mkdirs()
+        val written = File(cache, "m.litertlm_1_7.xnnpack_cache").apply { writeText("half") }
+        val other = File(cache, "own.litertlm_1_7.xnnpack_cache").apply { writeText("x") }
+        val i = importer()
+        // An import waits for the cleanup
+        i.import("new.litertlm", 10, source(bytes(10)))
+        assertEquals(ImportState.Idle, i.awaitEnd())
+        assertFalse(written.exists())
+        assertTrue(other.exists())
+        assertTrue(File(models, "new.litertlm").exists())
     }
 
     @Test
     fun `failed check deletes the weight cache it wrote`() {
         val written = File(cache, "m.litertlm.xnnpack_cache")
         val i = importer(verify = { cache.mkdirs(); written.writeText("new weights"); error("bad") })
-        i.import("m.litertlm", 10, source(bytes(10)), replacing = null)
+        i.import("m.litertlm", 10, source(bytes(10)))
         assertIs<ImportState.Failed>(i.awaitEnd())
         assertFalse(written.exists())
-    }
-
-    @Test
-    fun `remove deletes model and its cache files`() {
-        models.mkdirs(); cache.mkdirs()
-        val model = File(models, "m.litertlm").apply { writeText("x") }
-        val c1 = File(cache, "m.litertlm.xnnpack_cache_abc").apply { writeText("x") }
-        val other = File(cache, "other.litertlm.xnnpack_cache").apply { writeText("x") }
-        importer().remove("m.litertlm")
-        assertFalse(model.exists())
-        assertFalse(c1.exists())
-        assertTrue(other.exists())
     }
 }

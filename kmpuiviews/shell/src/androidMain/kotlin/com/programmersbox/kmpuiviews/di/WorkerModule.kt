@@ -9,6 +9,7 @@ import com.programmersbox.kmpuiviews.workers.DownloadAndInstallWorker
 import com.programmersbox.kmpuiviews.workers.DownloadWorker
 import com.programmersbox.kmpuiviews.workers.InstallWorker
 import com.programmersbox.kmpuiviews.workers.LocalToCloudSyncWorker
+import com.programmersbox.kmpuiviews.workers.ModelDownloadWorker
 import com.programmersbox.kmpuiviews.workers.NotifySingleWorker
 import com.programmersbox.kmpuiviews.workers.ReleaseNotesWorker
 import com.programmersbox.kmpuiviews.workers.RestoreWorker
@@ -32,4 +33,5 @@ fun Module.kmpWorkers() {
     workerOf(::BackupWorker)
     workerOf(::RestoreWorker)
     workerOf(::DailyOverviewWorker)
+    workerOf(::ModelDownloadWorker)
 }

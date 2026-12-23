@@ -1,11 +1,27 @@
 package com.programmersbox.kmpuiviews.dailyoverview
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
+import com.programmersbox.kmpuiviews.domain.aimodel.ExitKind
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmSession
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelFileMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
+import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
+import com.programmersbox.kmpuiviews.domain.aimodel.Stage
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryPrompt
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
+import kotlinx.datetime.LocalDate
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
+import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
+import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
@@ -18,76 +34,94 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 
 class LocalEngineTest {
-    private val modelsDir = createTempDirectory("models").toFile()
+    private val root = createTempDirectory("models").toFile()
+    private val modelsDir = File(root, "models").apply { mkdirs() }
     private val opened = mutableListOf<Pair<File, Boolean>>()
+    private val dataStore = createTestDataStoreHandling()
 
     @AfterTest
     fun tearDown() {
-        modelsDir.deleteRecursively()
+        root.deleteRecursively()
     }
 
-    private fun TestScope.engine(dir: File = modelsDir) = LocalEngine(
-        dir,
-        LocalModelRunner(
-            object : LlmRuntime {
-                override suspend fun open(file: File, fast: Boolean): LlmSession {
-                    opened += file to fast
-                    return object : LlmSession {
-                        override fun generate(system: String, user: String): Flow<String> = flowOf(system, user)
-                        override suspend fun close() = Unit
+    private fun health() = ModelHealthStore(File(root, "health"), { _, _ -> ExitKind.Crash }, versionCode = 1, pid = 1, now = { 0 })
+
+    private fun TestScope.engine(health: ModelHealthStore = health()) = LocalEngine(
+        LocalModels(
+            modelsDir = modelsDir,
+            cacheDir = File(root, "cache"),
+            dataStore = dataStore,
+            health = health,
+            notices = AiNotices(dataStore),
+            runner = LocalModelRunner(
+                object : LlmRuntime {
+                    override suspend fun open(file: File, fast: Boolean): LlmSession {
+                        opened += file to fast
+                        return object : LlmSession {
+                            override fun generate(system: String, user: String): Flow<String> = flowOf(system, user)
+                            override suspend fun close() = Unit
+                        }
                     }
-                }
-            },
-            backgroundScope,
-        ),
+                },
+                backgroundScope,
+            ),
+            oldFiles = ModelFileMigration(modelsDir, File(root, "cache"), dataStore, AiNotices(dataStore), runsLocalModels = true),
+            moveSettings = {},
+            nanoReady = { false },
+            runsLocalModels = true,
+        )
     )
 
-    private fun model(name: String, modified: Long) = File(modelsDir, name).apply {
+    private fun model(name: String) = File(modelsDir, name).apply {
         parentFile.mkdirs()
         writeText("x")
-        setLastModified(modified)
     }
 
     @Test
     fun `no file asks for setup`() = runTest {
         assertIs<EngineStatus.NeedsSetup>(engine().status())
-        assertIs<EngineStatus.NeedsSetup>(engine(File(modelsDir, "missing")).status())
-        assertNull(engine().currentFile())
+        assertEquals(EngineTraits(), engine().traits())
     }
 
     @Test
-    fun `newest file is used`() = runTest {
-        model("old.litertlm", 1_000)
-        val newest = model("Qwen3-0.6B.litertlm", 3_000)
-        model("older.litertlm", 2_000)
-        model("newer.bin", 4_000)
+    fun `imported file is used as the own model`() = runTest {
+        val file = model("Phi-4.litertlm")
         val engine = engine()
 
         assertEquals(EngineStatus.Ready, engine.status())
-        assertEquals(newest, engine.currentFile())
-        assertEquals("Qwen3 0.6B", engine.shortName())
+        assertEquals("Phi 4", engine.shortName())
+        assertEquals(EngineTraits(PromptStyle.Small, factsChecked = true), engine.traits())
         assertEquals(listOf("S", "U"), engine.generate("S", "U").toList())
-        assertEquals(listOf(newest to false), opened)
+        assertEquals(listOf(file to false), opened)
     }
 
     @Test
-    fun `files inside dot import are ignored`() = runTest {
-        model(".import/half.litertlm", 1_000)
+    fun `offered models have their own name and traits`() = runTest {
+        health().passed(AiModelId.Qwen3, RunMode.Fast)
+        health().passed(AiModelId.Qwen3Light, RunMode.Slow)
+        model("catalog/${ModelCatalog.qwen3.fileName}")
+        model("catalog/${ModelCatalog.qwen3Light.fileName}")
+        val engine = engine()
 
-        assertIs<EngineStatus.NeedsSetup>(engine().status())
+        assertEquals("Qwen3", engine.shortName())
+        assertEquals(EngineTraits(PromptStyle.Qwen3, factsChecked = false), engine.traits())
+        dataStore.aiModel.set("Qwen3Light")
+        assertEquals("Qwen3 Light", engine.shortName())
+        assertEquals(EngineTraits(PromptStyle.Small, factsChecked = false), engine.traits())
     }
 
     @Test
-    fun `verify loads the given file in slower mode`() = runTest {
-        model("current.litertlm", 1_000)
-        val staged = model(".import/new.litertlm", 2_000)
+    fun `turned off own file waits`() = runTest {
+        model("mine.litertlm")
+        health().begin(AiModelId.Own, RunMode.Slow, Stage.Use)
+        val engine = engine()
 
-        engine().verify(staged)
-
-        assertEquals(listOf(staged to false), opened)
+        assertIs<EngineStatus.NeedsSetup>(engine.status())
+        assertEquals(true, engine.traits().waitsForTap)
+        engine.userStarted()
+        assertEquals(false, engine.traits().waitsForTap)
     }
 
     @Test
@@ -98,5 +132,16 @@ class LocalEngineTest {
 
         assertEquals(SummaryEngineId.Local, summary.engine)
         assertEquals(cached, Json.encodeToString(DailySummary.serializer(), summary))
+    }
+
+    @Test
+    fun `daily overview uses the plain prompt`() = runTest {
+        model("mine.litertlm")
+        val facts = DailyFacts(LocalDate(2026, 12, 22), UpdateUnit.Chapters, 3, emptyList(), List(24) { 0 }, emptyList(), emptyList())
+
+        assertEquals(
+            listOf(SummaryPrompt.plainSystem(facts.unit), SummaryPrompt.plainUser(facts)),
+            engine().summarize(facts).toList(),
+        )
     }
 }

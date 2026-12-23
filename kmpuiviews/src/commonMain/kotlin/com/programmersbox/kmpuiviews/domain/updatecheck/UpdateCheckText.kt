@@ -30,6 +30,12 @@ import kotlin.math.max
 /** What a source calls its units; only changes notification wording. */
 enum class UpdateUnit { Chapters, Episodes }
 
+/** The unit's English word, for AI prompts. */
+internal fun UpdateUnit.plural() = when (this) {
+    UpdateUnit.Chapters -> "chapters"
+    UpdateUnit.Episodes -> "episodes"
+}
+
 suspend fun updateTitle(title: String, count: Int, unit: UpdateUnit): String = getPluralString(
     when (unit) {
         UpdateUnit.Chapters -> Res.plurals.uc_title_chapters

@@ -21,6 +21,8 @@ data class Banner(
     val fraction: Float?,
     val durationMillis: Long?,
     val onAction: suspend () -> Unit,
+    /** Shows all of the text, with the action below it. */
+    val fullText: Boolean = false,
 )
 
 object BannerDefaults {

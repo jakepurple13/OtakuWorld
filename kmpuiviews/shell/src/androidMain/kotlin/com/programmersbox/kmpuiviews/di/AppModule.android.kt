@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.di
 
 import android.content.Context
+import android.os.Process
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.WorkManager
 import com.programmersbox.telemetry.events.ExtensionUninstalled
 import com.programmersbox.telemetry.events.ExtensionUpdated
@@ -36,15 +38,33 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.ImageModifier
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import com.programmersbox.kmpuiviews.workers.WorkManagerDailyOverviewScheduler
+import com.programmersbox.kmpuiviews.workers.WorkManagerModelDownloads
 import com.programmersbox.kmpuiviews.workers.UpdateNotification
 import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
 import com.programmersbox.kmpuiviews.workers.kmpWorkerDisplays
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.AndroidExitReasons
+import com.programmersbox.kmpuiviews.domain.aimodel.DefaultModelPickerActions
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloader
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloads
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelFileMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModelFiles
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
+import com.programmersbox.kmpuiviews.domain.aimodel.androidDeviceSpecs
+import com.programmersbox.kmpuiviews.domain.aimodel.installModelDownloadTimeouts
 import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.LocalModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.PlatformModelImports
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -55,7 +75,6 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
-import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
 
 actual fun platformModule(): Module = module {
@@ -121,21 +140,94 @@ actual fun platformModule(): Module = module {
     single<NanoTools> { MlKitNanoTools(androidContext(), get()) }
     singleOf(::NanoEngine) { bind<SummaryEngine>() }
     single { LocalModelRunner(LiteRtRuntime(androidContext()), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
-    single { LocalEngine(File(androidContext().filesDir, "models"), get()) } withOptions {
-        bind<SummaryEngine>()
-        bind<LocalModel>()
+    single {
+        ModelHealthStore(
+            // Not backed up: what crashes this phone says nothing about the next one
+            dir = File(androidContext().noBackupFilesDir, "ai-health"),
+            exits = AndroidExitReasons(androidContext()),
+            versionCode = PackageInfoCompat.getLongVersionCode(
+                androidContext().packageManager.getPackageInfo(androidContext().packageName, 0)
+            ),
+            pid = Process.myPid(),
+            now = System::currentTimeMillis,
+        )
     }
+    single {
+        ModelFileMigration(
+            modelsDir = File(androidContext().filesDir, "models"),
+            cacheDir = File(androidContext().cacheDir, "models"),
+            dataStore = get(),
+            notices = get(),
+            runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+        )
+    }
+    single {
+        val nano = get<NanoEngine>()
+        val settings = get<AiSettingsMigration>()
+        LocalModels(
+            modelsDir = File(androidContext().filesDir, "models"),
+            // Where LiteRtRuntime writes the weight cache
+            cacheDir = File(androidContext().cacheDir, "models"),
+            dataStore = get(),
+            health = get(),
+            notices = get(),
+            runner = get(),
+            oldFiles = get(),
+            moveSettings = settings::ensureRun,
+            nanoReady = nano::isReady,
+            runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+        )
+    }
+    single { ModelChoiceMigration(get<LocalModels>()::restored) }
+    single<UnusedModels> {
+        UnusedModelFiles(
+            dirs = listOf(File(androidContext().filesDir, "models"), File(androidContext().cacheDir, "models")),
+            inUse = get<LocalModels>()::filesInUse,
+            changes = get<LocalModels>().fileChanges,
+        )
+    }
+    singleOf(::LocalEngine) { bind<SummaryEngine>() }
     single {
         ModelImporter(
             modelsDir = File(androidContext().filesDir, "models"),
             // Where LiteRtRuntime writes the weight cache
             cacheDir = File(androidContext().cacheDir, "models"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            verify = get<LocalModel>()::verify,
+            verify = { get<LocalModels>().check(AiModelId.Own, it, RunMode.Slow) },
+            install = get<LocalModels>()::install,
             analytics = get(),
         )
     }
-    single<ModelImports> { PlatformModelImports(get(), get()) }
+    single<ModelImports> { PlatformModelImports(get()) }
+    single {
+        ModelDownloader(
+            http = HttpClient(OkHttp) { installModelDownloadTimeouts() },
+            modelsDir = File(androidContext().filesDir, "models"),
+            models = get(),
+            health = get(),
+        )
+    }
+    single<ModelDownloads> {
+        WorkManagerModelDownloads(
+            context = androidContext(),
+            downloader = get(),
+            dismissedDir = File(androidContext().filesDir, "models/${ModelDownloader.DOWNLOAD_DIR}"),
+            runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
+    }
+    single<ModelPickerActions> {
+        DefaultModelPickerActions(
+            models = get(),
+            health = get(),
+            downloads = get(),
+            imports = get(),
+            settings = get(),
+            engines = getAll(),
+            device = androidDeviceSpecs(androidContext()),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
+    }
     single<DailyOverviewScheduler> { WorkManagerDailyOverviewScheduler(get()) }
     single { WorkRunWatcher(WorkManager.getInstance(get<Context>()), get(), get()) }
     kmpWorkers()

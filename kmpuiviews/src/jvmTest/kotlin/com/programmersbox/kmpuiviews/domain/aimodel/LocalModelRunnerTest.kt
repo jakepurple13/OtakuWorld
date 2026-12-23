@@ -29,7 +29,7 @@ class LocalModelRunnerTest {
     private fun TestScope.runner() = LocalModelRunner(runtime, backgroundScope).apply { setBackground(false) }
 
     private fun LocalModelRunner.ask(file: File = a, fast: Boolean = false, onSlowFallback: suspend () -> Unit = {}) =
-        generate(file, fast, "system", "user", onSlowFallback)
+        generate(file, fast, "system", "user", onLoad = { if (fast && !it) onSlowFallback() })
 
     @Test
     fun `second answer within 60 seconds reuses the session`() = runTest {
@@ -259,6 +259,58 @@ class LocalModelRunnerTest {
         runtime.reply = { _, _ -> flow { throw IOException("OpenCL") } }
         assertFailsWith<IOException> { runner().check(a, fast = true) }
         assertEquals(listOf("open a fast", "close a fast"), runtime.events)
+    }
+
+    @Test
+    fun `each load is announced and a loaded session is not`() = runTest {
+        val seen = mutableListOf<String>()
+        runtime.onOpen = { _, fast -> if (fast) throw IOException("no OpenCL") }
+        val runner = runner()
+        fun answer(fast: Boolean) =
+            runner.generate(a, fast, "s", "u", onLoad = { seen += "load $it" }, onSettled = { seen += "settled $it" })
+        answer(fast = true).toList()
+        answer(fast = false).toList()
+        assertEquals(listOf("load true", "load false", "settled true", "settled true"), seen)
+    }
+
+    @Test
+    fun `failed answer settles after the model is unloaded`() = runTest {
+        var before: List<String>? = null
+        runtime.reply = { _, _ -> flow { throw IOException("lost") } }
+        assertFailsWith<IOException> {
+            runner().generate(a, false, "s", "u", onSettled = { answered ->
+                assertEquals(false, answered)
+                before = runtime.events.toList()
+            }).toList()
+        }
+        assertEquals(listOf("open a", "close a"), before)
+    }
+
+    @Test
+    fun `reply without text is not an answer`() = runTest {
+        val seen = mutableListOf<Boolean>()
+        val runner = runner()
+        listOf(flowOf(), flowOf("", " \n"), flowOf(" ", "ok")).forEach { reply ->
+            runtime.reply = { _, _ -> reply }
+            runner.generate(a, false, "s", "u", onSettled = { seen += it }).toList()
+        }
+        assertEquals(listOf(false, false, true), seen)
+    }
+
+    @Test
+    fun `replacing a file drops its session and holds back the next answer`() = runTest {
+        val runner = runner()
+        runner.ask().toList()
+        val gate = CompletableDeferred<Unit>()
+        val replacing = launch { runner.whileUnloaded { gate.await() } }
+        delay(1.seconds)
+        val next = launch { runner.ask().toList() }
+        delay(1.seconds)
+        assertEquals(listOf("open a", "close a"), runtime.events)
+        gate.complete(Unit)
+        replacing.join()
+        next.join()
+        assertEquals(listOf("open a", "close a", "open a"), runtime.events)
     }
 
     private class FakeRuntime : LlmRuntime {

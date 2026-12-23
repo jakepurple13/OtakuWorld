@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and higher. Keep in step with backup_rules.xml. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- AI models: far over the 25 MB limit, which would stop the backup of the whole app -->
+        <exclude domain="file" path="models/" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="models/" />
+    </device-transfer>
+</data-extraction-rules>

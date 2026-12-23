@@ -11,6 +11,7 @@ import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmSession
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -40,7 +41,7 @@ class LiteRtRuntime(private val context: Context) : LlmRuntime {
             return withContext(owner) {
                 // LiteRT can't create this folder itself. Without it the weight cache can't be written, so
                 // every load keeps the repacked weights in RAM and low-memory phones kill the app.
-                val cacheDir = File(context.cacheDir, "models").apply { mkdirs() }
+                val cacheDir = LocalModels.cacheDirOf(file, File(context.cacheDir, "models")).apply { mkdirs() }
                 val engine = Engine(
                     EngineConfig(
                         modelPath = file.path,

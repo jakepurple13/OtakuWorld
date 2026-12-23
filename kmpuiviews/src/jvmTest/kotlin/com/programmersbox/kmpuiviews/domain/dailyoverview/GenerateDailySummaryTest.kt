@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
@@ -15,6 +16,7 @@ class GenerateDailySummaryTest {
     private class FakeEngine(
         override val id: SummaryEngineId = SummaryEngineId.Local,
         private val fail: Boolean = false,
+        private var traits: EngineTraits = EngineTraits(),
     ) : SummaryEngine {
         var calls = 0
         var statusCalls = 0
@@ -23,6 +25,11 @@ class GenerateDailySummaryTest {
         override suspend fun status(): EngineStatus {
             statusCalls++
             return EngineStatus.Ready
+        }
+        override suspend fun runs(model: AiModelId) = id == SummaryEngineId.Local && model == AiModelId.Qwen3
+        override suspend fun traits() = traits
+        override suspend fun userStarted() {
+            traits = traits.copy(waitsForTap = false)
         }
         override fun generate(system: String, user: String): Flow<String> = error("unused")
         override fun summarize(facts: DailyFacts): Flow<String> = flow {
@@ -34,7 +41,8 @@ class GenerateDailySummaryTest {
     }
 
     private val day = LocalDate(2026, 11, 10)
-    private val settings = DailyOverviewSettings(createTestDataStoreHandling())
+    private val order = listOf(SummaryEngineId.Local)
+    private val settings = DailyOverviewSettings(createTestDataStoreHandling(), platformOrder = order)
     private val template = TemplateEngine()
 
     private fun facts(date: LocalDate = day, reads: Int = 3) = DailyFacts(
@@ -48,7 +56,7 @@ class GenerateDailySummaryTest {
     )
 
     private fun resolver(engine: SummaryEngine) =
-        EngineResolver(listOf(template, engine), listOf(SummaryEngineId.Local))
+        EngineResolver(listOf(template, engine))
 
     private suspend fun run(engine: FakeEngine, facts: DailyFacts = facts(), bypass: Boolean = false) =
         generateDailySummary(facts, resolver(engine), settings, template, bypass)
@@ -104,8 +112,43 @@ class GenerateDailySummaryTest {
     }
 
     @Test
+    fun `daily overview is numbers only for a model that failed the fact check`() = runTest {
+        val engine = FakeEngine(traits = EngineTraits(factsChecked = false))
+        // Not even a tap makes it state facts
+        listOf(false, true).forEach { tapped ->
+            assertEquals(SummaryEngineId.Template, run(engine, bypass = tapped).engine)
+        }
+        assertEquals(0, engine.calls)
+        assertNull(settings.cached())
+    }
+
+    @Test
+    fun `daily overview is numbers only while waiting for a tap`() = runTest {
+        val engine = FakeEngine(traits = EngineTraits(waitsForTap = true))
+        assertEquals(SummaryEngineId.Template, run(engine).engine)
+        assertEquals(0, engine.calls)
+        assertNull(settings.cached())
+
+        assertEquals("Hello world", run(engine, bypass = true).text)
+        assertEquals("Hello world", settings.cached()?.text)
+    }
+
+    @Test
+    fun `daily overview uses the picked model file before Nano`() = runTest {
+        val resolver = EngineResolver(listOf(template, FakeEngine(SummaryEngineId.Nano), FakeEngine()))
+        suspend fun engine(picked: AiModelId?) = DailyOverviewSettings(
+            createTestDataStoreHandling(),
+            InMemoryAiSettings(pickedModel = picked),
+            listOf(SummaryEngineId.Nano, SummaryEngineId.Local),
+        ).engine(resolver).id
+        assertEquals(SummaryEngineId.Local, engine(AiModelId.Qwen3))
+        assertEquals(SummaryEngineId.Nano, engine(AiModelId.Own))
+        assertEquals(SummaryEngineId.Nano, engine(null))
+    }
+
+    @Test
     fun `Template resolution is not cached`() = runTest {
-        val settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false))
+        val settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false), order)
         val engine = FakeEngine()
         val summary = generateDailySummary(facts(), resolver(engine), settings, template, bypassCache = false)
         assertEquals(SummaryEngineId.Template, summary.engine)
@@ -116,7 +159,7 @@ class GenerateDailySummaryTest {
     @Test
     fun `cached ai summary is ignored once ai is off`() = runTest {
         val handling = createTestDataStoreHandling()
-        val off = DailyOverviewSettings(handling, InMemoryAiSettings(enabled = false))
+        val off = DailyOverviewSettings(handling, InMemoryAiSettings(enabled = false), order)
         off.cache(DailySummary(day, SummaryEngineId.Local, "AI text"))
         val engine = FakeEngine()
         val summary = generateDailySummary(facts(), resolver(engine), off, template, bypassCache = false)
@@ -127,7 +170,7 @@ class GenerateDailySummaryTest {
     @Test
     fun `cached numbers only summary is still used with ai off`() = runTest {
         val handling = createTestDataStoreHandling()
-        val off = DailyOverviewSettings(handling, InMemoryAiSettings(enabled = false))
+        val off = DailyOverviewSettings(handling, InMemoryAiSettings(enabled = false), order)
         off.cache(DailySummary(day, SummaryEngineId.Template, "Cached numbers"))
         assertEquals("Cached numbers", generateDailySummary(facts(), resolver(FakeEngine()), off, template, false).text)
     }

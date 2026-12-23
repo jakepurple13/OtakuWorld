@@ -25,6 +25,8 @@ import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
@@ -97,7 +99,12 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
 
         get<TelemetryController>().start(GlobalScope)
 
-        GlobalScope.launch(Dispatchers.IO) { get<AiSettingsMigration>().ensureRun() }
+        GlobalScope.launch(Dispatchers.IO) {
+            get<AiSettingsMigration>().ensureRun()
+            get<LocalModels>().start()
+            // Creating it deletes what an import left when it ended the app
+            get<ModelImporter>()
+        }
         GlobalScope.launch { deleteSavedRecommendations(get()) }
 
         get<WorkRunWatcher>().start(GlobalScope)

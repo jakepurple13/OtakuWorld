@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.kmpuiviews.utils.BackupSettings
 import com.programmersbox.sharedcomponents.backup.BackupDataSummary
@@ -29,7 +30,7 @@ class BackupSettingsProcessor : BackupProcessor(), BackupUiInfo {
     override val icon get() = Icons.Default.Settings
 
     override suspend fun backup(sink: BufferedSink): ProcessorResult {
-        val map = otakuDataStore.data.firstOrNull()?.asMap()!!
+        val map = otakuDataStore.data.firstOrNull()?.asMap()!!.filterKeys { it.name !in DataStoreHandling.deviceOnlyKeys }
 
         BackupSettings(
             map
@@ -66,7 +67,7 @@ class BackupSettingsProcessor : BackupProcessor(), BackupUiInfo {
         val backupSettings = json.fromJson<BackupSettings>()
         with(backupSettings) {
             otakuDataStore.edit { p ->
-                stringSettings.forEach {
+                stringSettings.filterKeys { it !in DataStoreHandling.deviceOnlyKeys }.forEach {
                     p[stringPreferencesKey(it.key)] = it.value
                 }
                 intSettings.forEach {
@@ -75,7 +76,7 @@ class BackupSettingsProcessor : BackupProcessor(), BackupUiInfo {
                 longSettings.forEach {
                     p[longPreferencesKey(it.key)] = it.value
                 }
-                booleanSettings.forEach {
+                booleanSettings.filterKeys { it !in DataStoreHandling.deviceOnlyKeys }.forEach {
                     p[booleanPreferencesKey(it.key)] = it.value
                 }
                 doubleSettings.forEach {

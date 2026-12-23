@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.utils
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.ExceptionDao
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
 import com.programmersbox.sharedcomponents.backup.BackupDataSummary
 import com.programmersbox.sharedcomponents.backup.BackupUiInfo
 import com.programmersbox.sharedcomponents.backup.ItemResult
@@ -16,6 +17,8 @@ class Backup(
     private val exceptionDao: ExceptionDao,
     private val zipper: Zipper,
     private val aiSettingsMigration: AiSettingsMigration,
+    /** Null where the app has no model files. */
+    private val modelChoiceMigration: ModelChoiceMigration?,
 ) {
     suspend fun createBackup(
         document: PlatformFile,
@@ -47,6 +50,7 @@ class Backup(
             // An old backup writes the old AI settings and API key back, even when it fails or is cancelled part way
             withContext(NonCancellable) {
                 runCatching { aiSettingsMigration.run() }.logFailureToDatabase()
+                runCatching { modelChoiceMigration?.run() }.logFailureToDatabase()
             }
         }
 

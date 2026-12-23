@@ -7,6 +7,7 @@ fun NanoFeatureStatus.toEngineStatus(
     downloadingReason: String = "Downloading Gemini Nano",
 ): EngineStatus = when (this) {
     NanoFeatureStatus.Available -> EngineStatus.Ready
-    NanoFeatureStatus.Downloadable, NanoFeatureStatus.Downloading -> EngineStatus.NeedsSetup(downloadingReason)
+    NanoFeatureStatus.Downloadable -> EngineStatus.NeedsSetup(downloadingReason)
+    NanoFeatureStatus.Downloading -> EngineStatus.NeedsSetup(downloadingReason, downloading = true)
     NanoFeatureStatus.Unavailable -> EngineStatus.Unavailable
 }

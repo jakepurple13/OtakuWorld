@@ -42,6 +42,7 @@ internal fun OllamaPanel(
     onTry: () -> Unit,
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
+    sampleModifier: Modifier = Modifier,
 ) {
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -121,7 +122,7 @@ internal fun OllamaPanel(
             }
 
             if (sample !is AiTextState.Idle) {
-                AiCard(label = stringResource(Res.string.ai_try_it), state = sample, onRetry = onTry)
+                AiCard(label = stringResource(Res.string.ai_try_it), state = sample, modifier = sampleModifier, onRetry = onTry)
             }
         }
     }

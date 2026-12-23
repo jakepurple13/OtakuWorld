@@ -5,8 +5,10 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiTask
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.domain.aitext.UpdateLine
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.Job
@@ -53,6 +55,7 @@ class UpdateSummaries(
     private val cache: UpdateSummaryCache,
     items: Flow<List<NotificationItem>>,
     private val scope: CoroutineScope,
+    private val unit: UpdateUnit,
 ) {
     private sealed interface Mode {
         data object Hidden : Mode
@@ -60,7 +63,7 @@ class UpdateSummaries(
         data object Live : Mode
     }
 
-    private data class Run(val check: Long, val lines: List<String>)
+    private data class Run(val check: Long, val lines: List<UpdateLine>)
 
     private val task = AiTask(aiText, scope)
     private val mode = MutableStateFlow<Mode>(Mode.Hidden)
@@ -93,11 +96,12 @@ class UpdateSummaries(
         val lines = items
             .filter { it.createdAt >= report.startedAt }
             .sortedByDescending { it.createdAt }
-            .map { it.summaryText }
+            .map { UpdateLine(it.notiTitle, it.summaryText, unit) }
+        val texts = lines.map { it.text }
         if (lines.size < MIN_UPDATES) return hide()
 
         val check = report.checkKey()
-        val covered = { known: Collection<String> -> known.containsAll(lines) }
+        val covered = { known: Collection<String> -> known.containsAll(texts) }
         cache[check]?.takeIf { covered(it.lines) }?.let {
             stopRun()
             mode.value = Mode.Cached(it.done)
@@ -105,12 +109,12 @@ class UpdateSummaries(
         }
         mode.value = Mode.Live
         val current = run
-        if (current != null && current.check == check && covered(current.lines)) return
+        if (current != null && current.check == check && covered(current.lines.map { it.text })) return
         startRun(Run(check, lines))
     }
 
     private fun hide() {
-        // Also stops a running generation: it holds the shared AI lock and may be loading Gemma
+        // Also stops a running generation: it holds the shared AI lock and may be loading a model
         stopRun()
         mode.value = Mode.Hidden
     }
@@ -125,7 +129,7 @@ class UpdateSummaries(
                 return@launch
             }
             val result = task.state.first { it is AiTextState.Done || it is AiTextState.Error }
-            if (result is AiTextState.Done) cache[next.check] = UpdateSummaryCache.Entry(next.lines.toSet(), result)
+            if (result is AiTextState.Done) cache[next.check] = UpdateSummaryCache.Entry(next.lines.map { it.text }.toSet(), result)
         }
     }
 

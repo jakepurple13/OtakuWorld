@@ -57,6 +57,7 @@ class DefaultInAppNotifier(
         durationMillis: Long?,
         onAction: suspend () -> Unit,
         fraction: Float? = null,
+        fullText: Boolean = false,
     ): BannerId {
         val fresh = BannerId(nextId.getAndUpdate { it + 1 })
         var result = fresh
@@ -64,7 +65,7 @@ class DefaultInAppNotifier(
         state.update { list ->
             val existing = if (key == null) -1 else list.indexOfFirst { it.key == key }
             result = if (existing >= 0) list[existing].id else fresh
-            val banner = Banner(result, kind, title, subtitle, icon, action, key, fraction, duration, onAction)
+            val banner = Banner(result, kind, title, subtitle, icon, action, key, fraction, duration, onAction, fullText)
             if (existing >= 0) {
                 list.toMutableList().also { it[existing] = banner }
             } else {
@@ -89,8 +90,8 @@ class DefaultInAppNotifier(
 
     override fun info(
         title: String, subtitle: String?, icon: ImageVector?, action: String?,
-        key: String?, durationMillis: Long?, onAction: suspend () -> Unit,
-    ) = post(BannerKind.Info, title, subtitle, icon, action, key, durationMillis, onAction)
+        key: String?, durationMillis: Long?, fullText: Boolean, onAction: suspend () -> Unit,
+    ) = post(BannerKind.Info, title, subtitle, icon, action, key, durationMillis, onAction, fullText = fullText)
 
     override fun error(
         title: String, subtitle: String?, icon: ImageVector?, action: String?,

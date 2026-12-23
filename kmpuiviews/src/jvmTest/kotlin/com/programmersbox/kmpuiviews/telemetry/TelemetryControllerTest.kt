@@ -7,6 +7,8 @@ import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpuiviews.testing.FakeApiService
@@ -54,12 +56,13 @@ class TelemetryControllerTest {
     private fun TestScope.controller(
         analytics: Analytics = this@TelemetryControllerTest.analytics,
         crashReporter: CrashReporter = crash,
+        aiSettings: AiSettings = InMemoryAiSettings(),
     ) = TelemetryController(
         analytics = analytics,
         crashReporter = crashReporter,
         dataStore = dataStore,
         newSettings = createTestNewSettingsHandling(),
-        aiSettings = InMemoryAiSettings(),
+        aiSettings = aiSettings,
         sourceRepository = sourceRepository,
         dao = database.itemDao(),
         currentSource = currentSource,
@@ -101,6 +104,20 @@ class TelemetryControllerTest {
         assertEquals("1-5", analytics.userProperties["extension_count"])
         assertEquals("on", analytics.userProperties["floating_nav"])
         awaitCondition { analytics.userProperties["theme_mode"] != null }
+    }
+
+    @Test
+    fun `ai engine is the picked model and never a file name`() = runTest {
+        dataStore.aiOwnModelFile.set("secret-model.litertlm")
+        val aiSettings = InMemoryAiSettings()
+        controller(aiSettings = aiSettings)
+        val names = listOf(null, AiModelId.Nano, AiModelId.Qwen3, AiModelId.Qwen3Light, AiModelId.Own).map {
+            aiSettings.setPickedModel(it)
+            val expected = it?.name?.lowercase() ?: "automatic"
+            awaitCondition { analytics.userProperties["ai_engine"] == expected && crash.keys["ai_engine"] == expected }
+            expected
+        }
+        assertEquals(listOf("automatic", "nano", "qwen3", "qwen3light", "own"), names)
     }
 
     @Test

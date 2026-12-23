@@ -10,6 +10,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
+/** Moves the model choice an old backup brought back. Runs after [AiSettingsMigration]. */
+fun interface ModelChoiceMigration {
+    suspend fun run()
+}
+
 /**
  * Moves AI settings written by the Koog versions of the app. Safe to run again: it only acts on old
  * values, which come back when an old backup is restored. The old AI Helper company and model keys

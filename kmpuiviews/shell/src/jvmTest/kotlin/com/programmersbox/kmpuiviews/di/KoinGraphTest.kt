@@ -6,6 +6,7 @@ import com.programmersbox.kmpextensionloader.ApkExtensionStore
 import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.PlatformGenericInfo
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotIndex
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
@@ -36,6 +37,8 @@ class KoinGraphTest {
                 PlatformGenericInfo::class,
                 KmpGenericInfo::class,
                 AppConfig::class,
+                // Only Android has model files to move
+                ModelChoiceMigration::class,
                 // Element types of List<T> parameters that are filled with getAll() or an explicit list
                 KmpExternalCustomApiServicesCatalog::class,
                 SummaryEngineId::class,

@@ -132,4 +132,12 @@ class AiTaskTest {
         advanceUntilIdle()
         assertEquals(AiTextState.Idle, task.state.value)
     }
+
+    @Test
+    fun `finish gets the input`() = runTest {
+        val task = task(FakeAiText(output = { _, _ -> flowOf("frieren\nQuiet Journeys") }))
+        task.start(AiFeature.ListNames, listOf("Frieren"))
+        advanceUntilIdle()
+        assertEquals(AiTextState.Done("Quiet Journeys", engine), task.state.value)
+    }
 }

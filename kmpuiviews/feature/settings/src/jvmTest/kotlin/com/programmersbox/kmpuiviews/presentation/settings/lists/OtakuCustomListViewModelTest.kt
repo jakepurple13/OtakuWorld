@@ -204,7 +204,7 @@ class OtakuCustomListViewModelTest {
 
     @Test fun `suggestNames parses to 3 unique names`() = runTest {
         val ai = FakeAiText(namesOutput = "1. A\n2. a\n3. B\n4. C")
-        val uuid = listWith("A" to "S", "B" to "S", "C" to "S")
+        val uuid = listWith("X" to "S", "Y" to "S", "Z" to "S")
         val vm = viewModel(uuid, ai)
         awaitCondition { vm.customList?.list?.size == 3 }
 
@@ -212,6 +212,19 @@ class OtakuCustomListViewModelTest {
         awaitCondition { vm.nameSuggestions.value is AiTextState.Done }
 
         assertEquals("A\nB\nC", (vm.nameSuggestions.value as AiTextState.Done).text)
+    }
+
+    @Test fun `names that are all titles show an error that can be retried`() = runTest {
+        // The titles go to the prompt with their source, and the model leaves that off
+        val ai = FakeAiText(namesOutput = "Alpha\nbeta")
+        val uuid = listWith("Alpha" to "S", "Beta" to "S", "C" to "S")
+        val vm = viewModel(uuid, ai)
+        awaitCondition { vm.customList?.list?.size == 3 }
+
+        vm.suggestNames()
+        awaitCondition { vm.nameSuggestions.value is AiTextState.Error }
+        vm.suggestNames()
+        awaitCondition { ai.titleCalls.size == 2 && vm.nameSuggestions.value is AiTextState.Error }
     }
 
     @Test fun `draftDescription streams to Done and does not save`() = runTest {

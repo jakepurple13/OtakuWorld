@@ -96,6 +96,12 @@ abstract class AndroidPluginBase<T : BaseExtension>(
                     excludes += "license/LICENSE*"
                     excludes += "license/LICENSE"
                 }
+                jniLibs {
+                    // LiteRT-LM has no 32-bit model runner, so these would never be loaded
+                    excludes += "lib/armeabi-v7a/libLiteRt.so"
+                    excludes += "lib/armeabi-v7a/libLiteRtClGlAccelerator.so"
+                    excludes += "lib/armeabi-v7a/liblitert_jni.so"
+                }
             }
 
             dependencies {

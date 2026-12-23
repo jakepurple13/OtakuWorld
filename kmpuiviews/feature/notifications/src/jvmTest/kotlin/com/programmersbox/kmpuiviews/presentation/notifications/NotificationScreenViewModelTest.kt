@@ -67,6 +67,7 @@ class NotificationScreenViewModelTest {
         aiText = com.programmersbox.kmpuiviews.testing.FakeAiText(engine = null),
         reportStore = com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore(),
         summaryCache = UpdateSummaryCache(),
+        genericInfo = com.programmersbox.kmpuiviews.testing.FakeKmpGenericInfo(),
     ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     private suspend fun insert(vararg items: NotificationItem) {
