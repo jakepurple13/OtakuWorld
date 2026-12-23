@@ -932,6 +932,7 @@
     <string name="ai_feature_errors_desc">Plain words for update check errors</string>
     <string name="ai_feature_daily">AI summary</string>
     <string name="ai_feature_daily_desc">Off writes a numbers-only sentence</string>
+    <string name="ai_feature_not_available">Not available with this model yet</string>
     <string name="ai_settings_footer">These features only use AI on this device.</string>
     <string name="ai_settings_summary_on">On device · %1$d of %2$d features on</string>
     <string name="ai_settings_summary_off">Off</string>

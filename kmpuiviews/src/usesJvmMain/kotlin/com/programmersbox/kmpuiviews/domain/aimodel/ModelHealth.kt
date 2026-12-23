@@ -179,8 +179,6 @@ class ModelHealthStore(
 
     suspend fun useSlowMode(id: AiModelId) = change(id) { it.copy(mode = RunMode.Slow) }
 
-    suspend fun tryFastAgain(id: AiModelId) = change(id) { it.copy(mode = RunMode.Fast) }
-
     suspend fun forget(id: AiModelId) = change(id) { null }
 
     /** Also right before [settle]. */

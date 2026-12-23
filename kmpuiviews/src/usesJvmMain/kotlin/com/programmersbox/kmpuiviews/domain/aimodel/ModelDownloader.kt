@@ -94,12 +94,14 @@ class ModelDownloader(
     suspend fun clear(spec: ModelSpec, before: DownloadJob.Status?) = when (before) {
         DownloadJob.Status.Waiting, DownloadJob.Status.Running -> discard(spec)
         // A finished file is not this job's any more.
-        DownloadJob.Status.Failed -> withContext(Dispatchers.IO) {
-            locks.getValue(spec.id).withLock { partFile(spec).delete() }
-            Unit
-        }
-
+        DownloadJob.Status.Failed -> discardPartial(spec)
         DownloadJob.Status.Ended, null -> Unit
+    }
+
+    /** Deletes only the partial file. One that is already in place stays, checked or not. */
+    suspend fun discardPartial(spec: ModelSpec) = withContext(Dispatchers.IO) {
+        locks.getValue(spec.id).withLock { partFile(spec).delete() }
+        Unit
     }
 
     /** How much of [spec] is on disk while it isn't complete. */

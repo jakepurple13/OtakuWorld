@@ -40,12 +40,20 @@ interface AiText {
     ): Flow<AiEngineInfo?> = pollAvailability(feature, inputLength, retry)
 }
 
-/** Emits null and re-checks every [retry] until [AiText.engineFor] finds an engine, then emits it and completes. */
-fun AiText.pollAvailability(feature: AiFeature<*>, inputLength: Int, retry: Duration): Flow<AiEngineInfo?> = flow {
+/**
+ * Emits null and re-checks every [retry] until [AiText.engineFor] finds an engine, then emits it and completes.
+ * Also completes after a null when [isFinal] says that waiting can't change it.
+ */
+fun AiText.pollAvailability(
+    feature: AiFeature<*>,
+    inputLength: Int,
+    retry: Duration,
+    isFinal: suspend () -> Boolean = { false },
+): Flow<AiEngineInfo?> = flow {
     while (true) {
         val engine = engineFor(feature, inputLength)
         emit(engine)
-        if (engine != null) return@flow
+        if (engine != null || isFinal()) return@flow
         delay(retry)
     }
 }

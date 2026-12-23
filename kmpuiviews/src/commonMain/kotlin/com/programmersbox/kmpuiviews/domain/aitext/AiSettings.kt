@@ -11,7 +11,21 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 
 /** The switches on the AI settings page, one per feature. Every one starts on. */
-enum class AiToggle { Tldr, ChapterRecap, WritingTools, ListSuggestions, ErrorExplanations, UpdateSummary, DescribeSearch, MoodTags, DailyOverview, SuggestedLists }
+enum class AiToggle(
+    /** States facts about the library, so it stays off for a model that gets them wrong. */
+    val needsFacts: Boolean = false,
+) {
+    Tldr,
+    ChapterRecap,
+    WritingTools,
+    ListSuggestions,
+    ErrorExplanations,
+    UpdateSummary(needsFacts = true),
+    DescribeSearch,
+    MoodTags,
+    DailyOverview(needsFacts = true),
+    SuggestedLists,
+}
 
 /** [AiSettings.pickedModel] as it is stored. Null for the empty default and for names this version doesn't know. */
 fun aiModelIdOf(stored: String): AiModelId? = AiModelId.entries.firstOrNull { it.name == stored }

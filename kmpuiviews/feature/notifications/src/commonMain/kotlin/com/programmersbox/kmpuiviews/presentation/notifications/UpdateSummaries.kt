@@ -114,7 +114,7 @@ class UpdateSummaries(
     }
 
     private fun hide() {
-        // Also stops a running generation: it holds the shared AI lock and may be loading Gemma
+        // Also stops a running generation: it holds the shared AI lock and may be loading a model
         stopRun()
         mode.value = Mode.Hidden
     }

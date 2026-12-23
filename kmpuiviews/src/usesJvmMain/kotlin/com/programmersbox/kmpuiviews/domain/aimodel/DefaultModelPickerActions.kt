@@ -127,6 +127,7 @@ class DefaultModelPickerActions(
 
     override suspend fun use(id: AiModelId) = change(id) {
         failedChecks.update { it - id }
+        models.userStarted()
         if (id == AiModelId.Nano) settings.setPickedModel(id) else models.pick(id)
     }
 
@@ -160,6 +161,8 @@ class DefaultModelPickerActions(
 
     private suspend fun runCheck(id: AiModelId, mode: RunMode) {
         val file = models.fileOf(id) ?: return
+        // Before the check, so a crash in it makes AI wait again
+        models.userStarted()
         endLeftoverDownload(id)
         // Like after a download. A model that already runs in slower mode has nothing to fall back to.
         val checked = health.changes.value[id]?.checked == true

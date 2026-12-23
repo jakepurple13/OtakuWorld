@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
+import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import kotlinx.coroutines.CancellationException
 import kotlin.time.TimeSource
 import com.programmersbox.telemetry.events.AiTaskRun
@@ -19,7 +20,8 @@ suspend fun DailyOverviewSettings.cachedFor(facts: DailyFacts): DailySummary? {
 
 /** Quiet days, Template resolutions and models that get facts wrong use template text instead. */
 suspend fun DailyFacts.needsEngine(engine: SummaryEngine): Boolean =
-    !isQuiet && engine.id != SummaryEngineId.Template && engine.traits().factsChecked
+    !isQuiet && engine.id != SummaryEngineId.Template &&
+            (!AiToggle.DailyOverview.needsFacts || engine.traits().factsChecked)
 
 /** A failed cache write must not discard a summary that already finished. */
 suspend fun DailyOverviewSettings.cacheOrIgnore(summary: DailySummary) {

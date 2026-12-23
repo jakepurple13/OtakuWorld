@@ -47,6 +47,9 @@ object ModelCatalog {
         AiModelId.Qwen3Light -> qwen3Light
         AiModelId.Nano, AiModelId.Own -> null
     }
+
+    /** False when the model got facts wrong in testing. Models that don't come from here count as checked. */
+    fun factsChecked(id: AiModelId): Boolean = spec(id)?.factsChecked ?: true
 }
 
 data class DeviceSpecs(val totalMemoryBytes: Long, val runsLocalModels: Boolean)

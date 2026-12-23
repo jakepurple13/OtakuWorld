@@ -37,7 +37,8 @@ class ModelFileMigration(
 
     /**
      * Throws when a step fails. Running it again goes on from there.
-     * [nanoReady] is null when Android gave no answer. Then no pick is made, and none means Nano first.
+     * [nanoReady] is null when Android gave no answer. Then no pick is made, and none means Nano first,
+     * but the user still hears that Gemma is gone.
      */
     suspend fun run(nanoReady: Boolean?, ownTurnedOff: Boolean = false) = mutex.withLock {
         withContext(Dispatchers.IO) {
@@ -67,7 +68,7 @@ class ModelFileMigration(
     /** Returns false when a Gemma file is still there. */
     private suspend fun moveFiles(nanoReady: Boolean?): Boolean {
         val files = findFiles()
-        val deleted = deleteGemma(files.gemma, notify = files.gemmaWasOnlyModel && nanoReady == false)
+        val deleted = deleteGemma(files.gemma, notify = files.gemmaWasOnlyModel && nanoReady != true)
         if (files.own != null) dataStore.aiOwnModelFile.set(files.own.name)
         return deleted
     }

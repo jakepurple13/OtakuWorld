@@ -44,6 +44,10 @@ data class AiSettingsUi(
     /** The feature switches wait for a model that can answer. */
     val featuresReady: Boolean get() = picker == null || picker.tiles.any { it.inUse }
 
+    /** False for a switch that does nothing with the model in use. Not while Nano may turn out to be that model. */
+    fun isAvailable(toggle: AiToggle): Boolean = !toggle.needsFacts || picker == null || picker.asking ||
+            picker.tiles.none { it.inUse && !ModelCatalog.factsChecked(it.id) }
+
     /** Not while Nano may turn out to be ready, or when there is nothing here the user could set up. */
     val showsSetUpNote: Boolean
         get() = !featuresReady && picker?.asking == false &&

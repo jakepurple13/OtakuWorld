@@ -82,9 +82,33 @@ class AiSettingsScreenTest {
             val before = states()
             assertEquals(1, before.count { it == ToggleableState.Off })
 
-            picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Ready(slower = false), inUse = true) }
+            picker.set(AiModelId.Own) { it.copy(state = TileState.Ready(slower = false), inUse = true) }
             waitUntil(timeoutMillis = 5_000) { enabled().all { it } }
             onAllNodesWithText(note).assertCountEquals(0)
+            assertEquals(before, states())
+        }
+    }
+
+    @Test
+    fun `features that state facts are not available with a model that isn't checked for them`() {
+        val picker = AiSettingsViewModelTest.FakePicker(*tiles(TileState.Ready(slower = false)))
+        val notYet = "Not available with this model yet"
+        fun use(id: AiModelId) = AiModelId.entries.forEach { model -> picker.set(model) { it.copy(inUse = model == id) } }
+        use(AiModelId.Qwen3)
+        screen(picker) {
+            val before = states()
+            listOf(AiModelId.Qwen3, AiModelId.Qwen3Light).forEach { model ->
+                use(model)
+                waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(notYet).fetchSemanticsNodes().size == 2 }
+                assertEquals(2, enabled().count { !it })
+                onAllNodesWithText("A short summary at the top of Notifications").assertCountEquals(0)
+                onAllNodesWithText("Off writes a numbers-only sentence").assertCountEquals(0)
+            }
+            assertEquals(before, states())
+
+            use(AiModelId.Own)
+            waitUntil(timeoutMillis = 5_000) { onAllNodesWithText(notYet).fetchSemanticsNodes().isEmpty() }
+            assertEquals(emptyList(), enabled().filterNot { it })
             assertEquals(before, states())
         }
     }

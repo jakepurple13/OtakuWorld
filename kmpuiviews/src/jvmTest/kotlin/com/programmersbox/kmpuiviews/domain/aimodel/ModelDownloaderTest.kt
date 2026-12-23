@@ -586,6 +586,14 @@ class ModelDownloaderTest {
     }
 
     @Test
+    fun `cleaning up at the next start keeps a finished file without a result`() = test {
+        putPart(data.copyOf(40))
+        putTarget()
+        App().downloader.discardPartial(spec)
+        assertEquals(false to true, part.exists() to target.exists())
+    }
+
+    @Test
     fun `model removed during its check is not picked`() = test {
         val app = App()
         val checking = CompletableDeferred<Unit>()

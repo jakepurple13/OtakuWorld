@@ -13,6 +13,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import kotlinx.coroutines.CompletableDeferred
+import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withContext
@@ -21,9 +22,12 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.atomic.AtomicInteger
@@ -213,6 +217,47 @@ class DefaultAiTextTest {
         assertFailsWith<IllegalStateException> { ai.run(AiFeature.UpdateSummary, listOf(UpdateLine("a", "a", UpdateUnit.Chapters))).toList() }
         assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
         assertEquals("Local", ai.engineFor(AiFeature.SuggestedListMoods)?.label)
+    }
+
+    /** Settings that never change, so availability ends when it stops asking. */
+    private fun fixed(picked: AiModelId?) = object : AiSettings by AlwaysOnAiSettings {
+        override val pickedModel = flowOf(picked)
+    }
+
+    @Test
+    fun `availability stops asking when only another model could help`() = runBlocking {
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = DefaultAiText(listOf(TemplateEngine(), local), null, settings = fixed(AiModelId.Qwen3), order = order)
+        val seen = withTimeout(5_000) { ai.availability(AiFeature.UpdateSummary, retry = 10.milliseconds).toList() }
+        assertEquals(listOf<AiEngineInfo?>(null), seen)
+    }
+
+    @Test
+    fun `availability asks again when another model is picked`() = runBlocking {
+        val settings = InMemoryAiSettings(pickedModel = AiModelId.Qwen3)
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = gated(settings, FakeEngine(SummaryEngineId.Nano), local)
+        withTimeout(5_000) {
+            // Only the pick can bring the second answer
+            ai.availability(AiFeature.UpdateSummary, retry = 1.days).first {
+                if (it == null) settings.setPickedModel(AiModelId.Nano)
+                it?.label == "Nano"
+            }
+        }
+        Unit
+    }
+
+    @Test
+    fun `availability keeps asking for a picked Nano while a model without facts stands in`() = runBlocking {
+        val nano = FakeEngine(SummaryEngineId.Nano, EngineStatus.NeedsSetup("download"))
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = DefaultAiText(listOf(TemplateEngine(), nano, local), null, settings = fixed(AiModelId.Nano), order = order)
+        val last = withTimeout(5_000) {
+            ai.availability(AiFeature.UpdateSummary, retry = 10.milliseconds)
+                .onEach { nano.status = EngineStatus.Ready }
+                .toList().last()
+        }
+        assertEquals("Nano", last?.label)
     }
 
     @Test

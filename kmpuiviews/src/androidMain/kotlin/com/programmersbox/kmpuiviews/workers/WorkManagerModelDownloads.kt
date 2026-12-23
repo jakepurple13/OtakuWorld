@@ -59,9 +59,9 @@ class WorkManagerModelDownloads(
     }.flowOn(Dispatchers.IO).stateIn(scope, SharingStarted.Eagerly, emptyMap())
 
     init {
-        // The app can end between a cancel and the cleanup.
+        // The app can end between a cancel and the cleanup. A file already in place may be a finished download.
         specs.forEach { spec ->
-            act(spec.id) { if (work(spec.id).first()?.state == WorkInfo.State.CANCELLED) downloader.discard(spec) }
+            act(spec.id) { if (work(spec.id).first()?.state == WorkInfo.State.CANCELLED) downloader.discardPartial(spec) }
         }
     }
 

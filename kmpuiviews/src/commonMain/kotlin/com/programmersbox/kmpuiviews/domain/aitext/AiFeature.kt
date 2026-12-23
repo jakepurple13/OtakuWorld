@@ -54,8 +54,8 @@ sealed class AiFeature<in I>(
     /** Starts without a tap, so it stays off after a crash until the user starts AI themselves. */
     open val automatic: Boolean = false
 
-    /** States facts about the library, so it stays off for a model that gets them wrong. */
-    open val needsFacts: Boolean = false
+    /** [AiToggle.needsFacts] of its switch. */
+    val needsFacts: Boolean get() = toggle?.needsFacts == true
 
     data object Recap : AiFeature<String>(
         system = "You recap the end of a story chapter for a reader who is about to start the next one. " +
@@ -149,7 +149,6 @@ sealed class AiFeature<in I>(
     ) {
         override val toggle = AiToggle.UpdateSummary
         override val automatic = true
-        override val needsFacts = true
         override fun prepare(input: List<UpdateLine>) = input.take(MAX_UPDATE_LINES).joinToString("\n") { it.text }
         override fun userPrompt(prepared: String) = "New updates:\n$prepared"
 

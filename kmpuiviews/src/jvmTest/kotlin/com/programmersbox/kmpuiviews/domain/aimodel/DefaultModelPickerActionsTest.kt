@@ -1,11 +1,14 @@
 package com.programmersbox.kmpuiviews.domain.aimodel
 
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
+import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportError
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
@@ -39,6 +42,7 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 
@@ -150,6 +154,8 @@ class DefaultModelPickerActionsTest {
         override suspend fun status() = if (models.active() != null) EngineStatus.Ready else EngineStatus.NeedsSetup("")
         override suspend fun prepare() = models.start()
         override suspend fun runs(model: AiModelId) = models.active()?.id == model
+        override suspend fun traits() = EngineTraits(waitsForTap = models.waitsForTap())
+        override suspend fun userStarted() = models.userStarted()
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf()
         override fun generate(system: String, user: String) = models.generate(system, user)
     }
@@ -175,16 +181,18 @@ class DefaultModelPickerActionsTest {
             nanoReady = { nano.status == EngineStatus.Ready },
             runsLocalModels = device.runsLocalModels,
         )
+        val engines = listOf(nano, Local(models))
+        val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
         val picker = DefaultModelPickerActions(
             models = models,
             health = health,
             downloads = downloads,
             imports = imports,
             settings = DataStoreAiSettings(dataStore),
-            engines = listOf(nano, Local(models)),
+            engines = engines,
             device = device,
             scope = scope,
-            order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local),
+            order = order,
         )
 
         suspend fun tiles() = picker.tiles.first { !it.asking }.list
@@ -477,6 +485,33 @@ class DefaultModelPickerActionsTest {
         assertEquals(listOf(RunMode.Slow), loads)
         assertEquals(TileState.Ready(slower = true) to true, app.tile(AiModelId.Qwen3).run { state to inUse })
         assertEquals("Qwen3", dataStore.aiModel.get())
+    }
+
+    @Test
+    fun `picking a model after a crashed import brings automatic AI back`() = test {
+        App().run { models.start(); health.begin(AiModelId.Own, RunMode.Slow, Stage.Check, newFile = true) }
+
+        val app = App(EngineStatus.Ready)
+        val ai = DefaultAiText(app.engines, null, DataStoreAiSettings(dataStore), app.order)
+        assertNull(ai.engineFor(AiFeature.SuggestedListMoods))
+        app.picker.use(AiModelId.Nano)
+        assertEquals("Gemini Nano", ai.engineFor(AiFeature.SuggestedListMoods)?.label)
+    }
+
+    @Test
+    fun `a check the user starts ends the wait before it runs, and a new crash sets it again`() = test {
+        put(AiModelId.Qwen3)
+        App().run { models.start(); health.begin(AiModelId.Qwen3, RunMode.Fast, Stage.Check) }
+
+        val app = App()
+        assertTrue(app.models.waitsForTap())
+        var waitedDuringCheck: Boolean? = null
+        reply = { flow { waitedDuringCheck = app.health.waitsForTap.value; emit("ok") } }
+        app.picker.check(AiModelId.Qwen3, RunMode.Slow)
+        assertEquals(false, waitedDuringCheck)
+
+        app.health.begin(AiModelId.Qwen3, RunMode.Slow, Stage.Check)
+        assertTrue(App().models.waitsForTap())
     }
 
     @Test

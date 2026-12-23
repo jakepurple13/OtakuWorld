@@ -27,10 +27,10 @@ sealed interface EngineStatus {
 interface SummaryEngine {
     val id: SummaryEngineId
 
-    /** Shown on the card, e.g. "Gemma 4 E2B · on device". */
+    /** Shown on the card, e.g. "Qwen3 · on device". */
     suspend fun label(): String
 
-    /** Shown in settings rows, e.g. "Gemma 4 E2B" or "Google · gemini-2.5-flash". */
+    /** Shown in settings rows, e.g. "Qwen3" or "Ollama · llama3.2". */
     suspend fun shortName(): String = label()
 
     /** True when nothing leaves the device. */

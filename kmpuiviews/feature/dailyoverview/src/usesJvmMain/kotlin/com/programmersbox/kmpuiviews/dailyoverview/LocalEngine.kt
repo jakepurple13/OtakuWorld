@@ -55,7 +55,7 @@ class LocalEngine(private val models: LocalModels) : SummaryEngine {
                 AiModelId.Qwen3Light, AiModelId.Own -> PromptStyle.Small
                 AiModelId.Nano, null -> PromptStyle.Standard
             },
-            factsChecked = id?.let(ModelCatalog::spec)?.factsChecked ?: true,
+            factsChecked = id == null || ModelCatalog.factsChecked(id),
             waitsForTap = models.waitsForTap(),
         )
     }

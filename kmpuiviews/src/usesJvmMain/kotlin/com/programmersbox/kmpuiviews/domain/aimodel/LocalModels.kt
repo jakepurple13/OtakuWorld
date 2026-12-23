@@ -218,12 +218,6 @@ class LocalModels(
         movePick()
     }
 
-    /** Moves the pick to the first ready model when the picked file can't run, or clears it when none can. */
-    suspend fun reconcile() {
-        start()
-        movePick()
-    }
-
     /** Call after a backup was restored and [AiSettingsMigration] ran: moves the old model choice it may have brought. */
     suspend fun restored() {
         start()
@@ -269,6 +263,7 @@ class LocalModels(
 
     private suspend fun picked(): AiModelId? = aiModelIdOf(dataStore.aiModel.get())
 
+    /** Moves the pick to the first ready model when the picked file can't run, or clears it when none can. */
     private suspend fun movePick() {
         val picked = picked()
         // Nano can be not ready for a moment, e.g. while Android downloads it.

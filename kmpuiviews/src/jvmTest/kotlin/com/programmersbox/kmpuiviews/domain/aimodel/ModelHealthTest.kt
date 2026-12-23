@@ -103,9 +103,7 @@ class ModelHealthTest {
 
     @Test
     fun `crash while trying fast mode again goes back to slower mode`() = runBlocking {
-        val first = start()
-        first.passed(AiModelId.Qwen3, RunMode.Slow)
-        first.tryFastAgain(AiModelId.Qwen3)
+        start().passed(AiModelId.Qwen3, RunMode.Slow)
         dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Check)
 
         val store = start()
@@ -147,9 +145,7 @@ class ModelHealthTest {
 
     @Test
     fun `own file that crashes trying fast mode again goes back to slower mode`() = runBlocking {
-        val first = start()
-        first.passed(AiModelId.Own, RunMode.Slow)
-        first.tryFastAgain(AiModelId.Own)
+        start().passed(AiModelId.Own, RunMode.Slow)
         dieDuring(AiModelId.Own, RunMode.Fast, Stage.Check)
 
         val store = start()
@@ -409,7 +405,7 @@ class ModelHealthTest {
     }
 
     @Test
-    fun `passing, trying fast again and forgetting are remembered`() = runBlocking {
+    fun `passing, going to slower mode and forgetting are remembered`() = runBlocking {
         dieDuring(AiModelId.Qwen3, RunMode.Slow, Stage.Check)
         start().settle()
 
@@ -423,7 +419,7 @@ class ModelHealthTest {
         )
         assertEquals(
             mapOf(AiModelId.Qwen3 to Health(checked = true, mode = RunMode.Fast)),
-            after { tryFastAgain(AiModelId.Qwen3) },
+            after { passed(AiModelId.Qwen3, RunMode.Fast) },
         )
         assertEquals(
             mapOf(AiModelId.Qwen3 to Health(checked = true, mode = RunMode.Slow)),

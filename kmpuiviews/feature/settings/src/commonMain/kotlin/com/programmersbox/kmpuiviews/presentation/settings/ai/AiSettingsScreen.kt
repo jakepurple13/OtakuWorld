@@ -46,6 +46,7 @@ import otakuworld.kmpuiviews.generated.resources.ai_feature_lists
 import otakuworld.kmpuiviews.generated.resources.ai_feature_lists_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_moods
 import otakuworld.kmpuiviews.generated.resources.ai_feature_moods_desc
+import otakuworld.kmpuiviews.generated.resources.ai_feature_not_available
 import otakuworld.kmpuiviews.generated.resources.ai_feature_recap
 import otakuworld.kmpuiviews.generated.resources.ai_feature_recap_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_suggested_lists
@@ -222,11 +223,12 @@ private fun CategoryGroupScope.featureSwitch(
     onChange: (AiToggle, Boolean) -> Unit,
 ) {
     val on = row.toggle !in state.disabled
-    val enabled = state.enabled && state.featuresReady
+    val available = state.isAvailable(row.toggle)
+    val enabled = state.enabled && state.featuresReady && available
     segmentedListItem(
         onClick = { onChange(row.toggle, !on) },
         enabled = enabled,
-        supportingContent = { Text(stringResource(row.desc)) },
+        supportingContent = { Text(stringResource(if (available) row.desc else Res.string.ai_feature_not_available)) },
         trailingContent = {
             Switch(checked = on, enabled = enabled, onCheckedChange = { onChange(row.toggle, it) })
         },

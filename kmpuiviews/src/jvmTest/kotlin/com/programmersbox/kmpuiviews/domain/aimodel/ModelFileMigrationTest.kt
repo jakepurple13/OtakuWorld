@@ -186,6 +186,17 @@ class ModelFileMigrationTest {
             migration().run(nanoReady = false)
             assertEquals(emptyList(), shown())
         }
+        with(Phone("other file, no answer")) {
+            put("gemma.litertlm")
+            put("phi.litertlm")
+            migration().run(nanoReady = null)
+            assertEquals(emptyList(), shown())
+        }
+        with(Phone("32-bit, no answer")) {
+            put("gemma.litertlm")
+            migration(runsLocalModels = false).run(nanoReady = null)
+            assertEquals(emptyList(), shown())
+        }
         with(Phone("nothing")) {
             migration().run(nanoReady = false)
             assertEquals(emptyList(), shown())
@@ -376,7 +387,9 @@ class ModelFileMigrationTest {
             put("gemma.litertlm")
             models(nanoReady = { error("no AICore") }).start()
             assertEquals(emptySet(), files())
-            assertEquals(emptyList(), shown())
+            assertEquals("", picked())
+            // Better one notice too many than AI that is gone without a word
+            assertEquals(listOf<AiNotice>(AiNotice.GemmaRemoved), shown())
         }
     }
 

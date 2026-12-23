@@ -84,23 +84,37 @@ class DefaultAiText(
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun availability(feature: AiFeature<*>, inputLength: Int, retry: Duration): Flow<AiEngineInfo?> =
         combine(settings.enabled, settings.disabled, settings.pickedModel) { _, _, _ -> }
-            .flatMapLatest { pollAvailability(feature, inputLength, retry) }
+            .flatMapLatest { pollAvailability(feature, inputLength, retry) { needsAnotherModel(feature, inputLength) } }
+
+    /**
+     * True when the picked model answers but gets facts wrong, so only a new pick can turn [feature] on. When
+     * it only stands in for a picked Nano, Nano can still get ready by itself.
+     */
+    private suspend fun needsAnotherModel(feature: AiFeature<*>, inputLength: Int): Boolean {
+        if (!feature.needsFacts) return false
+        val picked = settings.pickedModel.first() ?: return false
+        val engine = readyEngine(feature, inputLength) ?: return false
+        return engine.runs(picked) && !engine.traits().factsChecked
+    }
 
     /**
      * Null when the AI settings turn [feature] off, nothing on-device is ready, or the engine must not run it
      * now. Template means the resolver found nothing. Settings are read on every call, so a switch flip
      * applies right away.
      */
-    private suspend fun resolve(feature: AiFeature<*>, inputLength: Int): SummaryEngine? {
+    private suspend fun resolve(feature: AiFeature<*>, inputLength: Int): SummaryEngine? =
+        readyEngine(feature, inputLength)?.takeUnless {
+            (feature.needsFacts && !it.traits().factsChecked) || (feature.automatic && resolver.waitsForTap())
+        }
+
+    /** [resolve] without asking whether the engine may run [feature] now. */
+    private suspend fun readyEngine(feature: AiFeature<*>, inputLength: Int): SummaryEngine? {
         if (!settings.enabled.first()) return null
         val toggle = feature.toggle
         if (toggle != null && toggle in settings.disabled.first()) return null
         val tooLongForNano = feature.nanoMaxChars?.let { inputLength > it } == true
         val order = if (tooLongForNano) onDeviceOrder - SummaryEngineId.Nano else onDeviceOrder
-        val engine = resolver.resolve(order) { settings.pickedModel.first() }.takeIf { it.id != SummaryEngineId.Template } ?: return null
-        return engine.takeUnless {
-            (feature.needsFacts && !it.traits().factsChecked) || (feature.automatic && resolver.waitsForTap())
-        }
+        return resolver.resolve(order) { settings.pickedModel.first() }.takeIf { it.id != SummaryEngineId.Template }
     }
 
     private fun noEngine() = IllegalStateException("No on-device AI engine is ready")
