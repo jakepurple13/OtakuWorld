@@ -96,8 +96,7 @@ class ModelDownloader(
     private fun partFile(spec: ModelSpec) = File(downloadDir, "${spec.fileName}.part")
 
     /** True when a check of the file in place had a result, or ended the app. */
-    private fun isChecked(id: AiModelId) =
-        health.changes.value[id]?.run { checked || checkCrashed || checkStopped || turnedOff } == true
+    private fun isChecked(id: AiModelId) = health.changes.value[id]?.hasResult == true
 
     private suspend fun download(spec: ModelSpec, onState: (DownloadState) -> Unit) {
         val part = partFile(spec)

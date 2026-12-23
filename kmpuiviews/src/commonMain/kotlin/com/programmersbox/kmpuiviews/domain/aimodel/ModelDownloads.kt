@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.domain.aimodel
 
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.StateFlow
 
 sealed interface DownloadState {
@@ -31,8 +32,8 @@ interface ModelDownloads {
     /** Starts now if it was waiting. Without [allowMetered] it waits for Wi-Fi. */
     fun start(id: AiModelId, allowMetered: Boolean)
 
-    /** Stops and deletes what was downloaded so far. */
-    fun cancel(id: AiModelId)
+    /** Stops and deletes what was downloaded so far. The returned job ends once that is done. */
+    fun cancel(id: AiModelId): Job
 
     /** Clears a [DownloadState.Failed]. */
     fun dismiss(id: AiModelId)

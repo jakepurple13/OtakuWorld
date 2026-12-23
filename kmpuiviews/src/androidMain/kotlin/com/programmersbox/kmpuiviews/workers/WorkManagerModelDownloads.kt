@@ -16,6 +16,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -64,18 +65,20 @@ class WorkManagerModelDownloads(
         }
     }
 
-    override fun start(id: AiModelId, allowMetered: Boolean) = act(id) {
-        if (!runsLocalModels) return@act
-        // One that waits for Wi-Fi or its next try would keep its old terms.
-        val waiting = work(id).first()?.state == WorkInfo.State.ENQUEUED
-        workManager.enqueueUniqueWork(
-            ModelDownloadWorker.workName(id),
-            if (waiting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-            ModelDownloadWorker.request(id, allowMetered),
-        ).await()
+    override fun start(id: AiModelId, allowMetered: Boolean) {
+        act(id) {
+            if (!runsLocalModels) return@act
+            // One that waits for Wi-Fi or its next try would keep its old terms.
+            val waiting = work(id).first()?.state == WorkInfo.State.ENQUEUED
+            workManager.enqueueUniqueWork(
+                ModelDownloadWorker.workName(id),
+                if (waiting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+                ModelDownloadWorker.request(id, allowMetered),
+            ).await()
+        }
     }
 
-    override fun cancel(id: AiModelId) = act(id) { spec ->
+    override fun cancel(id: AiModelId): Job = act(id) { spec ->
         workManager.cancelUniqueWork(ModelDownloadWorker.workName(id)).await()
         // First, so a full disk has room for the file below.
         downloader.discard(spec)
@@ -92,10 +95,10 @@ class WorkManagerModelDownloads(
     // Also true without a network.
     override fun isMetered(): Boolean = connectivity.isActiveNetworkMetered
 
-    private fun act(id: AiModelId, block: suspend (ModelSpec) -> Unit) {
-        val spec = ModelCatalog.spec(id) ?: return
+    private fun act(id: AiModelId, block: suspend (ModelSpec) -> Unit): Job {
+        val spec = ModelCatalog.spec(id) ?: return Job().apply { complete() }
         // Undispatched, so the calls queue up in order.
-        scope.launch(start = CoroutineStart.UNDISPATCHED) {
+        return scope.launch(start = CoroutineStart.UNDISPATCHED) {
             try {
                 locks.getValue(id).withLock { withContext(Dispatchers.IO) { block(spec) } }
             } catch (e: CancellationException) {

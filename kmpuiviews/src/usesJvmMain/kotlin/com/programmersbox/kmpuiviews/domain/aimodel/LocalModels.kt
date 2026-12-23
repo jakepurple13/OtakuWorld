@@ -10,9 +10,13 @@ import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -53,6 +57,11 @@ class LocalModels(
 
     @Volatile
     private var started = false
+
+    private val _fileChanges = MutableStateFlow(0)
+
+    /** Counts files that were added or deleted here. */
+    val fileChanges: StateFlow<Int> = _fileChanges.asStateFlow()
 
     /** After a crash, AI stays quiet until the user starts it. */
     suspend fun waitsForTap(): Boolean {
@@ -176,6 +185,7 @@ class LocalModels(
                 health.passed(AiModelId.Own, RunMode.Slow)
                 if (old != null && old.name != checked.name) delete(old)
                 dataStore.aiModel.set(AiModelId.Own.name)
+                _fileChanges.update { it + 1 }
             }
         }
     }
@@ -202,6 +212,7 @@ class LocalModels(
                 val file = fileOf(id) ?: return@withContext
                 delete(file)
                 if (id == AiModelId.Own) dataStore.aiOwnModelFile.set("")
+                _fileChanges.update { it + 1 }
             }
         }
         movePick()

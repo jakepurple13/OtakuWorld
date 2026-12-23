@@ -32,7 +32,10 @@ data class Health(
     val turnedOff: Boolean = false,
     /** Android ended the app for its memory during the last check, so that check has no result. */
     val checkStopped: Boolean = false,
-)
+) {
+    /** The file was checked, or its check ended the app. */
+    val hasResult: Boolean get() = checked || checkCrashed || checkStopped || turnedOff
+}
 
 /** What a model that isn't in [ModelHealthStore.changes] counts as. */
 fun startingHealth(id: AiModelId) =

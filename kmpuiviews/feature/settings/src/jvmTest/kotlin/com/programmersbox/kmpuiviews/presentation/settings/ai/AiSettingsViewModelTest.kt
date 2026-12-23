@@ -2,14 +2,17 @@ package com.programmersbox.kmpuiviews.presentation.settings.ai
 
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aimodel.DownloadError
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelTile
+import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
+import com.programmersbox.kmpuiviews.domain.aimodel.TileState
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
 import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
 import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportedModel
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,6 +29,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -36,7 +41,9 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AiSettingsViewModelTest {
@@ -61,16 +68,16 @@ class AiSettingsViewModelTest {
         settings: InMemoryAiSettings = InMemoryAiSettings(),
         engines: List<SummaryEngine> = listOf(Engine(SummaryEngineId.Nano), Engine(SummaryEngineId.Local)),
         order: List<SummaryEngineId> = this.order,
-        imports: ModelImports? = null,
+        picker: ModelPickerActions? = null,
+        unused: UnusedModels? = null,
         ollama: OllamaModels? = null,
     ): AiSettingsViewModel {
         val all = listOf<SummaryEngine>(TemplateEngine()) + engines
         return AiSettingsViewModel(
             settings = settings,
             aiText = DefaultAiText(all, null, settings = settings, order = order),
-            engines = all,
-            order = order,
-            imports = imports,
+            picker = picker,
+            unused = unused,
             ollama = ollama,
         ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
     }
@@ -133,29 +140,6 @@ class AiSettingsViewModelTest {
     }
 
     @Test
-    fun `current follows the picked model`() = runTest {
-        val settings = InMemoryAiSettings()
-        val vm = viewModel(settings)
-        assertEquals("Nano · on device", vm.ui.await { it?.current != null }!!.current)
-        settings.setPickedModel(AiModelId.Qwen3)
-        assertEquals("Local · on device", vm.ui.await { it?.current?.startsWith("Local") == true }!!.current)
-    }
-
-    @Test
-    fun `current is null when nothing is ready`() = runTest {
-        val vm = viewModel(
-            engines = listOf(
-                Engine(SummaryEngineId.Nano, EngineStatus.Unavailable),
-                Engine(SummaryEngineId.Local, EngineStatus.NeedsSetup("x")),
-            ),
-        )
-        val ui = vm.ui.await { it != null && it.engines.isNotEmpty() }!!
-        assertNull(ui.current)
-        assertEquals(listOf(SummaryEngineId.Nano, SummaryEngineId.Local), ui.engines.map { it.id })
-        assertEquals(EngineStatus.Unavailable, ui.engines.first().status)
-    }
-
-    @Test
     fun `sample ignores feature toggles`() = runTest {
         val vm = viewModel(InMemoryAiSettings(disabled = AiToggle.entries.toSet()))
         vm.trySample()
@@ -170,56 +154,193 @@ class AiSettingsViewModelTest {
         vm.sample.await { it is AiTextState.Error }
     }
 
-    private class FakeImports(var model: ImportedModel? = null) : ModelImports {
-        override val state = MutableStateFlow<ImportState>(ImportState.Idle)
-        val imported = mutableListOf<String>()
-        val removed = mutableListOf<String>()
+    private class FakePicker(vararg tiles: ModelTile) : ModelPickerActions {
+        override val tiles = MutableStateFlow(tiles.toList())
+        var metered = false
+        val calls = mutableListOf<String>()
+
+        fun set(id: AiModelId, change: (ModelTile) -> ModelTile) =
+            tiles.update { list -> list.map { if (it.id == id) change(it) else it } }
+
+        override fun download(id: AiModelId, allowMetered: Boolean) {
+            calls += "download $id $allowMetered"
+        }
+
+        override fun cancel(id: AiModelId) {
+            calls += "cancel $id"
+        }
+
+        override fun isMetered() = metered
+        override suspend fun use(id: AiModelId) {
+            calls += "use $id"
+        }
+
+        override suspend fun remove(id: AiModelId) {
+            calls += "remove $id"
+        }
+
+        override suspend fun check(id: AiModelId, mode: RunMode) {
+            calls += "check $id $mode"
+        }
+
         override fun import(file: PlatformFile) {
-            imported += file.file.name
+            calls += "import ${file.file.name}"
         }
-        override fun cancel() = Unit
-        override fun dismissError() = Unit
-        override suspend fun remove(fileName: String) {
-            removed += fileName
-            model = null
+
+        override fun dismissError(id: AiModelId) {
+            calls += "dismiss $id"
         }
-        override suspend fun current() = model
+    }
+
+    private fun threeTiles() = arrayOf(
+        modelTile(AiModelId.Qwen3, recommended = true),
+        modelTile(AiModelId.Qwen3Light),
+        modelTile(AiModelId.Own),
+    )
+
+    private suspend fun AiSettingsViewModel.picker(predicate: (ModelPickerUi) -> Boolean = { true }): ModelPickerUi =
+        ui.await { it?.picker?.let(predicate) == true }!!.picker!!
+
+    @Test
+    fun `opens on the model in use, else the recommended one`() = runTest {
+        assertEquals(AiModelId.Qwen3, viewModel(picker = FakePicker(*threeTiles())).picker().selected)
+
+        val using = FakePicker(*threeTiles())
+        using.set(AiModelId.Own) { it.copy(state = TileState.Ready(false), inUse = true) }
+        assertEquals(AiModelId.Own, viewModel(picker = using).picker().selected)
+
+        val neither = FakePicker(*threeTiles().map { it.copy(recommended = false) }.toTypedArray())
+        assertEquals(AiModelId.Qwen3, viewModel(picker = neither).picker().selected)
     }
 
     @Test
-    fun `import state follows importer`() = runTest {
-        val imports = FakeImports()
-        val vm = viewModel(imports = imports)
-        imports.state.value = ImportState.Checking("m.litertlm")
-        assertEquals(ImportState.Checking("m.litertlm"), vm.importState.await { it is ImportState.Checking })
+    fun `tapping a tile only changes the panel`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        val vm = viewModel(picker = picker)
+        vm.picker()
+        vm.selectTile(AiModelId.Qwen3Light)
+        vm.picker { it.selected == AiModelId.Qwen3Light }
+        assertEquals(emptyList(), picker.calls)
     }
 
     @Test
-    fun `local model refreshes after an import finishes`() = runTest {
-        val imports = FakeImports()
-        val vm = viewModel(imports = imports)
-        vm.ui.await { it != null }
-        imports.state.value = ImportState.Copying("m.litertlm", 1, 2)
-        imports.model = ImportedModel("m.litertlm", 2)
-        imports.state.value = ImportState.Idle
-        assertEquals(ImportedModel("m.litertlm", 2), vm.ui.await { it?.localModel != null }!!.localModel)
+    fun `the panel stays on its tile when another model takes over`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Ready(false), inUse = true) }
+        val vm = viewModel(picker = picker)
+        vm.picker()
+        picker.set(AiModelId.Qwen3) { it.copy(state = TileState.NotSetUp, inUse = false) }
+        picker.set(AiModelId.Qwen3Light) { it.copy(state = TileState.Ready(false), inUse = true) }
+        assertEquals(AiModelId.Qwen3, vm.picker { ui -> ui.tiles[1].inUse }.selected)
     }
 
     @Test
-    fun `picked file is imported`() = runTest {
-        val imports = FakeImports()
-        viewModel(imports = imports).importModel(PlatformFile(java.io.File("new.litertlm")))
-        assertEquals(listOf("new.litertlm"), imports.imported)
+    fun `metered download asks first, then starts`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        val vm = viewModel(picker = picker)
+        vm.onPanelAction(PanelAction.Download, AiModelId.Qwen3)
+        assertEquals(listOf("download Qwen3 false"), picker.calls)
+        assertNull(vm.askMetered.value)
+
+        picker.metered = true
+        picker.calls.clear()
+        vm.onPanelAction(PanelAction.TryAgain, AiModelId.Qwen3Light)
+        assertEquals(AiModelId.Qwen3Light, vm.askMetered.value)
+        assertEquals(emptyList(), picker.calls)
+        vm.answerMetered(allow = true)
+        assertNull(vm.askMetered.value)
+
+        vm.onPanelAction(PanelAction.Download, AiModelId.Qwen3)
+        vm.answerMetered(allow = false)
+        vm.onPanelAction(PanelAction.Download, AiModelId.Qwen3)
+        vm.dismissMetered()
+        assertEquals(listOf("download Qwen3Light true", "download Qwen3 false"), picker.calls)
+        assertNull(vm.askMetered.value)
     }
 
     @Test
-    fun `remove deletes the current model and refreshes`() = runTest {
-        val imports = FakeImports(ImportedModel("old.litertlm", 1))
-        val vm = viewModel(imports = imports)
-        vm.ui.await { it?.localModel != null }
-        vm.removeModel()
-        vm.ui.await { it != null && it.localModel == null }
-        assertEquals(listOf("old.litertlm"), imports.removed)
+    fun `panel actions reach the picker`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        val vm = viewModel(picker = picker)
+        vm.onPanelAction(PanelAction.UseMobileData, AiModelId.Qwen3)
+        vm.onPanelAction(PanelAction.Cancel, AiModelId.Qwen3)
+        vm.onPanelAction(PanelAction.TestSlowerMode, AiModelId.Qwen3)
+        vm.onPanelAction(PanelAction.CheckModel, AiModelId.Qwen3)
+        vm.onPanelAction(PanelAction.CheckModel, AiModelId.Qwen3Light)
+        vm.onPanelAction(PanelAction.TryFastMode, AiModelId.Qwen3)
+        vm.onPanelAction(PanelAction.TryAgainAnyway, AiModelId.Qwen3)
+        vm.onPanelAction(PanelAction.Use, AiModelId.Own)
+        vm.onPanelAction(PanelAction.Remove, AiModelId.Own)
+        vm.onPanelAction(PanelAction.Dismiss, AiModelId.Own)
+        vm.importModel(PlatformFile(java.io.File("new.litertlm")))
+        assertEquals(
+            listOf(
+                "download Qwen3 true", "cancel Qwen3", "check Qwen3 Slow", "check Qwen3 Fast", "check Qwen3Light Slow",
+                "check Qwen3 Fast", "check Qwen3 Slow", "use Own", "remove Own", "dismiss Own", "import new.litertlm",
+            ),
+            picker.calls,
+        )
+    }
+
+    @Test
+    fun `getting Light shows its tile and downloads it`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        val vm = viewModel(picker = picker)
+        vm.picker()
+        vm.onPanelAction(PanelAction.GetLight, AiModelId.Qwen3)
+        vm.picker { it.selected == AiModelId.Qwen3Light }
+        assertEquals(listOf("download Qwen3Light false"), picker.calls)
+    }
+
+    @Test
+    fun `feature switches need a ready model`() = runTest {
+        val settings = InMemoryAiSettings(disabled = setOf(AiToggle.Tldr))
+        val picker = FakePicker(*threeTiles())
+        val vm = viewModel(settings, picker = picker)
+        assertFalse(vm.ui.await { it != null }!!.featuresReady)
+        picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Ready(false), inUse = true) }
+        val ready = vm.ui.await { it?.featuresReady == true }!!
+        assertEquals(setOf(AiToggle.Tldr), ready.disabled)
+        // Desktop has no picker, and its switches never waited
+        assertTrue(viewModel().ui.await { it != null }!!.featuresReady)
+    }
+
+    @Test
+    fun `progress does not change the page`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        val vm = viewModel(picker = picker)
+        val pages = mutableListOf<AiSettingsUi>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.ui.collect { if (it != null) pages += it } }
+        picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Downloading(1, 10)) }
+        vm.progress.await { it[AiModelId.Qwen3] == TileState.Downloading(1, 10) }
+        picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Downloading(2, 10)) }
+        vm.progress.await { it[AiModelId.Qwen3] == TileState.Downloading(2, 10) }
+        picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Failed(DownloadError.NoSpace)) }
+        vm.picker { it.tiles.first().state is TileState.Failed }
+        assertEquals(3, pages.size)
+    }
+
+    @Test
+    fun `trying another model clears the sample`() = runTest {
+        val vm = viewModel(picker = FakePicker(*threeTiles()))
+        vm.onPanelAction(PanelAction.TryIt, AiModelId.Qwen3)
+        vm.sample.await { it is AiTextState.Done }
+        vm.onPanelAction(PanelAction.Use, AiModelId.Qwen3Light)
+        assertEquals(AiTextState.Idle, vm.sample.value)
+    }
+
+    @Test
+    fun `unused files show without a picker, too`() = runTest {
+        val unused = object : UnusedModels {
+            override val bytes = MutableStateFlow(5L)
+            override suspend fun removeAll() {
+                bytes.value = 0
+            }
+        }
+        val vm = viewModel(unused = unused)
+        vm.ui.await { it?.unusedBytes == 5L }
+        vm.removeUnused()
+        vm.ui.await { it?.unusedBytes == 0L }
     }
 
     @Test

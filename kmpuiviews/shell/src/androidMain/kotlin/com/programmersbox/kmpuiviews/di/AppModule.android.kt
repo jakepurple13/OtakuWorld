@@ -45,6 +45,7 @@ import com.programmersbox.kmpuiviews.workers.kmpWorkerDisplays
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.AndroidExitReasons
+import com.programmersbox.kmpuiviews.domain.aimodel.DefaultModelPickerActions
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
@@ -52,8 +53,10 @@ import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloader
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloads
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelFileMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
 import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
 import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModelFiles
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
 import com.programmersbox.kmpuiviews.domain.aimodel.androidDeviceSpecs
 import com.programmersbox.kmpuiviews.domain.aimodel.installModelDownloadTimeouts
 import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
@@ -176,7 +179,7 @@ actual fun platformModule(): Module = module {
         )
     }
     single { ModelChoiceMigration(get<LocalModels>()::restored) }
-    single {
+    single<UnusedModels> {
         UnusedModelFiles(
             dirs = listOf(File(androidContext().filesDir, "models"), File(androidContext().cacheDir, "models")),
             inUse = get<LocalModels>()::filesInUse,
@@ -194,7 +197,7 @@ actual fun platformModule(): Module = module {
             analytics = get(),
         )
     }
-    single<ModelImports> { PlatformModelImports(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
+    single<ModelImports> { PlatformModelImports(get()) }
     single {
         ModelDownloader(
             http = HttpClient(OkHttp) { installModelDownloadTimeouts() },
@@ -209,6 +212,18 @@ actual fun platformModule(): Module = module {
             downloader = get(),
             dismissedDir = File(androidContext().filesDir, "models/${ModelDownloader.DOWNLOAD_DIR}"),
             runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
+    }
+    single<ModelPickerActions> {
+        DefaultModelPickerActions(
+            models = get(),
+            health = get(),
+            downloads = get(),
+            imports = get(),
+            settings = get(),
+            engines = getAll(),
+            device = androidDeviceSpecs(androidContext()),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
         )
     }

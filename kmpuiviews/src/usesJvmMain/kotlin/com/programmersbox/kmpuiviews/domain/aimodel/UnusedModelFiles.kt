@@ -2,6 +2,11 @@ package com.programmersbox.kmpuiviews.domain.aimodel
 
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
@@ -13,7 +18,11 @@ class UnusedModelFiles(
     private val dirs: List<File>,
     /** Names of the model files to keep, along with their weight caches. */
     private val inUse: suspend () -> Set<String>,
-) {
+) : UnusedModels {
+    private val removals = MutableStateFlow(0)
+
+    override val bytes: Flow<Long> = removals.map { list().sumOf { it.length() } }
+
     suspend fun list(): List<File> = withContext(Dispatchers.IO) {
         // Listed before asking what is in use, or a file imported in between would look unused.
         val files = dirs.flatMap { it.regularFiles() }
@@ -21,8 +30,8 @@ class UnusedModelFiles(
         files.filter { file -> modelNameOf(file.name).let { it != null && it !in keep } }.sortedBy { it.name }
     }
 
-    /** Deletes what [list] returns now. A file that can't be deleted stays in the list. */
-    suspend fun removeAll() = withContext(Dispatchers.IO) {
+    /** Deletes what [list] returns now, even if the page closes. A file that can't be deleted stays in the list. */
+    override suspend fun removeAll() = withContext(NonCancellable + Dispatchers.IO) {
         list().forEach {
             try {
                 Files.deleteIfExists(it.toPath())
@@ -30,6 +39,7 @@ class UnusedModelFiles(
                 e.printStackTrace()
             }
         }
+        removals.update { it + 1 }
     }
 }
 
