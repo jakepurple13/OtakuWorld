@@ -20,7 +20,7 @@ class NanoStatusTest {
     @Test
     fun downloadingNeedsSetup() {
         assertEquals(
-            EngineStatus.NeedsSetup("Downloading Gemini Nano"),
+            EngineStatus.NeedsSetup("Downloading Gemini Nano", downloading = true),
             NanoFeatureStatus.Downloading.toEngineStatus(),
         )
     }
@@ -28,7 +28,7 @@ class NanoStatusTest {
     @Test
     fun reasonCanBeOverridden() {
         assertEquals(
-            EngineStatus.NeedsSetup("x"),
+            EngineStatus.NeedsSetup("x", downloading = true),
             NanoFeatureStatus.Downloading.toEngineStatus("x"),
         )
     }

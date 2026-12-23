@@ -18,7 +18,9 @@ enum class SummaryEngineId {
 
 sealed interface EngineStatus {
     data object Ready : EngineStatus
-    data class NeedsSetup(val reason: String) : EngineStatus
+
+    /** [downloading] means it gets ready by itself. */
+    data class NeedsSetup(val reason: String, val downloading: Boolean = false) : EngineStatus
     data object Unavailable : EngineStatus
 }
 

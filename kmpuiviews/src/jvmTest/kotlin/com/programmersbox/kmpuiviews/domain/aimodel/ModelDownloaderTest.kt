@@ -564,6 +564,28 @@ class ModelDownloaderTest {
     }
 
     @Test
+    fun `cancelling deletes a finished file only when a download was going on`() = test {
+        val app = App()
+        fun files() {
+            part.parentFile.mkdirs()
+            target.parentFile.mkdirs()
+            part.writeText("x")
+            target.writeText("x")
+        }
+        listOf(
+            null to (true to true),
+            DownloadJob.Status.Ended to (true to true),
+            DownloadJob.Status.Failed to (false to true),
+            DownloadJob.Status.Waiting to (false to false),
+            DownloadJob.Status.Running to (false to false),
+        ).forEach { (before, kept) ->
+            files()
+            app.downloader.clear(spec, before)
+            assertEquals(kept, part.exists() to target.exists(), "$before")
+        }
+    }
+
+    @Test
     fun `model removed during its check is not picked`() = test {
         val app = App()
         val checking = CompletableDeferred<Unit>()

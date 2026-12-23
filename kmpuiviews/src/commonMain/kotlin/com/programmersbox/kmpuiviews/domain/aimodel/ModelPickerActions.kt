@@ -16,8 +16,8 @@ sealed interface TileState {
     /** Cancelled, but a running check can take a while to stop. */
     data object Stopping : TileState
 
-    /** Android is downloading Gemini Nano. */
-    data object SettingUp : TileState
+    /** Gemini Nano isn't on this phone yet. [downloading] is false while Android was only asked for it. */
+    data class SettingUp(val downloading: Boolean) : TileState
     data class ImportFailed(val reason: ImportError) : TileState
 
     /** On this phone, but not usable yet. [crashed] means fast mode closed the app. */
@@ -38,18 +38,26 @@ data class ModelTile(
     val mayNotRun: Boolean,
     /** The last check ended without a crash, but the model didn't start. */
     val checkFailed: Boolean = false,
+    /** A removal or a new pick waits for the running answer. */
+    val busy: Boolean = false,
 )
+
+/** In tile order. While [asking] for Gemini Nano its tile is missing, and it may still be the model in use. */
+data class ModelTiles(val list: List<ModelTile>, val asking: Boolean = false)
 
 /**
  * What the model picker shows and does. Not bound where there is no picker (desktop, iOS). Actions go on
  * after their caller is gone.
  */
 interface ModelPickerActions {
-    /** In tile order. Asks Android about Gemini Nano once per collection. */
-    val tiles: Flow<List<ModelTile>>
+    /** Asks Android about Gemini Nano once per collection, and has the other tiles before it answers. */
+    val tiles: Flow<ModelTiles>
 
     /** Without [allowMetered] it waits for Wi-Fi. */
     fun download(id: AiModelId, allowMetered: Boolean)
+
+    /** Tries a download that lost its connection again now. It keeps its choice about mobile data. */
+    fun retry(id: AiModelId)
 
     /** Stops a download, an import or a check. */
     fun cancel(id: AiModelId)

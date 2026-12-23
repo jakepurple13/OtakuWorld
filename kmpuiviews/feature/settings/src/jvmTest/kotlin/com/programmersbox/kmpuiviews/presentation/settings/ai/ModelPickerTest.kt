@@ -47,6 +47,7 @@ internal fun modelTile(
     recommended: Boolean = false,
     mayNotRun: Boolean = false,
     checkFailed: Boolean = false,
+    busy: Boolean = false,
 ) = ModelTile(
     id = id,
     name = when (id) {
@@ -61,6 +62,7 @@ internal fun modelTile(
     recommended = recommended,
     mayNotRun = mayNotRun,
     checkFailed = checkFailed,
+    busy = busy,
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -196,7 +198,7 @@ class ModelPickerTest {
     @Test
     fun `lost connection waits and can be cancelled`() = shows(
         modelTile(AiModelId.Qwen3, TileState.Failed(DownloadError.Network)),
-        "Try again" to PanelAction.TryAgain,
+        "Try again" to PanelAction.RetryNow,
         "Cancel" to PanelAction.Cancel,
         texts = listOf("Waiting for a connection"),
     )
@@ -286,10 +288,29 @@ class ModelPickerTest {
     }
 
     @Test
-    fun `Nano still downloading has no actions`() = picker(modelTile(AiModelId.Nano, TileState.SettingUp), *all()) {
+    fun `Nano still downloading has no actions`() = picker(modelTile(AiModelId.Nano, TileState.SettingUp(downloading = true)), *all()) {
         assertEquals(emptyList(), buttonTexts())
         onNodeWithText("Android is downloading Gemini Nano").assertExists()
+        onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
     }
+
+    @Test
+    fun `Nano that Android was only asked for doesn't claim to download`() =
+        picker(modelTile(AiModelId.Nano, TileState.SettingUp(downloading = false)), *all()) {
+            assertEquals(emptyList(), buttonTexts())
+            onAllNodesWithText("Android is downloading Gemini Nano").assertCountEquals(0)
+            onNodeWithText("The app asked Android to download Gemini Nano.", substring = true).assertExists()
+            onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertDoesNotExist()
+        }
+
+    @Test
+    fun `buttons wait and progress shows while a change waits for an answer`() =
+        picker(*all(AiModelId.Qwen3 to modelTile(AiModelId.Qwen3, TileState.Ready(false), busy = true))) {
+            assertEquals(listOf("Use this model", "Remove"), buttonTexts())
+            onAllNodes(buttons)[0].assertIsNotEnabled()
+            onAllNodes(buttons)[1].assertIsNotEnabled()
+            onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo.Indeterminate)).assertExists()
+        }
 
     @Test
     fun `turned off offers Light only when nothing else is ready`() {

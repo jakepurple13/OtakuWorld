@@ -55,24 +55,38 @@ class DefaultModelPickerActions(
         val import: ImportState,
         val running: Map<AiModelId, TileState>,
         val failedChecks: Set<AiModelId>,
+        val busy: Set<AiModelId>,
     )
 
     /** [TileState.Checking] or [TileState.Stopping] for what was started here. */
     private val running = MutableStateFlow<Map<AiModelId, TileState>>(emptyMap())
     private val failedChecks = MutableStateFlow<Set<AiModelId>>(emptySet())
 
+    /** Models whose removal or pick waits for the running answer. */
+    private val busy = MutableStateFlow<Set<AiModelId>>(emptySet())
+
+    /** Shown when the page opens again, until Android answers. */
+    @Volatile
+    private var lastNano: EngineStatus? = null
+
     private val checksLock = Any()
     private val checks = mutableMapOf<AiModelId, Job>()
 
-    override val tiles: Flow<List<ModelTile>> = flow {
+    override val tiles: Flow<ModelTiles> = flow {
         // Counts a crash from last time first
         models.start()
-        val nano = nanoStatus()
-        val changes = combine(health.changes, settings.pickedModel, models.fileChanges) { _, _, _ -> }
+        val changes = combine(health.changes, settings.pickedModel, models.fileChanges, busy) { _, _, _, busy -> busy }
+        val now = combine(changes, downloads.state, imports.state, running, failedChecks) { busy, downloads, import, running, failed ->
+            Now(downloads, import, running, failed, busy)
+        }
+        val nano = flow {
+            emit(lastNano)
+            emit(nanoStatus().also { lastNano = it })
+        }
         emitAll(
-            combine(changes, downloads.state, imports.state, running, failedChecks) { _, downloads, import, running, failed ->
-                Now(downloads, import, running, failed)
-            }.conflate().map { load(nano, it) }
+            combine(now, nano, ::Pair).conflate().map { (now, nano) ->
+                ModelTiles(load(nano ?: EngineStatus.Unavailable, now), asking = nano == null)
+            }
         )
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
@@ -81,15 +95,20 @@ class DefaultModelPickerActions(
         downloads.start(id, allowMetered)
     }
 
+    override fun retry(id: AiModelId) = downloads.retry(id)
+
     override fun cancel(id: AiModelId) {
-        val check = synchronized(checksLock) { checks[id]?.takeIf { it.isActive } }
-        if (check != null) {
-            // Only while it is still listed: it may have just ended.
-            running.update { if (id in it) it + (id to TileState.Stopping) else it }
-            check.cancel()
-            return
+        synchronized(checksLock) {
+            // Also one that is cancelled already: native code can take a while to stop.
+            checks[id]?.takeIf { !it.isCompleted }?.let { check ->
+                // Only while it is still listed: it may have just ended.
+                running.update { if (id in it) it + (id to TileState.Stopping) else it }
+                check.cancel()
+                return
+            }
+            if (running.value[id] == TileState.Stopping || !isLoading(id)) return
+            running.update { it + (id to TileState.Stopping) }
         }
-        running.update { it + (id to TileState.Stopping) }
         scope.launch {
             if (id == AiModelId.Own) {
                 imports.cancel()
@@ -100,14 +119,18 @@ class DefaultModelPickerActions(
         }.invokeOnCompletion { running.update { it - id } }
     }
 
+    private fun isLoading(id: AiModelId): Boolean =
+        if (id == AiModelId.Own) imports.state.value.let { it is ImportState.Copying || it is ImportState.Checking }
+        else id in downloads.state.value
+
     override fun isMetered(): Boolean = downloads.isMetered()
 
-    override suspend fun use(id: AiModelId) = detached {
+    override suspend fun use(id: AiModelId) = change(id) {
         failedChecks.update { it - id }
         if (id == AiModelId.Nano) settings.setPickedModel(id) else models.pick(id)
     }
 
-    override suspend fun remove(id: AiModelId) = detached {
+    override suspend fun remove(id: AiModelId) = change(id) {
         endLeftoverDownload(id)
         models.remove(id)
         failedChecks.update { it - id }
@@ -115,7 +138,7 @@ class DefaultModelPickerActions(
 
     override suspend fun check(id: AiModelId, mode: RunMode) {
         val job = synchronized(checksLock) {
-            checks[id]?.takeIf { it.isActive } ?: run {
+            checks[id]?.takeIf { !it.isCompleted } ?: run {
                 running.update { it + (id to TileState.Checking) }
                 failedChecks.update { it - id }
                 scope.launch { runCheck(id, mode) }.also { job ->
@@ -165,7 +188,15 @@ class DefaultModelPickerActions(
         if (id in downloads.state.value) downloads.cancel(id).join()
     }
 
-    private suspend fun detached(block: suspend () -> Unit) = scope.async { block() }.await()
+    /** Goes on without its caller. */
+    private suspend fun change(id: AiModelId, block: suspend () -> Unit) = scope.async {
+        busy.update { it + id }
+        try {
+            block()
+        } finally {
+            busy.update { it - id }
+        }
+    }.await()
 
     private suspend fun nanoStatus(): EngineStatus = try {
         withTimeoutOrNull(NANO_TIMEOUT) { engines.firstOrNull { it.id == SummaryEngineId.Nano }?.status() }
@@ -192,12 +223,16 @@ class DefaultModelPickerActions(
                 // Qwen3 needs even more memory than the recommended Light
                 mayNotRun = recommendation.mayNotRun && ModelCatalog.spec(id) != null,
                 checkFailed = id in now.failedChecks,
+                busy = id in now.busy,
             )
         }
     }
 
     private fun stateOf(id: AiModelId, file: File?, nano: EngineStatus, now: Now): TileState {
-        if (id == AiModelId.Nano) return if (nano == EngineStatus.Ready) TileState.Ready(slower = false) else TileState.SettingUp
+        if (id == AiModelId.Nano) {
+            return if (nano == EngineStatus.Ready) TileState.Ready(slower = false)
+            else TileState.SettingUp((nano as? EngineStatus.NeedsSetup)?.downloading == true)
+        }
         if (!device.runsLocalModels) return TileState.Unsupported
         now.running[id]?.let { return it }
         if (id == AiModelId.Own) return now.import.toTileState() ?: installed(id, file)

@@ -10,6 +10,8 @@ data class ModelPickerUi(
     val tiles: List<ModelTile>,
     /** The tile whose details are shown. Not the model in use. */
     val selected: AiModelId,
+    /** Gemini Nano may still join. */
+    val asking: Boolean = false,
 )
 
 /** The tile the page opens on: the model in use, else the recommended one. */
@@ -36,6 +38,9 @@ enum class PanelAction {
     GetLight,
     TryAgainAnyway,
     TryAgain,
+
+    /** After a lost connection, on the terms the download already has. */
+    RetryNow,
     ChooseAnotherFile,
     Dismiss,
 }
@@ -44,7 +49,7 @@ internal fun panelActions(tile: ModelTile, tiles: List<ModelTile>): List<PanelAc
     TileState.NotSetUp ->
         if (tile.id == AiModelId.Own) listOf(PanelAction.ChooseFile, PanelAction.WhichModel) else listOf(PanelAction.Download)
 
-    TileState.Unsupported, TileState.Stopping, TileState.SettingUp -> emptyList()
+    TileState.Unsupported, TileState.Stopping, is TileState.SettingUp -> emptyList()
     TileState.WaitingForWifi -> listOf(PanelAction.UseMobileData, PanelAction.Cancel)
     is TileState.Downloading, TileState.Checking -> listOf(PanelAction.Cancel)
     is TileState.NeedsCheck ->
@@ -68,7 +73,8 @@ internal fun panelActions(tile: ModelTile, tiles: List<ModelTile>): List<PanelAc
 
     // It tries again by itself, so there is nothing to dismiss yet.
     is TileState.Failed ->
-        listOf(PanelAction.TryAgain, if (state.reason == DownloadError.Network) PanelAction.Cancel else PanelAction.Dismiss)
+        if (state.reason == DownloadError.Network) listOf(PanelAction.RetryNow, PanelAction.Cancel)
+        else listOf(PanelAction.TryAgain, PanelAction.Dismiss)
 
     is TileState.ImportFailed -> listOf(PanelAction.ChooseAnotherFile, PanelAction.Dismiss)
 }

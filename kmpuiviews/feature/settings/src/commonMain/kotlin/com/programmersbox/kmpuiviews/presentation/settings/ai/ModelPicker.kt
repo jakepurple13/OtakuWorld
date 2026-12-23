@@ -109,6 +109,7 @@ import otakuworld.kmpuiviews.generated.resources.ai_picker_may_not_run
 import otakuworld.kmpuiviews.generated.resources.ai_picker_metered_desc
 import otakuworld.kmpuiviews.generated.resources.ai_picker_metered_title
 import otakuworld.kmpuiviews.generated.resources.ai_picker_mobile_data
+import otakuworld.kmpuiviews.generated.resources.ai_picker_nano_asked
 import otakuworld.kmpuiviews.generated.resources.ai_picker_nano_downloading
 import otakuworld.kmpuiviews.generated.resources.ai_picker_nano_memory
 import otakuworld.kmpuiviews.generated.resources.ai_picker_off_desc
@@ -122,6 +123,7 @@ import otakuworld.kmpuiviews.generated.resources.ai_picker_recommended
 import otakuworld.kmpuiviews.generated.resources.ai_picker_replace
 import otakuworld.kmpuiviews.generated.resources.ai_picker_slower_desc
 import otakuworld.kmpuiviews.generated.resources.ai_picker_slower_title
+import otakuworld.kmpuiviews.generated.resources.ai_picker_state_asked
 import otakuworld.kmpuiviews.generated.resources.ai_picker_state_checking
 import otakuworld.kmpuiviews.generated.resources.ai_picker_state_connection
 import otakuworld.kmpuiviews.generated.resources.ai_picker_state_copying
@@ -283,7 +285,8 @@ private fun stateLabel(tile: ModelTile, works: Boolean): String = stringResource
 
         TileState.Checking -> Res.string.ai_picker_state_checking
         TileState.Stopping -> Res.string.ai_picker_state_stopping
-        TileState.SettingUp -> Res.string.ai_picker_state_setting_up
+        is TileState.SettingUp ->
+            if (state.downloading) Res.string.ai_picker_state_setting_up else Res.string.ai_picker_state_asked
         is TileState.ImportFailed -> if (works) Res.string.ai_picker_state_in_use else Res.string.ai_picker_state_import_failed
         is TileState.NeedsCheck -> Res.string.ai_picker_state_needs_check
         is TileState.Ready -> when {
@@ -333,10 +336,12 @@ private fun Panel(
                 Facts(shown)
                 Status(shown)
                 val actions = panelActions(shown, tiles)
+                val canTap = enabled && !shown.busy
+                if (shown.busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 if (shown.state is TileState.Downloading) {
-                    DownloadProgress(progress = { progress()[shown.id] }) { Actions(actions, tiles, shown, enabled, onAction) }
+                    DownloadProgress(progress = { progress()[shown.id] }) { Actions(actions, tiles, shown, canTap, onAction) }
                 } else if (actions.isNotEmpty()) {
-                    Actions(actions, tiles, shown, enabled, onAction)
+                    Actions(actions, tiles, shown, canTap, onAction)
                 }
                 if (shown.inUse && shown.state is TileState.Ready && sample !is AiTextState.Idle) {
                     AiCard(
@@ -426,7 +431,9 @@ private fun Status(tile: ModelTile) {
             stringResource(Res.string.ai_picker_stopping_desc),
         )
 
-        TileState.SettingUp -> Busy(stringResource(Res.string.ai_picker_nano_downloading))
+        is TileState.SettingUp ->
+            if (state.downloading) Busy(stringResource(Res.string.ai_picker_nano_downloading))
+            else Note(stringResource(Res.string.ai_picker_nano_asked))
         is TileState.NeedsCheck -> {
             if (state.crashed) {
                 Note(
@@ -557,7 +564,7 @@ private fun Actions(
                 PanelAction.TryIt -> FilledTonalButton(onClick, enabled = enabled) { label() }
 
                 PanelAction.Download, PanelAction.ChooseFile, PanelAction.UseMobileData, PanelAction.TestSlowerMode,
-                PanelAction.CheckModel, PanelAction.Use, PanelAction.GetLight, PanelAction.TryAgain, PanelAction.ChooseAnotherFile,
+                PanelAction.CheckModel, PanelAction.Use, PanelAction.GetLight, PanelAction.TryAgain, PanelAction.RetryNow, PanelAction.ChooseAnotherFile,
                     -> Button(onClick, enabled = enabled) { label() }
 
                 PanelAction.WhichModel, PanelAction.Cancel, PanelAction.TryFastMode, PanelAction.Replace, PanelAction.Remove,
@@ -586,7 +593,7 @@ private fun labelOf(action: PanelAction, tile: ModelTile, tiles: List<ModelTile>
         PanelAction.Remove -> stringResource(Res.string.ai_import_remove)
         PanelAction.GetLight -> stringResource(Res.string.ai_picker_get_light, size(AiModelId.Qwen3Light))
         PanelAction.TryAgainAnyway -> stringResource(Res.string.ai_picker_try_anyway)
-        PanelAction.TryAgain -> stringResource(Res.string.ai_picker_try_again)
+        PanelAction.TryAgain, PanelAction.RetryNow -> stringResource(Res.string.ai_picker_try_again)
         PanelAction.ChooseAnotherFile -> stringResource(Res.string.ai_picker_choose_another)
         PanelAction.Dismiss -> stringResource(Res.string.ai_import_dismiss)
     }

@@ -652,7 +652,7 @@
     <string name="do_template_quiet">Nothing new yesterday.</string>
     <string name="do_label_on_device">%1$s · on device</string>
     <string name="do_label_ollama">Ollama · %1$s</string>
-    <string name="do_setup_download_model">Import a model file in Settings › Integrations › AI</string>
+    <string name="do_setup_download_model">Download or add a model in Settings › Integrations › AI</string>
     <string name="do_local_model">Model file</string>
     <string name="do_setup_ollama_not_running">Ollama isn't running</string>
     <string name="do_setup_pick_ollama_model">Pick an Ollama model in Settings › Integrations › AI</string>
@@ -783,6 +783,7 @@
     <string name="ai_picker_state_copying">Copying</string>
     <string name="ai_picker_state_checking">Checking</string>
     <string name="ai_picker_state_stopping">Stopping…</string>
+    <string name="ai_picker_state_asked">Not ready yet</string>
     <string name="ai_picker_state_setting_up">Setting up</string>
     <string name="ai_picker_state_needs_check">Needs a check</string>
     <string name="ai_picker_state_ready">Ready</string>
@@ -825,6 +826,7 @@
     <string name="ai_picker_wifi_desc">The download starts by itself on Wi-Fi.</string>
     <string name="ai_picker_connection_desc">The download goes on by itself.</string>
     <string name="ai_picker_stopping_desc">This can take a moment.</string>
+    <string name="ai_picker_nano_asked">The app asked Android to download Gemini Nano. It isn’t on this phone yet.</string>
     <string name="ai_picker_nano_downloading">Android is downloading Gemini Nano</string>
     <string name="ai_picker_crashed_title">Fast mode closed the app</string>
     <string name="ai_picker_crashed_desc">It may still work in slower mode.</string>

@@ -1,0 +1,105 @@
+package com.programmersbox.kmpuiviews.presentation.settings.ai
+
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.test.ComposeUiTest
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModelStore
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelTile
+import com.programmersbox.kmpuiviews.domain.aimodel.TileState
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
+import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
+import com.programmersbox.kmpuiviews.testing.FakeAiText
+import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
+import com.programmersbox.kmpuiviews.testing.clearAndJoin
+import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+@OptIn(ExperimentalTestApi::class)
+class AiSettingsScreenTest {
+    private val viewModelStore = ViewModelStore()
+    private val switches = SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Switch)
+    private val note = "Set up a model to turn on the features below."
+    private val unusedBytes = MutableStateFlow(0L)
+    private val unused = object : UnusedModels {
+        override val bytes = unusedBytes
+        override suspend fun removeAll() {
+            unusedBytes.value = 0
+        }
+    }
+
+    @AfterTest
+    fun tearDown() {
+        viewModelStore.clearAndJoin()
+    }
+
+    private fun screen(picker: AiSettingsViewModelTest.FakePicker, check: ComposeUiTest.() -> Unit) = runComposeUiTest {
+        val settings = InMemoryAiSettings(disabled = setOf(AiToggle.Tldr))
+        val viewModel = AiSettingsViewModel(settings, FakeAiText(), picker, unused)
+        viewModelStore.put("ai", viewModel)
+        setContent {
+            CompositionLocalProvider(LocalNavHostPadding provides PaddingValues(0.dp)) {
+                MaterialTheme { AiSettingsScreen(viewModel) }
+            }
+        }
+        // Strings load asynchronously
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("TL;DR summary").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        check()
+    }
+
+    private fun tiles(state: TileState = TileState.NotSetUp): Array<ModelTile> =
+        listOf(AiModelId.Qwen3, AiModelId.Qwen3Light, AiModelId.Own).map { modelTile(it, state) }.toTypedArray()
+
+    /** Whether each switch can be tapped. The first one turns AI on and off. */
+    private fun ComposeUiTest.enabled() = onAllNodes(switches).fetchSemanticsNodes()
+        .map { SemanticsProperties.Disabled !in it.config }
+
+    private fun ComposeUiTest.states() = onAllNodes(switches).fetchSemanticsNodes()
+        .map { it.config.getOrNull(SemanticsProperties.ToggleableState) }
+
+    @Test
+    fun `feature switches wait for a model and keep their values`() {
+        val picker = AiSettingsViewModelTest.FakePicker(*tiles())
+        screen(picker) {
+            val features = AiToggle.entries.size
+            assertEquals(listOf(true) + List(features) { false }, enabled())
+            onAllNodesWithText(note).assertCountEquals(1)
+            val before = states()
+            assertEquals(1, before.count { it == ToggleableState.Off })
+
+            picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Ready(slower = false), inUse = true) }
+            waitUntil(timeoutMillis = 5_000) { enabled().all { it } }
+            onAllNodesWithText(note).assertCountEquals(0)
+            assertEquals(before, states())
+        }
+    }
+
+    @Test
+    fun `no set-up note on a phone that can't run any model`() = screen(AiSettingsViewModelTest.FakePicker(*tiles(TileState.Unsupported))) {
+        assertEquals(listOf(true) + List(AiToggle.entries.size) { false }, enabled())
+        onAllNodesWithText(note).assertCountEquals(0)
+    }
+
+    @Test
+    fun `unused files show only when there are some`() = screen(AiSettingsViewModelTest.FakePicker(*tiles())) {
+        onAllNodesWithText("Unused model files").assertCountEquals(0)
+        unusedBytes.value = 1_600_000_000
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("1.60 GB").fetchSemanticsNodes().isNotEmpty() }
+        onAllNodesWithText("Unused model files").assertCountEquals(1)
+    }
+}

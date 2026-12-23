@@ -92,6 +92,10 @@ class DefaultModelPickerActionsTest {
             calls += "start $id $allowMetered"
         }
 
+        override fun retry(id: AiModelId) {
+            calls += "retry $id"
+        }
+
         override fun cancel(id: AiModelId): Job {
             calls += "cancel $id"
             state.update { it - id }
@@ -124,10 +128,17 @@ class DefaultModelPickerActionsTest {
 
     private class Nano(var status: EngineStatus) : SummaryEngine {
         var asked = 0
+
+        /** Android answers once this is done. */
+        var answer: CompletableJob = Job().apply { complete() }
         override val id = SummaryEngineId.Nano
         override val onDevice = true
         override suspend fun label() = "Gemini Nano"
-        override suspend fun status() = status.also { asked++ }
+        override suspend fun status(): EngineStatus {
+            asked++
+            answer.join()
+            return status
+        }
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf()
         override fun generate(system: String, user: String): Flow<String> = flowOf()
     }
@@ -176,10 +187,10 @@ class DefaultModelPickerActionsTest {
             order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local),
         )
 
-        suspend fun tiles() = picker.tiles.first()
+        suspend fun tiles() = picker.tiles.first { !it.asking }.list
         suspend fun tile(id: AiModelId) = tiles().first { it.id == id }
         suspend fun awaitTile(id: AiModelId, predicate: (ModelTile) -> Boolean) =
-            picker.tiles.first { tiles -> predicate(tiles.first { it.id == id }) }.first { it.id == id }
+            picker.tiles.first { tiles -> tiles.list.any { it.id == id && predicate(it) } }.list.first { it.id == id }
 
         suspend fun awaitState(id: AiModelId, state: TileState) = awaitTile(id) { it.state == state }
         suspend fun inUse() = tiles().filter { it.inUse }.map { it.id }
@@ -230,14 +241,37 @@ class DefaultModelPickerActionsTest {
         assertEquals(1, ready.nano.asked)
 
         val setup = App(EngineStatus.NeedsSetup("")).tiles().first()
-        assertEquals(TileState.SettingUp to false, setup.state to setup.inUse)
+        assertEquals(TileState.SettingUp(downloading = false) to false, setup.state to setup.inUse)
+        val downloading = App(EngineStatus.NeedsSetup("", downloading = true)).tiles().first()
+        assertEquals(TileState.SettingUp(downloading = true), downloading.state)
+    }
+
+    @Test
+    fun `file tiles don't wait for Nano`() = test {
+        val app = App(EngineStatus.Ready)
+        app.nano.answer = Job()
+        val first = app.picker.tiles.first()
+        assertEquals(listOf(AiModelId.Qwen3, AiModelId.Qwen3Light, AiModelId.Own) to true, first.list.map { it.id } to first.asking)
+        app.nano.answer.complete()
+        assertEquals(AiModelId.Nano, app.tiles().first().id)
+    }
+
+    @Test
+    fun `opening the page again asks Nano again, and shows the last answer until then`() = test {
+        val app = App(EngineStatus.NeedsSetup("", downloading = true))
+        app.tiles()
+        app.nano.status = EngineStatus.Ready
+        app.nano.answer = Job()
+        assertEquals(TileState.SettingUp(downloading = true), app.tile(AiModelId.Nano).state)
+        app.nano.answer.complete()
+        app.awaitState(AiModelId.Nano, TileState.Ready(slower = false))
     }
 
     @Test
     fun `changes on the page don't ask Android about Nano again`() = test {
         val app = App(EngineStatus.Ready)
         val seen = Collections.synchronizedList(mutableListOf<TileState>())
-        val page = launch(Dispatchers.IO) { app.picker.tiles.collect { tiles -> seen += tiles.first { it.id == AiModelId.Qwen3 }.state } }
+        val page = launch(Dispatchers.IO) { app.picker.tiles.collect { tiles -> seen += tiles.list.first { it.id == AiModelId.Qwen3 }.state } }
         repeat(3) { n ->
             downloads.state.value = mapOf(AiModelId.Qwen3 to DownloadState.Running(n.toLong(), 10))
             withContext(Dispatchers.IO) { while (TileState.Downloading(n.toLong(), 10) !in seen) kotlinx.coroutines.yield() }
@@ -354,7 +388,7 @@ class DefaultModelPickerActionsTest {
         val shown = CompletableDeferred<Unit>()
         val page = launch(Dispatchers.IO) {
             app.picker.tiles.collect { tiles ->
-                val state = tiles.first { it.id == AiModelId.Qwen3 }.state
+                val state = tiles.list.first { it.id == AiModelId.Qwen3 }.state
                 if (state is TileState.NeedsCheck) shown.complete(Unit)
                 if (state == TileState.NotSetUp) gone.complete(Unit)
             }
@@ -378,6 +412,25 @@ class DefaultModelPickerActionsTest {
         page.cancelAndJoin()
         gate.complete(Unit)
         app.awaitState(AiModelId.Qwen3, TileState.NotSetUp)
+    }
+
+    @Test
+    fun `removing and picking show that they wait for the running answer`() = test {
+        val app = App()
+        app.install(AiModelId.Qwen3)
+        app.models.start()
+        val actions = listOf<suspend () -> Unit>({ app.picker.use(AiModelId.Qwen3) }, { app.picker.remove(AiModelId.Qwen3) })
+        actions.forEach { action ->
+            val answering = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            launch { app.runner.whileUnloaded { answering.complete(Unit); gate.await() } }
+            answering.await()
+            launch(start = CoroutineStart.UNDISPATCHED) { action() }
+            app.awaitTile(AiModelId.Qwen3) { it.busy && it.state == TileState.Ready(false) }
+            gate.complete(Unit)
+            app.awaitTile(AiModelId.Qwen3) { !it.busy }
+        }
+        assertEquals(TileState.NotSetUp, app.tile(AiModelId.Qwen3).state)
     }
 
     @Test
@@ -491,7 +544,8 @@ class DefaultModelPickerActionsTest {
     @Test
     fun `a check goes on without the page and can be cancelled when it is open again`() = test {
         val app = App()
-        put(AiModelId.Qwen3)
+        val file = put(AiModelId.Qwen3)
+        downloads.onCancel = { file.delete() }
         val release = CompletableDeferred<Unit>()
         reply = {
             flow {
@@ -510,10 +564,40 @@ class DefaultModelPickerActionsTest {
 
         app.picker.cancel(AiModelId.Qwen3)
         app.awaitState(AiModelId.Qwen3, TileState.Stopping)
-        assertEquals(emptyList(), downloads.calls)
+        // Tapped twice
+        app.picker.cancel(AiModelId.Qwen3)
+        app.awaitState(AiModelId.Qwen3, TileState.Stopping)
         release.complete(Unit)
         app.awaitTile(AiModelId.Qwen3) { it.state == TileState.NeedsCheck(false) && !it.checkFailed }
         assertEquals(listOf(RunMode.Fast), loads)
+        assertEquals(emptyList(), downloads.calls)
+        assertTrue(file.exists())
+    }
+
+    @Test
+    fun `cancelling right after a check failed keeps the file`() = test {
+        val app = App()
+        val file = put(AiModelId.Qwen3)
+        downloads.onCancel = { file.delete() }
+        reply = { flow { throw IOException("broken") } }
+        app.picker.check(AiModelId.Qwen3, RunMode.Slow)
+        app.picker.cancel(AiModelId.Qwen3)
+        app.awaitTile(AiModelId.Qwen3) { it.state != TileState.Stopping && it.state != TileState.Checking }
+        assertEquals(emptyList(), downloads.calls)
+        assertTrue(file.exists())
+        assertTrue(app.tile(AiModelId.Qwen3).checkFailed)
+    }
+
+    @Test
+    fun `cancelling a download twice cancels it once`() = test {
+        val app = App()
+        downloads.state.value = mapOf(AiModelId.Qwen3 to DownloadState.Running(1, 10))
+        downloads.stopped = Job()
+        repeat(2) { app.picker.cancel(AiModelId.Qwen3) }
+        withContext(Dispatchers.IO) { while (downloads.calls.isEmpty()) kotlinx.coroutines.yield() }
+        downloads.stopped.complete()
+        app.awaitState(AiModelId.Qwen3, TileState.NotSetUp)
+        assertEquals(listOf("cancel Qwen3"), downloads.calls)
     }
 
     // Downloads
@@ -522,8 +606,9 @@ class DefaultModelPickerActionsTest {
     fun `downloads are passed on`() = test {
         val app = App()
         app.picker.download(AiModelId.Qwen3, allowMetered = true)
+        app.picker.retry(AiModelId.Qwen3)
         app.picker.dismissError(AiModelId.Qwen3)
-        assertEquals(listOf("start Qwen3 true", "dismiss Qwen3"), downloads.calls)
+        assertEquals(listOf("start Qwen3 true", "retry Qwen3", "dismiss Qwen3"), downloads.calls)
     }
 
     @Test

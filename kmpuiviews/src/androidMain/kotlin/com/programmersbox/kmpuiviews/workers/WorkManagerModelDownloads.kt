@@ -70,18 +70,30 @@ class WorkManagerModelDownloads(
             if (!runsLocalModels) return@act
             // One that waits for Wi-Fi or its next try would keep its old terms.
             val waiting = work(id).first()?.state == WorkInfo.State.ENQUEUED
-            workManager.enqueueUniqueWork(
-                ModelDownloadWorker.workName(id),
-                if (waiting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
-                ModelDownloadWorker.request(id, allowMetered),
-            ).await()
+            enqueue(id, allowMetered, if (waiting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP)
         }
     }
 
+    override fun retry(id: AiModelId) {
+        act(id) {
+            val waiting = work(id).first()?.takeIf { it.state == WorkInfo.State.ENQUEUED } ?: return@act
+            enqueue(id, allowMetered = !ModelDownloadWorker.jobOf(waiting).wifiOnly, ExistingWorkPolicy.REPLACE)
+        }
+    }
+
+    private suspend fun enqueue(id: AiModelId, allowMetered: Boolean, policy: ExistingWorkPolicy) {
+        workManager.enqueueUniqueWork(
+            ModelDownloadWorker.workName(id),
+            policy,
+            ModelDownloadWorker.request(id, allowMetered),
+        ).await()
+    }
+
     override fun cancel(id: AiModelId): Job = act(id) { spec ->
+        val before = work(id).first()?.let { ModelDownloadWorker.jobOf(it).status }
         workManager.cancelUniqueWork(ModelDownloadWorker.workName(id)).await()
         // First, so a full disk has room for the file below.
-        downloader.discard(spec)
+        downloader.clear(spec, before)
         work(id).first()?.takeIf { it.state == WorkInfo.State.FAILED }?.let {
             dismissedFile(spec).apply { parentFile?.mkdirs() }.writeText(it.id.toString())
             dismissals.update { n -> n + 1 }

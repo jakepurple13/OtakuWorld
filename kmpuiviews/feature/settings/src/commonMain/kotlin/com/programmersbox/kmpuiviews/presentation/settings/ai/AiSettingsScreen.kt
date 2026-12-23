@@ -186,7 +186,7 @@ fun AiSettingsScreen(
                 }
             }
 
-            if (!state.featuresReady) {
+            if (state.showsSetUpNote) {
                 Note(stringResource(Res.string.ai_picker_set_up_first), Modifier.padding(horizontal = 16.dp))
             }
 

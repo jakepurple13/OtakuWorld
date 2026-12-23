@@ -5,6 +5,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.DownloadError
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelTile
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelTiles
 import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
 import com.programmersbox.kmpuiviews.domain.aimodel.TileState
 import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
@@ -24,11 +25,13 @@ import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -154,16 +157,20 @@ class AiSettingsViewModelTest {
         vm.sample.await { it is AiTextState.Error }
     }
 
-    private class FakePicker(vararg tiles: ModelTile) : ModelPickerActions {
-        override val tiles = MutableStateFlow(tiles.toList())
+    internal class FakePicker(vararg tiles: ModelTile) : ModelPickerActions {
+        override val tiles = MutableStateFlow(ModelTiles(tiles.toList()))
         var metered = false
         val calls = mutableListOf<String>()
 
         fun set(id: AiModelId, change: (ModelTile) -> ModelTile) =
-            tiles.update { list -> list.map { if (it.id == id) change(it) else it } }
+            tiles.update { now -> now.copy(list = now.list.map { if (it.id == id) change(it) else it }) }
 
         override fun download(id: AiModelId, allowMetered: Boolean) {
             calls += "download $id $allowMetered"
+        }
+
+        override fun retry(id: AiModelId) {
+            calls += "retry $id"
         }
 
         override fun cancel(id: AiModelId) {
@@ -256,6 +263,75 @@ class AiSettingsViewModelTest {
         vm.dismissMetered()
         assertEquals(listOf("download Qwen3Light true", "download Qwen3 false"), picker.calls)
         assertNull(vm.askMetered.value)
+    }
+
+    @Test
+    fun `a lost connection is tried again without asking, on the terms it has`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        // Also what Android says without a network
+        picker.metered = true
+        val vm = viewModel(picker = picker)
+        val action = panelActions(modelTile(AiModelId.Qwen3, TileState.Failed(DownloadError.Network)), emptyList()).first()
+        vm.onPanelAction(action, AiModelId.Qwen3)
+        assertNull(vm.askMetered.value)
+        assertEquals(listOf("retry Qwen3"), picker.calls)
+    }
+
+    @Test
+    fun `the opened tile follows Nano until the user picks one`() = runTest {
+        fun nano() = modelTile(AiModelId.Nano, inUse = true, recommended = true)
+        val picker = FakePicker(*threeTiles())
+        picker.tiles.update { it.copy(asking = true) }
+        val vm = viewModel(picker = picker)
+        assertEquals(AiModelId.Qwen3, vm.picker().selected)
+        picker.tiles.value = ModelTiles(listOf(nano()) + threeTiles())
+        assertEquals(AiModelId.Nano, vm.picker { it.tiles.size == 4 }.selected)
+
+        val taps = listOf<AiSettingsViewModel.() -> Unit>(
+            { selectTile(AiModelId.Qwen3) },
+            { onPanelAction(PanelAction.Download, AiModelId.Qwen3) },
+        )
+        taps.forEach { tap ->
+            val slow = FakePicker(*threeTiles())
+            slow.tiles.update { it.copy(asking = true) }
+            val tapped = viewModel(picker = slow)
+            tapped.picker()
+            tapped.tap()
+            slow.tiles.value = ModelTiles(listOf(nano()) + threeTiles())
+            assertEquals(AiModelId.Qwen3, tapped.picker { it.tiles.size == 4 }.selected)
+        }
+    }
+
+    @Test
+    fun `coming back to the page asks Nano once more`() = runTest {
+        var asked = 0
+        val fake = FakePicker(*threeTiles())
+        val picker = object : ModelPickerActions by fake {
+            override val tiles = fake.tiles.onStart { asked++ }
+        }
+        val vm = viewModel(picker = picker)
+        repeat(3) { n ->
+            // The page collects both while the app is in the foreground
+            val page = launch(UnconfinedTestDispatcher(testScheduler)) {
+                launch { vm.progress.collect {} }
+                vm.ui.collect {}
+            }
+            assertEquals(n + 1, asked)
+            page.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun `the set-up note only shows when the user can set up a model`() = runTest {
+        suspend fun shows(picker: FakePicker) = viewModel(picker = picker).ui.await { it != null }!!.showsSetUpNote
+        assertTrue(shows(FakePicker(*threeTiles())))
+        assertFalse(shows(FakePicker(modelTile(AiModelId.Qwen3, TileState.Ready(false), inUse = true))))
+        val unsupported = threeTiles().map { it.copy(state = TileState.Unsupported) }.toTypedArray()
+        assertFalse(shows(FakePicker(*unsupported)))
+        assertFalse(shows(FakePicker(modelTile(AiModelId.Nano, TileState.SettingUp(downloading = true)), *unsupported)))
+        // Nano may turn out to be ready
+        assertFalse(shows(FakePicker(*threeTiles()).apply { tiles.update { it.copy(asking = true) } }))
+        assertFalse(viewModel().ui.await { it != null }!!.showsSetUpNote)
     }
 
     @Test

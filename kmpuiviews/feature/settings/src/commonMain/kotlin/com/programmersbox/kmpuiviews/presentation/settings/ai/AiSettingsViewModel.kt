@@ -6,6 +6,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelTile
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelTiles
 import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
 import com.programmersbox.kmpuiviews.domain.aimodel.TileState
 import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -43,6 +43,11 @@ data class AiSettingsUi(
 ) {
     /** The feature switches wait for a model that can answer. */
     val featuresReady: Boolean get() = picker == null || picker.tiles.any { it.inUse }
+
+    /** Not while Nano may turn out to be ready, or when there is nothing here the user could set up. */
+    val showsSetUpNote: Boolean
+        get() = !featuresReady && picker?.asking == false &&
+                picker.tiles.any { it.state != TileState.Unsupported && it.state !is TileState.SettingUp }
 }
 
 /** (features on, total), or null when the master switch is off. Shown on the Integrations row. */
@@ -69,34 +74,39 @@ class AiSettingsViewModel(
 
     private val selected = MutableStateFlow<AiModelId?>(null)
 
-    // Shared, and stopped while the page is away, so Android is asked about Nano once each time it opens
-    private val tiles: StateFlow<List<ModelTile>?> = (picker?.tiles ?: flowOf(emptyList()))
-        // Fixed from then on: the panel must not jump when another model takes over
-        .onEach { selected.compareAndSet(null, openingTile(it)) }
+    // Everything stops while the page or the app is in the background and keeps its last value. So Android is asked
+    // about Nano once each time the page shows.
+    private val tiles: StateFlow<ModelTiles?> = (picker?.tiles ?: flowOf(ModelTiles(emptyList())))
+        // Fixed once Nano is known: the panel must not jump when another model takes over
+        .onEach { if (!it.asking) selected.compareAndSet(null, openingTile(it.list)) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     /** The downloads and copies that are running. Apart from [ui], because it changes all the time. */
     val progress: StateFlow<Map<AiModelId, TileState.Downloading>> = tiles
-        .map { tiles -> tiles.orEmpty().mapNotNull { tile -> (tile.state as? TileState.Downloading)?.let { tile.id to it } }.toMap() }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(PAGE_AWAY_MILLIS), emptyMap())
+        .map { tiles -> tiles?.list.orEmpty().mapNotNull { tile -> (tile.state as? TileState.Downloading)?.let { tile.id to it } }.toMap() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyMap())
+
+    private val unusedBytes: StateFlow<Long> = (unused?.bytes ?: flowOf(0L))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), 0)
 
     /** Null until settings and tiles have loaded. */
     val ui: StateFlow<AiSettingsUi?> = combine(
         settings.enabled,
         settings.disabled,
-        tiles.map { it?.map(ModelTile::withoutProgress) }.distinctUntilChanged(),
+        tiles.map { it?.copy(list = it.list.map(ModelTile::withoutProgress)) }.distinctUntilChanged(),
         selected,
-        unused?.bytes?.onStart { emit(0) } ?: flowOf(0),
+        unusedBytes,
     ) { enabled, disabled, tiles, selected, unusedBytes ->
         tiles ?: return@combine null
         AiSettingsUi(
             enabled = enabled,
             disabled = disabled,
             // The selected tile can go, when Android no longer offers Nano
-            picker = (tiles.firstOrNull { it.id == selected }?.id ?: openingTile(tiles))?.let { ModelPickerUi(tiles, it) },
+            picker = (tiles.list.firstOrNull { it.id == selected }?.id ?: openingTile(tiles.list))
+                ?.let { ModelPickerUi(tiles.list, it, tiles.asking) },
             unusedBytes = unusedBytes,
         )
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(PAGE_AWAY_MILLIS), null)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     private var refreshing: Job? = null
 
@@ -119,6 +129,7 @@ class AiSettingsViewModel(
     /** Everything but the file picker and the docs, which the page opens itself. */
     fun onPanelAction(action: PanelAction, id: AiModelId) {
         val picker = picker ?: return
+        selected.compareAndSet(null, id)
         when (action) {
             PanelAction.Download, PanelAction.TryAgain -> download(id)
             PanelAction.GetLight -> {
@@ -126,6 +137,7 @@ class AiSettingsViewModel(
                 download(AiModelId.Qwen3Light)
             }
 
+            PanelAction.RetryNow -> picker.retry(id)
             PanelAction.UseMobileData -> picker.download(id, allowMetered = true)
             PanelAction.Cancel -> picker.cancel(id)
             PanelAction.TestSlowerMode, PanelAction.TryAgainAnyway -> check(id, RunMode.Slow)
@@ -155,6 +167,7 @@ class AiSettingsViewModel(
     }
 
     fun importModel(file: PlatformFile) {
+        selected.compareAndSet(null, AiModelId.Own)
         picker?.import(file)
     }
 
@@ -203,10 +216,5 @@ class AiSettingsViewModel(
 
     private fun save(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
-    }
-
-    private companion object {
-        /** Keeps the page's data through a rotation. */
-        const val PAGE_AWAY_MILLIS = 5_000L
     }
 }

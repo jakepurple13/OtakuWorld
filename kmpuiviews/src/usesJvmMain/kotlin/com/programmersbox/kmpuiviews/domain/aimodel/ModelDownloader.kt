@@ -90,6 +90,18 @@ class ModelDownloader(
         }
     }
 
+    /** Cleans up after the user cancelled or dismissed a job that was [before]. Null means there was none. */
+    suspend fun clear(spec: ModelSpec, before: DownloadJob.Status?) = when (before) {
+        DownloadJob.Status.Waiting, DownloadJob.Status.Running -> discard(spec)
+        // A finished file is not this job's any more.
+        DownloadJob.Status.Failed -> withContext(Dispatchers.IO) {
+            locks.getValue(spec.id).withLock { partFile(spec).delete() }
+            Unit
+        }
+
+        DownloadJob.Status.Ended, null -> Unit
+    }
+
     /** How much of [spec] is on disk while it isn't complete. */
     fun partialBytes(spec: ModelSpec): Long = partFile(spec).length()
 
