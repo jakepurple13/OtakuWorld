@@ -63,6 +63,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - App update downloads no longer crawl: progress is reported once per percent instead of for
   every network chunk, so a 60 MB update downloads in seconds instead of minutes
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+- The update summary at the top of Notifications is in view when it appears. On a list long enough to
+  scroll, it was hidden above the first row
+  ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
 - Notifications no longer keeps checking for an AI model while the app is in the background
   ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
 
