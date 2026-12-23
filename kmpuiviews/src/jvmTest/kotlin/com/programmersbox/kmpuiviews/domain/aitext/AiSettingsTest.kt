@@ -5,14 +5,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AiSettingsTest {
-    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
     private val desktop = listOf(SummaryEngineId.Ollama)
 
     @Test
     fun `preference picks the order`() {
         assertEquals(android, AiEnginePreference.Automatic.order(android))
         assertEquals(listOf(SummaryEngineId.Nano), AiEnginePreference.Nano.order(android))
-        assertEquals(listOf(SummaryEngineId.Gemma), AiEnginePreference.Gemma.order(android))
+        assertEquals(listOf(SummaryEngineId.Local), AiEnginePreference.Gemma.order(android))
     }
 
     @Test

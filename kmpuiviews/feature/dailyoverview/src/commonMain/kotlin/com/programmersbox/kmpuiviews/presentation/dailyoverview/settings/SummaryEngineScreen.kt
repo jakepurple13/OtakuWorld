@@ -53,6 +53,7 @@ import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineChoice
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
+import com.programmersbox.kmpuiviews.domain.dailyoverview.choice
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.components.SummaryCard
 import com.programmersbox.kmpuiviews.presentation.navactions.aiHelperSettingsRoute
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
@@ -128,7 +129,7 @@ fun SummaryEngineScreen(
             )
 
             state.engines.forEach { row ->
-                val engineChoice = SummaryEngineChoice.valueOf(row.id.name)
+                val engineChoice = row.id.choice
                 val selected = choice == engineChoice
                 val onSelect = { viewModel.choose(engineChoice) }
                 val ready = row.status == EngineStatus.Ready
@@ -149,7 +150,7 @@ fun SummaryEngineScreen(
                         ),
                     )
 
-                    SummaryEngineId.Gemma -> EngineCard(
+                    SummaryEngineId.Local -> EngineCard(
                         selected = selected,
                         onSelect = onSelect,
                         title = stringResource(Res.string.do_engine_gemma),

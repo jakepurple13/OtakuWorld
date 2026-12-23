@@ -19,7 +19,7 @@ import kotlin.test.assertNull
 
 class DailyOverviewSettingsTest {
     private val handling = createTestDataStoreHandling()
-    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
     private val desktop = listOf(SummaryEngineId.Ollama)
     private val settings = DailyOverviewSettings(handling, platformOrder = android)
 

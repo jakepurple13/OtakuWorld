@@ -653,7 +653,8 @@
     <string name="do_label_on_device">%1$s · on device</string>
     <string name="do_label_via_koog">%1$s · via Koog</string>
     <string name="do_label_ollama">Ollama · %1$s</string>
-    <string name="do_setup_download_model">Download a model in AI Helper</string>
+    <string name="do_setup_download_model">Import a model file in Settings › Integrations › AI</string>
+    <string name="do_local_model">Model file</string>
     <string name="do_setup_choose_provider">Choose a provider in AI Helper</string>
     <string name="do_setup_finish_provider">Finish setting up AI Helper</string>
     <string name="do_setup_ollama_not_running">Ollama isn't running</string>

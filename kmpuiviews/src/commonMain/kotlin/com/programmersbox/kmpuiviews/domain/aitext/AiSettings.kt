@@ -18,14 +18,14 @@ enum class AiEnginePreference { Automatic, Nano, Gemma }
 fun AiEnginePreference.on(platform: List<SummaryEngineId>): AiEnginePreference = when (this) {
     AiEnginePreference.Automatic -> this
     AiEnginePreference.Nano -> takeIf { SummaryEngineId.Nano in platform } ?: AiEnginePreference.Automatic
-    AiEnginePreference.Gemma -> takeIf { SummaryEngineId.Gemma in platform } ?: AiEnginePreference.Automatic
+    AiEnginePreference.Gemma -> takeIf { SummaryEngineId.Local in platform } ?: AiEnginePreference.Automatic
 }
 
 /** The engine order for this preference on [platform]. */
 fun AiEnginePreference.order(platform: List<SummaryEngineId>): List<SummaryEngineId> = when (on(platform)) {
     AiEnginePreference.Automatic -> platform
     AiEnginePreference.Nano -> listOf(SummaryEngineId.Nano)
-    AiEnginePreference.Gemma -> listOf(SummaryEngineId.Gemma)
+    AiEnginePreference.Gemma -> listOf(SummaryEngineId.Local)
 }
 
 interface AiSettings {

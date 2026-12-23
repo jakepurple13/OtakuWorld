@@ -18,7 +18,7 @@ class EngineResolverTest {
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf(id.name)
     }
 
-    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
 
     private fun resolver(vararg engines: SummaryEngine) =
         EngineResolver(listOf(TemplateEngine()) + engines, order)
@@ -27,9 +27,9 @@ class EngineResolverTest {
     fun `automatic picks first Ready in order`() = runTest {
         val r = resolver(
             Fake(SummaryEngineId.Nano, EngineStatus.Unavailable),
-            Fake(SummaryEngineId.Gemma, EngineStatus.Ready),
+            Fake(SummaryEngineId.Local, EngineStatus.Ready),
         )
-        assertEquals(SummaryEngineId.Gemma, r.resolve(SummaryEngineChoice.Automatic).id)
+        assertEquals(SummaryEngineId.Local, r.resolve(SummaryEngineChoice.Automatic).id)
     }
 
     @Test
@@ -46,8 +46,19 @@ class EngineResolverTest {
 
     @Test
     fun `explicit choice that is not Ready falls back to Template`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Gemma, EngineStatus.NeedsSetup("download")))
+        val r = resolver(Fake(SummaryEngineId.Local, EngineStatus.NeedsSetup("download")))
         assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Gemma).id)
+    }
+
+    @Test
+    fun `stored Gemma choice uses the local model`() = runTest {
+        val r = resolver(Fake(SummaryEngineId.Local, EngineStatus.Ready))
+        assertEquals(SummaryEngineId.Local, r.resolve(SummaryEngineChoice.Gemma).id)
+    }
+
+    @Test
+    fun `every engine has a choice that leads back to it`() {
+        SummaryEngineId.entries.forEach { assertEquals(it, it.choice.engineId) }
     }
 
     @Test

@@ -31,6 +31,7 @@ kotlin {
                 implementation(androidLibs.mlkit.genai.summarization)
                 implementation(androidLibs.mlkit.genai.proofreading)
                 implementation(androidLibs.mlkit.genai.rewriting)
+                implementation(androidLibs.litertlm.android)
             }
         }
 

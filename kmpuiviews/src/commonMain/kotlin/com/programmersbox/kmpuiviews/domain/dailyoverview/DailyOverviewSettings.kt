@@ -12,7 +12,23 @@ import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
+/** Stored by name, so [Gemma] keeps the name it had before it meant any local model file. */
 enum class SummaryEngineChoice { Automatic, Nano, Gemma, Provider, Ollama, Template }
+
+/** The engine this choice asks for, or null for Automatic. */
+val SummaryEngineChoice.engineId: SummaryEngineId?
+    get() = when (this) {
+        SummaryEngineChoice.Automatic -> null
+        SummaryEngineChoice.Nano -> SummaryEngineId.Nano
+        SummaryEngineChoice.Gemma -> SummaryEngineId.Local
+        SummaryEngineChoice.Provider -> SummaryEngineId.Provider
+        SummaryEngineChoice.Ollama -> SummaryEngineId.Ollama
+        SummaryEngineChoice.Template -> SummaryEngineId.Template
+    }
+
+/** The choice that asks for this engine. */
+val SummaryEngineId.choice: SummaryEngineChoice
+    get() = SummaryEngineChoice.entries.first { it.engineId == this }
 
 data class DailyOverviewPrefs(
     val enabled: Boolean,
@@ -38,7 +54,7 @@ internal fun effectiveEngine(
 ): SummaryEngineChoice {
     if (!aiEnabled || AiToggle.DailyOverview in disabled) return SummaryEngineChoice.Template
     val missing = stored == SummaryEngineChoice.Nano && SummaryEngineId.Nano !in platform ||
-            stored == SummaryEngineChoice.Gemma && SummaryEngineId.Gemma !in platform
+            stored == SummaryEngineChoice.Gemma && SummaryEngineId.Local !in platform
     if (stored != SummaryEngineChoice.Automatic && !missing) return stored
     return when (preference.on(platform)) {
         AiEnginePreference.Automatic -> SummaryEngineChoice.Automatic

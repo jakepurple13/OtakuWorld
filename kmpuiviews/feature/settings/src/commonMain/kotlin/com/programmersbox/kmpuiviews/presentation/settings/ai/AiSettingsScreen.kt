@@ -289,7 +289,7 @@ private fun EngineCard(
             }
 
             state.engines.forEach { engine ->
-                val local = engine.id == SummaryEngineId.Gemma
+                val local = engine.id == SummaryEngineId.Local
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),

@@ -10,6 +10,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineChoice
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
+import com.programmersbox.kmpuiviews.domain.dailyoverview.choice
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TitleRead
 import com.programmersbox.kmpuiviews.domain.dailyoverview.UpdateItem
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
@@ -156,7 +157,7 @@ class DailyOverviewSettingsViewModel(
             .sortedBy { it.key.ordinal }
             .map { (id, status) ->
                 val engine = resolver.engine(id)
-                val fallback = choiceName(SummaryEngineChoice.valueOf(id.name))
+                val fallback = choiceName(id.choice)
                 EngineRow(
                     id = id,
                     status = status,

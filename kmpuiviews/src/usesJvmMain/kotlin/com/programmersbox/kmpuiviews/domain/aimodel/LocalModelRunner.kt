@@ -1,0 +1,131 @@
+package com.programmersbox.kmpuiviews.domain.aimodel
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.FlowCollector
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
+import java.io.File
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Runs one answer at a time and keeps the loaded model for [idle] after the last one. Loading takes
+ * seconds and holds one to two GB, so the model also goes when the app does or when an answer didn't finish.
+ */
+class LocalModelRunner(
+    private val runtime: LlmRuntime,
+    private val scope: CoroutineScope,
+    private val idle: Duration = 60.seconds,
+) {
+    private class Loaded(val file: File, val fast: Boolean, val session: LlmSession)
+
+    // Held for a whole answer, so nothing can close the model while a reply is streaming.
+    private val mutex = Mutex()
+    private var loaded: Loaded? = null
+    private var idleTimer: Job? = null
+
+    @Volatile
+    private var inBackground = false
+
+    /**
+     * Answers with [file], loading it first if needed. When [fast] mode fails before its first text, slower
+     * mode answers instead: [onSlowFallback] runs just before slower mode loads, and should remember it.
+     */
+    fun generate(
+        file: File,
+        fast: Boolean,
+        system: String,
+        user: String,
+        onSlowFallback: suspend () -> Unit = {},
+    ): Flow<String> = flow {
+        mutex.withLock {
+            idleTimer?.cancel()
+            var finished = false
+            try {
+                answer(file, fast, system, user, onSlowFallback)
+                finished = true
+            } finally {
+                if (finished && !inBackground) {
+                    idleTimer = scope.launch {
+                        delay(idle)
+                        unload()
+                    }
+                } else {
+                    close()
+                }
+            }
+        }
+    }
+
+    /** Loads [file] and runs one short prompt. Throws when the model can't be used in this mode. */
+    suspend fun check(file: File, fast: Boolean): Unit = mutex.withLock {
+        // A replaced file keeps its path, so a session that is already open proves nothing.
+        close()
+        try {
+            open(file, fast).generate("Reply with one word.", "Say OK.").collect()
+        } finally {
+            close()
+        }
+    }
+
+    /** Unloads the model now, or right after the running answer. */
+    suspend fun unload() = mutex.withLock { close() }
+
+    fun setBackground(inBackground: Boolean) {
+        this.inBackground = inBackground
+        if (inBackground) scope.launch {
+            mutex.withLock { if (this@LocalModelRunner.inBackground) close() }
+        }
+    }
+
+    private suspend fun FlowCollector<String>.answer(
+        file: File,
+        fast: Boolean,
+        system: String,
+        user: String,
+        onSlowFallback: suspend () -> Unit,
+    ) {
+        // Only a session that has answered stays loaded.
+        val worked = loaded?.takeIf { it.file == file && it.fast == fast }?.session
+        var shown = false
+        try {
+            (worked ?: open(file, fast)).generate(system, user).collect {
+                if (it.isNotEmpty()) {
+                    shown = true
+                    emit(it)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            currentCoroutineContext().ensureActive()
+            // GPU errors can arrive with the first answer instead of at load.
+            if (!fast || worked != null || shown) throw e
+            close()
+            onSlowFallback()
+            open(file, fast = false).generate(system, user).collect { if (it.isNotEmpty()) emit(it) }
+        }
+    }
+
+    private suspend fun open(file: File, fast: Boolean): LlmSession {
+        close()
+        return runtime.open(file, fast).also { loaded = Loaded(file, fast, it) }
+    }
+
+    private suspend fun close() {
+        val session = loaded?.session ?: return
+        loaded = null
+        withContext(NonCancellable) { session.close() }
+    }
+}

@@ -69,7 +69,7 @@ class DailyOverviewSettingsViewModelTest {
         // The engines here are Android's
         settings = DailyOverviewSettings(
             createTestDataStoreHandling(),
-            platformOrder = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma),
+            platformOrder = listOf(SummaryEngineId.Nano, SummaryEngineId.Local),
         )
     }
 
@@ -88,7 +88,7 @@ class DailyOverviewSettingsViewModelTest {
     private fun viewModel(vararg engines: SummaryEngine): DailyOverviewSettingsViewModel {
         val resolver = EngineResolver(
             listOf(TemplateEngine()) + engines,
-            listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma),
+            listOf(SummaryEngineId.Nano, SummaryEngineId.Local),
         )
         return DailyOverviewSettingsViewModel(settings, resolver, FakeKmpGenericInfo())
             .also { viewModelStore.put("vm", it) }
@@ -98,11 +98,11 @@ class DailyOverviewSettingsViewModelTest {
     fun `resolvedLabel reads Automatic · Gemma 4 E2B when Gemma ready`() = runTest {
         val vm = viewModel(
             FakeEngine(SummaryEngineId.Nano, "Gemini Nano", EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Gemma, "Gemma 4 E2B"),
+            FakeEngine(SummaryEngineId.Local, "Gemma 4 E2B"),
         )
         await { vm.ui.value?.resolvedLabel == "Automatic · Gemma 4 E2B" }
         assertEquals(
-            listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma, SummaryEngineId.Template),
+            listOf(SummaryEngineId.Nano, SummaryEngineId.Local, SummaryEngineId.Template),
             vm.ui.value?.engines?.map { it.id },
         )
     }
@@ -111,14 +111,14 @@ class DailyOverviewSettingsViewModelTest {
     fun `resolvedLabel appends (not ready) when explicit choice is not Ready`() = runTest {
         settings.setEngine(SummaryEngineChoice.Gemma)
         val vm = viewModel(
-            FakeEngine(SummaryEngineId.Gemma, "Gemma", EngineStatus.NeedsSetup("Download a model")),
+            FakeEngine(SummaryEngineId.Local, "Gemma", EngineStatus.NeedsSetup("Download a model")),
         )
         await { vm.ui.value?.resolvedLabel == "Gemma on this phone (not ready)" }
     }
 
     @Test
     fun `runTest streams from the chosen engine using sample facts`() = runTest {
-        val gemma = FakeEngine(SummaryEngineId.Gemma, "Gemma 4 E2B")
+        val gemma = FakeEngine(SummaryEngineId.Local, "Gemma 4 E2B")
         val vm = viewModel(gemma)
         vm.choose(SummaryEngineChoice.Gemma)
         await { vm.ui.value?.prefs?.engine == SummaryEngineChoice.Gemma }
@@ -126,14 +126,14 @@ class DailyOverviewSettingsViewModelTest {
         await { vm.test.value is SummaryState.Done }
         val done = vm.test.value as SummaryState.Done
         assertEquals("Sample text", done.text)
-        assertEquals(SummaryEngineId.Gemma, done.engine)
+        assertEquals(SummaryEngineId.Local, done.engine)
         assertEquals(SampleFacts.create(FakeKmpGenericInfo().updateUnit), gemma.received)
     }
 
     @Test
     fun `test card stays Loading until the first non-empty chunk`() = runTest {
         val gate = CompletableDeferred<Unit>()
-        val gemma = FakeEngine(SummaryEngineId.Gemma, "Gemma 4 E2B", gate = gate)
+        val gemma = FakeEngine(SummaryEngineId.Local, "Gemma 4 E2B", gate = gate)
         val vm = viewModel(gemma)
         vm.choose(SummaryEngineChoice.Gemma)
         await { vm.ui.value?.prefs?.engine == SummaryEngineChoice.Gemma }
@@ -148,7 +148,7 @@ class DailyOverviewSettingsViewModelTest {
 
     @Test
     fun `refresh updates resolvedLabel after an engine becomes ready`() = runTest {
-        val gemma = FakeEngine(SummaryEngineId.Gemma, "Gemma 4 E2B", EngineStatus.NeedsSetup("Download a model"))
+        val gemma = FakeEngine(SummaryEngineId.Local, "Gemma 4 E2B", EngineStatus.NeedsSetup("Download a model"))
         val vm = viewModel(gemma)
         await { vm.ui.value?.resolvedLabel == "Automatic · Numbers only" }
         gemma.status = EngineStatus.Ready
@@ -158,9 +158,9 @@ class DailyOverviewSettingsViewModelTest {
 
     @Test
     fun `an engine whose status throws reads as needing setup and does not break the page`() = runTest {
-        val vm = viewModel(FakeEngine(SummaryEngineId.Gemma, "Gemma 4 E2B", throws = true))
+        val vm = viewModel(FakeEngine(SummaryEngineId.Local, "Gemma 4 E2B", throws = true))
         await { vm.ui.value?.engines?.isNotEmpty() == true }
-        val gemma = vm.ui.value!!.engines.first { it.id == SummaryEngineId.Gemma }
+        val gemma = vm.ui.value!!.engines.first { it.id == SummaryEngineId.Local }
         assertTrue(gemma.status is EngineStatus.NeedsSetup)
         assertEquals("Automatic · Numbers only", vm.ui.value?.resolvedLabel)
 
