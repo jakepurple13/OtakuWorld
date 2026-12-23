@@ -15,6 +15,8 @@ import com.programmersbox.kmpuiviews.presentation.quickactions.DaoQuickActionCou
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionCounts
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
+import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
@@ -61,7 +63,6 @@ import com.programmersbox.kmpuiviews.utils.backupproccesor.NewSettingsBackupProc
 import com.programmersbox.kmpuiviews.utils.backupproccesor.NotesBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.NotificationsBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.RecentlyViewedBackupProcessor
-import com.programmersbox.kmpuiviews.utils.backupproccesor.RecommendationsBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.SkippedUpdateSourcesBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.SourceOrderBackupProcessor
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
@@ -108,11 +109,19 @@ val appModule = module {
     singleOf(::DataStoreHandling)
     single<WorkRunHistory> { get<DataStoreHandling>().lastWorkRunPrune.let { WorkRunHistoryImpl(get(), it::get, it::set) } }
     single { WorkerDisplayRegistry(getAll()) }
-    singleOf(::DailyOverviewSettings)
+    single { DailyOverviewSettings(get(), get()) }
     singleOf(::TemplateEngine) bind SummaryEngine::class
     single { EngineResolver(getAll<SummaryEngine>(), platformAutomaticOrder) }
     singleOf(::TldrCache)
-    single<AiSettings> { DataStoreAiSettings(get()) }
+    single<AiSettings> {
+        val scope = this
+        DataStoreAiSettings(get()) { scope.get<AiSettingsMigration>().ensureRun() }
+    }
+    singleOf(::AiNotices)
+    single {
+        val scope = this
+        AiSettingsMigration(get(), { scope.get<EncryptedDataStoreHandling>() }, get(), get())
+    }
     singleOf(::UpdateSummaryCache)
     singleOf(::MoodRepository)
     singleOf(::ListMoodRepository)
@@ -197,7 +206,6 @@ private fun Module.backupProcessors() {
     backupProcessorWithUiInfo("notifications", ::NotificationsBackupProcessor)
     backupProcessorWithUiInfo("sourceOrder", ::SourceOrderBackupProcessor)
     backupProcessorWithUiInfo("notes", ::NotesBackupProcessor)
-    backupProcessorWithUiInfo("recommendations", ::RecommendationsBackupProcessor)
     backupProcessorWithUiInfo("dictionary", ::DictionaryBackupProcessor)
     backupProcessorWithUiInfo("activity", ::ActivityBackupProcessor)
     backupProcessorWithUiInfo("recentlyViewed", ::RecentlyViewedBackupProcessor)

@@ -9,6 +9,8 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiTask
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
@@ -20,6 +22,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -41,7 +44,7 @@ data class AiSettingsUi(
     val current: String?,
     val engines: List<AiEngineStatus>,
     val disabled: Set<AiToggle>,
-    /** True where model files can be imported (Android, desktop). */
+    /** True where model files can be imported (Android). */
     val canImport: Boolean = false,
     /** The model file the local engine runs, or null. */
     val localModel: ImportedModel? = null,
@@ -65,17 +68,21 @@ class AiSettingsViewModel(
     private val engines: List<SummaryEngine>,
     private val order: List<SummaryEngineId> = platformAutomaticOrder,
     private val imports: ModelImports? = null,
+    private val ollama: OllamaModels? = null,
 ) : ViewModel() {
     private class EngineInfo(val current: String?, val statuses: List<AiEngineStatus>, val localModel: ImportedModel?)
 
     val importState: StateFlow<ImportState> = imports?.state ?: MutableStateFlow(ImportState.Idle)
+
+    /** Null where AI doesn't run through Ollama (everywhere but desktop). */
+    val ollamaState: StateFlow<OllamaModelsState?> = ollama?.state ?: MutableStateFlow(null)
 
     private val engineInfo = MutableStateFlow<EngineInfo?>(null)
     private val refreshes = MutableStateFlow(0)
 
     // On-device engines this platform has, in the platform's order
     private val onDevice = order
-        .filter { it != SummaryEngineId.Provider && it != SummaryEngineId.Template }
+        .filter { it != SummaryEngineId.Template }
         .mapNotNull { id -> engines.firstOrNull { it.id == id } }
 
     /** Null until settings and engine statuses have loaded. */
@@ -107,7 +114,12 @@ class AiSettingsViewModel(
         // explicit refresh recompute them.
         viewModelScope.launch {
             combine(settings.enabled, settings.preference, refreshes) { _, _, _ -> }
-                .collectLatest { engineInfo.value = loadEngines() }
+                .collectLatest {
+                    coroutineScope {
+                        launch { orNull { ollama?.refresh() } }
+                        engineInfo.value = loadEngines()
+                    }
+                }
         }
         // A finished or failed import changes which model the local engine has
         viewModelScope.launch {
@@ -141,7 +153,14 @@ class AiSettingsViewModel(
         }
     }
 
-    /** Re-reads engine statuses, e.g. after coming back from setting up Gemma. */
+    fun selectOllamaModel(name: String) {
+        viewModelScope.launch {
+            ollama?.select(name)
+            refresh()
+        }
+    }
+
+    /** Re-reads engine statuses, e.g. after coming back to the page. */
     fun refresh() = refreshes.update { it + 1 }
 
     fun setEnabled(v: Boolean) = save { settings.setEnabled(v) }
@@ -161,7 +180,8 @@ class AiSettingsViewModel(
         viewModelScope.launch { block() }
     }
 
-    private suspend fun loadEngines(): EngineInfo = EngineInfo(
+    // The Ollama panel replaces the engine card, so probing engines too would only hit the server again
+    private suspend fun loadEngines(): EngineInfo = if (ollama != null) EngineInfo(null, emptyList(), null) else EngineInfo(
         current = orNull { aiText.engineFor(AiFeature.TrySample)?.label },
         statuses = onDevice.map { engine ->
             AiEngineStatus(

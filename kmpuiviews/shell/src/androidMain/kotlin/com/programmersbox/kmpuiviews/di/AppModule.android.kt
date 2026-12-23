@@ -20,9 +20,9 @@ import com.programmersbox.kmpuiviews.DateTimeFormatHandler
 import com.programmersbox.kmpuiviews.IconLoader
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.aitext.MlKitNanoTools
-import com.programmersbox.kmpuiviews.dailyoverview.GemmaEngine
+import com.programmersbox.kmpuiviews.dailyoverview.LiteRtRuntime
+import com.programmersbox.kmpuiviews.dailyoverview.LocalEngine
 import com.programmersbox.kmpuiviews.dailyoverview.NanoEngine
-import com.programmersbox.kmpuiviews.dailyoverview.ProviderEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
@@ -39,6 +39,7 @@ import com.programmersbox.kmpuiviews.workers.WorkManagerDailyOverviewScheduler
 import com.programmersbox.kmpuiviews.workers.UpdateNotification
 import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
 import com.programmersbox.kmpuiviews.workers.kmpWorkerDisplays
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.LocalModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
@@ -54,6 +55,7 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
 
 actual fun platformModule(): Module = module {
@@ -118,14 +120,15 @@ actual fun platformModule(): Module = module {
     singleOf(::EncryptedDataStoreFactory)
     single<NanoTools> { MlKitNanoTools(androidContext(), get()) }
     singleOf(::NanoEngine) { bind<SummaryEngine>() }
-    singleOf(::GemmaEngine) {
+    single { LocalModelRunner(LiteRtRuntime(androidContext()), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
+    single { LocalEngine(File(androidContext().filesDir, "models"), get()) } withOptions {
         bind<SummaryEngine>()
         bind<LocalModel>()
     }
     single {
         ModelImporter(
             modelsDir = File(androidContext().filesDir, "models"),
-            // Where the LiteRT client writes the weight cache
+            // Where LiteRtRuntime writes the weight cache
             cacheDir = File(androidContext().cacheDir, "models"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
             verify = get<LocalModel>()::verify,
@@ -133,7 +136,6 @@ actual fun platformModule(): Module = module {
         )
     }
     single<ModelImports> { PlatformModelImports(get(), get()) }
-    singleOf(::ProviderEngine) { bind<SummaryEngine>() }
     single<DailyOverviewScheduler> { WorkManagerDailyOverviewScheduler(get()) }
     single { WorkRunWatcher(WorkManager.getInstance(get<Context>()), get(), get()) }
     kmpWorkers()

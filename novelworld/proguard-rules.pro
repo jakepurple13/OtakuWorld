@@ -97,3 +97,6 @@
 -assumenosideeffects class * {
     @com.programmersbox.showcase.annotations.ShowcaseComponent <methods>;
 }
+
+# LiteRT-LM ships no rules, and its native code calls these classes by name
+-keep class com.google.ai.edge.litertlm.** { *; }

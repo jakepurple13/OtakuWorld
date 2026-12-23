@@ -117,10 +117,8 @@ rhino strictly `1.8.1` (upstream pins both strictly for minSdk 26; see below for
 `1.10.0`. jsoup, okhttp, ktor (`ktor-http` via `ktor-client-core`), kotlinx-datetime,
 kotlinx-serialization-json, coroutines and kotlin-reflect use the project's existing versions.
 
-Jackson is not pinned strictly: koog (via `:kmpuiviews:koogintegration`, on every app's classpath)
-needs jackson 2.21.x, so in AnimeWorld it resolves to 2.21.3. Upstream's strict 2.13.1 pin avoids
-crashes on API 25 and lower; AnimeWorld's minSdk is 28. Jackson 2.x stays binary compatible, so
-plugins built against 2.13.1 run on 2.21.
+Jackson is not pinned strictly. Upstream's strict 2.13.1 pin avoids crashes on API 25 and lower;
+AnimeWorld's minSdk is 28, so another dependency may raise it. AnimeWorld currently resolves 2.13.1.
 
 ## Files (copied verbatim unless marked edited)
 

@@ -46,7 +46,7 @@ import kotlin.reflect.KClass
  *
  * Summarize (TL;DR) is only ready when the translation target language is one Summarization supports
  * (English, Japanese, Korean): the Details screen translates the description to that target
- * before summarizing. For any other target, Tldr goes through the Prompt API, then Koog.
+ * before summarizing. For any other target, Tldr goes through the Prompt API, then the local model.
  */
 class MlKitNanoTools(
     private val context: Context,

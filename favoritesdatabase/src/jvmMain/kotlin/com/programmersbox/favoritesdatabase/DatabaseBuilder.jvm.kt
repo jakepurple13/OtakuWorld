@@ -16,6 +16,13 @@ actual class DatabaseBuilder(
             )
         )
     }
+
+    actual fun delete(name: String) {
+        val left = databaseFiles(name)
+            .map { File(appDirs.getUserDataDir(), it) }
+            .filterNot { !it.exists() || it.delete() }
+        check(left.isEmpty()) { "Could not delete $left" }
+    }
 }
 
 inline fun <reified T : RoomDatabase> getDatabaseBuilder(

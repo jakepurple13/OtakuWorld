@@ -19,7 +19,9 @@ import kotlin.test.assertNull
 
 class DailyOverviewSettingsTest {
     private val handling = createTestDataStoreHandling()
-    private val settings = DailyOverviewSettings(handling)
+    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
+    private val desktop = listOf(SummaryEngineId.Ollama)
+    private val settings = DailyOverviewSettings(handling, platformOrder = android)
 
     @Test
     fun defaultsMatchConstraints() = runTest {
@@ -29,7 +31,7 @@ class DailyOverviewSettingsTest {
                 notify = false,
                 minuteOfDay = 480,
                 skipQuiet = true,
-                engine = SummaryEngineChoice.Automatic,
+                effectiveEngine = SummaryEngineChoice.Automatic,
             ),
             settings.prefs.first()
         )
@@ -42,17 +44,10 @@ class DailyOverviewSettingsTest {
         settings.setNotify(true)
         settings.setMinuteOfDay(615)
         settings.setSkipQuiet(false)
-        settings.setEngine(SummaryEngineChoice.Gemma)
         assertEquals(
-            DailyOverviewPrefs(false, true, 615, false, SummaryEngineChoice.Gemma),
+            DailyOverviewPrefs(false, true, 615, false),
             settings.prefs.first()
         )
-    }
-
-    @Test
-    fun unknownEngineReadsAsAutomatic() = runTest {
-        handling.dailyOverviewEngine.set("Bogus")
-        assertEquals(SummaryEngineChoice.Automatic, settings.prefs.first().engine)
     }
 
     @Test
@@ -68,13 +63,20 @@ class DailyOverviewSettingsTest {
         assertNull(settings.cached())
     }
 
-    private fun withAi(ai: InMemoryAiSettings) = DailyOverviewSettings(handling, ai)
+    private fun withAi(ai: InMemoryAiSettings, platform: List<SummaryEngineId> = android) =
+        DailyOverviewSettings(handling, ai, platform)
+
+    @Test
+    fun `saved gemma or nano preference on desktop is automatic`() = runTest {
+        listOf(AiEnginePreference.Gemma, AiEnginePreference.Nano).forEach { preference ->
+            val prefs = withAi(InMemoryAiSettings(preference = preference), desktop).prefs.first()
+            assertEquals(SummaryEngineChoice.Automatic, prefs.effectiveEngine, preference.name)
+        }
+    }
 
     @Test
     fun `master off forces numbers only`() = runTest {
-        handling.dailyOverviewEngine.set("Provider")
         val prefs = withAi(InMemoryAiSettings(enabled = false)).prefs.first()
-        assertEquals(SummaryEngineChoice.Provider, prefs.engine)
         assertEquals(SummaryEngineChoice.Template, prefs.effectiveEngine)
     }
 
@@ -87,15 +89,14 @@ class DailyOverviewSettingsTest {
     @Test
     fun `automatic follows ai preference`() = runTest {
         val prefs = withAi(InMemoryAiSettings(preference = AiEnginePreference.Gemma)).prefs.first()
-        assertEquals(SummaryEngineChoice.Automatic, prefs.engine)
         assertEquals(SummaryEngineChoice.Gemma, prefs.effectiveEngine)
     }
 
     @Test
-    fun `explicit choice kept`() = runTest {
+    fun `an old stored engine does not override the preference`() = runTest {
         handling.dailyOverviewEngine.set("Ollama")
         val prefs = withAi(InMemoryAiSettings(preference = AiEnginePreference.Nano)).prefs.first()
-        assertEquals(SummaryEngineChoice.Ollama, prefs.effectiveEngine)
+        assertEquals(SummaryEngineChoice.Nano, prefs.effectiveEngine)
     }
 
     @Test

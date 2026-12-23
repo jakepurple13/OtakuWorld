@@ -18,8 +18,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DoNotDisturbOn
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -53,9 +51,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.DateTimeFormatHandler
-import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.stringResource
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import org.koin.compose.koinInject
@@ -63,7 +59,6 @@ import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.cancel
 import otakuworld.kmpuiviews.generated.resources.do_group_notification
-import otakuworld.kmpuiviews.generated.resources.do_group_summary
 import otakuworld.kmpuiviews.generated.resources.do_notification_time
 import otakuworld.kmpuiviews.generated.resources.do_notifications_allow
 import otakuworld.kmpuiviews.generated.resources.do_notifications_off
@@ -73,7 +68,6 @@ import otakuworld.kmpuiviews.generated.resources.do_settings_foot
 import otakuworld.kmpuiviews.generated.resources.do_settings_title
 import otakuworld.kmpuiviews.generated.resources.do_skip_quiet
 import otakuworld.kmpuiviews.generated.resources.do_skip_quiet_summary
-import otakuworld.kmpuiviews.generated.resources.do_summary_engine
 import otakuworld.kmpuiviews.generated.resources.do_time
 import otakuworld.kmpuiviews.generated.resources.do_time_summary
 import otakuworld.kmpuiviews.generated.resources.do_use_daily_overview
@@ -87,16 +81,12 @@ private val GroupShape = RoundedCornerShape(24.dp)
 fun DailyOverviewSettingsScreen(
     viewModel: DailyOverviewSettingsViewModel = koinViewModel(),
 ) {
-    val navActions = LocalNavActions.current
-    val ui by viewModel.ui.collectAsStateWithLifecycle()
+    val loaded by viewModel.prefs.collectAsStateWithLifecycle()
     val is24Hour = koinInject<DateTimeFormatHandler>().is24Time()
     var showTimePicker by rememberSaveable { mutableStateOf(false) }
-    // Back from the engine page or the AI Helper, the resolved label may have changed.
-    RefreshOnReturn(viewModel::refresh)
 
     SettingsScaffold(title = stringResource(Res.string.do_settings_title)) {
-        val state = ui ?: return@SettingsScaffold
-        val prefs = state.prefs
+        val prefs = loaded ?: return@SettingsScaffold
 
         Column(Modifier.padding(horizontal = 16.dp)) {
             HeroSwitch(
@@ -174,20 +164,6 @@ fun DailyOverviewSettingsScreen(
                                 }
                             }
                         }
-                    }
-
-                    GroupLabel(stringResource(Res.string.do_group_summary))
-                    Group {
-                        ListItem(
-                            leadingContent = { Icon(Icons.Default.AutoAwesome, null) },
-                            headlineContent = { Text(stringResource(Res.string.do_summary_engine)) },
-                            supportingContent = { Text(state.resolvedLabel) },
-                            trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                            modifier = Modifier.clickable(role = Role.Button) {
-                                navActions.navigate(Screen.DailyOverview.Engine)
-                            }
-                        )
                     }
 
                     Text(

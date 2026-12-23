@@ -31,13 +31,7 @@ kotlin {
                 implementation(androidLibs.mlkit.genai.summarization)
                 implementation(androidLibs.mlkit.genai.proofreading)
                 implementation(androidLibs.mlkit.genai.rewriting)
-            }
-        }
-
-        jvmMain {
-            dependencies {
-                // On-device LiteRT models on desktop (Koog has no JVM LiteRT client)
-                implementation(desktopLibs.litertlm.jvm)
+                implementation(androidLibs.litertlm.android)
             }
         }
 
@@ -45,11 +39,6 @@ kotlin {
             dependsOn(commonMain.get())
             androidMain.get().dependsOn(this)
             jvmMain.get().dependsOn(this)
-            dependencies {
-                implementation(projects.kmpuiviews.koogintegration)
-                implementation(commonLibs.koog.agents)
-                implementation(commonLibs.koog.agents.additions)
-            }
         }
     }
 }

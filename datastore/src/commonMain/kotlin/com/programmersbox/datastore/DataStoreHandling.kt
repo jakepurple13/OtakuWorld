@@ -134,9 +134,21 @@ class DataStoreHandling {
         defaultValue = "Automatic"
     )
 
+    /** The model desktop AI runs through Ollama. Separate from translation's model. */
+    val aiOllamaModel = DataStoreHandler(
+        key = stringPreferencesKey("aiOllamaModel"),
+        defaultValue = ""
+    )
+
     /** Names of AI features the user turned off. Stored as the off set so new features start on. */
     val aiDisabledFeatures = DataStoreHandler(
         key = stringSetPreferencesKey("aiDisabledFeatures"),
+        defaultValue = emptySet()
+    )
+
+    /** AI messages waiting to be shown, one JSON object each. */
+    val aiNotices = DataStoreHandler(
+        key = stringSetPreferencesKey("aiNotices"),
         defaultValue = emptySet()
     )
 

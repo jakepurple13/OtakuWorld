@@ -42,6 +42,11 @@ abstract class InternalDataStoreHandler<T>(
         dataStore.edit { it[key] = value }
     }
 
+    /** Reads and writes in one edit, so no other write lands in between. */
+    suspend fun update(transform: (T) -> T) {
+        dataStore.edit { it[key] = transform(it[key] ?: defaultValue) }
+    }
+
     suspend fun clear() {
         dataStore.edit { it.remove(key) }
     }

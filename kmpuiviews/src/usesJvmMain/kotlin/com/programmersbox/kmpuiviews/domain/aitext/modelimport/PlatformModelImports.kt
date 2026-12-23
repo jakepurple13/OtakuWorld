@@ -6,7 +6,7 @@ import io.github.vinceglb.filekit.size
 import io.github.vinceglb.filekit.source
 import kotlinx.coroutines.flow.StateFlow
 
-/** [ModelImports] on Android and desktop: FileKit files into [importer], the current file from [localModel]. */
+/** [ModelImports] on Android: FileKit files into [importer], the current file from [localModel]. */
 class PlatformModelImports(
     private val importer: ModelImporter,
     private val localModel: LocalModel,

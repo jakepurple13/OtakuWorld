@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.translation.ui
 
+import com.programmersbox.kmpuiviews.ollama.OllamaClient
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
@@ -13,7 +14,6 @@ import com.programmersbox.kmpuiviews.translation.bergamot.FakeRuntime
 import com.programmersbox.kmpuiviews.translation.bergamot.FakeServer
 import com.programmersbox.kmpuiviews.translation.bergamot.fakePair
 import com.programmersbox.kmpuiviews.translation.custom.OpenAiCompatClient
-import com.programmersbox.kmpuiviews.translation.ollama.OllamaClient
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -128,7 +128,7 @@ class DesktopTranslationViewModelTest {
         settings = settings,
         appSettings = appSettings,
         engines = (listOf(ollama, custom) + overrides).associateBy { it.kind },
-        ollama = OllamaClient(ollamaHttp, settings),
+        ollama = OllamaClient(ollamaHttp) { settings.ollamaUrl.get() },
         server = OpenAiCompatClient(HttpClient(MockEngine { respond("", HttpStatusCode.NotFound) }), settings),
         detector = object : LanguageDetector {
             override fun detect(text: String): String? = detected

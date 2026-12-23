@@ -227,7 +227,7 @@ fun DailyOverviewScreen(
                     state = state,
                     animateIn = !firstLoadDone,
                     onRegenerate = viewModel::regenerate,
-                    onSetUp = { navActions.navigate(Screen.DailyOverview.Engine) },
+                    onSetUp = { navActions.navigate(Screen.Settings.Ai) },
                     onHistory = { navActions.history() },
                     onAllUpdates = { navActions.notifications() },
                     onOpen = { title, url, imageUrl, source ->

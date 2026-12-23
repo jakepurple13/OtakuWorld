@@ -5,6 +5,8 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportedModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
@@ -18,6 +20,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -53,13 +56,14 @@ class AiSettingsViewModelTest {
         override fun generate(system: String, user: String): Flow<String> = flowOf("- sample")
     }
 
-    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
 
     private fun viewModel(
         settings: InMemoryAiSettings = InMemoryAiSettings(),
-        engines: List<SummaryEngine> = listOf(Engine(SummaryEngineId.Nano), Engine(SummaryEngineId.Gemma)),
+        engines: List<SummaryEngine> = listOf(Engine(SummaryEngineId.Nano), Engine(SummaryEngineId.Local)),
         order: List<SummaryEngineId> = this.order,
         imports: ModelImports? = null,
+        ollama: OllamaModels? = null,
     ): AiSettingsViewModel {
         val all = listOf<SummaryEngine>(TemplateEngine()) + engines
         return AiSettingsViewModel(
@@ -68,6 +72,7 @@ class AiSettingsViewModelTest {
             engines = all,
             order = order,
             imports = imports,
+            ollama = ollama,
         ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
     }
 
@@ -81,6 +86,41 @@ class AiSettingsViewModelTest {
     fun tearDown() {
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
+    }
+
+    private class FakeOllama : OllamaModels {
+        override val state = MutableStateFlow<OllamaModelsState>(OllamaModelsState.Loading)
+        var refreshes = 0
+
+        /** An unreachable address: the probe never answers. */
+        override suspend fun refresh() {
+            refreshes++
+            awaitCancellation()
+        }
+
+        override suspend fun select(name: String) {
+            state.value = OllamaModelsState.Running("u", emptyList(), name)
+        }
+    }
+
+    @Test
+    fun `the page does not wait for Ollama or probe it a second time`() = runTest {
+        var probes = 0
+        val engine = object : SummaryEngine by Engine(SummaryEngineId.Ollama) {
+            override suspend fun status(): EngineStatus {
+                probes++
+                return EngineStatus.Ready
+            }
+        }
+        val ollama = FakeOllama()
+        val vm = viewModel(engines = listOf(engine), order = listOf(SummaryEngineId.Ollama), ollama = ollama)
+
+        vm.ui.await { it != null }
+        vm.selectOllamaModel("llama3.2")
+
+        assertEquals("llama3.2", (vm.ollamaState.value as OllamaModelsState.Running).selected)
+        assertEquals(2, ollama.refreshes)
+        assertEquals(0, probes)
     }
 
     @Test
@@ -100,18 +140,18 @@ class AiSettingsViewModelTest {
         val vm = viewModel()
         assertEquals("Nano · on device", vm.ui.await { it?.current != null }!!.current)
         vm.setPreference(AiEnginePreference.Gemma)
-        assertEquals("Gemma · on device", vm.ui.await { it?.current?.startsWith("Gemma") == true }!!.current)
+        assertEquals("Local · on device", vm.ui.await { it?.current?.startsWith("Local") == true }!!.current)
     }
 
     @Test
     fun `current is null when nothing preferred is ready`() = runTest {
         val vm = viewModel(
             settings = InMemoryAiSettings(preference = AiEnginePreference.Nano),
-            engines = listOf(Engine(SummaryEngineId.Nano, EngineStatus.Unavailable), Engine(SummaryEngineId.Gemma)),
+            engines = listOf(Engine(SummaryEngineId.Nano, EngineStatus.Unavailable), Engine(SummaryEngineId.Local)),
         )
         val ui = vm.ui.await { it != null && it.engines.isNotEmpty() }!!
         assertNull(ui.current)
-        assertEquals(listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma), ui.engines.map { it.id })
+        assertEquals(listOf(SummaryEngineId.Nano, SummaryEngineId.Local), ui.engines.map { it.id })
         assertEquals(EngineStatus.Unavailable, ui.engines.first().status)
     }
 
@@ -196,8 +236,8 @@ class AiSettingsViewModelTest {
     @Test
     fun `preference hidden without Nano`() = runTest {
         val desktop = viewModel(
-            engines = listOf(Engine(SummaryEngineId.Gemma), Engine(SummaryEngineId.Ollama)),
-            order = listOf(SummaryEngineId.Gemma, SummaryEngineId.Ollama),
+            engines = listOf(Engine(SummaryEngineId.Local), Engine(SummaryEngineId.Ollama)),
+            order = listOf(SummaryEngineId.Local, SummaryEngineId.Ollama),
         )
         val ui = desktop.ui.await { it != null && it.engines.size == 2 }!!
         assertFalse(ui.showPreference)

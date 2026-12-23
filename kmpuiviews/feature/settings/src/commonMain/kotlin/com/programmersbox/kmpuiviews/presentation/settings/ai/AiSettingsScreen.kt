@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -42,21 +41,17 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
-import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.ai.AiCard
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.utils.CategoryGroupScope
 import com.programmersbox.kmpuiviews.presentation.components.settings.categorySetting
-import com.programmersbox.kmpuiviews.presentation.navactions.aiHelperSettingsRoute
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.ai_feature_daily
 import otakuworld.kmpuiviews.generated.resources.ai_feature_daily_desc
-import otakuworld.kmpuiviews.generated.resources.ai_feature_daily_engine_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_describe
 import otakuworld.kmpuiviews.generated.resources.ai_feature_describe_desc
 import otakuworld.kmpuiviews.generated.resources.ai_feature_errors
@@ -86,7 +81,6 @@ import otakuworld.kmpuiviews.generated.resources.ai_pref_gemma
 import otakuworld.kmpuiviews.generated.resources.ai_pref_gemma_desc
 import otakuworld.kmpuiviews.generated.resources.ai_pref_nano
 import otakuworld.kmpuiviews.generated.resources.ai_pref_nano_desc
-import otakuworld.kmpuiviews.generated.resources.ai_set_up
 import otakuworld.kmpuiviews.generated.resources.ai_settings_engine
 import otakuworld.kmpuiviews.generated.resources.ai_settings_footer
 import otakuworld.kmpuiviews.generated.resources.ai_settings_master
@@ -101,7 +95,6 @@ import otakuworld.kmpuiviews.generated.resources.ai_status_unavailable
 import otakuworld.kmpuiviews.generated.resources.ai_try_hint
 import otakuworld.kmpuiviews.generated.resources.ai_try_it
 import otakuworld.kmpuiviews.generated.resources.ai_try_run
-import otakuworld.kmpuiviews.generated.resources.do_summary_engine
 
 private data class FeatureRow(val toggle: AiToggle, val title: StringResource, val desc: StringResource)
 
@@ -129,13 +122,13 @@ private val featureGroups: List<Pair<StringResource, List<FeatureRow>>> = listOf
 fun AiSettingsScreen(
     viewModel: AiSettingsViewModel = koinViewModel(),
 ) {
-    val navActions = LocalNavActions.current
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val sample by viewModel.sample.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val ollama by viewModel.ollamaState.collectAsStateWithLifecycle()
     val picker = rememberModelPicker(viewModel::importModel)
 
-    // Statuses change outside the app (Nano downloads, Gemma set up in AI Helper)
+    // Statuses change outside the app (Nano downloads)
     LifecycleResumeEffect(viewModel) {
         viewModel.refresh()
         onPauseOrDispose { }
@@ -161,12 +154,22 @@ fun AiSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.alpha(bodyAlpha)
         ) {
-            EngineCard(
+            val ollamaState = ollama
+            if (ollamaState != null) {
+                OllamaPanel(
+                    ollama = ollamaState,
+                    enabled = state.enabled,
+                    sample = sample,
+                    onSelect = viewModel::selectOllamaModel,
+                    onTry = viewModel::trySample,
+                    onRefresh = viewModel::refresh,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            } else EngineCard(
                 state = state,
                 sample = sample,
                 onPreference = viewModel::setPreference,
                 onTry = viewModel::trySample,
-                onSetUp = aiHelperSettingsRoute?.let { route -> { navActions.navigate(route) } },
                 localModel = if (state.canImport) {
                     { engineReady ->
                         LocalModelImport(
@@ -174,7 +177,6 @@ fun AiSettingsScreen(
                             hasModel = state.localModel != null,
                             engineReady = engineReady,
                             picker = picker,
-                            onDrop = { viewModel.importModel(it, replace = state.localModel != null) },
                             onCancel = viewModel::cancelImport,
                             onDismiss = viewModel::dismissImportError,
                         )
@@ -200,12 +202,6 @@ fun AiSettingsScreen(
                     state,
                     viewModel::setFeature,
                 )
-                segmentedListItem(
-                    onClick = { navActions.navigate(Screen.DailyOverview.Engine) },
-                    enabled = state.enabled && AiToggle.DailyOverview !in state.disabled,
-                    supportingContent = { Text(stringResource(Res.string.ai_feature_daily_engine_desc)) },
-                    trailingContent = { Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null) },
-                ) { Text(stringResource(Res.string.do_summary_engine)) }
             }
 
             Text(
@@ -240,7 +236,6 @@ private fun EngineCard(
     sample: AiTextState,
     onPreference: (AiEnginePreference) -> Unit,
     onTry: () -> Unit,
-    onSetUp: (() -> Unit)?,
     /** Import UI under the local engine's row; null where models can't be imported. */
     localModel: (@Composable (engineReady: Boolean) -> Unit)?,
     /** ⋮ menu at the end of the local engine's row while it has an imported model. */
@@ -278,7 +273,7 @@ private fun EngineCard(
             }
 
             state.engines.forEach { engine ->
-                val local = engine.id == SummaryEngineId.Gemma
+                val local = engine.id == SummaryEngineId.Local
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -291,14 +286,7 @@ private fun EngineCard(
                     when (engine.status) {
                         EngineStatus.Ready -> StatusLabel(stringResource(Res.string.ai_status_ready), good = true)
                         EngineStatus.Unavailable -> StatusLabel(stringResource(Res.string.ai_status_unavailable), good = false)
-                        // On desktop the import below is the only setup; Android keeps AI Helper's downloads too
-                        is EngineStatus.NeedsSetup -> if (local && localModel != null && supportsModelFileDrop) {
-                            Unit
-                        } else if (onSetUp != null) {
-                            TextButton(onClick = onSetUp) { Text(stringResource(Res.string.ai_set_up)) }
-                        } else {
-                            StatusLabel(stringResource(Res.string.ai_status_setup), good = false)
-                        }
+                        is EngineStatus.NeedsSetup -> StatusLabel(stringResource(Res.string.ai_status_setup), good = false)
                     }
                     if (local) localModelMenu?.invoke()
                 }

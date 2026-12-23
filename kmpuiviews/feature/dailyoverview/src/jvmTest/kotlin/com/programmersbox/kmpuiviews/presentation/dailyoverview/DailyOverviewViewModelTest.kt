@@ -14,12 +14,12 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
-import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineChoice
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.testing.FakeKmpGenericInfo
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
 import com.programmersbox.kmpuiviews.testing.FixedClock
+import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestHeatMapDatabase
 import com.programmersbox.kmpuiviews.testing.createTestHistoryDatabase
@@ -50,7 +50,7 @@ import kotlin.test.assertTrue
 class DailyOverviewViewModelTest {
 
     private class FakeEngine(
-        override val id: SummaryEngineId = SummaryEngineId.Gemma,
+        override val id: SummaryEngineId = SummaryEngineId.Local,
         private val chunks: List<String> = listOf("Hello ", "world"),
         private val failAfterFirst: Boolean = false,
         private val gate: CompletableDeferred<Unit>? = null,
@@ -132,7 +132,7 @@ class DailyOverviewViewModelTest {
             clock = clock,
             zone = { zone },
         )
-        val resolver = EngineResolver(listOf(template) + engines, listOf(SummaryEngineId.Gemma))
+        val resolver = EngineResolver(listOf(template) + engines, listOf(SummaryEngineId.Local))
         return DailyOverviewViewModel(builder, resolver, settings, template)
             .also { viewModelStore.put("vm${vmCount++}", it) }
     }
@@ -201,19 +201,19 @@ class DailyOverviewViewModelTest {
     @Test
     fun `cached summary for yesterday is shown without calling the engine`() = runTest {
         readSomething()
-        settings.cache(DailySummary(yesterday, SummaryEngineId.Gemma, "From cache"))
+        settings.cache(DailySummary(yesterday, SummaryEngineId.Local, "From cache"))
         val engine = FakeEngine()
         val vm = viewModel(engine)
         await { vm.done() != null }
         assertEquals("From cache", vm.done()?.text)
-        assertEquals("Fake Gemma", vm.done()?.label)
+        assertEquals("Fake Local", vm.done()?.label)
         assertEquals(0, engine.calls)
     }
 
     @Test
     fun `cached summary for another date is ignored`() = runTest {
         readSomething()
-        settings.cache(DailySummary(LocalDate(2026, 11, 9), SummaryEngineId.Gemma, "Stale"))
+        settings.cache(DailySummary(LocalDate(2026, 11, 9), SummaryEngineId.Local, "Stale"))
         val engine = FakeEngine()
         val vm = viewModel(engine)
         await { vm.done() != null }
@@ -225,7 +225,7 @@ class DailyOverviewViewModelTest {
     @Test
     fun `regenerate bypasses cache and re-caches`() = runTest {
         readSomething()
-        settings.cache(DailySummary(yesterday, SummaryEngineId.Gemma, "Old"))
+        settings.cache(DailySummary(yesterday, SummaryEngineId.Local, "Old"))
         val engine = FakeEngine()
         val vm = viewModel(engine)
         await { vm.done()?.text == "Old" }
@@ -259,13 +259,13 @@ class DailyOverviewViewModelTest {
     }
 
     @Test
-    fun `needsSetup true when the choice resolved to Template but the choice was not Template`() = runTest {
+    fun `needsSetup true when nothing is ready but AI is on`() = runTest {
         readSomething()
         val vm = viewModel() // no Gemma registered, Automatic resolves to Template
         await { vm.done() != null }
         assertTrue(vm.uiState.value.needsSetup)
 
-        settings.setEngine(SummaryEngineChoice.Template)
+        settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false))
         val vm2 = viewModel()
         await { vm2.done() != null }
         assertEquals(false, vm2.uiState.value.needsSetup)

@@ -262,9 +262,6 @@ sealed class Screen(val route: String) : NavKey {
     ) : Screen("daily_overview") {
         @Serializable
         data object Settings : Screen("daily_overview_settings")
-
-        @Serializable
-        data object Engine : Screen("daily_overview_engine")
     }
 
     @Serializable

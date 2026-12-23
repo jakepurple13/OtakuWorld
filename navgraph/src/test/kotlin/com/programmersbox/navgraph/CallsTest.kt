@@ -120,11 +120,11 @@ class CallsTest {
         val text = """
             fun Bar(onNavigate: (NavKey) -> Unit) {
                 Button(onClick = { onNavigate(AuthRoute) })
-                navigationActions.navigateTo(KoogSettings)
+                navigationActions.navigateTo(ModelSettings)
                 val onNavigate = { x -> other(x) }
             }
         """.trimIndent()
         val sites = findCallSites(KotlinSource("Bar.kt", text), emptyMap())
-        assertEquals(listOf(CallTarget.Key("AuthRoute"), CallTarget.Key("KoogSettings")), sites.map { it.target })
+        assertEquals(listOf(CallTarget.Key("AuthRoute"), CallTarget.Key("ModelSettings")), sites.map { it.target })
     }
 }

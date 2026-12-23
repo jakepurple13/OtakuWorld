@@ -1,10 +1,19 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
 import kotlinx.coroutines.flow.Flow
+import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 
 @Serializable
-enum class SummaryEngineId { Nano, Gemma, Provider, Ollama, Template }
+enum class SummaryEngineId {
+    Nano,
+
+    /** A model file on this device. Cached summaries still store its old name. */
+    @SerialName("Gemma")
+    Local,
+    Ollama,
+    Template,
+}
 
 sealed interface EngineStatus {
     data object Ready : EngineStatus

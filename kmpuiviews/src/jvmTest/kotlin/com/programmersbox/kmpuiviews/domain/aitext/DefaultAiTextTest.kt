@@ -64,7 +64,7 @@ class DefaultAiTextTest {
         }
     }
 
-    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
 
     private val analytics = FakeAnalytics()
 
@@ -81,31 +81,30 @@ class DefaultAiTextTest {
 
     @Test
     fun `nano ready uses nano`() = runTest {
-        val ai = aiText(FakeEngine(SummaryEngineId.Nano), FakeEngine(SummaryEngineId.Gemma))
+        val ai = aiText(FakeEngine(SummaryEngineId.Nano), FakeEngine(SummaryEngineId.Local))
         assertEquals("Nano", ai.engineFor(AiFeature.Tldr)?.label)
     }
 
     @Test
     fun `nano unavailable falls back to gemma`() = runTest {
-        val ai = aiText(FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable), FakeEngine(SummaryEngineId.Gemma))
-        assertEquals("Gemma", ai.engineFor(AiFeature.Tldr)?.label)
+        val ai = aiText(FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable), FakeEngine(SummaryEngineId.Local))
+        assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
     }
 
     @Test
     fun `nothing ready returns null`() = runTest {
         val ai = aiText(
             FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Gemma, EngineStatus.NeedsSetup("x")),
+            FakeEngine(SummaryEngineId.Local, EngineStatus.NeedsSetup("x")),
         )
         assertNull(ai.engineFor(AiFeature.Tldr))
     }
 
     @Test
-    fun `provider and template are never chosen`() = runTest {
+    fun `template is never chosen`() = runTest {
         val ai = aiText(
             FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Gemma, EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Provider, onDevice = false),
+            FakeEngine(SummaryEngineId.Local, EngineStatus.Unavailable),
         )
         assertNull(ai.engineFor(AiFeature.Recap))
     }
@@ -156,11 +155,25 @@ class DefaultAiTextTest {
     }
 
     @Test
+    fun `saved gemma or nano preference on desktop uses ollama`() = runTest {
+        listOf(AiEnginePreference.Gemma, AiEnginePreference.Nano).forEach { preference ->
+            val ai = DefaultAiText(
+                listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Ollama)),
+                null,
+                InMemoryAiSettings(preference = preference),
+                order = listOf(SummaryEngineId.Ollama),
+            )
+
+            assertEquals("Ollama", ai.engineFor(AiFeature.TrySample)?.label, preference.name)
+        }
+    }
+
+    @Test
     fun `preferred engine not ready means none`() = runTest {
         val ai = gated(
             InMemoryAiSettings(preference = AiEnginePreference.Nano),
             FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Gemma),
+            FakeEngine(SummaryEngineId.Local),
         )
         assertNull(ai.engineFor(AiFeature.Tldr))
     }
@@ -170,17 +183,17 @@ class DefaultAiTextTest {
         val ai = gated(
             InMemoryAiSettings(preference = AiEnginePreference.Gemma),
             FakeEngine(SummaryEngineId.Nano),
-            FakeEngine(SummaryEngineId.Gemma),
+            FakeEngine(SummaryEngineId.Local),
         )
-        assertEquals("Gemma", ai.engineFor(AiFeature.Tldr)?.label)
+        assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
     }
 
     @Test
-    fun `provider in order is ignored`() = runTest {
+    fun `template in order is ignored`() = runTest {
         val ai = DefaultAiText(
-            listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Provider)),
+            listOf(TemplateEngine()),
             nanoTools = null,
-            order = listOf(SummaryEngineId.Provider),
+            order = listOf(SummaryEngineId.Template),
         )
         assertNull(ai.engineFor(AiFeature.Tldr))
     }
@@ -196,13 +209,13 @@ class DefaultAiTextTest {
 
     @Test
     fun `long proofread skips nano`() = runTest {
-        val ai = aiText(FakeEngine(SummaryEngineId.Nano), FakeEngine(SummaryEngineId.Gemma))
-        assertEquals("Gemma", ai.engineFor(AiFeature.Proofread, AiTextPrompts.NANO_TEXT_LIMIT + 1)?.label)
+        val ai = aiText(FakeEngine(SummaryEngineId.Nano), FakeEngine(SummaryEngineId.Local))
+        assertEquals("Local", ai.engineFor(AiFeature.Proofread, AiTextPrompts.NANO_TEXT_LIMIT + 1)?.label)
     }
 
     @Test
     fun `long tldr input may still use nano`() = runTest {
-        val ai = aiText(FakeEngine(SummaryEngineId.Nano), FakeEngine(SummaryEngineId.Gemma))
+        val ai = aiText(FakeEngine(SummaryEngineId.Nano), FakeEngine(SummaryEngineId.Local))
         assertEquals("Nano", ai.engineFor(AiFeature.Tldr, AiTextPrompts.NANO_TEXT_LIMIT + 1)?.label)
     }
 
@@ -255,7 +268,7 @@ class DefaultAiTextTest {
 
     @Test
     fun `generation runs off the collector thread`() = runTest {
-        val gemma = FakeEngine(SummaryEngineId.Gemma)
+        val gemma = FakeEngine(SummaryEngineId.Local)
         val ai = aiText(gemma)
         val testThread = Thread.currentThread().name
         ai.run(AiFeature.Tldr, "x").toList()
@@ -265,7 +278,7 @@ class DefaultAiTextTest {
 
     @Test
     fun `engineFor status check runs off the caller thread`() = runTest {
-        val gemma = FakeEngine(SummaryEngineId.Gemma)
+        val gemma = FakeEngine(SummaryEngineId.Local)
         val ai = aiText(gemma)
         val testThread = Thread.currentThread().name
         ai.engineFor(AiFeature.Tldr)
@@ -275,7 +288,7 @@ class DefaultAiTextTest {
 
     /** Holds the first generation until the other one has arrived, then records the peak overlap. */
     private class GatedEngine(private val otherArrived: CompletableDeferred<Unit>) : SummaryEngine {
-        override val id = SummaryEngineId.Gemma
+        override val id = SummaryEngineId.Local
         override val onDevice = true
         val active = AtomicInteger()
         val maxActive = AtomicInteger()
@@ -326,14 +339,14 @@ class DefaultAiTextTest {
 
     @Test
     fun `ai_task logs success with feature and engine`() = runTest {
-        aiText(FakeEngine(SummaryEngineId.Gemma)).run(AiFeature.Tldr, "text").toList()
+        aiText(FakeEngine(SummaryEngineId.Local)).run(AiFeature.Tldr, "text").toList()
         val event = analytics.events.single() as AiTaskRun
-        assertEquals(listOf("tldr", "gemma", AiTaskRun.SUCCESS), listOf(event.feature, event.engine, event.outcome))
+        assertEquals(listOf("tldr", "local", AiTaskRun.SUCCESS), listOf(event.feature, event.engine, event.outcome))
     }
 
     @Test
     fun `ai_task logs error without the message`() = runTest {
-        runCatching { aiText(FailingEngine(SummaryEngineId.Gemma)).run(AiFeature.Tldr, "text").toList() }
+        runCatching { aiText(FailingEngine(SummaryEngineId.Local)).run(AiFeature.Tldr, "text").toList() }
         val event = analytics.events.single() as AiTaskRun
         assertEquals(AiTaskRun.ERROR, event.outcome)
         assertTrue(event.params.values.none { "secret" in it.toString() })
@@ -341,7 +354,7 @@ class DefaultAiTextTest {
 
     @Test
     fun `ai_task logs unavailable when no engine is ready`() = runTest {
-        runCatching { aiText(FakeEngine(SummaryEngineId.Gemma, EngineStatus.Unavailable)).run(AiFeature.Tldr, "text").toList() }
+        runCatching { aiText(FakeEngine(SummaryEngineId.Local, EngineStatus.Unavailable)).run(AiFeature.Tldr, "text").toList() }
         assertEquals(AiTaskRun.UNAVAILABLE, (analytics.events.single() as AiTaskRun).outcome)
     }
 

@@ -5,19 +5,20 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class AiSettingsTest {
-    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
     private val desktop = listOf(SummaryEngineId.Ollama)
 
     @Test
     fun `preference picks the order`() {
         assertEquals(android, AiEnginePreference.Automatic.order(android))
         assertEquals(listOf(SummaryEngineId.Nano), AiEnginePreference.Nano.order(android))
-        assertEquals(listOf(SummaryEngineId.Gemma), AiEnginePreference.Gemma.order(android))
+        assertEquals(listOf(SummaryEngineId.Local), AiEnginePreference.Gemma.order(android))
     }
 
     @Test
-    fun `preference outside platform is ignored`() {
-        assertEquals(emptyList(), AiEnginePreference.Nano.order(desktop))
+    fun `a preference the platform can never have acts as automatic`() {
+        assertEquals(desktop, AiEnginePreference.Nano.order(desktop))
+        assertEquals(desktop, AiEnginePreference.Gemma.order(desktop))
         assertEquals(desktop, AiEnginePreference.Automatic.order(desktop))
     }
 

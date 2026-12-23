@@ -13,7 +13,7 @@ import kotlin.test.assertNull
 
 class GenerateDailySummaryTest {
     private class FakeEngine(
-        override val id: SummaryEngineId = SummaryEngineId.Gemma,
+        override val id: SummaryEngineId = SummaryEngineId.Local,
         private val fail: Boolean = false,
     ) : SummaryEngine {
         var calls = 0
@@ -48,14 +48,14 @@ class GenerateDailySummaryTest {
     )
 
     private fun resolver(engine: SummaryEngine) =
-        EngineResolver(listOf(template, engine), listOf(SummaryEngineId.Gemma))
+        EngineResolver(listOf(template, engine), listOf(SummaryEngineId.Local))
 
     private suspend fun run(engine: FakeEngine, facts: DailyFacts = facts(), bypass: Boolean = false) =
         generateDailySummary(facts, resolver(engine), settings, template, bypass)
 
     @Test
     fun `cache hit for the same date skips the engine`() = runTest {
-        settings.cache(DailySummary(day, SummaryEngineId.Gemma, "Cached"))
+        settings.cache(DailySummary(day, SummaryEngineId.Local, "Cached"))
         val engine = FakeEngine()
         assertEquals("Cached", run(engine).text)
         assertEquals(0, engine.calls)
@@ -63,7 +63,7 @@ class GenerateDailySummaryTest {
 
     @Test
     fun `cache for another date is ignored`() = runTest {
-        settings.cache(DailySummary(LocalDate(2026, 11, 9), SummaryEngineId.Gemma, "Stale"))
+        settings.cache(DailySummary(LocalDate(2026, 11, 9), SummaryEngineId.Local, "Stale"))
         val engine = FakeEngine()
         assertEquals("Hello world", run(engine).text)
         assertEquals(1, engine.calls)
@@ -72,7 +72,7 @@ class GenerateDailySummaryTest {
 
     @Test
     fun `bypassCache reruns the engine and re-caches`() = runTest {
-        settings.cache(DailySummary(day, SummaryEngineId.Gemma, "Old"))
+        settings.cache(DailySummary(day, SummaryEngineId.Local, "Old"))
         val engine = FakeEngine()
         assertEquals("Hello world", run(engine, bypass = true).text)
         assertEquals("Hello world", settings.cached()?.text)
@@ -91,7 +91,7 @@ class GenerateDailySummaryTest {
     fun `quiet day and cache hit never resolve the engine`() = runTest {
         val engine = FakeEngine()
         run(engine, facts(reads = 0))
-        settings.cache(DailySummary(day, SummaryEngineId.Gemma, "Cached"))
+        settings.cache(DailySummary(day, SummaryEngineId.Local, "Cached"))
         run(engine)
         assertEquals(0, engine.statusCalls)
     }
@@ -105,9 +105,10 @@ class GenerateDailySummaryTest {
 
     @Test
     fun `Template resolution is not cached`() = runTest {
-        settings.setEngine(SummaryEngineChoice.Template)
+        val settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false))
         val engine = FakeEngine()
-        assertEquals(SummaryEngineId.Template, run(engine).engine)
+        val summary = generateDailySummary(facts(), resolver(engine), settings, template, bypassCache = false)
+        assertEquals(SummaryEngineId.Template, summary.engine)
         assertEquals(0, engine.calls)
         assertNull(settings.cached())
     }
@@ -116,7 +117,7 @@ class GenerateDailySummaryTest {
     fun `cached ai summary is ignored once ai is off`() = runTest {
         val handling = createTestDataStoreHandling()
         val off = DailyOverviewSettings(handling, InMemoryAiSettings(enabled = false))
-        off.cache(DailySummary(day, SummaryEngineId.Gemma, "AI text"))
+        off.cache(DailySummary(day, SummaryEngineId.Local, "AI text"))
         val engine = FakeEngine()
         val summary = generateDailySummary(facts(), resolver(engine), off, template, bypassCache = false)
         assertEquals(SummaryEngineId.Template, summary.engine)

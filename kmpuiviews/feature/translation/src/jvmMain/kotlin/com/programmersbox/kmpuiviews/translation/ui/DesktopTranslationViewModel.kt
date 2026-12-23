@@ -4,6 +4,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.kmpuiviews.ollama.OllamaClient
+import com.programmersbox.kmpuiviews.ollama.OllamaModel
+import com.programmersbox.kmpuiviews.ollama.OllamaStatus
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.LanguageDetector
@@ -11,9 +14,6 @@ import com.programmersbox.kmpuiviews.translation.TranslationEngine
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotModelStore
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotRuntime
 import com.programmersbox.kmpuiviews.translation.custom.OpenAiCompatClient
-import com.programmersbox.kmpuiviews.translation.ollama.OllamaClient
-import com.programmersbox.kmpuiviews.translation.ollama.OllamaModel
-import com.programmersbox.kmpuiviews.translation.ollama.OllamaStatus
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart

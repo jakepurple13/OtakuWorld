@@ -221,8 +221,6 @@ kotlin {
                 implementation(desktopLibs.core)
                 implementation(desktopLibs.javase)
                 implementation(desktopLibs.knotify)
-                // On-device LiteRT models on desktop (Koog has no JVM LiteRT client)
-                implementation(desktopLibs.litertlm.jvm)
                 implementation(desktopLibs.kotlinx.coroutines.swing)
                 api(desktopLibs.kotlin.multiplatform.appdirs)
                 api(desktopLibs.kfswatch)
@@ -280,11 +278,6 @@ kotlin {
             dependsOn(commonMain.get())
             androidMain.get().dependsOn(this)
             jvmMain.get().dependsOn(this)
-            dependencies {
-                implementation(projects.kmpuiviews.koogintegration)
-                implementation(commonLibs.koog.agents)
-                implementation(commonLibs.koog.agents.additions)
-            }
         }
 
         val skikoMain by creating {

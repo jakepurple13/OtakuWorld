@@ -15,16 +15,13 @@ class EngineResolver(
     private val byId = engines.associateBy { it.id }
     private val template = byId[SummaryEngineId.Template] ?: TemplateEngine()
 
-    suspend fun resolve(choice: SummaryEngineChoice): SummaryEngine = when (choice) {
-        SummaryEngineChoice.Automatic -> automaticOrder.firstNotNullOfOrNull { ready(it) }
-        else -> ready(SummaryEngineId.valueOf(choice.name))
+    suspend fun resolve(choice: SummaryEngineChoice): SummaryEngine = when (val id = choice.engineId) {
+        null -> automaticOrder.firstNotNullOfOrNull { ready(it) }
+        else -> ready(id)
     } ?: template
 
     /** The registered engine for [id], or Template when this platform does not have it. */
     fun engine(id: SummaryEngineId): SummaryEngine = byId[id] ?: template
-
-    suspend fun available(): Map<SummaryEngineId, EngineStatus> =
-        byId.mapValues { it.value.safeStatus() }
 
     private suspend fun ready(id: SummaryEngineId): SummaryEngine? =
         byId[id]?.takeIf { it.safeStatus() == EngineStatus.Ready }

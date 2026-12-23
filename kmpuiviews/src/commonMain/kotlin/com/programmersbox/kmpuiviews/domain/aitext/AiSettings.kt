@@ -7,6 +7,7 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 
 /** The switches on the AI settings page, one per feature. Every one starts on. */
 enum class AiToggle { Tldr, ChapterRecap, WritingTools, ListSuggestions, ErrorExplanations, UpdateSummary, DescribeSearch, MoodTags, DailyOverview, SuggestedLists }
@@ -14,11 +15,18 @@ enum class AiToggle { Tldr, ChapterRecap, WritingTools, ListSuggestions, ErrorEx
 /** Which on-device engine AI text should use. A preferred engine that isn't ready means no engine. */
 enum class AiEnginePreference { Automatic, Nano, Gemma }
 
-/** The engine order for this preference, limited to engines [platform] has. */
-fun AiEnginePreference.order(platform: List<SummaryEngineId>): List<SummaryEngineId> = when (this) {
+/** This preference, or Automatic when [platform] can never have its engine, e.g. a restored phone setting on desktop. */
+fun AiEnginePreference.on(platform: List<SummaryEngineId>): AiEnginePreference = when (this) {
+    AiEnginePreference.Automatic -> this
+    AiEnginePreference.Nano -> takeIf { SummaryEngineId.Nano in platform } ?: AiEnginePreference.Automatic
+    AiEnginePreference.Gemma -> takeIf { SummaryEngineId.Local in platform } ?: AiEnginePreference.Automatic
+}
+
+/** The engine order for this preference on [platform]. */
+fun AiEnginePreference.order(platform: List<SummaryEngineId>): List<SummaryEngineId> = when (on(platform)) {
     AiEnginePreference.Automatic -> platform
-    AiEnginePreference.Nano -> listOf(SummaryEngineId.Nano).filter { it in platform }
-    AiEnginePreference.Gemma -> listOf(SummaryEngineId.Gemma).filter { it in platform }
+    AiEnginePreference.Nano -> listOf(SummaryEngineId.Nano)
+    AiEnginePreference.Gemma -> listOf(SummaryEngineId.Local)
 }
 
 interface AiSettings {
@@ -54,9 +62,15 @@ internal fun storedDisabledToggles(stored: Set<String>, chapterRecap: Boolean): 
     return fromSet
 }
 
-class DataStoreAiSettings(private val dataStore: DataStoreHandling) : AiSettings {
+class DataStoreAiSettings(
+    private val dataStore: DataStoreHandling,
+    /** Awaited before a switch is read, so no AI runs on settings that haven't been moved yet. */
+    private val beforeRead: suspend () -> Unit = {},
+) : AiSettings {
     // Every key shares one preferences file, so any write re-emits; only real changes should restart work
-    override val enabled: Flow<Boolean> = dataStore.aiEnabled.asFlow().distinctUntilChanged()
+    override val enabled: Flow<Boolean> = dataStore.aiEnabled.asFlow()
+        .onStart { beforeRead() }
+        .distinctUntilChanged()
 
     override val preference: Flow<AiEnginePreference> = dataStore.aiEnginePreference.asFlow()
         .map { stored -> AiEnginePreference.entries.firstOrNull { it.name == stored } ?: AiEnginePreference.Automatic }
@@ -66,7 +80,7 @@ class DataStoreAiSettings(private val dataStore: DataStoreHandling) : AiSettings
         dataStore.aiDisabledFeatures.asFlow(),
         dataStore.novelChapterRecap.asFlow(),
         ::storedDisabledToggles,
-    ).distinctUntilChanged()
+    ).onStart { beforeRead() }.distinctUntilChanged()
 
     override suspend fun setEnabled(v: Boolean) = dataStore.aiEnabled.set(v)
 
