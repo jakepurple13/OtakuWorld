@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
@@ -10,7 +11,11 @@ class EngineResolverTest {
     private class Fake(
         override val id: SummaryEngineId,
         private val status: EngineStatus,
+        private val running: AiModelId? = null,
+        private val onPrepare: () -> Unit = {},
     ) : SummaryEngine {
+        override suspend fun prepare() = onPrepare()
+        override suspend fun runs(model: AiModelId) = model == running
         override suspend fun label() = id.name
         override val onDevice = true
         override suspend fun status() = status
@@ -18,59 +23,48 @@ class EngineResolverTest {
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf(id.name)
     }
 
-    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
 
     private fun resolver(vararg engines: SummaryEngine) =
-        EngineResolver(listOf(TemplateEngine()) + engines, order)
+        EngineResolver(listOf(TemplateEngine()) + engines)
 
     @Test
-    fun `automatic picks first Ready in order`() = runTest {
+    fun `picks first Ready in order`() = runTest {
         val r = resolver(
             Fake(SummaryEngineId.Nano, EngineStatus.Unavailable),
-            Fake(SummaryEngineId.Gemma, EngineStatus.Ready),
+            Fake(SummaryEngineId.Local, EngineStatus.Ready),
         )
-        assertEquals(SummaryEngineId.Gemma, r.resolve(SummaryEngineChoice.Automatic).id)
+        assertEquals(SummaryEngineId.Local, r.resolve(order) { null }.id)
     }
 
     @Test
-    fun `automatic falls back to Template when nothing is Ready`() = runTest {
+    fun `falls back to Template when nothing is Ready`() = runTest {
         val r = resolver(Fake(SummaryEngineId.Nano, EngineStatus.NeedsSetup("download")))
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Automatic).id)
+        assertEquals(SummaryEngineId.Template, r.resolve(order) { null }.id)
     }
 
     @Test
-    fun `automatic never picks Provider even when it is the only Ready engine`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Provider, EngineStatus.Ready))
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Automatic).id)
+    fun `picked model goes before Nano only when it is the one that would run`() = runTest {
+        val nano = Fake(SummaryEngineId.Nano, EngineStatus.Ready)
+        val r = resolver(nano, Fake(SummaryEngineId.Local, EngineStatus.Ready, running = AiModelId.Own))
+        assertEquals(SummaryEngineId.Local, r.resolve(order) { AiModelId.Own }.id)
+        // Own would answer for a missing Qwen3, and Nano comes before Own
+        assertEquals(SummaryEngineId.Nano, r.resolve(order) { AiModelId.Qwen3 }.id)
     }
 
     @Test
-    fun `explicit choice that is not Ready falls back to Template`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Gemma, EngineStatus.NeedsSetup("download")))
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Gemma).id)
-    }
-
-    @Test
-    fun `explicit Provider that is Ready is used`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Provider, EngineStatus.Ready))
-        assertEquals(SummaryEngineId.Provider, r.resolve(SummaryEngineChoice.Provider).id)
-    }
-
-    @Test
-    fun `choice for an engine not registered on this platform falls back to Template`() = runTest {
-        val r = resolver()
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Ollama).id)
-    }
-
-    @Test
-    fun `available reports status per registered engine`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Nano, EngineStatus.Unavailable))
-        assertEquals(
-            mapOf(
-                SummaryEngineId.Template to EngineStatus.Ready,
-                SummaryEngineId.Nano to EngineStatus.Unavailable,
-            ),
-            r.available(),
+    fun `the pick is read after the engines are prepared`() = runTest {
+        var picked = AiModelId.Qwen3
+        val r = resolver(
+            Fake(SummaryEngineId.Nano, EngineStatus.Ready),
+            Fake(SummaryEngineId.Local, EngineStatus.Ready, running = AiModelId.Own, onPrepare = { picked = AiModelId.Own }),
         )
+        assertEquals(SummaryEngineId.Local, r.resolve(order) { picked }.id)
+    }
+
+    @Test
+    fun `engine that is not registered on this platform falls back to Template`() = runTest {
+        val r = resolver()
+        assertEquals(SummaryEngineId.Template, r.resolve(listOf(SummaryEngineId.Ollama)) { null }.id)
     }
 }

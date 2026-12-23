@@ -12,6 +12,15 @@ actual class DatabaseBuilder {
     actual inline fun <reified T : RoomDatabase> build(name: String): RoomDatabase.Builder<T> {
         return getRoomDatabase(getDatabaseBuilder(name))
     }
+
+    @OptIn(ExperimentalForeignApi::class)
+    actual fun delete(name: String) {
+        val fileManager = NSFileManager.defaultManager
+        val left = databaseFiles(name)
+            .map { documentDirectory() + "/$it" }
+            .filterNot { !fileManager.fileExistsAtPath(it) || fileManager.removeItemAtPath(it, null) }
+        check(left.isEmpty()) { "Could not delete $left" }
+    }
 }
 
 inline fun <reified T : RoomDatabase> getDatabaseBuilder(

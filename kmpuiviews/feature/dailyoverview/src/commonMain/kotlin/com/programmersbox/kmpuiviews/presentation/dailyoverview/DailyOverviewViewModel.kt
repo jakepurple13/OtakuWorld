@@ -13,7 +13,6 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
-import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineChoice
 import com.programmersbox.kmpuiviews.domain.dailyoverview.cacheOrIgnore
 import com.programmersbox.kmpuiviews.domain.dailyoverview.cachedFor
 import com.programmersbox.kmpuiviews.domain.dailyoverview.needsEngine
@@ -83,7 +82,9 @@ class DailyOverviewViewModel(
             val facts = factsBuilder.yesterday()
             _uiState.update { it.copy(facts = facts) }
 
-            if (!bypassCache) {
+            if (bypassCache) {
+                resolver.userStarted()
+            } else {
                 // A cache for any other date is stale and never shown.
                 settings.cachedFor(facts)?.let { cached ->
                     publishDone(cached.text, resolver.engine(cached.engine))
@@ -99,7 +100,7 @@ class DailyOverviewViewModel(
             }
 
             val engine = resolveAndFlagSetup()
-            if (!facts.needsEngine(engine)) {
+            if (!facts.needsEngine(engine) || resolver.waitsForTap()) {
                 publishTemplate(facts)
                 return@launch
             }
@@ -139,12 +140,12 @@ class DailyOverviewViewModel(
         }
     }
 
-    /** The chosen engine, flagging setup when a non-Template choice fell back to Template. */
+    /** The engine to use, flagging setup when AI is on but fell back to Template. */
     private suspend fun resolveAndFlagSetup(): SummaryEngine {
-        val choice = settings.prefs.first().effectiveEngine
-        val engine = resolver.resolve(choice)
+        val aiOn = settings.prefs.first().aiOn
+        val engine = settings.engine(resolver)
         _uiState.update {
-            it.copy(needsSetup = engine.id == SummaryEngineId.Template && choice != SummaryEngineChoice.Template)
+            it.copy(needsSetup = engine.id == SummaryEngineId.Template && aiOn)
         }
         return engine
     }

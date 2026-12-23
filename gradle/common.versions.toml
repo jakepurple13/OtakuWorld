@@ -22,8 +22,6 @@ humanReadable = "1.13.1"
 kamelImage = "1.0.9"
 kfswatch = "1.5.2"
 koin-bom = "4.2.2"
-koog = "1.4.0"
-koog-beta = "1.1.1-beta"
 kotlinTest = "2.5.0"
 kotlinx-coroutines = "1.11.0"
 kotlinxDatetime = "0.8.0"
@@ -31,7 +29,6 @@ kotzilla = "2.3.6"
 ktorVersion = "3.6.3"
 latestAboutLibsRelease = "15.3.0"
 lifecycleViewmodelNavigation3 = "2.11.1"
-markdown-renderer = "0.46.0"
 material3AdaptiveNavigationSuite = "1.14.0-alpha01"
 material3WindowSizeClassVersion = "1.14.0-alpha01"
 materialIconsExtended = "1.7.3"
@@ -57,13 +54,6 @@ ziplineCoreVersion = "1.28.0"
 # About Libraries (KMP)
 aboutLibrariesCore = { module = "com.mikepenz:aboutlibraries-core", version.ref = "latestAboutLibsRelease" }
 aboutLibrariesCompose = { module = "com.mikepenz:aboutlibraries-compose-m3", version.ref = "latestAboutLibsRelease" }
-
-# AI/LLM
-koog-agents = { module = "ai.koog:koog-agents", version.ref = "koog" }
-koog-agents-additions = { module = "ai.koog:koog-agents-additions", version.ref = "koog-beta" }
-koog-http = { module = "ai.koog:http-client-ktor", version.ref = "koog" }
-koog-memory = { module = "ai.koog:agents-features-memory", version.ref = "koog" }
-
 
 # Compose Multiplatform
 compose-material3 = { module = "org.jetbrains.compose.material3:material3", version.ref = "cmpMaterial3" }
@@ -197,7 +187,6 @@ dragselect = { module = "com.dragselectcompose:dragselect", version.ref = "drags
 heatmap = { module = "com.fleeys:heatmap", version.ref = "heatmap" }
 human-readable = { module = "nl.jacobras:Human-Readable", version.ref = "humanReadable" }
 kotzilla-sdk-compose = { group = "io.kotzilla", name = "kotzilla-sdk-compose", version.ref = "kotzilla" }
-markdown-renderer = { module = "com.mikepenz:multiplatform-markdown-renderer-m3", version.ref = "markdown-renderer" }
 paging-compose-common = { module = "app.cash.paging:paging-compose-common", version.ref = "pagingComposeCommon" }
 qrose = { module = "io.github.alexzhirkevich:qrose", version.ref = "qrose" }
 reorderable = { module = "sh.calvin.reorderable:reorderable", version.ref = "reorderable" }

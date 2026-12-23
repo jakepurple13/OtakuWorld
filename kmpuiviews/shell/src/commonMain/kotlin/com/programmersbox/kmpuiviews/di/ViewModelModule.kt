@@ -127,7 +127,7 @@ val viewModels: Module = module {
     viewModelOf(::DictionaryFormViewModel)
     viewModelOf(::AccountStatDetailsViewModel)
     viewModelOf(::UpdateCheckErrorsViewModel)
-    viewModel { AiSettingsViewModel(get(), get(), getAll(), imports = getOrNull()) }
+    viewModel { AiSettingsViewModel(get(), get(), picker = getOrNull(), unused = getOrNull(), ollama = getOrNull()) }
     viewModelOf(::UpdateSourcesViewModel)
     viewModelOf(::NavMapViewModel)
     viewModel {

@@ -76,15 +76,22 @@ internal fun ChapterRecapBar(
 }
 
 @Composable
-private fun ChapterRecapContent(
+internal fun ChapterRecapContent(
     chapterUrl: String,
     previousNumber: String,
     state: AiTextState,
     onRequest: () -> Unit,
 ) {
     var expanded by rememberSaveable(chapterUrl) { mutableStateOf(false) }
-    // Covers the first tap and a restored expanded state; request is a no-op unless Idle or Error
-    LaunchedEffect(chapterUrl, expanded) { if (expanded) onRequest() }
+    var tapped by remember(chapterUrl) { mutableStateOf(false) }
+    // Only a tap starts a recap. A restored bar that has nothing to show closes again instead.
+    LaunchedEffect(chapterUrl, expanded) {
+        when {
+            !expanded -> Unit
+            tapped -> onRequest() // a no-op unless Idle or Error
+            state is AiTextState.Idle -> expanded = false
+        }
+    }
     val chevron by animateFloatAsState(
         targetValue = if (expanded) 180f else 0f,
         animationSpec = tween(RECAP_EXPAND_MS),
@@ -93,7 +100,10 @@ private fun ChapterRecapContent(
 
     Column(modifier = Modifier.padding(4.dp)) {
         Surface(
-            onClick = { expanded = !expanded },
+            onClick = {
+                tapped = true
+                expanded = !expanded
+            },
             shape = RoundedCornerShape(20.dp),
             color = MaterialTheme.colorScheme.surfaceContainer,
             modifier = Modifier.fillMaxWidth(),

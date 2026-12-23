@@ -289,6 +289,7 @@ fun HomeNav(
                         }
 
                         InAppBannerHost()
+                        AiNoticeEffect()
                     }
                 }
             }

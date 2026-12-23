@@ -6,10 +6,20 @@
         android:name="android.hardware.camera"
         android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-feature
         android:name="android.hardware.camera.autofocus"
         android:required="false" />
     <application>
+
+        <!-- LiteRT-LM runs models on the GPU through these, where the phone has them -->
+        <uses-native-library
+            android:name="libvndksupport.so"
+            android:required="false" />
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
 
         <service
             android:name="androidx.work.impl.foreground.SystemForegroundService"

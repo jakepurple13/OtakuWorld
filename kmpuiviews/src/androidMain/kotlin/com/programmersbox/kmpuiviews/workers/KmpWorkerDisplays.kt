@@ -1,7 +1,9 @@
 package com.programmersbox.kmpuiviews.workers
 
+import android.content.Context
 import androidx.work.ListenableWorker
 import com.programmersbox.jsextensionloader.JsExtensionUpdateWorker
+import com.programmersbox.kmpuiviews.R
 import com.programmersbox.supabaseintegration.backup.FullSyncWorker
 import org.koin.core.module.Module
 import org.koin.core.qualifier.named
@@ -126,4 +128,14 @@ fun Module.kmpWorkerDisplays() {
         "Installs a downloaded update.",
         WorkerIcon.Install,
     )
+    val modelDownload = ModelDownloadWorker::class.java.name
+    single(named(modelDownload)) {
+        val context = get<Context>()
+        WorkerDisplay(
+            key = modelDownload,
+            title = context.getString(R.string.worker_model_download),
+            description = context.getString(R.string.worker_model_download_desc),
+            icon = WorkerIcon.Download,
+        )
+    }
 }

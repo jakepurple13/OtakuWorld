@@ -25,5 +25,12 @@ kotlin {
                 implementation(commonLibs.urlencoder.lib)
             }
         }
+
+        jvmTest {
+            dependencies {
+                implementation(commonLibs.cmp.ui.test)
+                implementation(compose.desktop.currentOs)
+            }
+        }
     }
 }

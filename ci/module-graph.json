@@ -27,7 +27,6 @@
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
-                ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":sharedcomponents",
                 ":sharedtools",
@@ -65,7 +64,6 @@
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
-                ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":sharedcomponents",
                 ":sharedtools",
@@ -102,7 +100,6 @@
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
-                ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":mangaworld",
                 ":mangaworld:pagetranslate",
@@ -142,7 +139,6 @@
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
-                ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":mangaworld:desktop",
                 ":mangaworld:pagetranslate",
@@ -180,7 +176,6 @@
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
-                ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":novelworld",
                 ":novelworld:shared",
@@ -216,7 +211,6 @@
                 ":kmpuiviews:feature:screensaver",
                 ":kmpuiviews:feature:settings",
                 ":kmpuiviews:feature:translation",
-                ":kmpuiviews:koogintegration",
                 ":kmpuiviews:shell",
                 ":novelworld:desktop",
                 ":novelworld:shared",
@@ -370,7 +364,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -459,7 +452,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
@@ -494,7 +486,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -963,7 +954,6 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1037,7 +1027,6 @@
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1126,7 +1115,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:dailyoverview",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1195,7 +1183,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:details",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1264,7 +1251,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:favorite",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1333,7 +1319,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:globalsearch",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1402,7 +1387,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:notifications",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1471,7 +1455,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:onboarding",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1540,7 +1523,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:quickactions",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1609,7 +1591,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:releasenotes",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1678,7 +1659,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:screensaver",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1754,7 +1734,6 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:settings",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -1823,73 +1802,11 @@
                         ":kmpuiviews",
                         ":kmpuiviews:designsystem",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
                         ":sharedutils:jsextensionloader",
                         ":sharedutils:kmpextensionloader",
-                        ":showcase:annotations",
-                        ":telemetry"
-                    ]
-                }
-            }
-        },
-        ":kmpuiviews:koogintegration": {
-            "dir": "kmpuiviews/koogintegration",
-            "kind": "kmp",
-            "sourceSets": {
-                "androidMain": {
-                    "role": "main",
-                    "platforms": [
-                        "android"
-                    ]
-                },
-                "commonMain": {
-                    "role": "main",
-                    "platforms": [
-                        "android",
-                        "desktop"
-                    ]
-                },
-                "commonTest": {
-                    "role": "test",
-                    "platforms": [
-                        "desktop"
-                    ]
-                },
-                "jvmDev": {
-                    "role": "test",
-                    "platforms": [
-                        "desktop"
-                    ]
-                },
-                "jvmMain": {
-                    "role": "main",
-                    "platforms": [
-                        "desktop"
-                    ]
-                },
-                "jvmTest": {
-                    "role": "test",
-                    "platforms": [
-                        "desktop"
-                    ]
-                }
-            },
-            "processors": {
-                
-            },
-            "tests": {
-                "jvmTest": {
-                    "platform": "desktop",
-                    "modules": [
-                        ":datastore",
-                        ":favoritesdatabase",
-                        ":kmpmodels",
-                        ":kmpuiviews:koogintegration",
-                        ":sharedcomponents",
-                        ":sharedtools",
                         ":showcase:annotations",
                         ":telemetry"
                     ]
@@ -1970,7 +1887,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
@@ -2038,7 +1954,6 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:testing",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -2124,7 +2039,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":mangaworld:desktop",
                         ":mangaworld:pagetranslate",
@@ -2195,7 +2109,6 @@
                         ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":kmpuiviews",
-                        ":kmpuiviews:koogintegration",
                         ":mangaworld:pagetranslate",
                         ":sharedcomponents",
                         ":sharedtools",
@@ -2275,7 +2188,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":kmpuiviews:testing",
                         ":mangaworld:pagetranslate",
@@ -2449,7 +2361,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":novelworld:desktop",
                         ":novelworld:shared",
@@ -2530,7 +2441,6 @@
                         ":kmpuiviews:feature:screensaver",
                         ":kmpuiviews:feature:settings",
                         ":kmpuiviews:feature:translation",
-                        ":kmpuiviews:koogintegration",
                         ":kmpuiviews:shell",
                         ":kmpuiviews:testing",
                         ":novelworld:shared",

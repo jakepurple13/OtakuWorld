@@ -125,7 +125,6 @@ include(":novelworld:shared")
 include(":novelworld:desktop")
 include(":animeworld:shared")
 include(":animeworld:desktop")
-include(":kmpuiviews:koogintegration")
 include(":sharedtools")
 include(":sharedcomponents")
 include(":showcase:annotations")
@@ -135,5 +134,4 @@ include(":telemetry")
 include(":telemetry:android")
 includeIfLocal {
     include(":showcase")
-    include(":kmpuiviews:koogintegration:customscraper")
 }

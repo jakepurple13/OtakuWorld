@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.notifications
 
 import kotlinx.coroutines.flow.StateFlow
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
@@ -55,12 +56,25 @@ class NotificationScreenViewModel(
     aiText: AiText,
     reportStore: UpdateCheckReportStore,
     summaryCache: UpdateSummaryCache,
+    genericInfo: KmpGenericInfo,
 ) : ViewModel() {
 
-    private val summaries = UpdateSummaries(aiText, reportStore, summaryCache, db.getAllNotificationsFlow(), viewModelScope)
+    private val summaries = UpdateSummaries(
+        aiText,
+        reportStore,
+        summaryCache,
+        db.getAllNotificationsFlow(),
+        viewModelScope,
+        genericInfo.updateUnit,
+    )
 
     /** The AI summary of the latest update check, or null when hidden. */
     val updateSummary: StateFlow<AiTextState?> = summaries.state
+
+    /** Shown in place of the summary while AI waits for the user after a crash. */
+    val aiPaused: StateFlow<Boolean> = summaries.paused
+
+    fun turnOnAi() = summaries.turnOn()
 
     fun retrySummary() = summaries.retry()
 

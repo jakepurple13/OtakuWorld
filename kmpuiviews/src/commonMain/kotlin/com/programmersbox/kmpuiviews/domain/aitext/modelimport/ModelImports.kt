@@ -17,19 +17,12 @@ sealed interface ImportError {
     data class CopyFailed(val message: String?) : ImportError
 }
 
-/** The model file the local engine runs. */
-data class ImportedModel(val fileName: String, val sizeBytes: Long)
-
 /** Importing a model file into the app, for the AI page. Not bound where there is no local engine (iOS). */
 interface ModelImports {
     val state: StateFlow<ImportState>
 
-    /** Imports [file]; [replacing] is deleted once the new file passes its check. */
-    fun import(file: PlatformFile, replacing: String?)
+    /** Imports [file]. It takes the place of the user's own file once it passes its check. */
+    fun import(file: PlatformFile)
     fun cancel()
     fun dismissError()
-    fun remove(fileName: String)
-
-    /** The model file the local engine runs now, or null. */
-    suspend fun current(): ImportedModel?
 }

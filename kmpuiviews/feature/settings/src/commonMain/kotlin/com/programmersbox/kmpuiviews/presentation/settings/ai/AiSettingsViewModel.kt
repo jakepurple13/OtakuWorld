@@ -2,54 +2,76 @@ package com.programmersbox.kmpuiviews.presentation.settings.ai
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelTile
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelTiles
+import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
+import com.programmersbox.kmpuiviews.domain.aimodel.TileState
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.domain.aitext.AiTask
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
-import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
-import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
-import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
-import com.programmersbox.kmpuiviews.domain.dailyoverview.platformAutomaticOrder
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportedModel
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-
-data class AiEngineStatus(val id: SummaryEngineId, val name: String, val status: EngineStatus)
 
 data class AiSettingsUi(
     val enabled: Boolean,
-    val preference: AiEnginePreference,
-    /** False where only one on-device engine exists (desktop has just Ollama). */
-    val showPreference: Boolean,
-    /** The engine AI features would use right now, or null when none is ready. */
-    val current: String?,
-    val engines: List<AiEngineStatus>,
     val disabled: Set<AiToggle>,
-    /** True where model files can be imported (Android, desktop). */
-    val canImport: Boolean = false,
-    /** The model file the local engine runs, or null. */
-    val localModel: ImportedModel? = null,
-)
+    /** Null where there is no model to pick (desktop, iOS). */
+    val picker: ModelPickerUi? = null,
+    /** Size of the model files nothing runs. */
+    val unusedBytes: Long = 0,
+) {
+    /** The feature switches wait for a model that can answer. */
+    val featuresReady: Boolean get() = picker == null || picker.tiles.any { it.inUse }
 
-/** (features on, total), or null when the master switch is off. Shown on the Integrations row. */
-fun AiSettingsUi.summary(): Pair<Int, Int>? =
-    if (!enabled) null else (AiToggle.entries.size - disabled.size) to AiToggle.entries.size
+    /** False for a switch that does nothing with the model in use. Not while Nano may turn out to be that model. */
+    fun isAvailable(toggle: AiToggle): Boolean = !toggle.needsFacts || picker == null || picker.asking ||
+            picker.tiles.none { it.inUse && !ModelCatalog.factsChecked(it.id) }
+
+    /** Not while Nano may turn out to be ready, or when there is nothing here the user could set up. */
+    val showsSetUpNote: Boolean
+        get() = !featuresReady && picker?.asking == false &&
+                picker.tiles.any { it.state != TileState.Unsupported && it.state !is TileState.SettingUp }
+}
+
+/** What the Integrations row says about AI. */
+sealed interface AiSummary {
+    data object Off : AiSummary
+    data object NeedsModel : AiSummary
+
+    /** Out of the features the model in use can do. */
+    data class Features(val on: Int, val total: Int) : AiSummary
+}
+
+/** Null while it isn't known which model answers. */
+fun AiSettingsUi.summary(ollama: OllamaModelsState?): AiSummary? = when {
+    !enabled -> AiSummary.Off
+    ollama == OllamaModelsState.Loading || picker?.asking == true -> null
+    ollama is OllamaModelsState.NotRunning -> AiSummary.NeedsModel
+    ollama is OllamaModelsState.Running && ollama.selected == null -> AiSummary.NeedsModel
+    !featuresReady -> AiSummary.NeedsModel
+    else -> AiToggle.entries.filter(::isAvailable).let { AiSummary.Features(on = (it - disabled).size, total = it.size) }
+}
 
 /** A made-up description for "Try it", so a test run never reads the user's library. */
 internal const val SAMPLE_DESCRIPTION =
@@ -62,90 +84,156 @@ internal const val SAMPLE_DESCRIPTION =
 class AiSettingsViewModel(
     private val settings: AiSettings,
     private val aiText: AiText,
-    private val engines: List<SummaryEngine>,
-    private val order: List<SummaryEngineId> = platformAutomaticOrder,
-    private val imports: ModelImports? = null,
+    private val picker: ModelPickerActions? = null,
+    private val unused: UnusedModels? = null,
+    private val ollama: OllamaModels? = null,
 ) : ViewModel() {
-    private class EngineInfo(val current: String?, val statuses: List<AiEngineStatus>, val localModel: ImportedModel?)
+    /** Null where AI doesn't run through Ollama (everywhere but desktop). */
+    val ollamaState: StateFlow<OllamaModelsState?> = ollama?.state ?: MutableStateFlow(null)
 
-    val importState: StateFlow<ImportState> = imports?.state ?: MutableStateFlow(ImportState.Idle)
-
-    private val engineInfo = MutableStateFlow<EngineInfo?>(null)
-    private val refreshes = MutableStateFlow(0)
-
-    // On-device engines this platform has, in the platform's order
-    private val onDevice = order
-        .filter { it != SummaryEngineId.Provider && it != SummaryEngineId.Template }
-        .mapNotNull { id -> engines.firstOrNull { it.id == id } }
-
-    /** Null until settings and engine statuses have loaded. */
-    val ui: StateFlow<AiSettingsUi?> = combine(
-        settings.enabled,
-        settings.preference,
-        settings.disabled,
-        engineInfo,
-    ) { enabled, preference, disabled, info ->
-        info ?: return@combine null
-        AiSettingsUi(
-            enabled = enabled,
-            preference = preference,
-            // The choices name Nano, so only where Nano is one of the engines
-            showPreference = onDevice.size > 1 && onDevice.any { it.id == SummaryEngineId.Nano },
-            current = info.current,
-            engines = info.statuses,
-            disabled = disabled,
-            canImport = imports != null,
-            localModel = info.localModel,
-        )
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    private val selected = MutableStateFlow<AiModelId?>(null)
 
     private val sampleTask = AiTask(aiText, viewModelScope)
     val sample: StateFlow<AiTextState> = sampleTask.state
 
+    /** The last known model in use, by name and size, because the user's own file can be replaced. */
+    private var sampled: Triple<AiModelId, String, Long?>? = null
+
+    // Everything stops while the page or the app is in the background and keeps its last value. So Android is asked
+    // about Nano once each time the page shows.
+    private val tiles: StateFlow<ModelTiles?> = (picker?.tiles ?: flowOf(ModelTiles(emptyList())))
+        // Fixed once Nano is known: the panel must not jump when another model takes over
+        .onEach { if (!it.asking) selected.compareAndSet(null, openingTile(it.list)) }
+        .onEach(::dropOldSample)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    /** The downloads and copies that are running. Apart from [ui], because it changes all the time. */
+    val progress: StateFlow<Map<AiModelId, TileState.Downloading>> = tiles
+        .map { tiles -> tiles?.list.orEmpty().mapNotNull { tile -> (tile.state as? TileState.Downloading)?.let { tile.id to it } }.toMap() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyMap())
+
+    private val unusedBytes: StateFlow<Long> = (unused?.bytes ?: flowOf(0L))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), 0)
+
+    /** Null until settings and tiles have loaded. */
+    val ui: StateFlow<AiSettingsUi?> = combine(
+        settings.enabled,
+        settings.disabled,
+        tiles.map { it?.copy(list = it.list.map(ModelTile::withoutProgress)) }.distinctUntilChanged(),
+        selected,
+        unusedBytes,
+    ) { enabled, disabled, tiles, selected, unusedBytes ->
+        tiles ?: return@combine null
+        AiSettingsUi(
+            enabled = enabled,
+            disabled = disabled,
+            // The selected tile can go, when Android no longer offers Nano
+            picker = (tiles.list.firstOrNull { it.id == selected }?.id ?: openingTile(tiles.list))
+                ?.let { ModelPickerUi(tiles.list, it, tiles.asking) },
+            unusedBytes = unusedBytes,
+        )
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+
+    private var refreshing: Job? = null
+
+    private val _askMetered = MutableStateFlow<AiModelId?>(null)
+
+    /** The model to confirm a download for, because the connection may cost money. */
+    val askMetered: StateFlow<AiModelId?> = _askMetered.asStateFlow()
+
     init {
-        // Statuses can be slow (AICore, Ollama), so only settings that change the answer and an
-        // explicit refresh recompute them.
-        viewModelScope.launch {
-            combine(settings.enabled, settings.preference, refreshes) { _, _, _ -> }
-                .collectLatest { engineInfo.value = loadEngines() }
-        }
-        // A finished or failed import changes which model the local engine has
-        viewModelScope.launch {
-            var busy = false
-            importState.collect { state ->
-                val nowBusy = state is ImportState.Copying || state is ImportState.Checking
-                if (busy && !nowBusy) refresh()
-                busy = nowBusy
+        refresh()
+    }
+
+    fun selectTile(id: AiModelId) {
+        selected.value = id
+    }
+
+    /** Everything but the file picker and the docs, which the page opens itself. */
+    fun onPanelAction(action: PanelAction, id: AiModelId) {
+        val picker = picker ?: return
+        selected.compareAndSet(null, id)
+        when (action) {
+            PanelAction.Download, PanelAction.TryAgain -> download(id)
+            PanelAction.GetLight -> {
+                selectTile(AiModelId.Qwen3Light)
+                download(AiModelId.Qwen3Light)
             }
+
+            PanelAction.RetryNow -> picker.retry(id)
+            PanelAction.UseMobileData -> picker.download(id, allowMetered = true)
+            PanelAction.Cancel -> picker.cancel(id)
+            PanelAction.TestSlowerMode, PanelAction.TryAgainAnyway -> check(id, RunMode.Slow)
+            PanelAction.TryFastMode -> check(id, RunMode.Fast)
+            PanelAction.CheckModel -> check(id, if (ModelCatalog.spec(id)?.fastFirst == true) RunMode.Fast else RunMode.Slow)
+            PanelAction.TryIt -> trySample()
+            PanelAction.Use -> changeModel { picker.use(id) }
+            PanelAction.Remove -> changeModel { picker.remove(id) }
+            PanelAction.Dismiss -> picker.dismissError(id)
+            PanelAction.ChooseFile, PanelAction.ChooseAnotherFile, PanelAction.Replace, PanelAction.WhichModel -> Unit
         }
     }
 
-    /** Imports [file]; with [replace], the current model is deleted once the new one passes its check. */
-    fun importModel(file: PlatformFile, replace: Boolean) {
-        imports?.import(file, replacing = if (replace) engineInfo.value?.localModel?.fileName else null)
+    private fun download(id: AiModelId) {
+        val picker = picker ?: return
+        if (picker.isMetered()) _askMetered.value = id else picker.download(id, allowMetered = false)
     }
 
-    fun cancelImport() {
-        imports?.cancel()
+    /** Without [allow] the download waits for Wi-Fi. */
+    fun answerMetered(allow: Boolean) {
+        _askMetered.value?.let { picker?.download(it, allowMetered = allow) }
+        dismissMetered()
     }
 
-    fun dismissImportError() {
-        imports?.dismissError()
+    fun dismissMetered() {
+        _askMetered.value = null
     }
 
-    fun removeModel() {
-        val model = engineInfo.value?.localModel ?: return
+    fun importModel(file: PlatformFile) {
+        selected.compareAndSet(null, AiModelId.Own)
+        picker?.import(file)
+    }
+
+    fun removeUnused() = save { unused?.removeAll() }
+
+    /** An answer says nothing about the model that took over. */
+    private fun dropOldSample(tiles: ModelTiles) {
+        if (tiles.asking) return
+        val inUse = tiles.list.firstOrNull { it.inUse }?.let { Triple(it.id, it.name, it.sizeBytes) } ?: return
+        if (sampled != null && sampled != inUse) sampleTask.reset()
+        sampled = inUse
+    }
+
+    private fun check(id: AiModelId, mode: RunMode) = changeModel { picker?.check(id, mode) }
+
+    /** A running sample would hold the change up, and its text is from the model before. */
+    private fun changeModel(block: suspend () -> Unit) {
+        sampleTask.reset()
+        save(block)
+    }
+
+    fun selectOllamaModel(name: String) {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { imports?.remove(model.fileName) }
+            ollama?.select(name)
             refresh()
         }
     }
 
-    /** Re-reads engine statuses, e.g. after coming back from setting up Gemma. */
-    fun refresh() = refreshes.update { it + 1 }
+    /** Asks Ollama for its models again. It can be slow, so nothing waits for it. */
+    fun refresh() {
+        refreshing?.cancel()
+        refreshing = viewModelScope.launch {
+            try {
+                ollama?.refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // The panel keeps its last state
+            }
+        }
+    }
 
     fun setEnabled(v: Boolean) = save { settings.setEnabled(v) }
-    fun setPreference(p: AiEnginePreference) = save { settings.setPreference(p) }
     fun setFeature(t: AiToggle, on: Boolean) = save { settings.setFeatureEnabled(t, on) }
 
     /** Streams a TL;DR of a fixed sample with the current engine. Ignores feature switches, not the master switch. */
@@ -159,26 +247,5 @@ class AiSettingsViewModel(
 
     private fun save(block: suspend () -> Unit) {
         viewModelScope.launch { block() }
-    }
-
-    private suspend fun loadEngines(): EngineInfo = EngineInfo(
-        current = orNull { aiText.engineFor(AiFeature.TrySample)?.label },
-        statuses = onDevice.map { engine ->
-            AiEngineStatus(
-                id = engine.id,
-                name = orNull { engine.shortName() } ?: engine.id.name,
-                status = orNull { engine.status() } ?: EngineStatus.Unavailable,
-            )
-        },
-        localModel = orNull { imports?.current() },
-    )
-
-    /** A failing engine call must not take the page down. */
-    private suspend fun <T> orNull(block: suspend () -> T): T? = try {
-        block()
-    } catch (e: CancellationException) {
-        throw e
-    } catch (_: Exception) {
-        null
     }
 }

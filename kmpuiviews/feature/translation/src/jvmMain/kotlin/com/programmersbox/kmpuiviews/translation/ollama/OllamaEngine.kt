@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.translation.ollama
 
 import com.programmersbox.kmpuiviews.domain.TranslationLanguages
+import com.programmersbox.kmpuiviews.ollama.OllamaClient
+import com.programmersbox.kmpuiviews.ollama.OllamaStatus
 import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import com.programmersbox.kmpuiviews.translation.EngineKind
 import com.programmersbox.kmpuiviews.translation.TranslationEngine

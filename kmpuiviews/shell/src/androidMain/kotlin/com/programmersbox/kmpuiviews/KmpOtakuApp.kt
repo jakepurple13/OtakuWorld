@@ -23,6 +23,10 @@ import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpuiviews.di.kmpModule
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
@@ -32,6 +36,7 @@ import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.kmpuiviews.utils.NotificationGroups
 import com.programmersbox.kmpuiviews.utils.OtakuLogger
+import com.programmersbox.kmpuiviews.utils.deleteSavedRecommendations
 import com.programmersbox.kmpuiviews.utils.printLogs
 import com.programmersbox.kmpuiviews.widget.notification.NotificationWidget
 import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
@@ -94,6 +99,14 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
 
         get<TelemetryController>().start(GlobalScope)
 
+        GlobalScope.launch(Dispatchers.IO) {
+            get<AiSettingsMigration>().ensureRun()
+            get<LocalModels>().start()
+            // Creating it deletes what an import left when it ended the app
+            get<ModelImporter>()
+        }
+        GlobalScope.launch { deleteSavedRecommendations(get()) }
+
         get<WorkRunWatcher>().start(GlobalScope)
 
         GlobalScope.launch(Dispatchers.IO) { get<SourceLoader>().blockingLoad() }
@@ -116,9 +129,15 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
         shortcutSetup()
 
         val activityRepository = get<ActivityRepository>()
+        val localModelRunner = get<LocalModelRunner>()
 
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
+            override fun onStart(owner: LifecycleOwner) {
+                localModelRunner.setBackground(false)
+            }
+
             override fun onStop(owner: LifecycleOwner) {
+                localModelRunner.setBackground(true)
                 GlobalScope.launch(Dispatchers.IO) { activityRepository.onActivityStop() }
             }
         })
@@ -135,6 +154,14 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
                 .onEach { NotificationWidget().updateAll(this@KmpOtakuApp) }
                 .launchIn(this)
         }
+    }
+
+    @CallSuper
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        // TRIM_MEMORY_UI_HIDDEN only means the app left the screen, which onStop covers.
+        // A running answer finishes first.
+        if (level != TRIM_MEMORY_UI_HIDDEN) GlobalScope.launch { get<LocalModelRunner>().unload() }
     }
 
     abstract val isDebug: Boolean

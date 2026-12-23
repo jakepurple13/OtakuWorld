@@ -13,18 +13,21 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
-import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
+import com.programmersbox.kmpuiviews.presentation.settings.ai.AiSettingsViewModel
+import com.programmersbox.kmpuiviews.presentation.settings.ai.AiSummary
+import com.programmersbox.kmpuiviews.presentation.settings.ai.summary
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.supabaseintegration.ui.SupabaseIcon
 import com.programmersbox.supabaseintegration.ui.SupabaseRoutes
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
+import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.ai_settings_summary_no_model
 import otakuworld.kmpuiviews.generated.resources.ai_settings_summary_off
 import otakuworld.kmpuiviews.generated.resources.ai_settings_summary_on
 import otakuworld.kmpuiviews.generated.resources.ai_settings_title
@@ -33,11 +36,11 @@ import otakuworld.kmpuiviews.generated.resources.ai_settings_title
 @Composable
 fun IntegrationsScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
-    aiSettings: AiSettings = koinInject(),
+    aiViewModel: AiSettingsViewModel = koinViewModel(),
 ) {
     val navActions = LocalNavActions.current
-    val aiEnabled by aiSettings.enabled.collectAsStateWithLifecycle(true)
-    val aiDisabled by aiSettings.disabled.collectAsStateWithLifecycle(emptySet())
+    val ai by aiViewModel.ui.collectAsStateWithLifecycle()
+    val ollama by aiViewModel.ollamaState.collectAsStateWithLifecycle()
 
     SettingsScaffold(
         title = "Integrations",
@@ -55,14 +58,12 @@ fun IntegrationsScreen(
                 leadingContent = { Icon(Icons.Default.AutoAwesome, null) },
                 supportingContent = {
                     Text(
-                        if (aiEnabled) {
-                            stringResource(
-                                Res.string.ai_settings_summary_on,
-                                AiToggle.entries.size - aiDisabled.size,
-                                AiToggle.entries.size,
-                            )
-                        } else {
-                            stringResource(Res.string.ai_settings_summary_off)
+                        when (val summary = ai?.summary(ollama)) {
+                            // Keeps the row's height until it is known
+                            null -> ""
+                            AiSummary.Off -> stringResource(Res.string.ai_settings_summary_off)
+                            AiSummary.NeedsModel -> stringResource(Res.string.ai_settings_summary_no_model)
+                            is AiSummary.Features -> stringResource(Res.string.ai_settings_summary_on, summary.on, summary.total)
                         }
                     )
                 },

@@ -49,8 +49,6 @@ android {
     packaging {
         dex.useLegacyPackaging = true
         jniLibs.useLegacyPackaging = true
-        // Windows console DLLs from jansi (pulled in by koog's ktor-server-sse); never loaded on Android.
-        resources.excludes += "org/fusesource/jansi/**"
     }
 }
 

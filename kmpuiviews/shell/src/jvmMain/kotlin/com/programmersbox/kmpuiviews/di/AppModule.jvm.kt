@@ -1,5 +1,11 @@
 package com.programmersbox.kmpuiviews.di
 
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModelFiles
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
+import com.programmersbox.kmpuiviews.ollama.DefaultOllamaModels
+import com.programmersbox.kmpuiviews.ollama.installOllamaTimeouts
+import com.programmersbox.kmpuiviews.ollama.OllamaClient
 import com.programmersbox.sharedcomponents.notify.DesktopNotifier
 import com.programmersbox.sharedcomponents.notify.NucleusDesktopNotifier
 import ca.gosyer.appdirs.AppDirs
@@ -35,9 +41,7 @@ import com.programmersbox.kmpuiviews.translation.bergamot.installBergamotTimeout
 import com.programmersbox.kmpuiviews.translation.custom.CustomEngine
 import com.programmersbox.kmpuiviews.translation.custom.OpenAiCompatClient
 import com.programmersbox.kmpuiviews.translation.custom.installOpenAiCompatTimeouts
-import com.programmersbox.kmpuiviews.translation.ollama.OllamaClient
 import com.programmersbox.kmpuiviews.translation.ollama.OllamaEngine
-import com.programmersbox.kmpuiviews.translation.ollama.installOllamaTimeouts
 import com.programmersbox.kmpuiviews.TranslationModelHandlerImpl
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
@@ -60,16 +64,7 @@ import org.koin.core.qualifier.named
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
-import com.programmersbox.kmpuiviews.dailyoverview.LocalModelEngine
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.LocalModel
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.PlatformModelImports
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import org.koin.dsl.bind
-import org.koin.dsl.binds
 import org.koin.dsl.module
 import java.io.File
 import com.programmersbox.kmpuiviews.presentation.debug.navmap.FileNavGraphSource
@@ -124,7 +119,11 @@ actual fun platformModule(): Module = module {
     )
     single { DesktopTranslationSettings() }
     single<LanguageDetector> { LibraryLanguageDetector() }
-    single { OllamaClient(HttpClient { installOllamaTimeouts() }, get()) }
+    // Translation and AI share the one server address
+    single {
+        val settings = get<DesktopTranslationSettings>()
+        OllamaClient(HttpClient { installOllamaTimeouts() }) { settings.ollamaUrl.get() }
+    }
     // One client for the offline translator's library and model downloads; making it sends no request.
     single(named("bergamot")) { HttpClient { installBergamotTimeouts() } }
     single {
@@ -154,23 +153,13 @@ actual fun platformModule(): Module = module {
         )
     }
     factory<TranslationModelHandler> { TranslationModelHandlerImpl() }
-    single { OllamaSummaryEngine(get(), HttpClient()) } bind SummaryEngine::class
-    // Same folder AI Helper's ModelManager uses on desktop
-    single {
+    single { OllamaSummaryEngine(get(), get()) } bind SummaryEngine::class
+    single<OllamaModels> { DefaultOllamaModels(get(), get()) }
+    // Left by the versions that could run a model file. Nothing uses them now.
+    single<UnusedModels> {
         val dataDir = File(get<AppDirs>().getUserDataDir())
-        LocalModelEngine(File(dataDir, "models"), File(dataDir, "models-cache"))
-    } binds arrayOf(SummaryEngine::class, LocalModel::class)
-    single {
-        val dataDir = File(get<AppDirs>().getUserDataDir())
-        ModelImporter(
-            modelsDir = File(dataDir, "models"),
-            cacheDir = File(dataDir, "models-cache"),
-            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            verify = get<LocalModel>()::verify,
-            analytics = get(),
-        )
+        UnusedModelFiles(listOf(File(dataDir, "models"), File(dataDir, "models-cache")), inUse = { emptySet() })
     }
-    single<ModelImports> { PlatformModelImports(get(), get()) }
     single<DesktopNotifier> { NucleusDesktopNotifier() }
     singleOf(::AboutLibraryBuilder)
 

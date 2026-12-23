@@ -148,7 +148,8 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
   a QR code, background tasks, update check errors, daily overview, global search, lists, and saved
   notifications
 - Daily overview: a recap of yesterday's reading or watching, with a by-hour graph. An on-device or
-  local AI model can write the summary (Gemini Nano or Gemma on Android, Ollama on Desktop)
+  local AI model can write the summary (Gemini Nano or your own model file on Android, Ollama on
+  Desktop)
 - Backup and restore wizard: pick exactly what to back up or restore, down to individual lists
 - Personal Dictionary/Glossary of terms: manage entries from Settings, or quick-add a term while
   reading in MangaWorld
@@ -156,7 +157,8 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
 - Account statistics, activity timer, and an About screen with build details
 - Translation of descriptions: downloadable offline languages on Android; a built-in offline
   translator, Ollama, or any OpenAI-compatible server on Desktop
-- AI chat with local model management
+- Optional on-device AI for summaries, note writing tools, and more: Gemini Nano, a Qwen3 model,
+  or your own model file on Android; Ollama on Desktop
 - In-app banners with Undo/Retry actions, color schemes, blur styles, biometric lock, and an
   onboarding flow with a Tips & Gestures page
 - Android only: home screen widget, screensaver (Daydream), and Credential Manager sign-in

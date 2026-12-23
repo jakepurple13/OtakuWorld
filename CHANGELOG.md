@@ -4,6 +4,19 @@
 
 _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
+### Highlights
+
+- **Pick your AI model on Android.** Download **Qwen3** or **Qwen3 Light** in the app, use **Gemini
+  Nano** if your phone has it, or add your own model file. Gemma is gone, because it was too heavy
+  for most phones
+  ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
+- **AI Helper is removed**, along with its cloud AI providers and the custom scraper. All AI
+  features now run on your device, or through **Ollama** on Desktop
+  ([#2816](https://github.com/jakepurple13/OtakuWorld/pull/2816))
+- **App updates on Android have their own screen**, with the release notes, a checklist, and much
+  faster downloads
+  ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
 ## Shared (all apps)
 
 ### All Platforms
@@ -13,11 +26,31 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - The unreachable More info settings screen. Everything on it is already in About, Diagnostics,
   Developer, and Data
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+- The AI Helper chat, its cloud AI providers, and the custom scraper. A saved provider API key is
+  deleted on first start
+  ([#2816](https://github.com/jakepurple13/OtakuWorld/pull/2816))
+- **Saved AI recommendations are deleted**, along with their backup section and account statistic.
+  Older backups still restore; that section is skipped
+  ([#2816](https://github.com/jakepurple13/OtakuWorld/pull/2816))
 
 ### Android Only
 
 #### New Features
 
+- **Pick your AI model:** **Settings › Integrations › AI** now offers **Gemini Nano** (on phones
+  that have it), **Qwen3** (977 MB), **Qwen3 Light** (343 MB), and **Your own model** (a
+  `.litertlm` file). The app downloads the Qwen3 models, over Wi-Fi unless you allow mobile data.
+  On the phone they take about 1.9 GB and 0.7 GB.
+  See [Which model should I pick?](https://jakepurple13.github.io/OtakuWorld/tools/model-files/#which-model-should-i-pick).
+  Qwen3 and Qwen3 Light don't write the update summary or the daily overview text for now,
+  because they got facts wrong in our test
+  ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
+- If a model closes the app, it is moved to slower mode or turned off, and doesn't start again by
+  itself
+  ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
+- After a model closed the app, Notifications says that AI is paused where the update summary would
+  be, with a **Turn on again** button
+  ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
 - **Update screen:** when a new version is out, the Settings card, the About row, or the update
   notification (which now has a **Download** action) opens a full Update screen. It shows the
   version jump and download size, a **Before installing** checklist (allow installs from the app,
@@ -30,11 +63,30 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   what's new in it, with a link to all release notes
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
 
+#### Removed
+
+- **Gemma model files are deleted** on the first start after updating, imported ones included.
+  Gemma was too heavy for most phones. Another model file you imported is kept as **Your own
+  model**, and leftover files show as **Unused model files**, with a **Remove** button
+  ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
+- The **Prefer** buttons and the daily overview's **Summary engine** setting. The model you pick is
+  used everywhere. Your pick isn't part of a backup, so choose a model again on a new phone
+  ([#2816](https://github.com/jakepurple13/OtakuWorld/pull/2816),
+  [#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
+
 #### Bug Fixes
 
 - App update downloads no longer crawl: progress is reported once per percent instead of for
   every network chunk, so a 60 MB update downloads in seconds instead of minutes
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+- The update summary at the top of Notifications is in view when it appears. On a list long enough to
+  scroll, it was hidden above the first row
+  ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
+- AI model files no longer count toward Android's own app backup. A large model could stop the
+  backup of the whole app
+  ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
+- Notifications no longer keeps checking for an AI model while the app is in the background
+  ([#2819](https://github.com/jakepurple13/OtakuWorld/pull/2819))
 
 #### Improvements
 
@@ -44,6 +96,13 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   ([#2814](https://github.com/jakepurple13/OtakuWorld/pull/2814))
 
 ### Desktop Only
+
+#### Removed
+
+- **Import model file** and the local model engine. AI features on desktop now use **Ollama** only:
+  pick an installed model in **Settings › Integrations › AI**. A file you imported before shows as
+  **Unused model files**, with a **Remove** button
+  ([#2816](https://github.com/jakepurple13/OtakuWorld/pull/2816))
 
 #### Improvements
 

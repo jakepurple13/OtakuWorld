@@ -107,17 +107,15 @@ class MoodRepository(
         feature: AiFeature<MoodInput> = AiFeature.MoodTags,
     ): List<String>? {
         val choices = Moods.builtIn + customMoods.first()
+        val input = MoodInput(title, description, choices)
         val raw = try {
-            aiText.run(feature, MoodInput(title, description, choices)).fold("") { acc, delta -> acc + delta }
+            aiText.run(feature, input).fold("") { acc, delta -> acc + delta }
         } catch (e: CancellationException) {
             throw e
         } catch (_: Exception) {
             return null
         }
-        return feature.finish(raw).lines()
-            .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
-            .distinct()
-            .take(MAX_SUGGESTED)
+        return feature.finish(raw, input).lines().filter { it.isNotEmpty() }
     }
 
     private suspend fun update(url: String, change: (List<String>) -> List<String>) = writeLock.withLock {
@@ -137,8 +135,4 @@ class MoodRepository(
         json?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
 
     private fun List<String>.without(mood: String) = filterNot { it.equals(mood, ignoreCase = true) }
-
-    private companion object {
-        const val MAX_SUGGESTED = 3
-    }
 }

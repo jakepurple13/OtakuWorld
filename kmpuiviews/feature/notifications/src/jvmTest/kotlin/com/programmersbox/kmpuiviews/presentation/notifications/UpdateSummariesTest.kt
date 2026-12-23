@@ -3,17 +3,22 @@ package com.programmersbox.kmpuiviews.presentation.notifications
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.domain.aitext.UpdateLine
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.onCompletion
@@ -47,7 +52,7 @@ class UpdateSummariesTest {
         ai: FakeAiText = FakeAiText(),
         store: FakeUpdateCheckReportStore = FakeUpdateCheckReportStore(report(startedAt = 1_000)),
         cache: UpdateSummaryCache = UpdateSummaryCache(),
-    ) = UpdateSummaries(ai, store, cache, items, TestScope(StandardTestDispatcher(testScheduler)))
+    ) = UpdateSummaries(ai, store, cache, items, TestScope(StandardTestDispatcher(testScheduler)), UpdateUnit.Chapters)
 
     @Test
     fun `only notifications from the latest check`() = runTest {
@@ -56,8 +61,11 @@ class UpdateSummariesTest {
         advanceUntilIdle()
         assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
         @Suppress("UNCHECKED_CAST")
-        val lines = ai.inputsFor<AiFeature.UpdateSummary>().single() as List<String>
-        assertEquals(listOf("A · 1 new chapter: Ch 1", "B · 1 new chapter: Ch 1"), lines.sorted())
+        val lines = ai.inputsFor<AiFeature.UpdateSummary>().single() as List<UpdateLine>
+        assertEquals(
+            listOf("A", "B").map { UpdateLine(it, "$it · 1 new chapter: Ch 1", UpdateUnit.Chapters) },
+            lines.sortedBy { it.title },
+        )
     }
 
     @Test
@@ -101,8 +109,8 @@ class UpdateSummariesTest {
         advanceUntilIdle()
         assertEquals(2, ai.runs.size)
         @Suppress("UNCHECKED_CAST")
-        val latest = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<String>
-        assertEquals(listOf("C · 1 new chapter: Ch 1", "D · 1 new chapter: Ch 1"), latest.sorted())
+        val latest = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<UpdateLine>
+        assertEquals(listOf("C · 1 new chapter: Ch 1", "D · 1 new chapter: Ch 1"), latest.map { it.text }.sorted())
     }
 
     @Test
@@ -113,6 +121,54 @@ class UpdateSummariesTest {
         ai.engine = null
         advanceUntilIdle()
         assertNull(s.state.value)
+    }
+
+    @Test
+    fun `says that ai is paused after a crash, and turning it on brings the summary`() = runTest {
+        val ai = FakeAiText().apply { waitsForTap = true }
+        val s = summaries(ai)
+        advanceUntilIdle()
+        assertTrue(s.paused.value)
+        assertNull(s.state.value)
+        assertEquals(0, ai.runs.size)
+
+        s.turnOn()
+        advanceUntilIdle()
+        assertFalse(s.paused.value)
+        assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
+    }
+
+    @Test
+    fun `says nothing about the pause where no summary would be`() = runTest {
+        val noEngine = summaries(FakeAiText(engine = null).apply { waitsForTap = true })
+        val noReport = summaries(FakeAiText().apply { waitsForTap = true }, FakeUpdateCheckReportStore(null))
+        advanceUntilIdle()
+        assertFalse(noEngine.paused.value)
+        assertFalse(noReport.paused.value)
+
+        val s = summaries(FakeAiText().apply { waitsForTap = true })
+        advanceUntilIdle()
+        assertTrue(s.paused.value)
+        items.value = listOf(noti("A", 2_000), noti("Old", 500))
+        advanceUntilIdle()
+        assertFalse(s.paused.value)
+    }
+
+    @Test
+    fun `counts as visible only while the screen reads it`() = runTest {
+        val ai = FakeAiText()
+        val s = summaries(ai)
+        advanceUntilIdle()
+        val visible = checkNotNull(ai.visible)
+        assertFalse(visible.first())
+        val screen = launch { s.state.collect {} }
+        advanceUntilIdle()
+        assertTrue(visible.first())
+        screen.cancel()
+        advanceUntilIdle()
+        assertFalse(visible.first())
+        // The summary goes on without the screen
+        assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
     }
 
     @Test
@@ -163,7 +219,7 @@ class UpdateSummariesTest {
         items.value = items.value + noti("C", 2_200)
         advanceUntilIdle()
         @Suppress("UNCHECKED_CAST")
-        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<String>
+        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<UpdateLine>
         assertEquals(3, last.size)
         assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
         // A new screen with the same cache shows it without another run
@@ -184,7 +240,7 @@ class UpdateSummariesTest {
         store.save(report(startedAt = 1_000, finishedAt = 3_000).copy(retriedAt = 6_000))
         advanceUntilIdle()
         @Suppress("UNCHECKED_CAST")
-        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<String>
+        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<UpdateLine>
         assertEquals(3, last.size)
     }
 

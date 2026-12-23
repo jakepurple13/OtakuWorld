@@ -134,9 +134,39 @@ class DataStoreHandling {
         defaultValue = "Automatic"
     )
 
+    /** The picked model's name on Android. Empty means the first ready one. */
+    val aiModel = DataStoreHandler(
+        key = stringPreferencesKey(AI_MODEL),
+        defaultValue = ""
+    )
+
+    /** File name of the user's own model. */
+    val aiOwnModelFile = DataStoreHandler(
+        key = stringPreferencesKey(AI_OWN_MODEL_FILE),
+        defaultValue = ""
+    )
+
+    /** True once the model files from older versions were moved over and the Gemma ones deleted. Never set back. */
+    val aiGemmaFilesDeleted = DataStoreHandler(
+        key = booleanPreferencesKey(AI_GEMMA_FILES_DELETED),
+        defaultValue = false
+    )
+
+    /** The model desktop AI runs through Ollama. Separate from translation's model. */
+    val aiOllamaModel = DataStoreHandler(
+        key = stringPreferencesKey("aiOllamaModel"),
+        defaultValue = ""
+    )
+
     /** Names of AI features the user turned off. Stored as the off set so new features start on. */
     val aiDisabledFeatures = DataStoreHandler(
         key = stringSetPreferencesKey("aiDisabledFeatures"),
+        defaultValue = emptySet()
+    )
+
+    /** AI messages waiting to be shown, one JSON object each. */
+    val aiNotices = DataStoreHandler(
+        key = stringSetPreferencesKey("aiNotices"),
         defaultValue = emptySet()
     )
 
@@ -160,4 +190,13 @@ class DataStoreHandling {
         key = longPreferencesKey("lastSeenVersionCode"),
         defaultValue = -1L
     )
+
+    companion object {
+        private const val AI_MODEL = "aiModel"
+        private const val AI_OWN_MODEL_FILE = "aiOwnModelFile"
+        private const val AI_GEMMA_FILES_DELETED = "aiGemmaFilesDeleted"
+
+        /** Settings about the model files on this device. They mean nothing on another one, so backups skip them. */
+        val deviceOnlyKeys = setOf(AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED)
+    }
 }

@@ -107,3 +107,6 @@
 -dontwarn io.opentelemetry.api.incubator.metrics.ExtendedLongCounterBuilder
 -dontwarn java.awt.geom.Rectangle2D
 -dontwarn javax.imageio.event.IIOWriteWarningListener
+
+# LiteRT-LM ships no rules, and its native code calls these classes by name
+-keep class com.google.ai.edge.litertlm.** { *; }

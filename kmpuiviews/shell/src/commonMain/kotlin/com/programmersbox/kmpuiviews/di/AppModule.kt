@@ -15,6 +15,8 @@ import com.programmersbox.kmpuiviews.presentation.quickactions.DaoQuickActionCou
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionCounts
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
+import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
@@ -30,7 +32,6 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
-import com.programmersbox.kmpuiviews.domain.dailyoverview.platformAutomaticOrder
 import com.programmersbox.kmpuiviews.domain.updatecheck.DataStoreUpdateCheckReportStore
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
@@ -61,7 +62,6 @@ import com.programmersbox.kmpuiviews.utils.backupproccesor.NewSettingsBackupProc
 import com.programmersbox.kmpuiviews.utils.backupproccesor.NotesBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.NotificationsBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.RecentlyViewedBackupProcessor
-import com.programmersbox.kmpuiviews.utils.backupproccesor.RecommendationsBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.SkippedUpdateSourcesBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.SourceOrderBackupProcessor
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
@@ -108,11 +108,19 @@ val appModule = module {
     singleOf(::DataStoreHandling)
     single<WorkRunHistory> { get<DataStoreHandling>().lastWorkRunPrune.let { WorkRunHistoryImpl(get(), it::get, it::set) } }
     single { WorkerDisplayRegistry(getAll()) }
-    singleOf(::DailyOverviewSettings)
+    single { DailyOverviewSettings(get(), get()) }
     singleOf(::TemplateEngine) bind SummaryEngine::class
-    single { EngineResolver(getAll<SummaryEngine>(), platformAutomaticOrder) }
+    single { EngineResolver(getAll<SummaryEngine>()) }
     singleOf(::TldrCache)
-    single<AiSettings> { DataStoreAiSettings(get()) }
+    single<AiSettings> {
+        val scope = this
+        DataStoreAiSettings(get()) { scope.get<AiSettingsMigration>().ensureRun() }
+    }
+    singleOf(::AiNotices)
+    single {
+        val scope = this
+        AiSettingsMigration(get(), { scope.get<EncryptedDataStoreHandling>() }, get(), get())
+    }
     singleOf(::UpdateSummaryCache)
     singleOf(::MoodRepository)
     singleOf(::ListMoodRepository)
@@ -121,7 +129,7 @@ val appModule = module {
     singleOf(::MediaUpdateChecker)
     singleOf(::DataStoreUpdateCheckReportStore) bind UpdateCheckReportStore::class
     singleOf(::SharedCoverBitmaps)
-    factoryOf(::Backup)
+    factory { Backup(get(), get(), get(), getOrNull()) }
     // Explicit so clock and zone keep their defaults; factoryOf would ask Koin for them
     factory {
         DailyFactsBuilder(
@@ -197,7 +205,6 @@ private fun Module.backupProcessors() {
     backupProcessorWithUiInfo("notifications", ::NotificationsBackupProcessor)
     backupProcessorWithUiInfo("sourceOrder", ::SourceOrderBackupProcessor)
     backupProcessorWithUiInfo("notes", ::NotesBackupProcessor)
-    backupProcessorWithUiInfo("recommendations", ::RecommendationsBackupProcessor)
     backupProcessorWithUiInfo("dictionary", ::DictionaryBackupProcessor)
     backupProcessorWithUiInfo("activity", ::ActivityBackupProcessor)
     backupProcessorWithUiInfo("recentlyViewed", ::RecentlyViewedBackupProcessor)

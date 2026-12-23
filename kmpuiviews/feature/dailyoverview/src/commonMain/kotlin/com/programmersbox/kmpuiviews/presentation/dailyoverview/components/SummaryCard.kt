@@ -48,7 +48,6 @@ fun SummaryCard(
     onRegenerate: () -> Unit,
     onSetUp: () -> Unit,
     modifier: Modifier = Modifier,
-    actionLabel: String = stringResource(Res.string.do_regenerate),
 ) {
     val generating = summary is SummaryState.Loading || summary is SummaryState.Streaming
     Box(
@@ -133,7 +132,7 @@ fun SummaryCard(
                 AssistChip(
                     onClick = onRegenerate,
                     enabled = !generating,
-                    label = { Text(actionLabel, fontSize = 11.sp) },
+                    label = { Text(stringResource(Res.string.do_regenerate), fontSize = 11.sp) },
                 )
             }
         }
@@ -172,10 +171,9 @@ fun SummaryCardSample() {
         SummaryCard(
             summary = SummaryState.Done(
                 text = "You read 23 chapters, mostly after 7 PM, and caught up on Frieren. One Piece and Kagurabachi updated overnight.",
-                label = "Google · via Koog",
-                onDevice = false,
-                engine = SummaryEngineId.Provider,
-                destination = "Google",
+                label = "Gemini Nano · on device",
+                onDevice = true,
+                engine = SummaryEngineId.Nano,
             ),
             needsSetup = false,
             onRegenerate = {},

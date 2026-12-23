@@ -18,11 +18,6 @@ expect object NotesDatabaseConstructor : RoomDatabaseConstructor<NotesDatabase> 
 }
 
 @Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
-expect object RecommendationDatabaseConstructor : RoomDatabaseConstructor<RecommendationDatabase> {
-    override fun initialize(): RecommendationDatabase
-}
-
-@Suppress("NO_ACTUAL_FOR_EXPECT", "KotlinNoActualForExpect")
 expect object HistoryDatabaseConstructor : RoomDatabaseConstructor<HistoryDatabase> {
     override fun initialize(): HistoryDatabase
 }
