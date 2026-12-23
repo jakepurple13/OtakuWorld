@@ -1,12 +1,10 @@
 package com.programmersbox.kmpuiviews.presentation.settings.ai
 
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,7 +32,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportError
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
@@ -49,8 +46,6 @@ import otakuworld.kmpuiviews.generated.resources.ai_import_checking
 import otakuworld.kmpuiviews.generated.resources.ai_import_checking_desc
 import otakuworld.kmpuiviews.generated.resources.ai_import_copying
 import otakuworld.kmpuiviews.generated.resources.ai_import_dismiss
-import otakuworld.kmpuiviews.generated.resources.ai_import_drop
-import otakuworld.kmpuiviews.generated.resources.ai_import_drop_hot
 import otakuworld.kmpuiviews.generated.resources.ai_import_err_copy
 import otakuworld.kmpuiviews.generated.resources.ai_import_err_load
 import otakuworld.kmpuiviews.generated.resources.ai_import_err_load_desc
@@ -116,7 +111,7 @@ internal fun rememberModelPicker(onPicked: (PlatformFile, replace: Boolean) -> U
     var replace by remember { mutableStateOf(false) }
     // Android has no MIME type for .litertlm, so filtering there would hide the file; the import checks the name
     val launcher = rememberFilePickerLauncher(
-        type = if (supportsModelFileDrop) FileKitType.File(listOf("litertlm")) else FileKitType.File(),
+        type = FileKitType.File(),
     ) { file -> file?.let { onPicked(it, replace) } }
     return remember(launcher) {
         ModelPicker { r ->
@@ -127,7 +122,7 @@ internal fun rememberModelPicker(onPicked: (PlatformFile, replace: Boolean) -> U
 }
 
 /**
- * The import part of the local engine's row: the button (and drop zone on desktop) when there is no
+ * The import part of the local engine's row: the button when there is no
  * model, then copy progress, the check, or what went wrong.
  */
 @Composable
@@ -137,7 +132,6 @@ internal fun LocalModelImport(
     /** The engine already runs something (e.g. an AI Helper download), so "no model yet" would be wrong. */
     engineReady: Boolean,
     picker: ModelPicker,
-    onDrop: (PlatformFile) -> Unit,
     onCancel: () -> Unit,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
@@ -159,7 +153,6 @@ internal fun LocalModelImport(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    if (supportsModelFileDrop) DropZone(onDrop)
                     ImportActions(stringResource(Res.string.ai_import_model)) { picker.launch(false) }
                 }
 
@@ -229,34 +222,6 @@ private fun ImportActions(label: String, modifier: Modifier = Modifier, onImport
         TextButton(onClick = { uriHandler.openUri(MODEL_HELP_URL) }) {
             Text(stringResource(Res.string.ai_import_where))
         }
-    }
-}
-
-@Composable
-private fun DropZone(onDrop: (PlatformFile) -> Unit) {
-    var hot by remember { mutableStateOf(false) }
-    val border by animateColorAsState(
-        if (hot) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant,
-        label = "dropBorder",
-    )
-    val fill by animateColorAsState(
-        if (hot) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
-        label = "dropFill",
-    )
-    Surface(
-        color = fill,
-        shape = MaterialTheme.shapes.large,
-        modifier = Modifier
-            .fillMaxWidth()
-            .border(2.dp, border, MaterialTheme.shapes.large)
-            .modelFileDrop(onHover = { hot = it }, onFile = onDrop),
-    ) {
-        Text(
-            stringResource(if (hot) Res.string.ai_import_drop_hot else Res.string.ai_import_drop),
-            style = MaterialTheme.typography.bodySmall,
-            textAlign = TextAlign.Center,
-            modifier = Modifier.padding(12.dp),
-        )
     }
 }
 

@@ -1,11 +1,11 @@
-package com.programmersbox.kmpuiviews.translation.ollama
+package com.programmersbox.kmpuiviews.ollama
 
-import com.programmersbox.kmpuiviews.translation.DesktopTranslationSettings
 import io.ktor.client.HttpClient
 import io.ktor.client.HttpClientConfig
 import io.ktor.client.plugins.HttpTimeout
 import io.ktor.client.plugins.HttpTimeoutConfig
 import io.ktor.client.plugins.timeout
+import io.ktor.client.request.HttpRequestBuilder
 import io.ktor.client.request.delete
 import io.ktor.client.request.get
 import io.ktor.client.request.post
@@ -53,11 +53,13 @@ sealed interface OllamaStatus {
 
 class OllamaClient(
     private val http: HttpClient,
-    private val settings: DesktopTranslationSettings,
+    /** Read on every request, so an address change applies at once. */
+    baseUrl: suspend () -> String,
 ) {
+    private val configuredUrl = baseUrl
     private val json = Json { ignoreUnknownKeys = true }
 
-    private suspend fun baseUrl() = settings.ollamaUrl.get().trim().trimEnd('/')
+    internal suspend fun baseUrl() = configuredUrl().trim().trimEnd('/')
 
     suspend fun status(): OllamaStatus {
         val base = baseUrl()
@@ -126,27 +128,52 @@ class OllamaClient(
     suspend fun chat(model: String, system: String, user: String): String {
         val base = baseUrl()
         val response = http.post("$base/api/chat") {
-            timeout {
-                requestTimeoutMillis = CHAT_TIMEOUT_MS
-                socketTimeoutMillis = CHAT_TIMEOUT_MS
-            }
-            contentType(ContentType.Application.Json)
-            setBody(
-                buildJsonObject {
-                    put("model", model)
-                    put("stream", false)
-                    put("messages", buildJsonArray {
-                        add(buildJsonObject { put("role", "system"); put("content", system) })
-                        add(buildJsonObject { put("role", "user"); put("content", user) })
-                    })
-                }.toString()
-            )
+            chatRequest(model, system, user, stream = false)
         }
         val text = response.bodyAsText()
         if (!response.status.isSuccess()) error(errorMessage(text, response.status.value))
         return json.parseToJsonElement(text).jsonObject["message"]?.jsonObject
             ?.get("content")?.jsonPrimitive?.contentOrNull
             ?: error("Ollama returned no message")
+    }
+
+    /** The reply as it is written, one piece per emission. Throws on failure. */
+    fun chatStream(model: String, system: String, user: String): Flow<String> = flow {
+        val base = baseUrl()
+        http.prepareRequest {
+            method = HttpMethod.Post
+            url("$base/api/chat")
+            chatRequest(model, system, user, stream = true)
+        }.execute { response ->
+            if (!response.status.isSuccess()) error(errorMessage(response.bodyAsText(), response.status.value))
+            val channel = response.bodyAsChannel()
+            while (true) {
+                val line = channel.readUTF8Line() ?: break
+                if (line.isBlank()) continue
+                val obj = json.parseToJsonElement(line).jsonObject
+                obj["error"]?.jsonPrimitive?.contentOrNull?.let { error(it) }
+                val delta = obj["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
+                if (!delta.isNullOrEmpty()) emit(delta)
+            }
+        }
+    }
+
+    private fun HttpRequestBuilder.chatRequest(model: String, system: String, user: String, stream: Boolean) {
+        timeout {
+            requestTimeoutMillis = CHAT_TIMEOUT_MS
+            socketTimeoutMillis = CHAT_TIMEOUT_MS
+        }
+        contentType(ContentType.Application.Json)
+        setBody(
+            buildJsonObject {
+                put("model", model)
+                put("stream", stream)
+                put("messages", buildJsonArray {
+                    add(buildJsonObject { put("role", "system"); put("content", system) })
+                    add(buildJsonObject { put("role", "user"); put("content", user) })
+                })
+            }.toString()
+        )
     }
 
     private fun errorMessage(body: String, code: Int): String =

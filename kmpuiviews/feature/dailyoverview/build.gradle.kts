@@ -34,13 +34,6 @@ kotlin {
             }
         }
 
-        jvmMain {
-            dependencies {
-                // On-device LiteRT models on desktop (Koog has no JVM LiteRT client)
-                implementation(desktopLibs.litertlm.jvm)
-            }
-        }
-
         val usesJvmMain by creating {
             dependsOn(commonMain.get())
             androidMain.get().dependsOn(this)

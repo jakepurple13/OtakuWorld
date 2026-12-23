@@ -9,6 +9,8 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiTask
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
@@ -41,7 +43,7 @@ data class AiSettingsUi(
     val current: String?,
     val engines: List<AiEngineStatus>,
     val disabled: Set<AiToggle>,
-    /** True where model files can be imported (Android, desktop). */
+    /** True where model files can be imported (Android). */
     val canImport: Boolean = false,
     /** The model file the local engine runs, or null. */
     val localModel: ImportedModel? = null,
@@ -65,10 +67,14 @@ class AiSettingsViewModel(
     private val engines: List<SummaryEngine>,
     private val order: List<SummaryEngineId> = platformAutomaticOrder,
     private val imports: ModelImports? = null,
+    private val ollama: OllamaModels? = null,
 ) : ViewModel() {
     private class EngineInfo(val current: String?, val statuses: List<AiEngineStatus>, val localModel: ImportedModel?)
 
     val importState: StateFlow<ImportState> = imports?.state ?: MutableStateFlow(ImportState.Idle)
+
+    /** Null where AI doesn't run through Ollama (everywhere but desktop). */
+    val ollamaState: StateFlow<OllamaModelsState?> = ollama?.state ?: MutableStateFlow(null)
 
     private val engineInfo = MutableStateFlow<EngineInfo?>(null)
     private val refreshes = MutableStateFlow(0)
@@ -107,7 +113,10 @@ class AiSettingsViewModel(
         // explicit refresh recompute them.
         viewModelScope.launch {
             combine(settings.enabled, settings.preference, refreshes) { _, _, _ -> }
-                .collectLatest { engineInfo.value = loadEngines() }
+                .collectLatest {
+                    orNull { ollama?.refresh() }
+                    engineInfo.value = loadEngines()
+                }
         }
         // A finished or failed import changes which model the local engine has
         viewModelScope.launch {
@@ -137,6 +146,13 @@ class AiSettingsViewModel(
         val model = engineInfo.value?.localModel ?: return
         viewModelScope.launch {
             withContext(Dispatchers.IO) { imports?.remove(model.fileName) }
+            refresh()
+        }
+    }
+
+    fun selectOllamaModel(name: String) {
+        viewModelScope.launch {
+            ollama?.select(name)
             refresh()
         }
     }

@@ -133,8 +133,6 @@ kotlin {
                 implementation(desktopLibs.core)
                 implementation(desktopLibs.javase)
                 implementation(desktopLibs.knotify)
-                // On-device LiteRT models on desktop (Koog has no JVM LiteRT client)
-                implementation(desktopLibs.litertlm.jvm)
                 implementation(desktopLibs.kotlinx.coroutines.swing)
                 implementation(desktopLibs.nucleus.system.color)
                 implementation(desktopLibs.nucleus.window.material3)

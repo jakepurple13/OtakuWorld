@@ -5,6 +5,9 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
+import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
+import kotlinx.coroutines.flow.update
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportedModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
@@ -60,6 +63,7 @@ class AiSettingsViewModelTest {
         engines: List<SummaryEngine> = listOf(Engine(SummaryEngineId.Nano), Engine(SummaryEngineId.Gemma)),
         order: List<SummaryEngineId> = this.order,
         imports: ModelImports? = null,
+        ollama: OllamaModels? = null,
     ): AiSettingsViewModel {
         val all = listOf<SummaryEngine>(TemplateEngine()) + engines
         return AiSettingsViewModel(
@@ -68,6 +72,7 @@ class AiSettingsViewModelTest {
             engines = all,
             order = order,
             imports = imports,
+            ollama = ollama,
         ).also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
     }
 
@@ -81,6 +86,33 @@ class AiSettingsViewModelTest {
     fun tearDown() {
         viewModelStore.clearAndJoin()
         Dispatchers.resetMain()
+    }
+
+    private class FakeOllama(private val engine: Engine) : OllamaModels {
+        override val state = MutableStateFlow<OllamaModelsState>(OllamaModelsState.Loading)
+
+        override suspend fun refresh() {
+            state.update { if (it is OllamaModelsState.Loading) OllamaModelsState.Running("u", emptyList(), null) else it }
+        }
+
+        override suspend fun select(name: String) {
+            state.value = OllamaModelsState.Running("u", emptyList(), name)
+            engine.status = EngineStatus.Ready
+        }
+    }
+
+    @Test
+    fun `opening the page reads Ollama and picking a model updates the engine`() = runTest {
+        val engine = Engine(SummaryEngineId.Ollama, EngineStatus.NeedsSetup("pick"))
+        val vm = viewModel(engines = listOf(engine), order = listOf(SummaryEngineId.Ollama), ollama = FakeOllama(engine))
+
+        vm.ollamaState.await { it is OllamaModelsState.Running }
+        assertNull(vm.ui.await { it != null }!!.current)
+
+        vm.selectOllamaModel("llama3.2")
+
+        assertEquals("Ollama · on device", vm.ui.await { it?.current != null }!!.current)
+        assertEquals("llama3.2", (vm.ollamaState.value as OllamaModelsState.Running).selected)
     }
 
     @Test

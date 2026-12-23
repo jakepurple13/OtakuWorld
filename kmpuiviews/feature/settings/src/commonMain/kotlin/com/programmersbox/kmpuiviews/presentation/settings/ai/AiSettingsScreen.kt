@@ -133,6 +133,7 @@ fun AiSettingsScreen(
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     val sample by viewModel.sample.collectAsStateWithLifecycle()
     val importState by viewModel.importState.collectAsStateWithLifecycle()
+    val ollama by viewModel.ollamaState.collectAsStateWithLifecycle()
     val picker = rememberModelPicker(viewModel::importModel)
 
     // Statuses change outside the app (Nano downloads, Gemma set up in AI Helper)
@@ -161,7 +162,18 @@ fun AiSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
             modifier = Modifier.alpha(bodyAlpha)
         ) {
-            EngineCard(
+            val ollamaState = ollama
+            if (ollamaState != null) {
+                OllamaPanel(
+                    ollama = ollamaState,
+                    enabled = state.enabled,
+                    sample = sample,
+                    onSelect = viewModel::selectOllamaModel,
+                    onTry = viewModel::trySample,
+                    onRefresh = viewModel::refresh,
+                    modifier = Modifier.padding(horizontal = 16.dp),
+                )
+            } else EngineCard(
                 state = state,
                 sample = sample,
                 onPreference = viewModel::setPreference,
@@ -174,7 +186,6 @@ fun AiSettingsScreen(
                             hasModel = state.localModel != null,
                             engineReady = engineReady,
                             picker = picker,
-                            onDrop = { viewModel.importModel(it, replace = state.localModel != null) },
                             onCancel = viewModel::cancelImport,
                             onDismiss = viewModel::dismissImportError,
                         )
@@ -291,10 +302,7 @@ private fun EngineCard(
                     when (engine.status) {
                         EngineStatus.Ready -> StatusLabel(stringResource(Res.string.ai_status_ready), good = true)
                         EngineStatus.Unavailable -> StatusLabel(stringResource(Res.string.ai_status_unavailable), good = false)
-                        // On desktop the import below is the only setup; Android keeps AI Helper's downloads too
-                        is EngineStatus.NeedsSetup -> if (local && localModel != null && supportsModelFileDrop) {
-                            Unit
-                        } else if (onSetUp != null) {
+                        is EngineStatus.NeedsSetup -> if (onSetUp != null) {
                             TextButton(onClick = onSetUp) { Text(stringResource(Res.string.ai_set_up)) }
                         } else {
                             StatusLabel(stringResource(Res.string.ai_status_setup), good = false)
@@ -340,17 +348,22 @@ private fun EngineCard(
                     Button(onClick = onTry, enabled = state.enabled) { Text(stringResource(Res.string.ai_try_run)) }
                 }
             } else {
-                AiCard(
-                    label = stringResource(Res.string.ai_try_it),
-                    state = sample,
-                    onRetry = onTry,
-                    headerAction = {
-                        TextButton(onClick = onTry, enabled = state.enabled) { Text(stringResource(Res.string.ai_try_run)) }
-                    },
-                )
+                SampleCard(sample, state.enabled, onTry)
             }
         }
     }
+}
+
+@Composable
+internal fun SampleCard(sample: AiTextState, enabled: Boolean, onTry: () -> Unit) {
+    AiCard(
+        label = stringResource(Res.string.ai_try_it),
+        state = sample,
+        onRetry = onTry,
+        headerAction = {
+            TextButton(onClick = onTry, enabled = enabled) { Text(stringResource(Res.string.ai_try_run)) }
+        },
+    )
 }
 
 @Composable
