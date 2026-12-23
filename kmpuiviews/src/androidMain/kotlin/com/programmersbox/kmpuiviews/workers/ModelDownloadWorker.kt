@@ -78,7 +78,8 @@ class ModelDownloadWorker(
             throw e
         } catch (e: Exception) {
             koinCrashReporter().recordException(e)
-            Result.failure()
+            if (runAttemptCount < MAX_RETRIES) Result.retry()
+            else Result.failure(workDataOf(KEY_ERROR to DownloadError.Unavailable.name))
         } finally {
             NotificationManagerCompat.from(applicationContext).cancel(notificationId)
         }
@@ -176,6 +177,9 @@ class ModelDownloadWorker(
     companion object {
         private const val TAG = "ModelDownloadWorker"
         private const val NOTIFICATION_ID = 480_020
+
+        /** For errors nobody expected. A lost connection is retried without a limit. */
+        private const val MAX_RETRIES = 5
         private const val KEY_MODEL = "model"
         private const val KEY_DONE = "done"
         private const val KEY_CHECKING = "checking"

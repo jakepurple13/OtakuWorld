@@ -21,6 +21,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
@@ -218,13 +219,38 @@ class ModelDownloaderTest {
     }
 
     @Test
-    fun `body of another length is BadFile and deletes the file`() = test {
-        server = { respond(ByteArray(60), headers = headersOf(HttpHeaders.ContentLength, "60")) }
+    fun `response of another length is Network and keeps the partial file`() = test {
+        putPart(data.copyOf(40))
+        for (length in listOf(60, 120)) {
+            server = { respond(ByteArray(length), headers = headersOf(HttpHeaders.ContentLength, "$length")) }
+            assertFalse(App().install())
+            assertEquals(DownloadState.Failed(DownloadError.Network), states.last())
+            assertContentEquals(data.copyOf(40), part.readBytes())
+        }
+
+        server = { rest(40) }
+        assertTrue(App().install())
+        assertContentEquals(data, target.readBytes())
+    }
+
+    @Test
+    fun `body longer than the model is Network, and the hash decides later`() = test {
+        val body = ByteChannel()
+        // No length in the headers
+        server = { respond(body) }
+        val sending = launch(Dispatchers.IO) {
+            body.writeFully(data)
+            body.flush()
+            while (part.length() < data.size) delay(5)
+            body.writeFully(ByteArray(20))
+            body.flushAndClose()
+        }
         assertFalse(App().install())
-        server = { whole(ByteArray(120)) }
-        assertFalse(App().install())
-        assertEquals(2, states.count { it == DownloadState.Failed(DownloadError.BadFile) })
-        assertFalse(part.exists())
+        sending.join()
+        assertEquals(DownloadState.Failed(DownloadError.Network), states.last())
+
+        assertTrue(App().install())
+        assertEquals(1, requests.size)
     }
 
     @Test
@@ -272,6 +298,58 @@ class ModelDownloaderTest {
         assertFalse(App().install())
         assertEquals(DownloadState.Failed(DownloadError.Network), states.last())
         assertFalse(part.exists())
+    }
+
+    @Test
+    fun `refused download is Unavailable and keeps the partial file`() = test {
+        putPart(data.copyOf(40))
+        for (status in listOf(HttpStatusCode.NotFound, HttpStatusCode.Forbidden, HttpStatusCode.Gone)) {
+            server = { respond("no", status) }
+            assertFalse(App().install())
+            assertEquals(DownloadState.Failed(DownloadError.Unavailable), states.last(), "$status")
+        }
+        assertEquals(40, part.length())
+    }
+
+    @Test
+    fun `range refused without asking for one is Unavailable`() = test {
+        server = { respond("", HttpStatusCode.RequestedRangeNotSatisfiable) }
+        assertFalse(App().install())
+        assertEquals(DownloadState.Failed(DownloadError.Unavailable), states.last())
+    }
+
+    @Test
+    fun `busy server is Network`() = test {
+        for (status in listOf(HttpStatusCode.RequestTimeout, HttpStatusCode.TooManyRequests)) {
+            server = { respond("later", status) }
+            assertFalse(App().install())
+            assertEquals(DownloadState.Failed(DownloadError.Network), states.last(), "$status")
+        }
+    }
+
+    @Test
+    fun `second install takes over from one cancelled in the middle`() = test {
+        val app = App()
+        val body = ByteChannel()
+        server = { if (requests.size == 1) respond(body) else rest(it.headers[HttpHeaders.Range]!!.filter(Char::isDigit).toInt()) }
+        val halfway = CompletableDeferred<Unit>()
+        val first = launch(Dispatchers.IO) {
+            app.downloader.install(spec) { if (it is DownloadState.Running && it.done > 0) halfway.complete(Unit) }
+        }
+        body.writeFully(data, 0, 40)
+        body.flush()
+        halfway.await()
+
+        val result = CompletableDeferred<Boolean>()
+        // Waits for the first, which is still writing
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { result.complete(app.install()) }
+        first.cancel()
+        second.join()
+
+        assertTrue(result.await())
+        assertEquals(listOf(null, "bytes=40-"), ranges())
+        assertContentEquals(data, target.readBytes())
+        assertEquals(listOf(AiModelId.Qwen3), app.readyIds())
     }
 
     @Test
@@ -513,6 +591,8 @@ class ModelDownloaderTest {
 
         val failed = DownloadJob(DownloadJob.Status.Failed, error = DownloadError.WontLoad)
         assertEquals(DownloadState.Failed(DownloadError.WontLoad), failed.state())
+        // Network would promise another try
+        assertEquals(DownloadState.Failed(DownloadError.Unavailable), failed.copy(error = null).state())
         assertNull(DownloadJob(DownloadJob.Status.Ended).state())
     }
 }

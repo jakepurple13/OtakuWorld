@@ -130,15 +130,18 @@ class ModelDownloader(
             header(HttpHeaders.AcceptEncoding, "identity")
             if (have > 0) header(HttpHeaders.Range, "bytes=$have-")
         }.execute { response ->
-            val start = when (response.status) {
-                HttpStatusCode.OK -> 0L
-                HttpStatusCode.PartialContent -> if (response.rangeStart() == have) have else return@execute false
-                HttpStatusCode.RequestedRangeNotSatisfiable -> return@execute false
-                else -> throw IOException("HTTP ${response.status.value}")
+            val status = response.status
+            val start = when {
+                status == HttpStatusCode.OK -> 0L
+                status == HttpStatusCode.PartialContent -> if (response.rangeStart() == have) have else return@execute false
+                status == HttpStatusCode.RequestedRangeNotSatisfiable && have > 0 -> return@execute false
+                status.value in 400..499 && status != HttpStatusCode.RequestTimeout && status != HttpStatusCode.TooManyRequests ->
+                    throw DownloadFailed(DownloadError.Unavailable)
+                else -> throw IOException("HTTP ${status.value}")
             }
-            // Not this model, and waiting for more bytes would never end.
+            // Not this model, e.g. a Wi-Fi login page. Checked before it can overwrite the partial file.
             val length = response.contentLength()
-            if (length != null && start + length != spec.sizeBytes) throw wrongFile(part)
+            if (length != null && start + length != spec.sizeBytes) throw IOException("Got $length bytes from $start")
             save(response, part, start, spec, onState)
             true
         }
@@ -157,7 +160,8 @@ class ModelDownloader(
             while (true) {
                 val read = body.readAvailable(buffer)
                 if (read == -1) break
-                if (done + read > total) throw wrongFile(part)
+                // What is on disk stays: once complete, its hash decides.
+                if (done + read > total) throw IOException("More than $total bytes")
                 disk { output.write(buffer, 0, read) }
                 done += read
                 if (done * 100 / total != percent) {
@@ -170,14 +174,12 @@ class ModelDownloader(
         if (done < total) throw IOException("The connection ended at $done of $total bytes")
     }
 
-    private fun wrongFile(part: File): DownloadFailed {
-        part.delete()
-        return DownloadFailed(DownloadError.BadFile)
-    }
-
     private suspend fun putInPlace(spec: ModelSpec) {
         val part = partFile(spec)
-        if (!matches(part, spec)) throw wrongFile(part)
+        if (!matches(part, spec)) {
+            part.delete()
+            throw DownloadFailed(DownloadError.BadFile)
+        }
         // What is known about an earlier copy must not make this one ready before its check.
         health.forget(spec.id)
         val target = LocalModels.catalogFile(modelsDir, spec)

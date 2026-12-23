@@ -13,7 +13,15 @@ sealed interface DownloadState {
     data class Failed(val reason: DownloadError) : DownloadState
 }
 
-enum class DownloadError { NoSpace, Network, BadFile, WontLoad }
+enum class DownloadError {
+    NoSpace,
+    Network,
+
+    /** The server refuses it, so trying again doesn't help. */
+    Unavailable,
+    BadFile,
+    WontLoad,
+}
 
 /** Downloads the models in [ModelCatalog] in the background. */
 interface ModelDownloads {
@@ -53,7 +61,8 @@ data class DownloadJob(
         }
 
         Status.Running -> if (checking) DownloadState.Checking else DownloadState.Running(done ?: onDisk, total)
-        Status.Failed -> DownloadState.Failed(error ?: DownloadError.Network)
+        // Network would promise another try.
+        Status.Failed -> DownloadState.Failed(error ?: DownloadError.Unavailable)
         Status.Ended -> null
     }
 }
