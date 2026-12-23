@@ -86,6 +86,7 @@ class LocalModels(
             logged { moveSettings() }
             logged { moveOldFiles() }
             logged { health.settle { found -> found.forEach { notices.add(it.withSuccessor()) } } }
+            logged { dropOldCaches() }
             logged { movePick() }
             started = true
         }
@@ -134,6 +135,7 @@ class LocalModels(
                     // The file can be gone by now, and the native library may abort on a bad path.
                     if (!model.file.isFile) throw FileNotFoundException(model.file.name)
                     mode = if (fast) RunMode.Fast else RunMode.Slow
+                    if (mode == RunMode.Slow) dropFastCache(model.id, model.file)
                     health.begin(model.id, mode, Stage.Use)
                     marked = true
                 },
@@ -154,6 +156,7 @@ class LocalModels(
         if (!runsLocalModels) throw UnsupportedOperationException("This phone can't run model files")
         start()
         val newFile = file.absoluteFile != fileOf(id)?.absoluteFile
+        val before = health.changes.value[id]?.mode
         withContext(io) {
             runner.check(
                 file = file,
@@ -161,12 +164,17 @@ class LocalModels(
                 onLoad = {
                     // Removed while this waited, and the native library may abort on a bad path.
                     if (!file.isFile) throw FileNotFoundException(file.name)
+                    if (mode == RunMode.Slow) dropFastCache(id, file)
                     health.begin(id, mode, Stage.Check, newFile)
                 },
                 onSettled = { health.end() },
             )
         }
-        if (!newFile) health.passed(id, mode)
+        if (newFile) return
+        health.passed(id, mode)
+        if (before == RunMode.Slow && mode == RunMode.Fast) {
+            runner.whileUnloaded { withContext(io) { dropCache(file, RunMode.Slow) } }
+        }
     }
 
     /**
@@ -247,7 +255,27 @@ class LocalModels(
 
     private fun delete(file: File) {
         file.delete()
-        cacheDirOf(file, cacheDir).listFiles().orEmpty().filter { it.name.startsWith(file.name) }.forEach { it.deleteRecursively() }
+        cachesOf(file).forEach { it.deleteRecursively() }
+    }
+
+    private fun cachesOf(file: File) = cacheDirOf(file, cacheDir).listFiles().orEmpty().filter { it.name.startsWith(file.name) }
+
+    /** Deletes the weight cache [file] has for [mode]. Only while no model is loaded. */
+    private fun dropCache(file: File, mode: RunMode) =
+        cachesOf(file).filter { cacheMode(it.name.removePrefix(file.name)) == mode }.forEach { it.deleteRecursively() }
+
+    /** Before a load in slower mode. Keeps the cache of a model whose fast mode may still work next time. */
+    private fun dropFastCache(id: AiModelId, file: File) {
+        val known = health.changes.value[id]
+        if (known?.checked != true || known.mode == RunMode.Slow) dropCache(file, RunMode.Fast)
+    }
+
+    /** For models that moved to slower mode because of a crash. Nothing is loaded before [start] ends. */
+    private suspend fun dropOldCaches() = withContext(io) {
+        AiModelId.entries.forEach { id ->
+            val file = fileOf(id) ?: return@forEach
+            if ((health.changes.value[id] ?: startingHealth(id)).mode == RunMode.Slow) dropCache(file, RunMode.Fast)
+        }
     }
 
     private suspend fun readyFiles(): List<InstalledModel> {
@@ -311,6 +339,13 @@ class LocalModels(
         private const val CATALOG_DIR = "catalog"
 
         fun catalogFile(modelsDir: File, spec: ModelSpec) = File(modelsDir, "$CATALOG_DIR/${spec.fileName}")
+
+        /** The mode that wrote a weight cache, by what LiteRT-LM puts after the model's file name. Null for any other file. */
+        private fun cacheMode(ending: String): RunMode? = when {
+            "mldrift" in ending -> RunMode.Fast
+            "xnnpack" in ending -> RunMode.Slow
+            else -> null
+        }
 
         /** Where the weight cache of [file] goes. It is named after the file, so it needs the same split. */
         fun cacheDirOf(file: File, cacheDir: File) =

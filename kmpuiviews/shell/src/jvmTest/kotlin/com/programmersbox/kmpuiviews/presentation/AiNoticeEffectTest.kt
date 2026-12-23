@@ -1,20 +1,40 @@
 package com.programmersbox.kmpuiviews.presentation
 
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotice
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
+import com.programmersbox.kmpuiviews.notifier.BannerCard
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
+import com.programmersbox.sharedcomponents.notifier.Banner
 import com.programmersbox.sharedcomponents.notifier.BannerId
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 class AiNoticeEffectTest {
 
@@ -26,7 +46,7 @@ class AiNoticeEffectTest {
         val notifier = object : InAppNotifier by DefaultInAppNotifier(this) {
             override fun info(
                 title: String, subtitle: String?, icon: ImageVector?, action: String?,
-                key: String?, durationMillis: Long?, onAction: suspend () -> Unit,
+                key: String?, durationMillis: Long?, fullText: Boolean, onAction: suspend () -> Unit,
             ) = BannerId(0).also { sent += key }
         }
 
@@ -76,5 +96,50 @@ class AiNoticeEffectTest {
                 AiNotice.TryLight,
             ).map { it.text() },
         )
+    }
+
+    @OptIn(ExperimentalTestApi::class)
+    @Test
+    fun `the whole notice can be read on a small phone with large text`() = runComposeUiTest {
+        val all = listOf(
+            AiNotice.ProviderRemoved,
+            AiNotice.GemmaRemoved,
+            AiNotice.CheckCrashed(AiModelId.Qwen3Light),
+            AiNotice.NowSlower(AiModelId.Qwen3),
+            AiNotice.TurnedOff(AiModelId.Qwen3Light, null),
+            AiNotice.TurnedOff(AiModelId.Qwen3Light, AiModelId.Own),
+            AiNotice.OwnFileCrashed,
+            AiNotice.TryLight,
+        )
+        val notifier = DefaultInAppNotifier(CoroutineScope(Job()))
+        val texts = runBlocking {
+            val notices = AiNotices(createTestDataStoreHandling())
+            all.forEach { notices.add(it) }
+            val job = launch { showAiNotices(notices, notifier) { } }
+            withTimeout(5_000) { notices.pending.first { it.isEmpty() } }
+            job.cancel()
+            all.map { it.text() }
+        }
+        assertEquals(all.size, notifier.banners.value.size)
+        var shown by mutableStateOf<Banner?>(null)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f, 2f)) {
+                // What InAppBannerHost leaves on a 320 dp wide phone
+                shown?.let { BannerCard(it, 1f, {}, {}, Modifier.width(296.dp)) }
+            }
+        }
+        notifier.banners.value.forEach { banner ->
+            shown = banner
+            waitForIdle()
+            val laidOut = onAllNodes(SemanticsMatcher.keyIsDefined(SemanticsActions.GetTextLayoutResult), useUnmergedTree = true)
+                .fetchSemanticsNodes().flatMap { node ->
+                    mutableListOf<TextLayoutResult>().also { node.config[SemanticsActions.GetTextLayoutResult].action!!(it) }
+                }
+            laidOut.forEach { text ->
+                assertFalse(text.didOverflowHeight || (0 until text.lineCount).any(text::isLineEllipsized), "${text.layoutInput.text}")
+            }
+            assertTrue(laidOut.any { it.layoutInput.text.text in texts }, "$banner")
+            assertTrue(laidOut.any { it.layoutInput.text.text == "Open AI settings" })
+        }
     }
 }

@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.domain.aitext
 
 import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
+import com.programmersbox.kmpuiviews.domain.moodtags.Moods
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -257,5 +258,29 @@ class AiFeatureTest {
         assertEquals("dark\nCozy Vibes\ntense", AiFeature.MoodTags.finish(raw, MoodInput("T", "D", choices)))
         assertEquals("dark\nCozy Vibes\ntense", AiFeature.SuggestedListMoods.finish(raw, MoodInput("T", "D", choices)))
         assertEquals("dark\nCozy Vibes\ntense", AiFeature.ListMoods.finish(raw, ListMoodInput("L", "D", listOf("A"), choices)))
+    }
+
+    @Test
+    fun `moods survive an and or a full stop`() {
+        // Answers of Qwen3 and Qwen3 Light on a phone
+        mapOf(
+            "cozy, heartwarming, bittersweet" to "cozy\nheartwarming\nbittersweet",
+            "cozy, lighthearted, and heartwarming" to "cozy\nlighthearted\nheartwarming",
+            "heartwarming, cozy, found family." to "heartwarming\ncozy\nfound family",
+            "heartwarming, lighthearted, cozy." to "heartwarming\nlighthearted\ncozy",
+            "Dark and tense." to "dark\ntense",
+            "sandy, and a brand new mood, and epic." to "epic",
+            "dark, tense, epic, and funny." to "dark\ntense\nepic",
+        ).forEach { (raw, moods) ->
+            assertEquals(moods, AiFeature.MoodTags.finish(raw, MoodInput("T", "D", Moods.builtIn)), raw)
+            assertEquals(moods, AiFeature.SuggestedListMoods.finish(raw, MoodInput("T", "D", Moods.builtIn)), raw)
+            assertEquals(moods, AiFeature.ListMoods.finish(raw, ListMoodInput("L", "D", listOf("A"), Moods.builtIn)), raw)
+        }
+    }
+
+    @Test
+    fun `the user's own mood may contain an and or a full stop`() {
+        val choices = listOf("slice and dice", "Zzz...", "dice")
+        assertEquals("slice and dice\nZzz...", AiFeature.MoodTags.finish("Slice and dice, zzz...", MoodInput("T", "D", choices)))
     }
 }

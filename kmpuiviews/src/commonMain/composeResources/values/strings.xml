@@ -755,6 +755,10 @@
     <string name="ai_grammar_fixes">Grammar fixes</string>
     <string name="ai_writing_tools">AI writing tools</string>
     <string name="ai_settings_title">AI</string>
+    <string name="ai_notice_title_removed">AI model removed</string>
+    <string name="ai_notice_title_crashed">AI closed the app</string>
+    <string name="ai_notice_title_turned_off">AI model turned off</string>
+    <string name="ai_notice_title_memory">AI ran out of memory</string>
     <string name="ai_notice_provider_removed">Cloud AI was removed. Pick an on-device model to keep AI summaries.</string>
     <string name="ai_notice_gemma_removed">Gemma was removed because it was too heavy for most phones. Pick a new model to keep using AI.</string>
     <string name="ai_notice_check_crashed">%1$s closed the app while it was being tested. You can test slower mode.</string>
@@ -793,6 +797,8 @@
     <string name="ai_picker_state_download_failed">Download failed</string>
     <string name="ai_picker_state_import_failed">Not added</string>
     <string name="ai_picker_fact_download">Download</string>
+    <string name="ai_picker_fact_space">Space on the phone</string>
+    <string name="ai_picker_about_gb">About %1$s GB</string>
     <string name="ai_picker_fact_size">Size on phone</string>
     <string name="ai_picker_fact_memory">Memory while running</string>
     <string name="ai_picker_fact_good">Good at</string>
@@ -935,6 +941,7 @@
     <string name="ai_feature_not_available">Not available with this model yet</string>
     <string name="ai_settings_footer">These features only use AI on this device.</string>
     <string name="ai_settings_summary_on">On device · %1$d of %2$d features on</string>
+    <string name="ai_settings_summary_no_model">Set up a model to use AI features</string>
     <string name="ai_settings_summary_off">Off</string>
     <string name="tabs_home">Home</string>
     <string name="tabs_new_tab">New tab</string>

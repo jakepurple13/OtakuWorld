@@ -420,9 +420,51 @@ class AiSettingsViewModelTest {
     }
 
     @Test
-    fun `summary counts on features`() = runTest {
-        val ui = viewModel(InMemoryAiSettings(disabled = setOf(AiToggle.Tldr))).ui.await { it != null }!!
-        assertEquals(AiToggle.entries.size - 1 to AiToggle.entries.size, ui.summary())
-        assertNull(ui.copy(enabled = false).summary())
+    fun `another model in use clears the sample`() = runTest {
+        val picker = FakePicker(*threeTiles())
+        picker.set(AiModelId.Own) { it.copy(name = "Old", sizeBytes = 5, state = TileState.Ready(false), inUse = true) }
+        val vm = viewModel(picker = picker)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { vm.ui.collect {} }
+        suspend fun trySample() {
+            vm.trySample()
+            vm.sample.await { it is AiTextState.Done }
+        }
+
+        trySample()
+        // The old file still answers while the new one is checked, and slower mode is the same model
+        picker.set(AiModelId.Own) { it.copy(state = TileState.Checking) }
+        picker.set(AiModelId.Own) { it.copy(state = TileState.Ready(true)) }
+        picker.set(AiModelId.Qwen3) { it.copy(state = TileState.Downloading(1, 10)) }
+        assertTrue(vm.sample.value is AiTextState.Done)
+
+        picker.set(AiModelId.Own) { it.copy(name = "New", sizeBytes = 6) }
+        assertEquals(AiTextState.Idle, vm.sample.value)
+
+        trySample()
+        picker.tiles.update { now -> now.copy(list = now.list.map { it.copy(inUse = it.id == AiModelId.Qwen3) }) }
+        assertEquals(AiTextState.Idle, vm.sample.value)
+    }
+
+    @Test
+    fun `summary counts the features the model can do`() = runTest {
+        val all = AiToggle.entries.size
+        val settings = InMemoryAiSettings(disabled = setOf(AiToggle.Tldr, AiToggle.UpdateSummary))
+        suspend fun summary(picker: FakePicker?, ollama: OllamaModelsState? = null) =
+            viewModel(settings, picker = picker).ui.await { it != null }!!.summary(ollama)
+
+        assertEquals(AiSummary.NeedsModel, summary(FakePicker(*threeTiles())))
+        fun using(id: AiModelId) = FakePicker(*threeTiles()).apply { set(id) { it.copy(state = TileState.Ready(false), inUse = true) } }
+        assertEquals(AiSummary.Features(all - 2, all), summary(using(AiModelId.Own)))
+        // Without the update summary and the daily overview, of which one is off
+        assertEquals(AiSummary.Features(all - 3, all - 2), summary(using(AiModelId.Qwen3)))
+        // Nano may turn out to be ready
+        assertNull(summary(FakePicker(*threeTiles()).apply { tiles.update { it.copy(asking = true) } }))
+
+        assertEquals(AiSummary.Features(all - 2, all), summary(null))
+        assertNull(summary(null, OllamaModelsState.Loading))
+        assertEquals(AiSummary.NeedsModel, summary(null, OllamaModelsState.NotRunning("u")))
+        assertEquals(AiSummary.NeedsModel, summary(null, OllamaModelsState.Running("u", emptyList(), null)))
+        assertEquals(AiSummary.Features(all - 2, all), summary(null, OllamaModelsState.Running("u", emptyList(), "m")))
+        assertEquals(AiSummary.Off, viewModel(InMemoryAiSettings(enabled = false)).ui.await { it != null }!!.summary(null))
     }
 }

@@ -68,7 +68,8 @@ class ModelDownloader(
             try {
                 if (installed != null) onState(DownloadState.Checking)
                 if (installed == null || !matches(installed, spec)) {
-                    installed?.delete()
+                    // With its weight cache, which is of no use to the new file
+                    if (installed != null) models.remove(spec.id)
                     download(spec, onState)
                     onState(DownloadState.Checking)
                     putInPlace(spec)
@@ -117,7 +118,9 @@ class ModelDownloader(
         downloadDir.mkdirs()
         if (part.length() > spec.sizeBytes) part.delete()
         if (part.length() == spec.sizeBytes) return
-        val needed = spec.sizeBytes - part.length() + ModelImporter.HEADROOM_BYTES
+        // The check writes the weight cache of the mode it starts in
+        val cache = spec.cacheBytes[startingHealth(spec.id).mode] ?: 0
+        val needed = spec.sizeBytes - part.length() + cache + ModelImporter.HEADROOM_BYTES
         if (usableSpace(downloadDir) < needed) throw DownloadFailed(DownloadError.NoSpace)
         onState(DownloadState.Running(part.length(), spec.sizeBytes))
         try {

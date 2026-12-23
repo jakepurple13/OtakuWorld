@@ -12,6 +12,8 @@ data class ModelSpec(
     val fileName: String,
     val sizeBytes: Long,
     val sha256: String,
+    /** Weight cache the runtime writes next to the model, measured on one phone. Only the modes it runs in. */
+    val cacheBytes: Map<RunMode, Long>,
     val fastFirst: Boolean,
     val factsChecked: Boolean,
 ) {
@@ -27,6 +29,7 @@ object ModelCatalog {
         fileName = "Qwen3-1.7B_dynamic_wi4b32_afp32.litertlm",
         sizeBytes = 977184032,
         sha256 = "2a72330b504a6596d53a2c00923c57173b10f1b83e6a541213ffec08d1fc5de8",
+        cacheBytes = mapOf(RunMode.Fast to 865_000_000, RunMode.Slow to 974_000_000),
         fastFirst = true,
         factsChecked = false,
     )
@@ -38,6 +41,7 @@ object ModelCatalog {
         fileName = "Qwen3-0.6B_dynamic_wi4b32_afp32.litertlm",
         sizeBytes = 343490560,
         sha256 = "bf1aba9ce8d963124407353c6aa4cbf72eba78db21ae133de983eac672ce83e0",
+        cacheBytes = mapOf(RunMode.Slow to 339_000_000),
         fastFirst = false,
         factsChecked = false,
     )

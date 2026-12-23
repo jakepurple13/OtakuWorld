@@ -91,11 +91,15 @@ class DefaultModelPickerActions(
     }.distinctUntilChanged().flowOn(Dispatchers.IO)
 
     override fun download(id: AiModelId, allowMetered: Boolean) {
+        userStarted()
         failedChecks.update { it - id }
         downloads.start(id, allowMetered)
     }
 
-    override fun retry(id: AiModelId) = downloads.retry(id)
+    override fun retry(id: AiModelId) {
+        userStarted()
+        downloads.retry(id)
+    }
 
     override fun cancel(id: AiModelId) {
         synchronized(checksLock) {
@@ -152,8 +156,14 @@ class DefaultModelPickerActions(
     }
 
     override fun import(file: PlatformFile) {
+        userStarted()
         failedChecks.update { it - AiModelId.Own }
         imports.import(file)
+    }
+
+    /** A tap here ends the wait after a crash. The job itself may run without one. */
+    private fun userStarted() {
+        scope.launch { models.userStarted() }
     }
 
     override fun dismissError(id: AiModelId) =
@@ -227,6 +237,10 @@ class DefaultModelPickerActions(
                 mayNotRun = recommendation.mayNotRun && ModelCatalog.spec(id) != null,
                 checkFailed = id in now.failedChecks,
                 busy = id in now.busy,
+                spaceBytes = ModelCatalog.spec(id)?.let { spec ->
+                    val mode = (health.changes.value[id] ?: startingHealth(id)).mode
+                    spec.sizeBytes + (spec.cacheBytes[mode] ?: 0)
+                },
             )
         }
     }

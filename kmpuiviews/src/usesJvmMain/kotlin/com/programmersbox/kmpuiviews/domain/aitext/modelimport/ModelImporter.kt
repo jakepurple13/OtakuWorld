@@ -44,9 +44,13 @@ class ModelImporter(
     private val _state = MutableStateFlow<ImportState>(ImportState.Idle)
     val state: StateFlow<ImportState> = _state.asStateFlow()
 
-    // Clears a staging folder left by an import the app was killed during. Imports wait for it, so it
-    // can't delete their files.
-    private val cleanup: Job = scope.launch(Dispatchers.IO) { File(modelsDir, STAGING_DIR).deleteRecursively() }
+    // Clears a staging folder left by an import the app was killed during, and the weight cache of its check.
+    // Imports wait for it, so it can't delete their files.
+    private val cleanup: Job = scope.launch(Dispatchers.IO) {
+        val staging = File(modelsDir, STAGING_DIR)
+        staging.list().orEmpty().filter { it.endsWith(EXTENSION, ignoreCase = true) }.forEach(::clearCache)
+        staging.deleteRecursively()
+    }
 
     private var job: Job? = null
 
@@ -74,12 +78,15 @@ class ModelImporter(
             val checking = File(staging, name)
             // Set only after the staging folder is gone, so a finished state never sees leftovers
             var end: ImportState = ImportState.Idle
+            // The check writes a weight cache, which only an installed model keeps
+            var cached = false
             try {
                 copy(open, part, name, size)
                 Files.move(part.toPath(), checking.toPath(), StandardCopyOption.REPLACE_EXISTING)
                 _state.value = ImportState.Checking(name)
                 // LiteRT names its weight cache after the file, so a same-name model's cache must not be reused
                 clearCache(name)
+                cached = true
                 val loadError = try {
                     verify(checking)
                     null
@@ -89,11 +96,11 @@ class ModelImporter(
                     e
                 }
                 if (loadError != null) {
-                    clearCache(name)
                     end = ImportState.Failed(ImportError.WontLoad(loadError.message))
                     return@launch
                 }
                 install(checking)
+                cached = false
                 analytics.log(AiModelInstalled(engine = "local", via = AiModelInstalled.IMPORT))
             } catch (e: CancellationException) {
                 throw e
@@ -102,6 +109,7 @@ class ModelImporter(
             } catch (e: Exception) {
                 end = ImportState.Failed(ImportError.CopyFailed(e.message))
             } finally {
+                if (cached) clearCache(name)
                 withContext(NonCancellable) { staging.deleteRecursively() }
                 _state.value = end
             }

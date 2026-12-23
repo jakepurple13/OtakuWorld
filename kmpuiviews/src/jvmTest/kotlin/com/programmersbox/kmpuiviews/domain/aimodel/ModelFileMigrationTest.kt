@@ -611,7 +611,7 @@ class ModelFileMigrationTest {
         with(phone) {
             val file = put("gemma.litertlm")
             val cache = cache("gemma.litertlm.xnnpack_cache")
-            assertEquals(listOf(file, cache), UnusedModelFiles(listOf(modelsDir, cacheDir, File(dir, "missing"))) { emptySet() }.list())
+            assertEquals(listOf(file, cache), UnusedModelFiles(listOf(modelsDir, cacheDir, File(dir, "missing")), inUse = { emptySet() }).list())
         }
     }
 }

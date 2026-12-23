@@ -54,9 +54,24 @@ data class AiSettingsUi(
                 picker.tiles.any { it.state != TileState.Unsupported && it.state !is TileState.SettingUp }
 }
 
-/** (features on, total), or null when the master switch is off. Shown on the Integrations row. */
-fun AiSettingsUi.summary(): Pair<Int, Int>? =
-    if (!enabled) null else (AiToggle.entries.size - disabled.size) to AiToggle.entries.size
+/** What the Integrations row says about AI. */
+sealed interface AiSummary {
+    data object Off : AiSummary
+    data object NeedsModel : AiSummary
+
+    /** Out of the features the model in use can do. */
+    data class Features(val on: Int, val total: Int) : AiSummary
+}
+
+/** Null while it isn't known which model answers. */
+fun AiSettingsUi.summary(ollama: OllamaModelsState?): AiSummary? = when {
+    !enabled -> AiSummary.Off
+    ollama == OllamaModelsState.Loading || picker?.asking == true -> null
+    ollama is OllamaModelsState.NotRunning -> AiSummary.NeedsModel
+    ollama is OllamaModelsState.Running && ollama.selected == null -> AiSummary.NeedsModel
+    !featuresReady -> AiSummary.NeedsModel
+    else -> AiToggle.entries.filter(::isAvailable).let { AiSummary.Features(on = (it - disabled).size, total = it.size) }
+}
 
 /** A made-up description for "Try it", so a test run never reads the user's library. */
 internal const val SAMPLE_DESCRIPTION =
@@ -78,11 +93,18 @@ class AiSettingsViewModel(
 
     private val selected = MutableStateFlow<AiModelId?>(null)
 
+    private val sampleTask = AiTask(aiText, viewModelScope)
+    val sample: StateFlow<AiTextState> = sampleTask.state
+
+    /** The last known model in use, by name and size, because the user's own file can be replaced. */
+    private var sampled: Triple<AiModelId, String, Long?>? = null
+
     // Everything stops while the page or the app is in the background and keeps its last value. So Android is asked
     // about Nano once each time the page shows.
     private val tiles: StateFlow<ModelTiles?> = (picker?.tiles ?: flowOf(ModelTiles(emptyList())))
         // Fixed once Nano is known: the panel must not jump when another model takes over
         .onEach { if (!it.asking) selected.compareAndSet(null, openingTile(it.list)) }
+        .onEach(::dropOldSample)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
 
     /** The downloads and copies that are running. Apart from [ui], because it changes all the time. */
@@ -118,9 +140,6 @@ class AiSettingsViewModel(
 
     /** The model to confirm a download for, because the connection may cost money. */
     val askMetered: StateFlow<AiModelId?> = _askMetered.asStateFlow()
-
-    private val sampleTask = AiTask(aiText, viewModelScope)
-    val sample: StateFlow<AiTextState> = sampleTask.state
 
     init {
         refresh()
@@ -176,6 +195,14 @@ class AiSettingsViewModel(
     }
 
     fun removeUnused() = save { unused?.removeAll() }
+
+    /** An answer says nothing about the model that took over. */
+    private fun dropOldSample(tiles: ModelTiles) {
+        if (tiles.asking) return
+        val inUse = tiles.list.firstOrNull { it.inUse }?.let { Triple(it.id, it.name, it.sizeBytes) } ?: return
+        if (sampled != null && sampled != inUse) sampleTask.reset()
+        sampled = inUse
+    }
 
     private fun check(id: AiModelId, mode: RunMode) = changeModel { picker?.check(id, mode) }
 

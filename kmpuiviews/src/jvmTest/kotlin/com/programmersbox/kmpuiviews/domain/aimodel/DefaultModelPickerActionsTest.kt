@@ -24,6 +24,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -664,9 +665,59 @@ class DefaultModelPickerActionsTest {
     fun `unused files show their size until they are removed`() = test {
         modelsDir.mkdirs()
         File(modelsDir, "old.litertlm").writeText("12345")
-        val unused = UnusedModelFiles(listOf(modelsDir)) { emptySet() }
+        val unused = UnusedModelFiles(listOf(modelsDir), inUse = { emptySet() })
         assertEquals(5L, unused.bytes.first())
         unused.removeAll()
         assertEquals(0L, unused.bytes.first())
+    }
+
+    @Test
+    fun `unused files are counted again when a model is imported, replaced or removed`() = test {
+        val app = App()
+        val old = putOwn("old.litertlm")
+        app.models.start()
+        val stray = File(modelsDir, "stray.litertlm").apply { writeText("12345") }
+        val unused = UnusedModelFiles(listOf(modelsDir), app.models::filesInUse, app.models.fileChanges)
+        val seen = Channel<Long>(Channel.UNLIMITED)
+        val page = launch(Dispatchers.IO) { unused.bytes.collect { seen.send(it) } }
+        assertEquals(5L, seen.receive())
+
+        stray.delete()
+        val staged = File(modelsDir, ".import/new.litertlm").apply { parentFile.mkdirs(); writeText("new") }
+        app.models.install(staged)
+        assertEquals(0L, seen.receive())
+        assertFalse(old.exists())
+
+        stray.writeText("123")
+        app.models.remove(AiModelId.Own)
+        assertEquals(3L, seen.receive())
+        page.cancelAndJoin()
+    }
+
+    @Test
+    fun `starting a download or an import ends the wait after a crash`() = test {
+        val actions = listOf<DefaultModelPickerActions.() -> Unit>(
+            { download(AiModelId.Qwen3Light, allowMetered = false) },
+            { retry(AiModelId.Qwen3Light) },
+            { import(PlatformFile(File("new.litertlm"))) },
+        )
+        actions.forEach { action ->
+            App(exit = ExitKind.Other).health.run { settle(); begin(AiModelId.Own, RunMode.Slow, Stage.Check, newFile = true) }
+            val app = App()
+            assertTrue(app.models.waitsForTap())
+            app.picker.action()
+            app.health.waitsForTap.first { !it }
+            // Waits until it is saved, too
+            app.health.isTurnedOff(AiModelId.Own)
+            assertFalse(App().models.waitsForTap())
+        }
+    }
+
+    @Test
+    fun `space on the phone is the download and the weight cache of its mode`() = test {
+        val app = App()
+        assertEquals(listOf(1_842_184_032L, 682_490_560L, null), app.tiles().map { it.spaceBytes })
+        app.install(AiModelId.Qwen3, RunMode.Slow)
+        assertEquals(1_951_184_032L, app.tile(AiModelId.Qwen3).spaceBytes)
     }
 }

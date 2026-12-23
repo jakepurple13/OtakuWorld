@@ -121,23 +121,24 @@ fun BannerCard(
                         Icon(banner.defaultIcon(), contentDescription = null, modifier = Modifier.size(18.dp))
                     }
                 }
+                val maxLines = if (banner.fullText) Int.MAX_VALUE else 1
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         banner.title,
                         style = MaterialTheme.typography.titleSmall,
-                        maxLines = 1,
+                        maxLines = maxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                     banner.subtitle?.let {
                         Text(
                             it,
                             style = MaterialTheme.typography.bodySmall,
-                            maxLines = 1,
+                            maxLines = maxLines,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }
                 }
-                banner.action?.let {
+                banner.action?.takeIf { !banner.fullText }?.let {
                     TextButton(onClick = onAction) { Text(it, color = content) }
                 }
                 IconButton(onClick = onDismiss) {
@@ -147,6 +148,16 @@ fun BannerCard(
                         modifier = Modifier.size(18.dp),
                     )
                 }
+            }
+            // Next to a long text it would leave no room for either
+            banner.action?.takeIf { banner.fullText }?.let {
+                TextButton(
+                    onClick = onAction,
+                    modifier = Modifier
+                        .align(Alignment.End)
+                        .graphicsLayer { alpha = contentAlpha }
+                        .padding(start = 12.dp, end = 12.dp, bottom = 6.dp),
+                ) { Text(it, color = content) }
             }
             BannerProgressBar(banner, content, paused, Modifier.graphicsLayer { alpha = contentAlpha })
         }

@@ -4,6 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -194,6 +195,34 @@ class ModelImporterTest {
         i.import("m.litertlm", 10, source(bytes(10)))
         assertEquals(ImportState.Idle, i.awaitEnd())
         assertFalse(sawStale)
+    }
+
+    @Test
+    fun `cancelled check deletes the weight cache it wrote`() = runBlocking {
+        val written = File(cache, "m.litertlm_1_10.xnnpack_cache")
+        val checking = CompletableDeferred<Unit>()
+        val i = importer(verify = { cache.mkdirs(); written.writeText("half"); checking.complete(Unit); awaitCancellation() })
+        i.import("m.litertlm", 10, source(bytes(10)))
+        withTimeout(5_000) { checking.await() }
+        i.cancel()
+        assertEquals(ImportState.Idle, i.awaitEnd())
+        assertFalse(written.exists())
+    }
+
+    @Test
+    fun `import that ended the app leaves no weight cache behind`() {
+        val staging = File(models, ModelImporter.STAGING_DIR).apply { mkdirs() }
+        File(staging, "m.litertlm").writeText("checked")
+        cache.mkdirs()
+        val written = File(cache, "m.litertlm_1_7.xnnpack_cache").apply { writeText("half") }
+        val other = File(cache, "own.litertlm_1_7.xnnpack_cache").apply { writeText("x") }
+        val i = importer()
+        // An import waits for the cleanup
+        i.import("new.litertlm", 10, source(bytes(10)))
+        assertEquals(ImportState.Idle, i.awaitEnd())
+        assertFalse(written.exists())
+        assertTrue(other.exists())
+        assertTrue(File(models, "new.litertlm").exists())
     }
 
     @Test

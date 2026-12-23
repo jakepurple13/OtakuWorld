@@ -265,6 +265,81 @@ class LocalModelsTest {
         assertTrue(other.exists())
     }
 
+    /** The weight caches the runtime writes for [file], by their real names. */
+    private fun caches(file: File): Map<RunMode, List<File>> {
+        val dir = LocalModels.cacheDirOf(file, cacheDir).apply { mkdirs() }
+        fun cache(end: String) = File(dir, "${file.name}_1798032781_1$end").apply { writeText("x") }
+        return mapOf(
+            RunMode.Fast to listOf(cache("_mldrift_weight_cache.bin"), cache("_mldrift_program_cache.bin")),
+            RunMode.Slow to listOf(cache(".xnnpack_cache")),
+        )
+    }
+
+    private fun Map<RunMode, List<File>>.left() = filterValues { files -> files.any { it.exists() } }.keys
+
+    @Test
+    fun `crash in fast mode deletes the fast weight cache at the next start`() = runTest {
+        val caches = caches(install(AiModelId.Qwen3))
+        crashed(AiModelId.Qwen3, RunMode.Fast)
+        models().start()
+        assertEquals(setOf(RunMode.Slow), caches.left())
+        assertTrue(caches.getValue(RunMode.Fast).none { it.exists() })
+    }
+
+    @Test
+    fun `a start in fast mode keeps every weight cache`() = runTest {
+        val caches = caches(install(AiModelId.Qwen3))
+        val other = caches(install(AiModelId.Qwen3Light))
+        models().start()
+        assertEquals(setOf(RunMode.Fast, RunMode.Slow), caches.left())
+        assertTrue(RunMode.Slow in other.left())
+    }
+
+    @Test
+    fun `fast mode that stops working loses its weight cache once the model is unloaded`() = runTest {
+        val file = install(AiModelId.Qwen3)
+        val caches = caches(file)
+        runtime.onOpen = { fast -> if (fast) throw IOException("no OpenCL") }
+        val models = models()
+        models.ask()
+        // Slower mode is loaded now
+        assertEquals(setOf(RunMode.Fast, RunMode.Slow), caches.left())
+        models.pick(AiModelId.Qwen3)
+        models.ask()
+        assertEquals(setOf(RunMode.Slow), caches.left())
+    }
+
+    @Test
+    fun `going back to fast mode deletes the slower weight cache only when it works`() = runTest {
+        val file = install(AiModelId.Qwen3, RunMode.Slow)
+        val models = models()
+        models.start()
+        val caches = caches(file)
+        runtime.onOpen = { throw IOException("no OpenCL") }
+        assertFailsWith<IOException> { models.check(AiModelId.Qwen3, file, RunMode.Fast) }
+        assertTrue(RunMode.Slow in caches.left())
+        runtime.onOpen = {}
+        models.check(AiModelId.Qwen3, file, RunMode.Fast)
+        assertEquals(setOf(RunMode.Fast), caches.left())
+    }
+
+    @Test
+    fun `new model that fails in fast mode makes room before slower mode loads`() = runTest {
+        val file = putDownload(AiModelId.Qwen3)
+        val caches = caches(file)
+        runtime.onOpen = { fast -> if (!fast) assertEquals(setOf(RunMode.Slow), caches.left()) }
+        models().check(AiModelId.Qwen3, file, RunMode.Slow)
+        assertEquals(setOf(RunMode.Slow), caches.left())
+    }
+
+    @Test
+    fun `a model named after a mode keeps its weight cache`() = runTest {
+        val caches = caches(putOwn("my-mldrift.litertlm"))
+        val models = models()
+        models.start()
+        assertEquals(setOf(RunMode.Slow), caches.left())
+    }
+
     @Test
     fun `removed model needs a new check when its file comes back`() = runTest {
         install(AiModelId.Qwen3)

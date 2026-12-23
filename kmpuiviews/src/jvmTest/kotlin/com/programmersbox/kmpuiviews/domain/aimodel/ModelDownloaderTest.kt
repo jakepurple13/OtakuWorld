@@ -268,7 +268,8 @@ class ModelDownloaderTest {
     @Test
     fun `not enough space is NoSpace before any request`() = test {
         putPart(data.copyOf(40))
-        space = 60 + ModelImporter.HEADROOM_BYTES - 1
+        // Starts in fast mode, so that weight cache has to fit, too
+        space = 60 + 865_000_000 + ModelImporter.HEADROOM_BYTES - 1
         assertFalse(App().install())
         assertEquals(listOf<DownloadState>(DownloadState.Failed(DownloadError.NoSpace)), states)
         assertEquals(0, requests.size)
@@ -407,8 +408,17 @@ class ModelDownloaderTest {
     @Test
     fun `broken file in place is downloaded again`() = test {
         putTarget(ByteArray(100))
+        val oldCache = File(root, "cache/catalog/${target.name}_1_100.xnnpack_cache").apply { parentFile.mkdirs(); writeText("x") }
         assertTrue(App().install())
         assertContentEquals(data, target.readBytes())
+        assertFalse(oldCache.exists())
+    }
+
+    @Test
+    fun `Light needs room for the weight cache of slower mode`() = test {
+        space = 50 + 339_000_000 + ModelImporter.HEADROOM_BYTES - 1
+        assertFalse(App().install(light))
+        assertEquals(listOf<DownloadState>(DownloadState.Failed(DownloadError.NoSpace)), states)
     }
 
     @Test

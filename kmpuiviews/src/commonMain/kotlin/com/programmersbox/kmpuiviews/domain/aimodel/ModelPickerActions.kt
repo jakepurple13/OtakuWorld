@@ -40,6 +40,8 @@ data class ModelTile(
     val checkFailed: Boolean = false,
     /** A removal or a new pick waits for the running answer. */
     val busy: Boolean = false,
+    /** The download and its weight cache. Null when it isn't known. */
+    val spaceBytes: Long? = null,
 )
 
 /** In tile order. While [asking] for Gemini Nano its tile is missing, and it may still be the model in use. */

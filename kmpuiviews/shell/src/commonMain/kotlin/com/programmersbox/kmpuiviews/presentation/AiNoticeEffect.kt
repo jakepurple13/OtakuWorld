@@ -7,6 +7,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.AiNotice
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.getString
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -20,6 +21,10 @@ import otakuworld.kmpuiviews.generated.resources.ai_notice_now_slower
 import otakuworld.kmpuiviews.generated.resources.ai_notice_open_settings
 import otakuworld.kmpuiviews.generated.resources.ai_notice_own_file_crashed
 import otakuworld.kmpuiviews.generated.resources.ai_notice_provider_removed
+import otakuworld.kmpuiviews.generated.resources.ai_notice_title_crashed
+import otakuworld.kmpuiviews.generated.resources.ai_notice_title_memory
+import otakuworld.kmpuiviews.generated.resources.ai_notice_title_removed
+import otakuworld.kmpuiviews.generated.resources.ai_notice_title_turned_off
 import otakuworld.kmpuiviews.generated.resources.ai_notice_try_light
 import otakuworld.kmpuiviews.generated.resources.ai_notice_turned_off
 import otakuworld.kmpuiviews.generated.resources.ai_notice_turned_off_switched
@@ -40,14 +45,27 @@ internal suspend fun showAiNotices(notices: AiNotices, notifier: InAppNotifier, 
     notices.pending.collect { pending ->
         pending.forEach { notice ->
             notifier.info(
-                title = notice.text(),
+                title = getString(notice.title()),
+                subtitle = notice.text(),
                 action = getString(Res.string.ai_notice_open_settings),
                 // One key for all of them would let the next notice replace this one unseen.
                 key = "ai-notice-$notice",
+                durationMillis = NOTICE_MILLIS,
+                fullText = true,
             ) { openSettings() }
             notices.shown(notice)
         }
     }
+}
+
+/** Longer than other banners: these are one or two sentences, shown once. */
+private const val NOTICE_MILLIS = 10_000L
+
+private fun AiNotice.title(): StringResource = when (this) {
+    AiNotice.ProviderRemoved, AiNotice.GemmaRemoved -> Res.string.ai_notice_title_removed
+    is AiNotice.CheckCrashed, is AiNotice.NowSlower, AiNotice.OwnFileCrashed -> Res.string.ai_notice_title_crashed
+    is AiNotice.TurnedOff -> Res.string.ai_notice_title_turned_off
+    AiNotice.TryLight -> Res.string.ai_notice_title_memory
 }
 
 internal suspend fun AiNotice.text(): String = when (this) {

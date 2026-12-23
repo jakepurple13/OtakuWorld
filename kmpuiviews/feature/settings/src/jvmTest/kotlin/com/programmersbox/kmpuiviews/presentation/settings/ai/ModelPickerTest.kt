@@ -63,6 +63,7 @@ internal fun modelTile(
     mayNotRun = mayNotRun,
     checkFailed = checkFailed,
     busy = busy,
+    spaceBytes = ModelCatalog.spec(id)?.let { it.sizeBytes + it.cacheBytes.values.first() },
 )
 
 @OptIn(ExperimentalTestApi::class)
@@ -171,12 +172,12 @@ class ModelPickerTest {
         shows(
             modelTile(AiModelId.Qwen3),
             "Download · 977.2 MB" to PanelAction.Download,
-            texts = listOf("About 2.3 GB", "Moods, list names, grammar", "Exact facts, speed"),
+            texts = listOf("Space on the phone", "About 1.9 GB", "About 2.3 GB", "Moods, list names, grammar", "Exact facts, speed"),
         )
         shows(
             modelTile(AiModelId.Qwen3Light, mayNotRun = true),
             "Download · 343.5 MB" to PanelAction.Download,
-            texts = listOf("About 1.6 GB", "Fast grammar fixes", "Following exact instructions", "May not run on this phone"),
+            texts = listOf("About 0.7 GB", "About 1.6 GB", "Fast grammar fixes", "Following exact instructions", "May not run on this phone"),
         )
         shows(
             modelTile(AiModelId.Own),

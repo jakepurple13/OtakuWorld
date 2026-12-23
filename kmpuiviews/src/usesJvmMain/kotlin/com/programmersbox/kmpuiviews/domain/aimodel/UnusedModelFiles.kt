@@ -5,6 +5,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
@@ -18,10 +20,12 @@ class UnusedModelFiles(
     private val dirs: List<File>,
     /** Names of the model files to keep, along with their weight caches. */
     private val inUse: suspend () -> Set<String>,
+    /** Emits when model files were added or deleted elsewhere. */
+    private val changes: Flow<*> = flowOf(Unit),
 ) : UnusedModels {
     private val removals = MutableStateFlow(0)
 
-    override val bytes: Flow<Long> = removals.map { list().sumOf { it.length() } }
+    override val bytes: Flow<Long> = combine(removals, changes) { _, _ -> }.map { list().sumOf { it.length() } }
 
     suspend fun list(): List<File> = withContext(Dispatchers.IO) {
         // Listed before asking what is in use, or a file imported in between would look unused.

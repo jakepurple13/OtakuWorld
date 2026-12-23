@@ -81,6 +81,7 @@ import otakuworld.kmpuiviews.generated.resources.ai_import_err_space_desc
 import otakuworld.kmpuiviews.generated.resources.ai_import_err_type
 import otakuworld.kmpuiviews.generated.resources.ai_import_err_type_desc
 import otakuworld.kmpuiviews.generated.resources.ai_import_remove
+import otakuworld.kmpuiviews.generated.resources.ai_picker_about_gb
 import otakuworld.kmpuiviews.generated.resources.ai_picker_built_in
 import otakuworld.kmpuiviews.generated.resources.ai_picker_check
 import otakuworld.kmpuiviews.generated.resources.ai_picker_check_failed
@@ -98,6 +99,7 @@ import otakuworld.kmpuiviews.generated.resources.ai_picker_fact_download
 import otakuworld.kmpuiviews.generated.resources.ai_picker_fact_good
 import otakuworld.kmpuiviews.generated.resources.ai_picker_fact_memory
 import otakuworld.kmpuiviews.generated.resources.ai_picker_fact_size
+import otakuworld.kmpuiviews.generated.resources.ai_picker_fact_space
 import otakuworld.kmpuiviews.generated.resources.ai_picker_fact_weak
 import otakuworld.kmpuiviews.generated.resources.ai_picker_fast_failed
 import otakuworld.kmpuiviews.generated.resources.ai_picker_from_file
@@ -177,6 +179,7 @@ internal fun ModelPicker(
     onSelect: (AiModelId) -> Unit,
     onAction: (PanelAction, AiModelId) -> Unit,
     modifier: Modifier = Modifier,
+    sampleModifier: Modifier = Modifier,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(8.dp), modifier = modifier.fillMaxWidth()) {
         SectionLabel(stringResource(Res.string.ai_picker_title), Modifier.padding(start = 8.dp))
@@ -204,7 +207,7 @@ internal fun ModelPicker(
             }
         }
         ui.tiles.firstOrNull { it.id == ui.selected }?.let { tile ->
-            Panel(tile, ui.tiles, progress, enabled, sample, onAction)
+            Panel(tile, ui.tiles, progress, enabled, sample, onAction, sampleModifier)
         }
     }
 }
@@ -310,6 +313,7 @@ private fun Panel(
     enabled: Boolean,
     sample: AiTextState,
     onAction: (PanelAction, AiModelId) -> Unit,
+    sampleModifier: Modifier,
 ) {
     val reducedMotion = rememberReducedMotion()
     Surface(
@@ -347,6 +351,7 @@ private fun Panel(
                     AiCard(
                         label = stringResource(Res.string.ai_try_it),
                         state = sample,
+                        modifier = sampleModifier,
                         onRetry = { onAction(PanelAction.TryIt, shown.id) },
                     )
                 }
@@ -357,6 +362,7 @@ private fun Panel(
 
 @Composable
 private fun Facts(tile: ModelTile) {
+    val space = tile.spaceBytes?.let { Res.string.ai_picker_fact_space to stringResource(Res.string.ai_picker_about_gb, roughGb(it)) }
     // Nano wasn't tested, so nothing is said about how good it is
     val facts: List<Pair<StringResource, String>> = when (tile.id) {
         AiModelId.Nano -> listOf(
@@ -364,15 +370,17 @@ private fun Facts(tile: ModelTile) {
             Res.string.ai_picker_fact_memory to stringResource(Res.string.ai_picker_nano_memory),
         )
 
-        AiModelId.Qwen3 -> listOf(
+        AiModelId.Qwen3 -> listOfNotNull(
             Res.string.ai_picker_fact_download to formatModelSize(tile.sizeBytes ?: 0),
+            space,
             Res.string.ai_picker_fact_memory to stringResource(Res.string.ai_picker_qwen3_memory),
             Res.string.ai_picker_fact_good to stringResource(Res.string.ai_picker_qwen3_good),
             Res.string.ai_picker_fact_weak to stringResource(Res.string.ai_picker_qwen3_weak),
         )
 
-        AiModelId.Qwen3Light -> listOf(
+        AiModelId.Qwen3Light -> listOfNotNull(
             Res.string.ai_picker_fact_download to formatModelSize(tile.sizeBytes ?: 0),
+            space,
             Res.string.ai_picker_fact_memory to stringResource(Res.string.ai_picker_light_memory),
             Res.string.ai_picker_fact_good to stringResource(Res.string.ai_picker_light_good),
             Res.string.ai_picker_fact_weak to stringResource(Res.string.ai_picker_light_weak),
@@ -394,6 +402,9 @@ private fun Facts(tile: ModelTile) {
         }
     }
 }
+
+/** Rounded up, so nobody ends up with too little space. */
+private fun roughGb(bytes: Long): String = ((bytes + 99_999_999) / 100_000_000).let { "${it / 10}.${it % 10}" }
 
 @Composable
 private fun Fact(label: String, value: String) {

@@ -183,6 +183,7 @@ actual fun platformModule(): Module = module {
         UnusedModelFiles(
             dirs = listOf(File(androidContext().filesDir, "models"), File(androidContext().cacheDir, "models")),
             inUse = get<LocalModels>()::filesInUse,
+            changes = get<LocalModels>().fileChanges,
         )
     }
     singleOf(::LocalEngine) { bind<SummaryEngine>() }

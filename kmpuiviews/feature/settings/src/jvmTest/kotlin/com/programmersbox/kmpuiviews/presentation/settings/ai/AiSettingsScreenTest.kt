@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.presentation.settings.ai
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -12,22 +13,31 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelTile
 import com.programmersbox.kmpuiviews.domain.aimodel.TileState
 import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModels
+import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.takeWhile
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 @OptIn(ExperimentalTestApi::class)
 class AiSettingsScreenTest {
@@ -125,5 +135,55 @@ class AiSettingsScreenTest {
         unusedBytes.value = 1_600_000_000
         waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("1.60 GB").fetchSemanticsNodes().isNotEmpty() }
         onAllNodesWithText("Unused model files").assertCountEquals(1)
+    }
+
+    @Test
+    fun `unused files too small to show are left out`() = screen(AiSettingsViewModelTest.FakePicker(*tiles())) {
+        unusedBytes.value = 99_999
+        waitForIdle()
+        onAllNodesWithText("Unused model files").assertCountEquals(0)
+        unusedBytes.value = 100_000
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("0.1 MB").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `tapping Try it scrolls to the whole answer, above the bottom bar`() = runDesktopComposeUiTest(412, 640) {
+        val text = MutableSharedFlow<String>(extraBufferCapacity = 10)
+        val tiles = tiles().map { if (it.id == AiModelId.Qwen3) it.copy(state = TileState.Ready(slower = true), inUse = true) else it }
+        val viewModel = AiSettingsViewModel(
+            InMemoryAiSettings(),
+            FakeAiText(output = { _, _ -> text.takeWhile { it != "end" } }),
+            AiSettingsViewModelTest.FakePicker(*tiles.toTypedArray()),
+            unused,
+        )
+        viewModelStore.put("ai", viewModel)
+        setContent {
+            CompositionLocalProvider(LocalDensity provides Density(1f), LocalNavHostPadding provides PaddingValues(bottom = 100.dp)) {
+                MaterialTheme { AiSettingsScreen(viewModel) }
+            }
+        }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("TL;DR summary").fetchSemanticsNodes().isNotEmpty() }
+        // Its button just above the bottom bar, so the answer starts behind it
+        onNodeWithText("Try it").performScrollTo()
+        onNodeWithText("Try it").performClick()
+        waitUntil(timeoutMillis = 5_000) { text.subscriptionCount.value > 0 }
+        waitForIdle()
+        repeat(3) { text.tryEmit("- One line of the answer that is long enough to need a second one $it\n") }
+        text.tryEmit("end")
+        waitUntil(timeoutMillis = 5_000) { viewModel.sample.value is AiTextState.Done }
+        waitForIdle()
+        onNodeWithText("- One line", substring = true).fetchSemanticsNode().let { answer ->
+            assertTrue(answer.positionInRoot.y + answer.size.height <= 540, "${answer.positionInRoot} ${answer.size}")
+            assertTrue(answer.positionInRoot.y >= 0)
+        }
+
+        // Done: the page doesn't move by itself any more
+        mainClock.advanceTimeBy(2_000)
+        onNodeWithText("Use AI features").performScrollTo()
+        val top = onNodeWithText("Use AI features").fetchSemanticsNode().positionInRoot
+        unusedBytes.value = 1_600_000_000
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithText("Unused model files").fetchSemanticsNodes().isNotEmpty() }
+        waitForIdle()
+        assertEquals(top, onNodeWithText("Use AI features").fetchSemanticsNode().positionInRoot)
     }
 }

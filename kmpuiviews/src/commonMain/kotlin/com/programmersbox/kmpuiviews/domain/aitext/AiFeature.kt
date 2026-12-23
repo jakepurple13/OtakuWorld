@@ -305,6 +305,7 @@ private const val MAX_KEYWORDS = 6
 private const val MAX_LIST_MOOD_TITLES = 10
 private const val MAX_SUGGESTED_MOODS = 3
 private const val MAX_MOOD_DESCRIPTION_CHARS = 1_500
+private val andWord = Regex("""(?:^|\s)and\s""")
 private val listMarker = Regex("""^\s*(?:[-•*]|\d+[.)])\s*""")
 private val keywordsLabel = Regex("""^\s*keywords?\s*:\s*""", RegexOption.IGNORE_CASE)
 // Letters, digits and combining marks, the same runs FTS5 keeps (see ftsMatch)
@@ -320,11 +321,15 @@ private fun moodSystem(style: PromptStyle, standard: String) = if (style == Prom
 private fun moodPrompt(style: PromptStyle, prepared: String) =
     if (style == PromptStyle.Standard) prepared else "$prepared\nThe 3 best moods:"
 
-private fun pickMoods(tidied: String, choices: List<String>) = tidied.lines()
-    .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
-    .distinct()
-    .take(MAX_SUGGESTED_MOODS)
-    .joinToString("\n")
+private fun pickMoods(tidied: String, choices: List<String>): String {
+    fun find(name: String) = choices.firstOrNull { it.equals(name, ignoreCase = true) }
+    return tidied.lines()
+        // The whole text first: the user's own mood may contain an "and" or end with a full stop
+        .flatMap { pick -> find(pick)?.let(::listOf) ?: pick.split(andWord).mapNotNull { find(it.trim('.', '"', '”', ' ')) } }
+        .distinct()
+        .take(MAX_SUGGESTED_MOODS)
+        .joinToString("\n")
+}
 
 /**
  * How many are new, read only from the update checker's "Title · 2 new chapters: range" text. Other texts
