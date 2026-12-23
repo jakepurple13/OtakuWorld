@@ -14,11 +14,18 @@ enum class AiToggle { Tldr, ChapterRecap, WritingTools, ListSuggestions, ErrorEx
 /** Which on-device engine AI text should use. A preferred engine that isn't ready means no engine. */
 enum class AiEnginePreference { Automatic, Nano, Gemma }
 
-/** The engine order for this preference, limited to engines [platform] has. */
-fun AiEnginePreference.order(platform: List<SummaryEngineId>): List<SummaryEngineId> = when (this) {
+/** This preference, or Automatic when [platform] can never have its engine, e.g. a restored phone setting on desktop. */
+fun AiEnginePreference.on(platform: List<SummaryEngineId>): AiEnginePreference = when (this) {
+    AiEnginePreference.Automatic -> this
+    AiEnginePreference.Nano -> takeIf { SummaryEngineId.Nano in platform } ?: AiEnginePreference.Automatic
+    AiEnginePreference.Gemma -> takeIf { SummaryEngineId.Gemma in platform } ?: AiEnginePreference.Automatic
+}
+
+/** The engine order for this preference on [platform]. */
+fun AiEnginePreference.order(platform: List<SummaryEngineId>): List<SummaryEngineId> = when (on(platform)) {
     AiEnginePreference.Automatic -> platform
-    AiEnginePreference.Nano -> listOf(SummaryEngineId.Nano).filter { it in platform }
-    AiEnginePreference.Gemma -> listOf(SummaryEngineId.Gemma).filter { it in platform }
+    AiEnginePreference.Nano -> listOf(SummaryEngineId.Nano)
+    AiEnginePreference.Gemma -> listOf(SummaryEngineId.Gemma)
 }
 
 interface AiSettings {

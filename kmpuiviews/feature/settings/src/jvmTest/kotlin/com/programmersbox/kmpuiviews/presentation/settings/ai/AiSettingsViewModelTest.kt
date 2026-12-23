@@ -7,7 +7,6 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
 import com.programmersbox.kmpuiviews.domain.aitext.OllamaModels
 import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
-import kotlinx.coroutines.flow.update
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportedModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
@@ -21,6 +20,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
@@ -88,31 +88,39 @@ class AiSettingsViewModelTest {
         Dispatchers.resetMain()
     }
 
-    private class FakeOllama(private val engine: Engine) : OllamaModels {
+    private class FakeOllama : OllamaModels {
         override val state = MutableStateFlow<OllamaModelsState>(OllamaModelsState.Loading)
+        var refreshes = 0
 
+        /** An unreachable address: the probe never answers. */
         override suspend fun refresh() {
-            state.update { if (it is OllamaModelsState.Loading) OllamaModelsState.Running("u", emptyList(), null) else it }
+            refreshes++
+            awaitCancellation()
         }
 
         override suspend fun select(name: String) {
             state.value = OllamaModelsState.Running("u", emptyList(), name)
-            engine.status = EngineStatus.Ready
         }
     }
 
     @Test
-    fun `opening the page reads Ollama and picking a model updates the engine`() = runTest {
-        val engine = Engine(SummaryEngineId.Ollama, EngineStatus.NeedsSetup("pick"))
-        val vm = viewModel(engines = listOf(engine), order = listOf(SummaryEngineId.Ollama), ollama = FakeOllama(engine))
+    fun `the page does not wait for Ollama or probe it a second time`() = runTest {
+        var probes = 0
+        val engine = object : SummaryEngine by Engine(SummaryEngineId.Ollama) {
+            override suspend fun status(): EngineStatus {
+                probes++
+                return EngineStatus.Ready
+            }
+        }
+        val ollama = FakeOllama()
+        val vm = viewModel(engines = listOf(engine), order = listOf(SummaryEngineId.Ollama), ollama = ollama)
 
-        vm.ollamaState.await { it is OllamaModelsState.Running }
-        assertNull(vm.ui.await { it != null }!!.current)
-
+        vm.ui.await { it != null }
         vm.selectOllamaModel("llama3.2")
 
-        assertEquals("Ollama · on device", vm.ui.await { it?.current != null }!!.current)
         assertEquals("llama3.2", (vm.ollamaState.value as OllamaModelsState.Running).selected)
+        assertEquals(2, ollama.refreshes)
+        assertEquals(0, probes)
     }
 
     @Test

@@ -348,22 +348,17 @@ private fun EngineCard(
                     Button(onClick = onTry, enabled = state.enabled) { Text(stringResource(Res.string.ai_try_run)) }
                 }
             } else {
-                SampleCard(sample, state.enabled, onTry)
+                AiCard(
+                    label = stringResource(Res.string.ai_try_it),
+                    state = sample,
+                    onRetry = onTry,
+                    headerAction = {
+                        TextButton(onClick = onTry, enabled = state.enabled) { Text(stringResource(Res.string.ai_try_run)) }
+                    },
+                )
             }
         }
     }
-}
-
-@Composable
-internal fun SampleCard(sample: AiTextState, enabled: Boolean, onTry: () -> Unit) {
-    AiCard(
-        label = stringResource(Res.string.ai_try_it),
-        state = sample,
-        onRetry = onTry,
-        headerAction = {
-            TextButton(onClick = onTry, enabled = enabled) { Text(stringResource(Res.string.ai_try_run)) }
-        },
-    )
 }
 
 @Composable

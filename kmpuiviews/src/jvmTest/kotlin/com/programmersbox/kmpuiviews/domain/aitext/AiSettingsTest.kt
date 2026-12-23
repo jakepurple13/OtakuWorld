@@ -16,8 +16,9 @@ class AiSettingsTest {
     }
 
     @Test
-    fun `preference outside platform is ignored`() {
-        assertEquals(emptyList(), AiEnginePreference.Nano.order(desktop))
+    fun `a preference the platform can never have acts as automatic`() {
+        assertEquals(desktop, AiEnginePreference.Nano.order(desktop))
+        assertEquals(desktop, AiEnginePreference.Gemma.order(desktop))
         assertEquals(desktop, AiEnginePreference.Automatic.order(desktop))
     }
 

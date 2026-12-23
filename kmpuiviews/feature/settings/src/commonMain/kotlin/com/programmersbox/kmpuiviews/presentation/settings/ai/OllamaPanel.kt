@@ -20,16 +20,17 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.OllamaModelsState
+import com.programmersbox.kmpuiviews.presentation.components.ai.AiCard
 import com.programmersbox.kmpuiviews.presentation.components.settings.formatModelSize
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.ai_ollama_address
+import otakuworld.kmpuiviews.generated.resources.ai_ollama_no_models
 import otakuworld.kmpuiviews.generated.resources.ai_ollama_refresh
 import otakuworld.kmpuiviews.generated.resources.ai_ollama_running
 import otakuworld.kmpuiviews.generated.resources.ai_try_it
 import otakuworld.kmpuiviews.generated.resources.do_engine_ollama
 import otakuworld.kmpuiviews.generated.resources.do_setup_ollama_not_running
-import otakuworld.kmpuiviews.generated.resources.do_setup_pick_ollama_model
 
 /** Desktop's engine card: the models Ollama has, one of them picked for AI. */
 @Composable
@@ -82,7 +83,7 @@ internal fun OllamaPanel(
                 OllamaModelsState.Loading -> Unit
                 is OllamaModelsState.NotRunning -> Text(stringResource(Res.string.do_setup_ollama_not_running))
                 is OllamaModelsState.Running -> if (ollama.models.isEmpty()) {
-                    Text(stringResource(Res.string.do_setup_pick_ollama_model))
+                    Text(stringResource(Res.string.ai_ollama_no_models))
                 } else {
                     Column(Modifier.selectableGroup()) {
                         ollama.models.forEach { model ->
@@ -119,7 +120,9 @@ internal fun OllamaPanel(
                 TextButton(onClick = onRefresh) { Text(stringResource(Res.string.ai_ollama_refresh)) }
             }
 
-            if (sample !is AiTextState.Idle) SampleCard(sample, enabled, onTry)
+            if (sample !is AiTextState.Idle) {
+                AiCard(label = stringResource(Res.string.ai_try_it), state = sample, onRetry = onTry)
+            }
         }
     }
 }

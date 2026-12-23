@@ -22,6 +22,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -114,8 +115,10 @@ class AiSettingsViewModel(
         viewModelScope.launch {
             combine(settings.enabled, settings.preference, refreshes) { _, _, _ -> }
                 .collectLatest {
-                    orNull { ollama?.refresh() }
-                    engineInfo.value = loadEngines()
+                    coroutineScope {
+                        launch { orNull { ollama?.refresh() } }
+                        engineInfo.value = loadEngines()
+                    }
                 }
         }
         // A finished or failed import changes which model the local engine has
@@ -177,7 +180,8 @@ class AiSettingsViewModel(
         viewModelScope.launch { block() }
     }
 
-    private suspend fun loadEngines(): EngineInfo = EngineInfo(
+    // The Ollama panel replaces the engine card, so probing engines too would only hit the server again
+    private suspend fun loadEngines(): EngineInfo = if (ollama != null) EngineInfo(null, emptyList(), null) else EngineInfo(
         current = orNull { aiText.engineFor(AiFeature.TrySample)?.label },
         statuses = onDevice.map { engine ->
             AiEngineStatus(

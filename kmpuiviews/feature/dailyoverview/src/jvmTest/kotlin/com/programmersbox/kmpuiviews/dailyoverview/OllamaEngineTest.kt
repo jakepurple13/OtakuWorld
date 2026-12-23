@@ -60,7 +60,7 @@ class OllamaEngineTest {
 
     @Test
     fun `no model picked asks for one`() = runBlocking {
-        assertEquals(EngineStatus.NeedsSetup("Pick an Ollama model in AI Helper"), engine().status())
+        assertEquals(EngineStatus.NeedsSetup("Pick an Ollama model in Settings › Integrations › AI"), engine().status())
     }
 
     @Test
@@ -79,7 +79,7 @@ class OllamaEngineTest {
     fun `picked model was deleted asks for one`() = runBlocking {
         pick("gemma4:26b")
 
-        assertEquals(EngineStatus.NeedsSetup("Pick an Ollama model in AI Helper"), engine().status())
+        assertEquals(EngineStatus.NeedsSetup("Pick an Ollama model in Settings › Integrations › AI"), engine().status())
     }
 
     @Test

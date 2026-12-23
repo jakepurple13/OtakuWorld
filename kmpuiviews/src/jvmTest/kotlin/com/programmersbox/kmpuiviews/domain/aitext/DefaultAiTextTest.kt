@@ -156,6 +156,20 @@ class DefaultAiTextTest {
     }
 
     @Test
+    fun `saved gemma or nano preference on desktop uses ollama`() = runTest {
+        listOf(AiEnginePreference.Gemma, AiEnginePreference.Nano).forEach { preference ->
+            val ai = DefaultAiText(
+                listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Ollama)),
+                null,
+                InMemoryAiSettings(preference = preference),
+                order = listOf(SummaryEngineId.Ollama),
+            )
+
+            assertEquals("Ollama", ai.engineFor(AiFeature.TrySample)?.label, preference.name)
+        }
+    }
+
+    @Test
     fun `preferred engine not ready means none`() = runTest {
         val ai = gated(
             InMemoryAiSettings(preference = AiEnginePreference.Nano),

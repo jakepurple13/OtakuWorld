@@ -108,7 +108,7 @@ val appModule = module {
     singleOf(::DataStoreHandling)
     single<WorkRunHistory> { get<DataStoreHandling>().lastWorkRunPrune.let { WorkRunHistoryImpl(get(), it::get, it::set) } }
     single { WorkerDisplayRegistry(getAll()) }
-    singleOf(::DailyOverviewSettings)
+    single { DailyOverviewSettings(get(), get()) }
     singleOf(::TemplateEngine) bind SummaryEngine::class
     single { EngineResolver(getAll<SummaryEngine>(), platformAutomaticOrder) }
     singleOf(::TldrCache)

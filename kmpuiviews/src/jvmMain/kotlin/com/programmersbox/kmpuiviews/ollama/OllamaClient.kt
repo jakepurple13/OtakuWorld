@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
@@ -147,14 +148,17 @@ class OllamaClient(
         }.execute { response ->
             if (!response.status.isSuccess()) error(errorMessage(response.bodyAsText(), response.status.value))
             val channel = response.bodyAsChannel()
-            while (true) {
+            var done = false
+            while (!done) {
                 val line = channel.readUTF8Line() ?: break
                 if (line.isBlank()) continue
                 val obj = json.parseToJsonElement(line).jsonObject
                 obj["error"]?.jsonPrimitive?.contentOrNull?.let { error(it) }
                 val delta = obj["message"]?.jsonObject?.get("content")?.jsonPrimitive?.contentOrNull
                 if (!delta.isNullOrEmpty()) emit(delta)
+                done = obj["done"]?.jsonPrimitive?.booleanOrNull == true
             }
+            check(done) { "Ollama stopped before finishing the answer" }
         }
     }
 

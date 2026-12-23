@@ -106,4 +106,15 @@ class OllamaClientTest {
         assertTrue(body.contains("SYS"))
         assertTrue(body.contains("USER"))
     }
+
+    @Test
+    fun `chat stream cut off before done fails`() = runBlocking {
+        val seen = mutableListOf<String>()
+        val c = client { respond("""{"message":{"content":"Hel"},"done":false}""", headers = json) }
+
+        val e = assertFailsWith<IllegalStateException> { c.chatStream("m", "S", "U").collect { seen += it } }
+
+        assertEquals(listOf("Hel"), seen)
+        assertEquals("Ollama stopped before finishing the answer", e.message)
+    }
 }

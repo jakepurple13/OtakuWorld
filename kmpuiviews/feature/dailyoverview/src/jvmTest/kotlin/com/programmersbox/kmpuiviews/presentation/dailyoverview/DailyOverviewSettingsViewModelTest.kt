@@ -66,7 +66,11 @@ class DailyOverviewSettingsViewModelTest {
     @BeforeTest
     fun setUp() {
         Dispatchers.setMain(Dispatchers.Default)
-        settings = DailyOverviewSettings(createTestDataStoreHandling())
+        // The engines here are Android's
+        settings = DailyOverviewSettings(
+            createTestDataStoreHandling(),
+            platformOrder = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma),
+        )
     }
 
     @AfterTest

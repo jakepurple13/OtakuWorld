@@ -19,7 +19,9 @@ import kotlin.test.assertNull
 
 class DailyOverviewSettingsTest {
     private val handling = createTestDataStoreHandling()
-    private val settings = DailyOverviewSettings(handling)
+    private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Gemma)
+    private val desktop = listOf(SummaryEngineId.Ollama)
+    private val settings = DailyOverviewSettings(handling, platformOrder = android)
 
     @Test
     fun defaultsMatchConstraints() = runTest {
@@ -68,7 +70,25 @@ class DailyOverviewSettingsTest {
         assertNull(settings.cached())
     }
 
-    private fun withAi(ai: InMemoryAiSettings) = DailyOverviewSettings(handling, ai)
+    private fun withAi(ai: InMemoryAiSettings, platform: List<SummaryEngineId> = android) =
+        DailyOverviewSettings(handling, ai, platform)
+
+    @Test
+    fun `saved gemma or nano preference on desktop is automatic`() = runTest {
+        listOf(AiEnginePreference.Gemma, AiEnginePreference.Nano).forEach { preference ->
+            val prefs = withAi(InMemoryAiSettings(preference = preference), desktop).prefs.first()
+            assertEquals(SummaryEngineChoice.Automatic, prefs.effectiveEngine, preference.name)
+        }
+    }
+
+    @Test
+    fun `saved gemma or nano engine choice on desktop is automatic`() = runTest {
+        listOf("Gemma", "Nano").forEach { stored ->
+            handling.dailyOverviewEngine.set(stored)
+            val prefs = withAi(InMemoryAiSettings(), desktop).prefs.first()
+            assertEquals(SummaryEngineChoice.Automatic, prefs.effectiveEngine, stored)
+        }
+    }
 
     @Test
     fun `master off forces numbers only`() = runTest {

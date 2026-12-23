@@ -5,6 +5,7 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
 import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.AlwaysOnAiSettings
+import com.programmersbox.kmpuiviews.domain.aitext.on
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.datetime.LocalDate
@@ -24,18 +25,26 @@ data class DailyOverviewPrefs(
     val effectiveEngine: SummaryEngineChoice = engine,
 )
 
-/** [stored] after the AI settings page: off means numbers only, and Automatic follows the engine preference. */
+/**
+ * [stored] after the AI settings page: off means numbers only, and Automatic follows the engine
+ * preference. A choice or preference [platform] can never have counts as Automatic.
+ */
 internal fun effectiveEngine(
     stored: SummaryEngineChoice,
     aiEnabled: Boolean,
     disabled: Set<AiToggle>,
     preference: AiEnginePreference,
-): SummaryEngineChoice = when {
-    !aiEnabled || AiToggle.DailyOverview in disabled -> SummaryEngineChoice.Template
-    stored != SummaryEngineChoice.Automatic -> stored
-    preference == AiEnginePreference.Nano -> SummaryEngineChoice.Nano
-    preference == AiEnginePreference.Gemma -> SummaryEngineChoice.Gemma
-    else -> SummaryEngineChoice.Automatic
+    platform: List<SummaryEngineId>,
+): SummaryEngineChoice {
+    if (!aiEnabled || AiToggle.DailyOverview in disabled) return SummaryEngineChoice.Template
+    val missing = stored == SummaryEngineChoice.Nano && SummaryEngineId.Nano !in platform ||
+            stored == SummaryEngineChoice.Gemma && SummaryEngineId.Gemma !in platform
+    if (stored != SummaryEngineChoice.Automatic && !missing) return stored
+    return when (preference.on(platform)) {
+        AiEnginePreference.Automatic -> SummaryEngineChoice.Automatic
+        AiEnginePreference.Nano -> SummaryEngineChoice.Nano
+        AiEnginePreference.Gemma -> SummaryEngineChoice.Gemma
+    }
 }
 
 @Serializable
@@ -48,6 +57,7 @@ data class DailySummary(
 class DailyOverviewSettings(
     private val dataStoreHandling: DataStoreHandling,
     private val aiSettings: AiSettings = AlwaysOnAiSettings,
+    private val platformOrder: List<SummaryEngineId> = platformAutomaticOrder,
 ) {
     private val stored: Flow<DailyOverviewPrefs> = combine(
         dataStoreHandling.dailyOverviewEnabled.asFlow(),
@@ -72,7 +82,7 @@ class DailyOverviewSettings(
         aiSettings.disabled,
         aiSettings.preference,
     ) { prefs, aiEnabled, disabled, preference ->
-        prefs.copy(effectiveEngine = effectiveEngine(prefs.engine, aiEnabled, disabled, preference))
+        prefs.copy(effectiveEngine = effectiveEngine(prefs.engine, aiEnabled, disabled, preference, platformOrder))
     }
 
     suspend fun setEnabled(v: Boolean) = dataStoreHandling.dailyOverviewEnabled.set(v)
