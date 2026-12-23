@@ -15,8 +15,10 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
 - The AI Helper chat, its cloud AI providers, and the custom scraper. A saved provider API key is
   deleted on first start
+  ([#2816](https://github.com/jakepurple13/OtakuWorld/pull/2816))
 - **Saved AI recommendations are deleted**, along with their backup section and account statistic.
   Older backups still restore; that section is skipped
+  ([#2816](https://github.com/jakepurple13/OtakuWorld/pull/2816))
 
 ### Android Only
 
@@ -29,8 +31,10 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   See [Which model should I pick?](https://jakepurple13.github.io/OtakuWorld/tools/model-files/#which-model-should-i-pick).
   Qwen3 and Qwen3 Light don't write the update summary or the daily overview text for now,
   because they got facts wrong in our test
+  ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
 - If a model closes the app, it is moved to slower mode or turned off, and doesn't start again by
   itself
+  ([#2818](https://github.com/jakepurple13/OtakuWorld/pull/2818))
 - **Update screen:** when a new version is out, the Settings card, the About row, or the update
   notification (which now has a **Download** action) opens a full Update screen. It shows the
   version jump and download size, a **Before installing** checklist (allow installs from the app,
