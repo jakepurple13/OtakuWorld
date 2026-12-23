@@ -239,6 +239,20 @@ class DefaultModelPickerActionsTest {
     }
 
     @Test
+    fun `settings restored on a new phone without the model files count as not set up`() = test {
+        listOf(AiModelId.Qwen3, AiModelId.Own).forEach { picked ->
+            // Android backs the settings up, but neither the files nor what is known about them
+            pick(picked)
+            dataStore.aiOwnModelFile.set("my-model.litertlm")
+            val app = App()
+            assertEquals(setOf<TileState>(TileState.NotSetUp), app.tiles().map { it.state }.toSet())
+            assertEquals(emptyList(), app.inUse())
+            assertEquals("", dataStore.aiModel.get())
+            assertEquals(emptyList(), notices.pending.first())
+        }
+    }
+
+    @Test
     fun `Nano tile only on phones that have it`() = test {
         assertEquals(AiModelId.Qwen3, App().tiles().first().id)
 

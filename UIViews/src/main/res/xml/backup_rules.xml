@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 11 and lower. Keep in step with data_extraction_rules.xml. -->
+<full-backup-content>
+    <!-- AI models: far over the 25 MB limit, which would stop the backup of the whole app -->
+    <exclude domain="file" path="models/" />
+</full-backup-content>
