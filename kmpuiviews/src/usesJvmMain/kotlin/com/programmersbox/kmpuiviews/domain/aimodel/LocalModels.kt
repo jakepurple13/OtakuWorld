@@ -37,12 +37,18 @@ class LocalModels(
     private val health: ModelHealthStore,
     private val notices: AiNotices,
     private val runner: LocalModelRunner,
+    private val oldFiles: ModelFileMigration,
+    /** Moves old AI settings. Runs before anything here looks at them. */
+    private val moveSettings: suspend () -> Unit,
     private val nanoReady: suspend () -> Boolean,
     /** [DeviceSpecs.runsLocalModels]. When false, the runtime is never touched. */
     private val runsLocalModels: Boolean,
     private val io: CoroutineDispatcher = Dispatchers.IO,
 ) {
     private val startLock = Mutex()
+
+    // Held while the own file and its stored name don't match.
+    private val ownFileLock = Mutex()
 
     @Volatile
     private var started = false
@@ -59,14 +65,16 @@ class LocalModels(
     }
 
     /**
-     * Counts a crash from last time, then moves the pick off a model that can't run. Every other call runs
-     * this first if nobody has yet. A failure is only logged, so it can't take AI down with it.
+     * Moves settings and files from older versions, counts a crash from last time, then moves the pick off a
+     * model that can't run. Every other call runs this first if nobody has yet. A failure is only logged, so
+     * it can't take AI down with it.
      */
     suspend fun start() {
         if (started) return
         startLock.withLock {
             if (started) return
-            logged { findOldFile() }
+            logged { moveSettings() }
+            logged { moveOldFiles() }
             logged { health.settle { found -> found.forEach { notices.add(it.withSuccessor()) } } }
             logged { movePick() }
             started = true
@@ -94,10 +102,8 @@ class LocalModels(
                 AiModelId.Nano -> null
                 AiModelId.Qwen3, AiModelId.Qwen3Light ->
                     ModelCatalog.spec(id)?.let { catalogFile(modelsDir, it) }?.takeIf { it.isFile }
-                AiModelId.Own -> {
-                    val files = ownFiles()
-                    files.firstOrNull { it.name == ownName } ?: files.maxByOrNull { it.lastModified() }
-                }
+                // Never a guess: any other file here was not picked or not checked.
+                AiModelId.Own -> modelsDir.modelFiles().firstOrNull { it.name == ownName }
             }
         }
     }
@@ -162,8 +168,10 @@ class LocalModels(
         runner.whileUnloaded {
             withContext(NonCancellable + io) {
                 val old = fileOf(AiModelId.Own)
-                Files.move(checked.toPath(), File(modelsDir, checked.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
-                dataStore.aiOwnModelFile.set(checked.name)
+                ownFileLock.withLock {
+                    Files.move(checked.toPath(), File(modelsDir, checked.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    dataStore.aiOwnModelFile.set(checked.name)
+                }
                 health.passed(AiModelId.Own, RunMode.Slow)
                 if (old != null && old.name != checked.name) delete(old)
                 dataStore.aiModel.set(AiModelId.Own.name)
@@ -204,23 +212,29 @@ class LocalModels(
         movePick()
     }
 
-    // The functions below are also used by start(), so they must not wait for it.
-
-    /**
-     * Older versions ran the newest file whatever its name, so it becomes the user's own file. Only looked for
-     * once. A stored name without a file is dropped, e.g. one from a restored backup.
-     */
-    private suspend fun findOldFile() {
-        val files = withContext(io) { ownFiles().sortedByDescending { it.lastModified() } }
-        val stored = dataStore.aiOwnModelFile.get()
-        val old = if (dataStore.aiOwnModelClaimed.get()) null else files.firstOrNull()
-        if (files.none { it.name == stored }) dataStore.aiOwnModelFile.set(old?.name.orEmpty())
-        dataStore.aiOwnModelClaimed.set(true)
+    /** Call after a backup was restored and [AiSettingsMigration] ran: moves the old model choice it may have brought. */
+    suspend fun restored() {
+        start()
+        ownFileLock.withLock { moveOldFiles() }
+        movePick()
     }
 
-    /** Downloaded models are in a folder of their own. */
-    private fun ownFiles(): List<File> = modelsDir.listFiles().orEmpty()
-        .filter { it.isFile && it.name.endsWith(ModelImporter.EXTENSION, ignoreCase = true) }
+    /** Names of the files [UnusedModelFiles] must keep: the own file and one being imported. */
+    suspend fun filesInUse(): Set<String> {
+        start()
+        return ownFileLock.withLock {
+            withContext(io) {
+                // Until the old files were moved over, nobody knows which one is the user's.
+                if (!dataStore.aiGemmaFilesDeleted.get()) return@withContext modelsDir.modelFiles().mapTo(mutableSetOf()) { it.name }
+                val importing = File(modelsDir, ModelImporter.STAGING_DIR).list().orEmpty().mapNotNull(::modelNameOf)
+                (importing + dataStore.aiOwnModelFile.get()).toSet()
+            }
+        }
+    }
+
+    // The functions below are also used by start(), so they must not wait for it.
+
+    private suspend fun moveOldFiles() = oldFiles.run(nanoReady = oldFiles.asksForNano() && nanoIsReady())
 
     private fun delete(file: File) {
         file.delete()
@@ -232,7 +246,7 @@ class LocalModels(
         return AiModelId.entries.mapNotNull { id ->
             val file = fileOf(id) ?: return@mapNotNull null
             val state = health.changes.value[id] ?: startingHealth(id)
-            // The user's own file is only put in place after its check.
+            // The user's own file is only put in place after its check, or it already ran in an older version.
             val checked = state.checked || id == AiModelId.Own
             InstalledModel(id, file, state.mode).takeIf { checked && !state.turnedOff }
         }

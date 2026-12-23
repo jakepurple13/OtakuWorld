@@ -8,6 +8,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.LlmSession
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelFileMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
 import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
 import com.programmersbox.kmpuiviews.domain.aimodel.Stage
@@ -64,6 +65,8 @@ class PlatformModelImportsTest {
             health = health,
             notices = AiNotices(dataStore),
             runner = runner,
+            oldFiles = ModelFileMigration(modelsDir, File(root, "cache"), dataStore, AiNotices(dataStore), runsLocalModels = true),
+            moveSettings = {},
             nanoReady = nanoReady,
             runsLocalModels = true,
         ),
@@ -98,6 +101,8 @@ class PlatformModelImportsTest {
     @Test
     fun `failed removal reaches the caller`() = runBlocking {
         model("m.litertlm")
+        dataStore.aiOwnModelFile.set("m.litertlm")
+        dataStore.aiGemmaFilesDeleted.set(true)
         dataStore.aiModel.set("Own")
         val imports = imports(nanoReady = { throw object : Error("disk") {} })
         assertFailsWith<Error> { imports.remove("m.litertlm") }

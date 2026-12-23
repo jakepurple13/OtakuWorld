@@ -44,13 +44,17 @@ import com.programmersbox.kmpuiviews.workers.UpdateNotification
 import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
 import com.programmersbox.kmpuiviews.workers.kmpWorkerDisplays
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.AndroidExitReasons
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloader
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloads
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelFileMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
 import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
+import com.programmersbox.kmpuiviews.domain.aimodel.UnusedModelFiles
 import com.programmersbox.kmpuiviews.domain.aimodel.androidDeviceSpecs
 import com.programmersbox.kmpuiviews.domain.aimodel.installModelDownloadTimeouts
 import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
@@ -147,7 +151,17 @@ actual fun platformModule(): Module = module {
         )
     }
     single {
+        ModelFileMigration(
+            modelsDir = File(androidContext().filesDir, "models"),
+            cacheDir = File(androidContext().cacheDir, "models"),
+            dataStore = get(),
+            notices = get(),
+            runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+        )
+    }
+    single {
         val nano = get<NanoEngine>()
+        val settings = get<AiSettingsMigration>()
         LocalModels(
             modelsDir = File(androidContext().filesDir, "models"),
             // Where LiteRtRuntime writes the weight cache
@@ -156,8 +170,17 @@ actual fun platformModule(): Module = module {
             health = get(),
             notices = get(),
             runner = get(),
+            oldFiles = get(),
+            moveSettings = settings::ensureRun,
             nanoReady = { nano.status() == EngineStatus.Ready },
             runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+        )
+    }
+    single { ModelChoiceMigration(get<LocalModels>()::restored) }
+    single {
+        UnusedModelFiles(
+            dirs = listOf(File(androidContext().filesDir, "models"), File(androidContext().cacheDir, "models")),
+            inUse = get<LocalModels>()::filesInUse,
         )
     }
     singleOf(::LocalEngine) { bind<SummaryEngine>() }

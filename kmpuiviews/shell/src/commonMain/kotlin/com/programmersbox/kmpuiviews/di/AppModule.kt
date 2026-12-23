@@ -129,7 +129,7 @@ val appModule = module {
     singleOf(::MediaUpdateChecker)
     singleOf(::DataStoreUpdateCheckReportStore) bind UpdateCheckReportStore::class
     singleOf(::SharedCoverBitmaps)
-    factoryOf(::Backup)
+    factory { Backup(get(), get(), get(), getOrNull()) }
     // Explicit so clock and zone keep their defaults; factoryOf would ask Koin for them
     factory {
         DailyFactsBuilder(

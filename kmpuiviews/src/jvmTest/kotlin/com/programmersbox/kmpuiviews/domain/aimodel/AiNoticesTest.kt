@@ -12,6 +12,7 @@ class AiNoticesTest {
 
     // These are on people's phones: a changed name drops the message
     private val stored = mapOf(
+        """{"type":"GemmaRemoved"}""" to AiNotice.GemmaRemoved,
         """{"type":"CheckCrashed","id":"Qwen3"}""" to AiNotice.CheckCrashed(AiModelId.Qwen3),
         """{"type":"NowSlower","id":"Qwen3"}""" to AiNotice.NowSlower(AiModelId.Qwen3),
         """{"type":"TurnedOff","id":"Qwen3","switchedTo":null}""" to AiNotice.TurnedOff(AiModelId.Qwen3, null),

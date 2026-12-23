@@ -15,6 +15,7 @@ import otakuworld.kmpuiviews.generated.resources.ai_model_own_in_sentence
 import otakuworld.kmpuiviews.generated.resources.ai_model_qwen3
 import otakuworld.kmpuiviews.generated.resources.ai_model_qwen3_light
 import otakuworld.kmpuiviews.generated.resources.ai_notice_check_crashed
+import otakuworld.kmpuiviews.generated.resources.ai_notice_gemma_removed
 import otakuworld.kmpuiviews.generated.resources.ai_notice_now_slower
 import otakuworld.kmpuiviews.generated.resources.ai_notice_open_settings
 import otakuworld.kmpuiviews.generated.resources.ai_notice_own_file_crashed
@@ -51,6 +52,7 @@ internal suspend fun showAiNotices(notices: AiNotices, notifier: InAppNotifier, 
 
 internal suspend fun AiNotice.text(): String = when (this) {
     AiNotice.ProviderRemoved -> getString(Res.string.ai_notice_provider_removed)
+    AiNotice.GemmaRemoved -> getString(Res.string.ai_notice_gemma_removed)
     is AiNotice.CheckCrashed -> getString(Res.string.ai_notice_check_crashed, id.displayName())
     is AiNotice.NowSlower -> getString(Res.string.ai_notice_now_slower, id.displayName())
     is AiNotice.TurnedOff -> switchedTo?.let {

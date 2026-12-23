@@ -1,0 +1,45 @@
+package com.programmersbox.kmpuiviews.domain.aimodel
+
+import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.LinkOption
+
+/** Model files and weight caches directly in [dirs] that nothing runs. Subfolders are never touched. */
+class UnusedModelFiles(
+    private val dirs: List<File>,
+    /** Names of the model files to keep, along with their weight caches. */
+    private val inUse: suspend () -> Set<String>,
+) {
+    suspend fun list(): List<File> = withContext(Dispatchers.IO) {
+        // Listed before asking what is in use, or a file imported in between would look unused.
+        val files = dirs.flatMap { it.regularFiles() }
+        val keep = inUse()
+        files.filter { file -> modelNameOf(file.name).let { it != null && it !in keep } }.sortedBy { it.name }
+    }
+
+    /** Deletes what [list] returns now. A file that can't be deleted stays in the list. */
+    suspend fun removeAll() = withContext(Dispatchers.IO) {
+        list().forEach {
+            try {
+                Files.deleteIfExists(it.toPath())
+            } catch (e: IOException) {
+                e.printStackTrace()
+            }
+        }
+    }
+}
+
+/** Regular files directly in this folder. Links are left out. */
+internal fun File.regularFiles(): List<File> =
+    listFiles().orEmpty().filter { Files.isRegularFile(it.toPath(), LinkOption.NOFOLLOW_LINKS) }
+
+internal fun File.modelFiles(): List<File> =
+    regularFiles().filter { it.name.endsWith(ModelImporter.EXTENSION, ignoreCase = true) }
+
+/** The model that [fileName] belongs to: a weight cache or partial file is named after its model. */
+internal fun modelNameOf(fileName: String): String? =
+    fileName.lastIndexOf(ModelImporter.EXTENSION, ignoreCase = true).takeIf { it > 0 }?.let { fileName.take(it + ModelImporter.EXTENSION.length) }

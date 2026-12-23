@@ -100,6 +100,8 @@ class ModelDownloaderTest {
             health = health,
             notices = notices,
             runner = LocalModelRunner(runtime, scope, idle = Duration.INFINITE),
+            oldFiles = ModelFileMigration(modelsDir, File(root, "cache"), dataStore, notices, runsLocalModels = true),
+            moveSettings = {},
             nanoReady = { false },
             runsLocalModels = true,
         )

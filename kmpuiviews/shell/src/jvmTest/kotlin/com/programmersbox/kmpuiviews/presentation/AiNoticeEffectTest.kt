@@ -55,9 +55,10 @@ class AiNoticeEffectTest {
     }
 
     @Test
-    fun `crash notices name the model and never the hardware`() = runBlocking {
+    fun `notices name the model and never the hardware`() = runBlocking {
         assertEquals(
             listOf(
+                "Gemma was removed because it was too heavy for most phones. Pick a new model to keep using AI.",
                 "Qwen3 closed the app while it was being tested. You can test slower mode.",
                 "Qwen3 closed the app. It will use slower mode from now on.",
                 "Qwen3 Light was turned off because it closed the app.",
@@ -66,6 +67,7 @@ class AiNoticeEffectTest {
                 "Your phone ran out of memory twice while using AI. Qwen3 Light needs less.",
             ),
             listOf(
+                AiNotice.GemmaRemoved,
                 AiNotice.CheckCrashed(AiModelId.Qwen3),
                 AiNotice.NowSlower(AiModelId.Qwen3),
                 AiNotice.TurnedOff(AiModelId.Qwen3Light, null),

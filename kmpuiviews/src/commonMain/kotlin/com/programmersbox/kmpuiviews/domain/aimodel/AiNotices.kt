@@ -15,6 +15,11 @@ sealed interface AiNotice {
     @SerialName("ProviderRemoved")
     data object ProviderRemoved : AiNotice
 
+    /** The update deleted the Gemma files, and no other model was ready. */
+    @Serializable
+    @SerialName("GemmaRemoved")
+    data object GemmaRemoved : AiNotice
+
     /** Closed the app in fast mode during its first check. */
     @Serializable
     @SerialName("CheckCrashed")

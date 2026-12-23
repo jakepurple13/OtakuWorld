@@ -8,6 +8,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.LlmSession
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelFileMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
 import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
 import com.programmersbox.kmpuiviews.domain.aimodel.Stage
@@ -24,7 +25,6 @@ import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -40,11 +40,6 @@ class LocalEngineTest {
     private val modelsDir = File(root, "models").apply { mkdirs() }
     private val opened = mutableListOf<Pair<File, Boolean>>()
     private val dataStore = createTestDataStoreHandling()
-
-    // Most tests are about later starts, after files from older versions were looked for
-    init {
-        runBlocking { dataStore.aiOwnModelClaimed.set(true) }
-    }
 
     @AfterTest
     fun tearDown() {
@@ -72,6 +67,8 @@ class LocalEngineTest {
                 },
                 backgroundScope,
             ),
+            oldFiles = ModelFileMigration(modelsDir, File(root, "cache"), dataStore, AiNotices(dataStore), runsLocalModels = true),
+            moveSettings = {},
             nanoReady = { false },
             runsLocalModels = true,
         )

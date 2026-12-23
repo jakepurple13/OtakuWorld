@@ -37,9 +37,9 @@ class LocalModelsTest {
     private val runtime = FakeRuntime()
     private var lastPid = 0
 
-    // Most tests are about later starts, after files from older versions were looked for
+    // Most tests are about later starts, after files from older versions were moved over
     init {
-        runBlocking { dataStore.aiOwnModelClaimed.set(true) }
+        runBlocking { dataStore.aiGemmaFilesDeleted.set(true) }
     }
 
     @AfterTest
@@ -59,6 +59,7 @@ class LocalModelsTest {
     private fun TestScope.models(
         health: ModelHealthStore = health(),
         runsLocalModels: Boolean = true,
+        moveSettings: suspend () -> Unit = {},
         nanoReady: suspend () -> Boolean = { false },
     ) = LocalModels(
         modelsDir = modelsDir,
@@ -68,6 +69,8 @@ class LocalModelsTest {
         notices = notices,
         // Virtual time runs ahead while files are read, so a real idle limit would unload at random
         runner = LocalModelRunner(runtime, backgroundScope, idle = Duration.INFINITE).apply { setBackground(false) },
+        oldFiles = ModelFileMigration(modelsDir, cacheDir, dataStore, notices, runsLocalModels),
+        moveSettings = moveSettings,
         nanoReady = nanoReady,
         runsLocalModels = runsLocalModels,
     )
@@ -77,6 +80,8 @@ class LocalModelsTest {
         setLastModified(modified)
     }
 
+    private suspend fun putOwn(name: String) = put(name).also { dataStore.aiOwnModelFile.set(name) }
+
     /** The file of a finished download. */
     private fun putDownload(id: AiModelId) = File(modelsDir, "catalog/${ModelCatalog.spec(id)!!.fileName}").apply {
         parentFile.mkdirs()
@@ -85,7 +90,7 @@ class LocalModelsTest {
 
     private suspend fun install(id: AiModelId, mode: RunMode = startingHealth(id).mode): File {
         health().passed(id, mode)
-        return if (ModelCatalog.spec(id) != null) putDownload(id) else put("my-model.litertlm")
+        return if (ModelCatalog.spec(id) != null) putDownload(id) else putOwn("my-model.litertlm")
     }
 
     private suspend fun pick(id: AiModelId?) = dataStore.aiModel.set(id?.name.orEmpty())
@@ -166,57 +171,20 @@ class LocalModelsTest {
     }
 
     @Test
-    fun `file imported before this version is the own model`() = runTest {
-        put("old.litertlm", modified = 1_000)
-        val newest = put("new.litertlm", modified = 3_000)
-        put("newer.bin", modified = 4_000)
-        File(modelsDir, ".import").mkdirs()
-        File(modelsDir, ".import/half.litertlm").writeText("x")
-
-        assertEquals(listOf(InstalledModel(AiModelId.Own, newest, RunMode.Slow)), models().ready())
-    }
-
-    @Test
-    fun `stored own file name wins over a newer file`() = runTest {
+    fun `only the stored own file counts`() = runTest {
         val own = put("mine.litertlm", modified = 1_000)
         put("other.litertlm", modified = 3_000)
+        assertEquals(emptyList(), models().ready())
         dataStore.aiOwnModelFile.set("mine.litertlm")
-        assertEquals(own, models().active()?.file)
-    }
-
-    private suspend fun updateFromOldVersion() = dataStore.aiOwnModelClaimed.set(false)
-
-    @Test
-    fun `old file with an offered model's name keeps answering after an update`() = runTest {
-        updateFromOldVersion()
-        put("older.litertlm", modified = 1_000)
-        val file = put(ModelCatalog.qwen3Light.fileName, modified = 2_000)
-        val expected = listOf(InstalledModel(AiModelId.Own, file, RunMode.Slow))
-        val models = models()
-
-        assertEquals(listOf("ok"), models.ask())
-        assertEquals(expected, models.ready())
-        assertEquals(file, models.fileOf(AiModelId.Own))
-        assertNull(models.fileOf(AiModelId.Qwen3Light))
-
-        put("newer.litertlm", modified = 3_000)
-        assertEquals(expected, models().ready())
-    }
-
-    @Test
-    fun `download is never taken for the user's file`() = runTest {
-        updateFromOldVersion()
-        val file = putDownload(AiModelId.Qwen3)
-        val models = models()
-        assertEquals(emptyList(), models.ready())
-        assertNull(models.fileOf(AiModelId.Own))
-        assertEquals(file, models.fileOf(AiModelId.Qwen3))
+        assertEquals(listOf(InstalledModel(AiModelId.Own, own, RunMode.Slow)), models().ready())
+        dataStore.aiOwnModelFile.set("gone.litertlm")
+        assertNull(models().fileOf(AiModelId.Own))
     }
 
     @Test
     fun `own file and download with the same name are two models`() = runTest {
         val download = install(AiModelId.Qwen3Light)
-        val own = put(download.name)
+        val own = putOwn(download.name)
         val cache = File(cacheDir, "catalog/${own.name}.xnnpack_cache").apply { parentFile.mkdirs(); writeText("x") }
         val models = models()
         assertEquals(listOf(download, own), models.ready().map { it.file })
@@ -580,6 +548,42 @@ class LocalModelsTest {
     }
 
     // Starting
+
+    @Test
+    fun `whoever calls first, settings move before files and files before the crash is counted`() = runTest {
+        dataStore.aiGemmaFilesDeleted.set(false)
+        put("mine.litertlm")
+        crashed(AiModelId.Own, RunMode.Slow)
+        val models = models(moveSettings = {
+            assertEquals("", dataStore.aiOwnModelFile.get())
+            // As a restored backup would leave it
+            dataStore.aiEnginePreference.set("Gemma")
+        })
+
+        assertEquals(emptyList(), models.ready())
+
+        assertEquals("mine.litertlm", dataStore.aiOwnModelFile.get())
+        assertEquals("Automatic", dataStore.aiEnginePreference.get())
+        // Moved off the own file, because the crash turned it off
+        assertEquals("", picked())
+    }
+
+    @Test
+    fun `calls made while settings move wait for it`() = runTest {
+        val settings = CompletableDeferred<Unit>()
+        val models = models(moveSettings = { settings.await() })
+        val callers = List(2) { launch { models.active() } }
+        testScheduler.runCurrent()
+        assertTrue(callers.all { it.isActive })
+        settings.complete(Unit)
+        callers.forEach { it.join() }
+    }
+
+    @Test
+    fun `failing move of settings doesn't take AI down`() = runTest {
+        install(AiModelId.Own)
+        assertEquals(listOf("ok"), models(moveSettings = { error("disk full") }).ask())
+    }
 
     @Test
     fun `turned off model hands over and the notice names the new one`() = runTest {

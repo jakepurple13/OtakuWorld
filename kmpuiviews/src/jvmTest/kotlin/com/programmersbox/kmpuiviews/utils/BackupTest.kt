@@ -6,6 +6,7 @@ import com.programmersbox.datastore.encrypted.EncryptedDataStoreFactory
 import com.programmersbox.datastore.encrypted.EncryptedDataStoreHandling
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.testing.FakeExceptionDao
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
@@ -36,7 +37,7 @@ class BackupTest {
         // Uses a real Zipper with no registered processors and a bogus path to force failure.
         val exceptionDao = FakeExceptionDao()
         val zipper = Zipper(backupProcessors = emptyList())
-        val backup = Backup(exceptionDao, zipper, migration(createTestDataStoreHandling()))
+        val backup = Backup(exceptionDao, zipper, migration(createTestDataStoreHandling()), null)
         val badFile = PlatformFile("/nonexistent/path/backup.zip")
 
         assertFailsWith<Exception> {
@@ -49,13 +50,16 @@ class BackupTest {
     fun `restoreBackup moves old ai settings, even when the restore fails`() = runBlocking {
         val dataStore = createTestDataStoreHandling()
         dataStore.dailyOverviewEngine.set("Template")
-        val backup = Backup(FakeExceptionDao(), Zipper(backupProcessors = emptyList()), migration(dataStore))
+        // Later than the settings
+        val modelChoice = ModelChoiceMigration { dataStore.aiModel.set("after ${dataStore.dailyOverviewEngine.get()}") }
+        val backup = Backup(FakeExceptionDao(), Zipper(backupProcessors = emptyList()), migration(dataStore), modelChoice)
 
         assertFailsWith<Exception> {
             backup.restoreBackup(PlatformFile("/nonexistent/path/backup.zip"), setOf("a.json")) { }
         }
 
         assertEquals("Automatic", dataStore.dailyOverviewEngine.get())
+        assertEquals("after Automatic", dataStore.aiModel.get())
     }
 
     @Test
@@ -72,7 +76,7 @@ class BackupTest {
                 return ProcessorResult(successCount = 1)
             }
         }
-        val backup = Backup(FakeExceptionDao(), Zipper(backupProcessors = listOf(processor)), migration(dataStore))
+        val backup = Backup(FakeExceptionDao(), Zipper(backupProcessors = listOf(processor)), migration(dataStore), null)
         val file = PlatformFile(Files.createTempFile("backup", ".zip").toString())
         backup.createBackup(file, setOf("a.json")) { }
 

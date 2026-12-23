@@ -756,6 +756,7 @@
     <string name="ai_writing_tools">AI writing tools</string>
     <string name="ai_settings_title">AI</string>
     <string name="ai_notice_provider_removed">Cloud AI was removed. Pick an on-device model to keep AI summaries.</string>
+    <string name="ai_notice_gemma_removed">Gemma was removed because it was too heavy for most phones. Pick a new model to keep using AI.</string>
     <string name="ai_notice_check_crashed">%1$s closed the app while it was being tested. You can test slower mode.</string>
     <string name="ai_notice_now_slower">%1$s closed the app. It will use slower mode from now on.</string>
     <string name="ai_notice_turned_off">%1$s was turned off because it closed the app.</string>
