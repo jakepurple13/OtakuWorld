@@ -9,7 +9,8 @@ Desktop apps don't use model files. They use [Ollama](ollama.md).
 
 Start with the model the app marks **Recommended**. It depends on your phone:
 
-- **Your phone has Gemini Nano:** use it. It's already in use and there's nothing to download.
+- **Your phone has Gemini Nano:** use it. You don't download anything yourself, but Android may
+  still be downloading it. The AI page tells you.
 - **8 GB of memory or more:** **Qwen3**.
 - **Less than 8 GB:** **Qwen3 Light**.
 - **Less than 4 GB:** **Qwen3 Light**, but the app warns **May not run on this phone**. You can
@@ -24,8 +25,8 @@ The 8 GB line is an estimate from tests on one phone.
 | Qwen3 Light | 343 MB   | About 1.6 GB         | Fast grammar fixes        | Following exact instructions |
 
 For now, Qwen3 and Qwen3 Light don't write the update summary on the Notifications screen, and the
-daily overview shows only numbers with them. The app keeps both off until a model passes a fact
-check. Gemini Nano and your own model file aren't held back this way.
+daily overview shows only numbers with them. We keep both off until a model passes our own fact
+tests. Gemini Nano and your own model file aren't held back this way.
 
 ### Test results
 
@@ -75,9 +76,15 @@ Qwen3 starts in fast mode, which uses the phone's graphics chip. Slower mode use
 instead: answers take longer. Qwen3 Light and your own file always use slower mode.
 
 If a model closes the app, the app tells you the next time you open it, and AI doesn't start again
-until you tap. A model that crashed in fast mode uses slower mode (**Try fast mode again** switches
-back). One that crashes in slower mode is turned off, and the app switches to another ready model
-if you have one. **Try again anyway** turns it back on.
+until you tap.
+
+- **Qwen3 closed the app while being checked after a download:** the app doesn't switch models by
+  itself. The AI page offers **Test slower mode**.
+- **A model crashed in fast mode later:** it uses slower mode from now on. **Try fast mode again**
+  switches back.
+- **A model crashed in slower mode:** it's turned off. If it was the model in use and another one
+  is ready, the app switches to that one. **Try again anyway** turns it back on. An app update also
+  gives it another chance.
 
 ## Updating from an older version
 
@@ -86,6 +93,7 @@ On Android, the first start after the update:
 - **Deletes Gemma model files** (files whose name starts with "gemma"). Gemma was too heavy for
   most phones. You can add a Gemma file again as your own model.
 - Keeps another model file you imported, as **Your own model**. If you had several, it keeps one.
+  32-bit phones can't run model files, so there it's listed as unused instead.
 - Lists any other model files as **Unused model files**, with their size and a **Remove** button.
 
 The AI model choice isn't part of a backup. Pick it again after you restore on a new phone.

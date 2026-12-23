@@ -26,7 +26,9 @@ own device. The setup is the same for every app:
 === "Android"
 
     Phones with Gemini Nano (such as recent Pixels) need nothing. On other phones, download an
-    [AI model file](../tools/model-files.md) in **Settings › Integrations › AI**.
+    [AI model file](../tools/model-files.md), or add your own, in **Settings › Integrations › AI**.
+
+    Update summaries need Gemini Nano or your own model file for now.
 
 === "Desktop"
 

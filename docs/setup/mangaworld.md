@@ -63,8 +63,11 @@ TL;DR summaries, note writing tools, mood suggestions, and update summaries use 
 your own device. The setup is the same for every app:
 
 - **Android:** phones with Gemini Nano need nothing. Other phones need an
-  [AI model file](../tools/model-files.md), downloaded in **Settings › Integrations › AI**.
+  [AI model file](../tools/model-files.md): download one, or add your own, in
+  **Settings › Integrations › AI**.
 - **Desktop:** install [Ollama](../tools/ollama.md).
+
+On Android, update summaries need Gemini Nano or your own model file for now.
 
 See [On-device AI](../ai.md) for more.
 

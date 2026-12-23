@@ -8,6 +8,9 @@ service.
   Qwen3 or Qwen3 Light, or add your own model file, in **Settings › Integrations › AI**.
 - **Desktop:** uses Ollama. Install it, then pick a model in **Settings › Integrations › AI**.
 
+On Android, update summaries and the daily overview's AI text need Gemini Nano or your own model
+file for now. Qwen3 and Qwen3 Light don't write them.
+
 If no AI is set up, the AI buttons simply don't appear. You can turn every AI feature off in
 **Settings › Integrations › AI**.
 
