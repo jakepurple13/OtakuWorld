@@ -92,10 +92,13 @@ The 8 GB line is an estimate from one phone.
 
 ### Picker
 
-It replaces the Engine card on Settings › Integrations › AI. The feature switches below it do not change.
+Approved mockup of the whole page: https://claude.ai/artifact/QLPvzHJ4QrtN9GaVfbAbfX
+
+It replaces the Engine card on Settings › Integrations › AI. The feature switches below it stay the same, but are dimmed
+until a model is ready. The "Summary engine" row under Daily overview goes away.
 
 - Tiles: Gemini Nano (only on phones that have it), Qwen3, Qwen3 Light, Your own model. Each shows its name,
-  size and state. Four tiles wrap to two rows of two; three tiles also wrap when names would not fit.
+  size and state. Tiles sit two per row. With three tiles, "Your own model" takes the full width of the second row.
 - Tapping a tile selects it for viewing only. The details panel shows type, download size, memory while
   running, what it is good and weak at, and its actions.
 - Actions by state: Download or Choose file; progress with Cancel; checking; Use this model, Try it, Remove
