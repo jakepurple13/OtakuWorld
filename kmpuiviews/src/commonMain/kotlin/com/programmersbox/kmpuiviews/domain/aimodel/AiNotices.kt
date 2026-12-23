@@ -14,6 +14,30 @@ sealed interface AiNotice {
     @Serializable
     @SerialName("ProviderRemoved")
     data object ProviderRemoved : AiNotice
+
+    /** Closed the app in fast mode during its first check. */
+    @Serializable
+    @SerialName("CheckCrashed")
+    data class CheckCrashed(val id: AiModelId) : AiNotice
+
+    /** Closed the app in fast mode, so it runs in slower mode from now on. */
+    @Serializable
+    @SerialName("NowSlower")
+    data class NowSlower(val id: AiModelId) : AiNotice
+
+    /** Closed the app in slower mode. [switchedTo] is the model that took over, if any. */
+    @Serializable
+    @SerialName("TurnedOff")
+    data class TurnedOff(val id: AiModelId, val switchedTo: AiModelId?) : AiNotice
+
+    @Serializable
+    @SerialName("OwnFileCrashed")
+    data object OwnFileCrashed : AiNotice
+
+    /** The phone ran out of memory twice while using AI. */
+    @Serializable
+    @SerialName("TryLight")
+    data object TryLight : AiNotice
 }
 
 /** Stored as a string set, which the settings backup leaves out, so a restore can't bring old messages back. */

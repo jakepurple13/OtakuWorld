@@ -756,6 +756,15 @@
     <string name="ai_writing_tools">AI writing tools</string>
     <string name="ai_settings_title">AI</string>
     <string name="ai_notice_provider_removed">Cloud AI was removed. Pick an on-device model to keep AI summaries.</string>
+    <string name="ai_notice_check_crashed">%1$s closed the app while it was being tested. You can test slower mode.</string>
+    <string name="ai_notice_now_slower">%1$s closed the app. It will use slower mode from now on.</string>
+    <string name="ai_notice_turned_off">%1$s was turned off because it closed the app.</string>
+    <string name="ai_notice_turned_off_switched">%1$s was turned off because it closed the app. Switched to %2$s.</string>
+    <string name="ai_notice_own_file_crashed">That model file closed the app, so it wasn’t added.</string>
+    <string name="ai_notice_try_light">Your phone ran out of memory twice while using AI. Qwen3 Light needs less.</string>
+    <string name="ai_model_qwen3">Qwen3</string>
+    <string name="ai_model_qwen3_light">Qwen3 Light</string>
+    <string name="ai_model_own">Your own model</string>
     <string name="ai_notice_open_settings">Open AI settings</string>
     <string name="ai_settings_master">Use AI features</string>
     <string name="ai_settings_master_desc">Off hides every AI button and card</string>
