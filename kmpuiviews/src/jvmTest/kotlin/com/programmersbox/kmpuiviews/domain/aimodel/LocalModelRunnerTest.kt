@@ -25,7 +25,8 @@ class LocalModelRunnerTest {
     private val b = File("b")
     private val runtime = FakeRuntime()
 
-    private fun TestScope.runner() = LocalModelRunner(runtime, backgroundScope)
+    /** A runner in an app that is on screen. */
+    private fun TestScope.runner() = LocalModelRunner(runtime, backgroundScope).apply { setBackground(false) }
 
     private fun LocalModelRunner.ask(file: File = a, fast: Boolean = false, onSlowFallback: suspend () -> Unit = {}) =
         generate(file, fast, "system", "user", onSlowFallback)
@@ -218,6 +219,13 @@ class LocalModelRunnerTest {
         val runner = runner()
         runner.setBackground(true)
         runner.ask().toList()
+        assertEquals(listOf("open a", "close a"), runtime.events)
+    }
+
+    @Test
+    fun `a runner that was never told anything unloads right after its answer`() = runTest {
+        val runner = LocalModelRunner(runtime, backgroundScope)
+        assertEquals(listOf("Hel", "lo"), runner.ask().toList())
         assertEquals(listOf("open a", "close a"), runtime.events)
     }
 

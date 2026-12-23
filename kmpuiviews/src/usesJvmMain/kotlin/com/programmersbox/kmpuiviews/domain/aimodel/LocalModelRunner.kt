@@ -22,6 +22,7 @@ import kotlin.time.Duration.Companion.seconds
 /**
  * Runs one answer at a time and keeps the loaded model for [idle] after the last one. Loading takes
  * seconds and holds one to two GB, so the model also goes when the app does or when an answer didn't finish.
+ * Counts as in the background until [setBackground] says otherwise.
  */
 class LocalModelRunner(
     private val runtime: LlmRuntime,
@@ -35,8 +36,9 @@ class LocalModelRunner(
     private var loaded: Loaded? = null
     private var idleTimer: Job? = null
 
+    // True until told otherwise: a process started for background work gets no lifecycle call.
     @Volatile
-    private var inBackground = false
+    private var inBackground = true
 
     /**
      * Answers with [file], loading it first if needed. When [fast] mode fails before its first text, slower

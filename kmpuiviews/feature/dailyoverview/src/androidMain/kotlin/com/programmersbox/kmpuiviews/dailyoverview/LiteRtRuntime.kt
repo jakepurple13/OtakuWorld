@@ -11,6 +11,7 @@ import com.google.ai.edge.litertlm.MessageCallback
 import com.google.ai.edge.litertlm.ThinkingConfig
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmSession
+import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
@@ -26,6 +27,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.util.concurrent.Executors
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /** Runs `.litertlm` files through LiteRT-LM. One thread makes every engine call. */
 class LiteRtRuntime(private val context: Context) : LlmRuntime {
@@ -88,9 +91,15 @@ class LiteRtRuntime(private val context: Context) : LlmRuntime {
                 } catch (e: CancellationException) {
                     withContext(NonCancellable) {
                         // A cancel sent before the model has started is lost, so repeat it.
+                        val cancelled = TimeSource.Monotonic.markNow()
+                        var warned = false
                         while (!ended.isCompleted) {
                             conversation.cancelProcess()
                             withTimeoutOrNull(100.milliseconds) { ended.join() }
+                            if (!warned && !ended.isCompleted && cancelled.elapsedNow() > 5.seconds) {
+                                warned = true
+                                OtakuLogger.w("LiteRtRuntime", "The model is still replying 5 seconds after it was cancelled")
+                            }
                         }
                     }
                     throw e
