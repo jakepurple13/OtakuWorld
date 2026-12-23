@@ -7,6 +7,8 @@ import com.programmersbox.sharedcomponents.backup.BackupDataSummary
 import com.programmersbox.sharedcomponents.backup.BackupUiInfo
 import com.programmersbox.sharedcomponents.backup.ItemResult
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlin.time.measureTime
 
@@ -37,11 +39,16 @@ class Backup(
         selectedListIds: Set<String>? = null,
         onItemComplete: suspend (ItemResult) -> Unit,
     ): List<ItemResult> =
-        runCatching { zipper.readZip(document, selectedKeys, selectedListIds, onItemComplete) }
-            .logFailureToDatabase()
-            // An old backup writes the old AI settings and API key back, even when it fails part way
-            .also { runCatching { aiSettingsMigration.run() }.logFailureToDatabase() }
-            .getOrThrow()
+        try {
+            runCatching { zipper.readZip(document, selectedKeys, selectedListIds, onItemComplete) }
+                .logFailureToDatabase()
+                .getOrThrow()
+        } finally {
+            // An old backup writes the old AI settings and API key back, even when it fails or is cancelled part way
+            withContext(NonCancellable) {
+                runCatching { aiSettingsMigration.run() }.logFailureToDatabase()
+            }
+        }
 
     suspend fun peekBackup(document: PlatformFile, uiInfos: List<BackupUiInfo>): Map<String, BackupDataSummary> =
         runCatching { zipper.peekZip(document, uiInfos) }

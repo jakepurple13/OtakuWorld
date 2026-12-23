@@ -19,19 +19,23 @@ fun AiNoticeEffect() {
     val notifier = koinInject<InAppNotifier>()
     val navActions = koinInject<NavigationActions>()
     LaunchedEffect(notices) {
-        notices.pending.collect { pending ->
-            pending.forEach { notice ->
-                notifier.info(
-                    title = getString(
-                        when (notice) {
-                            AiNotice.ProviderRemoved -> Res.string.ai_notice_provider_removed
-                        }
-                    ),
-                    action = getString(Res.string.ai_notice_open_settings),
-                    key = "ai-notice",
-                ) { navActions.navigate(Screen.Settings.Ai) }
-                notices.shown(notice)
-            }
+        showAiNotices(notices, notifier) { navActions.navigate(Screen.Settings.Ai) }
+    }
+}
+
+internal suspend fun showAiNotices(notices: AiNotices, notifier: InAppNotifier, openSettings: () -> Unit) {
+    notices.pending.collect { pending ->
+        pending.forEach { notice ->
+            notifier.info(
+                title = getString(
+                    when (notice) {
+                        AiNotice.ProviderRemoved -> Res.string.ai_notice_provider_removed
+                    }
+                ),
+                action = getString(Res.string.ai_notice_open_settings),
+                key = "ai-notice",
+            ) { openSettings() }
+            notices.shown(notice)
         }
     }
 }

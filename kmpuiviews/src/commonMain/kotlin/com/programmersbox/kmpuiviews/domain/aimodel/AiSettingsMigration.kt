@@ -17,7 +17,8 @@ import kotlinx.coroutines.sync.withLock
  */
 class AiSettingsMigration(
     private val dataStore: DataStoreHandling,
-    private val encrypted: EncryptedDataStoreHandling,
+    /** Looked up only when needed: opening it throws when its key is gone, e.g. restored to a new phone. */
+    private val encrypted: () -> EncryptedDataStoreHandling,
     private val aiSettings: AiSettings,
     private val notices: AiNotices,
 ) {
@@ -52,11 +53,22 @@ class AiSettingsMigration(
             }
             dataStore.dailyOverviewEngine.set(AUTOMATIC)
         }
-        encrypted.dataStore.edit { it.remove(API_KEY) }
+        deleteApiKey()
     }
 
-    private companion object {
-        const val AUTOMATIC = "Automatic"
+    /** A failure here must not hold up the settings. The next start or restore tries again. */
+    private suspend fun deleteApiKey() {
+        try {
+            encrypted().dataStore.edit { it.remove(API_KEY) }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            e.printStackTrace()
+        }
+    }
+
+    internal companion object {
+        private const val AUTOMATIC = "Automatic"
         val API_KEY = stringPreferencesKey("koogApiKey")
     }
 }

@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.utils
 
+import androidx.datastore.preferences.core.edit
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.encrypted.EncryptedDataStoreFactory
 import com.programmersbox.datastore.encrypted.EncryptedDataStoreHandling
@@ -8,14 +9,27 @@ import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.testing.FakeExceptionDao
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
+import com.programmersbox.sharedtools.BackupProcessor
+import com.programmersbox.sharedtools.ProcessorResult
 import io.github.vinceglb.filekit.PlatformFile
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import okio.BufferedSink
+import okio.BufferedSource
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class BackupTest {
+    private val encrypted = EncryptedDataStoreHandling(
+        EncryptedDataStoreFactory(Files.createTempDirectory("backup").toString())
+    )
 
     @Test
     fun `createBackup rethrows and logs on zipper failure`() = runBlocking {
@@ -44,9 +58,39 @@ class BackupTest {
         assertEquals("Automatic", dataStore.dailyOverviewEngine.get())
     }
 
+    @Test
+    fun `a cancelled restore still moves old ai settings`() = runBlocking {
+        val dataStore = createTestDataStoreHandling()
+        val apiKey = AiSettingsMigration.API_KEY
+        val processor = object : BackupProcessor() {
+            override val fileName = "a.json"
+            override suspend fun backup(sink: BufferedSink) = ProcessorResult(successCount = 1)
+            override suspend fun restore(json: String, bufferedSource: BufferedSource): ProcessorResult {
+                // What an old backup writes back
+                dataStore.dailyOverviewEngine.set("Template")
+                encrypted.dataStore.edit { it[apiKey] = "secret" }
+                return ProcessorResult(successCount = 1)
+            }
+        }
+        val backup = Backup(FakeExceptionDao(), Zipper(backupProcessors = listOf(processor)), migration(dataStore))
+        val file = PlatformFile(Files.createTempFile("backup", ".zip").toString())
+        backup.createBackup(file, setOf("a.json")) { }
+
+        launch {
+            val restore = currentCoroutineContext().job
+            backup.restoreBackup(file, setOf("a.json")) {
+                restore.cancel()
+                yield()
+            }
+        }.join()
+
+        assertEquals("Automatic", dataStore.dailyOverviewEngine.get())
+        assertNull(encrypted.dataStore.data.first()[apiKey])
+    }
+
     private fun migration(dataStore: DataStoreHandling) = AiSettingsMigration(
         dataStore,
-        EncryptedDataStoreHandling(EncryptedDataStoreFactory(Files.createTempDirectory("backup").toString())),
+        { encrypted },
         DataStoreAiSettings(dataStore),
         AiNotices(dataStore),
     )

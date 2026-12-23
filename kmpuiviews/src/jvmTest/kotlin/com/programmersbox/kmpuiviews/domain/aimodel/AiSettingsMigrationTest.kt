@@ -24,7 +24,7 @@ class AiSettingsMigrationTest {
     )
     private val aiSettings = DataStoreAiSettings(dataStore)
     private val notices = AiNotices(dataStore)
-    private val migration = AiSettingsMigration(dataStore, encrypted, aiSettings, notices)
+    private val migration = AiSettingsMigration(dataStore, { encrypted }, aiSettings, notices)
     private val apiKey = stringPreferencesKey("koogApiKey")
 
     @BeforeTest
@@ -100,6 +100,31 @@ class AiSettingsMigrationTest {
         val gated = DataStoreAiSettings(dataStore) { migration.ensureRun() }
 
         assertTrue(AiToggle.DailyOverview in gated.disabled.first())
+    }
+
+    @Test
+    fun `a store that can't be opened doesn't hold up the settings`() = runBlocking {
+        var broken = true
+        val migration = AiSettingsMigration(
+            dataStore,
+            { if (broken) error("no keystore") else encrypted },
+            aiSettings,
+            notices,
+        )
+        encrypted.dataStore.edit { it[apiKey] = "secret" }
+        dataStore.dailyOverviewEngine.set("Template")
+
+        migration.run()
+        val gated = DataStoreAiSettings(dataStore) { migration.ensureRun() }
+        assertTrue(AiToggle.DailyOverview in gated.disabled.first())
+        aiSettings.setFeatureEnabled(AiToggle.DailyOverview, true)
+        migration.run()
+
+        assertTrue(AiToggle.DailyOverview !in aiSettings.disabled.first())
+        assertEquals("secret", storedKey())
+        broken = false
+        migration.run()
+        assertNull(storedKey())
     }
 
     @Test

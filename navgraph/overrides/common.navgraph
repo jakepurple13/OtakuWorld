@@ -31,8 +31,6 @@ file BrowsePane.kt -> ExtensionListScreen
 file InstalledPane.kt -> ExtensionListScreen
 file ExtensionDetailSheet.kt -> ExtensionListScreen
 
-# ---- Callback wiring the scan can't follow ----
-
 # ---- Not navigation ----
 # The Navigation map's own "Open" button can go anywhere.
 ignore navmap/NavMapScreen.kt

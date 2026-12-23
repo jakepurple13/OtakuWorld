@@ -22,9 +22,9 @@ class AiNotices(private val dataStore: DataStoreHandling) {
         .map { stored -> stored.mapNotNull { runCatching { Json.decodeFromString<AiNotice>(it) }.getOrNull() } }
         .distinctUntilChanged()
 
-    suspend fun add(n: AiNotice) = dataStore.aiNotices.set(dataStore.aiNotices.get() + encode(n))
+    suspend fun add(n: AiNotice) = dataStore.aiNotices.update { it + encode(n) }
 
-    suspend fun shown(n: AiNotice) = dataStore.aiNotices.set(dataStore.aiNotices.get() - encode(n))
+    suspend fun shown(n: AiNotice) = dataStore.aiNotices.update { it - encode(n) }
 
     private fun encode(n: AiNotice) = Json.encodeToString<AiNotice>(n)
 }

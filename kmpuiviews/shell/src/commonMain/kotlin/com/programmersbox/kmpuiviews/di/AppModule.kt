@@ -119,7 +119,10 @@ val appModule = module {
         DataStoreAiSettings(get()) { scope.get<AiSettingsMigration>().ensureRun() }
     }
     singleOf(::AiNotices)
-    singleOf(::AiSettingsMigration)
+    single {
+        val scope = this
+        AiSettingsMigration(get(), { scope.get<EncryptedDataStoreHandling>() }, get(), get())
+    }
     singleOf(::UpdateSummaryCache)
     singleOf(::MoodRepository)
     singleOf(::ListMoodRepository)
