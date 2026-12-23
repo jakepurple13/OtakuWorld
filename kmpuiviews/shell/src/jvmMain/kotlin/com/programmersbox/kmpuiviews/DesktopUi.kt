@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews
 
 import androidx.compose.foundation.layout.Box
+import com.programmersbox.favoritesdatabase.DatabaseBuilder
 import java.util.logging.Logger
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
@@ -184,6 +185,7 @@ import org.koin.dsl.navigation3.navigation
 import org.koin.dsl.module
 import com.programmersbox.telemetry.noOpTelemetryModule
 import com.programmersbox.kmpuiviews.telemetry.TelemetryController
+import com.programmersbox.kmpuiviews.utils.deleteSavedRecommendations
 import java.io.File
 import kotlin.system.exitProcess
 
@@ -338,6 +340,8 @@ private fun NucleusApplicationScope.InternalDesktopUi(
             val telemetryController = koinInject<TelemetryController>()
             val aiSettingsMigration = koinInject<AiSettingsMigration>()
             LaunchedEffect(Unit) { aiSettingsMigration.ensureRun() }
+            val databaseBuilder = koinInject<DatabaseBuilder>()
+            LaunchedEffect(Unit) { deleteSavedRecommendations(databaseBuilder) }
             LaunchedEffect(Unit) {
                 setupRepository.setup(this)
                 telemetryController.start(this)

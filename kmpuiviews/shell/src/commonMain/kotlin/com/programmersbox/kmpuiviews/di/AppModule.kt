@@ -63,7 +63,6 @@ import com.programmersbox.kmpuiviews.utils.backupproccesor.NewSettingsBackupProc
 import com.programmersbox.kmpuiviews.utils.backupproccesor.NotesBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.NotificationsBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.RecentlyViewedBackupProcessor
-import com.programmersbox.kmpuiviews.utils.backupproccesor.RecommendationsBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.SkippedUpdateSourcesBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.SourceOrderBackupProcessor
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
@@ -207,7 +206,6 @@ private fun Module.backupProcessors() {
     backupProcessorWithUiInfo("notifications", ::NotificationsBackupProcessor)
     backupProcessorWithUiInfo("sourceOrder", ::SourceOrderBackupProcessor)
     backupProcessorWithUiInfo("notes", ::NotesBackupProcessor)
-    backupProcessorWithUiInfo("recommendations", ::RecommendationsBackupProcessor)
     backupProcessorWithUiInfo("dictionary", ::DictionaryBackupProcessor)
     backupProcessorWithUiInfo("activity", ::ActivityBackupProcessor)
     backupProcessorWithUiInfo("recentlyViewed", ::RecentlyViewedBackupProcessor)

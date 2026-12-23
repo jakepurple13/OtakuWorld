@@ -13,7 +13,6 @@ import com.programmersbox.favoritesdatabase.HistoryDatabase
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.ListDatabase
 import com.programmersbox.favoritesdatabase.NotesDatabase
-import com.programmersbox.favoritesdatabase.RecommendationDatabase
 import com.programmersbox.favoritesdatabase.SettingsDatabase
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.testing.FakeAuthManager
@@ -37,7 +36,6 @@ class AccountInfoViewModelTest {
     private lateinit var historyDatabase: HistoryDatabase
     private lateinit var blurHashDatabase: BlurHashDatabase
     private lateinit var heatMapDatabase: HeatMapDatabase
-    private lateinit var recommendationDatabase: RecommendationDatabase
     private lateinit var exceptionDatabase: ExceptionDatabase
     private lateinit var bookmarkDatabase: BookmarkDatabase
     private lateinit var notesDatabase: NotesDatabase
@@ -90,9 +88,6 @@ class AccountInfoViewModelTest {
         heatMapDatabase = tempDatabase("account-info-heatmap-test") {
             Room.databaseBuilder<HeatMapDatabase>(name = it).setDriver(BundledSQLiteDriver()).build()
         }
-        recommendationDatabase = tempDatabase("account-info-recommendation-test") {
-            Room.databaseBuilder<RecommendationDatabase>(name = it).setDriver(BundledSQLiteDriver()).build()
-        }
         exceptionDatabase = tempDatabase("account-info-exception-test") {
             Room.databaseBuilder<ExceptionDatabase>(name = it).setDriver(BundledSQLiteDriver()).build()
         }
@@ -120,7 +115,6 @@ class AccountInfoViewModelTest {
         historyDatabase.close()
         blurHashDatabase.close()
         heatMapDatabase.close()
-        recommendationDatabase.close()
         exceptionDatabase.close()
         bookmarkDatabase.close()
         notesDatabase.close()

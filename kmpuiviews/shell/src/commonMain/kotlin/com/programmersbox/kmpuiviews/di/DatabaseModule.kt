@@ -19,8 +19,6 @@ import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.favoritesdatabase.NotesDatabase
 import com.programmersbox.favoritesdatabase.DictionaryDao
 import com.programmersbox.favoritesdatabase.DictionaryDatabase
-import com.programmersbox.favoritesdatabase.RecommendationDao
-import com.programmersbox.favoritesdatabase.RecommendationDatabase
 import com.programmersbox.favoritesdatabase.SettingsDatabase
 import com.programmersbox.favoritesdatabase.WorkRunDao
 import com.programmersbox.favoritesdatabase.WorkRunDatabase
@@ -36,7 +34,6 @@ val databases: Module = module {
     single<HistoryDao> { HistoryDatabase.getInstance(get()).historyDao() }
     single<ListDatabase> { ListDatabase.getInstance(get()) }
     single<ListDao> { get<ListDatabase>().listDao() }
-    single<RecommendationDao> { RecommendationDatabase.getInstance(get()).recommendationDao() }
     single<HeatMapDao> { HeatMapDatabase.getInstance(get()).heatMapDao() }
     single<ExceptionDao> { ExceptionDatabase.getInstance(get()).exceptionDao() }
     single<WorkRunDao> { WorkRunDatabase.getInstance(get()).workRunDao() }

@@ -14,4 +14,10 @@ fun <T : RoomDatabase> createDatabase(builder: RoomDatabase.Builder<T>) = getRoo
 
 expect class DatabaseBuilder {
     inline fun <reified T : RoomDatabase> build(name: String): RoomDatabase.Builder<T>
+
+    /** Deletes a closed database from the folder [build] creates it in. Throws if a file is left. */
+    fun delete(name: String)
 }
+
+/** The exact files a database called [name] can leave behind. */
+internal fun databaseFiles(name: String) = listOf("", "-wal", "-shm", "-journal", ".lck").map { name + it }

@@ -3,7 +3,6 @@ package com.programmersbox.kmpuiviews.presentation.settings.accountinfo.accounts
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.favoritesdatabase.NotesDao
-import com.programmersbox.favoritesdatabase.RecommendationDao
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.sharedcomponents.stats.StatData
 import com.programmersbox.sharedcomponents.stats.StatisticsProvider
@@ -14,7 +13,6 @@ import kotlinx.coroutines.flow.map
 class DiscoveryStatisticsProvider(
     private val sourceRepository: SourceRepository,
     private val notesDao: NotesDao,
-    private val recommendationDao: RecommendationDao,
     private val historyDao: HistoryDao,
     private val listDao: ListDao,
 ) : StatisticsProvider() {
@@ -61,18 +59,6 @@ class DiscoveryStatisticsProvider(
                 )
             )
         },
-        recommendationDao
-            .getRecommendationCount()
-            .map {
-                listOf(
-                    StatData(
-                        id = "recommendations",
-                        label = "Saved Recommendations",
-                        description = "Suggested titles saved",
-                        value = it.toString(),
-                    )
-                )
-            },
         combine(
             listDao.getAllListsCount(),
             listDao.getAllListItemsCount()

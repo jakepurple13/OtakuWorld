@@ -34,6 +34,7 @@ import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.NotificationChannels
 import com.programmersbox.kmpuiviews.utils.NotificationGroups
 import com.programmersbox.kmpuiviews.utils.OtakuLogger
+import com.programmersbox.kmpuiviews.utils.deleteSavedRecommendations
 import com.programmersbox.kmpuiviews.utils.printLogs
 import com.programmersbox.kmpuiviews.widget.notification.NotificationWidget
 import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
@@ -97,6 +98,7 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
         get<TelemetryController>().start(GlobalScope)
 
         GlobalScope.launch(Dispatchers.IO) { get<AiSettingsMigration>().ensureRun() }
+        GlobalScope.launch { deleteSavedRecommendations(get()) }
 
         get<WorkRunWatcher>().start(GlobalScope)
 
