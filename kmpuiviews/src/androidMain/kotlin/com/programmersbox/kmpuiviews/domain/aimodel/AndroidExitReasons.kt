@@ -13,13 +13,14 @@ class AndroidExitReasons(private val context: Context) : ExitReasons {
     override fun kindOf(pid: Int, sinceMillis: Long): ExitKind {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return ExitKind.Unknown
         return try {
-            context.getSystemService(ActivityManager::class.java)
+            val exits = context.getSystemService(ActivityManager::class.java)
                 .getHistoricalProcessExitReasons(null, pid, 0)
-                .filter { it.pid == pid && it.timestamp >= sinceMillis }
-                // Pids are reused, and the process that wrote the marker ended first.
-                .minByOrNull { it.timestamp }
-                ?.let(::kindOf)
-                ?: ExitKind.Unknown
+                .filter { it.pid == pid }
+            // Pids are reused, and the process that wrote the marker ended first.
+            val exit = exits.filter { it.timestamp >= sinceMillis }.minByOrNull { it.timestamp }
+                // The clock was moved back, so its record looks older than the marker.
+                ?: exits.maxByOrNull { it.timestamp }.takeIf { System.currentTimeMillis() < sinceMillis }
+            exit?.let(::kindOf) ?: ExitKind.Unknown
         } catch (e: RuntimeException) {
             // This runs at every start, so it must not become a crash of its own.
             e.printStackTrace()

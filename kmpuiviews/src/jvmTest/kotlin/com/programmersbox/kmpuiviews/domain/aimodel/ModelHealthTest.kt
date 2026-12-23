@@ -1,7 +1,12 @@
 package com.programmersbox.kmpuiviews.domain.aimodel
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.io.File
+import java.io.IOException
 import kotlin.concurrent.thread
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -37,10 +42,10 @@ class ModelHealthTest {
     )
 
     /** Runs one process that dies between begin and end. */
-    private suspend fun dieDuring(id: AiModelId, mode: RunMode, stage: Stage) {
+    private suspend fun dieDuring(id: AiModelId, mode: RunMode, stage: Stage, newFile: Boolean = false) {
         val store = start(ExitKind.Other)
         store.settle()
-        store.begin(id, mode, stage)
+        store.begin(id, mode, stage, newFile)
     }
 
     private fun ModelHealthStore.of(id: AiModelId) = changes.value[id] ?: startingHealth(id)
@@ -132,12 +137,35 @@ class ModelHealthTest {
     @Test
     fun `crash while checking an imported file keeps the old one`() = runBlocking {
         start().passed(AiModelId.Own, RunMode.Slow)
-        dieDuring(AiModelId.Own, RunMode.Slow, Stage.Check)
+        dieDuring(AiModelId.Own, RunMode.Slow, Stage.Check, newFile = true)
 
         val store = start()
         assertEquals(listOf<AiNotice>(AiNotice.OwnFileCrashed), store.settle())
         assertEquals(Health(checked = true, mode = RunMode.Slow), store.of(AiModelId.Own))
         assertTrue(store.waitsForTap.value)
+    }
+
+    @Test
+    fun `own file that crashes trying fast mode again goes back to slower mode`() = runBlocking {
+        val first = start()
+        first.passed(AiModelId.Own, RunMode.Slow)
+        first.tryFastAgain(AiModelId.Own)
+        dieDuring(AiModelId.Own, RunMode.Fast, Stage.Check)
+
+        val store = start()
+        assertEquals(listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Own)), store.settle())
+        assertEquals(Health(checked = true, mode = RunMode.Slow, checkCrashed = true), store.of(AiModelId.Own))
+    }
+
+    @Test
+    fun `turned off own file that crashes again stays turned off`() = runBlocking {
+        start().passed(AiModelId.Own, RunMode.Slow)
+        dieDuring(AiModelId.Own, RunMode.Slow, Stage.Use)
+        dieDuring(AiModelId.Own, RunMode.Slow, Stage.Check)
+
+        val store = start()
+        assertEquals(listOf<AiNotice>(AiNotice.TurnedOff(AiModelId.Own, null)), store.settle())
+        assertTrue(store.of(AiModelId.Own).turnedOff)
     }
 
     @Test
@@ -247,6 +275,13 @@ class ModelHealthTest {
 
         // Its marker still protects it
         assertEquals(listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Qwen3)), start().settle())
+    }
+
+    @Test
+    fun `a crash still counts when the next process gets the same pid`() = runBlocking {
+        start(pid = 42).begin(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
+
+        assertEquals(listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Qwen3)), start(pid = 42).settle())
     }
 
     @Test
@@ -369,10 +404,78 @@ class ModelHealthTest {
         assertEquals(RunMode.Slow, store.of(AiModelId.Qwen3).mode)
         assertTrue(marker.exists())
 
+        // Already reported in this process
+        store.userStarted()
+        assertEquals(emptyList(), store.settle())
+        assertFalse(store.waitsForTap.value)
+        assertTrue(marker.exists())
+
         blocker.parentFile.deleteRecursively()
         val next = start()
         assertEquals(listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Qwen3)), next.settle())
         assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `notices are stored before the marker goes`() = runBlocking {
+        dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
+        val stored = mutableListOf<AiNotice>()
+        val store = start()
+        val returned = store.settle {
+            assertTrue(marker.exists())
+            assertTrue(store.waitsForTap.value)
+            stored += it
+        }
+        assertEquals(listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Qwen3)), stored)
+        assertEquals<List<AiNotice>>(stored, returned)
+        assertFalse(marker.exists())
+
+        store.settle { error("nothing to store") }
+        Unit
+    }
+
+    @Test
+    fun `cancelling settle does not lose the notices`() = runBlocking {
+        dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
+        val stored = mutableListOf<AiNotice>()
+        val storing = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        val job = launch(Dispatchers.Default) {
+            start().settle {
+                storing.complete(Unit)
+                release.await()
+                stored += it
+            }
+        }
+        withTimeout(5_000) { storing.await() }
+        job.cancel()
+        release.complete(Unit)
+        job.join()
+
+        assertEquals(listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Qwen3)), stored)
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `notices that can't be stored come back at the next start`() = runBlocking {
+        dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
+        val expected = listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Qwen3))
+        assertEquals(expected, start().settle { throw IOException("disk full") })
+
+        val stored = mutableListOf<AiNotice>()
+        val next = start()
+        next.settle { stored += it }
+        assertEquals(expected, stored)
+        assertFalse(next.of(AiModelId.Qwen3).turnedOff)
+    }
+
+    @Test
+    fun `an answer that starts while notices are stored keeps its marker`() = runBlocking {
+        dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
+        val store = start()
+        store.settle { store.begin(AiModelId.Qwen3, RunMode.Slow, Stage.Use) }
+
+        assertEquals(listOf<AiNotice>(AiNotice.TurnedOff(AiModelId.Qwen3, null)), start().settle())
     }
 
     @Test

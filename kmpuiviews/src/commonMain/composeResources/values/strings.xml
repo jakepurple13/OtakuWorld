@@ -765,6 +765,7 @@
     <string name="ai_model_qwen3">Qwen3</string>
     <string name="ai_model_qwen3_light">Qwen3 Light</string>
     <string name="ai_model_own">Your own model</string>
+    <string name="ai_model_own_in_sentence">your own model</string>
     <string name="ai_notice_open_settings">Open AI settings</string>
     <string name="ai_settings_master">Use AI features</string>
     <string name="ai_settings_master_desc">Off hides every AI button and card</string>

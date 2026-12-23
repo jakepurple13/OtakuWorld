@@ -11,6 +11,7 @@ import org.jetbrains.compose.resources.getString
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.ai_model_own
+import otakuworld.kmpuiviews.generated.resources.ai_model_own_in_sentence
 import otakuworld.kmpuiviews.generated.resources.ai_model_qwen3
 import otakuworld.kmpuiviews.generated.resources.ai_model_qwen3_light
 import otakuworld.kmpuiviews.generated.resources.ai_notice_check_crashed
@@ -53,7 +54,8 @@ internal suspend fun AiNotice.text(): String = when (this) {
     is AiNotice.CheckCrashed -> getString(Res.string.ai_notice_check_crashed, id.displayName())
     is AiNotice.NowSlower -> getString(Res.string.ai_notice_now_slower, id.displayName())
     is AiNotice.TurnedOff -> switchedTo?.let {
-        getString(Res.string.ai_notice_turned_off_switched, id.displayName(), it.displayName())
+        val other = if (it == AiModelId.Own) getString(Res.string.ai_model_own_in_sentence) else it.displayName()
+        getString(Res.string.ai_notice_turned_off_switched, id.displayName(), other)
     } ?: getString(Res.string.ai_notice_turned_off, id.displayName())
     AiNotice.OwnFileCrashed -> getString(Res.string.ai_notice_own_file_crashed)
     AiNotice.TryLight -> getString(Res.string.ai_notice_try_light)

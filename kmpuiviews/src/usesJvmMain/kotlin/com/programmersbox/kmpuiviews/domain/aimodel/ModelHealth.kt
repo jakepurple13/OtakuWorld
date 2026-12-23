@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.domain.aimodel
 
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -11,6 +12,7 @@ import java.io.File
 import java.io.FileOutputStream
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.util.UUID
 
 /** [Check] is the test before a model may be used, [Use] is a real answer. */
 enum class Stage { Check, Use }
@@ -46,7 +48,16 @@ class ModelHealthStore(
     private val now: () -> Long,
 ) {
     @Serializable
-    private data class Attempt(val id: AiModelId, val mode: RunMode, val stage: Stage, val pid: Int, val startedAt: Long)
+    private data class Attempt(
+        val id: AiModelId,
+        val mode: RunMode,
+        val stage: Stage,
+        val newFile: Boolean,
+        val pid: Int,
+        /** [ModelHealthStore.run] of the process that wrote it. */
+        val run: String,
+        val startedAt: Long,
+    )
 
     @Serializable
     private data class Settled(val attempt: Attempt, val notices: List<AiNotice>)
@@ -67,6 +78,12 @@ class ModelHealthStore(
     private val lock = Any()
     private var saved: Saved? = null
 
+    // Tells this process's markers from older ones. A pid can come back after a reboot.
+    private val run = UUID.randomUUID().toString()
+
+    /** The marker this process already told the user about, in case it couldn't be deleted. */
+    private var reported: Attempt? = null
+
     private val _changes = MutableStateFlow<Map<AiModelId, Health>>(emptyMap())
 
     /** Only models that something is known about. Empty until [settle]. */
@@ -77,8 +94,33 @@ class ModelHealthStore(
     /** After a crash, AI stays quiet until the user starts it. Lasts for this process only. */
     val waitsForTap: StateFlow<Boolean> = _waitsForTap.asStateFlow()
 
-    /** Call once per start, before any model runs. Returns what to tell the user about the last process. */
-    suspend fun settle(): List<AiNotice> = locked {
+    /**
+     * Call once per start, before any model runs. Returns what to tell the user about the last process.
+     * [store] gets the same notices before the marker is deleted, so an app that ends here doesn't lose them.
+     * It may get them again at the next start.
+     */
+    suspend fun settle(store: suspend (List<AiNotice>) -> Unit = {}): List<AiNotice> =
+        withContext(NonCancellable + Dispatchers.IO) {
+            val result = synchronized(lock) { countMarker() } ?: return@withContext emptyList()
+            val stored = try {
+                if (result.notices.isNotEmpty()) store(result.notices)
+                true
+            } catch (e: Exception) {
+                e.printStackTrace()
+                false
+            }
+            // Without a saved result the marker has to stay, or the crash would be forgotten.
+            if (result.saved && stored) synchronized(lock) {
+                // An answer may have started in the meantime, with a marker of its own.
+                if (readAttempt() == result.attempt) deleteAttempt()
+            }
+            result.notices
+        }
+
+    private class Counted(val attempt: Attempt, val notices: List<AiNotice>, val saved: Boolean)
+
+    /** Null when no earlier process left a marker that still has to be reported. */
+    private fun countMarker(): Counted? {
         val before = load()
         // Before the marker is counted, so a crash just before the update still turns the model off.
         val current = if (before.versionCode == versionCode) before else before.copy(
@@ -86,28 +128,31 @@ class ModelHealthStore(
             models = before.models.mapValues { it.value.copy(turnedOff = false) },
         )
         val attempt = readAttempt()
-        if (attempt == null || attempt.pid == pid) {
+        if (attempt == null || attempt.run == run || attempt == reported) {
             if (current != before) save(current)
             // Cut off while it was written, so the model never started.
             if (attempt == null) deleteAttempt()
-            return@locked emptyList()
+            return null
         }
 
         val next = if (current.settled?.attempt == attempt) current else current.count(attempt)
-        // Without a saved result the marker has to stay, or the crash would be forgotten.
-        if (save(next)) deleteAttempt()
+        reported = attempt
         val notices = next.settled?.notices.orEmpty()
         if (notices.any { it != AiNotice.TryLight }) _waitsForTap.value = true
-        notices
+        return Counted(attempt, notices, save(next))
     }
 
-    /** On disk before this returns. If that fails the model still runs, just without protection. */
-    fun begin(id: AiModelId, mode: RunMode, stage: Stage) {
+    /**
+     * On disk before this returns. If that fails the model still runs, just without protection.
+     * [newFile] means the user's own file is being replaced by the one in this check, so a crash says
+     * nothing about the current one.
+     */
+    fun begin(id: AiModelId, mode: RunMode, stage: Stage, newFile: Boolean = false) {
         if (id == AiModelId.Nano) return
         synchronized(lock) {
             try {
                 dir.mkdirs()
-                attemptFile.writeSynced(Json.encodeToString(Attempt(id, mode, stage, pid, now())))
+                attemptFile.writeSynced(Json.encodeToString(Attempt(id, mode, stage, newFile, pid, run, now())))
             } catch (e: Exception) {
                 e.printStackTrace()
                 // An older marker would blame the wrong attempt.
@@ -151,8 +196,7 @@ class ModelHealthStore(
 
     private fun Saved.crashed(attempt: Attempt): Saved {
         val id = attempt.id
-        // The file being checked isn't the one this health belongs to.
-        if (id == AiModelId.Own && attempt.stage == Stage.Check) {
+        if (attempt.newFile) {
             return copy(settled = Settled(attempt, listOf(AiNotice.OwnFileCrashed)))
         }
         val old = models[id] ?: startingHealth(id)

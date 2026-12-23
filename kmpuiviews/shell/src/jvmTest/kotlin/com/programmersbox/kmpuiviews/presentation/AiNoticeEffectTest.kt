@@ -61,7 +61,7 @@ class AiNoticeEffectTest {
                 "Qwen3 closed the app while it was being tested. You can test slower mode.",
                 "Qwen3 closed the app. It will use slower mode from now on.",
                 "Qwen3 Light was turned off because it closed the app.",
-                "Qwen3 was turned off because it closed the app. Switched to Your own model.",
+                "Qwen3 was turned off because it closed the app. Switched to your own model.",
                 "That model file closed the app, so it wasn’t added.",
                 "Your phone ran out of memory twice while using AI. Qwen3 Light needs less.",
             ),
