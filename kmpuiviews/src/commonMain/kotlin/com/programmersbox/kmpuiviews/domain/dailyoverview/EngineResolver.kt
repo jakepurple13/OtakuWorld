@@ -3,6 +3,9 @@ package com.programmersbox.kmpuiviews.domain.dailyoverview
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aitext.engineOrder
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOf
 import org.jetbrains.compose.resources.getString
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.do_setup_error
@@ -28,6 +31,9 @@ class EngineResolver(
 
     /** True after a crash. Nothing may start by itself then, whichever engine would run. */
     suspend fun waitsForTap(): Boolean = engines.any { it.traits().waitsForTap }
+
+    /** [waitsForTap] as it changes. */
+    val waiting: Flow<Boolean> = combine(engines.map { it.waiting } + flowOf(false)) { waits -> waits.any { it } }
 
     /** Call when the user starts AI themselves. */
     suspend fun userStarted() = engines.forEach { it.userStarted() }

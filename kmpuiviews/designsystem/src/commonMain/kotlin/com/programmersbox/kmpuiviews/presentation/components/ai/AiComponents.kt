@@ -57,6 +57,9 @@ import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -72,6 +75,8 @@ import kotlinx.coroutines.launch
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.ai_error
+import otakuworld.kmpuiviews.generated.resources.ai_paused
+import otakuworld.kmpuiviews.generated.resources.ai_paused_turn_on
 import otakuworld.kmpuiviews.generated.resources.ai_retry
 import otakuworld.kmpuiviews.generated.resources.do_privacy_on_device
 import otakuworld.kmpuiviews.generated.resources.do_privacy_sent
@@ -421,6 +426,35 @@ fun AiCard(
     }
 }
 
+/** Takes the place of an [AiCard] while AI waits for the user, because a model closed the app. */
+@Composable
+fun AiPausedCard(onTurnOn: () -> Unit, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(AiCardShape)
+            .background(MaterialTheme.colorScheme.surfaceContainer)
+            .padding(start = 16.dp, top = 12.dp, end = 8.dp, bottom = 4.dp)
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(end = 8.dp)
+        ) {
+            Spark(spinning = false)
+            Text(
+                text = stringResource(Res.string.ai_paused),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        TextButton(onClick = onTurnOn, modifier = Modifier.align(Alignment.End)) {
+            Text(stringResource(Res.string.ai_paused_turn_on))
+        }
+    }
+}
+
 @ShowcaseComponent(
     name = "AI Card",
     description = "Shared AI text card states: loading, streaming, done, and error.",
@@ -443,5 +477,6 @@ fun AiCardSample() {
             onRetry = {},
         )
         AiCard(label = "TL;DR", state = AiTextState.Error("The model stopped responding"), onRetry = {})
+        AiPausedCard(onTurnOn = {})
     }
 }

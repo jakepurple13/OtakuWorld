@@ -132,7 +132,7 @@ class DefaultModelPickerActions(
     override suspend fun use(id: AiModelId) = change(id) {
         failedChecks.update { it - id }
         models.userStarted()
-        if (id == AiModelId.Nano) settings.setPickedModel(id) else models.pick(id)
+        models.pick(id)
     }
 
     override suspend fun remove(id: AiModelId) = change(id) {

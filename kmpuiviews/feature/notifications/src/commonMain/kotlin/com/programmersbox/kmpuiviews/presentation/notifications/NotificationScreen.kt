@@ -5,6 +5,7 @@ import androidx.compose.animation.AnimatedContent
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.ai.AiCard
+import com.programmersbox.kmpuiviews.presentation.components.ai.AiPausedCard
 import otakuworld.kmpuiviews.generated.resources.ai_summary_label
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
@@ -339,6 +340,7 @@ private fun NotificationTimeline(
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
     val is24Hour = koinInject<DateTimeFormatHandler>().is24Time()
     val updateSummary by vm.updateSummary.collectAsStateWithLifecycle()
+    val aiPaused by vm.aiPaused.collectAsStateWithLifecycle()
 
     Scaffold(
         topBar = {
@@ -428,6 +430,16 @@ private fun NotificationTimeline(
                                     label = stringResource(Res.string.ai_summary_label),
                                     state = summary,
                                     onRetry = vm::retrySummary,
+                                    modifier = Modifier
+                                        .animateItem()
+                                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                                )
+                            }
+                        }
+                        if (aiPaused && vm.filter == NotificationFilter.All) {
+                            item(key = "ai-paused") {
+                                AiPausedCard(
+                                    onTurnOn = vm::turnOnAi,
                                     modifier = Modifier
                                         .animateItem()
                                         .padding(horizontal = 16.dp, vertical = 8.dp)

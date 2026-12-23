@@ -10,12 +10,15 @@ import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.onCompletion
@@ -118,6 +121,54 @@ class UpdateSummariesTest {
         ai.engine = null
         advanceUntilIdle()
         assertNull(s.state.value)
+    }
+
+    @Test
+    fun `says that ai is paused after a crash, and turning it on brings the summary`() = runTest {
+        val ai = FakeAiText().apply { waitsForTap = true }
+        val s = summaries(ai)
+        advanceUntilIdle()
+        assertTrue(s.paused.value)
+        assertNull(s.state.value)
+        assertEquals(0, ai.runs.size)
+
+        s.turnOn()
+        advanceUntilIdle()
+        assertFalse(s.paused.value)
+        assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
+    }
+
+    @Test
+    fun `says nothing about the pause where no summary would be`() = runTest {
+        val noEngine = summaries(FakeAiText(engine = null).apply { waitsForTap = true })
+        val noReport = summaries(FakeAiText().apply { waitsForTap = true }, FakeUpdateCheckReportStore(null))
+        advanceUntilIdle()
+        assertFalse(noEngine.paused.value)
+        assertFalse(noReport.paused.value)
+
+        val s = summaries(FakeAiText().apply { waitsForTap = true })
+        advanceUntilIdle()
+        assertTrue(s.paused.value)
+        items.value = listOf(noti("A", 2_000), noti("Old", 500))
+        advanceUntilIdle()
+        assertFalse(s.paused.value)
+    }
+
+    @Test
+    fun `counts as visible only while the screen reads it`() = runTest {
+        val ai = FakeAiText()
+        val s = summaries(ai)
+        advanceUntilIdle()
+        val visible = checkNotNull(ai.visible)
+        assertFalse(visible.first())
+        val screen = launch { s.state.collect {} }
+        advanceUntilIdle()
+        assertTrue(visible.first())
+        screen.cancel()
+        advanceUntilIdle()
+        assertFalse(visible.first())
+        // The summary goes on without the screen
+        assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
     }
 
     @Test
