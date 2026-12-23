@@ -178,7 +178,7 @@ class ModelDownloadWorker(
         private const val TAG = "ModelDownloadWorker"
         private const val NOTIFICATION_ID = 480_020
 
-        /** For errors nobody expected. A lost connection is retried without a limit. */
+        /** After this many runs, an error nobody expected is final. Runs that lost their connection count too, but are always retried. */
         private const val MAX_RETRIES = 5
         private const val KEY_MODEL = "model"
         private const val KEY_DONE = "done"

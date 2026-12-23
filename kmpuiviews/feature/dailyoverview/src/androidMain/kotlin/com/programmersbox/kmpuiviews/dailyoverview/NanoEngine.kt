@@ -37,8 +37,15 @@ class NanoEngine : SummaryEngine {
     override suspend fun label(): String = getString(Res.string.do_label_nano)
 
     override suspend fun status(): EngineStatus {
-        val status = runCatching { model.checkStatus().toNanoStatus() }
-            .getOrDefault(NanoFeatureStatus.Unavailable)
+        val status = runCatching { checkStatus() }.getOrDefault(NanoFeatureStatus.Unavailable)
+        return status.toEngineStatus(getString(Res.string.do_setup_nano_downloading))
+    }
+
+    /** Throws when Android can't tell. */
+    suspend fun isReady(): Boolean = checkStatus() == NanoFeatureStatus.Available
+
+    private suspend fun checkStatus(): NanoFeatureStatus {
+        val status = model.checkStatus().toNanoStatus()
         if (status == NanoFeatureStatus.Downloadable && downloadStarted.compareAndSet(false, true)) {
             scope.launch {
                 runCatching { model.download().collect() }
@@ -46,7 +53,7 @@ class NanoEngine : SummaryEngine {
                     .onFailure { downloadStarted.set(false) }
             }
         }
-        return status.toEngineStatus(getString(Res.string.do_setup_nano_downloading))
+        return status
     }
 
     override fun summarize(facts: DailyFacts): Flow<String> =

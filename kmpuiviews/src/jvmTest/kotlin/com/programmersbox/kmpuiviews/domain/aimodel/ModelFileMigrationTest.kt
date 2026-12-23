@@ -37,6 +37,7 @@ class ModelFileMigrationTest {
 
         /** Writes until the disk is full. */
         var writesLeft = Int.MAX_VALUE
+        var failNextWrite = false
         val dataStore: DataStoreHandling
         val notices: AiNotices
 
@@ -45,7 +46,7 @@ class ModelFileMigrationTest {
             val real = otakuDataStore
             otakuDataStore = object : DataStore<Preferences> by real {
                 override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
-                    if (writesLeft-- <= 0) throw IOException("disk full")
+                    if (failNextWrite || writesLeft-- <= 0) throw IOException("disk full").also { failNextWrite = false }
                     return real.updateData(transform)
                 }
             }
@@ -290,6 +291,7 @@ class ModelFileMigrationTest {
             models.start()
             assertEquals("", own())
             assertEquals("", picked())
+            assertEquals(emptyList(), shown())
             assertEquals(listOf(other), UnusedModelFiles(listOf(modelsDir, cacheDir), models::filesInUse).list())
         }
     }
@@ -341,8 +343,99 @@ class ModelFileMigrationTest {
         val models = phone.models(nanoReady = { error("asked") })
         models.start()
         assertFalse(phone.migration().asksForNano())
+        phone.stored(preference = "Gemma")
+        assertFalse(phone.migration().asksForNano())
         phone.stored(preference = "Nano")
         assertTrue(phone.migration().asksForNano())
+
+        suspend fun firstRunAsks(name: String, preference: String, runsLocalModels: Boolean = true, vararg files: String) = with(Phone(name)) {
+            files.forEach { put(it) }
+            stored(preference)
+            migration(runsLocalModels).asksForNano()
+        }
+        // For the pick
+        assertTrue(firstRunAsks("a", "Automatic", files = arrayOf("phi.litertlm")))
+        // For the notice
+        assertTrue(firstRunAsks("b", "Gemma", files = arrayOf("gemma.litertlm")))
+        assertFalse(firstRunAsks("c", "Gemma", files = arrayOf("gemma.litertlm", "phi.litertlm")))
+        assertFalse(firstRunAsks("d", "Automatic", runsLocalModels = false, "gemma.litertlm", "phi.litertlm"))
+    }
+
+    @Test
+    fun `Nano that gives no answer is not taken for missing`() = runBlocking {
+        with(Phone("file")) {
+            val file = put("phi.litertlm")
+            val models = models(nanoReady = { error("no AICore") })
+            models.start()
+            // Empty means Nano first, once it answers
+            assertEquals("", picked())
+            assertEquals(file, models.active()?.file)
+            assertTrue(dataStore.aiGemmaFilesDeleted.get())
+        }
+        with(Phone("only gemma")) {
+            put("gemma.litertlm")
+            models(nanoReady = { error("no AICore") }).start()
+            assertEquals(emptySet(), files())
+            assertEquals(emptyList(), shown())
+        }
+    }
+
+    @Test
+    fun `restored prefer Gemma never picks an own file that is turned off`() = runBlocking {
+        with(phone) {
+            put("own.litertlm")
+            put("catalog/${ModelCatalog.qwen3.fileName}")
+            put("catalog/${ModelCatalog.qwen3Light.fileName}")
+            fun health(pid: Int) = ModelHealthStore(File(dir, "health"), { _, _ -> ExitKind.Crash }, 1, pid) { 0 }
+            health(2).run {
+                passed(AiModelId.Qwen3, RunMode.Slow)
+                passed(AiModelId.Qwen3Light, RunMode.Slow)
+                begin(AiModelId.Own, RunMode.Slow, Stage.Use)
+            }
+            models().start()
+            // Not the first in tile order
+            dataStore.aiModel.set("Qwen3Light")
+            stored(preference = "Gemma")
+
+            models().restored()
+
+            assertEquals("Qwen3Light", picked())
+            assertEquals("Automatic", dataStore.aiEnginePreference.get())
+        }
+    }
+
+    @Test
+    fun `restore whose move fails still leaves a model that runs`() = runBlocking {
+        with(phone) {
+            put("catalog/${ModelCatalog.qwen3Light.fileName}")
+            ModelHealthStore(File(dir, "health"), { _, _ -> ExitKind.Crash }, 1, 1) { 0 }.passed(AiModelId.Qwen3Light, RunMode.Slow)
+            val models = models()
+            models.start()
+            dataStore.aiModel.set("Qwen3")
+            stored(preference = "Gemma")
+            failNextWrite = true
+
+            models.restored()
+
+            assertEquals("Qwen3Light", picked())
+        }
+    }
+
+    @Test
+    fun `notice stays when only some gemma files could be deleted`() = runBlocking {
+        with(phone) {
+            put("gemma-a.litertlm")
+            put("gemma-b.litertlm")
+            // Only this one has a cache, which can't be deleted
+            cache("gemma-b.litertlm.xnnpack_cache")
+            cacheDir.setWritable(false)
+
+            models().start()
+
+            assertEquals(setOf("models/gemma-b.litertlm", "cache/gemma-b.litertlm.xnnpack_cache"), files())
+            assertEquals(listOf<AiNotice>(AiNotice.GemmaRemoved), shown())
+            assertFalse(dataStore.aiGemmaFilesDeleted.get())
+        }
     }
 
     @Test

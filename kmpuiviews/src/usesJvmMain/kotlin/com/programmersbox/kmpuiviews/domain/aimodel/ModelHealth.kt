@@ -180,6 +180,9 @@ class ModelHealthStore(
 
     suspend fun forget(id: AiModelId) = change(id) { null }
 
+    /** Also right before [settle]. */
+    suspend fun isTurnedOff(id: AiModelId): Boolean = locked { load().models[id]?.turnedOff == true }
+
     suspend fun userStarted() = locked {
         val saved = load()
         if (saved.waitsForTap) save(saved.copy(waitsForTap = false))

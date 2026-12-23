@@ -26,7 +26,6 @@ import com.programmersbox.kmpuiviews.dailyoverview.LiteRtRuntime
 import com.programmersbox.kmpuiviews.dailyoverview.LocalEngine
 import com.programmersbox.kmpuiviews.dailyoverview.NanoEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
-import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
@@ -172,7 +171,7 @@ actual fun platformModule(): Module = module {
             runner = get(),
             oldFiles = get(),
             moveSettings = settings::ensureRun,
-            nanoReady = { nano.status() == EngineStatus.Ready },
+            nanoReady = nano::isReady,
             runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
         )
     }

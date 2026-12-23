@@ -142,6 +142,7 @@ class ModelDownloader(
             // Not this model, e.g. a Wi-Fi login page. Checked before it can overwrite the partial file.
             val length = response.contentLength()
             if (length != null && start + length != spec.sizeBytes) throw IOException("Got $length bytes from $start")
+            if (length == null && start < have) throw IOException("Got a whole file of unknown length")
             save(response, part, start, spec, onState)
             true
         }

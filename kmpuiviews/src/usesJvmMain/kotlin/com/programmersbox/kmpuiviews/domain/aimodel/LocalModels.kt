@@ -40,6 +40,7 @@ class LocalModels(
     private val oldFiles: ModelFileMigration,
     /** Moves old AI settings. Runs before anything here looks at them. */
     private val moveSettings: suspend () -> Unit,
+    /** Throws when Android can't tell. */
     private val nanoReady: suspend () -> Boolean,
     /** [DeviceSpecs.runsLocalModels]. When false, the runtime is never touched. */
     private val runsLocalModels: Boolean,
@@ -215,8 +216,8 @@ class LocalModels(
     /** Call after a backup was restored and [AiSettingsMigration] ran: moves the old model choice it may have brought. */
     suspend fun restored() {
         start()
-        ownFileLock.withLock { moveOldFiles() }
-        movePick()
+        logged { ownFileLock.withLock { moveOldFiles() } }
+        logged { movePick() }
     }
 
     /** Names of the files [UnusedModelFiles] must keep: the own file and one being imported. */
@@ -234,7 +235,10 @@ class LocalModels(
 
     // The functions below are also used by start(), so they must not wait for it.
 
-    private suspend fun moveOldFiles() = oldFiles.run(nanoReady = oldFiles.asksForNano() && nanoIsReady())
+    private suspend fun moveOldFiles() = oldFiles.run(
+        nanoReady = if (oldFiles.asksForNano()) askNano() else false,
+        ownTurnedOff = health.isTurnedOff(AiModelId.Own),
+    )
 
     private fun delete(file: File) {
         file.delete()
@@ -273,13 +277,15 @@ class LocalModels(
         return copy(switchedTo = next)
     }
 
-    /** Asks Android, which may not answer. */
-    private suspend fun nanoIsReady(): Boolean = try {
-        withTimeoutOrNull(NANO_TIMEOUT) { nanoReady() } ?: false
+    private suspend fun nanoIsReady(): Boolean = askNano() == true
+
+    /** Asks Android. Null when it doesn't answer. */
+    private suspend fun askNano(): Boolean? = try {
+        withTimeoutOrNull(NANO_TIMEOUT) { nanoReady() }
     } catch (e: Exception) {
         currentCoroutineContext().ensureActive()
         e.printStackTrace()
-        false
+        null
     }
 
     private suspend fun logged(block: suspend () -> Unit) {

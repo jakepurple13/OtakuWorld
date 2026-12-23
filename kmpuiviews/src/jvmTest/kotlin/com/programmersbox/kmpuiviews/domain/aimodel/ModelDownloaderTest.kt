@@ -166,6 +166,7 @@ class ModelDownloaderTest {
     @Test
     fun `server that ignores the range starts over`() = test {
         putPart(ByteArray(40) { 9 })
+        server = { respond(data, headers = headersOf(HttpHeaders.ContentLength, "100")) }
         assertTrue(App().install())
         assertEquals(1, requests.size)
         assertContentEquals(data, target.readBytes())
@@ -233,6 +234,15 @@ class ModelDownloaderTest {
         server = { rest(40) }
         assertTrue(App().install())
         assertContentEquals(data, target.readBytes())
+    }
+
+    @Test
+    fun `whole response without a length keeps the partial file`() = test {
+        putPart(data.copyOf(40))
+        server = { respond("<html>Log in to the Wi-Fi</html>") }
+        assertFalse(App().install())
+        assertEquals(DownloadState.Failed(DownloadError.Network), states.last())
+        assertContentEquals(data.copyOf(40), part.readBytes())
     }
 
     @Test

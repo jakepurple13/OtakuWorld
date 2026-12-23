@@ -26,23 +26,32 @@ class ModelFileMigration(
 ) {
     private val mutex = Mutex()
 
-    /** Whether [run] has a use for its argument. Asking for Nano can start its download. */
-    suspend fun asksForNano(): Boolean = dataStore.aiEnginePreference.get() != AUTOMATIC ||
-        (!dataStore.aiGemmaFilesDeleted.get() && withContext(Dispatchers.IO) { modelsDir.modelFiles().isNotEmpty() })
+    /** Whether the answer changes what [run] does. Asking for Nano can start its download. */
+    suspend fun asksForNano(): Boolean {
+        val preference = dataStore.aiEnginePreference.get()
+        if (preference == "Nano") return true
+        if (dataStore.aiGemmaFilesDeleted.get()) return false
+        val files = withContext(Dispatchers.IO) { findFiles() }
+        return files.gemmaWasOnlyModel || (preference != "Gemma" && files.own != null && dataStore.aiModel.get().isEmpty())
+    }
 
-    /** Throws when a step fails. Running it again goes on from there. */
-    suspend fun run(nanoReady: Boolean) = mutex.withLock {
+    /**
+     * Throws when a step fails. Running it again goes on from there.
+     * [nanoReady] is null when Android gave no answer. Then no pick is made, and none means Nano first.
+     */
+    suspend fun run(nanoReady: Boolean?, ownTurnedOff: Boolean = false) = mutex.withLock {
         withContext(Dispatchers.IO) {
             val firstRun = !dataStore.aiGemmaFilesDeleted.get()
             val finished = !firstRun || moveFiles(nanoReady)
-            movePick(nanoReady, firstRun)
+            movePick(nanoReady, ownTurnedOff, firstRun)
             // Last, so a run that was cut off is repeated.
             if (firstRun && finished) dataStore.aiGemmaFilesDeleted.set(true)
         }
     }
 
-    /** Returns false when a Gemma file is still there. */
-    private suspend fun moveFiles(nanoReady: Boolean): Boolean {
+    private class OldFiles(val gemma: List<File>, val own: File?, val gemmaWasOnlyModel: Boolean)
+
+    private suspend fun findFiles(): OldFiles {
         if (modelsDir.exists() && modelsDir.listFiles() == null) throw IOException("Can't read $modelsDir")
         val files = modelsDir.modelFiles()
         val ownName = dataStore.aiOwnModelFile.get()
@@ -50,10 +59,16 @@ class ModelFileMigration(
         val claimed = files.firstOrNull { it.name == ownName }
         val (gemma, others) = (files - setOfNotNull(claimed)).partition { it.name.startsWith("gemma", ignoreCase = true) }
         val own = claimed ?: if (runsLocalModels) usedBefore(others) else null
-
         val downloaded = AiModelId.entries.mapNotNull(ModelCatalog::spec).any { LocalModels.catalogFile(modelsDir, it).isFile }
-        val deleted = deleteGemma(gemma, wasOnlyModel = !nanoReady && own == null && !downloaded)
-        if (own != null && own != claimed) dataStore.aiOwnModelFile.set(own.name)
+        // Where no model file runs, Gemma never did, and there is no new one to pick.
+        return OldFiles(gemma, own, gemmaWasOnlyModel = runsLocalModels && gemma.isNotEmpty() && own == null && !downloaded)
+    }
+
+    /** Returns false when a Gemma file is still there. */
+    private suspend fun moveFiles(nanoReady: Boolean?): Boolean {
+        val files = findFiles()
+        val deleted = deleteGemma(files.gemma, notify = files.gemmaWasOnlyModel && nanoReady == false)
+        if (files.own != null) dataStore.aiOwnModelFile.set(files.own.name)
         return deleted
     }
 
@@ -63,33 +78,32 @@ class ModelFileMigration(
         return files.firstOrNull { it.name == aiHelperModel } ?: files.maxByOrNull { it.lastModified() }
     }
 
-    private suspend fun deleteGemma(files: List<File>, wasOnlyModel: Boolean): Boolean {
-        if (files.isEmpty()) return true
+    private suspend fun deleteGemma(files: List<File>, notify: Boolean): Boolean {
         // Before deleting, because afterwards a new start couldn't tell that there was one.
-        if (wasOnlyModel) notices.add(AiNotice.GemmaRemoved)
-        var deleted = true
-        files.forEach { model ->
+        if (notify) notices.add(AiNotice.GemmaRemoved)
+        val deleted = files.count { model ->
             try {
                 // The model goes last, so its caches are found again when one of them can't be deleted.
                 cacheDir.regularFiles().filter { modelNameOf(it.name) == model.name }.forEach { Files.delete(it.toPath()) }
                 Files.delete(model.toPath())
+                true
             } catch (e: Exception) {
                 e.printStackTrace()
-                deleted = false
+                false
             }
         }
-        if (wasOnlyModel && !deleted) notices.shown(AiNotice.GemmaRemoved)
-        return deleted
+        if (notify && deleted == 0) notices.shown(AiNotice.GemmaRemoved)
+        return deleted == files.size
     }
 
-    private suspend fun movePick(nanoReady: Boolean, firstRun: Boolean) {
+    private suspend fun movePick(nanoReady: Boolean?, ownTurnedOff: Boolean, firstRun: Boolean) {
         val preference = dataStore.aiEnginePreference.get()
-        val nano = AiModelId.Nano.takeIf { nanoReady }
-        val own = AiModelId.Own.takeIf { runsLocalModels && hasOwnFile() }
+        val nano = AiModelId.Nano.takeIf { nanoReady == true }
+        val own = AiModelId.Own.takeIf { runsLocalModels && !ownTurnedOff && hasOwnFile() }
         val pick = when (preference) {
             "Nano" -> nano
             "Gemma" -> own
-            else -> if (firstRun && dataStore.aiModel.get().isEmpty()) nano ?: own else null
+            else -> if (firstRun && nanoReady != null && dataStore.aiModel.get().isEmpty()) nano ?: own else null
         }
         if (pick != null) dataStore.aiModel.set(pick.name)
         if (preference != AUTOMATIC) dataStore.aiEnginePreference.set(AUTOMATIC)
