@@ -126,6 +126,21 @@ It replaces the Engine card on Settings › Integrations › AI. The feature swi
   On Android 11 and later, check the process exit reason first: a swipe-away or low-memory kill is not a model crash.
 - One generation at a time, as today.
 
+### What the user sees after a crash
+
+Approved mockup: https://claude.ai/artifact/7kcpDWkFKGutLemVoWQ3Cd
+
+- The app says "fast mode" for GPU and "slower mode" for CPU.
+- One in-app banner per crash, the next time the app opens. It never blocks the screen.
+- AI never starts by itself after a crash. It waits for a tap.
+- Crash in the check after a download: the AI page offers "Test slower mode".
+- Crash in fast mode later: the banner says the model will use slower mode from now on. The panel shows "Running in slower
+  mode" with "Try fast mode again".
+- Crash in slower mode too: the model is turned off. If another model is ready, the app switches to it and says so.
+  Otherwise the AI page offers Qwen3 Light, "Try again anyway" and Remove.
+- Killed for low memory: the model is not blamed. After the second time, suggest Qwen3 Light once.
+- An app update clears the turned-off state.
+
 ### Prompts
 
 - Nano and Ollama keep their current prompts.
