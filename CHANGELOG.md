@@ -25,8 +25,10 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **Pick your AI model:** **Settings › Integrations › AI** now offers **Gemini Nano** (on phones
   that have it), **Qwen3** (977 MB), **Qwen3 Light** (343 MB), and **Your own model** (a
   `.litertlm` file). The app downloads the Qwen3 models, over Wi-Fi unless you allow mobile data.
+  On the phone they take about 1.9 GB and 0.7 GB.
   See [Which model should I pick?](https://jakepurple13.github.io/OtakuWorld/tools/model-files/#which-model-should-i-pick).
-  Qwen3 and Qwen3 Light don't write the update summary or the daily overview text for now
+  Qwen3 and Qwen3 Light don't write the update summary or the daily overview text for now,
+  because they got facts wrong in our test
 - If a model closes the app, it is moved to slower mode or turned off, and doesn't start again by
   itself
 - **Update screen:** when a new version is out, the Settings card, the About row, or the update

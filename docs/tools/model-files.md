@@ -19,19 +19,29 @@ Start with the model the app marks **Recommended**. It depends on your phone:
 
 The 8 GB line is an estimate from tests on one phone.
 
-| Model       | Download | Memory while running | Good at                   | Weak at                      |
-|-------------|----------|----------------------|---------------------------|------------------------------|
-| Qwen3       | 977 MB   | About 2.3 GB         | Moods, list names, grammar | Exact facts, speed           |
-| Qwen3 Light | 343 MB   | About 1.6 GB         | Fast grammar fixes        | Following exact instructions |
+| Model       | Download | Space on the phone | Memory while running | Good at                   | Weak at                      |
+|-------------|----------|--------------------|----------------------|---------------------------|------------------------------|
+| Qwen3       | 977 MB   | About 1.9 GB       | About 2.3 GB         | Moods, list names, grammar | Exact facts, speed           |
+| Qwen3 Light | 343 MB   | About 0.7 GB       | About 1.6 GB         | Fast grammar fixes        | Following exact instructions |
+
+A model takes more space than its download because the phone saves a prepared copy next to it when it
+first runs. In slower mode, Qwen3 takes about 2 GB. The app checks that there is room for both before
+it downloads. Your own model file needs extra space, too.
 
 For now, Qwen3 and Qwen3 Light don't write the update summary on the Notifications screen, and the
-daily overview shows only numbers with them. We keep both off until a model passes our own fact
-tests. Gemini Nano and your own model file aren't held back this way.
+daily overview shows only numbers with them. Both got facts wrong in [our test](#fact-test). We keep
+these two features off until a model passes it. Gemini Nano and your own model file aren't held back
+this way.
 
 ### Test results
 
-These are from **one run of ten app prompts on one phone**: a Nothing A001 (MT6878 chip, 7.6 GB
-of memory, Android 16), on 2026-12-23. Your phone will differ. Gemini Nano wasn't tested.
+All tests ran on **one phone**: a Nothing A001 (MT6878 chip, 7.6 GB of memory, Android 16), on
+2026-12-23. Your phone will differ. Gemini Nano wasn't tested.
+
+#### First run: ten app prompts
+
+This run was made to choose the models, before they were in the app. The memory numbers in the table
+at the top are from it.
 
 |                  | Qwen3 Light (slower mode) | Qwen3 (fast mode) | Qwen3 (slower mode) |
 |------------------|---------------------------|-------------------|---------------------|
@@ -42,6 +52,26 @@ of memory, Android 16), on 2026-12-23. Your phone will differ. Gemini Nano wasn'
 - **Qwen3** followed instructions for moods and list names. It still got facts wrong in the update
   summary and the daily overview.
 - **Qwen3 Light** sometimes returned too many moods (up to 14) and repeated titles.
+
+#### Second run: inside the app
+
+This run used the finished app. The space on the phone is from it.
+
+|                            | Qwen3 Light (slower mode) | Qwen3 (fast mode) | Qwen3 (slower mode) |
+|----------------------------|---------------------------|-------------------|---------------------|
+| **Try it**, model not loaded yet | About 9 s           | About 19 s        | About 50 s          |
+| Peak memory used           | 1.68 GB                   | 2.39 to 2.49 GB   | 2.49 GB             |
+| Extra space after it ran   | 339 MB                    | 865 MB            | 974 MB              |
+
+#### Fact test
+
+Also inside the app: five made-up reading days and five made-up sets of updates for each model. One
+wrong number, title or claim makes an answer wrong.
+
+- **Qwen3** (fast mode) got facts wrong in **3 of 10** answers.
+- **Qwen3 Light** (slower mode) got facts wrong in **8 of 10** answers.
+
+Both also suggested list names that didn't fit a list of sports manga.
 
 ## Download a model in the app
 
