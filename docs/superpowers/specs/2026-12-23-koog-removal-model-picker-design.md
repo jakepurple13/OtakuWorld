@@ -158,11 +158,15 @@ It replaces the Engine card on Settings › Integrations › AI. The feature swi
 
 ## Moving existing users over
 
-- An existing `.litertlm` file, Gemma included, becomes "Your own model" and stays in use. With several files, use
-  the one selected in AI Helper, else the newest.
+- Gemma files already on the device (`.litertlm` files whose name starts with "gemma", imported ones included, plus their
+  weight cache) are deleted on first start. The user decided this: Gemma barely runs on most phones.
+- If that leaves no ready model, a one-time banner says Gemma was removed and opens the AI page. Importing a Gemma file
+  again afterwards still works.
+- Any other existing `.litertlm` file becomes "Your own model" and stays in use. With several, use the one selected in AI
+  Helper, else the newest.
 - Any other model files, and desktop's old imported file, show as "Unused model files" with their size and a
-  Remove button. Nothing is deleted silently.
-- "Prefer Nano" becomes Nano. "Prefer Gemma" becomes the existing file. Automatic becomes Nano if ready, else the
+  Remove button.
+- "Prefer Nano" becomes Nano. "Prefer Gemma" becomes the remaining file, if any. Automatic becomes Nano if ready, else the
   existing file.
 - Daily overview's separate engine choice is dropped. "Numbers only" turns its AI switch off, so nobody gets AI text
   they had declined. A Nano or Gemma choice there is ignored in favor of the AI page's choice.
@@ -172,8 +176,8 @@ It replaces the Engine card on Settings › Integrations › AI. The feature swi
 - Desktop: if AI Helper used Ollama, its model carries over.
 - The stored provider API key is deleted on first start, since nothing can use or show it any more.
 - Stored values named `Gemma` (engine preference, cached daily summary) must still load.
-- Saved AI recommendations stay in the database and in backups. The chat was the only place to see them, so their
-  count leaves the account statistics.
+- Saved AI recommendations are deleted, with their database, DAO, backup section and account statistic. The user decided
+  this, since only the chat could show them. Restoring an old backup skips that section without an error.
 
 ## Docs
 
