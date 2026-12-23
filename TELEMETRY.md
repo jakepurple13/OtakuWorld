@@ -111,7 +111,7 @@ nothing from the screen's contents.
 | `app_name` | `MangaWorld`, `AnimeWorld`, `NovelWorld`, … |
 | `extension_count` | Rounded count of installed sources |
 | `favorites_count` | Rounded count of favorites |
-| `ai_engine` | `automatic`, `nano` or `gemma` |
+| `ai_engine` | `automatic`, `nano`, `qwen3`, `qwen3light` or `own` |
 | `theme_mode` | The app theme setting |
 | `floating_nav` | `on` or `off` |
 | `player_style` | AnimeWorld player style |

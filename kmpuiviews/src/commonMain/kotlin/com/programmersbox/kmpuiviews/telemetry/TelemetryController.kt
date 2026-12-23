@@ -45,7 +45,7 @@ class TelemetryController(
             .collectDistinct(scope) { analytics.setUserProperty("extension_count", it) }
         dao.getAllFavoritesCount().map(Buckets::count)
             .collectDistinct(scope) { analytics.setUserProperty("favorites_count", it) }
-        aiSettings.preference.map { it.name.lowercase() }
+        aiSettings.pickedModel.map { it?.name?.lowercase() ?: "automatic" }
             .collectDistinct(scope) {
                 analytics.setUserProperty("ai_engine", it)
                 crashReporter.setKey("ai_engine", it)

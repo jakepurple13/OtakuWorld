@@ -36,6 +36,8 @@ class ModelImporter(
     private val scope: CoroutineScope,
     /** Loads the model once and throws when it can't be used. */
     private val verify: suspend (File) -> Unit,
+    /** Runs its block with no model loaded, so a session of a replaced file can't live on. */
+    private val whileUnloaded: suspend (suspend () -> Unit) -> Unit = { it() },
     private val usableSpace: (File) -> Long = { it.usableSpace },
     private val analytics: Analytics = NoOpAnalytics,
 ) {
@@ -92,8 +94,10 @@ class ModelImporter(
                     end = ImportState.Failed(ImportError.WontLoad(loadError.message))
                     return@launch
                 }
-                Files.move(checking.toPath(), File(modelsDir, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
-                if (replacing != null && replacing != name) remove(replacing)
+                whileUnloaded {
+                    Files.move(checking.toPath(), File(modelsDir, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+                    if (replacing != null && replacing != name) remove(replacing)
+                }
                 analytics.log(AiModelInstalled(engine = "local", via = AiModelInstalled.IMPORT))
             } catch (e: CancellationException) {
                 throw e

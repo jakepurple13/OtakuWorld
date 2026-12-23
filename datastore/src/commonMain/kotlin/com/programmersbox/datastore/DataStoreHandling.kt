@@ -134,6 +134,18 @@ class DataStoreHandling {
         defaultValue = "Automatic"
     )
 
+    /** The picked model's name on Android. Empty means the first ready one. */
+    val aiModel = DataStoreHandler(
+        key = stringPreferencesKey("aiModel"),
+        defaultValue = ""
+    )
+
+    /** File name of the user's own model. */
+    val aiOwnModelFile = DataStoreHandler(
+        key = stringPreferencesKey("aiOwnModelFile"),
+        defaultValue = ""
+    )
+
     /** The model desktop AI runs through Ollama. Separate from translation's model. */
     val aiOllamaModel = DataStoreHandler(
         key = stringPreferencesKey("aiOllamaModel"),

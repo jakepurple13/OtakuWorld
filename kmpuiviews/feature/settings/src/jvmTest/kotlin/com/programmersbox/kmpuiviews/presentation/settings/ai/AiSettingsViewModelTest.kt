@@ -1,7 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.ai
 
 import androidx.lifecycle.ViewModelStore
-import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
@@ -36,9 +36,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertNull
-import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AiSettingsViewModelTest {
@@ -129,37 +127,31 @@ class AiSettingsViewModelTest {
         val vm = viewModel(settings)
         vm.setFeature(AiToggle.Tldr, false)
         vm.setEnabled(false)
-        vm.setPreference(AiEnginePreference.Gemma)
         val ui = vm.ui.await { it != null && !it.enabled }!!
         assertEquals(setOf(AiToggle.Tldr), ui.disabled)
-        assertEquals(AiEnginePreference.Gemma, settings.preference.value)
     }
 
     @Test
-    fun `current follows preference`() = runTest {
-        val vm = viewModel()
+    fun `current follows the picked model`() = runTest {
+        val settings = InMemoryAiSettings()
+        val vm = viewModel(settings)
         assertEquals("Nano · on device", vm.ui.await { it?.current != null }!!.current)
-        vm.setPreference(AiEnginePreference.Gemma)
+        settings.setPickedModel(AiModelId.Qwen3)
         assertEquals("Local · on device", vm.ui.await { it?.current?.startsWith("Local") == true }!!.current)
     }
 
     @Test
-    fun `current is null when nothing preferred is ready`() = runTest {
+    fun `current is null when nothing is ready`() = runTest {
         val vm = viewModel(
-            settings = InMemoryAiSettings(preference = AiEnginePreference.Nano),
-            engines = listOf(Engine(SummaryEngineId.Nano, EngineStatus.Unavailable), Engine(SummaryEngineId.Local)),
+            engines = listOf(
+                Engine(SummaryEngineId.Nano, EngineStatus.Unavailable),
+                Engine(SummaryEngineId.Local, EngineStatus.NeedsSetup("x")),
+            ),
         )
         val ui = vm.ui.await { it != null && it.engines.isNotEmpty() }!!
         assertNull(ui.current)
         assertEquals(listOf(SummaryEngineId.Nano, SummaryEngineId.Local), ui.engines.map { it.id })
         assertEquals(EngineStatus.Unavailable, ui.engines.first().status)
-    }
-
-    @Test
-    fun `show preference only with more than one engine`() = runTest {
-        assertTrue(viewModel().ui.await { it != null }!!.showPreference)
-        val desktop = viewModel(engines = listOf(Engine(SummaryEngineId.Ollama)), order = listOf(SummaryEngineId.Ollama))
-        assertFalse(desktop.ui.await { it != null }!!.showPreference)
     }
 
     @Test
@@ -186,7 +178,7 @@ class AiSettingsViewModelTest {
         }
         override fun cancel() = Unit
         override fun dismissError() = Unit
-        override fun remove(fileName: String) {
+        override suspend fun remove(fileName: String) {
             removed += fileName
             model = null
         }
@@ -228,19 +220,8 @@ class AiSettingsViewModelTest {
         val vm = viewModel(imports = imports)
         vm.ui.await { it?.localModel != null }
         vm.removeModel()
-        // Removal runs on IO; the refresh after it is what clears the row
         vm.ui.await { it != null && it.localModel == null }
         assertEquals(listOf("old.litertlm"), imports.removed)
-    }
-
-    @Test
-    fun `preference hidden without Nano`() = runTest {
-        val desktop = viewModel(
-            engines = listOf(Engine(SummaryEngineId.Local), Engine(SummaryEngineId.Ollama)),
-            order = listOf(SummaryEngineId.Local, SummaryEngineId.Ollama),
-        )
-        val ui = desktop.ui.await { it != null && it.engines.size == 2 }!!
-        assertFalse(ui.showPreference)
     }
 
     @Test

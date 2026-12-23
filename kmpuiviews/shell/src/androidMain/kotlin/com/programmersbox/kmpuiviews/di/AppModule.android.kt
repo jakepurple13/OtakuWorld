@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.di
 
 import android.content.Context
+import android.os.Process
+import androidx.core.content.pm.PackageInfoCompat
 import androidx.work.WorkManager
 import com.programmersbox.telemetry.events.ExtensionUninstalled
 import com.programmersbox.telemetry.events.ExtensionUpdated
@@ -24,6 +26,7 @@ import com.programmersbox.kmpuiviews.dailyoverview.LiteRtRuntime
 import com.programmersbox.kmpuiviews.dailyoverview.LocalEngine
 import com.programmersbox.kmpuiviews.dailyoverview.NanoEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
@@ -39,7 +42,11 @@ import com.programmersbox.kmpuiviews.workers.WorkManagerDailyOverviewScheduler
 import com.programmersbox.kmpuiviews.workers.UpdateNotification
 import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
 import com.programmersbox.kmpuiviews.workers.kmpWorkerDisplays
+import com.programmersbox.kmpuiviews.domain.aimodel.AndroidExitReasons
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
+import com.programmersbox.kmpuiviews.domain.aimodel.androidDeviceSpecs
 import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.LocalModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
@@ -55,7 +62,6 @@ import org.koin.core.module.Module
 import org.koin.core.module.dsl.bind
 import org.koin.core.module.dsl.factoryOf
 import org.koin.core.module.dsl.singleOf
-import org.koin.core.module.dsl.withOptions
 import org.koin.dsl.module
 
 actual fun platformModule(): Module = module {
@@ -121,7 +127,33 @@ actual fun platformModule(): Module = module {
     single<NanoTools> { MlKitNanoTools(androidContext(), get()) }
     singleOf(::NanoEngine) { bind<SummaryEngine>() }
     single { LocalModelRunner(LiteRtRuntime(androidContext()), CoroutineScope(SupervisorJob() + Dispatchers.Default)) }
-    single { LocalEngine(File(androidContext().filesDir, "models"), get()) } withOptions {
+    single {
+        ModelHealthStore(
+            // Not backed up: what crashes this phone says nothing about the next one
+            dir = File(androidContext().noBackupFilesDir, "ai-health"),
+            exits = AndroidExitReasons(androidContext()),
+            versionCode = PackageInfoCompat.getLongVersionCode(
+                androidContext().packageManager.getPackageInfo(androidContext().packageName, 0)
+            ),
+            pid = Process.myPid(),
+            now = System::currentTimeMillis,
+        )
+    }
+    single {
+        val nano = get<NanoEngine>()
+        LocalModels(
+            modelsDir = File(androidContext().filesDir, "models"),
+            // Where LiteRtRuntime writes the weight cache
+            cacheDir = File(androidContext().cacheDir, "models"),
+            dataStore = get(),
+            health = get(),
+            notices = get(),
+            runner = get(),
+            nanoReady = { nano.status() == EngineStatus.Ready },
+            runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+        )
+    }
+    singleOf(::LocalEngine) {
         bind<SummaryEngine>()
         bind<LocalModel>()
     }
@@ -132,6 +164,7 @@ actual fun platformModule(): Module = module {
             cacheDir = File(androidContext().cacheDir, "models"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
             verify = get<LocalModel>()::verify,
+            whileUnloaded = get<LocalModelRunner>()::whileUnloaded,
             analytics = get(),
         )
     }

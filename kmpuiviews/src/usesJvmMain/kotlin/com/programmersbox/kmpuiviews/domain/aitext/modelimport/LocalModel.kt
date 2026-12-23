@@ -9,4 +9,7 @@ interface LocalModel {
 
     /** Loads [file] where it is and runs one short prompt. Throws when the model can't be used. */
     suspend fun verify(file: File)
+
+    /** Deletes a model file and what was stored for it, once no answer uses it. */
+    suspend fun remove(fileName: String)
 }

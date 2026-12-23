@@ -38,6 +38,11 @@ interface SummaryEngine {
 
     suspend fun status(): EngineStatus
 
+    suspend fun traits(): EngineTraits = EngineTraits()
+
+    /** The user started AI themselves, which ends [EngineTraits.waitsForTap]. */
+    suspend fun userStarted() = Unit
+
     fun summarize(facts: DailyFacts): Flow<String>
 
     /** Runs a free-form prompt and emits the reply as streamed deltas. */

@@ -13,6 +13,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
@@ -56,6 +57,7 @@ class DailyOverviewViewModelTest {
         private val gate: CompletableDeferred<Unit>? = null,
         private val sendsTo: String? = null,
         private val statusGate: CompletableDeferred<Unit>? = null,
+        @Volatile private var traits: EngineTraits = EngineTraits(),
     ) : SummaryEngine {
         @Volatile
         var calls = 0
@@ -65,6 +67,10 @@ class DailyOverviewViewModelTest {
         override suspend fun status(): EngineStatus {
             statusGate?.await()
             return EngineStatus.Ready
+        }
+        override suspend fun traits() = traits
+        override suspend fun userStarted() {
+            traits = traits.copy(waitsForTap = false)
         }
         override fun generate(system: String, user: String): Flow<String> = error("unused")
         override fun summarize(facts: DailyFacts): Flow<String> = flow {
@@ -96,7 +102,7 @@ class DailyOverviewViewModelTest {
         items = createTestItemDatabase()
         heatMap = createTestHeatMapDatabase()
         history = createTestHistoryDatabase()
-        settings = DailyOverviewSettings(createTestDataStoreHandling())
+        settings = DailyOverviewSettings(createTestDataStoreHandling(), platformOrder = listOf(SummaryEngineId.Local))
     }
 
     @AfterTest
@@ -132,7 +138,7 @@ class DailyOverviewViewModelTest {
             clock = clock,
             zone = { zone },
         )
-        val resolver = EngineResolver(listOf(template) + engines, listOf(SummaryEngineId.Local))
+        val resolver = EngineResolver(listOf(template) + engines)
         return DailyOverviewViewModel(builder, resolver, settings, template)
             .also { viewModelStore.put("vm${vmCount++}", it) }
     }
@@ -265,10 +271,36 @@ class DailyOverviewViewModelTest {
         await { vm.done() != null }
         assertTrue(vm.uiState.value.needsSetup)
 
-        settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false))
+        settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false), listOf(SummaryEngineId.Local))
         val vm2 = viewModel()
         await { vm2.done() != null }
         assertEquals(false, vm2.uiState.value.needsSetup)
+    }
+
+    @Test
+    fun `opening after a crash shows numbers, and regenerate runs the engine`() = runTest {
+        readSomething()
+        val engine = FakeEngine(traits = EngineTraits(waitsForTap = true))
+        val vm = viewModel(engine)
+        await { vm.done() != null }
+        assertEquals(SummaryEngineId.Template, vm.done()?.engine)
+        assertEquals(false, vm.uiState.value.needsSetup)
+        assertEquals(0, engine.calls)
+        assertNull(settings.cached())
+
+        vm.regenerate()
+        await { vm.done()?.text == "Hello world" }
+        assertEquals("Hello world", settings.cached()?.text)
+    }
+
+    @Test
+    fun `model that failed the fact check only shows numbers`() = runTest {
+        readSomething()
+        val engine = FakeEngine(traits = EngineTraits(factsChecked = false))
+        val vm = viewModel(engine)
+        await { vm.done() != null }
+        assertEquals(SummaryEngineId.Template, vm.done()?.engine)
+        assertEquals(0, engine.calls)
     }
 
     @Test

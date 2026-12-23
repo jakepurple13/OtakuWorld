@@ -19,9 +19,6 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -35,7 +32,6 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportState
@@ -75,18 +71,11 @@ import otakuworld.kmpuiviews.generated.resources.ai_group_details
 import otakuworld.kmpuiviews.generated.resources.ai_group_library
 import otakuworld.kmpuiviews.generated.resources.ai_group_reading
 import otakuworld.kmpuiviews.generated.resources.ai_group_updates
-import otakuworld.kmpuiviews.generated.resources.ai_pref_automatic
-import otakuworld.kmpuiviews.generated.resources.ai_pref_automatic_desc
-import otakuworld.kmpuiviews.generated.resources.ai_pref_gemma
-import otakuworld.kmpuiviews.generated.resources.ai_pref_gemma_desc
-import otakuworld.kmpuiviews.generated.resources.ai_pref_nano
-import otakuworld.kmpuiviews.generated.resources.ai_pref_nano_desc
 import otakuworld.kmpuiviews.generated.resources.ai_settings_engine
 import otakuworld.kmpuiviews.generated.resources.ai_settings_footer
 import otakuworld.kmpuiviews.generated.resources.ai_settings_master
 import otakuworld.kmpuiviews.generated.resources.ai_settings_master_desc
 import otakuworld.kmpuiviews.generated.resources.ai_settings_nothing_ready
-import otakuworld.kmpuiviews.generated.resources.ai_settings_prefer
 import otakuworld.kmpuiviews.generated.resources.ai_settings_right_now
 import otakuworld.kmpuiviews.generated.resources.ai_settings_title
 import otakuworld.kmpuiviews.generated.resources.ai_status_ready
@@ -168,7 +157,6 @@ fun AiSettingsScreen(
             } else EngineCard(
                 state = state,
                 sample = sample,
-                onPreference = viewModel::setPreference,
                 onTry = viewModel::trySample,
                 localModel = if (state.canImport) {
                     { engineReady ->
@@ -234,7 +222,6 @@ private fun CategoryGroupScope.featureSwitch(
 private fun EngineCard(
     state: AiSettingsUi,
     sample: AiTextState,
-    onPreference: (AiEnginePreference) -> Unit,
     onTry: () -> Unit,
     /** Import UI under the local engine's row; null where models can't be imported. */
     localModel: (@Composable (engineReady: Boolean) -> Unit)?,
@@ -293,30 +280,6 @@ private fun EngineCard(
                 if (local) localModel?.invoke(engine.status == EngineStatus.Ready)
             }
 
-            if (state.showPreference) {
-                Text(
-                    stringResource(Res.string.ai_settings_prefer),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-                val options = AiEnginePreference.entries
-                SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
-                    options.forEachIndexed { index, preference ->
-                        SegmentedButton(
-                            selected = state.preference == preference,
-                            onClick = { onPreference(preference) },
-                            enabled = state.enabled,
-                            shape = SegmentedButtonDefaults.itemShape(index, options.size),
-                        ) { Text(stringResource(preference.label())) }
-                    }
-                }
-                Text(
-                    stringResource(state.preference.description()),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-
             if (sample is AiTextState.Idle) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
@@ -350,16 +313,4 @@ private fun StatusLabel(text: String, good: Boolean) {
     ) {
         Text(text, style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp))
     }
-}
-
-private fun AiEnginePreference.label() = when (this) {
-    AiEnginePreference.Automatic -> Res.string.ai_pref_automatic
-    AiEnginePreference.Nano -> Res.string.ai_pref_nano
-    AiEnginePreference.Gemma -> Res.string.ai_pref_gemma
-}
-
-private fun AiEnginePreference.description() = when (this) {
-    AiEnginePreference.Automatic -> Res.string.ai_pref_automatic_desc
-    AiEnginePreference.Nano -> Res.string.ai_pref_nano_desc
-    AiEnginePreference.Gemma -> Res.string.ai_pref_gemma_desc
 }

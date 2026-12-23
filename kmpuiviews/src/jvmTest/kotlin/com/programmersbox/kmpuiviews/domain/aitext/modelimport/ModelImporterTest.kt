@@ -34,7 +34,8 @@ class ModelImporterTest {
     private fun importer(
         verify: suspend (File) -> Unit = {},
         space: Long = Long.MAX_VALUE,
-    ) = ModelImporter(models, cache, scope, verify, usableSpace = { space })
+        whileUnloaded: suspend (suspend () -> Unit) -> Unit = { it() },
+    ) = ModelImporter(models, cache, scope, verify, whileUnloaded, usableSpace = { space })
 
     /** [n] bytes of a model file: the LITERTLM header, then filler. */
     private fun bytes(n: Int) = ByteArray(n) { (it % 251).toByte() }.also { "LITERTLM".encodeToByteArray().copyInto(it) }
@@ -165,6 +166,18 @@ class ModelImporterTest {
         assertEquals(ImportState.Idle, i.awaitEnd())
         assertFalse(old.exists())
         assertTrue(File(models, "new.litertlm").exists())
+    }
+
+    @Test
+    fun `files only change while no model is loaded`() {
+        models.mkdirs()
+        val old = File(models, "old.litertlm").apply { writeText("old") }
+        val seen = mutableListOf<Pair<Boolean, Boolean>>()
+        fun look() = seen.add(old.exists() to File(models, "new.litertlm").exists())
+        val i = importer(whileUnloaded = { look(); it(); look() })
+        i.import("new.litertlm", 2000, source(bytes(2000)), replacing = "old.litertlm")
+        assertEquals(ImportState.Idle, i.awaitEnd())
+        assertEquals(listOf(true to false, false to true), seen)
     }
 
     @Test

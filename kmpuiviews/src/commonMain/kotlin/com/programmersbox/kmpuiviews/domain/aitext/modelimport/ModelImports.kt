@@ -28,7 +28,7 @@ interface ModelImports {
     fun import(file: PlatformFile, replacing: String?)
     fun cancel()
     fun dismissError()
-    fun remove(fileName: String)
+    suspend fun remove(fileName: String)
 
     /** The model file the local engine runs now, or null. */
     suspend fun current(): ImportedModel?

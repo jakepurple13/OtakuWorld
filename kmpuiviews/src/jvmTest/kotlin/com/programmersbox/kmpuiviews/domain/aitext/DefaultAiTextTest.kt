@@ -1,9 +1,11 @@
 package com.programmersbox.kmpuiviews.domain.aitext
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.telemetry.events.AiTaskRun
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
@@ -36,6 +38,7 @@ class DefaultAiTextTest {
         var status: EngineStatus = EngineStatus.Ready,
         override val onDevice: Boolean = true,
         private val deltas: List<String> = listOf("generated"),
+        private var traits: EngineTraits = EngineTraits(),
     ) : SummaryEngine {
         var generateCalls = 0
         var collectThread: String? = null
@@ -44,6 +47,10 @@ class DefaultAiTextTest {
         override suspend fun status(): EngineStatus {
             statusThread = Thread.currentThread().name
             return status
+        }
+        override suspend fun traits() = traits
+        override suspend fun userStarted() {
+            traits = traits.copy(waitsForTap = false)
         }
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf()
         override fun generate(system: String, user: String): Flow<String> {
@@ -155,37 +162,72 @@ class DefaultAiTextTest {
     }
 
     @Test
-    fun `saved gemma or nano preference on desktop uses ollama`() = runTest {
-        listOf(AiEnginePreference.Gemma, AiEnginePreference.Nano).forEach { preference ->
-            val ai = DefaultAiText(
-                listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Ollama)),
-                null,
-                InMemoryAiSettings(preference = preference),
-                order = listOf(SummaryEngineId.Ollama),
-            )
-
-            assertEquals("Ollama", ai.engineFor(AiFeature.TrySample)?.label, preference.name)
-        }
-    }
-
-    @Test
-    fun `preferred engine not ready means none`() = runTest {
-        val ai = gated(
-            InMemoryAiSettings(preference = AiEnginePreference.Nano),
-            FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Local),
+    fun `picked model file on desktop still uses ollama`() = runTest {
+        val ai = DefaultAiText(
+            listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Ollama)),
+            null,
+            InMemoryAiSettings(pickedModel = AiModelId.Qwen3),
+            order = listOf(SummaryEngineId.Ollama),
         )
-        assertNull(ai.engineFor(AiFeature.Tldr))
+        assertEquals("Ollama", ai.engineFor(AiFeature.TrySample)?.label)
     }
 
     @Test
-    fun `preference gemma skips ready nano`() = runTest {
+    fun `picked local model runs before Nano`() = runTest {
+        val local = FakeEngine(SummaryEngineId.Local)
+        val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), local)
+        assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
+        local.status = EngineStatus.NeedsSetup("x")
+        assertEquals("Nano", ai.engineFor(AiFeature.Tldr)?.label)
+    }
+
+    @Test
+    fun `long text skips Nano and uses the local model`() = runTest {
         val ai = gated(
-            InMemoryAiSettings(preference = AiEnginePreference.Gemma),
+            InMemoryAiSettings(pickedModel = AiModelId.Nano),
             FakeEngine(SummaryEngineId.Nano),
             FakeEngine(SummaryEngineId.Local),
         )
+        assertEquals("Nano", ai.engineFor(AiFeature.Proofread, 10)?.label)
+        assertEquals("Local", ai.engineFor(AiFeature.Proofread, AiTextPrompts.NANO_TEXT_LIMIT + 1)?.label)
+    }
+
+    @Test
+    fun `update summary is hidden for a model that failed the fact check`() = runTest {
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
+        val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), local)
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        assertFailsWith<IllegalStateException> { ai.run(AiFeature.UpdateSummary, listOf("a")).toList() }
         assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
+        assertEquals("Local", ai.engineFor(AiFeature.SuggestedListMoods)?.label)
+    }
+
+    @Test
+    fun `automatic features wait for a tap after a crash`() = runTest {
+        val ai = aiText(FakeEngine(SummaryEngineId.Local, traits = EngineTraits(waitsForTap = true)))
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        assertNull(ai.engineFor(AiFeature.SuggestedListMoods))
+        assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
+    }
+
+    @Test
+    fun `automatic features wait even when Nano took over`() = runTest {
+        val local = FakeEngine(SummaryEngineId.Local, EngineStatus.NeedsSetup("off"), traits = EngineTraits(waitsForTap = true))
+        val ai = aiText(FakeEngine(SummaryEngineId.Nano), local)
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        ai.run(AiFeature.Tldr, "x").toList()
+        assertEquals("Nano", ai.engineFor(AiFeature.UpdateSummary)?.label)
+    }
+
+    @Test
+    fun `a tapped feature ends the wait`() = runTest {
+        val ai = aiText(FakeEngine(SummaryEngineId.Local, traits = EngineTraits(waitsForTap = true)))
+        // Asking what is available is not a tap
+        ai.engineFor(AiFeature.Tldr)
+        runCatching { ai.run(AiFeature.UpdateSummary, listOf("a")).toList() }
+        assertNull(ai.engineFor(AiFeature.UpdateSummary))
+        ai.run(AiFeature.Tldr, "x").toList()
+        assertEquals("Local", ai.engineFor(AiFeature.UpdateSummary)?.label)
     }
 
     @Test

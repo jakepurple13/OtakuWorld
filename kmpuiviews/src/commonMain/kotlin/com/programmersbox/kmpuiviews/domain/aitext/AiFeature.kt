@@ -35,6 +35,12 @@ sealed class AiFeature<in I>(
     /** The AI settings switch for this feature. Null is only gated by the master switch. */
     abstract val toggle: AiToggle?
 
+    /** Starts without a tap, so it stays off after a crash until the user starts AI themselves. */
+    open val automatic: Boolean = false
+
+    /** States facts about the library, so it stays off for a model that gets them wrong. */
+    open val needsFacts: Boolean = false
+
     data object Recap : AiFeature<String>(
         system = "You recap the end of a story chapter for a reader who is about to start the next one. " +
                 "Write 2–3 sentences, plain prose, no preamble.",
@@ -108,6 +114,8 @@ sealed class AiFeature<in I>(
                 "given; don't invent plot. Plain prose, no lists, no preamble.",
     ) {
         override val toggle = AiToggle.UpdateSummary
+        override val automatic = true
+        override val needsFacts = true
         override fun prepare(input: List<String>) = input.take(MAX_UPDATE_LINES).joinToString("\n")
         override fun userPrompt(prepared: String) = "New updates:\n$prepared"
     }
@@ -170,6 +178,7 @@ sealed class AiFeature<in I>(
     /** The [MoodTags] pick for an untagged title, run so the add-to-list sheet can suggest a list. */
     data object SuggestedListMoods : AiFeature<MoodInput>(system = MoodTags.system) {
         override val toggle = AiToggle.SuggestedLists
+        override val automatic = true
         override fun prepare(input: MoodInput) = MoodTags.prepare(input)
         override fun finish(raw: String) = MoodTags.finish(raw)
     }

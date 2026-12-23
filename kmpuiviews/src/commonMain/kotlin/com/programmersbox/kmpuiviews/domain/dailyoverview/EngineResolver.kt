@@ -9,16 +9,20 @@ import otakuworld.kmpuiviews.generated.resources.do_setup_error
 expect val platformAutomaticOrder: List<SummaryEngineId>
 
 class EngineResolver(
-    engines: List<SummaryEngine>,
-    val automaticOrder: List<SummaryEngineId>,
+    private val engines: List<SummaryEngine>,
 ) {
     private val byId = engines.associateBy { it.id }
     private val template = byId[SummaryEngineId.Template] ?: TemplateEngine()
 
-    suspend fun resolve(choice: SummaryEngineChoice): SummaryEngine = when (val id = choice.engineId) {
-        null -> automaticOrder.firstNotNullOfOrNull { ready(it) }
-        else -> ready(id)
-    } ?: template
+    /** The first ready engine in [order], or Template when there is none. */
+    suspend fun resolve(order: List<SummaryEngineId>): SummaryEngine =
+        order.firstNotNullOfOrNull { ready(it) } ?: template
+
+    /** True after a crash. Nothing may start by itself then, whichever engine would run. */
+    suspend fun waitsForTap(): Boolean = engines.any { it.traits().waitsForTap }
+
+    /** Call when the user starts AI themselves. */
+    suspend fun userStarted() = engines.forEach { it.userStarted() }
 
     /** The registered engine for [id], or Template when this platform does not have it. */
     fun engine(id: SummaryEngineId): SummaryEngine = byId[id] ?: template

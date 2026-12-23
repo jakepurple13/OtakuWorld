@@ -18,7 +18,7 @@ class PlatformModelImports(
 
     override fun cancel() = importer.cancel()
     override fun dismissError() = importer.dismissError()
-    override fun remove(fileName: String) = importer.remove(fileName)
+    override suspend fun remove(fileName: String) = localModel.remove(fileName)
 
     override suspend fun current(): ImportedModel? =
         localModel.currentFile()?.let { ImportedModel(it.name, it.length()) }

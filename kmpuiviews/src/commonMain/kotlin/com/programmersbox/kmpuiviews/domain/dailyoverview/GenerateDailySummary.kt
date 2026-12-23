@@ -13,13 +13,13 @@ import kotlinx.coroutines.flow.fold
 suspend fun DailyOverviewSettings.cachedFor(facts: DailyFacts): DailySummary? {
     val cached = cached()?.takeIf { it.date == facts.date } ?: return null
     // AI was turned off after this was written: an AI summary must not be shown anymore
-    val aiOff = prefs.first().effectiveEngine == SummaryEngineChoice.Template
+    val aiOff = prefs.first().engineOrder.isEmpty()
     return cached.takeUnless { aiOff && it.engine != SummaryEngineId.Template }
 }
 
-/** Quiet days and Template resolutions skip the engine and use template text. */
-fun DailyFacts.needsEngine(engine: SummaryEngine): Boolean =
-    !isQuiet && engine.id != SummaryEngineId.Template
+/** Quiet days, Template resolutions and models that get facts wrong use template text instead. */
+suspend fun DailyFacts.needsEngine(engine: SummaryEngine): Boolean =
+    !isQuiet && engine.id != SummaryEngineId.Template && engine.traits().factsChecked
 
 /** A failed cache write must not discard a summary that already finished. */
 suspend fun DailyOverviewSettings.cacheOrIgnore(summary: DailySummary) {
@@ -35,6 +35,7 @@ suspend fun DailyOverviewSettings.cacheOrIgnore(summary: DailySummary) {
  * Today's summary for [facts]: the cache when it is for the same date, otherwise a fresh run of the
  * chosen engine. Only a successful run of a real engine is cached. A quiet day, a Template result
  * or an engine failure ends in template text and is not cached, so the next run can try again.
+ * [bypassCache] means the user asked for it. Without that, no engine runs after a crash.
  */
 suspend fun generateDailySummary(
     facts: DailyFacts,
@@ -44,7 +45,9 @@ suspend fun generateDailySummary(
     bypassCache: Boolean,
     analytics: Analytics = NoOpAnalytics,
 ): DailySummary {
-    if (!bypassCache) {
+    if (bypassCache) {
+        resolver.userStarted()
+    } else {
         settings.cachedFor(facts)?.let { return it }
     }
     val templateSummary = suspend {
@@ -53,8 +56,8 @@ suspend fun generateDailySummary(
 
     // A quiet day never needs the engine, so it is not resolved.
     if (facts.isQuiet) return templateSummary()
-    val engine = resolver.resolve(settings.prefs.first().effectiveEngine)
-    if (!facts.needsEngine(engine)) return templateSummary()
+    val engine = resolver.resolve(settings.prefs.first().engineOrder)
+    if (!facts.needsEngine(engine) || resolver.waitsForTap()) return templateSummary()
 
     val started = TimeSource.Monotonic.markNow()
     fun logAi(outcome: String) = analytics.log(

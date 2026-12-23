@@ -2,7 +2,6 @@ package com.programmersbox.kmpuiviews.presentation.settings.ai
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.domain.aitext.AiTask
@@ -20,10 +19,7 @@ import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ImportedModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
 import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -37,9 +33,6 @@ data class AiEngineStatus(val id: SummaryEngineId, val name: String, val status:
 
 data class AiSettingsUi(
     val enabled: Boolean,
-    val preference: AiEnginePreference,
-    /** False where only one on-device engine exists (desktop has just Ollama). */
-    val showPreference: Boolean,
     /** The engine AI features would use right now, or null when none is ready. */
     val current: String?,
     val engines: List<AiEngineStatus>,
@@ -88,16 +81,12 @@ class AiSettingsViewModel(
     /** Null until settings and engine statuses have loaded. */
     val ui: StateFlow<AiSettingsUi?> = combine(
         settings.enabled,
-        settings.preference,
         settings.disabled,
         engineInfo,
-    ) { enabled, preference, disabled, info ->
+    ) { enabled, disabled, info ->
         info ?: return@combine null
         AiSettingsUi(
             enabled = enabled,
-            preference = preference,
-            // The choices name Nano, so only where Nano is one of the engines
-            showPreference = onDevice.size > 1 && onDevice.any { it.id == SummaryEngineId.Nano },
             current = info.current,
             engines = info.statuses,
             disabled = disabled,
@@ -113,7 +102,7 @@ class AiSettingsViewModel(
         // Statuses can be slow (AICore, Ollama), so only settings that change the answer and an
         // explicit refresh recompute them.
         viewModelScope.launch {
-            combine(settings.enabled, settings.preference, refreshes) { _, _, _ -> }
+            combine(settings.enabled, settings.pickedModel, refreshes) { _, _, _ -> }
                 .collectLatest {
                     coroutineScope {
                         launch { orNull { ollama?.refresh() } }
@@ -148,7 +137,7 @@ class AiSettingsViewModel(
     fun removeModel() {
         val model = engineInfo.value?.localModel ?: return
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { imports?.remove(model.fileName) }
+            imports?.remove(model.fileName)
             refresh()
         }
     }
@@ -164,7 +153,6 @@ class AiSettingsViewModel(
     fun refresh() = refreshes.update { it + 1 }
 
     fun setEnabled(v: Boolean) = save { settings.setEnabled(v) }
-    fun setPreference(p: AiEnginePreference) = save { settings.setPreference(p) }
     fun setFeature(t: AiToggle, on: Boolean) = save { settings.setFeatureEnabled(t, on) }
 
     /** Streams a TL;DR of a fixed sample with the current engine. Ignores feature switches, not the master switch. */

@@ -5,7 +5,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
-import com.programmersbox.kmpuiviews.domain.aitext.AiEnginePreference
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
@@ -20,7 +20,6 @@ import kotlin.test.assertNull
 class DailyOverviewSettingsTest {
     private val handling = createTestDataStoreHandling()
     private val android = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
-    private val desktop = listOf(SummaryEngineId.Ollama)
     private val settings = DailyOverviewSettings(handling, platformOrder = android)
 
     @Test
@@ -31,7 +30,7 @@ class DailyOverviewSettingsTest {
                 notify = false,
                 minuteOfDay = 480,
                 skipQuiet = true,
-                effectiveEngine = SummaryEngineChoice.Automatic,
+                engineOrder = android,
             ),
             settings.prefs.first()
         )
@@ -45,7 +44,7 @@ class DailyOverviewSettingsTest {
         settings.setMinuteOfDay(615)
         settings.setSkipQuiet(false)
         assertEquals(
-            DailyOverviewPrefs(false, true, 615, false),
+            DailyOverviewPrefs(false, true, 615, false, engineOrder = android),
             settings.prefs.first()
         )
     }
@@ -63,40 +62,31 @@ class DailyOverviewSettingsTest {
         assertNull(settings.cached())
     }
 
-    private fun withAi(ai: InMemoryAiSettings, platform: List<SummaryEngineId> = android) =
-        DailyOverviewSettings(handling, ai, platform)
-
-    @Test
-    fun `saved gemma or nano preference on desktop is automatic`() = runTest {
-        listOf(AiEnginePreference.Gemma, AiEnginePreference.Nano).forEach { preference ->
-            val prefs = withAi(InMemoryAiSettings(preference = preference), desktop).prefs.first()
-            assertEquals(SummaryEngineChoice.Automatic, prefs.effectiveEngine, preference.name)
-        }
-    }
+    private fun withAi(ai: InMemoryAiSettings) = DailyOverviewSettings(handling, ai, android)
 
     @Test
     fun `master off forces numbers only`() = runTest {
         val prefs = withAi(InMemoryAiSettings(enabled = false)).prefs.first()
-        assertEquals(SummaryEngineChoice.Template, prefs.effectiveEngine)
+        assertEquals(emptyList(), prefs.engineOrder)
     }
 
     @Test
     fun `daily toggle off forces numbers only`() = runTest {
         val prefs = withAi(InMemoryAiSettings(disabled = setOf(AiToggle.DailyOverview))).prefs.first()
-        assertEquals(SummaryEngineChoice.Template, prefs.effectiveEngine)
+        assertEquals(emptyList(), prefs.engineOrder)
     }
 
     @Test
-    fun `automatic follows ai preference`() = runTest {
-        val prefs = withAi(InMemoryAiSettings(preference = AiEnginePreference.Gemma)).prefs.first()
-        assertEquals(SummaryEngineChoice.Gemma, prefs.effectiveEngine)
+    fun `picked model file goes first`() = runTest {
+        val prefs = withAi(InMemoryAiSettings(pickedModel = AiModelId.Own)).prefs.first()
+        assertEquals(listOf(SummaryEngineId.Local, SummaryEngineId.Nano), prefs.engineOrder)
     }
 
     @Test
-    fun `an old stored engine does not override the preference`() = runTest {
-        handling.dailyOverviewEngine.set("Ollama")
-        val prefs = withAi(InMemoryAiSettings(preference = AiEnginePreference.Nano)).prefs.first()
-        assertEquals(SummaryEngineChoice.Nano, prefs.effectiveEngine)
+    fun `an old stored engine does not override the pick`() = runTest {
+        handling.dailyOverviewEngine.set("Gemma")
+        val prefs = withAi(InMemoryAiSettings(pickedModel = AiModelId.Nano)).prefs.first()
+        assertEquals(android, prefs.engineOrder)
     }
 
     @Test

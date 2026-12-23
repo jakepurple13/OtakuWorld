@@ -772,13 +772,6 @@
     <string name="ai_settings_engine">Engine</string>
     <string name="ai_settings_right_now">Right now</string>
     <string name="ai_settings_nothing_ready">Nothing ready</string>
-    <string name="ai_settings_prefer">Prefer</string>
-    <string name="ai_pref_automatic">Automatic</string>
-    <string name="ai_pref_nano">Nano</string>
-    <string name="ai_pref_gemma">Gemma</string>
-    <string name="ai_pref_automatic_desc">Uses the first ready engine. Nothing leaves this device.</string>
-    <string name="ai_pref_nano_desc">Only Nano. AI features hide while Nano isn't ready.</string>
-    <string name="ai_pref_gemma_desc">Only Gemma, even when Nano is ready. Slower, and loads a large model.</string>
     <string name="ai_status_ready">Ready</string>
     <string name="ai_status_unavailable">Not on this device</string>
     <string name="ai_status_setup">Needs setup</string>

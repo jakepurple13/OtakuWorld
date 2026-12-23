@@ -32,7 +32,6 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
-import com.programmersbox.kmpuiviews.domain.dailyoverview.platformAutomaticOrder
 import com.programmersbox.kmpuiviews.domain.updatecheck.DataStoreUpdateCheckReportStore
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
@@ -111,7 +110,7 @@ val appModule = module {
     single { WorkerDisplayRegistry(getAll()) }
     single { DailyOverviewSettings(get(), get()) }
     singleOf(::TemplateEngine) bind SummaryEngine::class
-    single { EngineResolver(getAll<SummaryEngine>(), platformAutomaticOrder) }
+    single { EngineResolver(getAll<SummaryEngine>()) }
     singleOf(::TldrCache)
     single<AiSettings> {
         val scope = this

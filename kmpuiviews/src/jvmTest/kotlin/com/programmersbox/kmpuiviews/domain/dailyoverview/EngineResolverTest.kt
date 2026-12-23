@@ -21,38 +21,26 @@ class EngineResolverTest {
     private val order = listOf(SummaryEngineId.Nano, SummaryEngineId.Local)
 
     private fun resolver(vararg engines: SummaryEngine) =
-        EngineResolver(listOf(TemplateEngine()) + engines, order)
+        EngineResolver(listOf(TemplateEngine()) + engines)
 
     @Test
-    fun `automatic picks first Ready in order`() = runTest {
+    fun `picks first Ready in order`() = runTest {
         val r = resolver(
             Fake(SummaryEngineId.Nano, EngineStatus.Unavailable),
             Fake(SummaryEngineId.Local, EngineStatus.Ready),
         )
-        assertEquals(SummaryEngineId.Local, r.resolve(SummaryEngineChoice.Automatic).id)
+        assertEquals(SummaryEngineId.Local, r.resolve(order).id)
     }
 
     @Test
-    fun `automatic falls back to Template when nothing is Ready`() = runTest {
+    fun `falls back to Template when nothing is Ready`() = runTest {
         val r = resolver(Fake(SummaryEngineId.Nano, EngineStatus.NeedsSetup("download")))
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Automatic).id)
+        assertEquals(SummaryEngineId.Template, r.resolve(order).id)
     }
 
     @Test
-    fun `explicit choice that is not Ready falls back to Template`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Local, EngineStatus.NeedsSetup("download")))
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Gemma).id)
-    }
-
-    @Test
-    fun `stored Gemma choice uses the local model`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Local, EngineStatus.Ready))
-        assertEquals(SummaryEngineId.Local, r.resolve(SummaryEngineChoice.Gemma).id)
-    }
-
-    @Test
-    fun `choice for an engine not registered on this platform falls back to Template`() = runTest {
+    fun `engine that is not registered on this platform falls back to Template`() = runTest {
         val r = resolver()
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Ollama).id)
+        assertEquals(SummaryEngineId.Template, r.resolve(listOf(SummaryEngineId.Ollama)).id)
     }
 }

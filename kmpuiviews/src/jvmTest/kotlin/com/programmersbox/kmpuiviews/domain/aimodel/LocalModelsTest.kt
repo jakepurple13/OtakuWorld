@@ -1,0 +1,552 @@
+package com.programmersbox.kmpuiviews.domain.aimodel
+
+import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import java.io.File
+import java.io.IOException
+import java.util.Collections
+import kotlin.io.path.createTempDirectory
+import kotlin.test.AfterTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import kotlin.time.Duration
+
+class LocalModelsTest {
+    private val root = createTempDirectory("local-models").toFile()
+    private val modelsDir = File(root, "models").apply { mkdirs() }
+    private val cacheDir = File(root, "cache").apply { mkdirs() }
+    private val healthDir = File(root, "health")
+    private val marker = File(healthDir, "attempt.json")
+    private val dataStore = createTestDataStoreHandling()
+    private val notices = AiNotices(dataStore)
+    private val runtime = FakeRuntime()
+    private var lastPid = 0
+
+    @AfterTest
+    fun tearDown() {
+        root.deleteRecursively()
+    }
+
+    private fun health(exits: ExitReasons = ExitReasons { _, _ -> ExitKind.Crash }) = ModelHealthStore(
+        dir = healthDir,
+        exits = exits,
+        versionCode = 1,
+        pid = ++lastPid,
+        now = { 0 },
+    )
+
+    /** A new process on the same phone. */
+    private fun TestScope.models(
+        health: ModelHealthStore = health(),
+        runsLocalModels: Boolean = true,
+        nanoReady: suspend () -> Boolean = { false },
+    ) = LocalModels(
+        modelsDir = modelsDir,
+        cacheDir = cacheDir,
+        dataStore = dataStore,
+        health = health,
+        notices = notices,
+        // Virtual time runs ahead while files are read, so a real idle limit would unload at random
+        runner = LocalModelRunner(runtime, backgroundScope, idle = Duration.INFINITE).apply { setBackground(false) },
+        nanoReady = nanoReady,
+        runsLocalModels = runsLocalModels,
+    )
+
+    private fun put(name: String, modified: Long = 1_000) = File(modelsDir, name).apply {
+        writeText("x")
+        setLastModified(modified)
+    }
+
+    private suspend fun install(id: AiModelId, mode: RunMode = startingHealth(id).mode): File {
+        health().passed(id, mode)
+        return put(ModelCatalog.spec(id)?.fileName ?: "my-model.litertlm")
+    }
+
+    private suspend fun pick(id: AiModelId?) = dataStore.aiModel.set(id?.name.orEmpty())
+
+    private suspend fun picked() = dataStore.aiModel.get()
+
+    /** An earlier process died while [id] was in use. */
+    private suspend fun crashed(id: AiModelId, mode: RunMode) {
+        val health = health { _, _ -> ExitKind.Other }
+        health.settle()
+        health.begin(id, mode, Stage.Use)
+    }
+
+    private suspend fun LocalModels.ask() = generate("system", "user").toList()
+
+    // Which model
+
+    @Test
+    fun `ready lists the usable files in tile order`() = runTest {
+        val own = install(AiModelId.Own)
+        val light = install(AiModelId.Qwen3Light)
+        val qwen = install(AiModelId.Qwen3)
+
+        assertEquals(
+            listOf(
+                InstalledModel(AiModelId.Qwen3, qwen, RunMode.Fast),
+                InstalledModel(AiModelId.Qwen3Light, light, RunMode.Slow),
+                InstalledModel(AiModelId.Own, own, RunMode.Slow),
+            ),
+            models().ready(),
+        )
+    }
+
+    @Test
+    fun `picked model whose file is missing falls back to the next ready one`() = runTest {
+        val file = install(AiModelId.Qwen3)
+        install(AiModelId.Own)
+        pick(AiModelId.Qwen3)
+        val models = models()
+        assertEquals(AiModelId.Qwen3, models.active()?.id)
+
+        file.delete()
+
+        assertEquals(AiModelId.Own, models.active()?.id)
+        assertEquals(listOf("ok"), models.ask())
+    }
+
+    @Test
+    fun `picked model wins over an earlier tile`() = runTest {
+        install(AiModelId.Qwen3)
+        install(AiModelId.Own)
+        pick(AiModelId.Own)
+        assertEquals(AiModelId.Own, models().active()?.id)
+    }
+
+    @Test
+    fun `picked Nano still leaves a file for what Nano can't do`() = runTest {
+        install(AiModelId.Qwen3Light)
+        pick(AiModelId.Nano)
+        assertEquals(AiModelId.Qwen3Light, models(nanoReady = { true }).active()?.id)
+    }
+
+    @Test
+    fun `nothing ready means active is null, and generate fails normally`() = runTest {
+        val models = models()
+        assertNull(models.active())
+        assertFailsWith<IllegalStateException> { models.ask() }
+        modelsDir.deleteRecursively()
+        assertNull(models.active())
+        assertEquals(emptyList(), runtime.events)
+    }
+
+    @Test
+    fun `offered model without a passed check is not ready`() = runTest {
+        put(ModelCatalog.qwen3.fileName)
+        // Nor may it count as the user's own file
+        assertEquals(emptyList(), models().ready())
+    }
+
+    @Test
+    fun `file imported before this version is the own model`() = runTest {
+        put("old.litertlm", modified = 1_000)
+        val newest = put("new.litertlm", modified = 3_000)
+        put("newer.bin", modified = 4_000)
+        File(modelsDir, ".import").mkdirs()
+        File(modelsDir, ".import/half.litertlm").writeText("x")
+
+        assertEquals(listOf(InstalledModel(AiModelId.Own, newest, RunMode.Slow)), models().ready())
+    }
+
+    @Test
+    fun `stored own file name wins over a newer file`() = runTest {
+        val own = put("mine.litertlm", modified = 1_000)
+        put("other.litertlm", modified = 3_000)
+        dataStore.aiOwnModelFile.set("mine.litertlm")
+        assertEquals(own, models().active()?.file)
+    }
+
+    @Test
+    fun `phone that can't run model files never touches the runtime`() = runTest {
+        val file = install(AiModelId.Own)
+        val models = models(runsLocalModels = false)
+        assertEquals(emptyList(), models.ready())
+        assertFailsWith<IllegalStateException> { models.ask() }
+        assertFailsWith<UnsupportedOperationException> { models.check(AiModelId.Own, file, RunMode.Slow) }
+        assertEquals(emptyList(), runtime.events)
+    }
+
+    @Test
+    fun `unknown stored pick counts as none`() = runTest {
+        dataStore.aiModel.set("Qwen9")
+        install(AiModelId.Qwen3Light)
+        assertEquals(AiModelId.Qwen3Light, models().active()?.id)
+    }
+
+    // Removing
+
+    @Test
+    fun `removing the picked model switches to the first ready one in tile order`() = runTest {
+        install(AiModelId.Qwen3)
+        install(AiModelId.Qwen3Light)
+        install(AiModelId.Own)
+        pick(AiModelId.Own)
+        val models = models()
+        models.remove(AiModelId.Own)
+        assertEquals("Qwen3", picked())
+        assertEquals(AiModelId.Qwen3, models.active()?.id)
+    }
+
+    @Test
+    fun `removing the picked model switches to Nano when it is ready`() = runTest {
+        install(AiModelId.Qwen3)
+        install(AiModelId.Own)
+        pick(AiModelId.Own)
+        models(nanoReady = { true }).remove(AiModelId.Own)
+        assertEquals("Nano", picked())
+    }
+
+    @Test
+    fun `removing another model keeps the pick`() = runTest {
+        install(AiModelId.Qwen3)
+        install(AiModelId.Qwen3Light)
+        pick(AiModelId.Qwen3Light)
+        models().remove(AiModelId.Qwen3)
+        assertEquals("Qwen3Light", picked())
+    }
+
+    @Test
+    fun `removing the last model clears the pick`() = runTest {
+        install(AiModelId.Qwen3)
+        pick(AiModelId.Qwen3)
+        val models = models()
+        models.remove(AiModelId.Qwen3)
+        assertEquals("", picked())
+        assertNull(models.active())
+    }
+
+    @Test
+    fun `removing deletes the weight cache too`() = runTest {
+        val file = install(AiModelId.Qwen3)
+        val cache = File(cacheDir, "${file.name}.xnnpack_cache").apply { writeText("x") }
+        val other = File(cacheDir, "other.litertlm.xnnpack_cache").apply { writeText("x") }
+        models().remove(AiModelId.Qwen3)
+        assertFalse(file.exists())
+        assertFalse(cache.exists())
+        assertTrue(other.exists())
+    }
+
+    @Test
+    fun `removed model needs a new check when its file comes back`() = runTest {
+        install(AiModelId.Qwen3)
+        val models = models()
+        models.remove(AiModelId.Qwen3)
+        put(ModelCatalog.qwen3.fileName)
+        assertEquals(emptyList(), models.ready())
+    }
+
+    @Test
+    fun `removing waits for the running answer`() = runTest {
+        val file = install(AiModelId.Qwen3)
+        val answering = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        runtime.reply = { _, _ ->
+            flow {
+                answering.complete(Unit)
+                gate.await()
+                assertTrue(file.exists())
+                emit("ok")
+            }
+        }
+        val models = models()
+        val answer = launch { assertEquals(listOf("ok"), models.ask()) }
+        answering.await()
+        val removal = launch { models.remove(AiModelId.Qwen3) }
+        testScheduler.runCurrent()
+        assertTrue(file.exists())
+
+        gate.complete(Unit)
+        answer.join()
+        removal.join()
+
+        assertFalse(file.exists())
+        assertEquals(listOf("open Qwen3 Fast", "close Qwen3 Fast"), runtime.events.map { it.substringBefore(" [") })
+    }
+
+    // Crash markers
+
+    @Test
+    fun `marker covers the load and the first answer only`() = runTest {
+        install(AiModelId.Qwen3)
+        val duringAnswer = mutableListOf<Boolean>()
+        runtime.reply = { _, _ -> flow { duringAnswer += marker.exists(); emit("ok") } }
+        val models = models()
+
+        models.ask()
+        assertFalse(marker.exists())
+        models.ask()
+
+        assertEquals(listOf(true, false), duringAnswer)
+        assertEquals(listOf("open Qwen3 Fast [Fast]"), runtime.events)
+    }
+
+    @Test
+    fun `cancelling while loading leaves no crash marker`() = runTest {
+        install(AiModelId.Qwen3)
+        val loading = CompletableDeferred<Unit>()
+        runtime.onOpen = { loading.complete(Unit); awaitCancellation() }
+        val models = models()
+        val job = launch { models.ask() }
+        loading.await()
+        assertTrue(marker.exists())
+
+        job.cancelAndJoin()
+
+        assertFalse(marker.exists())
+        assertEquals(RunMode.Fast, models.active()?.mode)
+        assertEquals(listOf("open Qwen3 Fast [Fast]"), runtime.events)
+    }
+
+    @Test
+    fun `cancelling an answer unloads before the marker ends`() = runTest {
+        install(AiModelId.Qwen3)
+        val answering = CompletableDeferred<Unit>()
+        runtime.reply = { _, _ -> flow { answering.complete(Unit); awaitCancellation() } }
+        val models = models()
+        val job = launch { models.ask() }
+        answering.await()
+
+        job.cancelAndJoin()
+
+        assertEquals(listOf("open Qwen3 Fast [Fast]", "close Qwen3 Fast [Fast]"), runtime.events)
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `ordinary error leaves no crash marker`() = runTest {
+        install(AiModelId.Qwen3Light)
+        runtime.onOpen = { throw IOException("bad file") }
+        assertFailsWith<IOException> { models().ask() }
+        assertFalse(marker.exists())
+        assertEquals(1, runtime.events.size)
+    }
+
+    @Test
+    fun `fast mode that cannot start is remembered as slower mode`() = runTest {
+        install(AiModelId.Qwen3)
+        runtime.onOpen = { fast -> if (fast) throw IOException("no OpenCL") }
+        val models = models()
+
+        assertEquals(listOf("ok"), models.ask())
+
+        // Each load has a marker of its own mode
+        assertEquals(listOf("open Qwen3 Fast [Fast]", "open Qwen3 Slow [Slow]"), runtime.events)
+        assertEquals(RunMode.Slow, models.active()?.mode)
+        assertEquals(RunMode.Slow, models().active()?.mode)
+        assertEquals(emptyList(), notices.pending.first())
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `request that fails in both modes keeps fast mode`() = runTest {
+        install(AiModelId.Qwen3)
+        runtime.reply = { _, _ -> flow { throw IOException("too long") } }
+        val models = models()
+        assertFailsWith<IOException> { models.ask() }
+        assertEquals(2, runtime.events.count { it.startsWith("open") })
+        assertEquals(RunMode.Fast, models.active()?.mode)
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `waiting answer does not touch the marker of the running one`() = runTest {
+        install(AiModelId.Qwen3)
+        val answering = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        runtime.reply = { _, _ -> flow { answering.complete(Unit); gate.await(); emit("ok") } }
+        val models = models()
+        val running = launch { models.ask() }
+        answering.await()
+        val waiting = launch { models.ask() }
+        testScheduler.runCurrent()
+        waiting.cancelAndJoin()
+        assertTrue(marker.exists())
+        gate.complete(Unit)
+        running.join()
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `file deleted before it loads is an ordinary error`() = runTest {
+        val file = install(AiModelId.Qwen3)
+        runtime.onOpen = { file.delete(); throw IOException("no OpenCL") }
+        assertFailsWith<IOException> { models().ask() }
+        // Slower mode must not get a path with nothing there
+        assertEquals(listOf("open Qwen3 Fast [Fast]"), runtime.events)
+        assertFalse(marker.exists())
+    }
+
+    // Checking
+
+    @Test
+    fun `passed check makes a model ready`() = runTest {
+        val file = put(ModelCatalog.qwen3.fileName)
+        val models = models()
+        models.check(AiModelId.Qwen3, file, RunMode.Fast)
+        assertEquals(listOf(InstalledModel(AiModelId.Qwen3, file, RunMode.Fast)), models.ready())
+        assertEquals(listOf("open Qwen3 Fast [Fast]", "close Qwen3 Fast [Fast]"), runtime.events)
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `failed check leaves no marker and the model not ready`() = runTest {
+        val file = put(ModelCatalog.qwen3.fileName)
+        runtime.reply = { _, _ -> flow { throw IOException("OpenCL") } }
+        val models = models()
+        assertFailsWith<IOException> { models.check(AiModelId.Qwen3, file, RunMode.Fast) }
+        assertFalse(marker.exists())
+        assertEquals(emptyList(), models.ready())
+    }
+
+    @Test
+    fun `only a file that isn't installed yet is checked as new`() = runTest {
+        val installed = install(AiModelId.Own)
+        val staged = File(root, "staged.litertlm").apply { writeText("x") }
+        val asNew = mutableListOf<Boolean>()
+        runtime.reply = { _, _ -> flow { asNew += "\"newFile\":true" in marker.readText(); emit("ok") } }
+        val models = models()
+        models.check(AiModelId.Own, staged, RunMode.Slow)
+        models.check(AiModelId.Own, installed, RunMode.Slow)
+        assertEquals(listOf(true, false), asNew)
+    }
+
+    // Starting
+
+    @Test
+    fun `turned off model hands over and the notice names the new one`() = runTest {
+        install(AiModelId.Qwen3, RunMode.Slow)
+        install(AiModelId.Qwen3Light)
+        pick(AiModelId.Qwen3)
+        crashed(AiModelId.Qwen3, RunMode.Slow)
+
+        val models = models()
+        models.start()
+
+        assertEquals("Qwen3Light", picked())
+        assertEquals(AiModelId.Qwen3Light, models.active()?.id)
+        assertEquals(
+            listOf<AiNotice>(AiNotice.TurnedOff(AiModelId.Qwen3, switchedTo = AiModelId.Qwen3Light)),
+            notices.pending.first(),
+        )
+        assertTrue(models.waitsForTap())
+        models.userStarted()
+        assertFalse(models.waitsForTap())
+    }
+
+    @Test
+    fun `first ready model that is turned off hands over without a pick`() = runTest {
+        install(AiModelId.Qwen3, RunMode.Slow)
+        install(AiModelId.Own)
+        crashed(AiModelId.Qwen3, RunMode.Slow)
+        models().start()
+        assertEquals(
+            listOf<AiNotice>(AiNotice.TurnedOff(AiModelId.Qwen3, switchedTo = AiModelId.Own)),
+            notices.pending.first(),
+        )
+    }
+
+    @Test
+    fun `turned off model that wasn't in use names no other`() = runTest {
+        install(AiModelId.Qwen3Light)
+        pick(AiModelId.Nano)
+        crashed(AiModelId.Qwen3Light, RunMode.Slow)
+        models(nanoReady = { true }).start()
+        assertEquals("Nano", picked())
+        assertEquals(
+            listOf<AiNotice>(AiNotice.TurnedOff(AiModelId.Qwen3Light, switchedTo = null)),
+            notices.pending.first(),
+        )
+    }
+
+    @Test
+    fun `crash in fast mode keeps the model in slower mode`() = runTest {
+        install(AiModelId.Qwen3)
+        pick(AiModelId.Qwen3)
+        crashed(AiModelId.Qwen3, RunMode.Fast)
+        val models = models()
+        assertEquals(RunMode.Slow, models.active()?.mode)
+        assertEquals("Qwen3", picked())
+        assertEquals(listOf<AiNotice>(AiNotice.NowSlower(AiModelId.Qwen3)), notices.pending.first())
+    }
+
+    @Test
+    fun `first call settles the crash even when the app hasn't started it`() = runTest {
+        install(AiModelId.Own)
+        crashed(AiModelId.Own, RunMode.Slow)
+        val models = models()
+        // A worker can ask before the app does
+        val worker = launch { assertFailsWith<IllegalStateException> { models.ask() } }
+        val app = launch { models.start() }
+        worker.join()
+        app.join()
+        assertEquals(emptyList(), runtime.events)
+        assertEquals(1, notices.pending.first().size)
+    }
+
+    @Test
+    fun `picked Nano survives a start where it isn't ready yet`() = runTest {
+        install(AiModelId.Qwen3Light)
+        pick(AiModelId.Nano)
+        models().start()
+        assertEquals("Nano", picked())
+    }
+
+    @Test
+    fun `Nano that never answers does not hold up the start`() = runTest {
+        install(AiModelId.Own)
+        pick(AiModelId.Qwen3)
+        val models = models(nanoReady = { awaitCancellation() })
+        assertEquals(listOf("ok"), models.ask())
+        assertEquals("Own", picked())
+    }
+
+    @Test
+    fun `failing start steps don't take AI down`() = runTest {
+        install(AiModelId.Own)
+        pick(AiModelId.Qwen3)
+        crashed(AiModelId.Qwen3, RunMode.Slow)
+        val models = models(
+            health = health { _, _ -> error("no exit reasons") },
+            nanoReady = { error("no AICore") },
+        )
+        assertEquals(listOf("ok"), models.ask())
+    }
+
+    private inner class FakeRuntime : LlmRuntime {
+        /** What was loaded or freed, with the mode in the marker on disk at that moment. */
+        val events: MutableList<String> = Collections.synchronizedList(mutableListOf())
+        var onOpen: suspend (Boolean) -> Unit = {}
+        var reply: (File, Boolean) -> Flow<String> = { _, _ -> flowOf("ok") }
+
+        private fun log(what: String, file: File, fast: Boolean) {
+            val id = LocalModels.catalogIdOf(file) ?: AiModelId.Own
+            val marked = RunMode.entries.firstOrNull { marker.isFile && "\"mode\":\"$it\"" in marker.readText() }
+            events += "$what $id ${if (fast) RunMode.Fast else RunMode.Slow} [${marked ?: "none"}]"
+        }
+
+        override suspend fun open(file: File, fast: Boolean): LlmSession {
+            log("open", file, fast)
+            onOpen(fast)
+            return object : LlmSession {
+                override fun generate(system: String, user: String) = reply(file, fast)
+                override suspend fun close() = log("close", file, fast)
+            }
+        }
+    }
+}

@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.presentation.dailyoverview
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewPrefs
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.DailyOverviewSettingsViewModel
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
@@ -35,7 +36,8 @@ class DailyOverviewSettingsViewModelTest {
 
     @Test
     fun `switches and time are stored`() = runBlocking {
-        val settings = DailyOverviewSettings(createTestDataStoreHandling())
+        val order = listOf(SummaryEngineId.Local)
+        val settings = DailyOverviewSettings(createTestDataStoreHandling(), platformOrder = order)
         val vm = DailyOverviewSettingsViewModel(settings).also { viewModelStore.put("vm", it) }
 
         vm.setEnabled(false)
@@ -43,7 +45,7 @@ class DailyOverviewSettingsViewModelTest {
         vm.setTime(615)
         vm.setSkipQuiet(false)
 
-        val expected = DailyOverviewPrefs(enabled = false, notify = true, minuteOfDay = 615, skipQuiet = false)
+        val expected = DailyOverviewPrefs(enabled = false, notify = true, minuteOfDay = 615, skipQuiet = false, engineOrder = order)
         withTimeout(5_000) { vm.prefs.first { it == expected } }
         assertEquals(expected, settings.prefs.first())
     }
