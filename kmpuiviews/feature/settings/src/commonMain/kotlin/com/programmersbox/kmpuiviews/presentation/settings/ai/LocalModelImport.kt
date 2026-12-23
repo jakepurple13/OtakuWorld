@@ -103,22 +103,16 @@ internal fun LocalModelSize(model: ImportedModel) {
     )
 }
 
-/** Opens the file picker; the import replaces the current model when [replace] was set for that launch. */
-internal class ModelPicker(val launch: (replace: Boolean) -> Unit)
+/** Opens the file picker. */
+internal class ModelPicker(val launch: () -> Unit)
 
 @Composable
-internal fun rememberModelPicker(onPicked: (PlatformFile, replace: Boolean) -> Unit): ModelPicker {
-    var replace by remember { mutableStateOf(false) }
+internal fun rememberModelPicker(onPicked: (PlatformFile) -> Unit): ModelPicker {
     // Android has no MIME type for .litertlm, so filtering there would hide the file; the import checks the name
     val launcher = rememberFilePickerLauncher(
         type = FileKitType.File(),
-    ) { file -> file?.let { onPicked(it, replace) } }
-    return remember(launcher) {
-        ModelPicker { r ->
-            replace = r
-            launcher.launch()
-        }
-    }
+    ) { file -> file?.let { onPicked(it) } }
+    return remember(launcher) { ModelPicker { launcher.launch() } }
 }
 
 /**
@@ -153,7 +147,7 @@ internal fun LocalModelImport(
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
                         )
                     }
-                    ImportActions(stringResource(Res.string.ai_import_model)) { picker.launch(false) }
+                    ImportActions(stringResource(Res.string.ai_import_model)) { picker.launch() }
                 }
 
                 is ImportState.Copying -> {
@@ -198,7 +192,7 @@ internal fun LocalModelImport(
                         ImportActions(
                             stringResource(Res.string.ai_import_try_another),
                             modifier = Modifier.weight(1f),
-                        ) { picker.launch(hasModel) }
+                        ) { picker.launch() }
                         TextButton(onClick = onDismiss) { Text(stringResource(Res.string.ai_import_dismiss)) }
                     }
                 }

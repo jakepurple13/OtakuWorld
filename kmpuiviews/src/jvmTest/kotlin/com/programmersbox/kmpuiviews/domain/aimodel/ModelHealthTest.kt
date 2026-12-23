@@ -219,6 +219,51 @@ class ModelHealthTest {
     }
 
     @Test
+    fun `low memory kill in a check is remembered without blame`() = runBlocking {
+        dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Check)
+        val store = start(ExitKind.LowMemory)
+        assertEquals(emptyList(), store.settle())
+        assertEquals(Health(mode = RunMode.Fast, checkStopped = true), store.of(AiModelId.Qwen3))
+        assertFalse(store.waitsForTap.value)
+        assertTrue(start().also { it.settle() }.of(AiModelId.Qwen3).checkStopped)
+    }
+
+    @Test
+    fun `a new check, a pass and forgetting clear a stopped check`() = runBlocking {
+        suspend fun stopped(): ModelHealthStore {
+            dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Check)
+            return start(ExitKind.LowMemory).also {
+                it.settle()
+                assertTrue(it.of(AiModelId.Qwen3).checkStopped)
+            }
+        }
+        stopped().run {
+            begin(AiModelId.Qwen3, RunMode.Fast, Stage.Check)
+            assertFalse(of(AiModelId.Qwen3).checkStopped)
+            end()
+        }
+        // Also for the next process
+        assertFalse(start().also { it.settle() }.of(AiModelId.Qwen3).checkStopped)
+        stopped().run {
+            passed(AiModelId.Qwen3, RunMode.Fast)
+            assertFalse(of(AiModelId.Qwen3).checkStopped)
+        }
+        stopped().run {
+            forget(AiModelId.Qwen3)
+            assertFalse(of(AiModelId.Qwen3).checkStopped)
+        }
+    }
+
+    @Test
+    fun `low memory kill while checking an import says nothing about the current own file`() = runBlocking {
+        start().passed(AiModelId.Own, RunMode.Slow)
+        dieDuring(AiModelId.Own, RunMode.Slow, Stage.Check, newFile = true)
+        val store = start(ExitKind.LowMemory)
+        store.settle()
+        assertEquals(Health(checked = true, mode = RunMode.Slow), store.of(AiModelId.Own))
+    }
+
+    @Test
     fun `app update clears turned off`() = runBlocking {
         dieDuring(AiModelId.Qwen3, RunMode.Slow, Stage.Use)
         start(versionCode = 1).settle()

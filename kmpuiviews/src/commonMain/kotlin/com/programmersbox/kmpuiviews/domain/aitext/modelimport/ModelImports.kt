@@ -24,8 +24,8 @@ data class ImportedModel(val fileName: String, val sizeBytes: Long)
 interface ModelImports {
     val state: StateFlow<ImportState>
 
-    /** Imports [file]; [replacing] is deleted once the new file passes its check. */
-    fun import(file: PlatformFile, replacing: String?)
+    /** Imports [file]. It takes the place of the user's own file once it passes its check. */
+    fun import(file: PlatformFile)
     fun cancel()
     fun dismissError()
     suspend fun remove(fileName: String)

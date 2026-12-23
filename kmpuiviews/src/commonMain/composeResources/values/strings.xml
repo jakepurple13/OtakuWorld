@@ -775,6 +775,7 @@
     <string name="ai_status_ready">Ready</string>
     <string name="ai_status_unavailable">Not on this device</string>
     <string name="ai_status_setup">Needs setup</string>
+    <string name="ai_download_title">Downloading %1$s</string>
     <string name="ai_import_model">Import model file</string>
     <string name="ai_import_where">Where do I get a model?</string>
     <string name="ai_import_none">No model file yet</string>

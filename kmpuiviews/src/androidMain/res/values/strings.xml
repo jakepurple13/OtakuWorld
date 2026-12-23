@@ -222,6 +222,9 @@
 \n\nNow, let\'s create your perfect experience! You can change any of these settings at any time in the settings menu</string>
 
 
+    <string name="worker_model_download">Download AI model</string>
+    <string name="worker_model_download_desc">Downloads and tests the model you picked for AI features.</string>
+
     <string name="permission_label">Read and Write Favorites</string>
     <string name="permission_description">Be able to modify Favorites</string>
     <string name="list_permission_label">Read and Write Lists</string>

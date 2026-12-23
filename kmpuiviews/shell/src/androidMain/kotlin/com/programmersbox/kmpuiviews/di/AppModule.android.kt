@@ -39,19 +39,26 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.ImageModifier
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import com.programmersbox.kmpuiviews.workers.WorkManagerDailyOverviewScheduler
+import com.programmersbox.kmpuiviews.workers.WorkManagerModelDownloads
 import com.programmersbox.kmpuiviews.workers.UpdateNotification
 import com.programmersbox.kmpuiviews.workers.WorkRunWatcher
 import com.programmersbox.kmpuiviews.workers.kmpWorkerDisplays
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.AndroidExitReasons
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloader
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloads
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
+import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
 import com.programmersbox.kmpuiviews.domain.aimodel.androidDeviceSpecs
+import com.programmersbox.kmpuiviews.domain.aimodel.installModelDownloadTimeouts
 import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.LocalModel
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImports
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.PlatformModelImports
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -153,22 +160,36 @@ actual fun platformModule(): Module = module {
             runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
         )
     }
-    singleOf(::LocalEngine) {
-        bind<SummaryEngine>()
-        bind<LocalModel>()
-    }
+    singleOf(::LocalEngine) { bind<SummaryEngine>() }
     single {
         ModelImporter(
             modelsDir = File(androidContext().filesDir, "models"),
             // Where LiteRtRuntime writes the weight cache
             cacheDir = File(androidContext().cacheDir, "models"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            verify = get<LocalModel>()::verify,
-            install = get<LocalModel>()::install,
+            verify = { get<LocalModels>().check(AiModelId.Own, it, RunMode.Slow) },
+            install = get<LocalModels>()::install,
             analytics = get(),
         )
     }
     single<ModelImports> { PlatformModelImports(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
+    single {
+        ModelDownloader(
+            http = HttpClient(OkHttp) { installModelDownloadTimeouts() },
+            modelsDir = File(androidContext().filesDir, "models"),
+            models = get(),
+            health = get(),
+        )
+    }
+    single<ModelDownloads> {
+        WorkManagerModelDownloads(
+            context = androidContext(),
+            downloader = get(),
+            dismissedDir = File(androidContext().filesDir, "models/${ModelDownloader.DOWNLOAD_DIR}"),
+            runsLocalModels = androidDeviceSpecs(androidContext()).runsLocalModels,
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        )
+    }
     single<DailyOverviewScheduler> { WorkManagerDailyOverviewScheduler(get()) }
     single { WorkRunWatcher(WorkManager.getInstance(get<Context>()), get(), get()) }
     kmpWorkers()

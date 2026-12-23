@@ -3,8 +3,6 @@ package com.programmersbox.kmpuiviews.dailyoverview
 import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
-import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
-import com.programmersbox.kmpuiviews.domain.aitext.modelimport.LocalModel
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
@@ -21,10 +19,9 @@ import otakuworld.kmpuiviews.generated.resources.ai_model_qwen3_light
 import otakuworld.kmpuiviews.generated.resources.do_label_on_device
 import otakuworld.kmpuiviews.generated.resources.do_local_model
 import otakuworld.kmpuiviews.generated.resources.do_setup_download_model
-import java.io.File
 
 /** The model file [models] picked, run on this device. */
-class LocalEngine(private val models: LocalModels) : SummaryEngine, LocalModel {
+class LocalEngine(private val models: LocalModels) : SummaryEngine {
     override val id = SummaryEngineId.Local
     override val onDevice = true
 
@@ -67,15 +64,4 @@ class LocalEngine(private val models: LocalModels) : SummaryEngine, LocalModel {
         generate(SummaryPrompt.system(facts.unit), SummaryPrompt.user(facts))
 
     override fun generate(system: String, user: String): Flow<String> = models.generate(system, user)
-
-    // A turned-off own file can't answer, but the user can still replace or remove it.
-    override suspend fun currentFile(): File? = models.active()?.file ?: models.fileOf(AiModelId.Own)
-
-    override suspend fun verify(file: File) = models.check(AiModelId.Own, file, RunMode.Slow)
-
-    override suspend fun install(file: File, replacing: String?) = models.install(file, replacing)
-
-    override suspend fun remove(fileName: String) {
-        AiModelId.entries.firstOrNull { models.fileOf(it)?.name == fileName }?.let { models.remove(it) }
-    }
 }

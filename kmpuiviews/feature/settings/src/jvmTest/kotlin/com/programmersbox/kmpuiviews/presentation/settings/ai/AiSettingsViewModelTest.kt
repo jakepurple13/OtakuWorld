@@ -172,10 +172,10 @@ class AiSettingsViewModelTest {
 
     private class FakeImports(var model: ImportedModel? = null) : ModelImports {
         override val state = MutableStateFlow<ImportState>(ImportState.Idle)
-        val imported = mutableListOf<Pair<String, String?>>()
+        val imported = mutableListOf<String>()
         val removed = mutableListOf<String>()
-        override fun import(file: PlatformFile, replacing: String?) {
-            imported += file.file.name to replacing
+        override fun import(file: PlatformFile) {
+            imported += file.file.name
         }
         override fun cancel() = Unit
         override fun dismissError() = Unit
@@ -206,13 +206,10 @@ class AiSettingsViewModelTest {
     }
 
     @Test
-    fun `replace passes the current model and import does not`() = runTest {
-        val imports = FakeImports(ImportedModel("old.litertlm", 1))
-        val vm = viewModel(imports = imports)
-        vm.ui.await { it?.localModel != null }
-        vm.importModel(PlatformFile(java.io.File("new.litertlm")), replace = true)
-        vm.importModel(PlatformFile(java.io.File("other.litertlm")), replace = false)
-        assertEquals(listOf("new.litertlm" to "old.litertlm", "other.litertlm" to null), imports.imported)
+    fun `picked file is imported`() = runTest {
+        val imports = FakeImports()
+        viewModel(imports = imports).importModel(PlatformFile(java.io.File("new.litertlm")))
+        assertEquals(listOf("new.litertlm"), imports.imported)
     }
 
     @Test

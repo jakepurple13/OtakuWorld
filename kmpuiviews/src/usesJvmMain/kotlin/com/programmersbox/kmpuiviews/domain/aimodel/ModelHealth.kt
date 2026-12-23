@@ -30,6 +30,8 @@ data class Health(
     val mode: RunMode,
     val checkCrashed: Boolean = false,
     val turnedOff: Boolean = false,
+    /** Android ended the app for its memory during the last check, so that check has no result. */
+    val checkStopped: Boolean = false,
 )
 
 /** What a model that isn't in [ModelHealthStore.changes] counts as. */
@@ -159,6 +161,11 @@ class ModelHealthStore(
                 // An older marker would blame the wrong attempt.
                 deleteAttempt()
             }
+            val saved = load()
+            val health = saved.models[id]
+            if (stage == Stage.Check && !newFile && health?.checkStopped == true) {
+                save(saved.copy(models = saved.models + (id to health.copy(checkStopped = false))))
+            }
         }
     }
 
@@ -192,7 +199,14 @@ class ModelHealthStore(
             // Nothing lighter to suggest for Light itself.
             val kills = if (attempt.id == AiModelId.Qwen3Light) lowMemoryKills else lowMemoryKills + 1
             val suggest = kills == 2 && lowMemoryKills == 1
-            copy(lowMemoryKills = kills, settled = Settled(attempt, if (suggest) listOf(AiNotice.TryLight) else emptyList()))
+            val stopped = if (attempt.stage == Stage.Check && !attempt.newFile) {
+                mapOf(attempt.id to (models[attempt.id] ?: startingHealth(attempt.id)).copy(checkStopped = true))
+            } else emptyMap()
+            copy(
+                models = models + stopped,
+                lowMemoryKills = kills,
+                settled = Settled(attempt, if (suggest) listOf(AiNotice.TryLight) else emptyList()),
+            )
         }
         ExitKind.Crash, ExitKind.Unknown -> crashed(attempt).copy(waitsForTap = true)
     }

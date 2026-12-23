@@ -26,7 +26,7 @@ import java.nio.file.StandardCopyOption
  *
  * The copy and the check happen in [STAGING_DIR] inside [modelsDir]. The model list only reads regular
  * files at the top of the folder, so a half-copied or unchecked model never shows up as an engine. The
- * file moves into place only after [verify] passes; [install] deletes a model it replaces only then.
+ * file moves into place only after [verify] passes; [install] deletes the file it replaces only then.
  *
  * App-scoped: the import keeps going when the AI page closes, and the page shows [state] when reopened.
  */
@@ -36,8 +36,8 @@ class ModelImporter(
     private val scope: CoroutineScope,
     /** Loads the model once and throws when it can't be used. */
     private val verify: suspend (File) -> Unit,
-    /** Moves a file that passed out of the staging folder. The second argument is the file it replaces. */
-    private val install: suspend (File, String?) -> Unit,
+    /** Moves a file that passed out of the staging folder. */
+    private val install: suspend (File) -> Unit,
     private val usableSpace: (File) -> Long = { it.usableSpace },
     private val analytics: Analytics = NoOpAnalytics,
 ) {
@@ -51,10 +51,9 @@ class ModelImporter(
     private var job: Job? = null
 
     /**
-     * Starts importing [name] ([size] bytes) read from [open]. [replacing] is the model file this one
-     * replaces, deleted once the new one passes. Does nothing while an import is running.
+     * Starts importing [name] ([size] bytes) read from [open]. Does nothing while an import is running.
      */
-    fun import(name: String, size: Long, open: () -> RawSource, replacing: String?) {
+    fun import(name: String, size: Long, open: () -> RawSource) {
         if (job?.isActive == true) return
         if (!name.endsWith(EXTENSION, ignoreCase = true)) {
             _state.value = ImportState.Failed(ImportError.NotAModel)
@@ -94,7 +93,7 @@ class ModelImporter(
                     end = ImportState.Failed(ImportError.WontLoad(loadError.message))
                     return@launch
                 }
-                install(checking, replacing)
+                install(checking)
                 analytics.log(AiModelInstalled(engine = "local", via = AiModelInstalled.IMPORT))
             } catch (e: CancellationException) {
                 throw e

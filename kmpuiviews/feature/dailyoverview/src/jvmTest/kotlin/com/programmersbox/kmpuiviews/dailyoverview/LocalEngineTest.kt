@@ -29,9 +29,7 @@ import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFalse
 import kotlin.test.assertIs
-import kotlin.test.assertNull
 
 class LocalEngineTest {
     private val root = createTempDirectory("models").toFile()
@@ -83,7 +81,6 @@ class LocalEngineTest {
     @Test
     fun `no file asks for setup`() = runTest {
         assertIs<EngineStatus.NeedsSetup>(engine().status())
-        assertNull(engine().currentFile())
         assertEquals(EngineTraits(), engine().traits())
     }
 
@@ -93,7 +90,6 @@ class LocalEngineTest {
         val engine = engine()
 
         assertEquals(EngineStatus.Ready, engine.status())
-        assertEquals(file, engine.currentFile())
         assertEquals("Phi 4", engine.shortName())
         assertEquals(EngineTraits(PromptStyle.Small, factsChecked = true), engine.traits())
         assertEquals(listOf("S", "U"), engine.generate("S", "U").toList())
@@ -104,8 +100,8 @@ class LocalEngineTest {
     fun `offered models have their own name and traits`() = runTest {
         health().passed(AiModelId.Qwen3, RunMode.Fast)
         health().passed(AiModelId.Qwen3Light, RunMode.Slow)
-        model(ModelCatalog.qwen3.fileName)
-        model(ModelCatalog.qwen3Light.fileName)
+        model("catalog/${ModelCatalog.qwen3.fileName}")
+        model("catalog/${ModelCatalog.qwen3Light.fileName}")
         val engine = engine()
 
         assertEquals("Qwen3", engine.shortName())
@@ -116,32 +112,8 @@ class LocalEngineTest {
     }
 
     @Test
-    fun `verify loads the given file in slower mode`() = runTest {
-        model("current.litertlm")
-        val staged = model(".import/new.litertlm")
-
-        engine().verify(staged)
-
-        assertEquals(listOf(staged to false), opened)
-    }
-
-    @Test
-    fun `offered model imported by hand is the user's own file`() = runTest {
-        val engine = engine()
-        val staged = model(".import/${ModelCatalog.qwen3Light.fileName}")
-        engine.verify(staged)
-        engine.install(staged, replacing = null)
-
-        assertEquals(EngineStatus.Ready, engine.status())
-        assertEquals(true, engine.runs(AiModelId.Own))
-        assertEquals(false, engine.runs(AiModelId.Qwen3Light))
-        engine.remove(staged.name)
-        assertNull(engine.currentFile())
-    }
-
-    @Test
-    fun `turned off own file waits, and can still be removed`() = runTest {
-        val file = model("mine.litertlm")
+    fun `turned off own file waits`() = runTest {
+        model("mine.litertlm")
         health().begin(AiModelId.Own, RunMode.Slow, Stage.Use)
         val engine = engine()
 
@@ -149,11 +121,6 @@ class LocalEngineTest {
         assertEquals(true, engine.traits().waitsForTap)
         engine.userStarted()
         assertEquals(false, engine.traits().waitsForTap)
-
-        assertEquals(file, engine.currentFile())
-        engine.remove("mine.litertlm")
-        assertFalse(file.exists())
-        assertNull(engine.currentFile())
     }
 
     @Test

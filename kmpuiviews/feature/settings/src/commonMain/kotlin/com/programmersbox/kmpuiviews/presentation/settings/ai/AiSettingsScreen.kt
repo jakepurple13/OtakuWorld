@@ -171,7 +171,7 @@ fun AiSettingsScreen(
                     }
                 } else null,
                 localModelMenu = if (state.canImport && state.localModel != null && importState is ImportState.Idle) {
-                    { LocalModelMenu(onReplace = { picker.launch(true) }, onRemove = viewModel::removeModel) }
+                    { LocalModelMenu(onReplace = { picker.launch() }, onRemove = viewModel::removeModel) }
                 } else null,
                 modifier = Modifier.padding(horizontal = 16.dp)
             )

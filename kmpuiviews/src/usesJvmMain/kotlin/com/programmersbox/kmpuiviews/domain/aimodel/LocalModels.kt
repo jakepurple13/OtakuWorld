@@ -90,14 +90,14 @@ class LocalModels(
     suspend fun fileOf(id: AiModelId): File? {
         val ownName = dataStore.aiOwnModelFile.get()
         return withContext(io) {
-            val files = modelFiles()
             when (id) {
                 AiModelId.Nano -> null
-                // The user's own file can have an offered model's name.
                 AiModelId.Qwen3, AiModelId.Qwen3Light ->
-                    files.firstOrNull { it.name == ModelCatalog.spec(id)?.fileName && it.name != ownName }
-                AiModelId.Own -> files.firstOrNull { it.name == ownName }
-                    ?: files.filter { catalogIdOf(it) == null }.maxByOrNull { it.lastModified() }
+                    ModelCatalog.spec(id)?.let { catalogFile(modelsDir, it) }?.takeIf { it.isFile }
+                AiModelId.Own -> {
+                    val files = ownFiles()
+                    files.firstOrNull { it.name == ownName } ?: files.maxByOrNull { it.lastModified() }
+                }
             }
         }
     }
@@ -142,7 +142,11 @@ class LocalModels(
             runner.check(
                 file = file,
                 fast = mode == RunMode.Fast,
-                onLoad = { health.begin(id, mode, Stage.Check, newFile) },
+                onLoad = {
+                    // Removed while this waited, and the native library may abort on a bad path.
+                    if (!file.isFile) throw FileNotFoundException(file.name)
+                    health.begin(id, mode, Stage.Check, newFile)
+                },
                 onSettled = { health.end() },
             )
         }
@@ -150,27 +154,33 @@ class LocalModels(
     }
 
     /**
-     * Puts the user's [checked] file in place as [AiModelId.Own], after the running answer, and deletes the file
-     * named [replacing]. Cancelling while it waits changes nothing.
+     * Puts the user's [checked] file in place as [AiModelId.Own] and the model in use, after the running answer.
+     * Deletes the own file before it, never a downloaded model. Cancelling while it waits changes nothing.
      */
-    suspend fun install(checked: File, replacing: String?) {
+    suspend fun install(checked: File) {
         start()
         runner.whileUnloaded {
             withContext(NonCancellable + io) {
-                // A downloaded model goes away when its file is deleted or overwritten.
-                val replaced = AiModelId.entries.filter {
-                    val name = fileOf(it)?.name
-                    name != null && (name == replacing || name == checked.name)
-                }
+                val old = fileOf(AiModelId.Own)
                 Files.move(checked.toPath(), File(modelsDir, checked.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
-                replaced.forEach { health.forget(it) }
                 dataStore.aiOwnModelFile.set(checked.name)
                 health.passed(AiModelId.Own, RunMode.Slow)
-                if (replacing != null && replacing != checked.name) delete(File(modelsDir, replacing))
-                // The new file takes the place of the one it replaced, also as the pick.
-                dataStore.aiModel.update { if (aiModelIdOf(it) in replaced) AiModelId.Own.name else it }
+                if (old != null && old.name != checked.name) delete(old)
+                dataStore.aiModel.set(AiModelId.Own.name)
             }
         }
+    }
+
+    /** Makes [id] the model in use, after the running answer. Returns false when it isn't ready, e.g. removed by now. */
+    suspend fun pick(id: AiModelId): Boolean {
+        start()
+        var ready = false
+        runner.whileUnloaded {
+            currentCoroutineContext().ensureActive()
+            ready = readyFiles().any { it.id == id }
+            if (ready) dataStore.aiModel.set(id.name)
+        }
+        return ready
     }
 
     /** Deletes [id] and its weight cache, after the running answer. Another ready model takes over the pick. */
@@ -198,23 +208,23 @@ class LocalModels(
 
     /**
      * Older versions ran the newest file whatever its name, so it becomes the user's own file. Only looked for
-     * once, before anything can be downloaded. A stored name without a file is dropped, e.g. one from a restored
-     * backup, or a later download with that name would count as the user's file.
+     * once. A stored name without a file is dropped, e.g. one from a restored backup.
      */
     private suspend fun findOldFile() {
-        val files = withContext(io) { modelFiles().sortedByDescending { it.lastModified() } }
+        val files = withContext(io) { ownFiles().sortedByDescending { it.lastModified() } }
         val stored = dataStore.aiOwnModelFile.get()
         val old = if (dataStore.aiOwnModelClaimed.get()) null else files.firstOrNull()
         if (files.none { it.name == stored }) dataStore.aiOwnModelFile.set(old?.name.orEmpty())
         dataStore.aiOwnModelClaimed.set(true)
     }
 
-    private fun modelFiles(): List<File> = modelsDir.listFiles().orEmpty()
+    /** Downloaded models are in a folder of their own. */
+    private fun ownFiles(): List<File> = modelsDir.listFiles().orEmpty()
         .filter { it.isFile && it.name.endsWith(ModelImporter.EXTENSION, ignoreCase = true) }
 
     private fun delete(file: File) {
         file.delete()
-        cacheDir.listFiles().orEmpty().filter { it.name.startsWith(file.name) }.forEach { it.deleteRecursively() }
+        cacheDirOf(file, cacheDir).listFiles().orEmpty().filter { it.name.startsWith(file.name) }.forEach { it.deleteRecursively() }
     }
 
     private suspend fun readyFiles(): List<InstalledModel> {
@@ -271,8 +281,13 @@ class LocalModels(
     companion object {
         private val NANO_TIMEOUT = 5.seconds
 
-        /** The offered model that [file] is, going by its name. */
-        fun catalogIdOf(file: File): AiModelId? =
-            AiModelId.entries.firstOrNull { ModelCatalog.spec(it)?.fileName == file.name }
+        /** Downloaded models live here, so the user's own file can have the same name. */
+        private const val CATALOG_DIR = "catalog"
+
+        fun catalogFile(modelsDir: File, spec: ModelSpec) = File(modelsDir, "$CATALOG_DIR/${spec.fileName}")
+
+        /** Where the weight cache of [file] goes. It is named after the file, so it needs the same split. */
+        fun cacheDirOf(file: File, cacheDir: File) =
+            if (file.parentFile?.name == CATALOG_DIR) File(cacheDir, CATALOG_DIR) else cacheDir
     }
 }

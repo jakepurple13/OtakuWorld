@@ -77,9 +77,15 @@ class LocalModelsTest {
         setLastModified(modified)
     }
 
+    /** The file of a finished download. */
+    private fun putDownload(id: AiModelId) = File(modelsDir, "catalog/${ModelCatalog.spec(id)!!.fileName}").apply {
+        parentFile.mkdirs()
+        writeText("x")
+    }
+
     private suspend fun install(id: AiModelId, mode: RunMode = startingHealth(id).mode): File {
         health().passed(id, mode)
-        return put(ModelCatalog.spec(id)?.fileName ?: "my-model.litertlm")
+        return if (ModelCatalog.spec(id) != null) putDownload(id) else put("my-model.litertlm")
     }
 
     private suspend fun pick(id: AiModelId?) = dataStore.aiModel.set(id?.name.orEmpty())
@@ -154,7 +160,7 @@ class LocalModelsTest {
 
     @Test
     fun `offered model without a passed check is not ready`() = runTest {
-        put(ModelCatalog.qwen3.fileName)
+        putDownload(AiModelId.Qwen3)
         // Nor may it count as the user's own file
         assertEquals(emptyList(), models().ready())
     }
@@ -198,10 +204,9 @@ class LocalModelsTest {
     }
 
     @Test
-    fun `later download is never taken for the user's file`() = runTest {
+    fun `download is never taken for the user's file`() = runTest {
         updateFromOldVersion()
-        models().start()
-        val file = put(ModelCatalog.qwen3.fileName)
+        val file = putDownload(AiModelId.Qwen3)
         val models = models()
         assertEquals(emptyList(), models.ready())
         assertNull(models.fileOf(AiModelId.Own))
@@ -209,20 +214,17 @@ class LocalModelsTest {
     }
 
     @Test
-    fun `restored name of a missing file does not claim a later download`() = runTest {
-        dataStore.aiOwnModelFile.set(ModelCatalog.qwen3Light.fileName)
+    fun `own file and download with the same name are two models`() = runTest {
+        val download = install(AiModelId.Qwen3Light)
+        val own = put(download.name)
+        val cache = File(cacheDir, "catalog/${own.name}.xnnpack_cache").apply { parentFile.mkdirs(); writeText("x") }
         val models = models()
-        models.start()
-        val file = put(ModelCatalog.qwen3Light.fileName)
-        assertNull(models.fileOf(AiModelId.Own))
-        assertEquals(file, models.fileOf(AiModelId.Qwen3Light))
-    }
+        assertEquals(listOf(download, own), models.ready().map { it.file })
 
-    @Test
-    fun `file with a passed check is listed once when it is the user's`() = runTest {
-        val file = install(AiModelId.Qwen3Light)
-        dataStore.aiOwnModelFile.set(file.name)
-        assertEquals(listOf(AiModelId.Own), models().ready().map { it.id })
+        models.remove(AiModelId.Own)
+
+        assertEquals(listOf(download), models.ready().map { it.file })
+        assertTrue(cache.exists())
     }
 
     @Test
@@ -287,7 +289,7 @@ class LocalModelsTest {
     @Test
     fun `removing deletes the weight cache too`() = runTest {
         val file = install(AiModelId.Qwen3)
-        val cache = File(cacheDir, "${file.name}.xnnpack_cache").apply { writeText("x") }
+        val cache = File(cacheDir, "catalog/${file.name}.xnnpack_cache").apply { parentFile.mkdirs(); writeText("x") }
         val other = File(cacheDir, "other.litertlm.xnnpack_cache").apply { writeText("x") }
         models().remove(AiModelId.Qwen3)
         assertFalse(file.exists())
@@ -300,7 +302,7 @@ class LocalModelsTest {
         install(AiModelId.Qwen3)
         val models = models()
         models.remove(AiModelId.Qwen3)
-        put(ModelCatalog.qwen3.fileName)
+        putDownload(AiModelId.Qwen3)
         assertEquals(emptyList(), models.ready())
     }
 
@@ -344,13 +346,13 @@ class LocalModelsTest {
         // Even under an offered model's name, or newer files would win
         val models = models()
         val file = staged(ModelCatalog.qwen3Light.fileName)
-        put("other.litertlm", modified = System.currentTimeMillis() + 60_000)
         models.check(AiModelId.Own, file, RunMode.Slow)
-        models.install(file, replacing = null)
+        models.install(file)
         val installed = File(modelsDir, file.name)
         assertEquals(listOf(InstalledModel(AiModelId.Own, installed, RunMode.Slow)), models.ready())
         assertEquals("new", installed.readText())
         assertFalse(file.exists())
+        assertEquals("Own", picked())
     }
 
     @Test
@@ -367,7 +369,7 @@ class LocalModelsTest {
         val answer = launch { models.ask() }
         answering.await()
 
-        val import = launch { models.install(file, replacing = "my-model.litertlm") }
+        val import = launch { models.install(file) }
         testScheduler.runCurrent()
         import.cancelAndJoin()
         gate.complete(Unit)
@@ -376,37 +378,28 @@ class LocalModelsTest {
         assertEquals(listOf(light), models.ready().map { it.file })
         assertTrue(File(modelsDir, "my-model.litertlm").exists())
         // Not cancelled, it comes back on
-        models.install(file, replacing = "my-model.litertlm")
+        models.install(file)
         assertEquals(listOf(AiModelId.Qwen3Light, AiModelId.Own), models.ready().map { it.id })
     }
 
     @Test
-    fun `replacing the model in use forgets it and moves the pick`() = runTest {
-        val old = install(AiModelId.Qwen3)
+    fun `import replaces the previous own file and keeps downloads`() = runTest {
+        val old = install(AiModelId.Own)
         val cache = File(cacheDir, "${old.name}.xnnpack_cache").apply { writeText("x") }
-        install(AiModelId.Qwen3Light)
+        // The model in use, with the same name as the import
+        val download = install(AiModelId.Qwen3)
         pick(AiModelId.Qwen3)
-        val health = health()
-        val models = models(health)
+        val models = models()
         models.ask()
 
-        models.install(staged("new.litertlm"), replacing = old.name)
+        models.install(staged(download.name))
 
         assertFalse(old.exists())
         assertFalse(cache.exists())
-        assertNull(health.changes.value[AiModelId.Qwen3])
+        assertEquals("x", download.readText())
+        assertEquals(listOf(download, File(modelsDir, download.name)), models.ready().map { it.file })
         assertEquals("Own", picked())
         assertEquals("close Qwen3 Fast [none]", runtime.events.last())
-    }
-
-    @Test
-    fun `import over a downloaded file of the same name takes its place`() = runTest {
-        val downloaded = install(AiModelId.Qwen3)
-        val health = health()
-        val models = models(health)
-        models.install(staged(downloaded.name), replacing = null)
-        assertNull(health.changes.value[AiModelId.Qwen3])
-        assertEquals(listOf(InstalledModel(AiModelId.Own, downloaded, RunMode.Slow)), models.ready())
     }
 
     // Crash markers
@@ -535,7 +528,7 @@ class LocalModelsTest {
 
     @Test
     fun `passed check makes a model ready`() = runTest {
-        val file = put(ModelCatalog.qwen3.fileName)
+        val file = putDownload(AiModelId.Qwen3)
         val models = models()
         models.check(AiModelId.Qwen3, file, RunMode.Fast)
         assertEquals(listOf(InstalledModel(AiModelId.Qwen3, file, RunMode.Fast)), models.ready())
@@ -545,7 +538,7 @@ class LocalModelsTest {
 
     @Test
     fun `failed check leaves no marker and the model not ready`() = runTest {
-        val file = put(ModelCatalog.qwen3.fileName)
+        val file = putDownload(AiModelId.Qwen3)
         runtime.reply = { _, _ -> flow { throw IOException("OpenCL") } }
         val models = models()
         assertFailsWith<IOException> { models.check(AiModelId.Qwen3, file, RunMode.Fast) }
@@ -563,6 +556,27 @@ class LocalModelsTest {
         models.check(AiModelId.Own, staged, RunMode.Slow)
         models.check(AiModelId.Own, installed, RunMode.Slow)
         assertEquals(listOf(true, false), asNew)
+    }
+
+    @Test
+    fun `missing file is never handed to the runtime`() = runTest {
+        val file = putDownload(AiModelId.Qwen3)
+        val models = models()
+        file.delete()
+        assertFailsWith<IOException> { models.check(AiModelId.Qwen3, file, RunMode.Slow) }
+        assertEquals(emptyList(), runtime.events)
+        assertFalse(marker.exists())
+    }
+
+    @Test
+    fun `only a ready model can be picked`() = runTest {
+        install(AiModelId.Qwen3)
+        putDownload(AiModelId.Qwen3Light)
+        val models = models()
+        assertTrue(models.pick(AiModelId.Qwen3))
+        assertFalse(models.pick(AiModelId.Qwen3Light))
+        assertFalse(models.pick(AiModelId.Own))
+        assertEquals("Qwen3", picked())
     }
 
     // Starting
@@ -675,7 +689,8 @@ class LocalModelsTest {
         var reply: (File, Boolean) -> Flow<String> = { _, _ -> flowOf("ok") }
 
         private fun log(what: String, file: File, fast: Boolean) {
-            val id = LocalModels.catalogIdOf(file) ?: AiModelId.Own
+            val id = AiModelId.entries.firstOrNull { file.parentFile.name == "catalog" && ModelCatalog.spec(it)?.fileName == file.name }
+                ?: AiModelId.Own
             val marked = RunMode.entries.firstOrNull { marker.isFile && "\"mode\":\"$it\"" in marker.readText() }
             events += "$what $id ${if (fast) RunMode.Fast else RunMode.Slow} [${marked ?: "none"}]"
         }

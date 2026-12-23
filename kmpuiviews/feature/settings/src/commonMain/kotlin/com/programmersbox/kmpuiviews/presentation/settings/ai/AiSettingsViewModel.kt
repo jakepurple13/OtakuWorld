@@ -121,9 +121,8 @@ class AiSettingsViewModel(
         }
     }
 
-    /** Imports [file]; with [replace], the current model is deleted once the new one passes its check. */
-    fun importModel(file: PlatformFile, replace: Boolean) {
-        imports?.import(file, replacing = if (replace) engineInfo.value?.localModel?.fileName else null)
+    fun importModel(file: PlatformFile) {
+        imports?.import(file)
     }
 
     fun cancelImport() {
