@@ -107,10 +107,7 @@ class ListMoodRepository(
         } catch (_: Exception) {
             return false
         }
-        val picked = AiFeature.ListMoods.finish(raw).lines()
-            .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
-            .distinct()
-            .take(MAX_SUGGESTED)
+        val picked = AiFeature.ListMoods.finish(raw, input).lines().filter { it.isNotEmpty() }
         if (picked.isEmpty()) return false
         // Read the moods again under the lock: the user may have edited them while the AI worked
         update(uuid) { current -> current + picked.filter { pick -> current.none { it.equals(pick, ignoreCase = true) } } }
@@ -131,8 +128,4 @@ class ListMoodRepository(
         json?.let { runCatching { Json.decodeFromString(serializer, it) }.getOrNull() }.orEmpty()
 
     private fun List<String>.without(mood: String) = filterNot { it.equals(mood, ignoreCase = true) }
-
-    private companion object {
-        const val MAX_SUGGESTED = 3
-    }
 }

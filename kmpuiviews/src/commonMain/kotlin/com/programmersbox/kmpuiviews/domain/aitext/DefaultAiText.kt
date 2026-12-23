@@ -66,7 +66,9 @@ class DefaultAiText(
                 if (engine.id == SummaryEngineId.Nano && tools != null && task != null && tools.isReady(task, prepared.length)) {
                     emitAll(tools.run(task, prepared))
                 } else {
-                    emitAll(engine.generate(feature.system, feature.userPrompt(prepared)))
+                    // Asked of the engine that answers, under the lock, so it names the model about to run
+                    val style = engine.traits().promptStyle
+                    emitAll(engine.generate(feature.systemFor(style), feature.userPromptFor(style, input, prepared)))
                 }
             }
         } catch (e: CancellationException) {

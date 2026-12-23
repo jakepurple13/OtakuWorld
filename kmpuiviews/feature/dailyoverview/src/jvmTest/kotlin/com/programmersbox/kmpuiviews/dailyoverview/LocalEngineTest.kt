@@ -11,7 +11,11 @@ import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelHealthStore
 import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
 import com.programmersbox.kmpuiviews.domain.aimodel.Stage
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryPrompt
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
+import kotlinx.datetime.LocalDate
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
 import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
@@ -131,5 +135,16 @@ class LocalEngineTest {
 
         assertEquals(SummaryEngineId.Local, summary.engine)
         assertEquals(cached, Json.encodeToString(DailySummary.serializer(), summary))
+    }
+
+    @Test
+    fun `daily overview uses the plain prompt`() = runTest {
+        model("mine.litertlm")
+        val facts = DailyFacts(LocalDate(2026, 12, 22), UpdateUnit.Chapters, 3, emptyList(), List(24) { 0 }, emptyList(), emptyList())
+
+        assertEquals(
+            listOf(SummaryPrompt.plainSystem(), SummaryPrompt.plainUser(facts)),
+            engine().summarize(facts).toList(),
+        )
     }
 }

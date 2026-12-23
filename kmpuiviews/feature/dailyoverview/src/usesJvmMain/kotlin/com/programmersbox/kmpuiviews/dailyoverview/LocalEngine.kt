@@ -12,6 +12,8 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryPrompt
 import com.programmersbox.kmpuiviews.domain.dailyoverview.liteRtDisplayName
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import org.jetbrains.compose.resources.getString
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.ai_model_qwen3
@@ -60,8 +62,13 @@ class LocalEngine(private val models: LocalModels) : SummaryEngine {
 
     override suspend fun userStarted() = models.userStarted()
 
-    override fun summarize(facts: DailyFacts): Flow<String> =
-        generate(SummaryPrompt.system(facts.unit), SummaryPrompt.user(facts))
+    override fun summarize(facts: DailyFacts): Flow<String> = flow {
+        if (traits().promptStyle == PromptStyle.Standard) {
+            emitAll(generate(SummaryPrompt.system(facts.unit), SummaryPrompt.user(facts)))
+        } else {
+            emitAll(generate(SummaryPrompt.plainSystem(), SummaryPrompt.plainUser(facts)))
+        }
+    }
 
     override fun generate(system: String, user: String): Flow<String> = models.generate(system, user)
 }

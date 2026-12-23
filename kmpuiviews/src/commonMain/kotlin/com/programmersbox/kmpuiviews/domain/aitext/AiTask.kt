@@ -41,7 +41,7 @@ class AiTask(
                     text.append(delta)
                     _state.value = AiTextState.Streaming(text.toString(), engine)
                 }
-                _state.value = AiTextState.Done(feature.finish(text.toString()), engine)
+                _state.value = AiTextState.Done(feature.finish(text.toString(), input), engine)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

@@ -6,9 +6,11 @@ import com.programmersbox.telemetry.events.AiTaskRun
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineTraits
+import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import kotlinx.coroutines.CompletableDeferred
 import kotlin.time.Duration.Companion.milliseconds
@@ -42,6 +44,7 @@ class DefaultAiTextTest {
         private val running: AiModelId? = AiModelId.Qwen3.takeIf { id == SummaryEngineId.Local },
     ) : SummaryEngine {
         var generateCalls = 0
+        var asked: Pair<String, String>? = null
         var collectThread: String? = null
         var statusThread: String? = null
         override suspend fun label() = id.name
@@ -57,6 +60,7 @@ class DefaultAiTextTest {
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf()
         override fun generate(system: String, user: String): Flow<String> {
             generateCalls++
+            asked = system to user
             return flow {
                 collectThread = Thread.currentThread().name
                 deltas.forEach { emit(it) }
@@ -206,7 +210,7 @@ class DefaultAiTextTest {
         val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(factsChecked = false))
         val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), local)
         assertNull(ai.engineFor(AiFeature.UpdateSummary))
-        assertFailsWith<IllegalStateException> { ai.run(AiFeature.UpdateSummary, listOf("a")).toList() }
+        assertFailsWith<IllegalStateException> { ai.run(AiFeature.UpdateSummary, listOf(UpdateLine("a", "a", UpdateUnit.Chapters))).toList() }
         assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
         assertEquals("Local", ai.engineFor(AiFeature.SuggestedListMoods)?.label)
     }
@@ -233,7 +237,7 @@ class DefaultAiTextTest {
         val ai = aiText(FakeEngine(SummaryEngineId.Local, traits = EngineTraits(waitsForTap = true)))
         // Asking what is available is not a tap
         ai.engineFor(AiFeature.Tldr)
-        runCatching { ai.run(AiFeature.UpdateSummary, listOf("a")).toList() }
+        runCatching { ai.run(AiFeature.UpdateSummary, listOf(UpdateLine("a", "a", UpdateUnit.Chapters))).toList() }
         assertNull(ai.engineFor(AiFeature.UpdateSummary))
         ai.run(AiFeature.Tldr, "x").toList()
         assertEquals("Local", ai.engineFor(AiFeature.UpdateSummary)?.label)
@@ -419,5 +423,21 @@ class DefaultAiTextTest {
             listOf("recap", "tldr", "proofread", "list_names", "list_description", "try_sample", "update_summary", "search_keywords", "mood_tags", "explain_error"),
             names,
         )
+    }
+
+    @Test
+    fun `the prompt follows the engine that answers, not the picked one`() = runTest {
+        val nano = FakeEngine(SummaryEngineId.Nano, status = EngineStatus.NeedsSetup("x"))
+        val local = FakeEngine(SummaryEngineId.Local, traits = EngineTraits(PromptStyle.Small))
+        val input = MoodInput("T", "D", listOf("dark"))
+
+        aiText(nano, local).run(AiFeature.MoodTags, input).toList()
+
+        assertEquals(
+            AiFeature.MoodTags.systemFor(PromptStyle.Small) to
+                    AiFeature.MoodTags.userPromptFor(PromptStyle.Small, input, AiFeature.MoodTags.prepare(input)),
+            local.asked,
+        )
+        assertNull(nano.asked)
     }
 }

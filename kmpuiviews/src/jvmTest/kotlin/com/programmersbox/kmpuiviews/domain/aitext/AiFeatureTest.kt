@@ -1,11 +1,20 @@
 package com.programmersbox.kmpuiviews.domain.aitext
 
+import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class AiFeatureTest {
+    private fun update(title: String, text: String, unit: UpdateUnit = UpdateUnit.Chapters) = UpdateLine(title, text, unit)
+
+    private fun <I> prompt(feature: AiFeature<I>, style: PromptStyle, input: I) =
+        feature.userPromptFor(style, input, feature.prepare(input))
+
+    private fun lines(vararg lines: UpdateLine) = prompt(AiFeature.UpdateSummary, PromptStyle.Small, lines.toList())
+
     @Test
     fun `each rewrite style has its own prompt`() {
         val prompts = RewriteStyle.entries.map { AiFeature.Rewrite(it).system }
@@ -31,7 +40,7 @@ class AiFeatureTest {
     fun `list names caps titles and parses on finish`() {
         assertEquals(AiTextPrompts.MAX_LIST_TITLES, AiFeature.ListNames.prepare(List(40) { "t$it" }).lines().size)
         assertTrue(AiFeature.ListNames.userPrompt("x").startsWith("Titles in the list:\n"))
-        assertEquals("A\nB", AiFeature.ListNames.finish("1. A\n2. a\n- B"))
+        assertEquals("A\nB", AiFeature.ListNames.finish("1. A\n2. a\n- B", listOf("t")))
     }
 
     @Test
@@ -67,7 +76,7 @@ class AiFeatureTest {
 
     @Test
     fun `update summary prepares at most 25 lines and wraps prompt`() {
-        val prepared = AiFeature.UpdateSummary.prepare(List(40) { "Title $it · 1 new chapter: Ch $it" })
+        val prepared = AiFeature.UpdateSummary.prepare(List(40) { update("Title $it", "Title $it · 1 new chapter: Ch $it") })
         assertEquals(25, prepared.lines().size)
         assertTrue(AiFeature.UpdateSummary.userPrompt(prepared).startsWith("New updates:\n"))
         assertNull(AiFeature.UpdateSummary.nanoTask)
@@ -116,5 +125,111 @@ class AiFeatureTest {
     fun exceptionTelemetryNames() {
         assertEquals("explain_exception", AiFeature.ExplainException.telemetryName)
         assertEquals("exception_digest", AiFeature.ExceptionDigest.telemetryName)
+    }
+
+    @Test
+    fun `small models get the reworded mood prompts`() {
+        val input = MoodInput("T", "D", listOf("dark", "tense"))
+        val list = ListMoodInput("L", "D", listOf("A"), listOf("dark"))
+        listOf(PromptStyle.Qwen3, PromptStyle.Small).forEach { style ->
+            listOf(AiFeature.MoodTags, AiFeature.SuggestedListMoods, AiFeature.ListMoods).forEach {
+                assertEquals(
+                    "You pick moods for a story. Choose the 3 moods that fit best, using only words from the list. " +
+                            "Reply with exactly 3 lines and nothing else.",
+                    it.systemFor(style),
+                )
+            }
+            assertEquals(AiFeature.MoodTags.prepare(input) + "\nThe 3 best moods:", prompt(AiFeature.MoodTags, style, input))
+            assertEquals(AiFeature.MoodTags.prepare(input) + "\nThe 3 best moods:", prompt(AiFeature.SuggestedListMoods, style, input))
+            assertEquals(AiFeature.ListMoods.prepare(list) + "\nThe 3 best moods:", prompt(AiFeature.ListMoods, style, list))
+        }
+    }
+
+    @Test
+    fun `only the smallest models get the reworded list name prompt`() {
+        assertEquals(AiFeature.ListNames.system, AiFeature.ListNames.systemFor(PromptStyle.Qwen3))
+        assertEquals(
+            "You invent a short name for a reader's collection. Describe the theme. Never use a title from the list. " +
+                    "Reply with 3 names, one per line.",
+            AiFeature.ListNames.systemFor(PromptStyle.Small),
+        )
+        assertEquals("Titles in the list:\nA", prompt(AiFeature.ListNames, PromptStyle.Small, listOf("A")))
+    }
+
+    @Test
+    fun `other features keep their prompts on small models`() {
+        listOf(AiFeature.Recap, AiFeature.Tldr, AiFeature.ListDescription, AiFeature.SearchKeywords).forEach {
+            assertEquals(it.system, it.systemFor(PromptStyle.Small))
+        }
+        assertEquals("Description:\nx", AiFeature.Tldr.userPromptFor(PromptStyle.Small, "x", "x"))
+    }
+
+    @Test
+    fun `update summary states each count, most first`() {
+        assertEquals(
+            "You tell a reader about new chapters. Write 2 short sentences. First say which title got the most new " +
+                    "chapters. Then mention the others by name.",
+            AiFeature.UpdateSummary.systemFor(PromptStyle.Qwen3),
+        )
+        assertEquals(AiFeature.UpdateSummary.systemFor(PromptStyle.Qwen3), AiFeature.UpdateSummary.systemFor(PromptStyle.Small))
+        assertEquals(
+            "Blue Lock got 4 new chapters.\nFrieren got 1 new chapter.",
+            lines(
+                update("Frieren", "Frieren · 1 new chapter: Chapter 148"),
+                update("Blue Lock", "Blue Lock · 4 new chapters: Chapter 323 – Chapter 326"),
+            ),
+        )
+        assertEquals(
+            "Frieren got 2 new episodes.",
+            lines(update("Frieren", "Frieren · 2 new episodes: Episode 1 – Episode 2", UpdateUnit.Episodes)),
+        )
+    }
+
+    @Test
+    fun `numbers and colons in a title are not the count`() {
+        assertEquals(
+            "Solo Leveling 2 got 3 new chapters.",
+            lines(update("Solo Leveling 2", "Solo Leveling 2 · 3 new chapters: Chapter 7 – Chapter 9")),
+        )
+        assertEquals(
+            "86: Eighty-Six got 5 new chapters.",
+            lines(update("86: Eighty-Six", "86: Eighty-Six · 5 new chapters: Chapter 1 – Chapter 5")),
+        )
+        assertEquals(
+            "A \"B\" 7 got 2 new chapters.",
+            lines(update("A \"B\"\n7", "A \"B\"\n7 · 2 new chapters: Chapter 1 – Chapter 2")),
+        )
+    }
+
+    @Test
+    fun `an update without a count is sent as it is, after the counted ones`() {
+        assertEquals(
+            "B got 1 new chapter.\nRe: Zero 2 had an update: Chapter 4",
+            lines(update("Re: Zero 2", "Re: Zero 2 had an update: Chapter 4"), update("B", "B · 1 new chapter: Ch 1")),
+        )
+    }
+
+    @Test
+    fun `update summary keeps the 25 titles with the most`() {
+        val input = List(30) { update("T$it", "T$it · ${it + 1} new chapters: x") }
+        val sent = prompt(AiFeature.UpdateSummary, PromptStyle.Small, input).lines()
+        assertEquals(25, sent.size)
+        assertEquals("T29 got 30 new chapters.", sent.first())
+        assertEquals("T5 got 6 new chapters.", sent.last())
+    }
+
+    @Test
+    fun `suggested list names that are a title are dropped`() {
+        assertEquals("Quiet Journeys", AiFeature.ListNames.finish("frieren\nQuiet Journeys", listOf("Frieren")))
+        assertEquals("Cozy", AiFeature.ListNames.finish("\"Oshi no Ko\"\nCozy", listOf("\"Oshi no Ko\"")))
+    }
+
+    @Test
+    fun `fourteen moods are cut to three`() {
+        val choices = listOf("dark", "tense", "epic", "Cozy Vibes", "funny", "sad")
+        val raw = "nonsense\nDARK\ndark, cozy vibes\n" + List(10) { choices[it % choices.size] }.joinToString("\n")
+        assertEquals("dark\nCozy Vibes\ntense", AiFeature.MoodTags.finish(raw, MoodInput("T", "D", choices)))
+        assertEquals("dark\nCozy Vibes\ntense", AiFeature.SuggestedListMoods.finish(raw, MoodInput("T", "D", choices)))
+        assertEquals("dark\nCozy Vibes\ntense", AiFeature.ListMoods.finish(raw, ListMoodInput("L", "D", listOf("A"), choices)))
     }
 }

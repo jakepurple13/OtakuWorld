@@ -3,6 +3,8 @@ package com.programmersbox.kmpuiviews.presentation.notifications
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.domain.aitext.UpdateLine
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
@@ -47,7 +49,7 @@ class UpdateSummariesTest {
         ai: FakeAiText = FakeAiText(),
         store: FakeUpdateCheckReportStore = FakeUpdateCheckReportStore(report(startedAt = 1_000)),
         cache: UpdateSummaryCache = UpdateSummaryCache(),
-    ) = UpdateSummaries(ai, store, cache, items, TestScope(StandardTestDispatcher(testScheduler)))
+    ) = UpdateSummaries(ai, store, cache, items, TestScope(StandardTestDispatcher(testScheduler)), UpdateUnit.Chapters)
 
     @Test
     fun `only notifications from the latest check`() = runTest {
@@ -56,8 +58,11 @@ class UpdateSummariesTest {
         advanceUntilIdle()
         assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
         @Suppress("UNCHECKED_CAST")
-        val lines = ai.inputsFor<AiFeature.UpdateSummary>().single() as List<String>
-        assertEquals(listOf("A · 1 new chapter: Ch 1", "B · 1 new chapter: Ch 1"), lines.sorted())
+        val lines = ai.inputsFor<AiFeature.UpdateSummary>().single() as List<UpdateLine>
+        assertEquals(
+            listOf("A", "B").map { UpdateLine(it, "$it · 1 new chapter: Ch 1", UpdateUnit.Chapters) },
+            lines.sortedBy { it.title },
+        )
     }
 
     @Test
@@ -101,8 +106,8 @@ class UpdateSummariesTest {
         advanceUntilIdle()
         assertEquals(2, ai.runs.size)
         @Suppress("UNCHECKED_CAST")
-        val latest = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<String>
-        assertEquals(listOf("C · 1 new chapter: Ch 1", "D · 1 new chapter: Ch 1"), latest.sorted())
+        val latest = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<UpdateLine>
+        assertEquals(listOf("C · 1 new chapter: Ch 1", "D · 1 new chapter: Ch 1"), latest.map { it.text }.sorted())
     }
 
     @Test
@@ -163,7 +168,7 @@ class UpdateSummariesTest {
         items.value = items.value + noti("C", 2_200)
         advanceUntilIdle()
         @Suppress("UNCHECKED_CAST")
-        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<String>
+        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<UpdateLine>
         assertEquals(3, last.size)
         assertEquals(AiTextState.Done("out", FakeAiText.ENGINE), s.state.value)
         // A new screen with the same cache shows it without another run
@@ -184,7 +189,7 @@ class UpdateSummariesTest {
         store.save(report(startedAt = 1_000, finishedAt = 3_000).copy(retriedAt = 6_000))
         advanceUntilIdle()
         @Suppress("UNCHECKED_CAST")
-        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<String>
+        val last = ai.inputsFor<AiFeature.UpdateSummary>().last() as List<UpdateLine>
         assertEquals(3, last.size)
     }
 

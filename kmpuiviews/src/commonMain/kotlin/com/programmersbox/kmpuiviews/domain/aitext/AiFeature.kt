@@ -1,5 +1,8 @@
 package com.programmersbox.kmpuiviews.domain.aitext
 
+import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
+
 /**
  * A task-specific on-device API (ML Kit GenAI) that can stand in for the Prompt API when Nano is
  * the engine. Only some features have one.
@@ -29,8 +32,17 @@ sealed class AiFeature<in I>(
     /** The user prompt for [prepared] text. */
     open fun userPrompt(prepared: String): String = prepared
 
+    /** The system prompt for the engine that answers. Small models get some reworded. */
+    open fun systemFor(style: PromptStyle): String = system
+
+    /** The user prompt for the engine that answers; [prepared] is [prepare] of [input]. */
+    open fun userPromptFor(style: PromptStyle, input: I, prepared: String): String = userPrompt(prepared)
+
     /** Cleans up the finished text. Applied only once generation is done, never to streamed text. */
     open fun finish(raw: String): String = raw
+
+    /** [finish] for features that also check the answer against [input]. */
+    open fun finish(raw: String, input: I): String = finish(raw)
 
     /** The AI settings switch for this feature. Null is only gated by the master switch. */
     abstract val toggle: AiToggle?
@@ -88,7 +100,22 @@ sealed class AiFeature<in I>(
         override val toggle = AiToggle.ListSuggestions
         override fun prepare(input: List<String>) = listTitles(input)
         override fun userPrompt(prepared: String) = listPrompt(prepared)
+        override fun systemFor(style: PromptStyle) = if (style == PromptStyle.Small) {
+            "You invent a short name for a reader's collection. Describe the theme. Never use a title from the list. " +
+                    "Reply with 3 names, one per line."
+        } else {
+            system
+        }
+
         override fun finish(raw: String) = AiTextPrompts.parseNames(raw).joinToString("\n")
+
+        override fun finish(raw: String, input: List<String>): String {
+            // Titles are tidied like names too, so a quoted title still matches
+            val titles = input.flatMap { AiTextPrompts.parseNames(it) + it.trim() }
+            return finish(raw).lines()
+                .filterNot { name -> titles.any { it.equals(name, ignoreCase = true) } }
+                .joinToString("\n")
+        }
     }
 
     data object ListDescription : AiFeature<List<String>>(
@@ -108,7 +135,7 @@ sealed class AiFeature<in I>(
     }
 
     /** A short summary of the notifications from the latest update check, shown atop Notifications. */
-    data object UpdateSummary : AiFeature<List<String>>(
+    data object UpdateSummary : AiFeature<List<UpdateLine>>(
         system = "You summarize new chapter and episode updates for a reader. In 2 short sentences, say which " +
                 "titles got the most new chapters or episodes, and anything notable in their names. Use only what's " +
                 "given; don't invent plot. Plain prose, no lists, no preamble.",
@@ -116,8 +143,25 @@ sealed class AiFeature<in I>(
         override val toggle = AiToggle.UpdateSummary
         override val automatic = true
         override val needsFacts = true
-        override fun prepare(input: List<String>) = input.take(MAX_UPDATE_LINES).joinToString("\n")
+        override fun prepare(input: List<UpdateLine>) = input.take(MAX_UPDATE_LINES).joinToString("\n") { it.text }
         override fun userPrompt(prepared: String) = "New updates:\n$prepared"
+
+        override fun systemFor(style: PromptStyle) = if (style == PromptStyle.Standard) {
+            system
+        } else {
+            "You tell a reader about new chapters. Write 2 short sentences. First say which title got the most " +
+                    "new chapters. Then mention the others by name."
+        }
+
+        override fun userPromptFor(style: PromptStyle, input: List<UpdateLine>, prepared: String) =
+            if (style == PromptStyle.Standard) {
+                userPrompt(prepared)
+            } else {
+                input.map { it to it.newCount() }
+                    .sortedByDescending { it.second ?: 0 }
+                    .take(MAX_UPDATE_LINES)
+                    .joinToString("\n") { (line, count) -> line.sentence(count) }
+            }
     }
 
     /** Turns a description like "that isekai where the guy is a slime" into favorites search keywords. */
@@ -152,7 +196,12 @@ sealed class AiFeature<in I>(
             "Title: ${input.title}\nDescription: ${input.description.take(MAX_MOOD_DESCRIPTION_CHARS)}\n" +
                     "Moods to choose from: ${input.choices.joinToString(", ")}"
 
-        // The caller keeps only names from the list; this just splits and tidies
+        override fun systemFor(style: PromptStyle) = moodSystem(style, system)
+        override fun userPromptFor(style: PromptStyle, input: MoodInput, prepared: String) = moodPrompt(style, prepared)
+
+        override fun finish(raw: String, input: MoodInput) = pickMoods(finish(raw), input.choices)
+
+        // Splits and tidies; the two-argument finish keeps only names from the list
         override fun finish(raw: String) = raw.lines()
             .flatMap { it.split(',', ';') }
             .map { it.replace(listMarker, "").trim('"', '\'', '“', '”', '`', ' ').lowercase() }
@@ -172,7 +221,11 @@ sealed class AiFeature<in I>(
                     "Titles: ${input.titles.take(MAX_LIST_MOOD_TITLES).joinToString(", ")}\n" +
                     "Moods to choose from: ${input.choices.joinToString(", ")}"
 
+        override fun systemFor(style: PromptStyle) = moodSystem(style, system)
+        override fun userPromptFor(style: PromptStyle, input: ListMoodInput, prepared: String) = moodPrompt(style, prepared)
+
         override fun finish(raw: String) = MoodTags.finish(raw)
+        override fun finish(raw: String, input: ListMoodInput) = pickMoods(finish(raw), input.choices)
     }
 
     /** The [MoodTags] pick for an untagged title, run so the add-to-list sheet can suggest a list. */
@@ -180,7 +233,12 @@ sealed class AiFeature<in I>(
         override val toggle = AiToggle.SuggestedLists
         override val automatic = true
         override fun prepare(input: MoodInput) = MoodTags.prepare(input)
+        override fun systemFor(style: PromptStyle) = MoodTags.systemFor(style)
+        override fun userPromptFor(style: PromptStyle, input: MoodInput, prepared: String) =
+            MoodTags.userPromptFor(style, input, prepared)
+
         override fun finish(raw: String) = MoodTags.finish(raw)
+        override fun finish(raw: String, input: MoodInput) = MoodTags.finish(raw, input)
     }
 
     /** Explains an update-check failure that has no fixed explanation. */
@@ -221,6 +279,9 @@ data class MoodInput(val title: String, val description: String, val choices: Li
 /** A custom list to tag: its name, description, some of its titles and the moods the AI may pick from. */
 data class ListMoodInput(val name: String, val description: String, val titles: List<String>, val choices: List<String>)
 
+/** One update notification: the title it is about, its text and what the source calls its units. */
+data class UpdateLine(val title: String, val text: String, val unit: UpdateUnit)
+
 /** A failed update check: the source's display name and the error detail (message and top stack lines). */
 data class ErrorDetails(val sourceName: String, val detail: String)
 
@@ -230,11 +291,44 @@ private const val MAX_UPDATE_LINES = 25
 private const val MAX_DESCRIBE_CHARS = 300
 private const val MAX_KEYWORDS = 6
 private const val MAX_LIST_MOOD_TITLES = 10
+private const val MAX_SUGGESTED_MOODS = 3
 private const val MAX_MOOD_DESCRIPTION_CHARS = 1_500
 private val listMarker = Regex("""^\s*(?:[-•*]|\d+[.)])\s*""")
 private val keywordsLabel = Regex("""^\s*keywords?\s*:\s*""", RegexOption.IGNORE_CASE)
 // Letters, digits and combining marks, the same runs FTS5 keeps (see ftsMatch)
 private val searchableWord = Regex("""[\p{L}\p{N}\p{M}]""")
+
+private fun moodSystem(style: PromptStyle, standard: String) = if (style == PromptStyle.Standard) {
+    standard
+} else {
+    "You pick moods for a story. Choose the 3 moods that fit best, using only words from the list. " +
+            "Reply with exactly 3 lines and nothing else."
+}
+
+private fun moodPrompt(style: PromptStyle, prepared: String) =
+    if (style == PromptStyle.Standard) prepared else "$prepared\nThe 3 best moods:"
+
+private fun pickMoods(tidied: String, choices: List<String>) = tidied.lines()
+    .mapNotNull { pick -> choices.firstOrNull { it.equals(pick, ignoreCase = true) } }
+    .distinct()
+    .take(MAX_SUGGESTED_MOODS)
+    .joinToString("\n")
+
+/** How many are new: the number before the ": " that starts the chapter range, not one from the title. */
+private fun UpdateLine.newCount(): Int? =
+    updateNumber.find(text.replaceFirst(title, "").substringBefore(": "))?.value?.toIntOrNull()
+
+private fun UpdateLine.sentence(count: Int?): String {
+    if (count == null) return text
+    val noun = when (unit) {
+        UpdateUnit.Chapters -> "chapter"
+        UpdateUnit.Episodes -> "episode"
+    }
+    return "${title.replace(lineBreaks, " ")} got $count new $noun${if (count == 1) "" else "s"}."
+}
+
+private val updateNumber = Regex("""\d+""")
+private val lineBreaks = Regex("""[\r\n]+""")
 
 private fun rewriteInstruction(style: RewriteStyle) = when (style) {
     RewriteStyle.Rephrase -> "Rephrase the text using different wording but the same meaning."
