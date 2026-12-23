@@ -23,9 +23,6 @@ class EngineResolver(
     /** The registered engine for [id], or Template when this platform does not have it. */
     fun engine(id: SummaryEngineId): SummaryEngine = byId[id] ?: template
 
-    suspend fun available(): Map<SummaryEngineId, EngineStatus> =
-        byId.mapValues { it.value.safeStatus() }
-
     private suspend fun ready(id: SummaryEngineId): SummaryEngine? =
         byId[id]?.takeIf { it.safeStatus() == EngineStatus.Ready }
 

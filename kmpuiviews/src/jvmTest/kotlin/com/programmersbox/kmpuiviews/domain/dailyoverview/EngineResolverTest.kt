@@ -39,12 +39,6 @@ class EngineResolverTest {
     }
 
     @Test
-    fun `automatic never picks Provider even when it is the only Ready engine`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Provider, EngineStatus.Ready))
-        assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Automatic).id)
-    }
-
-    @Test
     fun `explicit choice that is not Ready falls back to Template`() = runTest {
         val r = resolver(Fake(SummaryEngineId.Local, EngineStatus.NeedsSetup("download")))
         assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Gemma).id)
@@ -57,31 +51,8 @@ class EngineResolverTest {
     }
 
     @Test
-    fun `every engine has a choice that leads back to it`() {
-        SummaryEngineId.entries.forEach { assertEquals(it, it.choice.engineId) }
-    }
-
-    @Test
-    fun `explicit Provider that is Ready is used`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Provider, EngineStatus.Ready))
-        assertEquals(SummaryEngineId.Provider, r.resolve(SummaryEngineChoice.Provider).id)
-    }
-
-    @Test
     fun `choice for an engine not registered on this platform falls back to Template`() = runTest {
         val r = resolver()
         assertEquals(SummaryEngineId.Template, r.resolve(SummaryEngineChoice.Ollama).id)
-    }
-
-    @Test
-    fun `available reports status per registered engine`() = runTest {
-        val r = resolver(Fake(SummaryEngineId.Nano, EngineStatus.Unavailable))
-        assertEquals(
-            mapOf(
-                SummaryEngineId.Template to EngineStatus.Ready,
-                SummaryEngineId.Nano to EngineStatus.Unavailable,
-            ),
-            r.available(),
-        )
     }
 }

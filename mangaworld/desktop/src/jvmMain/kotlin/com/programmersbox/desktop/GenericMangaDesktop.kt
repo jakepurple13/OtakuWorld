@@ -21,7 +21,6 @@ import com.programmersbox.manga.shared.GenericSharedManga
 import com.programmersbox.manga.shared.downloads.MangaDownloadManager
 import com.programmersbox.manga.shared.reader.ReadViewModel
 import com.programmersbox.mangasettings.MangaNewSettingsHandling
-import kotlinx.serialization.Serializable
 
 class GenericMangaDesktop(
     val chapterHolder: ChapterHolder,
@@ -84,29 +83,6 @@ class GenericMangaDesktop(
     override fun settingsNav3Setup() {
         super<GenericSharedManga>.settingsNav3Setup()
         navGraph.entry<PlatformSettings> { JvmSettingsScreen() }
-        /*navGraph.entry<KoogSettings> {
-            KoogSettingsScreen(
-                onBack = { navigationActions.popBackStack() }
-            )
-        }
-        navGraph.entry<Koog> {
-            HideNavBarWhileOnScreen()
-            ChatScreen(
-                viewModel = koinViewModel { parametersOf("otaku_agent") },
-                koogNavigation = KoogNavigation(
-                    onBack = { navigationActions.popBackStack() },
-                    onKoogSettingsClick = { navigationActions.navigate(KoogSettings) },
-                    onSearchClick = { navigationActions.globalSearch(it) },
-                    onListClick = { navigationActions.customList() }
-                )
-            )
-        }*/
-
-        /*navGraph.entry<CustomScraper> {
-            CustomScraperScreen(
-                onBack = { navigationActions.popBackStack() }
-            )
-        }*/
     }
 
     @OptIn(ExperimentalMaterial3ExpressiveApi::class)
@@ -120,6 +96,3 @@ class GenericMangaDesktop(
         }
     }
 }
-
-@Serializable
-data object CustomScraper : NavKey

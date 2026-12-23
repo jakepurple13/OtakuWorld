@@ -150,9 +150,8 @@ CI=true ./gradlew ciModuleGraph
 ```
 
 > [!NOTE]
-> `CI=true` is required. CI leaves out `:showcase`, `:kmpuiviews:koogintegration:customscraper` and
-> the showcase KSP processor, so a graph generated without it wouldn't match. The task refuses to
-> run without it.
+> `CI=true` is required. CI leaves out `:showcase` and the showcase KSP processor, so a graph
+> generated without it wouldn't match. The task refuses to run without it.
 
 If you forget, the `module_graph` job fails with:
 

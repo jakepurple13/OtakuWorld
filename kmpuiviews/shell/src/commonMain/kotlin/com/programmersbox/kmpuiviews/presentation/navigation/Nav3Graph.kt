@@ -19,7 +19,6 @@ import com.programmersbox.kmpuiviews.presentation.bookmarks.BookmarkScreen
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewScreen
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.DailyOverviewSettingsScreen
 import com.programmersbox.kmpuiviews.presentation.debug.navmap.NavMapScreen
-import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.SummaryEngineScreen
 import com.programmersbox.kmpuiviews.presentation.details.DetailsScreen
 import com.programmersbox.kmpuiviews.presentation.dictionary.DictionaryDetailScreen
 import com.programmersbox.kmpuiviews.presentation.dictionary.DictionaryFormScreen
@@ -235,8 +234,6 @@ fun buildKmpGraph(): Module = module {
     detailEntry<Screen.DailyOverview> { DailyOverviewScreen(from = it.from) }
 
     detailEntry<Screen.DailyOverview.Settings> { DailyOverviewSettingsScreen() }
-
-    detailEntry<Screen.DailyOverview.Engine> { SummaryEngineScreen() }
 
     detailEntry<Screen.WorkerInfoScreen> { WorkerInfoScreen() }
 

@@ -23,6 +23,7 @@ import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpuiviews.di.kmpModule
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
@@ -94,6 +95,8 @@ abstract class KmpOtakuApp : Application(), Configuration.Provider {
         koinSetup()
 
         get<TelemetryController>().start(GlobalScope)
+
+        GlobalScope.launch(Dispatchers.IO) { get<AiSettingsMigration>().ensureRun() }
 
         get<WorkRunWatcher>().start(GlobalScope)
 

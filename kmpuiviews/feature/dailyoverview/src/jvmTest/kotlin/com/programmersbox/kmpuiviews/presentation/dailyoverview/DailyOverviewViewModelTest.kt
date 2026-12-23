@@ -14,12 +14,12 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
-import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineChoice
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.testing.FakeKmpGenericInfo
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
 import com.programmersbox.kmpuiviews.testing.FixedClock
+import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestHeatMapDatabase
 import com.programmersbox.kmpuiviews.testing.createTestHistoryDatabase
@@ -259,13 +259,13 @@ class DailyOverviewViewModelTest {
     }
 
     @Test
-    fun `needsSetup true when the choice resolved to Template but the choice was not Template`() = runTest {
+    fun `needsSetup true when nothing is ready but AI is on`() = runTest {
         readSomething()
         val vm = viewModel() // no Gemma registered, Automatic resolves to Template
         await { vm.done() != null }
         assertTrue(vm.uiState.value.needsSetup)
 
-        settings.setEngine(SummaryEngineChoice.Template)
+        settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false))
         val vm2 = viewModel()
         await { vm2.done() != null }
         assertEquals(false, vm2.uiState.value.needsSetup)

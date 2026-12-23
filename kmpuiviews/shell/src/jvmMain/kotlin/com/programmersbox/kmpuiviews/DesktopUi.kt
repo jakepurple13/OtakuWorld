@@ -14,6 +14,7 @@ import androidx.compose.material3.TooltipAnchorPosition
 import androidx.compose.material3.TooltipBox
 import androidx.compose.material3.TooltipDefaults
 import androidx.compose.material3.rememberTooltipState
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.presentation.shortcuts.AppShortcut
 import com.programmersbox.kmpuiviews.presentation.shortcuts.ShortcutsDialogHost
 import com.programmersbox.kmpuiviews.presentation.shortcuts.matches
@@ -335,6 +336,8 @@ private fun NucleusApplicationScope.InternalDesktopUi(
             val setupRepository = koinInject<SetupRepository>()
             val extensionWatcher = koinInject<ExtensionWatcher>()
             val telemetryController = koinInject<TelemetryController>()
+            val aiSettingsMigration = koinInject<AiSettingsMigration>()
+            LaunchedEffect(Unit) { aiSettingsMigration.ensureRun() }
             LaunchedEffect(Unit) {
                 setupRepository.setup(this)
                 telemetryController.start(this)

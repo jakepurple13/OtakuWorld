@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /** Stored by name, so [Gemma] keeps the name it had before it meant any local model file. */
-enum class SummaryEngineChoice { Automatic, Nano, Gemma, Provider, Ollama, Template }
+enum class SummaryEngineChoice { Automatic, Nano, Gemma, Ollama, Template }
 
 /** The engine this choice asks for, or null for Automatic. */
 val SummaryEngineChoice.engineId: SummaryEngineId?
@@ -21,41 +21,30 @@ val SummaryEngineChoice.engineId: SummaryEngineId?
         SummaryEngineChoice.Automatic -> null
         SummaryEngineChoice.Nano -> SummaryEngineId.Nano
         SummaryEngineChoice.Gemma -> SummaryEngineId.Local
-        SummaryEngineChoice.Provider -> SummaryEngineId.Provider
         SummaryEngineChoice.Ollama -> SummaryEngineId.Ollama
         SummaryEngineChoice.Template -> SummaryEngineId.Template
     }
-
-/** The choice that asks for this engine. */
-val SummaryEngineId.choice: SummaryEngineChoice
-    get() = SummaryEngineChoice.entries.first { it.engineId == this }
 
 data class DailyOverviewPrefs(
     val enabled: Boolean,
     val notify: Boolean,
     val minuteOfDay: Int,
     val skipQuiet: Boolean,
-    /** The engine the user picked on the Summary engine screen. */
-    val engine: SummaryEngineChoice,
-    /** What actually runs once the AI settings apply: Template when AI is off, the AI preference for Automatic. */
-    val effectiveEngine: SummaryEngineChoice = engine,
+    /** What runs once the AI settings apply: Template when AI is off, otherwise the AI preference. */
+    val effectiveEngine: SummaryEngineChoice = SummaryEngineChoice.Automatic,
 )
 
 /**
- * [stored] after the AI settings page: off means numbers only, and Automatic follows the engine
- * preference. A choice or preference [platform] can never have counts as Automatic.
+ * The AI settings page's answer: off means numbers only, otherwise the engine preference. A
+ * preference [platform] can never have counts as Automatic.
  */
 internal fun effectiveEngine(
-    stored: SummaryEngineChoice,
     aiEnabled: Boolean,
     disabled: Set<AiToggle>,
     preference: AiEnginePreference,
     platform: List<SummaryEngineId>,
 ): SummaryEngineChoice {
     if (!aiEnabled || AiToggle.DailyOverview in disabled) return SummaryEngineChoice.Template
-    val missing = stored == SummaryEngineChoice.Nano && SummaryEngineId.Nano !in platform ||
-            stored == SummaryEngineChoice.Gemma && SummaryEngineId.Local !in platform
-    if (stored != SummaryEngineChoice.Automatic && !missing) return stored
     return when (preference.on(platform)) {
         AiEnginePreference.Automatic -> SummaryEngineChoice.Automatic
         AiEnginePreference.Nano -> SummaryEngineChoice.Nano
@@ -80,16 +69,8 @@ class DailyOverviewSettings(
         dataStoreHandling.dailyOverviewNotify.asFlow(),
         dataStoreHandling.dailyOverviewTime.asFlow(),
         dataStoreHandling.dailyOverviewSkipQuiet.asFlow(),
-        dataStoreHandling.dailyOverviewEngine.asFlow(),
-    ) { enabled, notify, minuteOfDay, skipQuiet, engine ->
-        DailyOverviewPrefs(
-            enabled = enabled,
-            notify = notify,
-            minuteOfDay = minuteOfDay,
-            skipQuiet = skipQuiet,
-            engine = SummaryEngineChoice.entries.firstOrNull { it.name == engine }
-                ?: SummaryEngineChoice.Automatic,
-        )
+    ) { enabled, notify, minuteOfDay, skipQuiet ->
+        DailyOverviewPrefs(enabled, notify, minuteOfDay, skipQuiet)
     }
 
     val prefs: Flow<DailyOverviewPrefs> = combine(
@@ -98,14 +79,13 @@ class DailyOverviewSettings(
         aiSettings.disabled,
         aiSettings.preference,
     ) { prefs, aiEnabled, disabled, preference ->
-        prefs.copy(effectiveEngine = effectiveEngine(prefs.engine, aiEnabled, disabled, preference, platformOrder))
+        prefs.copy(effectiveEngine = effectiveEngine(aiEnabled, disabled, preference, platformOrder))
     }
 
     suspend fun setEnabled(v: Boolean) = dataStoreHandling.dailyOverviewEnabled.set(v)
     suspend fun setNotify(v: Boolean) = dataStoreHandling.dailyOverviewNotify.set(v)
     suspend fun setMinuteOfDay(v: Int) = dataStoreHandling.dailyOverviewTime.set(v)
     suspend fun setSkipQuiet(v: Boolean) = dataStoreHandling.dailyOverviewSkipQuiet.set(v)
-    suspend fun setEngine(v: SummaryEngineChoice) = dataStoreHandling.dailyOverviewEngine.set(v.name)
 
     suspend fun cached(): DailySummary? = dataStoreHandling.dailyOverviewCache.get()
         .takeIf { it.isNotEmpty() }

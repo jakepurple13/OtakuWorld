@@ -129,7 +129,7 @@ internal fun rememberModelPicker(onPicked: (PlatformFile, replace: Boolean) -> U
 internal fun LocalModelImport(
     state: ImportState,
     hasModel: Boolean,
-    /** The engine already runs something (e.g. an AI Helper download), so "no model yet" would be wrong. */
+    /** The engine already runs something (e.g. a model downloaded earlier), so "no model yet" would be wrong. */
     engineReady: Boolean,
     picker: ModelPicker,
     onCancel: () -> Unit,

@@ -101,11 +101,10 @@ class DefaultAiTextTest {
     }
 
     @Test
-    fun `provider and template are never chosen`() = runTest {
+    fun `template is never chosen`() = runTest {
         val ai = aiText(
             FakeEngine(SummaryEngineId.Nano, EngineStatus.Unavailable),
             FakeEngine(SummaryEngineId.Local, EngineStatus.Unavailable),
-            FakeEngine(SummaryEngineId.Provider, onDevice = false),
         )
         assertNull(ai.engineFor(AiFeature.Recap))
     }
@@ -190,11 +189,11 @@ class DefaultAiTextTest {
     }
 
     @Test
-    fun `provider in order is ignored`() = runTest {
+    fun `template in order is ignored`() = runTest {
         val ai = DefaultAiText(
-            listOf(TemplateEngine(), FakeEngine(SummaryEngineId.Provider)),
+            listOf(TemplateEngine()),
             nanoTools = null,
-            order = listOf(SummaryEngineId.Provider),
+            order = listOf(SummaryEngineId.Template),
         )
         assertNull(ai.engineFor(AiFeature.Tldr))
     }

@@ -105,9 +105,10 @@ class GenerateDailySummaryTest {
 
     @Test
     fun `Template resolution is not cached`() = runTest {
-        settings.setEngine(SummaryEngineChoice.Template)
+        val settings = DailyOverviewSettings(createTestDataStoreHandling(), InMemoryAiSettings(enabled = false))
         val engine = FakeEngine()
-        assertEquals(SummaryEngineId.Template, run(engine).engine)
+        val summary = generateDailySummary(facts(), resolver(engine), settings, template, bypassCache = false)
+        assertEquals(SummaryEngineId.Template, summary.engine)
         assertEquals(0, engine.calls)
         assertNull(settings.cached())
     }

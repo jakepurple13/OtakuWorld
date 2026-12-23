@@ -23,7 +23,6 @@ import com.programmersbox.kmpuiviews.aitext.MlKitNanoTools
 import com.programmersbox.kmpuiviews.dailyoverview.LiteRtRuntime
 import com.programmersbox.kmpuiviews.dailyoverview.LocalEngine
 import com.programmersbox.kmpuiviews.dailyoverview.NanoEngine
-import com.programmersbox.kmpuiviews.dailyoverview.ProviderEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewScheduler
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
@@ -137,7 +136,6 @@ actual fun platformModule(): Module = module {
         )
     }
     single<ModelImports> { PlatformModelImports(get(), get()) }
-    singleOf(::ProviderEngine) { bind<SummaryEngine>() }
     single<DailyOverviewScheduler> { WorkManagerDailyOverviewScheduler(get()) }
     single { WorkRunWatcher(WorkManager.getInstance(get<Context>()), get(), get()) }
     kmpWorkers()

@@ -146,6 +146,12 @@ class DataStoreHandling {
         defaultValue = emptySet()
     )
 
+    /** AI messages waiting to be shown, one JSON object each. */
+    val aiNotices = DataStoreHandler(
+        key = stringSetPreferencesKey("aiNotices"),
+        defaultValue = emptySet()
+    )
+
     val dailyOverviewCache = DataStoreHandler(
         key = stringPreferencesKey("dailyOverviewCache"),
         defaultValue = ""

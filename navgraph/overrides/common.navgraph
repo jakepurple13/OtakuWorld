@@ -30,11 +30,8 @@ file AccountContent.kt -> OnboardingScreen
 file BrowsePane.kt -> ExtensionListScreen
 file InstalledPane.kt -> ExtensionListScreen
 file ExtensionDetailSheet.kt -> ExtensionListScreen
-file DiscoverScreen.usesJvm.kt -> Settings.Discover
 
 # ---- Callback wiring the scan can't follow ----
-# KoogNavigation callbacks are used by the chat screen.
-file KoogConfiguration.kt -> Koog
 
 # ---- Not navigation ----
 # The Navigation map's own "Open" button can go anywhere.

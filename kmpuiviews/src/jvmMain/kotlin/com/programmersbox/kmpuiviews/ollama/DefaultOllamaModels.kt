@@ -11,12 +11,15 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 
+private const val OLD_COMPANY_KEY = "koogCompany"
+private const val OLD_MODEL_KEY = "koogModel"
+
 /** The model picked for AI, or "". An Ollama model picked in the old AI Helper is carried over first. */
 suspend fun DataStoreHandling.ollamaModelChoice(): String {
     val picked = aiOllamaModel.get()
     if (picked.isNotBlank()) return picked
-    if (DataStoreHandler(stringPreferencesKey("koogCompany"), "").get() != "Ollama") return ""
-    val old = DataStoreHandler(stringPreferencesKey("koogModel"), "").get()
+    if (DataStoreHandler(stringPreferencesKey(OLD_COMPANY_KEY), "").get() != "Ollama") return ""
+    val old = DataStoreHandler(stringPreferencesKey(OLD_MODEL_KEY), "").get()
     if (old.isNotBlank()) aiOllamaModel.set(old)
     return old
 }

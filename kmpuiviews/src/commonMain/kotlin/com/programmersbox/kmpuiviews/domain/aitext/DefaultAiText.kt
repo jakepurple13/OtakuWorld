@@ -38,8 +38,8 @@ class DefaultAiText(
     private val generationLock: Mutex = Mutex(),
     private val analytics: Analytics = NoOpAnalytics,
 ) : AiText {
-    // AI text stays on device: cloud and the non-AI template are never used, whatever the order says.
-    private val onDeviceOrder = order - SummaryEngineId.Provider - SummaryEngineId.Template
+    // The non-AI template is never used, whatever the order says.
+    private val onDeviceOrder = order - SummaryEngineId.Template
 
     override suspend fun engineFor(feature: AiFeature<*>, inputLength: Int): AiEngineInfo? =
         withContext(Dispatchers.IO) {

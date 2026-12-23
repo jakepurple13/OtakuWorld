@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.utils
 
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.ExceptionDao
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.sharedcomponents.backup.BackupDataSummary
 import com.programmersbox.sharedcomponents.backup.BackupUiInfo
 import com.programmersbox.sharedcomponents.backup.ItemResult
@@ -12,6 +13,7 @@ import kotlin.time.measureTime
 class Backup(
     private val exceptionDao: ExceptionDao,
     private val zipper: Zipper,
+    private val aiSettingsMigration: AiSettingsMigration,
 ) {
     suspend fun createBackup(
         document: PlatformFile,
@@ -37,6 +39,8 @@ class Backup(
     ): List<ItemResult> =
         runCatching { zipper.readZip(document, selectedKeys, selectedListIds, onItemComplete) }
             .logFailureToDatabase()
+            // An old backup writes the old AI settings and API key back, even when it fails part way
+            .also { runCatching { aiSettingsMigration.run() }.logFailureToDatabase() }
             .getOrThrow()
 
     suspend fun peekBackup(document: PlatformFile, uiInfos: List<BackupUiInfo>): Map<String, BackupDataSummary> =

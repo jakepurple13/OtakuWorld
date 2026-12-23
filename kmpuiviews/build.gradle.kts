@@ -278,11 +278,6 @@ kotlin {
             dependsOn(commonMain.get())
             androidMain.get().dependsOn(this)
             jvmMain.get().dependsOn(this)
-            dependencies {
-                implementation(projects.kmpuiviews.koogintegration)
-                implementation(commonLibs.koog.agents)
-                implementation(commonLibs.koog.agents.additions)
-            }
         }
 
         val skikoMain by creating {

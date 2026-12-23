@@ -11,7 +11,6 @@ enum class SummaryEngineId {
     /** A model file on this device. Cached summaries still store its old name. */
     @SerialName("Gemma")
     Local,
-    Provider,
     Ollama,
     Template,
 }

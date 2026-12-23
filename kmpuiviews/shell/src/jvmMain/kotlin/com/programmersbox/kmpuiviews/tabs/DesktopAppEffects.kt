@@ -14,6 +14,7 @@ import androidx.compose.ui.Modifier
 import com.programmersbox.kmpuiviews.InitialSetup
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
+import com.programmersbox.kmpuiviews.presentation.AiNoticeEffect
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsOverlay
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
@@ -64,6 +65,7 @@ fun DesktopWindowEffects(
                         }
 
                         InAppBannerHost()
+                        AiNoticeEffect()
                     }
 
                     // The app's dialogs (AnimeWorld's episode loading), in one window only.

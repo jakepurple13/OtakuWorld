@@ -14,8 +14,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
-import com.programmersbox.kmpuiviews.utils.CategoryGroupScope
-import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -34,8 +32,6 @@ fun DiscoverScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
-            discoverPaths(navActions)
-
             segmentedListItem(
                 content = { Text("URL Opener") },
                 leadingContent = { Icon(Icons.Default.Web, null) },
@@ -51,5 +47,3 @@ fun DiscoverScreen(
         }
     }
 }
-
-expect fun CategoryGroupScope.discoverPaths(navActions: NavigationActions)

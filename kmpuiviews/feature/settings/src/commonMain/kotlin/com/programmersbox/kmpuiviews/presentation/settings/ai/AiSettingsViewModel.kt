@@ -82,7 +82,7 @@ class AiSettingsViewModel(
 
     // On-device engines this platform has, in the platform's order
     private val onDevice = order
-        .filter { it != SummaryEngineId.Provider && it != SummaryEngineId.Template }
+        .filter { it != SummaryEngineId.Template }
         .mapNotNull { id -> engines.firstOrNull { it.id == id } }
 
     /** Null until settings and engine statuses have loaded. */
@@ -160,7 +160,7 @@ class AiSettingsViewModel(
         }
     }
 
-    /** Re-reads engine statuses, e.g. after coming back from setting up Gemma. */
+    /** Re-reads engine statuses, e.g. after coming back to the page. */
     fun refresh() = refreshes.update { it + 1 }
 
     fun setEnabled(v: Boolean) = save { settings.setEnabled(v) }

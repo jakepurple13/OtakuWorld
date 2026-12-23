@@ -15,6 +15,8 @@ import com.programmersbox.kmpuiviews.presentation.quickactions.DaoQuickActionCou
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionCounts
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsController
 import com.programmersbox.kmpuiviews.domain.MediaUpdateChecker
+import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
@@ -112,7 +114,12 @@ val appModule = module {
     singleOf(::TemplateEngine) bind SummaryEngine::class
     single { EngineResolver(getAll<SummaryEngine>(), platformAutomaticOrder) }
     singleOf(::TldrCache)
-    single<AiSettings> { DataStoreAiSettings(get()) }
+    single<AiSettings> {
+        val scope = this
+        DataStoreAiSettings(get()) { scope.get<AiSettingsMigration>().ensureRun() }
+    }
+    singleOf(::AiNotices)
+    singleOf(::AiSettingsMigration)
     singleOf(::UpdateSummaryCache)
     singleOf(::MoodRepository)
     singleOf(::ListMoodRepository)
