@@ -82,7 +82,7 @@ class SummaryPromptTest {
         assertEquals(
             "You write a friendly recap of what someone read yesterday. Write 2 sentences, starting with \"You\". " +
                     "Use only the facts given.",
-            SummaryPrompt.plainSystem(),
+            SummaryPrompt.plainSystem(UpdateUnit.Chapters),
         )
         assertEquals(
             "Read 9 chapters in total.\nBlue Lock: read 7 chapters, Chapter 320 to Chapter 326. Not caught up yet.\n" +
@@ -106,6 +106,29 @@ class SummaryPromptTest {
             updates = listOf(update("Re: Zero 2")),
         )
         assertEquals("New episodes are out for Re: Zero 2.", SummaryPrompt.plainUser(facts))
+    }
+
+    @Test
+    fun `plain prompt says watched for anime`() {
+        assertEquals(
+            "You write a friendly recap of what someone watched yesterday. Write 2 sentences, starting with \"You\". " +
+                    "Use only the facts given.",
+            SummaryPrompt.plainSystem(UpdateUnit.Episodes),
+        )
+        assertEquals(
+            "Watched 9 episodes in total.\nBlue Lock: watched 7 episodes, Episode 1 to Episode 7. Caught up.\n" +
+                    "Frieren: watched 1 episode, Episode 2. Not caught up yet.",
+            SummaryPrompt.plainUser(
+                facts().copy(
+                    unit = UpdateUnit.Episodes,
+                    readCount = 9,
+                    titles = listOf(
+                        read("Blue Lock", "Episode 1", "Episode 7", 7, true),
+                        read("Frieren", "Episode 2", "Episode 2", 1, false),
+                    ),
+                ),
+            ),
+        )
     }
 
     @Test

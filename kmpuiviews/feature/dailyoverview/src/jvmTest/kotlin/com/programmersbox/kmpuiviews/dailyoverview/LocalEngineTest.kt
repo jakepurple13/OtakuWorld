@@ -143,7 +143,7 @@ class LocalEngineTest {
         val facts = DailyFacts(LocalDate(2026, 12, 22), UpdateUnit.Chapters, 3, emptyList(), List(24) { 0 }, emptyList(), emptyList())
 
         assertEquals(
-            listOf(SummaryPrompt.plainSystem(), SummaryPrompt.plainUser(facts)),
+            listOf(SummaryPrompt.plainSystem(facts.unit), SummaryPrompt.plainUser(facts)),
             engine().summarize(facts).toList(),
         )
     }

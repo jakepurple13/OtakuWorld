@@ -185,6 +185,9 @@ class OtakuCustomListViewModel(
 
     /** Done.text is the parsed names, newline-joined. */
     val nameSuggestions: StateFlow<AiTextState> = nameTask.state
+        // With no names there are no chips, so the tap would look ignored
+        .map { if (it is AiTextState.Done && it.text.isBlank()) AiTextState.Error("Empty result") else it }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AiTextState.Idle)
 
     val descriptionDraft: StateFlow<AiTextState> = descriptionTask.state
 

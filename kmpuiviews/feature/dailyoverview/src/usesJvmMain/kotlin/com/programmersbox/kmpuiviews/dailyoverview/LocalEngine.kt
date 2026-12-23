@@ -66,7 +66,7 @@ class LocalEngine(private val models: LocalModels) : SummaryEngine {
         if (traits().promptStyle == PromptStyle.Standard) {
             emitAll(generate(SummaryPrompt.system(facts.unit), SummaryPrompt.user(facts)))
         } else {
-            emitAll(generate(SummaryPrompt.plainSystem(), SummaryPrompt.plainUser(facts)))
+            emitAll(generate(SummaryPrompt.plainSystem(facts.unit), SummaryPrompt.plainUser(facts)))
         }
     }
 

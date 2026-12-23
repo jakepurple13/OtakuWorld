@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
+import com.programmersbox.kmpuiviews.domain.updatecheck.plural
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -22,18 +23,19 @@ object SummaryPrompt {
     fun user(facts: DailyFacts): String = Json.encodeToString(PromptFacts.serializer(), facts.toPrompt())
 
     /** For small models, which copy facts from sentences more reliably than from JSON. */
-    fun plainSystem(): String = "You write a friendly recap of what someone read yesterday. " +
+    fun plainSystem(unit: UpdateUnit): String = "You write a friendly recap of what someone ${unit.pastVerb()} yesterday. " +
             "Write 2 sentences, starting with \"You\". Use only the facts given."
 
     /** The facts of [user] as sentences, with the counting already done. */
     fun plainUser(facts: DailyFacts): String {
         val units = facts.unit.plural()
+        val verb = facts.unit.pastVerb()
         fun counted(count: Int) = "$count ${if (count == 1) units.dropLast(1) else units}"
         fun oneLine(title: String) = title.replace(lineBreaks, " ")
 
         return buildList {
             // The count can be 0 while chapters were still read, so 0 is not stated
-            if (facts.readCount > 0) add("Read ${counted(facts.readCount)} in total.")
+            if (facts.readCount > 0) add("${verb.replaceFirstChar { it.uppercase() }} ${counted(facts.readCount)} in total.")
             facts.titles.forEach {
                 val range = if (it.count == 1 || it.firstChapter == it.lastChapter) {
                     it.lastChapter
@@ -41,7 +43,7 @@ object SummaryPrompt {
                     "${it.firstChapter} to ${it.lastChapter}"
                 }
                 val caughtUp = if (it.caughtUp) "Caught up." else "Not caught up yet."
-                add("${oneLine(it.title)}: read ${counted(it.count)}, ${oneLine(range)}. $caughtUp")
+                add("${oneLine(it.title)}: $verb ${counted(it.count)}, ${oneLine(range)}. $caughtUp")
             }
             if (facts.updates.isNotEmpty()) {
                 val named = facts.updates.take(MAX_UPDATES).map { oneLine(it.title) }
@@ -56,9 +58,9 @@ object SummaryPrompt {
         }.joinToString("\n")
     }
 
-    private fun UpdateUnit.plural() = when (this) {
-        UpdateUnit.Chapters -> "chapters"
-        UpdateUnit.Episodes -> "episodes"
+    private fun UpdateUnit.pastVerb() = when (this) {
+        UpdateUnit.Chapters -> "read"
+        UpdateUnit.Episodes -> "watched"
     }
 
     private val lineBreaks = Regex("""[\r\n]+""")

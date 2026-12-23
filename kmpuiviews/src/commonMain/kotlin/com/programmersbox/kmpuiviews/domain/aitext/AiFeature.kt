@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.domain.aitext
 
 import com.programmersbox.kmpuiviews.domain.dailyoverview.PromptStyle
+import com.programmersbox.kmpuiviews.domain.updatecheck.plural
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 
 /**
@@ -34,6 +35,9 @@ sealed class AiFeature<in I>(
 
     /** The system prompt for the engine that answers. Small models get some reworded. */
     open fun systemFor(style: PromptStyle): String = system
+
+    /** [systemFor] for features whose wording also depends on [input]. */
+    open fun systemFor(style: PromptStyle, input: I): String = systemFor(style)
 
     /** The user prompt for the engine that answers; [prepared] is [prepare] of [input]. */
     open fun userPromptFor(style: PromptStyle, input: I, prepared: String): String = userPrompt(prepared)
@@ -110,8 +114,11 @@ sealed class AiFeature<in I>(
         override fun finish(raw: String) = AiTextPrompts.parseNames(raw).joinToString("\n")
 
         override fun finish(raw: String, input: List<String>): String {
-            // Titles are tidied like names too, so a quoted title still matches
-            val titles = input.flatMap { AiTextPrompts.parseNames(it) + it.trim() }
+            val titles = input
+                // A title can arrive as "Title (Source)", and the model leaves the source off
+                .flatMap { listOf(it, it.replace(sourceSuffix, "")) }
+                // Titles are tidied like names too, so a quoted title still matches
+                .flatMap { AiTextPrompts.parseNames(it) + it.trim() }
             return finish(raw).lines()
                 .filterNot { name -> titles.any { it.equals(name, ignoreCase = true) } }
                 .joinToString("\n")
@@ -149,8 +156,14 @@ sealed class AiFeature<in I>(
         override fun systemFor(style: PromptStyle) = if (style == PromptStyle.Standard) {
             system
         } else {
-            "You tell a reader about new chapters. Write 2 short sentences. First say which title got the most " +
-                    "new chapters. Then mention the others by name."
+            plainUpdateSystem(UpdateUnit.Chapters)
+        }
+
+        // One app only ever sends one unit
+        override fun systemFor(style: PromptStyle, input: List<UpdateLine>) = if (style == PromptStyle.Standard) {
+            system
+        } else {
+            plainUpdateSystem(input.firstOrNull()?.unit ?: UpdateUnit.Chapters)
         }
 
         override fun userPromptFor(style: PromptStyle, input: List<UpdateLine>, prepared: String) =
@@ -314,20 +327,30 @@ private fun pickMoods(tidied: String, choices: List<String>) = tidied.lines()
     .take(MAX_SUGGESTED_MOODS)
     .joinToString("\n")
 
-/** How many are new: the number before the ": " that starts the chapter range, not one from the title. */
-private fun UpdateLine.newCount(): Int? =
-    updateNumber.find(text.replaceFirst(title, "").substringBefore(": "))?.value?.toIntOrNull()
+/**
+ * How many are new, read only from the update checker's "Title · 2 new chapters: range" text. Other texts
+ * can end in a chapter name, whose number is not a count.
+ */
+private fun UpdateLine.newCount(): Int? = if (text.startsWith(title)) {
+    checkerCount.find(text.removePrefix(title))?.groupValues?.get(1)?.toIntOrNull()
+} else {
+    null
+}
+
+private fun plainUpdateSystem(unit: UpdateUnit): String {
+    val units = unit.plural()
+    return "You tell a reader about new $units. Write 2 short sentences. First say which title got the most " +
+            "new $units. Then mention the others by name."
+}
 
 private fun UpdateLine.sentence(count: Int?): String {
     if (count == null) return text
-    val noun = when (unit) {
-        UpdateUnit.Chapters -> "chapter"
-        UpdateUnit.Episodes -> "episode"
-    }
+    val noun = unit.plural().dropLast(1)
     return "${title.replace(lineBreaks, " ")} got $count new $noun${if (count == 1) "" else "s"}."
 }
 
-private val updateNumber = Regex("""\d+""")
+private val checkerCount = Regex("""^ · (\d+) new (?:chapter|episode)s?: """)
+private val sourceSuffix = Regex("""\s*\([^()]*\)$""")
 private val lineBreaks = Regex("""[\r\n]+""")
 
 private fun rewriteInstruction(style: RewriteStyle) = when (style) {

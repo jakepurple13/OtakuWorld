@@ -186,6 +186,21 @@ class AiFeatureTest {
     }
 
     @Test
+    fun `update summary asks about episodes for anime`() {
+        val input = listOf(update("Frieren", "Frieren · 2 new episodes: Episode 1 – Episode 2", UpdateUnit.Episodes))
+        assertEquals(
+            "You tell a reader about new episodes. Write 2 short sentences. First say which title got the most new " +
+                    "episodes. Then mention the others by name.",
+            AiFeature.UpdateSummary.systemFor(PromptStyle.Small, input),
+        )
+        assertEquals(AiFeature.UpdateSummary.system, AiFeature.UpdateSummary.systemFor(PromptStyle.Standard, input))
+        assertEquals(
+            AiFeature.UpdateSummary.systemFor(PromptStyle.Small),
+            AiFeature.UpdateSummary.systemFor(PromptStyle.Small, listOf(update("A", "A · 1 new chapter: 1"))),
+        )
+    }
+
+    @Test
     fun `numbers and colons in a title are not the count`() {
         assertEquals(
             "Solo Leveling 2 got 3 new chapters.",
@@ -202,10 +217,15 @@ class AiFeatureTest {
     }
 
     @Test
-    fun `an update without a count is sent as it is, after the counted ones`() {
+    fun `a chapter name is never read as the count`() {
         assertEquals(
-            "B got 1 new chapter.\nRe: Zero 2 had an update: Chapter 4",
-            lines(update("Re: Zero 2", "Re: Zero 2 had an update: Chapter 4"), update("B", "B · 1 new chapter: Ch 1")),
+            "C got 3 new chapters.\nB got 1 new chapter.\nFrieren had an update. Chapter 148\nRe: Zero had an update. Ch 4: Title",
+            lines(
+                update("Frieren", "Frieren had an update. Chapter 148"),
+                update("Re: Zero", "Re: Zero had an update. Ch 4: Title"),
+                update("B", "B · 1 new chapter: Ch 4: Title"),
+                update("C", "C · 3 new chapters: Ch 1 – Ch 3"),
+            ),
         )
     }
 
@@ -222,6 +242,12 @@ class AiFeatureTest {
     fun `suggested list names that are a title are dropped`() {
         assertEquals("Quiet Journeys", AiFeature.ListNames.finish("frieren\nQuiet Journeys", listOf("Frieren")))
         assertEquals("Cozy", AiFeature.ListNames.finish("\"Oshi no Ko\"\nCozy", listOf("\"Oshi no Ko\"")))
+    }
+
+    @Test
+    fun `a title sent with its source is still a title`() {
+        val titles = listOf("Frieren (MangaDex)", "Dungeon Meshi (Color) (Comick)")
+        assertEquals("Cozy", AiFeature.ListNames.finish("frieren\nDungeon Meshi (Color)\nCozy", titles))
     }
 
     @Test
