@@ -69,6 +69,7 @@ class ModelHealthStore(
         val lowMemoryKills: Int = 0,
         /** The last marker that was counted, in case the app ends before that marker is deleted. */
         val settled: Settled? = null,
+        val waitsForTap: Boolean = false,
     )
 
     private val attemptFile = File(dir, "attempt.json")
@@ -91,7 +92,7 @@ class ModelHealthStore(
 
     private val _waitsForTap = MutableStateFlow(false)
 
-    /** After a crash, AI stays quiet until the user starts it. Lasts for this process only. */
+    /** After a crash, AI stays quiet until the user starts it or updates the app. Kept across restarts. */
     val waitsForTap: StateFlow<Boolean> = _waitsForTap.asStateFlow()
 
     /**
@@ -126,6 +127,7 @@ class ModelHealthStore(
         val current = if (before.versionCode == versionCode) before else before.copy(
             versionCode = versionCode,
             models = before.models.mapValues { it.value.copy(turnedOff = false) },
+            waitsForTap = false,
         )
         val attempt = readAttempt()
         if (attempt == null || attempt.run == run || attempt == reported) {
@@ -138,7 +140,6 @@ class ModelHealthStore(
         val next = if (current.settled?.attempt == attempt) current else current.count(attempt)
         reported = attempt
         val notices = next.settled?.notices.orEmpty()
-        if (notices.any { it != AiNotice.TryLight }) _waitsForTap.value = true
         return Counted(attempt, notices, save(next))
     }
 
@@ -172,8 +173,10 @@ class ModelHealthStore(
 
     suspend fun forget(id: AiModelId) = change(id) { null }
 
-    suspend fun userStarted() {
-        _waitsForTap.value = false
+    suspend fun userStarted() = locked {
+        val saved = load()
+        if (saved.waitsForTap) save(saved.copy(waitsForTap = false))
+        Unit
     }
 
     private suspend fun change(id: AiModelId, block: (Health) -> Health?) = locked {
@@ -191,7 +194,7 @@ class ModelHealthStore(
             val suggest = kills == 2 && lowMemoryKills == 1
             copy(lowMemoryKills = kills, settled = Settled(attempt, if (suggest) listOf(AiNotice.TryLight) else emptyList()))
         }
-        ExitKind.Crash, ExitKind.Unknown -> crashed(attempt)
+        ExitKind.Crash, ExitKind.Unknown -> crashed(attempt).copy(waitsForTap = true)
     }
 
     private fun Saved.crashed(attempt: Attempt): Saved {
@@ -220,12 +223,14 @@ class ModelHealthStore(
     private fun load(): Saved = saved ?: (read<Saved>(healthFile) ?: Saved(versionCode)).also {
         saved = it
         _changes.value = it.models
+        _waitsForTap.value = it.waitsForTap
     }
 
     /** Memory always gets [value], so this process acts on it even when the disk is full. */
     private fun save(value: Saved): Boolean {
         saved = value
         _changes.value = value.models
+        _waitsForTap.value = value.waitsForTap
         return try {
             dir.mkdirs()
             val temp = File(dir, "health.json.tmp")

@@ -39,6 +39,7 @@ class DefaultAiTextTest {
         override val onDevice: Boolean = true,
         private val deltas: List<String> = listOf("generated"),
         private var traits: EngineTraits = EngineTraits(),
+        private val running: AiModelId? = AiModelId.Qwen3.takeIf { id == SummaryEngineId.Local },
     ) : SummaryEngine {
         var generateCalls = 0
         var collectThread: String? = null
@@ -48,6 +49,7 @@ class DefaultAiTextTest {
             statusThread = Thread.currentThread().name
             return status
         }
+        override suspend fun runs(model: AiModelId) = model == running
         override suspend fun traits() = traits
         override suspend fun userStarted() {
             traits = traits.copy(waitsForTap = false)
@@ -178,6 +180,13 @@ class DefaultAiTextTest {
         val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), local)
         assertEquals("Local", ai.engineFor(AiFeature.Tldr)?.label)
         local.status = EngineStatus.NeedsSetup("x")
+        assertEquals("Nano", ai.engineFor(AiFeature.Tldr)?.label)
+    }
+
+    @Test
+    fun `picked model that can't run does not skip Nano`() = runTest {
+        val own = FakeEngine(SummaryEngineId.Local, running = AiModelId.Own)
+        val ai = gated(InMemoryAiSettings(pickedModel = AiModelId.Qwen3), FakeEngine(SummaryEngineId.Nano), own)
         assertEquals("Nano", ai.engineFor(AiFeature.Tldr)?.label)
     }
 

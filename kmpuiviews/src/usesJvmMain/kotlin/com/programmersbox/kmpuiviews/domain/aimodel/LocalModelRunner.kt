@@ -43,8 +43,8 @@ class LocalModelRunner(
     /**
      * Answers with [file], loading it first if needed. When [fast] mode fails before its first text, slower
      * mode answers instead. [onLoad] runs just before each load and gets its mode. [onSettled] runs last, after
-     * an unfinished answer has unloaded the model, and gets whether there was a full answer. No other answer
-     * runs during either.
+     * an unfinished answer has unloaded the model, and gets whether there was a full answer with text in
+     * it. No other answer runs during either.
      */
     fun generate(
         file: File,
@@ -57,8 +57,9 @@ class LocalModelRunner(
         mutex.withLock {
             idleTimer?.cancel()
             var finished = false
+            var answered = false
             try {
-                answer(file, fast, system, user, onLoad)
+                answered = answer(file, fast, system, user, onLoad)
                 finished = true
             } finally {
                 try {
@@ -71,7 +72,7 @@ class LocalModelRunner(
                         close()
                     }
                 } finally {
-                    onSettled(finished)
+                    onSettled(answered)
                 }
             }
         }
@@ -116,31 +117,36 @@ class LocalModelRunner(
         }
     }
 
+    /** Returns whether the reply had any text. */
     private suspend fun FlowCollector<String>.answer(
         file: File,
         fast: Boolean,
         system: String,
         user: String,
         onLoad: suspend (fast: Boolean) -> Unit,
-    ) {
+    ): Boolean {
         // Only a session that has answered stays loaded.
         val worked = loaded?.takeIf { it.file == file && it.fast == fast }?.session
         var shown = false
-        try {
-            (worked ?: open(file, fast, onLoad)).generate(system, user).collect {
-                if (it.isNotEmpty()) {
-                    shown = true
-                    emit(it)
-                }
+        var hasText = false
+        suspend fun reply(session: LlmSession) = session.generate(system, user).collect {
+            if (it.isNotEmpty()) {
+                shown = true
+                hasText = hasText || it.isNotBlank()
+                emit(it)
             }
+        }
+        try {
+            reply(worked ?: open(file, fast, onLoad))
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             currentCoroutineContext().ensureActive()
             // GPU errors can arrive with the first answer instead of at load.
             if (!fast || worked != null || shown) throw e
-            open(file, fast = false, onLoad).generate(system, user).collect { if (it.isNotEmpty()) emit(it) }
+            reply(open(file, fast = false, onLoad))
         }
+        return hasText
     }
 
     private suspend fun open(file: File, fast: Boolean, onLoad: suspend (fast: Boolean) -> Unit): LlmSession {

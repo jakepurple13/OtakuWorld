@@ -20,6 +20,7 @@ import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import kotlinx.serialization.json.Json
@@ -37,6 +38,11 @@ class LocalEngineTest {
     private val modelsDir = File(root, "models").apply { mkdirs() }
     private val opened = mutableListOf<Pair<File, Boolean>>()
     private val dataStore = createTestDataStoreHandling()
+
+    // Most tests are about later starts, after files from older versions were looked for
+    init {
+        runBlocking { dataStore.aiOwnModelClaimed.set(true) }
+    }
 
     @AfterTest
     fun tearDown() {
@@ -120,14 +126,17 @@ class LocalEngineTest {
     }
 
     @Test
-    fun `offered model imported by hand works`() = runTest {
+    fun `offered model imported by hand is the user's own file`() = runTest {
         val engine = engine()
         val staged = model(".import/${ModelCatalog.qwen3Light.fileName}")
         engine.verify(staged)
-        staged.renameTo(File(modelsDir, staged.name))
+        engine.install(staged, replacing = null)
 
-        assertEquals("Qwen3 Light", engine.shortName())
         assertEquals(EngineStatus.Ready, engine.status())
+        assertEquals(true, engine.runs(AiModelId.Own))
+        assertEquals(false, engine.runs(AiModelId.Qwen3Light))
+        engine.remove(staged.name)
+        assertNull(engine.currentFile())
     }
 
     @Test

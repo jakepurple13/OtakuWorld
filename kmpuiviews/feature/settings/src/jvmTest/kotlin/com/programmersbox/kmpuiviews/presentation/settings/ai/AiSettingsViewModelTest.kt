@@ -50,6 +50,7 @@ class AiSettingsViewModelTest {
         override suspend fun label() = "${id.name} · on device"
         override suspend fun shortName() = id.name
         override suspend fun status() = status
+        override suspend fun runs(model: AiModelId) = id == SummaryEngineId.Local
         override fun summarize(facts: DailyFacts): Flow<String> = flowOf()
         override fun generate(system: String, user: String): Flow<String> = flowOf("- sample")
     }

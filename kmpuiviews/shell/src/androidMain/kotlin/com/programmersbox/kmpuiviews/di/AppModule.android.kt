@@ -164,11 +164,11 @@ actual fun platformModule(): Module = module {
             cacheDir = File(androidContext().cacheDir, "models"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
             verify = get<LocalModel>()::verify,
-            whileUnloaded = get<LocalModelRunner>()::whileUnloaded,
+            install = get<LocalModel>()::install,
             analytics = get(),
         )
     }
-    single<ModelImports> { PlatformModelImports(get(), get()) }
+    single<ModelImports> { PlatformModelImports(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
     single<DailyOverviewScheduler> { WorkManagerDailyOverviewScheduler(get()) }
     single { WorkRunWatcher(WorkManager.getInstance(get<Context>()), get(), get()) }
     kmpWorkers()

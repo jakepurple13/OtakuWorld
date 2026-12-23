@@ -19,6 +19,8 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.io.FileNotFoundException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
 import kotlin.time.Duration.Companion.seconds
 
 data class InstalledModel(val id: AiModelId, val file: File, val mode: RunMode)
@@ -64,6 +66,7 @@ class LocalModels(
         if (started) return
         startLock.withLock {
             if (started) return
+            logged { findOldFile() }
             logged { health.settle { found -> found.forEach { notices.add(it.withSuccessor()) } } }
             logged { movePick() }
             started = true
@@ -87,13 +90,13 @@ class LocalModels(
     suspend fun fileOf(id: AiModelId): File? {
         val ownName = dataStore.aiOwnModelFile.get()
         return withContext(io) {
-            val files = modelsDir.listFiles().orEmpty()
-                .filter { it.isFile && it.name.endsWith(ModelImporter.EXTENSION, ignoreCase = true) }
+            val files = modelFiles()
             when (id) {
                 AiModelId.Nano -> null
-                AiModelId.Qwen3, AiModelId.Qwen3Light -> files.firstOrNull { it.name == ModelCatalog.spec(id)?.fileName }
+                // The user's own file can have an offered model's name.
+                AiModelId.Qwen3, AiModelId.Qwen3Light ->
+                    files.firstOrNull { it.name == ModelCatalog.spec(id)?.fileName && it.name != ownName }
                 AiModelId.Own -> files.firstOrNull { it.name == ownName }
-                    // Files imported before their name was stored
                     ?: files.filter { catalogIdOf(it) == null }.maxByOrNull { it.lastModified() }
             }
         }
@@ -127,7 +130,10 @@ class LocalModels(
         )
     }.flowOn(io)
 
-    /** Loads [file] once in [mode] and remembers that [id] works. Throws when it doesn't. */
+    /**
+     * Loads [file] once in [mode]. Throws when it doesn't work. When it is the installed file of [id], this also
+     * remembers that [id] works. A file that isn't in place yet says nothing about [id] until [install].
+     */
     suspend fun check(id: AiModelId, file: File, mode: RunMode) {
         if (!runsLocalModels) throw UnsupportedOperationException("This phone can't run model files")
         start()
@@ -140,7 +146,31 @@ class LocalModels(
                 onSettled = { health.end() },
             )
         }
-        health.passed(id, mode)
+        if (!newFile) health.passed(id, mode)
+    }
+
+    /**
+     * Puts the user's [checked] file in place as [AiModelId.Own], after the running answer, and deletes the file
+     * named [replacing]. Cancelling while it waits changes nothing.
+     */
+    suspend fun install(checked: File, replacing: String?) {
+        start()
+        runner.whileUnloaded {
+            withContext(NonCancellable + io) {
+                // A downloaded model goes away when its file is deleted or overwritten.
+                val replaced = AiModelId.entries.filter {
+                    val name = fileOf(it)?.name
+                    name != null && (name == replacing || name == checked.name)
+                }
+                Files.move(checked.toPath(), File(modelsDir, checked.name).toPath(), StandardCopyOption.REPLACE_EXISTING)
+                replaced.forEach { health.forget(it) }
+                dataStore.aiOwnModelFile.set(checked.name)
+                health.passed(AiModelId.Own, RunMode.Slow)
+                if (replacing != null && replacing != checked.name) delete(File(modelsDir, replacing))
+                // The new file takes the place of the one it replaced, also as the pick.
+                dataStore.aiModel.update { if (aiModelIdOf(it) in replaced) AiModelId.Own.name else it }
+            }
+        }
     }
 
     /** Deletes [id] and its weight cache, after the running answer. Another ready model takes over the pick. */
@@ -151,8 +181,7 @@ class LocalModels(
                 // Forgotten first, so a file that is still there afterwards needs a new check.
                 health.forget(id)
                 val file = fileOf(id) ?: return@withContext
-                file.delete()
-                cacheDir.listFiles().orEmpty().filter { it.name.startsWith(file.name) }.forEach { it.deleteRecursively() }
+                delete(file)
                 if (id == AiModelId.Own) dataStore.aiOwnModelFile.set("")
             }
         }
@@ -166,6 +195,27 @@ class LocalModels(
     }
 
     // The functions below are also used by start(), so they must not wait for it.
+
+    /**
+     * Older versions ran the newest file whatever its name, so it becomes the user's own file. Only looked for
+     * once, before anything can be downloaded. A stored name without a file is dropped, e.g. one from a restored
+     * backup, or a later download with that name would count as the user's file.
+     */
+    private suspend fun findOldFile() {
+        val files = withContext(io) { modelFiles().sortedByDescending { it.lastModified() } }
+        val stored = dataStore.aiOwnModelFile.get()
+        val old = if (dataStore.aiOwnModelClaimed.get()) null else files.firstOrNull()
+        if (files.none { it.name == stored }) dataStore.aiOwnModelFile.set(old?.name.orEmpty())
+        dataStore.aiOwnModelClaimed.set(true)
+    }
+
+    private fun modelFiles(): List<File> = modelsDir.listFiles().orEmpty()
+        .filter { it.isFile && it.name.endsWith(ModelImporter.EXTENSION, ignoreCase = true) }
+
+    private fun delete(file: File) {
+        file.delete()
+        cacheDir.listFiles().orEmpty().filter { it.name.startsWith(file.name) }.forEach { it.deleteRecursively() }
+    }
 
     private suspend fun readyFiles(): List<InstalledModel> {
         if (!runsLocalModels) return emptyList()

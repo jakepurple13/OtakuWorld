@@ -146,6 +146,12 @@ class DataStoreHandling {
         defaultValue = ""
     )
 
+    /** True once a model file from before [aiOwnModelFile] was looked for. */
+    val aiOwnModelClaimed = DataStoreHandler(
+        key = booleanPreferencesKey("aiOwnModelClaimed"),
+        defaultValue = false
+    )
+
     /** The model desktop AI runs through Ollama. Separate from translation's model. */
     val aiOllamaModel = DataStoreHandler(
         key = stringPreferencesKey("aiOllamaModel"),

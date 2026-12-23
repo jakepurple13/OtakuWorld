@@ -26,7 +26,7 @@ import java.nio.file.StandardCopyOption
  *
  * The copy and the check happen in [STAGING_DIR] inside [modelsDir]. The model list only reads regular
  * files at the top of the folder, so a half-copied or unchecked model never shows up as an engine. The
- * file moves into place only after [verify] passes; a model it replaces is deleted only then.
+ * file moves into place only after [verify] passes; [install] deletes a model it replaces only then.
  *
  * App-scoped: the import keeps going when the AI page closes, and the page shows [state] when reopened.
  */
@@ -36,8 +36,8 @@ class ModelImporter(
     private val scope: CoroutineScope,
     /** Loads the model once and throws when it can't be used. */
     private val verify: suspend (File) -> Unit,
-    /** Runs its block with no model loaded, so a session of a replaced file can't live on. */
-    private val whileUnloaded: suspend (suspend () -> Unit) -> Unit = { it() },
+    /** Moves a file that passed out of the staging folder. The second argument is the file it replaces. */
+    private val install: suspend (File, String?) -> Unit,
     private val usableSpace: (File) -> Long = { it.usableSpace },
     private val analytics: Analytics = NoOpAnalytics,
 ) {
@@ -94,10 +94,7 @@ class ModelImporter(
                     end = ImportState.Failed(ImportError.WontLoad(loadError.message))
                     return@launch
                 }
-                whileUnloaded {
-                    Files.move(checking.toPath(), File(modelsDir, name).toPath(), StandardCopyOption.REPLACE_EXISTING)
-                    if (replacing != null && replacing != name) remove(replacing)
-                }
+                install(checking, replacing)
                 analytics.log(AiModelInstalled(engine = "local", via = AiModelInstalled.IMPORT))
             } catch (e: CancellationException) {
                 throw e
@@ -140,12 +137,6 @@ class ModelImporter(
 
     fun dismissError() {
         if (_state.value is ImportState.Failed) _state.value = ImportState.Idle
-    }
-
-    /** Deletes [fileName] from the models folder and the weight cache LiteRT wrote for it. */
-    fun remove(fileName: String) {
-        File(modelsDir, fileName).delete()
-        clearCache(fileName)
     }
 
     private fun clearCache(fileName: String) {

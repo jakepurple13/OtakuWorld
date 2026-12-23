@@ -142,10 +142,10 @@ class DailyOverviewViewModel(
 
     /** The engine to use, flagging setup when AI is on but fell back to Template. */
     private suspend fun resolveAndFlagSetup(): SummaryEngine {
-        val order = settings.prefs.first().engineOrder
-        val engine = resolver.resolve(order)
+        val aiOn = settings.prefs.first().aiOn
+        val engine = settings.engine(resolver)
         _uiState.update {
-            it.copy(needsSetup = engine.id == SummaryEngineId.Template && order.isNotEmpty())
+            it.copy(needsSetup = engine.id == SummaryEngineId.Template && aiOn)
         }
         return engine
     }

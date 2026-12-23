@@ -44,6 +44,10 @@ class LocalEngine(private val models: LocalModels) : SummaryEngine, LocalModel {
         if (models.active() != null) EngineStatus.Ready
         else EngineStatus.NeedsSetup(getString(Res.string.do_setup_download_model))
 
+    override suspend fun prepare() = models.start()
+
+    override suspend fun runs(model: AiModelId) = models.active()?.id == model
+
     override suspend fun traits(): EngineTraits {
         val id = models.active()?.id
         return EngineTraits(
@@ -67,9 +71,9 @@ class LocalEngine(private val models: LocalModels) : SummaryEngine, LocalModel {
     // A turned-off own file can't answer, but the user can still replace or remove it.
     override suspend fun currentFile(): File? = models.active()?.file ?: models.fileOf(AiModelId.Own)
 
-    override suspend fun verify(file: File) =
-        // Someone may import one of the offered models by hand.
-        models.check(LocalModels.catalogIdOf(file) ?: AiModelId.Own, file, RunMode.Slow)
+    override suspend fun verify(file: File) = models.check(AiModelId.Own, file, RunMode.Slow)
+
+    override suspend fun install(file: File, replacing: String?) = models.install(file, replacing)
 
     override suspend fun remove(fileName: String) {
         AiModelId.entries.firstOrNull { models.fileOf(it)?.name == fileName }?.let { models.remove(it) }

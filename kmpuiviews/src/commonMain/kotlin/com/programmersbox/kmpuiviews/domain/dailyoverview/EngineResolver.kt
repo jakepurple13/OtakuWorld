@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
+import com.programmersbox.kmpuiviews.domain.aitext.engineOrder
 import kotlinx.coroutines.CancellationException
 import org.jetbrains.compose.resources.getString
 import otakuworld.kmpuiviews.generated.resources.Res
@@ -14,9 +16,15 @@ class EngineResolver(
     private val byId = engines.associateBy { it.id }
     private val template = byId[SummaryEngineId.Template] ?: TemplateEngine()
 
-    /** The first ready engine in [order], or Template when there is none. */
-    suspend fun resolve(order: List<SummaryEngineId>): SummaryEngine =
-        order.firstNotNullOfOrNull { ready(it) } ?: template
+    /**
+     * The first ready engine on [platform], or Template when there is none. The [picked] model file goes
+     * first, but only when it is the one that would answer: another file must not jump ahead of Nano.
+     */
+    suspend fun resolve(platform: List<SummaryEngineId>, picked: suspend () -> AiModelId?): SummaryEngine {
+        engines.forEach { it.prepare() }
+        val first = picked()?.takeIf { model -> engines.any { it.safeRuns(model) } }
+        return engineOrder(first, platform).firstNotNullOfOrNull { ready(it) } ?: template
+    }
 
     /** True after a crash. Nothing may start by itself then, whichever engine would run. */
     suspend fun waitsForTap(): Boolean = engines.any { it.traits().waitsForTap }
@@ -29,6 +37,14 @@ class EngineResolver(
 
     private suspend fun ready(id: SummaryEngineId): SummaryEngine? =
         byId[id]?.takeIf { it.safeStatus() == EngineStatus.Ready }
+
+    private suspend fun SummaryEngine.safeRuns(model: AiModelId): Boolean = try {
+        runs(model)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
 
     /** A status check that throws (e.g. an unreadable model folder) counts as needing setup. */
     private suspend fun SummaryEngine.safeStatus(): EngineStatus = try {

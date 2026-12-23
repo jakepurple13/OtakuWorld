@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.fold
 suspend fun DailyOverviewSettings.cachedFor(facts: DailyFacts): DailySummary? {
     val cached = cached()?.takeIf { it.date == facts.date } ?: return null
     // AI was turned off after this was written: an AI summary must not be shown anymore
-    val aiOff = prefs.first().engineOrder.isEmpty()
+    val aiOff = !prefs.first().aiOn
     return cached.takeUnless { aiOff && it.engine != SummaryEngineId.Template }
 }
 
@@ -56,7 +56,7 @@ suspend fun generateDailySummary(
 
     // A quiet day never needs the engine, so it is not resolved.
     if (facts.isQuiet) return templateSummary()
-    val engine = resolver.resolve(settings.prefs.first().engineOrder)
+    val engine = settings.engine(resolver)
     if (!facts.needsEngine(engine) || resolver.waitsForTap()) return templateSummary()
 
     val started = TimeSource.Monotonic.markNow()

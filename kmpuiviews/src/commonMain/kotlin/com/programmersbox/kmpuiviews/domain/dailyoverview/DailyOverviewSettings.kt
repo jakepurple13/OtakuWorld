@@ -4,9 +4,9 @@ import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpuiviews.domain.aitext.AiSettings
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.AlwaysOnAiSettings
-import com.programmersbox.kmpuiviews.domain.aitext.engineOrder
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.datetime.LocalDate
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -16,8 +16,8 @@ data class DailyOverviewPrefs(
     val notify: Boolean,
     val minuteOfDay: Int,
     val skipQuiet: Boolean,
-    /** The engines to try once the AI settings apply. Empty when AI is off, which means numbers only. */
-    val engineOrder: List<SummaryEngineId> = emptyList(),
+    /** False when the AI settings turn the summary off, which means numbers only. */
+    val aiOn: Boolean = true,
 )
 
 @Serializable
@@ -45,10 +45,14 @@ class DailyOverviewSettings(
         stored,
         aiSettings.enabled,
         aiSettings.disabled,
-        aiSettings.pickedModel,
-    ) { prefs, aiEnabled, disabled, picked ->
-        val aiOn = aiEnabled && AiToggle.DailyOverview !in disabled
-        prefs.copy(engineOrder = if (aiOn) engineOrder(picked, platformOrder) else emptyList())
+    ) { prefs, aiEnabled, disabled ->
+        prefs.copy(aiOn = aiEnabled && AiToggle.DailyOverview !in disabled)
+    }
+
+    /** The engine that writes the summary, or Template when AI is off or nothing is ready. */
+    suspend fun engine(resolver: EngineResolver): SummaryEngine {
+        val platform = if (prefs.first().aiOn) platformOrder else emptyList()
+        return resolver.resolve(platform) { aiSettings.pickedModel.first() }
     }
 
     suspend fun setEnabled(v: Boolean) = dataStoreHandling.dailyOverviewEnabled.set(v)

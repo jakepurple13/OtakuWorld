@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import kotlinx.coroutines.flow.Flow
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
@@ -37,6 +38,12 @@ interface SummaryEngine {
     suspend fun destination(): String? = null
 
     suspend fun status(): EngineStatus
+
+    /** Awaited before the picked model is read, because it may move the pick. */
+    suspend fun prepare() = Unit
+
+    /** True when [model] is the one that would answer now. */
+    suspend fun runs(model: AiModelId): Boolean = false
 
     suspend fun traits(): EngineTraits = EngineTraits()
 

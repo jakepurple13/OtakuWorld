@@ -10,6 +10,7 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import java.io.File
@@ -35,6 +36,11 @@ class LocalModelsTest {
     private val notices = AiNotices(dataStore)
     private val runtime = FakeRuntime()
     private var lastPid = 0
+
+    // Most tests are about later starts, after files from older versions were looked for
+    init {
+        runBlocking { dataStore.aiOwnModelClaimed.set(true) }
+    }
 
     @AfterTest
     fun tearDown() {
@@ -172,6 +178,53 @@ class LocalModelsTest {
         assertEquals(own, models().active()?.file)
     }
 
+    private suspend fun updateFromOldVersion() = dataStore.aiOwnModelClaimed.set(false)
+
+    @Test
+    fun `old file with an offered model's name keeps answering after an update`() = runTest {
+        updateFromOldVersion()
+        put("older.litertlm", modified = 1_000)
+        val file = put(ModelCatalog.qwen3Light.fileName, modified = 2_000)
+        val expected = listOf(InstalledModel(AiModelId.Own, file, RunMode.Slow))
+        val models = models()
+
+        assertEquals(listOf("ok"), models.ask())
+        assertEquals(expected, models.ready())
+        assertEquals(file, models.fileOf(AiModelId.Own))
+        assertNull(models.fileOf(AiModelId.Qwen3Light))
+
+        put("newer.litertlm", modified = 3_000)
+        assertEquals(expected, models().ready())
+    }
+
+    @Test
+    fun `later download is never taken for the user's file`() = runTest {
+        updateFromOldVersion()
+        models().start()
+        val file = put(ModelCatalog.qwen3.fileName)
+        val models = models()
+        assertEquals(emptyList(), models.ready())
+        assertNull(models.fileOf(AiModelId.Own))
+        assertEquals(file, models.fileOf(AiModelId.Qwen3))
+    }
+
+    @Test
+    fun `restored name of a missing file does not claim a later download`() = runTest {
+        dataStore.aiOwnModelFile.set(ModelCatalog.qwen3Light.fileName)
+        val models = models()
+        models.start()
+        val file = put(ModelCatalog.qwen3Light.fileName)
+        assertNull(models.fileOf(AiModelId.Own))
+        assertEquals(file, models.fileOf(AiModelId.Qwen3Light))
+    }
+
+    @Test
+    fun `file with a passed check is listed once when it is the user's`() = runTest {
+        val file = install(AiModelId.Qwen3Light)
+        dataStore.aiOwnModelFile.set(file.name)
+        assertEquals(listOf(AiModelId.Own), models().ready().map { it.id })
+    }
+
     @Test
     fun `phone that can't run model files never touches the runtime`() = runTest {
         val file = install(AiModelId.Own)
@@ -279,6 +332,83 @@ class LocalModelsTest {
         assertEquals(listOf("open Qwen3 Fast", "close Qwen3 Fast"), runtime.events.map { it.substringBefore(" [") })
     }
 
+    // Importing
+
+    private fun staged(name: String) = File(modelsDir, ".import/$name").apply {
+        parentFile.mkdirs()
+        writeText("new")
+    }
+
+    @Test
+    fun `imported file becomes the own model`() = runTest {
+        // Even under an offered model's name, or newer files would win
+        val models = models()
+        val file = staged(ModelCatalog.qwen3Light.fileName)
+        put("other.litertlm", modified = System.currentTimeMillis() + 60_000)
+        models.check(AiModelId.Own, file, RunMode.Slow)
+        models.install(file, replacing = null)
+        val installed = File(modelsDir, file.name)
+        assertEquals(listOf(InstalledModel(AiModelId.Own, installed, RunMode.Slow)), models.ready())
+        assertEquals("new", installed.readText())
+        assertFalse(file.exists())
+    }
+
+    @Test
+    fun `turned off own file stays off when its replacement is cancelled`() = runTest {
+        install(AiModelId.Own)
+        val light = install(AiModelId.Qwen3Light)
+        crashed(AiModelId.Own, RunMode.Slow)
+        val answering = CompletableDeferred<Unit>()
+        val gate = CompletableDeferred<Unit>()
+        val models = models()
+        val file = staged("new.litertlm")
+        models.check(AiModelId.Own, file, RunMode.Slow)
+        runtime.reply = { _, _ -> flow { answering.complete(Unit); gate.await(); emit("ok") } }
+        val answer = launch { models.ask() }
+        answering.await()
+
+        val import = launch { models.install(file, replacing = "my-model.litertlm") }
+        testScheduler.runCurrent()
+        import.cancelAndJoin()
+        gate.complete(Unit)
+        answer.join()
+
+        assertEquals(listOf(light), models.ready().map { it.file })
+        assertTrue(File(modelsDir, "my-model.litertlm").exists())
+        // Not cancelled, it comes back on
+        models.install(file, replacing = "my-model.litertlm")
+        assertEquals(listOf(AiModelId.Qwen3Light, AiModelId.Own), models.ready().map { it.id })
+    }
+
+    @Test
+    fun `replacing the model in use forgets it and moves the pick`() = runTest {
+        val old = install(AiModelId.Qwen3)
+        val cache = File(cacheDir, "${old.name}.xnnpack_cache").apply { writeText("x") }
+        install(AiModelId.Qwen3Light)
+        pick(AiModelId.Qwen3)
+        val health = health()
+        val models = models(health)
+        models.ask()
+
+        models.install(staged("new.litertlm"), replacing = old.name)
+
+        assertFalse(old.exists())
+        assertFalse(cache.exists())
+        assertNull(health.changes.value[AiModelId.Qwen3])
+        assertEquals("Own", picked())
+        assertEquals("close Qwen3 Fast [none]", runtime.events.last())
+    }
+
+    @Test
+    fun `import over a downloaded file of the same name takes its place`() = runTest {
+        val downloaded = install(AiModelId.Qwen3)
+        val health = health()
+        val models = models(health)
+        models.install(staged(downloaded.name), replacing = null)
+        assertNull(health.changes.value[AiModelId.Qwen3])
+        assertEquals(listOf(InstalledModel(AiModelId.Own, downloaded, RunMode.Slow)), models.ready())
+    }
+
     // Crash markers
 
     @Test
@@ -365,6 +495,15 @@ class LocalModelsTest {
     }
 
     @Test
+    fun `empty slower mode reply does not count against fast mode`() = runTest {
+        install(AiModelId.Qwen3)
+        runtime.reply = { _, fast -> if (fast) flow { throw IOException("OpenCL") } else flowOf("", " ") }
+        val models = models()
+        models.ask()
+        assertEquals(RunMode.Fast, models.active()?.mode)
+    }
+
+    @Test
     fun `waiting answer does not touch the marker of the running one`() = runTest {
         install(AiModelId.Qwen3)
         val answering = CompletableDeferred<Unit>()
@@ -447,6 +586,7 @@ class LocalModelsTest {
         assertTrue(models.waitsForTap())
         models.userStarted()
         assertFalse(models.waitsForTap())
+        assertFalse(models().waitsForTap())
     }
 
     @Test

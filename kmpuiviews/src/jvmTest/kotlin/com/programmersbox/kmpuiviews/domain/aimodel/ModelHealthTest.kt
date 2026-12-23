@@ -233,6 +233,32 @@ class ModelHealthTest {
     }
 
     @Test
+    fun `wait for a tap survives the process that found the crash`() = runBlocking {
+        dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
+        start().settle()
+
+        // A background worker found it and ended. This is the user opening the app.
+        val opened = start()
+        opened.settle()
+        assertTrue(opened.waitsForTap.value)
+
+        opened.userStarted()
+        assertFalse(opened.waitsForTap.value)
+        val later = start()
+        later.settle()
+        assertFalse(later.waitsForTap.value)
+    }
+
+    @Test
+    fun `app update ends the wait for a tap`() = runBlocking {
+        dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
+        start().settle()
+        val updated = start(versionCode = 2)
+        updated.settle()
+        assertFalse(updated.waitsForTap.value)
+    }
+
+    @Test
     fun `settling twice reports once`() = runBlocking {
         dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
         val store = start()
@@ -362,16 +388,11 @@ class ModelHealthTest {
     }
 
     @Test
-    fun `a tap ends the wait, and the wait does not outlive the process`() = runBlocking {
+    fun `crash just before an app update still waits for a tap`() = runBlocking {
+        start().passed(AiModelId.Qwen3, RunMode.Fast)
         dieDuring(AiModelId.Qwen3, RunMode.Fast, Stage.Use)
-        val store = start()
-        store.settle()
-        store.userStarted()
-        assertFalse(store.waitsForTap.value)
-
-        dieDuring(AiModelId.Qwen3, RunMode.Slow, Stage.Use)
-        assertTrue(start().run { settle(); waitsForTap.value })
-        assertFalse(start().run { settle(); waitsForTap.value })
+        assertTrue(start(versionCode = 2).run { settle(); waitsForTap.value })
+        assertTrue(start(versionCode = 2).run { settle(); waitsForTap.value })
     }
 
     @Test

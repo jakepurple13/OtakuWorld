@@ -94,9 +94,8 @@ class DefaultAiText(
         val toggle = feature.toggle
         if (toggle != null && toggle in settings.disabled.first()) return null
         val tooLongForNano = feature.nanoMaxChars?.let { inputLength > it } == true
-        var order = engineOrder(settings.pickedModel.first(), onDeviceOrder)
-        if (tooLongForNano) order = order - SummaryEngineId.Nano
-        val engine = resolver.resolve(order).takeIf { it.id != SummaryEngineId.Template } ?: return null
+        val order = if (tooLongForNano) onDeviceOrder - SummaryEngineId.Nano else onDeviceOrder
+        val engine = resolver.resolve(order) { settings.pickedModel.first() }.takeIf { it.id != SummaryEngineId.Template } ?: return null
         return engine.takeUnless {
             (feature.needsFacts && !it.traits().factsChecked) || (feature.automatic && resolver.waitsForTap())
         }

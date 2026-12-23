@@ -5,7 +5,6 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
-import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
@@ -30,7 +29,7 @@ class DailyOverviewSettingsTest {
                 notify = false,
                 minuteOfDay = 480,
                 skipQuiet = true,
-                engineOrder = android,
+                aiOn = true,
             ),
             settings.prefs.first()
         )
@@ -44,7 +43,7 @@ class DailyOverviewSettingsTest {
         settings.setMinuteOfDay(615)
         settings.setSkipQuiet(false)
         assertEquals(
-            DailyOverviewPrefs(false, true, 615, false, engineOrder = android),
+            DailyOverviewPrefs(false, true, 615, false),
             settings.prefs.first()
         )
     }
@@ -67,26 +66,13 @@ class DailyOverviewSettingsTest {
     @Test
     fun `master off forces numbers only`() = runTest {
         val prefs = withAi(InMemoryAiSettings(enabled = false)).prefs.first()
-        assertEquals(emptyList(), prefs.engineOrder)
+        assertEquals(false, prefs.aiOn)
     }
 
     @Test
     fun `daily toggle off forces numbers only`() = runTest {
         val prefs = withAi(InMemoryAiSettings(disabled = setOf(AiToggle.DailyOverview))).prefs.first()
-        assertEquals(emptyList(), prefs.engineOrder)
-    }
-
-    @Test
-    fun `picked model file goes first`() = runTest {
-        val prefs = withAi(InMemoryAiSettings(pickedModel = AiModelId.Own)).prefs.first()
-        assertEquals(listOf(SummaryEngineId.Local, SummaryEngineId.Nano), prefs.engineOrder)
-    }
-
-    @Test
-    fun `an old stored engine does not override the pick`() = runTest {
-        handling.dailyOverviewEngine.set("Gemma")
-        val prefs = withAi(InMemoryAiSettings(pickedModel = AiModelId.Nano)).prefs.first()
-        assertEquals(android, prefs.engineOrder)
+        assertEquals(false, prefs.aiOn)
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.domain.dailyoverview
 
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.testing.InMemoryAiSettings
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
@@ -25,6 +26,7 @@ class GenerateDailySummaryTest {
             statusCalls++
             return EngineStatus.Ready
         }
+        override suspend fun runs(model: AiModelId) = id == SummaryEngineId.Local && model == AiModelId.Qwen3
         override suspend fun traits() = traits
         override suspend fun userStarted() {
             traits = traits.copy(waitsForTap = false)
@@ -129,6 +131,19 @@ class GenerateDailySummaryTest {
 
         assertEquals("Hello world", run(engine, bypass = true).text)
         assertEquals("Hello world", settings.cached()?.text)
+    }
+
+    @Test
+    fun `daily overview uses the picked model file before Nano`() = runTest {
+        val resolver = EngineResolver(listOf(template, FakeEngine(SummaryEngineId.Nano), FakeEngine()))
+        suspend fun engine(picked: AiModelId?) = DailyOverviewSettings(
+            createTestDataStoreHandling(),
+            InMemoryAiSettings(pickedModel = picked),
+            listOf(SummaryEngineId.Nano, SummaryEngineId.Local),
+        ).engine(resolver).id
+        assertEquals(SummaryEngineId.Local, engine(AiModelId.Qwen3))
+        assertEquals(SummaryEngineId.Nano, engine(AiModelId.Own))
+        assertEquals(SummaryEngineId.Nano, engine(null))
     }
 
     @Test

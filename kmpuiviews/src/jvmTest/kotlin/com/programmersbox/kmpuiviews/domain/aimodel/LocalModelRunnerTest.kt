@@ -287,6 +287,17 @@ class LocalModelRunnerTest {
     }
 
     @Test
+    fun `reply without text is not an answer`() = runTest {
+        val seen = mutableListOf<Boolean>()
+        val runner = runner()
+        listOf(flowOf(), flowOf("", " \n"), flowOf(" ", "ok")).forEach { reply ->
+            runtime.reply = { _, _ -> reply }
+            runner.generate(a, false, "s", "u", onSettled = { seen += it }).toList()
+        }
+        assertEquals(listOf(false, false, true), seen)
+    }
+
+    @Test
     fun `replacing a file drops its session and holds back the next answer`() = runTest {
         val runner = runner()
         runner.ask().toList()
