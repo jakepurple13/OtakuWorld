@@ -161,7 +161,10 @@ class ModelHealthTest {
     fun `turned off own file that crashes again stays turned off`() = runBlocking {
         start().passed(AiModelId.Own, RunMode.Slow)
         dieDuring(AiModelId.Own, RunMode.Slow, Stage.Use)
-        dieDuring(AiModelId.Own, RunMode.Slow, Stage.Check)
+        val turnedOff = start()
+        turnedOff.settle()
+        assertTrue(turnedOff.of(AiModelId.Own).turnedOff)
+        turnedOff.begin(AiModelId.Own, RunMode.Slow, Stage.Check)
 
         val store = start()
         assertEquals(listOf<AiNotice>(AiNotice.TurnedOff(AiModelId.Own, null)), store.settle())
