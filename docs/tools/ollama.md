@@ -10,7 +10,8 @@ use it on desktop for the AI features and for translation. Nothing is sent to a 
 | [AI features](../ai.md) (TL;DR, note writing tools, recaps, and more)        | All apps, desktop |
 | [Translation](../setup/mangaworld.md#translate-titles-and-descriptions)      | All apps, desktop |
 
-On Android, use Gemini Nano or an [AI model file](model-files.md) instead.
+On Android, use Gemini Nano or an [AI model file](model-files.md) instead. On desktop, Ollama is
+the only way to run the AI features.
 
 ## Install it
 
@@ -20,7 +21,7 @@ The app can't install Ollama for you.
 2. Download a model. Open Terminal (or PowerShell on Windows) and run, for example:
 
     ```bash
-    ollama pull gemma3
+    ollama pull qwen3
     ```
 
     Bigger models give better results but need more memory and run slower.
@@ -29,8 +30,9 @@ The app can't install Ollama for you.
 
 ## Use it in the app
 
-- **AI features:** open **Settings › Integrations › AI**. The Ollama engine shows whether it's
-  ready, and what to do if it isn't.
+- **AI features:** open **Settings › Integrations › AI**. It lists your installed models with
+  their sizes. Pick one. If you install a model while the page is open, click **Refresh**. The app
+  uses the same Ollama address as translation.
 - **Translation:** open **Settings › Integrations › View Translation Models**, pick **Ollama**,
   then pick the model. The app looks for Ollama at `http://localhost:11434`, its usual address.
 

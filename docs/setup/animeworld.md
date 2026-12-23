@@ -143,10 +143,9 @@ Your choice is saved. If you later use a device that can run it, your saved choi
 TL;DR summaries, note writing tools, mood suggestions, and update summaries use an AI model on
 your own device. The setup is the same for every app:
 
-- **Android:** phones with Gemini Nano need nothing. Other phones can import an
-  [AI model file](../tools/model-files.md).
-- **Desktop:** import an [AI model file](../tools/model-files.md), or install
-  [Ollama](../tools/ollama.md).
+- **Android:** phones with Gemini Nano need nothing. Other phones need an
+  [AI model file](../tools/model-files.md), downloaded in **Settings › Integrations › AI**.
+- **Desktop:** install [Ollama](../tools/ollama.md).
 
 See [On-device AI](../ai.md) for more.
 

@@ -13,11 +13,22 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - The unreachable More info settings screen. Everything on it is already in About, Diagnostics,
   Developer, and Data
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+- The AI Helper chat, its cloud AI providers, and the custom scraper. A saved provider API key is
+  deleted on first start
+- **Saved AI recommendations are deleted**, along with their backup section and account statistic.
+  Older backups still restore; that section is skipped
 
 ### Android Only
 
 #### New Features
 
+- **Pick your AI model:** **Settings › Integrations › AI** now offers **Gemini Nano** (on phones
+  that have it), **Qwen3** (977 MB), **Qwen3 Light** (343 MB), and **Your own model** (a
+  `.litertlm` file). The app downloads the Qwen3 models, over Wi-Fi unless you allow mobile data.
+  See [Which model should I pick?](https://jakepurple13.github.io/OtakuWorld/tools/model-files/#which-model-should-i-pick).
+  Qwen3 and Qwen3 Light don't write the update summary or the daily overview text for now
+- If a model closes the app, it is moved to slower mode or turned off, and doesn't start again by
+  itself
 - **Update screen:** when a new version is out, the Settings card, the About row, or the update
   notification (which now has a **Download** action) opens a full Update screen. It shows the
   version jump and download size, a **Before installing** checklist (allow installs from the app,
@@ -29,6 +40,14 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **What's new after an update:** the first launch of a new version shows a short summary of
   what's new in it, with a link to all release notes
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))
+
+#### Removed
+
+- **Gemma model files are deleted** on the first start after updating, imported ones included.
+  Gemma was too heavy for most phones. Another model file you imported is kept as **Your own
+  model**
+- The **Prefer** buttons and the daily overview's **Summary engine** setting. The model you pick is
+  used everywhere
 
 #### Bug Fixes
 
@@ -44,6 +63,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   ([#2814](https://github.com/jakepurple13/OtakuWorld/pull/2814))
 
 ### Desktop Only
+
+#### Removed
+
+- **Import model file** and the local model engine. AI features on desktop now use **Ollama** only:
+  pick an installed model in **Settings › Integrations › AI**. A file you imported before shows as
+  **Unused model files**, with a **Remove** button
 
 #### Improvements
 

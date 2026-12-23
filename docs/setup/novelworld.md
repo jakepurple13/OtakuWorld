@@ -25,13 +25,12 @@ own device. The setup is the same for every app:
 
 === "Android"
 
-    Phones with Gemini Nano (such as recent Pixels) need nothing. On other phones, import an
+    Phones with Gemini Nano (such as recent Pixels) need nothing. On other phones, download an
     [AI model file](../tools/model-files.md) in **Settings › Integrations › AI**.
 
 === "Desktop"
 
-    Import an [AI model file](../tools/model-files.md) in **Settings › Integrations › AI**, or
-    install [Ollama](../tools/ollama.md).
+    Install [Ollama](../tools/ollama.md), then pick a model in **Settings › Integrations › AI**.
 
 See [On-device AI](../ai.md) for more.
 

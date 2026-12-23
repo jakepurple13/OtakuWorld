@@ -31,7 +31,8 @@ This creates 8 tables with RLS policies and a storage bucket:
 
 A storage bucket named `otakuworld-backups` is also created for JSON backups.
 
-> `recommendations` sync is **not yet implemented** due to a `genre: List<String>` type mapping issue. The table schema is included for future use.
+> The apps no longer save AI recommendations, so nothing syncs to the `recommendations` table. The
+> schema script still creates it. You don't need to do anything with it.
 
 ### Per-app data (`app` column)
 
@@ -383,7 +384,7 @@ AuthManager
 
 | Limitation | Status |
 |---|---|
-| `recommendations` table sync | Not implemented — `genre: List<String>` ↔ Postgres `TEXT` JSON needs DTO bridge |
+| `recommendations` table | Not used. The apps no longer save AI recommendations |
 | `recently_viewed` sync | Not included in schema (by design) |
 | `supabaseModule` not wired in host apps yet | Requires integration PR per app |
 | Soft-delete not routed through existing delete calls | Host app must adopt `softDelete*()` DAO methods |

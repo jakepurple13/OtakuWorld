@@ -1,87 +1,98 @@
 # AI model files
 
-The AI features (TL;DR, chapter recap, notes writing tools, list suggestions, error explanations,
-describe-to-search, mood suggestions) run on **Gemini Nano** when the phone has it. On phones
-without Nano, they can fall back to a **LiteRT-LM** model stored inside the app. Gemma 3 1B is the
-recommended one: about 584 MB, and it runs on the CPU of low-end phones.
+On Android, the AI features run on **Gemini Nano** or on a model file stored inside the app. The
+app downloads the file for you, or you can use your own. No model comes with the app.
 
-The update summary on the Notifications screen works with Gemma, but Gemma 3 1B writes poor
-summaries (it ignores the format and can invent plot details).
+Desktop apps don't use model files. They use [Ollama](ollama.md).
 
-This works on Android and desktop. On desktop, an imported model runs before Ollama.
+## Which model should I pick?
 
-## 1. Download the model
+Start with the model the app marks **Recommended**. It depends on your phone:
 
-Gemma is gated on Hugging Face, so the app can't download it for you.
+- **Your phone has Gemini Nano:** use it. It's already in use and there's nothing to download.
+- **8 GB of memory or more:** **Qwen3**.
+- **Less than 8 GB:** **Qwen3 Light**.
+- **Less than 4 GB:** **Qwen3 Light**, but the app warns **May not run on this phone**. You can
+  still download it.
+- **32-bit phones:** model files are **Not supported on this phone**.
 
-1. Sign in at <https://huggingface.co> and open
-   <https://huggingface.co/litert-community/Gemma3-1B-IT>.
-2. Accept the Gemma license on that page.
-3. Under **Files and versions**, download `gemma3-1b-it-int4.litertlm`.
+The 8 GB line is an estimate from tests on one phone.
 
-Any other `.litertlm` text model works the same way (for example
-`litert-community/Qwen3-0.6B`). The app picks up every `.litertlm` file in its models folder.
+| Model       | Download | Memory while running | Good at                   | Weak at                      |
+|-------------|----------|----------------------|---------------------------|------------------------------|
+| Qwen3       | 977 MB   | About 2.3 GB         | Moods, list names, grammar | Exact facts, speed           |
+| Qwen3 Light | 343 MB   | About 1.6 GB         | Fast grammar fixes        | Following exact instructions |
 
-## 2. Import it in the app
+For now, Qwen3 and Qwen3 Light don't write the update summary on the Notifications screen, and the
+daily overview shows only numbers with them. The app keeps both off until a model passes a fact
+check. Gemini Nano and your own model file aren't held back this way.
 
-1. Open **Settings → Integrations → AI**.
-2. In the Engine card, tap **Import model file** and pick the downloaded file. On desktop you can
-   also drop the file onto the card.
-3. The app copies the file (with a progress bar and Cancel), then loads it once to check it. A file
-   that doesn't load is deleted and the card says why.
-4. When it's done, the model shows as Ready. Its ⋮ menu has **Replace model…** and **Remove**.
+### Test results
 
-The model folder is `files/models/` inside the app on Android, and `models/` in the app's user
-data folder on desktop.
+These are from **one run of ten app prompts on one phone**: a Nothing A001 (MT6878 chip, 7.6 GB
+of memory, Android 16), on 2026-12-23. Your phone will differ. Gemini Nano wasn't tested.
 
-### Debug builds: copy it with adb instead
+|                  | Qwen3 Light (slower mode) | Qwen3 (fast mode) | Qwen3 (slower mode) |
+|------------------|---------------------------|-------------------|---------------------|
+| Time to load     | 4.2 s                     | 12.9 s            | 7.4 s               |
+| Time per answer  | 1.3 to 5.6 s              | 3.9 to 11.5 s     | 7.5 to 31.9 s       |
+| Peak memory used | 1.65 GB                   | 2.29 GB           | 2.41 GB             |
 
-On a **debug build** you can copy the file straight into `files/models/` (`run-as` only works on
-debuggable apps).
+- **Qwen3** followed instructions for moods and list names. It still got facts wrong in the update
+  summary and the daily overview.
+- **Qwen3 Light** sometimes returned too many moods (up to 14) and repeated titles.
 
-| App        | Debug package id (noFirebase flavor)            |
-|------------|-------------------------------------------------|
-| MangaWorld | `com.programmersbox.mangaworld.noFirebase.debug` |
-| AnimeWorld | `com.programmersbox.animeworld.noFirebase.debug` |
-| NovelWorld | `com.programmersbox.novelworld.noFirebase.debug` |
-
-Install and open the app once first, then run the following. Replace `<serial>` with the
-device from `adb devices` and `<package>` with the id above:
-
-```bash
-adb -s <serial> push ~/Downloads/gemma3-1b-it-int4.litertlm /data/local/tmp/
-adb -s <serial> shell run-as <package> mkdir -p files/models
-adb -s <serial> shell run-as <package> cp /data/local/tmp/gemma3-1b-it-int4.litertlm files/models/
-adb -s <serial> shell rm /data/local/tmp/gemma3-1b-it-int4.litertlm
-```
-
-Check the copy (the size should match the download, 584417280 bytes for Gemma 3 1B):
-
-```bash
-adb -s <serial> shell run-as <package> ls -l files/models
-```
-
-Force-stop the app and open it again.
-
-## 3. Check it in the app
+## Download a model in the app
 
 1. Open **Settings → Integrations → AI**.
-2. The engine card lists the model (for example "Gemma3 1b It Int4 · Ready").
-3. **Prefer** (Android) decides which engine runs: *Automatic* uses Nano when it's ready and Gemma
-   otherwise; *Gemma* always uses Gemma.
-4. Tap **Run sample**. The first run loads the model (about 8–10 seconds on a low-end phone);
-   later runs take a few seconds.
+2. Under **Model**, tap **Qwen3** or **Qwen3 Light**. Tapping only shows its details.
+3. Tap **Download**. On a connection that may charge for data, the app asks first: **Use mobile
+   data** or **Wait for Wi-Fi**.
+4. The download goes on if you leave the app. When it finishes, the app checks the model, then
+   starts using it.
 
-The first load also writes a prepared copy of the weights to the app's cache
-(`cache/models/*.xnnpack_cache_*`). Later loads use it and need much less memory. Clearing the app's
-cache only makes the next load slow again.
+The files come from [Hugging Face](https://huggingface.co/litert-community). You don't need an
+account.
 
-## Removing the model
+You can keep more than one model. To switch, tap a ready one, then **Use this model**. **Try it**
+runs a sample with the model in use.
 
-Use **Remove** in the model's ⋮ menu on the AI page. On a debug build you can also run:
+## Use your own model file
 
-```bash
-adb -s <serial> shell run-as <package> rm files/models/gemma3-1b-it-int4.litertlm
-```
+Any LiteRT-LM text model (`.litertlm`) can work. `.task` and `.tflite` files are a different
+format.
 
-Clearing the app's storage in Android settings also removes it.
+1. Download the file to your phone.
+2. Open **Settings → Integrations → AI** and tap **Your own model**.
+3. Tap **Choose file** and pick it. The app copies the file and checks that it loads. A copy that
+   doesn't load is deleted.
+
+The app holds one file of your own. **Replace** swaps it. It always runs in slower mode.
+
+## Slower mode and crashes
+
+Qwen3 starts in fast mode, which uses the phone's graphics chip. Slower mode uses the processor
+instead: answers take longer. Qwen3 Light and your own file always use slower mode.
+
+If a model closes the app, the app tells you the next time you open it, and AI doesn't start again
+until you tap. A model that crashed in fast mode uses slower mode (**Try fast mode again** switches
+back). One that crashes in slower mode is turned off, and the app switches to another ready model
+if you have one. **Try again anyway** turns it back on.
+
+## Updating from an older version
+
+On Android, the first start after the update:
+
+- **Deletes Gemma model files** (files whose name starts with "gemma"). Gemma was too heavy for
+  most phones. You can add a Gemma file again as your own model.
+- Keeps another model file you imported, as **Your own model**. If you had several, it keeps one.
+- Lists any other model files as **Unused model files**, with their size and a **Remove** button.
+
+The AI model choice isn't part of a backup. Pick it again after you restore on a new phone.
+
+On desktop, a model file you imported before is no longer used. It shows as **Unused model files**.
+
+## Removing a model
+
+Tap a downloaded model or your own on the AI page, then **Remove**. Clearing the app's storage in Android settings also
+removes it.

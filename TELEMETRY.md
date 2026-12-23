@@ -94,8 +94,8 @@ Counts and durations are rounded into ranges before they are sent:
 | `restore_finished` | A restore finishes | `success`, `categories` |
 | `sync_sign_in` | You sign in to cloud sync | `provider` |
 | `sync_failed` | A cloud sync push or pull fails | `provider`, `error_class` |
-| `ai_task` | An on-device AI feature runs | `feature`, `engine`, `outcome` (`success`/`error`/`unavailable`), `latency` |
-| `ai_model_installed` | An AI model is downloaded or imported | `engine`, `via` (`download`/`import`) |
+| `ai_task` | An on-device AI feature runs | `feature`, `engine` (`nano`/`local`/`ollama`/`none`), `outcome` (`success`/`error`/`unavailable`), `latency` |
+| `ai_model_installed` | An AI model is downloaded or imported | `engine` (`nano`/`local`), `via` (`download`/`import`) |
 | `translation_used` | A description or TL;DR is translated | `kind` (`description`/`tldr`) |
 | `quick_action_used` | You run a quick action | `action`, `surface` |
 | `daily_overview_opened` | The daily overview opens | `from` |

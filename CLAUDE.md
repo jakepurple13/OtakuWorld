@@ -81,7 +81,7 @@ Flavor-specific Firebase utility implementations live in
 | `kmpuiviews:shell`        | Nav3 graph, Koin DI wiring, tabs, debug and small screens (recent, all, history, bookmarks, about…); depends on every module above |
 | `kmpuiviews:testing`      | Shared test fakes (`com.programmersbox.kmpuiviews.testing`), used by every kmpuiviews module's tests                           |
 | `UIViews`                 | Android-only shared UI layer extending `kmpuiviews`; `BaseMainActivity`, `GenericInfo` interface                                |
-| `favoritesdatabase`       | KMP Room database for favorites, history, custom lists, recommendations                                                         |
+| `favoritesdatabase`       | KMP Room database for favorites, history, custom lists                                                                          |
 | `datastore`               | KMP DataStore/protobuf settings handling                                                                                        |
 | `datastore:mangasettings` | Manga-specific protobuf settings                                                                                                |
 | `sharedutils`             | Firebase utilities with flavor-specific implementations                                                                         |
