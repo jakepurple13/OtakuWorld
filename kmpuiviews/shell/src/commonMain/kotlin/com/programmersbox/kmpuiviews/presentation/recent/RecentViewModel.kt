@@ -143,7 +143,7 @@ class RecentViewModel(
             .onEach { sourcesLoaded = it }
             .launchIn(viewModelScope)
 
-        // CurrentSourceRepository keeps the last source after it is removed
+        // CurrentSourceRepository can still hold the last source for a moment after it is removed
         combine(
             currentSourceRepository.asFlow(),
             sourceRepository.sources,

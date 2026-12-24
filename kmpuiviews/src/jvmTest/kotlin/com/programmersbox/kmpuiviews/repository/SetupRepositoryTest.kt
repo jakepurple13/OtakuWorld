@@ -25,6 +25,7 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -187,11 +188,21 @@ class SetupRepositoryTest {
     private suspend fun awaitOrderOf(name: String) =
         awaitCondition { database.itemDao().getSourceOrderSync().any { it.name == name } }
 
-    private suspend fun setUpWithStored(name: String): DataStoreHandling {
+    private val mihon = object : KmpApiServicesCatalog {
+        override fun createSources(): List<KmpApiService> = emptyList()
+        override val name = "Mihon"
+    }
+
+    /** Names of every source that became current from now on; null when there was none. */
+    private fun recordCurrent(): List<String?> = CopyOnWriteArrayList<String?>().also { seen ->
+        current.asFlow().onEach { seen += it?.serviceName }.launchIn(CoroutineScope(job + Dispatchers.Unconfined))
+    }
+
+    private suspend fun setUpWithStored(name: String?): DataStoreHandling {
         database = createTestItemDatabase()
         job = Job()
         val dataStore = createTestDataStoreHandling()
-        dataStore.currentService.set(name)
+        name?.let { dataStore.currentService.set(it) }
         setupRepository(sourceRepository = sources, dataStoreHandling = dataStore, currentSourceRepository = current)
             .setup(CoroutineScope(job))
         return dataStore
@@ -235,8 +246,7 @@ class SetupRepositoryTest {
         setUpWithStored("X")
         sources.setSources(listOf(info("Y")))
         awaitCondition { currentName == "Y" }
-        val seen = mutableListOf<String?>()
-        current.asFlow().onEach { seen += it?.serviceName }.launchIn(CoroutineScope(job + Dispatchers.Unconfined))
+        val seen = recordCurrent()
 
         // Enough others that picking again would almost surely leave Y
         sources.setSources(List(50) { info("Other$it") } + info("Y"))
@@ -247,10 +257,6 @@ class SetupRepositoryTest {
     }
 
     @Test fun `the fallback can be a source from a catalog, but not a placeholder`() = runTest {
-        val catalog = object : KmpApiServicesCatalog {
-            override fun createSources(): List<KmpApiService> = emptyList()
-            override val name = "Mihon"
-        }
         val placeholder = object : KmpApiService {
             override val baseUrl = ""
             override val serviceName = "Untrusted"
@@ -258,10 +264,66 @@ class SetupRepositoryTest {
         }
         setUpWithStored("X")
 
-        sources.setSources(List(50) { info("Untrusted$it", catalog, placeholder) } + info("Y", catalog))
+        sources.setSources(List(50) { info("Untrusted$it", mihon, placeholder) } + info("Y", mihon))
 
         awaitCondition { currentName != null }
         assertEquals("Y", currentName)
+    }
+
+    @Test fun `the first extension after a fresh install becomes current and stays when others are added`() = runTest {
+        val dataStore = setUpWithStored(null)
+        sources.setSources(emptyList())
+        withContext(Dispatchers.Default) { delay(100) }
+
+        sources.setSources(listOf(info("Y", mihon)))
+        awaitCondition { currentName == "Y" }
+        val seen = recordCurrent()
+
+        // Sources without a catalog would win a new pick
+        sources.setSources(List(50) { info("Other$it") } + info("Y", mihon))
+        awaitOrderOf("Other49")
+        withContext(Dispatchers.Default) { delay(100) }
+
+        assertEquals(setOf<String?>("Y"), seen.toSet())
+        assertNull(dataStore.currentService.getOrNull())
+    }
+
+    @Test fun `without a stored name a source still becomes current before the first load finished`() = runTest {
+        setUpWithStored(null)
+
+        sources.addSource(info("Js"))
+
+        awaitCondition { currentName == "Js" }
+    }
+
+    @Test fun `removing the last source leaves none, and it does not come back with the next install`() = runTest {
+        setUpWithStored("X")
+        sources.setSources(listOf(info("X")))
+        awaitCondition { currentName == "X" }
+
+        sources.setSources(emptyList())
+        awaitCondition { current.asFlow().value == null }
+        val seen = recordCurrent()
+        sources.setSources(listOf(info("Y")))
+        awaitCondition { currentName == "Y" }
+
+        assertEquals(listOf(null, "Y"), seen.toList())
+    }
+
+    // The Extensions screen makes a source current without storing it
+    @Test fun `removing a source set from elsewhere goes back to the stored one`() = runTest {
+        setUpWithStored("X")
+        sources.setSources(listOf(info("X")))
+        awaitCondition { currentName == "X" }
+        val other = info("P")
+        sources.setSources(listOf(info("X"), other))
+        awaitOrderOf("P")
+        withContext(Dispatchers.Default) { delay(100) }
+        current.emit(other.apiService)
+
+        sources.setSources(listOf(sources.list.first { it.name == "X" }))
+
+        awaitCondition { currentName == "X" }
     }
 
     @Test fun `source_selected fires on a change, not for the stored source at startup`() = runTest {

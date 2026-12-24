@@ -18,8 +18,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.transform
 
 class SetupRepository(
     private val sourceRepository: SourceRepository,
@@ -61,24 +61,24 @@ class SetupRepository(
                 .asFlow(),
             sourceRepository.sources,
             sourceRepository.hasLoaded,
-        ) { service, sources, hasLoaded ->
-            // hasLoaded only matters for a stored choice. Without one its change must not pick another random source.
-            Triple(service, sources, hasLoaded || service == null)
-        }
+            ::Triple,
+        )
+            // DataStore emits on every write; the same input must not pick another random source
             .distinctUntilChanged()
-            .mapNotNull { (service, sources, hasLoaded) ->
-                if (service == null) {
-                    sources
-                        .filter { c -> c.catalog == null }
-                        .randomOrNull()
-                } else {
-                    sources.find { it.apiService.serviceName == service }
+            .transform { (service, sources, hasLoaded) ->
+                val source = sources.find { it.apiService.serviceName == service }
+                    ?: when {
+                        hasLoaded -> fallbackSource(sources)
+                        service == null -> sources.filter { it.catalog == null }.randomOrNull()
                         // Until the first load finishes, the stored source may still arrive
-                        ?: if (hasLoaded) fallbackSource(sources) else null
-                }
+                        else -> null
+                    }
+                // None is only certain once the first load finished
+                if (source != null || hasLoaded) emit(source)
             }
-            .distinctUntilChanged()
-            .onEach { currentSourceRepository.emit(it.apiService) }
+            // The Extensions screen can make another source current. When that one is removed, repeat the last pick.
+            .distinctUntilChanged { old, new -> old == new && isCurrentInstalled() }
+            .onEach { currentSourceRepository.emit(it?.apiService) }
             .launchIn(scope)
 
         // check() fills offered (badges, Settings card, About row) and keeps updateAppCheck in sync
@@ -86,17 +86,20 @@ class SetupRepository(
     }
 
     /**
-     * Stands in while the stored source isn't installed. The stored name stays, so that source is used again when it returns.
-     * Keeps the current source while it is installed, so changes to other sources don't switch it.
+     * Stands in while no source is stored or the stored one isn't installed; null with no sources. The pick is never stored,
+     * so a stored source is used again when it returns. Keeps the current source while it is installed, so changes to other
+     * sources don't switch it.
      */
     private fun fallbackSource(sources: List<KmpSourceInformation>): KmpSourceInformation? {
         // Placeholders for extensions that couldn't load are only a last resort
-        val working = sources.filterNot { it.apiService.notWorking }
-        val currentName = currentSourceRepository.asFlow().value?.serviceName
-        return working.find { it.apiService.serviceName == currentName }
+        val candidates = sources.filterNot { it.apiService.notWorking }.ifEmpty { sources }
+        return candidates.find { it.apiService.serviceName == currentName() }
             // Mihon, Aniyomi and CloudStream sources all have a catalog
-            ?: working.filter { it.catalog == null }.randomOrNull()
-            ?: working.randomOrNull()
-            ?: sources.randomOrNull()
+            ?: candidates.filter { it.catalog == null }.randomOrNull()
+            ?: candidates.randomOrNull()
     }
+
+    private fun currentName() = currentSourceRepository.asFlow().value?.serviceName
+
+    private fun isCurrentInstalled() = sourceRepository.list.any { it.apiService.serviceName == currentName() }
 }
