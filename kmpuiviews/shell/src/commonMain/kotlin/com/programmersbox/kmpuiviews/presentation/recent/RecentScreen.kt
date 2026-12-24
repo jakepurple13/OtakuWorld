@@ -50,6 +50,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.ReportDrawnWhen
 import com.programmersbox.kmpuiviews.presentation.components.NoSourcesInstalled
@@ -59,6 +60,7 @@ import com.programmersbox.kmpuiviews.presentation.components.ToolTipWrapper
 import com.programmersbox.kmpuiviews.presentation.components.optionsKmpSheet
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CustomReposSheetHost
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.supportsCustomRepos
 import com.programmersbox.kmpuiviews.presentation.settings.utils.showSourceChooser
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.InfiniteListHandler
@@ -89,6 +91,7 @@ fun RecentView(
     val info = koinInject<KmpGenericInfo>()
     val settingsHandling: NewSettingsHandling = koinInject()
     val dataStoreHandling = koinInject<DataStoreHandling>()
+    val nativeCatalogs = koinInject<NativeCatalogs>()
     val state = viewModel.feed.gridState
     val scope = rememberCoroutineScope()
     val navActions = LocalNavActions.current
@@ -157,7 +160,7 @@ fun RecentView(
                         }
 
                         AnimatedVisibility(
-                            !isConnected && !isEmpty,
+                            !isConnected,
                             enter = slideInHorizontally() + fadeIn(),
                             exit = fadeOut() + slideOutHorizontally()
                         ) {
@@ -243,7 +246,7 @@ fun RecentView(
                             else Res.string.browse_empty_title_read
                         ),
                         onGetExtensions = navActions::extensionList,
-                        onAddRepo = { showCustomRepos = true },
+                        onAddRepo = { showCustomRepos = true }.takeIf { supportsCustomRepos(nativeCatalogs, sourceList) },
                         contentPadding = p,
                         modifier = Modifier.fillMaxSize(),
                     )

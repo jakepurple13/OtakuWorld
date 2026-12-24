@@ -75,12 +75,13 @@ private const val MIN_GHOST_ALPHA = .45f
 /**
  * A breathing grid of empty cover slots with a card that says how to fill it.
  * [contentPadding] is the space the top bar and the navigation bar cover.
+ * A null [onAddRepo] leaves its button out, for apps that can't read repo links.
  */
 @Composable
 fun NoSourcesInstalled(
     title: String,
     onGetExtensions: () -> Unit,
-    onAddRepo: () -> Unit,
+    onAddRepo: (() -> Unit)?,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
@@ -121,7 +122,7 @@ private val CardShape = RoundedCornerShape(28.dp)
 private fun NoSourcesCard(
     title: String,
     onGetExtensions: () -> Unit,
-    onAddRepo: () -> Unit,
+    onAddRepo: (() -> Unit)?,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -136,7 +137,7 @@ private fun NoSourcesCard(
             Modifier
                 // Large text in a short window
                 .verticalScroll(rememberScrollState())
-                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 8.dp)
+                .padding(start = 18.dp, end = 18.dp, top = 16.dp, bottom = if (onAddRepo == null) 18.dp else 8.dp)
         ) {
             Row(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -174,14 +175,16 @@ private fun NoSourcesCard(
                     .fillMaxWidth()
                     .heightIn(min = 48.dp),
             ) { Text(stringResource(Res.string.browse_get_extensions)) }
-            TextButton(
-                onClick = onAddRepo,
-                shapes = ButtonDefaults.shapes(),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(top = 4.dp)
-                    .heightIn(min = 48.dp),
-            ) { Text(stringResource(Res.string.browse_add_repo_link)) }
+            onAddRepo?.let {
+                TextButton(
+                    onClick = it,
+                    shapes = ButtonDefaults.shapes(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 4.dp)
+                        .heightIn(min = 48.dp),
+                ) { Text(stringResource(Res.string.browse_add_repo_link)) }
+            }
         }
     }
 }

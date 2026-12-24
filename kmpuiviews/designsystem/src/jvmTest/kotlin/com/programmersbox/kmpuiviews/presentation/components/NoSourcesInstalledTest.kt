@@ -36,7 +36,7 @@ class NoSourcesInstalledTest {
     private fun ComposeUiTest.show(
         size: DpSize = DpSize(400.dp, 700.dp),
         onGetExtensions: () -> Unit = {},
-        onAddRepo: () -> Unit = {},
+        onAddRepo: (() -> Unit)? = {},
     ) = setContent {
         MaterialTheme {
             CompositionLocalProvider(
@@ -64,6 +64,18 @@ class NoSourcesInstalledTest {
 
         onNodeWithText("Add a repo link").performClick()
         assertEquals(listOf("extensions", "repo"), calls)
+    }
+
+    @Test
+    fun `without repo support there is no repo button and no gap for it`() = runComposeUiTest {
+        var opened = 0
+        show(onGetExtensions = { opened++ }, onAddRepo = null)
+
+        onNodeWithText("Add a repo link").assertDoesNotExist()
+        val button = onNodeWithText("Get extensions")
+        assertEquals(18.dp, onNodeWithTag("no_sources_card").getBoundsInRoot().bottom - button.getBoundsInRoot().bottom)
+        button.performClick()
+        assertEquals(1, opened)
     }
 
     @Test
