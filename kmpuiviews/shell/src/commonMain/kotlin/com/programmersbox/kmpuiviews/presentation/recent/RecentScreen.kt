@@ -39,6 +39,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
@@ -57,7 +58,9 @@ import com.programmersbox.kmpuiviews.presentation.components.OtakuPullToRefreshB
 import com.programmersbox.kmpuiviews.presentation.components.ToolTipWrapper
 import com.programmersbox.kmpuiviews.presentation.components.optionsKmpSheet
 import com.programmersbox.kmpuiviews.presentation.quickactions.QuickActionsBolt
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.CustomReposSheetHost
 import com.programmersbox.kmpuiviews.presentation.settings.utils.showSourceChooser
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.InfiniteListHandler
 import com.programmersbox.kmpuiviews.utils.rememberBiometricOpening
 import dev.chrisbanes.haze.HazeProgressive
@@ -66,7 +69,13 @@ import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.browse
+import otakuworld.kmpuiviews.generated.resources.browse_empty_title_read
+import otakuworld.kmpuiviews.generated.resources.browse_empty_title_watch
 import otakuworld.kmpuiviews.generated.resources.you_re_offline
+
+/** Stands for the tab name in the title, which otherwise follows the source pager. */
+private const val NO_SOURCE_PAGE = -1
 
 @OptIn(
     ExperimentalMaterial3Api::class,
@@ -82,6 +91,7 @@ fun RecentView(
     val dataStoreHandling = koinInject<DataStoreHandling>()
     val state = viewModel.feed.gridState
     val scope = rememberCoroutineScope()
+    val navActions = LocalNavActions.current
     val source = viewModel.currentSource
     val pull = rememberPullToRefreshState()
 
@@ -117,9 +127,19 @@ fun RecentView(
             }
     }
 
+    val content = browseContent(
+        sourcesLoaded = viewModel.sourcesLoaded,
+        hasSources = sourceList.isNotEmpty(),
+        hasItems = viewModel.feed.items.isNotEmpty(),
+    )
+    val isEmpty = content == BrowseContent.Empty
+
     var optionsSheet by optionsKmpSheet()
 
     var showSourceChooser by showSourceChooser()
+
+    var showCustomRepos by remember { mutableStateOf(false) }
+    if (showCustomRepos) CustomReposSheetHost(onDismissRequest = { showCustomRepos = false })
 
     OtakuHazeScaffold(
         topBar = {
@@ -137,7 +157,7 @@ fun RecentView(
                         }
 
                         AnimatedVisibility(
-                            !isConnected,
+                            !isConnected && !isEmpty,
                             enter = slideInHorizontally() + fadeIn(),
                             exit = fadeOut() + slideOutHorizontally()
                         ) {
@@ -154,7 +174,7 @@ fun RecentView(
                 },
                 title = {
                     AnimatedContent(
-                        targetState = pagerState.targetPage,
+                        targetState = if (isEmpty) NO_SOURCE_PAGE else pagerState.targetPage,
                         transitionSpec = {
                             if (targetState > initialState) {
                                 slideInVertically { height -> height } + fadeIn() togetherWith
@@ -166,24 +186,29 @@ fun RecentView(
                         },
                         label = ""
                     ) { targetState ->
-                        Text(sourceList.getOrNull(targetState)?.apiService?.displayName.orEmpty())
+                        Text(
+                            if (targetState == NO_SOURCE_PAGE) stringResource(Res.string.browse)
+                            else sourceList.getOrNull(targetState)?.apiService?.displayName.orEmpty()
+                        )
                     }
                 },
                 actions = {
                     QuickActionsBolt()
-                    // Bounded height, otherwise each page is screen-tall and short swipes snap back
-                    VerticalPager(
-                        state = pagerState,
-                        modifier = Modifier.height(TopAppBarDefaults.TopAppBarExpandedHeight)
-                    ) {
-                        Box(Modifier.fillMaxHeight()) {
-                            IconButton(
-                                onClick = { showSourceChooser = true },
-                                modifier = Modifier.align(Alignment.Center)
-                            ) { Icon(Icons.Default.Source, null) }
+                    AnimatedVisibility(visible = !isEmpty) {
+                        // Bounded height, otherwise each page is screen-tall and short swipes snap back
+                        VerticalPager(
+                            state = pagerState,
+                            modifier = Modifier.height(TopAppBarDefaults.TopAppBarExpandedHeight)
+                        ) {
+                            Box(Modifier.fillMaxHeight()) {
+                                IconButton(
+                                    onClick = { showSourceChooser = true },
+                                    modifier = Modifier.align(Alignment.Center)
+                                ) { Icon(Icons.Default.Source, null) }
+                            }
                         }
                     }
-                    AnimatedVisibility(visible = showButton) {
+                    AnimatedVisibility(visible = showButton && !isEmpty) {
                         IconButton(onClick = { scope.launch { state.animateScrollToItem(0) } }) {
                             Icon(Icons.Default.ArrowUpward, null)
                         }
@@ -206,20 +231,31 @@ fun RecentView(
             isRefreshing = viewModel.feed.isRefreshing,
             onRefresh = { viewModel.feed.reset() },
             state = pull,
-            paddingValues = p
+            paddingValues = p,
+            enabled = { !isEmpty },
         ) {
-            when {
-                sourceList.isEmpty() -> NoSourcesInstalled(Modifier.fillMaxSize())
-
-                viewModel.feed.items.isEmpty() -> {
+            BrowseContentSwitcher(
+                content = content,
+                empty = {
+                    NoSourcesInstalled(
+                        title = stringResource(
+                            if (info.sourceType == "anime") Res.string.browse_empty_title_watch
+                            else Res.string.browse_empty_title_read
+                        ),
+                        onGetExtensions = navActions::extensionList,
+                        onAddRepo = { showCustomRepos = true },
+                        contentPadding = p,
+                        modifier = Modifier.fillMaxSize(),
+                    )
+                },
+                loading = {
                     Box(
                         Modifier
                             .fillMaxSize()
                             .padding(top = p.calculateTopPadding())
                     ) { info.ComposeShimmerItem() }
-                }
-
-                else -> {
+                },
+                list = {
                     ReportDrawnWhen { true }
                     info.ItemListView(
                         list = viewModel.feed.items,
@@ -236,8 +272,8 @@ fun RecentView(
                             .fillMaxSize()
                             .testTag(ProfileTags.RecentList)
                     ) { scope.launch { biometric.openIfNotIncognito(it, OpenedFrom.RECENT) } }
-                }
-            }
+                },
+            )
         }
 
         if (source?.canScroll == true && viewModel.feed.items.isNotEmpty()) {

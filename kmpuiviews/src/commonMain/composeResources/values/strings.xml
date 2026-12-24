@@ -1360,4 +1360,10 @@
     <string name="app_update_minutes_ago">%1$d min ago</string>
     <string name="app_update_hours_ago">%1$d h ago</string>
     <string name="app_update_days_ago">%1$d d ago</string>
+    <string name="browse">Browse</string>
+    <string name="browse_empty_title_read">Nothing to read yet</string>
+    <string name="browse_empty_title_watch">Nothing to watch yet</string>
+    <string name="browse_empty_body">Extensions connect the app to sites. Add one and its titles fill this page.</string>
+    <string name="browse_get_extensions">Get extensions</string>
+    <string name="browse_add_repo_link">Add a repo link</string>
 </resources>

@@ -37,10 +37,6 @@ import androidx.compose.material3.adaptive.layout.rememberPaneExpansionState
 import androidx.compose.material3.adaptive.navigation.rememberListDetailPaneScaffoldNavigator
 import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSizeClassApi
 import androidx.compose.runtime.Composable
-import otakuworld.kmpuiviews.generated.resources.banner_link_copied
-import otakuworld.kmpuiviews.generated.resources.Res
-import org.jetbrains.compose.resources.getString
-import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,17 +46,12 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.backhandler.BackHandler
 import androidx.compose.ui.input.nestedscroll.nestedScroll
-import androidx.compose.ui.platform.LocalClipboard
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.datastore.NewSettingsHandling
-import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.LoadingDialog
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.SearchLanguagesSheet
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.LanguageOrderSheet
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
-import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
@@ -78,7 +69,6 @@ import kotlin.time.Duration.Companion.minutes
 )
 @Composable
 fun ExtensionList(
-    settingsHandling: NewSettingsHandling = koinInject(),
     backgroundWorkHandler: BackgroundWorkHandler = koinInject(),
     viewModel: ExtensionListViewModel = koinViewModel(),
 ) {
@@ -115,30 +105,7 @@ fun ExtensionList(
 
     var showUrlDialog by remember { mutableStateOf(false) }
     if (showUrlDialog) {
-        val notifier = koinInject<InAppNotifier>()
-        val sourceInfoRepository = koinInject<SourceInfoRepository>()
-        val clipboard = LocalClipboard.current
-        CustomReposSheet(
-            urls = settingsHandling.customUrls.collectAsStateWithLifecycle(initialValue = emptyList()).value,
-            statuses = viewModel.customRepos.statuses,
-            catalogNames = viewModel.customCatalogs.map { it.name },
-            installedPackages = viewModel.installedPackages,
-            onAdd = { scope.launch { settingsHandling.addCustomUrl(it) } },
-            onRemove = { scope.launch { settingsHandling.removeCustomUrl(it) } },
-            onRecheck = viewModel.customRepos::recheck,
-            onRecheckAll = viewModel.customRepos::recheckAll,
-            onBrowse = {
-                showUrlDialog = false
-                navController.navigate(Screen.ExtensionListScreen.Catalog(it))
-            },
-            onCopy = {
-                scope.launch {
-                    sourceInfoRepository.copyUrl(clipboard, it)
-                    notifier.success(getString(Res.string.banner_link_copied))
-                }
-            },
-            onDismissRequest = { showUrlDialog = false },
-        )
+        CustomReposSheetHost(onDismissRequest = { showUrlDialog = false }, viewModel = viewModel)
     }
 
     val navigator = rememberListDetailPaneScaffoldNavigator<Int>()
