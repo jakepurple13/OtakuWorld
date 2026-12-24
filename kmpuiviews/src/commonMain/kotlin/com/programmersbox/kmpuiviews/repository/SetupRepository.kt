@@ -1,5 +1,6 @@
 package com.programmersbox.kmpuiviews.repository
 
+import androidx.compose.ui.text.intl.Locale
 import com.programmersbox.datastore.DataStoreHandling
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filterNotNull
@@ -13,6 +14,7 @@ import com.programmersbox.favoritesdatabase.SourceOrder
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
+import com.programmersbox.kmpuiviews.domain.SearchLanguages
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.combine
@@ -31,7 +33,7 @@ class SetupRepository(
     private val sourceNamer: TelemetrySourceNamer? = null,
     private val genericInfo: KmpGenericInfo? = null,
 ) {
-    fun setup(scope: CoroutineScope) {
+    fun setup(scope: CoroutineScope, deviceLanguage: String = Locale.current.language) {
         // The stored source at startup is not a choice; only later changes are
         dataStoreHandling.currentService.asFlow()
             .distinctUntilChanged()
@@ -63,13 +65,15 @@ class SetupRepository(
             sourceRepository.hasLoaded,
             ::Triple,
         )
-            // DataStore emits on every write; the same input must not pick another random source
+            // DataStore emits on every write
             .distinctUntilChanged()
             .transform { (service, sources, hasLoaded) ->
-                val source = sources.find { it.apiService.serviceName == service }
+                // Placeholders, such as for extensions that couldn't load, have nothing to show
+                val working = sources.filterNot { it.apiService.notWorking }
+                val source = working.find { it.apiService.serviceName == service }
                     ?: when {
-                        hasLoaded -> fallbackSource(sources)
-                        service == null -> sources.filter { it.catalog == null }.randomOrNull()
+                        hasLoaded -> fallbackSource(working, deviceLanguage)
+                        service == null -> fallbackSource(working.filter { it.catalog == null }, deviceLanguage)
                         // Until the first load finishes, the stored source may still arrive
                         else -> null
                     }
@@ -88,18 +92,20 @@ class SetupRepository(
     /**
      * Stands in while no source is stored or the stored one isn't installed; null with no sources. The pick is never stored,
      * so a stored source is used again when it returns. Keeps the current source while it is installed, so changes to other
-     * sources don't switch it.
+     * sources don't switch it. Otherwise it is the first in the device language, with sources that have no catalog first
+     * (Mihon, Aniyomi and CloudStream sources all have one).
      */
-    private fun fallbackSource(sources: List<KmpSourceInformation>): KmpSourceInformation? {
-        // Placeholders for extensions that couldn't load are only a last resort
-        val candidates = sources.filterNot { it.apiService.notWorking }.ifEmpty { sources }
-        return candidates.find { it.apiService.serviceName == currentName() }
-            // Mihon, Aniyomi and CloudStream sources all have a catalog
-            ?: candidates.filter { it.catalog == null }.randomOrNull()
-            ?: candidates.randomOrNull()
-    }
+    private fun fallbackSource(sources: List<KmpSourceInformation>, deviceLanguage: String): KmpSourceInformation? =
+        sources.find { it.apiService.serviceName == currentName() }
+            ?: sources.minWithOrNull(
+                compareBy({ it.catalog != null }, { !it.apiService.language.covers(deviceLanguage) })
+            )
+
+    private fun String?.covers(deviceLanguage: String) =
+        this == SearchLanguages.ALL || this?.substringBefore('-') == deviceLanguage
 
     private fun currentName() = currentSourceRepository.asFlow().value?.serviceName
 
-    private fun isCurrentInstalled() = sourceRepository.list.any { it.apiService.serviceName == currentName() }
+    private fun isCurrentInstalled() =
+        sourceRepository.list.any { it.apiService.serviceName == currentName() && !it.apiService.notWorking }
 }
