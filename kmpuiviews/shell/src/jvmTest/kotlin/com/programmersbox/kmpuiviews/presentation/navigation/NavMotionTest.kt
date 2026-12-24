@@ -17,11 +17,11 @@ class NavMotionTest {
 
     @Test
     fun middleToMiddleSlidesFromRight() =
-        assertEquals(1, tabDirection(TabSwitch(Screen.FavoriteScreen, Screen.AllScreen), AndroidTabOrder))
+        assertEquals(1, tabDirection(TabSwitch(Screen.FavoriteScreen, Screen.CustomListScreen), AndroidTabOrder))
 
     @Test
     fun middleToMiddleBackSlidesFromLeft() =
-        assertEquals(-1, tabDirection(TabSwitch(Screen.FavoriteScreen, Screen.AllScreen), AndroidTabOrder, isPop = true))
+        assertEquals(-1, tabDirection(TabSwitch(Screen.FavoriteScreen, Screen.CustomListScreen), AndroidTabOrder, isPop = true))
 
     @Test
     fun noSwitchNoPager() =

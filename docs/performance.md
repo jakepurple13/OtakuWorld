@@ -42,8 +42,6 @@ and list screen.
 | `kmpuiviews/.../components/CoverCard.kt:199`      | `M3ImageCardWithContent` | `Map<String, String>` headers         |
 | `kmpuiviews/.../components/CoverCard.kt:278`      | `M3IconCard`             | `Map<String, String>` headers         |
 | `kmpuiviews/.../components/ListBottomSheet.kt:37` | `ListBottomScreen`       | `List<T>`                             |
-| `kmpuiviews/.../all/AllScreen.kt:82`              | `AllScreen`              | `List<KmpItemModel>`, `List<DbModel>` |
-| `kmpuiviews/.../all/AllScreen.kt:244`             | `AllScreen` (overload)   | `List<KmpItemModel>`, `List<DbModel>` |
 | `kmpuiviews/.../favorite/FavoriteScreen.kt:459`   | `FavoritesGrid`          | `List<Map.Entry<…>>`                  |
 
 **Fix:** Wrap `List<T>` with `kotlinx.collections.immutable.ImmutableList<T>` /
@@ -99,7 +97,6 @@ or unstable composable, state is re-created on every recomposition.
 
 | File                                            | Issue                                                                  |
 |-------------------------------------------------|------------------------------------------------------------------------|
-| `kmpuiviews/.../all/AllScreen.kt:198`           | `rememberLazyGridState()` inside potentially unstable lambda           |
 | `kmpuiviews/.../favorite/FavoriteScreen.kt:473` | `rememberLazyGridState()` inside composable that takes unstable params |
 
 **Fix:** Hoist `LazyGridState` to the nearest stable scope or create it in the ViewModel.
@@ -317,13 +314,11 @@ These both use `SubcomposeLayout` internally.
 |--------------------------------------------------------------|----------|-------------------------------|
 | `kmpuiviews/.../settings/moresettings/MoreSettingsScreen.kt` | 175, 209 | Settings state transitions    |
 | `kmpuiviews/.../settings/lists/OtakuListDetailScreen.kt`     | 175      | List detail view              |
-| `kmpuiviews/.../all/AllScreen.kt`                            | 208      | Network state crossfade       |
 | `kmpuiviews/.../details/DetailsHeader.kt`                    | 243      | Favorite button               |
 | `kmpuiviews/.../recommendations/RecommendationScreen.kt`     | 417, 443 | Chat bubble state + save icon |
 
-The `AllScreen` crossfade is highest priority — it runs on the main browse screen. Consider
-replacing network-state transitions with `AnimatedVisibility` (cheaper) or a simple `if/else` with
-an `animateAlpha` modifier.
+Consider replacing network-state transitions with `AnimatedVisibility` (cheaper) or a simple
+`if/else` with an `animateAlpha` modifier.
 
 ### 6.4 `clickable` lambda inside `items {}` capturing mutable state — MEDIUM
 
@@ -377,7 +372,6 @@ full-list recomposition even when only one item changed.
 | File                                              | Lines    | Operation                                      |
 |---------------------------------------------------|----------|------------------------------------------------|
 | `kmpuiviews/.../favorite/FavoriteViewModel.kt`    | 40–43    | `favoriteList.clear(); favoriteList.addAll(…)` |
-| `kmpuiviews/.../all/AllViewModel.kt`              | 88       | `sourceList.addAll(…)` in loop                 |
 | `kmpuiviews/.../recent/RecentViewModel.kt`        | 81–90    | `clear() + addAll()` on source change          |
 | `kmpuiviews/.../navactions/Navigation3Actions.kt` | 229, 237 | `removeRange()` / `removeFirst()` on backStack |
 
@@ -427,7 +421,7 @@ Priority based on frequency × impact (hot-path composables fixed first):
 5. **`KmpInfoModel` / `KmpGenericInfo` stability** — affects entire details screen tree
 6. **Lazy layout missing `key` parameters** — affects every list scroll
 7. **`Modifier.composed` → `Modifier.Node` migration** — global improvement on every Modifier use
-8. **`mutableStateListOf` thrashing** — affects FavoriteScreen, AllScreen, RecentScreen
+8. **`mutableStateListOf` thrashing** — affects FavoriteScreen, RecentScreen
 9. **`LaunchedEffect(Unit)` / `SideEffect` effect key fixes** — correctness + resource usage
 10. **Baseline Profile expansion** — locks in all gains above, prevents regression
 

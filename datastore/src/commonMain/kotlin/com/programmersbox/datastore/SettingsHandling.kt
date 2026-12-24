@@ -137,13 +137,6 @@ class NewSettingsHandling(
         defaultValue = true
     )
 
-    @Composable
-    fun rememberShowAll() = preferences.rememberPreference(
-        key = { it.showAll },
-        update = { copy(showAll = it) },
-        defaultValue = false
-    )
-
     val notificationSortBy = ProtoStoreHandler(
         preferences = preferences,
         key = { it.notificationSortBy },

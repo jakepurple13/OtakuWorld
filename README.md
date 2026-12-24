@@ -144,7 +144,7 @@ Questions? Check the [FAQ](https://jakepurple13.github.io/OtakuWorld/faq/) or as
 - History grouped by day, with search, source filter, and Undo
 - Global search with per-source results pages that keep loading as you scroll
 - Details screen chapter multi-select: mark read/unread, bookmark, download, or delete in bulk
-- Quick actions (bolt button on Recent and Settings; Cmd/Ctrl+K on Desktop): check for updates, scan
+- Quick actions (bolt button on Browse and Settings; Cmd/Ctrl+K on Desktop): check for updates, scan
   a QR code, background tasks, update check errors, daily overview, global search, lists, and saved
   notifications
 - Daily overview: a recap of yesterday's reading or watching, with a by-hour graph. An on-device or

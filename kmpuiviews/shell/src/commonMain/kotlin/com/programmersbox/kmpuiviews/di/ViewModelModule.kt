@@ -1,7 +1,6 @@
 package com.programmersbox.kmpuiviews.di
 
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
-import com.programmersbox.kmpuiviews.presentation.all.AllViewModel
 import com.programmersbox.kmpuiviews.presentation.bookmarks.BookmarkChaptersViewModel
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewViewModel
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesDetailViewModel
@@ -75,7 +74,6 @@ val viewModels: Module = module {
     viewModelOf(::GlobalSearchViewModel)
     viewModelOf(::SourceSearchViewModel)
     viewModelOf(::RecentViewModel)
-    viewModelOf(::AllViewModel)
     viewModelOf(::ImportFullListViewModel)
     viewModelOf(::ImportListViewModel)
     viewModelOf(::OtakuListViewModel)

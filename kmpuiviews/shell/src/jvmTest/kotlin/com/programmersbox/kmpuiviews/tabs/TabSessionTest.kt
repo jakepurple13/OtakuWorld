@@ -44,6 +44,9 @@ private val FakeReaderSerializers = NavKeySerializers(
     restorable = { it !is FakeReader || it.downloaded },
 )
 
+/** How a session saved the All screen, before Browse replaced it. */
+private const val SAVED_ALL_SCREEN = """{"type":"com.programmersbox.kmpuiviews.presentation.Screen.AllScreen"}"""
+
 class TabSessionTest {
 
     private val dir: File = Files.createTempDirectory("tab-session").toFile()
@@ -324,6 +327,43 @@ class TabSessionTest {
             listOf(listOf<NavKey>(Screen.RecentScreen), listOf<NavKey>(Screen.Settings.Blur)),
             after.main.stacks(),
         )
+    }
+
+    @Test
+    fun savedAllTabIsSkippedOnRestore() {
+        val recent = encoded(Screen.RecentScreen)
+        // All was opened from the sidebar, was the selected tab, and was the only tab of a second window.
+        file.writeText(
+            """{"windows":[
+                {"activeIndex":1,"tabs":[
+                    {"pinned":true,"backStack":[$recent,$SAVED_ALL_SCREEN,${encoded(title("H"))}],"index":1},
+                    {"pinned":false,"backStack":[$SAVED_ALL_SCREEN],"index":0},
+                    {"pinned":false,"backStack":[${encoded(title("A"))},$SAVED_ALL_SCREEN],"index":1}
+                ]},
+                {"activeIndex":0,"tabs":[{"pinned":false,"backStack":[$SAVED_ALL_SCREEN],"index":0}]}
+            ],"version":1}"""
+        )
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = store.load(), decode = store::decode)
+
+        assertEquals(1, after.windows.size)
+        assertEquals(listOf(listOf(Screen.RecentScreen, title("H")), listOf<NavKey>(title("A"))), after.main.stacks())
+        // Home was on All, so it falls back to the page before it, and it is shown in place of the All tab.
+        assertTrue(after.main.active.pinned)
+        assertEquals(Screen.RecentScreen, after.main.active.current)
+    }
+
+    @Test
+    fun onlyAllSavedOpensOnHome() {
+        file.writeText(
+            """{"windows":[{"activeIndex":0,"tabs":[{"pinned":true,"backStack":[$SAVED_ALL_SCREEN],"index":0}]}],"version":1}"""
+        )
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = store.load(), decode = store::decode)
+
+        assertEquals(listOf(listOf<NavKey>(Screen.RecentScreen)), after.main.stacks())
     }
 
     @Test

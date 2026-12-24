@@ -78,7 +78,7 @@ Flavor-specific Firebase utility implementations live in
 | `kmpuiviews`              | Core (KMP: Android, JVM, iOS): domain models, repositories, workers, receivers, navactions, theme, utils, expect/actual roots; owns all compose resources (`Res`) |
 | `kmpuiviews:designsystem` | Shared composables (`presentation.components`, `presentation.tips`)                                                           |
 | `kmpuiviews:feature:*`    | One module per screen area: settings, details (+notes), onboarding, dailyoverview, favorite, notifications, translation, quickactions, globalsearch, screensaver |
-| `kmpuiviews:shell`        | Nav3 graph, Koin DI wiring, tabs, debug and small screens (recent, all, history, bookmarks, about…); depends on every module above |
+| `kmpuiviews:shell`        | Nav3 graph, Koin DI wiring, tabs, debug and small screens (recent, history, bookmarks, about…); depends on every module above |
 | `kmpuiviews:testing`      | Shared test fakes (`com.programmersbox.kmpuiviews.testing`), used by every kmpuiviews module's tests                           |
 | `UIViews`                 | Android-only shared UI layer extending `kmpuiviews`; `BaseMainActivity`, `GenericInfo` interface                                |
 | `favoritesdatabase`       | KMP Room database for favorites, history, custom lists                                                                          |

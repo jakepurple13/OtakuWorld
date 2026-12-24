@@ -150,18 +150,6 @@ interface KmpGenericInfo {
 
     @ExperimentalFoundationApi
     @Composable
-    fun AllListView(
-        list: List<KmpItemModel>,
-        favorites: List<DbModel>,
-        listState: LazyGridState,
-        onLongPress: (KmpItemModel, ComponentState) -> Unit,
-        modifier: Modifier,
-        paddingValues: PaddingValues,
-        onClick: (KmpItemModel) -> Unit,
-    ) = ItemListView(list, favorites, listState, onLongPress, modifier, paddingValues, onClick)
-
-    @ExperimentalFoundationApi
-    @Composable
     fun SearchListView(
         list: List<KmpItemModel>,
         favorites: List<DbModel>,

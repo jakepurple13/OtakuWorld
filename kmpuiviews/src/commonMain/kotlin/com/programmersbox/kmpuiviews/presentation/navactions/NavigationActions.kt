@@ -25,7 +25,6 @@ interface NavigationActions {
     fun replaceDetails(model: KmpItemModel, from: String = OpenedFrom.OTHER) = details(model, from)
 
     fun onboarding()
-    fun all()
     fun scanQrCode()
     fun webView(url: String)
     fun incognito()

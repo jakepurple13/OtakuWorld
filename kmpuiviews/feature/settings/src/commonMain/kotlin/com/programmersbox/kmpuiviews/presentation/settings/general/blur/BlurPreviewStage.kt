@@ -20,8 +20,7 @@ import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.Icon
@@ -109,7 +108,7 @@ fun BlurPreviewStage(
                 .then(if (blurKindState.showBlur) Modifier else Modifier.background(solid, barShape))
                 .padding(horizontal = 16.dp)
         ) {
-            Text("Recent", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text("Browse", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
         }
 
         Row(
@@ -127,8 +126,7 @@ fun BlurPreviewStage(
                 )
                 .then(if (blurKindState.showBlur) Modifier else Modifier.background(solid, barShape))
         ) {
-            NavItem(Icons.Default.Home, "Recent", selected = true)
-            NavItem(Icons.Default.GridView, "All")
+            NavItem(Icons.Default.Explore, "Browse", selected = true)
             NavItem(Icons.Default.Favorite, "Favorites")
             NavItem(Icons.Default.Settings, "Settings")
         }

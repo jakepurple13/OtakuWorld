@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
@@ -264,7 +264,7 @@ private fun MiniPreview(appName: String, grid: GridChoice, floating: Boolean, mi
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Icon(Icons.Default.Home, null, Modifier.size(18.dp))
+                    Icon(Icons.Default.Explore, null, Modifier.size(18.dp))
                     AnimatedContent(
                         targetState = middle,
                         transitionSpec = {

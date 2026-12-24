@@ -13,7 +13,7 @@ OtakuWorld is a family of three separate apps. Install only the ones you want.
 | **AnimeWorld** | Watching and downloading anime, shows, and movies   | ✅       | ✅       |
 | **NovelWorld** | Reading web novels and light novels                 | ✅       | ✅       |
 
-All three share the same layout: **Recent** (new releases), **All** (browse), **Favorites**,
+All three share the same layout: **Browse** (recent and popular titles, and search), **Favorites**,
 **Notifications**, and **Settings**. Learn one and you know them all.
 
 > **Important:** the apps come empty. They don't include any manga, anime, or novels. You add

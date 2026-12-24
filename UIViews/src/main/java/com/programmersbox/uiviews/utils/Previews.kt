@@ -3,8 +3,6 @@ package com.programmersbox.uiviews.utils
 import android.content.Context
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -13,7 +11,6 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.programmersbox.datastore.NewSettingsHandling
@@ -25,7 +22,6 @@ import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
-import com.programmersbox.kmpuiviews.presentation.all.AllScreen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategorySetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.CheckBoxSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
@@ -51,23 +47,6 @@ import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.LocalHistoryDao
 import org.koin.compose.koinInject
 import java.util.UUID
-
-@LightAndDarkPreviews
-@Composable
-private fun AllScreenPreview() {
-    PreviewTheme {
-        AllScreen(
-            itemInfoChange = {},
-            state = rememberLazyGridState(),
-            isRefreshing = true,
-            sourceList = emptyList(),
-            favoriteList = emptyList(),
-            onLoadMore = {},
-            onReset = {},
-            paddingValues = PaddingValues(0.dp)
-        )
-    }
-}
 
 @ExperimentalMaterial3Api
 @ExperimentalFoundationApi

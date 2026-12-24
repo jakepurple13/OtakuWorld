@@ -14,7 +14,6 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.about.AboutLibrariesScreen
-import com.programmersbox.kmpuiviews.presentation.all.AllScreen
 import com.programmersbox.kmpuiviews.presentation.details.DetailsScreen
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteScreen
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchScreen
@@ -89,12 +88,6 @@ fun entryGraph(
 
     entry<Screen.IncognitoScreen> {
         IncognitoScreen()
-    }
-
-    entry<Screen.AllScreen> {
-        AllScreen(
-            isHorizontal = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded
-        )
     }
 
     settingsEntryGraph(

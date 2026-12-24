@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -27,11 +27,11 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.presentation.Screen
 import otakuworld.kmpuiviews.generated.resources.Res
+import otakuworld.kmpuiviews.generated.resources.browse
 import otakuworld.kmpuiviews.generated.resources.custom_lists_title
 import otakuworld.kmpuiviews.generated.resources.extensions
 import otakuworld.kmpuiviews.generated.resources.global_search
 import otakuworld.kmpuiviews.generated.resources.notifications
-import otakuworld.kmpuiviews.generated.resources.recent
 import otakuworld.kmpuiviews.generated.resources.settings
 import otakuworld.kmpuiviews.generated.resources.viewFavoritesMenu
 import kotlin.test.Test
@@ -40,7 +40,7 @@ import kotlin.test.assertEquals
 @OptIn(ExperimentalTestApi::class)
 class HomeSidebarTest {
     private val homeItems = listOf(
-        SidebarItem(Screen.RecentScreen, Res.string.recent, Icons.Default.History),
+        SidebarItem(Screen.RecentScreen, Res.string.browse, Icons.Default.Explore),
         SidebarItem(Screen.FavoriteScreen, Res.string.viewFavoritesMenu, Icons.Default.Star),
         SidebarItem(Screen.ExtensionListScreen, Res.string.extensions, Icons.Default.Extension),
     )
@@ -93,10 +93,10 @@ class HomeSidebarTest {
     @Test
     fun homeRowNewTabButtonShowsOnHoverWhenExpanded() = runComposeUiTest {
         sidebar()
-        onNodeWithContentDescription("Open Recent in new tab").assertDoesNotExist()
-        onNodeWithText("Recent").performMouseInput { moveTo(center) }
+        onNodeWithContentDescription("Open Browse in new tab").assertDoesNotExist()
+        onNodeWithText("Browse").performMouseInput { moveTo(center) }
         waitForIdle()
-        onNodeWithContentDescription("Open Recent in new tab").assertIsDisplayed()
+        onNodeWithContentDescription("Open Browse in new tab").assertIsDisplayed()
             .performMouseInput { click() }
         waitForIdle()
         assertEquals(listOf<NavKey>(Screen.RecentScreen), tabCalls.toList())
@@ -106,9 +106,9 @@ class HomeSidebarTest {
     @Test
     fun homeRowNewTabButtonHiddenWhenCollapsed() = runComposeUiTest {
         sidebar(collapsed = true)
-        onNodeWithContentDescription("Recent").performMouseInput { moveTo(center) }
+        onNodeWithContentDescription("Browse").performMouseInput { moveTo(center) }
         waitForIdle()
-        onNodeWithContentDescription("Open Recent in new tab").assertDoesNotExist()
+        onNodeWithContentDescription("Open Browse in new tab").assertDoesNotExist()
     }
 
     @Test
@@ -162,7 +162,7 @@ class HomeSidebarTest {
 
     @Test
     fun listScrollsWhenItemsOverflow() = runComposeUiTest {
-        val many = List(19) { SidebarItem(Screen.GlobalSearchScreen("q$it"), Res.string.recent, Icons.Default.History) } +
+        val many = List(19) { SidebarItem(Screen.GlobalSearchScreen("q$it"), Res.string.browse, Icons.Default.Explore) } +
             SidebarItem(Screen.Settings, Res.string.settings, Icons.Default.Settings)
         sidebar(home = many, tabs = emptyList(), modifier = Modifier.height(300.dp))
         // Off screen, the lazy list has not composed it.

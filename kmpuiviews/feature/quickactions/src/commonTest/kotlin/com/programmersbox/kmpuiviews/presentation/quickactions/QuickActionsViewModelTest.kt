@@ -121,7 +121,6 @@ private class RecordingNav : NavigationActions {
     override fun details(title: String, description: String, url: String, imageUrl: String, source: String, from: String) = Unit
     override fun details(model: KmpItemModel, from: String) = Unit
     override fun onboarding() = Unit
-    override fun all() = Unit
     override fun webView(url: String) = Unit
     override fun incognito() = Unit
     override fun extensionList() = Unit
