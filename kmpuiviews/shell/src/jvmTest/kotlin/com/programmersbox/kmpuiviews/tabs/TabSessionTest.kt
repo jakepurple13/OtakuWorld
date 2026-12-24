@@ -355,6 +355,34 @@ class TabSessionTest {
     }
 
     @Test
+    fun aSkippedKeyDoesNotLeaveTheSamePageTwice() {
+        val recent = encoded(Screen.RecentScreen)
+        val a = encoded(title("A"))
+        val history = encoded(Screen.HistoryScreen)
+        file.writeText(
+            """{"windows":[{"activeIndex":0,"tabs":[
+                {"pinned":true,"backStack":[$recent,$SAVED_ALL_SCREEN,$recent,$history],"index":2},
+                {"pinned":false,"backStack":[$a,$SAVED_ALL_SCREEN,$SAVED_ALL_SCREEN,$a,$history],"index":4},
+                {"pinned":false,"backStack":[$a,$a,$SAVED_ALL_SCREEN,$history,$history],"index":3}
+            ]}],"version":1}"""
+        )
+
+        val after = newController()
+        after.startSession(OnLaunch.Restore, onboardingDone = true, session = store.load(), decode = store::decode)
+
+        assertEquals(
+            listOf(
+                listOf(Screen.RecentScreen, Screen.HistoryScreen),
+                listOf(title("A"), Screen.HistoryScreen),
+                // Repeats with nothing skipped between them were there on purpose
+                listOf(title("A"), title("A"), Screen.HistoryScreen, Screen.HistoryScreen),
+            ),
+            after.main.stacks(),
+        )
+        assertEquals(listOf(0, 1, 2), after.main.tabs.map { it.nav.history.index })
+    }
+
+    @Test
     fun onlyAllSavedOpensOnHome() {
         file.writeText(
             """{"windows":[{"activeIndex":0,"tabs":[{"pinned":true,"backStack":[$SAVED_ALL_SCREEN],"index":0}]}],"version":1}"""

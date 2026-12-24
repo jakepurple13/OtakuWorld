@@ -195,15 +195,21 @@ class WindowLayoutChanges {
 
 /**
  * The items [convert] can handle, and where [index] lands among them: the last kept item at or before it (0 if none).
- * A negative [index] means the last item.
+ * A negative [index] means the last item. Where items were left out between two equal ones, only one of those is kept.
  */
 private fun <A, B : Any> keepConvertible(items: List<A>, index: Int, convert: (A) -> B?): Pair<List<B>, Int> {
     val at = if (index < 0) items.lastIndex else index
     val kept = mutableListOf<B>()
     var keptIndex = 0
+    var skipped = false
     items.forEachIndexed { i, item ->
-        val converted = convert(item) ?: return@forEachIndexed
-        kept += converted
+        val converted = convert(item)
+        if (converted == null) {
+            skipped = true
+            return@forEachIndexed
+        }
+        if (!skipped || converted != kept.lastOrNull()) kept += converted
+        skipped = false
         if (i <= at) keptIndex = kept.lastIndex
     }
     return kept to keptIndex
