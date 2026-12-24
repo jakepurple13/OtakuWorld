@@ -6,6 +6,7 @@ import com.programmersbox.kmpmodels.KmpConfigurableApiService
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpmodels.SecondList
 import eu.kanade.tachiyomi.source.CatalogueSource
 import eu.kanade.tachiyomi.source.online.HttpSource
 import eu.kanade.tachiyomi.source.online.ResolvableSource
@@ -26,6 +27,8 @@ open class MihonApiService(val source: CatalogueSource) : KmpApiService {
     override val canScroll: Boolean = true
     override val displayName: String = "${source.name} (${source.lang})"
     override val language: String = source.lang
+    // Without a latest list, recent() already serves the popular one.
+    override val secondList: SecondList = if (source.supportsLatest) SecondList.Popular else SecondList.SameAsRecent
 
     override suspend fun recent(page: Int): List<KmpItemModel> = withContext(Dispatchers.IO) {
         val result = if (source.supportsLatest) source.getLatestUpdates(page) else source.getPopularManga(page)

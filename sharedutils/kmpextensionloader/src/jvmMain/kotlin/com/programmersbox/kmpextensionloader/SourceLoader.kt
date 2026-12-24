@@ -135,10 +135,14 @@ actual class SourceLoader(
     }
 
     actual fun load() {
-        sourceRepository.setSources(
-            (extensionLoader.loadExtensions().flatten() + runBlocking { nativeSources() })
-                .sortedBy { it.apiService.serviceName }
-        )
+        try {
+            sourceRepository.setSources(
+                (extensionLoader.loadExtensions().flatten() + runBlocking { nativeSources() })
+                    .sortedBy { it.apiService.serviceName }
+            )
+        } finally {
+            sourceRepository.markLoaded()
+        }
     }
 
     // Serializes reloads so a slower, older one cannot publish its list after a newer one.
@@ -146,10 +150,14 @@ actual class SourceLoader(
 
     actual suspend fun blockingLoad() {
         reloadMutex.withLock {
-            sourceRepository.setSources(
-                (extensionLoader.loadExtensionsBlocking().flatten() + nativeSources())
-                    .sortedBy { it.apiService.serviceName }
-            )
+            try {
+                sourceRepository.setSources(
+                    (extensionLoader.loadExtensionsBlocking().flatten() + nativeSources())
+                        .sortedBy { it.apiService.serviceName }
+                )
+            } finally {
+                sourceRepository.markLoaded()
+            }
         }
     }
 }

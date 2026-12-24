@@ -2,6 +2,7 @@ package com.programmersbox.mihon
 
 import com.programmersbox.kmpmodels.KmpConfigurableApiService
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpmodels.SecondList
 import eu.kanade.tachiyomi.source.model.SChapter
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
@@ -147,5 +148,11 @@ class MihonSourceMapperTest {
         val info = service.itemInfo(service.allList(1).single())
 
         assertEquals(listOf("Good"), info.chapters.map { it.name })
+    }
+
+    @Test
+    fun secondListIsPopularOnlyWhenRecentUsesLatest() {
+        assertEquals(SecondList.Popular, mihonApiService(FakeCatalogueSource(supportsLatest = true)).secondList)
+        assertEquals(SecondList.SameAsRecent, mihonApiService(FakeCatalogueSource(supportsLatest = false)).secondList)
     }
 }

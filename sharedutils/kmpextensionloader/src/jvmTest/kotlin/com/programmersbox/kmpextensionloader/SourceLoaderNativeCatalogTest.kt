@@ -6,6 +6,8 @@ import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
@@ -106,5 +108,25 @@ class SourceLoaderNativeCatalogTest {
         second.join()
 
         assertEquals(listOf("new"), repo.list.map { it.apiService.serviceName })
+    }
+
+    @Test fun throwingLoadStillCountsAsLoaded() {
+        fun failingLoader(repo: SourceRepository) = SourceLoader(
+            extensionsDir = { error("boom") },
+            sourceType = "manga",
+            sourceRepository = repo,
+            appDirs = AppDirs {
+                appName = "test"
+                appAuthor = "test"
+            },
+        )
+
+        val loaded = SourceRepository()
+        assertFailsWith<IllegalStateException> { failingLoader(loaded).load() }
+        assertTrue(loaded.hasLoaded.value)
+
+        val blocking = SourceRepository()
+        assertFailsWith<IllegalStateException> { runBlocking { failingLoader(blocking).blockingLoad() } }
+        assertTrue(blocking.hasLoaded.value)
     }
 }

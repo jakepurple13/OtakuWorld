@@ -179,11 +179,15 @@ actual class SourceLoader(
         reloadMutex.withLock {
             if (completedLoads >= request) return
             val covered = requestedLoads.get()
-            sourceRepository.setSources(
-                (extensionLoader.loadExtensionsBlocking().flatten() + nativeSources())
-                    .sortedBy { it.apiService.serviceName }
-            )
-            completedLoads = covered
+            try {
+                sourceRepository.setSources(
+                    (extensionLoader.loadExtensionsBlocking().flatten() + nativeSources())
+                        .sortedBy { it.apiService.serviceName }
+                )
+                completedLoads = covered
+            } finally {
+                sourceRepository.markLoaded()
+            }
         }
     }
 
