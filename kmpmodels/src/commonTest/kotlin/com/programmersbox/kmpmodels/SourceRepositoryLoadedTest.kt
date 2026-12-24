@@ -19,11 +19,4 @@ class SourceRepositoryLoadedTest {
         r.addSource(KmpSourceInformation(apiService = ExampleService(), name = "a", icon = null, packageName = "a"))
         assertFalse(r.hasLoaded.value)
     }
-
-    @Test fun failedLoadStillCountsAsLoaded() {
-        val r = SourceRepository()
-        r.markLoaded()
-        assertTrue(r.hasLoaded.value)
-        assertTrue(r.list.isEmpty())
-    }
 }

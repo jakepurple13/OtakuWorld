@@ -18,7 +18,8 @@ import otakuworld.kmpuiviews.generated.resources.banner_link_copied
 
 /**
  * The custom repos sheet with everything it needs. Compose it only while the sheet is shown: a new
- * [ExtensionListViewModel] starts loading the remote catalogs.
+ * [ExtensionListViewModel] starts loading the remote catalogs. The ViewModel is scoped to the surrounding screen, so it
+ * stays after the sheet closes and is used again the next time.
  */
 @Composable
 fun CustomReposSheetHost(
