@@ -1366,4 +1366,6 @@
     <string name="browse_empty_body">Extensions connect the app to sites. Add one and its titles fill this page.</string>
     <string name="browse_get_extensions">Get extensions</string>
     <string name="browse_add_repo_link">Add a repo link</string>
+    <string name="browse_change_list">Change list</string>
+    <string name="popular">Popular</string>
 </resources>

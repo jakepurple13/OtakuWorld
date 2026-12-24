@@ -202,7 +202,7 @@ class RecentViewModel(
         isSearching = false
     }
 
-    private fun feedOf(list: BrowseList): SourceFeed = when (list) {
+    fun feedOf(list: BrowseList): SourceFeed = when (list) {
         BrowseList.Recent -> recentFeed
         BrowseList.Second -> secondFeed
     }
