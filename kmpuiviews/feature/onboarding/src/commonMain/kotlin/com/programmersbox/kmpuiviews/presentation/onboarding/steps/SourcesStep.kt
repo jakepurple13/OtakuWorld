@@ -99,7 +99,7 @@ fun rememberOnboardingCatalogs(): List<CatalogInfo> {
 private val HowItWorks = listOf(
     "Find" to "Settings › Sources & Extensions › Get extensions lists what's available.",
     "Install" to "Tap Install on one. Android may ask once to allow installs from this app.",
-    "Browse" to "Its titles show up in Recent, All and Search. Switch sources from the source picker.",
+    "Browse" to "Its titles show up in Browse and Search. Switch sources from the source picker.",
 )
 
 /** Step 4: explain only. No buttons; the catalog list is [catalogs]. */

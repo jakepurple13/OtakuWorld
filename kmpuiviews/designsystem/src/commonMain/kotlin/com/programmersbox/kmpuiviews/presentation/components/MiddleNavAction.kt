@@ -4,12 +4,10 @@ import androidx.compose.foundation.layout.RowScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.automirrored.outlined.List
-import androidx.compose.material.icons.filled.BrowseGallery
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.UnfoldMore
-import androidx.compose.material.icons.outlined.BrowseGallery
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.StarOutline
@@ -30,7 +28,6 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
-import otakuworld.kmpuiviews.generated.resources.all_kmp
 import otakuworld.kmpuiviews.generated.resources.custom_lists_title_kmp
 import otakuworld.kmpuiviews.generated.resources.global_search_kmp
 import otakuworld.kmpuiviews.generated.resources.more_kmp
@@ -47,12 +44,6 @@ val MiddleNavigationAction.visibleName get() = name
 
 val MiddleNavigationAction.item: MiddleNavigationItem?
     get() = when (this) {
-        MiddleNavigationAction.All -> MiddleNavigationItem(
-            icon = { if (it) Icons.Default.BrowseGallery else Icons.Outlined.BrowseGallery },
-            label = Res.string.all_kmp,
-            screen = Screen.AllScreen,
-        )
-
         MiddleNavigationAction.Notifications -> MiddleNavigationItem(
             icon = { if (it) Icons.Default.Notifications else Icons.Outlined.Notifications },
             label = Res.string.notifications_kmp,
@@ -65,7 +56,7 @@ val MiddleNavigationAction.item: MiddleNavigationItem?
             screen = Screen.CustomListScreen,
         )
 
-        MiddleNavigationAction.Favorites -> MiddleNavigationItem(
+        MiddleNavigationAction.All, MiddleNavigationAction.Favorites -> MiddleNavigationItem(
             icon = { if (it) Icons.Default.Star else Icons.Outlined.StarOutline },
             label = Res.string.viewFavoritesMenu_kmp,
             screen = Screen.FavoriteScreen,

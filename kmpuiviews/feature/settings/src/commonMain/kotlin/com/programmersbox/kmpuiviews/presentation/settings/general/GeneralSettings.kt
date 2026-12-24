@@ -70,6 +70,7 @@ import com.programmersbox.datastore.GridChoice
 import com.programmersbox.datastore.MiddleNavigationAction
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.rememberFloatingNavigation
+import com.programmersbox.datastore.selectableMiddleActions
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.item
@@ -393,7 +394,7 @@ fun NavigationBarSettings(handling: NewSettingsHandling) {
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                     modifier = Modifier.fillMaxWidth(),
                 ) {
-                    MiddleNavigationAction.entries.forEach { action ->
+                    selectableMiddleActions.forEach { action ->
                         FilterChip(
                             selected = middleNavigationAction == action,
                             onClick = { middleNavigationAction = action },
@@ -458,8 +459,7 @@ private fun NavBarPicture(floating: Boolean) {
 private fun MultipleActionsSetting(handling: NewSettingsHandling) {
     var multipleActions by handling.rememberMiddleMultipleActions()
 
-    val multipleActionOptions = MiddleNavigationAction
-        .entries
+    val multipleActionOptions = selectableMiddleActions
         .filter { it != MiddleNavigationAction.Multiple }
 
     Column {

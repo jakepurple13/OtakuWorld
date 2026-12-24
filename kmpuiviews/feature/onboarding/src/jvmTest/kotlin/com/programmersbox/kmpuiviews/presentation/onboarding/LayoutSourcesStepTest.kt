@@ -80,10 +80,9 @@ class LayoutSourcesStepTest {
         assertFalse(MiddleNavigationAction.Multiple in middleOptions)
         assertEquals(
             listOf(
-                MiddleNavigationAction.All,
+                MiddleNavigationAction.Favorites,
                 MiddleNavigationAction.Notifications,
                 MiddleNavigationAction.Lists,
-                MiddleNavigationAction.Favorites,
                 MiddleNavigationAction.Search,
             ),
             middleOptions,
@@ -91,11 +90,12 @@ class LayoutSourcesStepTest {
     }
 
     @Test
-    fun all_chip_first_and_selected_by_default() = runComposeUiTest {
+    fun favorites_chip_first_and_selected_by_default() = runComposeUiTest {
         createTestDataStoreHandling()
         val handling = createTestNewSettingsHandling()
         show(buildOnboardingScope { layoutStep(handling) })
-        onNodeWithText("All").assertIsSelected()
+        onNodeWithText("Favorites").assertIsSelected()
+        onNodeWithText("All").assertDoesNotExist()
         onNodeWithText("Notifications").assertIsNotSelected()
     }
 
@@ -129,7 +129,7 @@ class LayoutSourcesStepTest {
         onNodeWithText("Install").assertExists()
         onNodeWithText("Tap Install on one. Android may ask once to allow installs from this app.").assertExists()
         onNodeWithText("Browse").assertExists()
-        onNodeWithText("Its titles show up in Recent, All and Search. Switch sources from the source picker.").assertExists()
+        onNodeWithText("Its titles show up in Browse and Search. Switch sources from the source picker.").assertExists()
         onNodeWithText("Where extensions come from").assertExists()
         onNodeWithText("You'll add extensions after setup, from Settings › Sources & Extensions.").assertExists()
     }
