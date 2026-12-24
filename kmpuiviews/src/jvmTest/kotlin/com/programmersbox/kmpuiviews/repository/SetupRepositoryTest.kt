@@ -5,23 +5,30 @@ import com.programmersbox.telemetry.events.SourceSelected
 import com.programmersbox.telemetry.AnalyticsEvent
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpmodels.ExampleService
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpApiServicesCatalog
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
+import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.kmpuiviews.testing.FakeApiService
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.launchIn
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class SetupRepositoryTest {
@@ -167,6 +174,94 @@ class SetupRepositoryTest {
         awaitCondition { currentSourceRepository.asFlow().value != null }
 
         assertTrue(currentSourceRepository.asFlow().value is ExampleService)
+    }
+
+    private fun info(name: String, catalog: KmpApiServicesCatalog? = null, apiService: KmpApiService = FakeApiService(name)) =
+        KmpSourceInformation(apiService = apiService, name = name, icon = null, packageName = "com.$name", catalog = catalog)
+
+    private val sources = SourceRepository()
+    private val current = CurrentSourceRepository()
+    private val currentName get() = current.asFlow().value?.serviceName
+
+    /** Every source order row is written from the same list, so it shows when a list change was seen. */
+    private suspend fun awaitOrderOf(name: String) =
+        awaitCondition { database.itemDao().getSourceOrderSync().any { it.name == name } }
+
+    private suspend fun setUpWithStored(name: String): DataStoreHandling {
+        database = createTestItemDatabase()
+        job = Job()
+        val dataStore = createTestDataStoreHandling()
+        dataStore.currentService.set(name)
+        setupRepository(sourceRepository = sources, dataStoreHandling = dataStore, currentSourceRepository = current)
+            .setup(CoroutineScope(job))
+        return dataStore
+    }
+
+    @Test fun `a different source replaces the removed stored one, which keeps its stored name`() = runTest {
+        val dataStore = setUpWithStored("X")
+        sources.setSources(listOf(info("X")))
+        awaitCondition { currentName == "X" }
+
+        sources.setSources(emptyList())
+        sources.setSources(listOf(info("Y")))
+
+        awaitCondition { currentName == "Y" }
+        assertEquals("X", dataStore.currentService.getOrNull())
+    }
+
+    @Test fun `a missing stored source emits nothing before the first load finished`() = runTest {
+        setUpWithStored("X")
+
+        sources.addSource(info("Js"))
+        awaitOrderOf("Js")
+        withContext(Dispatchers.Default) { delay(100) }
+        assertNull(currentName)
+
+        sources.markLoaded()
+        awaitCondition { currentName == "Js" }
+    }
+
+    @Test fun `the stored source becomes current again when it returns`() = runTest {
+        setUpWithStored("X")
+        sources.setSources(listOf(info("Y")))
+        awaitCondition { currentName == "Y" }
+
+        sources.setSources(listOf(info("X"), info("Y")))
+
+        awaitCondition { currentName == "X" }
+    }
+
+    @Test fun `the fallback stays when other sources are added`() = runTest {
+        setUpWithStored("X")
+        sources.setSources(listOf(info("Y")))
+        awaitCondition { currentName == "Y" }
+        val seen = mutableListOf<String?>()
+        current.asFlow().onEach { seen += it?.serviceName }.launchIn(CoroutineScope(job + Dispatchers.Unconfined))
+
+        // Enough others that picking again would almost surely leave Y
+        sources.setSources(List(50) { info("Other$it") } + info("Y"))
+        awaitOrderOf("Other49")
+        withContext(Dispatchers.Default) { delay(100) }
+
+        assertEquals(setOf<String?>("Y"), seen.toSet())
+    }
+
+    @Test fun `the fallback can be a source from a catalog, but not a placeholder`() = runTest {
+        val catalog = object : KmpApiServicesCatalog {
+            override fun createSources(): List<KmpApiService> = emptyList()
+            override val name = "Mihon"
+        }
+        val placeholder = object : KmpApiService {
+            override val baseUrl = ""
+            override val serviceName = "Untrusted"
+            override val notWorking = true
+        }
+        setUpWithStored("X")
+
+        sources.setSources(List(50) { info("Untrusted$it", catalog, placeholder) } + info("Y", catalog))
+
+        awaitCondition { currentName != null }
+        assertEquals("Y", currentName)
     }
 
     @Test fun `source_selected fires on a change, not for the stored source at startup`() = runTest {

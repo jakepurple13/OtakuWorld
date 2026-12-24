@@ -221,7 +221,8 @@ class RecentViewModel(
                 title = getString(Res.string.banner_couldnt_load, name),
                 subtitle = error.message,
                 action = getString(Res.string.banner_retry),
-                onAction = { feedOf(list).reset() },
+                // By name, because an extension update replaces the instance
+                onAction = { if (currentSource?.serviceName == name) feedOf(list).reset() },
             )
         }
     }

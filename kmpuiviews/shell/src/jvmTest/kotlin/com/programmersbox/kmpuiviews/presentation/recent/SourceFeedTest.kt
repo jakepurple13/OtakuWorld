@@ -19,6 +19,17 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
+/** Answers when [gate] opens and never looks at cancellation, which `flow { }` would do on emit. */
+internal class StubbornFlow(
+    private val gate: CompletableDeferred<Unit>,
+    private val answer: () -> List<KmpItemModel>,
+) : Flow<List<KmpItemModel>> {
+    override suspend fun collect(collector: FlowCollector<List<KmpItemModel>>) {
+        withContext(NonCancellable) { gate.await() }
+        collector.emit(answer())
+    }
+}
+
 @OptIn(ExperimentalCoroutinesApi::class)
 class SourceFeedTest {
 
@@ -34,17 +45,6 @@ class SourceFeedTest {
 
     private fun KmpApiService.item(url: String) =
         KmpItemModel(title = url, description = "", url = url, imageUrl = "", source = this)
-
-    /** Answers when [gate] opens and never looks at cancellation, which `flow { }` would do on emit. */
-    private class StubbornFlow(
-        private val gate: CompletableDeferred<Unit>,
-        private val answer: () -> List<KmpItemModel>,
-    ) : Flow<List<KmpItemModel>> {
-        override suspend fun collect(collector: FlowCollector<List<KmpItemModel>>) {
-            withContext(NonCancellable) { gate.await() }
-            collector.emit(answer())
-        }
-    }
 
     @Test
     fun setSourceDoesNotLoad() = runTest {
@@ -89,6 +89,30 @@ class SourceFeedTest {
         runCurrent()
 
         assertEquals(listOf(1), pages)
+    }
+
+    @Test
+    fun loadMoreRepeatsThePageThatFailed() = runTest {
+        val pages = mutableListOf<Int>()
+        val failing = mutableSetOf(1, 2)
+        val feed = feed { source, page ->
+            flow {
+                pages += page
+                if (failing.remove(page)) error("down")
+                emit(listOf(source.item("$page")))
+            }
+        }
+        feed.setSource(a)
+        feed.ensureLoaded()
+        runCurrent()
+
+        repeat(4) {
+            feed.loadMore()
+            runCurrent()
+        }
+
+        assertEquals(listOf(1, 1, 2, 2, 3), pages)
+        assertEquals(listOf("1", "2", "3"), feed.items.map { it.url })
     }
 
     @Test

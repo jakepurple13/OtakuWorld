@@ -4,6 +4,7 @@ import androidx.compose.runtime.snapshots.Snapshot
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SecondList
 import com.programmersbox.kmpmodels.SourceRepository
@@ -31,6 +32,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -295,6 +298,38 @@ class RecentViewModelTest {
     }
 
     @Test
+    fun retryReloadsTheFailedSource() = onMain {
+        val a = source("A", allError = IllegalStateException("down"))
+        val vm = viewModel()
+        vm.show(a, "A/recent")
+        vm.selectList(BrowseList.Second)
+        awaitCondition { notifier.banners.value.isNotEmpty() && !vm.feed.isRefreshing }
+
+        val calls = a.allCalls.get()
+        notifier.performAction(notifier.banners.value.first().id)
+
+        awaitCondition { a.allCalls.get() > calls }
+    }
+
+    @Test
+    fun retryDoesNothingAfterTheSourceChanged() = onMain {
+        val a = source("A", allError = IllegalStateException("down"))
+        val b = source("B")
+        val vm = viewModel()
+        vm.show(a, "A/recent")
+        vm.selectList(BrowseList.Second)
+        awaitCondition { notifier.banners.value.isNotEmpty() && !vm.feed.isRefreshing }
+        vm.show(b, "B/all")
+
+        notifier.performAction(notifier.banners.value.first().id)
+
+        // A reset clears the feed right away, on this thread
+        assertFalse(vm.feed.isRefreshing)
+        assertEquals(listOf("B/all"), vm.urls())
+        assertEquals(1, b.allCalls.get())
+    }
+
+    @Test
     fun searchUsesCurrentSource() = onMain {
         val a = source("A", onSearch = { listOf("wrong") })
         val b = source("B", onSearch = { listOf("$it result") })
@@ -310,6 +345,32 @@ class RecentViewModelTest {
         assertFalse(vm.isSearching)
         awaitCondition { analytics.events.isNotEmpty() }
         assertEquals(Search(Search.SOURCE, sourceCount = 1, resultCount = Buckets.count(1)), analytics.events.single())
+    }
+
+    @Test
+    fun lateSearchResultFromOldSourceIsDropped() = onMain {
+        val gate = CompletableDeferred<Unit>()
+        val finished = CompletableDeferred<Unit>()
+        val fake = source("A")
+        val a = object : KmpApiService by fake {
+            override fun searchSourceList(
+                searchText: CharSequence,
+                page: Int,
+                list: List<KmpItemModel>,
+            ): Flow<List<KmpItemModel>> = StubbornFlow(gate) { list }.onCompletion { finished.complete(Unit) }
+        }
+        val b = source("B")
+        val vm = viewModel()
+        vm.show(a, "A/recent")
+        vm.searchText = "x"
+        vm.search()
+
+        vm.show(b, "B/recent")
+        gate.complete(Unit)
+        withTimeout(5_000) { finished.await() }
+
+        assertTrue(vm.searchResults.isEmpty())
+        assertTrue(analytics.events.none { it is Search })
     }
 
     @Test

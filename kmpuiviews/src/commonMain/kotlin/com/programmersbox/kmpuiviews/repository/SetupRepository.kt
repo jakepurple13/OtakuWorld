@@ -10,6 +10,7 @@ import com.programmersbox.telemetry.NoOpAnalytics
 import com.programmersbox.telemetry.Analytics
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.SourceOrder
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import kotlinx.coroutines.CoroutineScope
@@ -59,15 +60,21 @@ class SetupRepository(
                 .currentService
                 .asFlow(),
             sourceRepository.sources,
-        ) { service, _ -> service }
-            .mapNotNull {
-                if (it == null) {
-                    sourceRepository
-                        .list
+            sourceRepository.hasLoaded,
+        ) { service, sources, hasLoaded ->
+            // hasLoaded only matters for a stored choice. Without one its change must not pick another random source.
+            Triple(service, sources, hasLoaded || service == null)
+        }
+            .distinctUntilChanged()
+            .mapNotNull { (service, sources, hasLoaded) ->
+                if (service == null) {
+                    sources
                         .filter { c -> c.catalog == null }
                         .randomOrNull()
                 } else {
-                    sourceRepository.toSourceByApiServiceName(it)
+                    sources.find { it.apiService.serviceName == service }
+                        // Until the first load finishes, the stored source may still arrive
+                        ?: if (hasLoaded) fallbackSource(sources) else null
                 }
             }
             .distinctUntilChanged()
@@ -76,5 +83,20 @@ class SetupRepository(
 
         // check() fills offered (badges, Settings card, About row) and keeps updateAppCheck in sync
         scope.launch { appUpdateRepository.check() }
+    }
+
+    /**
+     * Stands in while the stored source isn't installed. The stored name stays, so that source is used again when it returns.
+     * Keeps the current source while it is installed, so changes to other sources don't switch it.
+     */
+    private fun fallbackSource(sources: List<KmpSourceInformation>): KmpSourceInformation? {
+        // Placeholders for extensions that couldn't load are only a last resort
+        val working = sources.filterNot { it.apiService.notWorking }
+        val currentName = currentSourceRepository.asFlow().value?.serviceName
+        return working.find { it.apiService.serviceName == currentName }
+            // Mihon, Aniyomi and CloudStream sources all have a catalog
+            ?: working.filter { it.catalog == null }.randomOrNull()
+            ?: working.randomOrNull()
+            ?: sources.randomOrNull()
     }
 }

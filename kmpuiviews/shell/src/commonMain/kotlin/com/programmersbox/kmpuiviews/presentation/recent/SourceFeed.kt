@@ -63,9 +63,10 @@ class SourceFeed(
         loadPage()
     }
 
+    /** Loads the next page, or the last one again when it failed. */
     fun loadMore() {
         if (!hasStarted || loadJob?.isActive == true) return
-        page++
+        if (!lastLoadFailed) page++
         loadPage()
     }
 
