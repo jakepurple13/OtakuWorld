@@ -176,6 +176,7 @@ class RecentViewModel(
     }
 
     fun search() {
+        if (searchText.isBlank()) return
         searchJob?.cancel()
         val source = currentSource ?: return
         isSearching = true
@@ -202,7 +203,7 @@ class RecentViewModel(
         isSearching = false
     }
 
-    fun feedOf(list: BrowseList): SourceFeed = when (list) {
+    internal fun feedOf(list: BrowseList): SourceFeed = when (list) {
         BrowseList.Recent -> recentFeed
         BrowseList.Second -> secondFeed
     }

@@ -126,6 +126,13 @@ class BrowseSearchTest {
     }
 
     @Test
+    fun blankTextIsNotASearchThatFoundNothing() = search {
+        field.performImeAction()
+        waitForIdle()
+        onNodeWithText("No matches").assertDoesNotExist()
+    }
+
+    @Test
     fun openingAResultCallsOnOpen() = search {
         submit("fox")
         waitFor("fox one")

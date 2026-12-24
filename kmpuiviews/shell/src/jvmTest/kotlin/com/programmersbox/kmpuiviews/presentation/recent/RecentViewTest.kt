@@ -2,16 +2,25 @@ package com.programmersbox.kmpuiviews.presentation.recent
 
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performImeAction
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performTextInput
+import androidx.compose.ui.test.pressKey
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.test.runDesktopComposeUiTest
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SecondList
@@ -118,6 +127,30 @@ class RecentViewTest {
         waitForIdle()
         onNodeWithText("A found fox").assertDoesNotExist()
         onNodeWithText("Search B Display", useUnmergedTree = true).assertExists()
+    }
+
+    @Test
+    fun `Tab does not reach what search covers`() = browse {
+        search("fox")
+        waitFor("A found fox")
+        onNodeWithContentDescription("Back").requestFocus()
+
+        val reached = List(12) {
+            onRoot().performKeyInput { pressKey(Key.Tab) }
+            waitForIdle()
+            onAllNodes(isFocused()).fetchSemanticsNodes().map { node ->
+                val config = node.config
+                config.getOrNull(SemanticsProperties.EditableText)?.text
+                    ?: config.getOrNull(SemanticsProperties.ContentDescription)?.first()
+                    ?: config.getOrNull(SemanticsProperties.Text)?.first()?.text
+            }
+        }.flatten().toSet()
+
+        assertEquals(setOf<String?>("fox", "Clear search", "A found fox", "Back"), reached)
+
+        // Closed, the list can be reached again
+        with(fixture) { pressBack() }
+        onNodeWithText("A recent 0").requestFocus().assertIsFocused()
     }
 
     @Test

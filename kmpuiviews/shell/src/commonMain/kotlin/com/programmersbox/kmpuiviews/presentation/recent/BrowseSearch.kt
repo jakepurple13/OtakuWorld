@@ -185,7 +185,9 @@ internal fun BrowseSearch(
                             onClick = onOpen,
                         )
                     }
-                    if (viewModel.searchResults.isEmpty() && !viewModel.isSearching && submitted == viewModel.searchText) {
+                    // Blank text is never searched
+                    val searched = submitted == viewModel.searchText && viewModel.searchText.isNotBlank()
+                    if (viewModel.searchResults.isEmpty() && !viewModel.isSearching && searched) {
                         Text(
                             stringResource(Res.string.history_no_matches),
                             color = MaterialTheme.colorScheme.onSurfaceVariant,

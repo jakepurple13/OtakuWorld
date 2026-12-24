@@ -9,14 +9,18 @@ import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SecondList
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import com.programmersbox.kmpuiviews.testing.FakeApiService
 import com.programmersbox.kmpuiviews.testing.FakeAuthManager
 import com.programmersbox.kmpuiviews.testing.FakeCrashReporter
 import com.programmersbox.kmpuiviews.testing.FakeExceptionDao
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
+import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
 import com.programmersbox.kmpuiviews.testing.register
@@ -31,6 +35,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.onCompletion
@@ -332,6 +337,47 @@ class RecentViewModelTest {
         assertEquals("", vm.searchText)
     }
 
+    private fun setupRepository(): SetupRepository {
+        val dataStore = createTestDataStoreHandling()
+        return SetupRepository(
+            sourceRepository = sourceRepository,
+            itemDao = database.itemDao(),
+            dataStoreHandling = dataStore,
+            appUpdateRepository = AppUpdateRepository(
+                appUpdateCheck = AppUpdateCheck(),
+                dataStoreHandling = dataStore,
+                installedVersion = { "33.1.0" },
+                fetch = { null },
+            ),
+            currentSourceRepository = currentSourceRepository,
+        )
+    }
+
+    @Test
+    fun replacingTheOnlySourceKeepsTheChoice() = onMain {
+        fun installed(service: KmpApiService) = listOf(KmpSourceInformation(service, service.serviceName, null, service.serviceName))
+        val a = FakeApiService("A", recentUrls = listOf("A/recent"), allUrls = listOf("A/all"))
+        val b = FakeApiService("B", recentUrls = listOf("B/recent"), allUrls = listOf("B/all"))
+        val setupJob = SupervisorJob()
+        setupRepository().setup(CoroutineScope(setupJob + Dispatchers.Default))
+        val vm = viewModel()
+
+        sourceRepository.setSources(installed(a))
+        awaitCondition { vm.currentSource === a && vm.urls() == listOf("A/recent") }
+        vm.select(BrowseList.Second, "A/all")
+
+        sourceRepository.setSources(emptyList())
+        awaitCondition { currentSourceRepository.asFlow().value == null && vm.currentSource == null && vm.content() == BrowseContent.Empty }
+        assertTrue(BrowseList.entries.all { vm.feedOf(it).items.isEmpty() })
+
+        sourceRepository.setSources(installed(b))
+        awaitCondition { vm.currentSource === b && vm.urls() == listOf("B/all") && !vm.feed.isRefreshing }
+        assertEquals(BrowseList.Second, vm.visibleList)
+        assertEquals(1, b.allCalls.get())
+        assertEquals(0, b.recentCalls.get())
+        setupJob.cancelAndJoin()
+    }
+
     // The ViewModel also retries when the network status arrives, so the number of failed loads is not fixed
     @Test
     fun failedSecondListLogsAll() = onMain {
@@ -402,6 +448,22 @@ class RecentViewModelTest {
         assertFalse(vm.isSearching)
         awaitCondition { analytics.events.isNotEmpty() }
         assertEquals(Search(Search.SOURCE, sourceCount = 1, resultCount = Buckets.count(1)), analytics.events.single())
+    }
+
+    @Test
+    fun blankSearchDoesNothing() = onMain {
+        val a = source("A", onSearch = { listOf("found") })
+        val vm = viewModel()
+        vm.show(a, "A/recent")
+
+        vm.searchText = "  "
+        vm.search()
+
+        // A search sets this right away
+        assertFalse(vm.isSearching)
+        repeat(10) { yield() }
+        assertTrue(vm.searchResults.isEmpty())
+        assertTrue(analytics.events.none { it is Search })
     }
 
     @Test
