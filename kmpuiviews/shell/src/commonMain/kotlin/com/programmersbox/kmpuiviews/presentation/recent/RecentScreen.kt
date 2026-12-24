@@ -76,11 +76,11 @@ import otakuworld.kmpuiviews.generated.resources.you_re_offline
 fun RecentView(
     viewModel: RecentViewModel = koinViewModel(),
 ) {
-    RegisterPageRefresh(viewModel.isRefreshing, viewModel::reset)
+    RegisterPageRefresh(viewModel.feed.isRefreshing, viewModel.feed::reset)
     val info = koinInject<KmpGenericInfo>()
     val settingsHandling: NewSettingsHandling = koinInject()
     val dataStoreHandling = koinInject<DataStoreHandling>()
-    val state = viewModel.gridState
+    val state = viewModel.feed.gridState
     val scope = rememberCoroutineScope()
     val source = viewModel.currentSource
     val pull = rememberPullToRefreshState()
@@ -203,15 +203,15 @@ fun RecentView(
         val biometric = rememberBiometricOpening()
 
         OtakuPullToRefreshBox(
-            isRefreshing = viewModel.isRefreshing,
-            onRefresh = { viewModel.reset() },
+            isRefreshing = viewModel.feed.isRefreshing,
+            onRefresh = { viewModel.feed.reset() },
             state = pull,
             paddingValues = p
         ) {
             when {
                 sourceList.isEmpty() -> NoSourcesInstalled(Modifier.fillMaxSize())
 
-                viewModel.filteredSourceList.isEmpty() -> {
+                viewModel.feed.items.isEmpty() -> {
                     Box(
                         Modifier
                             .fillMaxSize()
@@ -222,7 +222,7 @@ fun RecentView(
                 else -> {
                     ReportDrawnWhen { true }
                     info.ItemListView(
-                        list = viewModel.filteredSourceList,
+                        list = viewModel.feed.items,
                         listState = state,
                         favorites = viewModel.favoriteList,
                         paddingValues = p,
@@ -240,9 +240,9 @@ fun RecentView(
             }
         }
 
-        if (source?.canScroll == true && viewModel.filteredSourceList.isNotEmpty()) {
+        if (source?.canScroll == true && viewModel.feed.items.isNotEmpty()) {
             InfiniteListHandler(listState = state, buffer = info.scrollBuffer) {
-                viewModel.loadMore()
+                viewModel.feed.loadMore()
             }
         }
     }
