@@ -143,7 +143,7 @@ fun Modifier.chapterOpenTransition(origin: Offset?, key: NavKey): Modifier {
  * A rounded outline, not a path: before Android 13 a path outline can't clip a layer, and the reader was
  * left blank after the reveal on those devices.
  */
-internal class CircleRevealShape(private val center: Offset, private val radius: Float) : Shape {
+class CircleRevealShape(private val center: Offset, private val radius: Float) : Shape {
     override fun createOutline(size: Size, layoutDirection: LayoutDirection, density: Density): Outline =
         Outline.Rounded(RoundRect(Rect(center, radius), CornerRadius(radius)))
 }

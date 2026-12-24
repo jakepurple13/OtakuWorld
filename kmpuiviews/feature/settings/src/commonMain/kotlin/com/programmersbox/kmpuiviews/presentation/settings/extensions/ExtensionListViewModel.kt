@@ -33,7 +33,7 @@ class ExtensionListViewModel(
     private val sourceRepository: SourceRepository,
     private val sourceLoader: SourceLoader,
     otakuWorldCatalog: OtakuWorldCatalog,
-    settingsHandling: NewSettingsHandling,
+    private val settingsHandling: NewSettingsHandling,
     val downloadAndInstaller: DownloadAndInstaller,
     private val downloadStateRepository: DownloadStateInterface,
     private val extensionShareHandler: ExtensionShareHandler,
@@ -85,10 +85,7 @@ class ExtensionListViewModel(
         .filterIsInstance<CatalogUi.Loaded>()
         .firstNotNullOfOrNull { c -> c.items.find { it.key == key } }
 
-    val hasCustomBridge by derivedStateOf {
-        nativeCatalogs.catalogs.isNotEmpty() ||
-            installedSources.any { it.catalog is KmpExternalCustomApiServicesCatalog && it.name == "Custom Tachiyomi Bridge" }
-    }
+    val hasCustomBridge by derivedStateOf { supportsCustomRepos(nativeCatalogs, installedSources) }
 
     fun install(remote: KmpRemoteSources) = installAll(listOf(remote))
 
@@ -185,6 +182,14 @@ class ExtensionListViewModel(
         }
     }
 
+    fun addCustomUrl(url: String) {
+        viewModelScope.launch { settingsHandling.addCustomUrl(url) }
+    }
+
+    fun removeCustomUrl(url: String) {
+        viewModelScope.launch { settingsHandling.removeCustomUrl(url) }
+    }
+
     fun refreshExtensions() {
         viewModelScope.launch { logFailures { sourceLoader.blockingLoad() } }
     }
@@ -202,6 +207,11 @@ class ExtensionListViewModel(
         }
     }
 }
+
+/** True when something can read custom repo links: a catalog built into the app or the installed bridge. */
+fun supportsCustomRepos(nativeCatalogs: NativeCatalogs, installed: List<KmpSourceInformation>): Boolean =
+    nativeCatalogs.catalogs.isNotEmpty() ||
+        installed.any { it.catalog is KmpExternalCustomApiServicesCatalog && it.name == "Custom Tachiyomi Bridge" }
 
 /**
  * Native catalogs then installed ones, keeping those with remote sources, one per name. The legacy bridge wraps

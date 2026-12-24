@@ -10,6 +10,15 @@ class SourceRepository {
     val list get() = sourcesList.value
     val apiServiceList get() = sourcesList.value.map { it.apiService }
 
+    private val loaded = MutableStateFlow(false)
+
+    /** False until a load has finished, successfully or not. */
+    val hasLoaded = loaded.asStateFlow()
+
+    fun markLoaded() {
+        loaded.value = true
+    }
+
     private var previouslyManagedPackageNames: Set<String> = emptySet()
 
     /**
@@ -24,6 +33,7 @@ class SourceRepository {
             current.filterNot { it.packageName in previouslyManagedPackageNames } + sourceList
         }
         previouslyManagedPackageNames = newPackageNames
+        markLoaded()
     }
 
     fun addSource(sourceInformation: KmpSourceInformation) {

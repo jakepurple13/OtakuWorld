@@ -10,6 +10,9 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.serialization.Serializable
 
+/** What [KmpApiService.allList] holds compared to [KmpApiService.recent]. */
+enum class SecondList { Popular, All, SameAsRecent }
+
 interface KmpApiService {
     val baseUrl: String
     val websiteUrl: String get() = baseUrl
@@ -19,6 +22,7 @@ interface KmpApiService {
     val canDownload: Boolean get() = true
     val canCast: Boolean get() = true
     val notWorking: Boolean get() = false
+    val secondList: SecondList get() = SecondList.All
     fun getRecentFlow(page: Int = 1): Flow<List<KmpItemModel>> = flow { emit(recent(page)) }.dispatchIo()
     suspend fun recent(page: Int = 1): List<KmpItemModel> = emptyList()
 

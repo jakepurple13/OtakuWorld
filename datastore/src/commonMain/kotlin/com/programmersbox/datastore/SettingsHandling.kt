@@ -61,7 +61,7 @@ class SettingsSerializer : GenericSerializer<Settings> {
             notifyOnReboot = true,
             hasMigrated = false,
             multipleActions = MiddleMultipleActions(
-                startAction = MiddleNavigationAction.All,
+                startAction = MiddleNavigationAction.Favorites,
                 endAction = MiddleNavigationAction.Notifications,
             ),
             mediaCheckerSettings = defaultMediaCheckerSettings,
@@ -135,13 +135,6 @@ class NewSettingsHandling(
         key = { it.shareChapter },
         update = { copy(shareChapter = it) },
         defaultValue = true
-    )
-
-    @Composable
-    fun rememberShowAll() = preferences.rememberPreference(
-        key = { it.showAll },
-        update = { copy(showAll = it) },
-        defaultValue = false
     )
 
     val notificationSortBy = ProtoStoreHandler(
@@ -328,17 +321,17 @@ class NewSettingsHandling(
 
     @Composable
     fun rememberMiddleNavigationAction() = preferences.rememberPreference(
-        key = { it.middleNavigationAction },
+        key = { it.middleNavigationAction.orFavorites() },
         update = { copy(middleNavigationAction = it) },
-        defaultValue = MiddleNavigationAction.All,
+        defaultValue = MiddleNavigationAction.Favorites,
     )
 
     @Composable
     fun rememberMiddleMultipleActions() = preferences.rememberPreference(
-        key = { it.multipleActions },
+        key = { it.multipleActions?.withoutAll() },
         update = { copy(multipleActions = it) },
         defaultValue = MiddleMultipleActions(
-            startAction = MiddleNavigationAction.All,
+            startAction = MiddleNavigationAction.Favorites,
             endAction = MiddleNavigationAction.Notifications
         )
     )

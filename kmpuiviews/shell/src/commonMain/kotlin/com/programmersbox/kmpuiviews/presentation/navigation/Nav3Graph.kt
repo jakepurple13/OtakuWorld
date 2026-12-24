@@ -14,7 +14,6 @@ import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.about.AboutLibrariesScreen
-import com.programmersbox.kmpuiviews.presentation.all.AllScreen
 import com.programmersbox.kmpuiviews.presentation.bookmarks.BookmarkScreen
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewScreen
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.DailyOverviewSettingsScreen
@@ -139,13 +138,6 @@ fun buildKmpGraph(): Module = module {
         metadata = navMotion(NavMotionKind.SlideUp)
     ) {
         IncognitoScreen()
-    }
-
-    navigation<Screen.AllScreen> {
-        val windowSize = LocalWindowSizeClass.current
-        AllScreen(
-            isHorizontal = windowSize.widthSizeClass == WindowWidthSizeClass.Expanded
-        )
     }
 
     navigation<Screen.BookmarkScreen> {

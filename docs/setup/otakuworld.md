@@ -19,7 +19,7 @@ empty, so the first thing to set up is an extension.
 3. Browse the catalog, pick a source, and tap **Install**.
 4. If the extension shows **untrusted**, tap **Trust**. Only trust extensions from repos you
    chose to add.
-5. Go to **Recent** or **All**. Content from that source shows up there.
+5. Go to **Browse**. Content from that source shows up there.
 
 === "Android"
 

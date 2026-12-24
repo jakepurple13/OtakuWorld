@@ -6,6 +6,9 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 ### Highlights
 
+- **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
+  searches it
+  ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
 - **Pick your AI model on Android.** Download **Qwen3** or **Qwen3 Light** in the app, use **Gemini
   Nano** if your phone has it, or add your own model file. Gemma is gone, because it was too heavy
   for most phones
@@ -21,8 +24,31 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 
 ### All Platforms
 
+#### New Features
+
+- **Browse:** the first tab is now called Browse. Tap the source name to switch between **Recent**
+  and **Popular** (**All** for sources without a popular list). The search button searches the
+  source you're on
+  ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
+- **Without extensions**, Browse on Android shows a grid of empty covers with a button to get
+  extensions, instead of only an icon and a button. MangaWorld and AnimeWorld also have a button to
+  add a repo link
+  ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
+
+#### Improvements
+
+- The first extension you install is now selected by itself, and removing the current source
+  switches to one that is still installed, preferring your device's language
+  ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
+- **Favorites is the default middle button** in the bottom bar. If yours was set to All, it is now
+  Favorites
+  ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
+
 #### Removed
 
+- The **All** screen. Its list and search are now in Browse. On Desktop, saved tabs that showed All
+  don't reopen
+  ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
 - The unreachable More info settings screen. Everything on it is already in About, Diagnostics,
   Developer, and Data
   ([#2807](https://github.com/jakepurple13/OtakuWorld/pull/2807))

@@ -81,6 +81,7 @@ fun M3CoverCard(
                 ComposableUtils.IMAGE_WIDTH,
                 ComposableUtils.IMAGE_HEIGHT
             )
+            .coverLanding()
             .tabTarget(
                 onOpen = onCardClick,
                 onMore = onLongPress?.let { { it(ComponentState.Pressed) } },

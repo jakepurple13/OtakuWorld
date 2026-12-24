@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Tab
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.navigation3.runtime.NavKey
@@ -93,6 +94,8 @@ object CoreTabKeyProvider : TabKeyProvider {
             imageUrl = runCatching { UrlEncoderUtil.decode(key.imageUrl) }.getOrDefault(key.imageUrl),
             icon = null,
         )
+
+        Screen.RecentScreen -> TabLabel(text = "Browse", imageUrl = null, icon = Icons.Default.Explore)
 
         NewTabRoute -> TabLabel(text = "New tab", imageUrl = null, icon = Icons.Default.Tab)
 

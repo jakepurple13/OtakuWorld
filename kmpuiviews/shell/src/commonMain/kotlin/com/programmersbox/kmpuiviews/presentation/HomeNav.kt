@@ -44,14 +44,13 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
-import androidx.compose.material.icons.filled.BrowseGallery
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
-import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
@@ -133,12 +132,11 @@ import org.jetbrains.compose.resources.StringResource
 import org.jetbrains.compose.resources.stringResource
 import org.koin.compose.koinInject
 import otakuworld.kmpuiviews.generated.resources.Res
-import otakuworld.kmpuiviews.generated.resources.all
+import otakuworld.kmpuiviews.generated.resources.browse
 import otakuworld.kmpuiviews.generated.resources.custom_lists_title
 import otakuworld.kmpuiviews.generated.resources.extensions
 import otakuworld.kmpuiviews.generated.resources.global_search
 import otakuworld.kmpuiviews.generated.resources.notifications
-import otakuworld.kmpuiviews.generated.resources.recent
 import otakuworld.kmpuiviews.generated.resources.settings
 import otakuworld.kmpuiviews.generated.resources.viewFavoritesMenu
 import kotlin.math.abs
@@ -177,7 +175,6 @@ fun HomeNav(
                     supabaseSync.start()
                 }
 
-                val showAllItem by settingsHandling.rememberShowAll()
                 val middleNavItem by settingsHandling.rememberMiddleNavigationAction()
                 val multipleActions by settingsHandling.rememberMiddleMultipleActions()
 
@@ -206,7 +203,6 @@ fun HomeNav(
                                 navActions = navigationActions,
                                 showNavBar = showNavBar,
                                 navType = navType,
-                                showAllItem = showAllItem,
                             )
 
                             //TODO: Look into the global states again for the navigation stuff
@@ -265,9 +261,9 @@ fun HomeNav(
                                     //LocalBottomAppBarScrollBehavior provides bottomAppBarScrollBehavior
                                 ) {
                                     // The rail ranks by its own item order; the bottom bar keeps the 3-slot pager ranks
-                                    val tabMotion = remember(navType, showAllItem) {
+                                    val tabMotion = remember(navType) {
                                         if (navType == NavigationBarType.Rail) {
-                                            TabMotion(TabAxis.Vertical, listTabOrder(railKeys(showAllItem)))
+                                            TabMotion(TabAxis.Vertical, listTabOrder(railKeys))
                                         } else {
                                             TabMotion(TabAxis.Horizontal, AndroidTabOrder)
                                         }
@@ -420,8 +416,8 @@ private fun HomeNavigationBar(
 
                 ScreenBottomItem(
                     screen = Screen.RecentScreen,
-                    icon = if (navActions.currentDestination(Screen.RecentScreen)) Icons.Default.History else Icons.Outlined.History,
-                    label = Res.string.recent
+                    icon = if (navActions.currentDestination(Screen.RecentScreen)) Icons.Default.Explore else Icons.Outlined.Explore,
+                    label = Res.string.browse
                 )
 
                 middleNavItem.ScreenBottomItem(
@@ -507,8 +503,8 @@ private fun BottomNav(
 
                     ScreenBottomItem(
                         screen = Screen.RecentScreen,
-                        icon = if (navActions.currentDestination(Screen.RecentScreen)) Icons.Default.History else Icons.Outlined.History,
-                        label = Res.string.recent
+                        icon = if (navActions.currentDestination(Screen.RecentScreen)) Icons.Default.Explore else Icons.Outlined.Explore,
+                        label = Res.string.browse
                     )
 
                     middleNavItem.ScreenBottomItem(
@@ -547,9 +543,8 @@ private fun BottomNav(
 }
 
 /** The keys [Rail] shows, top to bottom. Keep in step with its items. */
-private fun railKeys(showAllItem: Boolean): List<NavKey> = listOfNotNull(
+private val railKeys: List<NavKey> = listOf(
     Screen.RecentScreen,
-    Screen.AllScreen.takeIf { showAllItem },
     Screen.NotificationScreen,
     Screen.CustomListScreen,
     Screen.GlobalSearchScreen(),
@@ -564,7 +559,6 @@ private fun Rail(
     navActions: NavigationActions,
     showNavBar: Boolean,
     navType: NavigationBarType,
-    showAllItem: Boolean,
 ) {
     AnimatedVisibility(
         visible = showNavBar && navType == NavigationBarType.Rail,
@@ -584,20 +578,11 @@ private fun Rail(
                 .verticalScroll(rememberScrollState())
         ) {
             NavigationRailItem(
-                imageVector = Icons.Default.History,
-                label = stringResource(Res.string.recent),
+                imageVector = Icons.Default.Explore,
+                label = stringResource(Res.string.browse),
                 screen = Screen.RecentScreen,
                 navigationActions = navActions
             )
-
-            AnimatedVisibility(visible = showAllItem) {
-                NavigationRailItem(
-                    imageVector = Icons.Default.BrowseGallery,
-                    label = stringResource(Res.string.all),
-                    screen = Screen.AllScreen,
-                    navigationActions = navActions
-                )
-            }
 
             NavigationRailItem(
                 imageVector = Icons.Default.Notifications,

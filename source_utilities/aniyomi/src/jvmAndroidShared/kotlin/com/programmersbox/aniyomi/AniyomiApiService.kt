@@ -7,6 +7,7 @@ import com.programmersbox.kmpmodels.KmpConfigurableApiService
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpmodels.SecondList
 import eu.kanade.tachiyomi.animesource.AnimeCatalogueSource
 import eu.kanade.tachiyomi.animesource.model.Hoster
 import eu.kanade.tachiyomi.animesource.model.Hoster.Companion.toHosterList
@@ -28,6 +29,8 @@ open class AniyomiApiService(val source: AnimeCatalogueSource, val lib: Double) 
     override val canDownload: Boolean = true
     override val displayName: String = "${source.name} (${source.lang})"
     override val language: String = source.lang
+    // Without a latest list, recent() already serves the popular one.
+    override val secondList: SecondList = if (source.supportsLatest) SecondList.Popular else SecondList.SameAsRecent
 
     /** Lazy hosters handed out as placeholders, keyed by [HOSTER] in the storage extras. */
     private val lazyHosters = ConcurrentHashMap<String, Hoster>()

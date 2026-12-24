@@ -28,7 +28,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Notifications
-import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.UnfoldLess
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
@@ -207,7 +207,7 @@ private fun PreviewNavBar(
             .clip(shape)
             .background(container),
     ) {
-        Icon(Icons.Default.Schedule, null, tint = iconTint, modifier = Modifier.size(14.dp))
+        Icon(Icons.Default.Explore, null, tint = iconTint, modifier = Modifier.size(14.dp))
         Icon(Icons.Default.Favorite, null, tint = iconTint, modifier = Modifier.size(14.dp))
         Row(
             horizontalArrangement = Arrangement.SpaceEvenly,

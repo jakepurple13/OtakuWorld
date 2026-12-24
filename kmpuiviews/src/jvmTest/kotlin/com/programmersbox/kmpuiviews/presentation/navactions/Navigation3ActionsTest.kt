@@ -90,9 +90,9 @@ class Navigation3ActionsTest {
         val actions = Navigation3Actions()
         actions.interceptor = NavInterceptor { _, _ -> true }
 
-        actions.homeScreenNavigate(Screen.AllScreen)
+        actions.homeScreenNavigate(Screen.FavoriteScreen)
 
-        assertEquals(Screen.AllScreen, actions.navBackStack.topLevelKey)
+        assertEquals(Screen.FavoriteScreen, actions.navBackStack.topLevelKey)
     }
 
     @Test fun `startKeyIsRoot`() {

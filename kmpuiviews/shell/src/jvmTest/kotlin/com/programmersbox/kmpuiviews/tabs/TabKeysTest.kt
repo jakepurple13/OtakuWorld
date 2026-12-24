@@ -2,6 +2,7 @@ package com.programmersbox.kmpuiviews.tabs
 
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.MenuBook
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.kmpuiviews.motion.MotionSettingsRoute
@@ -105,7 +106,6 @@ class TabKeysTest {
     fun homeSectionsHaveNoKey() {
         listOf<NavKey>(
             Screen.RecentScreen,
-            Screen.AllScreen,
             Screen.FavoriteScreen,
             Screen.FavoriteScreen.Home,
             Screen.HistoryScreen,
@@ -129,9 +129,14 @@ class TabKeysTest {
 
     @Test
     fun unknownKeyFallsBackToClassNameLabel() {
-        val label = keys.labelOf(Screen.RecentScreen)
-        assertEquals("RecentScreen", label.text)
+        val label = keys.labelOf(Screen.HistoryScreen)
+        assertEquals("HistoryScreen", label.text)
         assertNull(label.imageUrl)
+    }
+
+    @Test
+    fun recentScreenIsLabeledBrowse() {
+        assertEquals(TabLabel("Browse", null, Icons.Default.Explore), keys.labelOf(Screen.RecentScreen))
     }
 
     @Test

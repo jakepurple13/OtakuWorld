@@ -18,9 +18,6 @@ sealed class Screen(val route: String) : NavKey {
     data object RecentScreen : Screen("recent")
 
     @Serializable
-    data object AllScreen : Screen("all")
-
-    @Serializable
     data object Settings : Screen("settings") {
 
         @Serializable

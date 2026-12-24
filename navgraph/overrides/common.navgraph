@@ -10,7 +10,6 @@ file HomeNav.kt -> @NavBar
 file MiddleNavAction.kt -> @NavBar
 file MultipleActions.kt -> @NavBar
 edge @NavBar -> RecentScreen : HomeNav.kt nav items
-edge @NavBar -> AllScreen : HomeNav.kt nav items
 edge @NavBar -> NotificationScreen : HomeNav.kt nav items
 edge @NavBar -> CustomListScreen : HomeNav.kt nav items
 edge @NavBar -> GlobalSearchScreen : HomeNav.kt nav items
@@ -21,7 +20,7 @@ file QuickActionsViewModel.kt -> @QuickActions
 
 # ---- Shared helpers: which screens call them ----
 # Item taps go through openIfNotIncognito().
-file BiometricUtils.kt -> RecentScreen, AllScreen, FavoriteScreen, HistoryScreen, NotificationScreen, NotificationScreen.CatchUp, GlobalSearchScreen, SourceSearchScreen, CustomListScreen.CustomListItem
+file BiometricUtils.kt -> RecentScreen, FavoriteScreen, HistoryScreen, NotificationScreen, NotificationScreen.CatchUp, GlobalSearchScreen, SourceSearchScreen, CustomListScreen.CustomListItem
 file NoSourcesInstalled.kt -> RecentScreen
 file SourceNotInstalledModal.kt -> FavoriteScreen, HistoryScreen, NotificationScreen, NotificationScreen.CatchUp
 # Links that the custom UriHandler can't open fall back to the in-app web view (details descriptions, about pages).

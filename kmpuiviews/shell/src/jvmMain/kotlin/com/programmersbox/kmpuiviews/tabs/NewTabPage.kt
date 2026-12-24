@@ -57,7 +57,7 @@ private data class NewTabSettings(
     val focusSearch: Boolean,
 )
 
-/** What "A new tab shows" picks: the new tab page, today's Recent screen, Continue reading only, or a blank page. */
+/** What "A new tab shows" picks: the new tab page, Home's Browse screen, Continue reading only, or a blank page. */
 @Composable
 fun NewTabPage(
     historyDao: HistoryDao = koinInject(),

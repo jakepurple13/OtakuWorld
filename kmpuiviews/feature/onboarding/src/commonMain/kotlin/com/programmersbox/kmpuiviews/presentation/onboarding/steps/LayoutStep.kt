@@ -32,7 +32,7 @@ import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.GridView
-import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Navigation
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.FilterChip
@@ -54,6 +54,7 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.programmersbox.datastore.GridChoice
 import com.programmersbox.datastore.MiddleNavigationAction
+import com.programmersbox.datastore.selectableMiddleActions
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.rememberFloatingNavigation
 import com.programmersbox.kmpuiviews.presentation.components.item
@@ -66,14 +67,8 @@ import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingTags
 import com.programmersbox.kmpuiviews.presentation.onboarding.frame.StepLayout
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.onboardingReducedMotion
 
-/** "Multiple" stays in Settings; the onboarding picker offers All (the default) and the four single destinations. */
-internal val middleOptions = listOf(
-    MiddleNavigationAction.All,
-    MiddleNavigationAction.Notifications,
-    MiddleNavigationAction.Lists,
-    MiddleNavigationAction.Favorites,
-    MiddleNavigationAction.Search,
-)
+/** "Multiple" stays in Settings; the onboarding picker offers the four single destinations, Favorites (the default) first. */
+internal val middleOptions = selectableMiddleActions - MiddleNavigationAction.Multiple
 
 private val gridOptions = listOf(
     GridChoice.FullAdaptive to "Full adaptive",
@@ -269,7 +264,7 @@ private fun MiniPreview(appName: String, grid: GridChoice, floating: Boolean, mi
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier.fillMaxSize(),
                 ) {
-                    Icon(Icons.Default.Home, null, Modifier.size(18.dp))
+                    Icon(Icons.Default.Explore, null, Modifier.size(18.dp))
                     AnimatedContent(
                         targetState = middle,
                         transitionSpec = {

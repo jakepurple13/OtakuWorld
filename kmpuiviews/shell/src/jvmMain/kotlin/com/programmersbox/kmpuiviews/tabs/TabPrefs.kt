@@ -233,7 +233,7 @@ internal val tabNavigationModule: Module = module {
     single<Navigation3Actions> {
         TabNavigation3Actions(
             Screen.RecentScreen,
-            railKeys = setOf(Screen.RecentScreen, Screen.AllScreen, Screen.FavoriteScreen, Screen.ExtensionListScreen),
+            railKeys = setOf(Screen.RecentScreen, Screen.FavoriteScreen, Screen.ExtensionListScreen),
         )
     } binds arrayOf(NavigationActions::class, Navigator::class)
 }

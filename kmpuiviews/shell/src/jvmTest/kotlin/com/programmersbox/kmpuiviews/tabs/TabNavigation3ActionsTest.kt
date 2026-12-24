@@ -111,7 +111,7 @@ class TabNavigation3ActionsTest {
         assertEquals(false, recent)
     }
 
-    private val railKeys = setOf(r, Screen.AllScreen, Screen.FavoriteScreen, Screen.ExtensionListScreen)
+    private val railKeys = setOf(r, Screen.FavoriteScreen, Screen.ExtensionListScreen)
 
     @Test
     fun freshHomeHighlightsRecent() = runComposeUiTest {
@@ -143,12 +143,12 @@ class TabNavigation3ActionsTest {
 
     @Test
     fun interceptedRailClickIsNotARailPage() = runComposeUiTest {
-        // All is in history but was not opened from the rail; an intercepted rail click must not make it one.
-        nav.navigate(Screen.AllScreen)
+        // Favorites is in history but was not opened from the rail; an intercepted rail click must not make it one.
+        nav.navigate(Screen.FavoriteScreen)
         nav.interceptor = NavInterceptor { _, _ -> true }
-        nav.homeScreenNavigate(Screen.AllScreen)
+        nav.homeScreenNavigate(Screen.FavoriteScreen)
         var x: Boolean? = null
-        setContent { x = nav.currentDestination(Screen.AllScreen) }
+        setContent { x = nav.currentDestination(Screen.FavoriteScreen) }
         waitForIdle()
         assertEquals(false, x)
     }

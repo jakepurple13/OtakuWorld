@@ -8,7 +8,7 @@ import com.programmersbox.kmpuiviews.utils.buildTips
 val sharedTips: List<Tip> = buildTips {
     tip(
         title = "Hold a cover",
-        description = "Opens quick options: favorite, add to lists or share. Works on Recent, All, Search, Favorites and Lists.",
+        description = "Opens quick options: favorite, add to lists or share. Works on Browse, Search, Favorites and Lists.",
         gesture = TipGesture.Hold,
         demo = { HoldCoverDemo(it) },
     )

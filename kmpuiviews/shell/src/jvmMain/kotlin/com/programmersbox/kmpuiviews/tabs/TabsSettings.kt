@@ -156,7 +156,7 @@ fun TabsSettingsPage() {
             "newTabShows", "A new tab shows", "What you see after ${mod}T or the + button.", Icons.Default.AddBox,
             listOf(
                 NewTabShows.Page to "New tab page",
-                NewTabShows.Recent to "Recent (like Home)",
+                NewTabShows.Recent to "Browse (like Home)",
                 NewTabShows.Continue to "Continue reading only",
                 NewTabShows.Blank to "Blank page",
             ),

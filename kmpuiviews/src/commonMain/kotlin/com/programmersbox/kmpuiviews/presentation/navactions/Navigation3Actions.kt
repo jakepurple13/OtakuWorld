@@ -91,10 +91,6 @@ open class Navigation3Actions(startKey: NavKey = Screen.RecentScreen) : Navigati
         push(Screen.OnboardingScreen)
     }
 
-    override fun all() {
-        push(Screen.AllScreen)
-    }
-
     override fun scanQrCode() {
         push(Screen.ScanQrCodeScreen)
     }

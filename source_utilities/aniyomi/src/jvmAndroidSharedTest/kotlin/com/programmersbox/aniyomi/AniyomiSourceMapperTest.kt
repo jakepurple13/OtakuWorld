@@ -2,6 +2,7 @@ package com.programmersbox.aniyomi
 
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpmodels.SecondList
 import eu.kanade.tachiyomi.animesource.model.Track
 import eu.kanade.tachiyomi.animesource.model.Video
 import kotlinx.coroutines.test.runTest
@@ -97,5 +98,11 @@ class AniyomiSourceMapperTest {
         assertEquals("application/x-mpegURL", mime("https://v/play?file=/a/master.M3U8&t=1"))
         assertEquals("application/x-mpegURL", mime("https://v/hls/index.m3u8/seg"))
         assertNull(mime("https://v/video.mp4"))
+    }
+
+    @Test
+    fun secondListIsPopularOnlyWhenRecentUsesLatest() {
+        assertEquals(SecondList.Popular, aniyomiApiService(FakeAnimeCatalogueSource(supportsLatest = true), 16.0).secondList)
+        assertEquals(SecondList.SameAsRecent, aniyomiApiService(FakeAnimeCatalogueSource(supportsLatest = false), 16.0).secondList)
     }
 }
