@@ -101,8 +101,8 @@ class RecentViewModel(
     /** The feed of [visibleList]. */
     val feed: SourceFeed get() = feedOf(visibleList)
 
-    /** False until the first source load has finished, so "nothing installed" isn't shown too early. */
-    var sourcesLoaded by mutableStateOf(sourceRepository.hasLoaded.value)
+    /** True once [sources] holds what the first finished load found, so "nothing installed" isn't shown too early. */
+    var sourcesLoaded by mutableStateOf(false)
         private set
 
     var searchText by mutableStateOf("")
@@ -121,13 +121,18 @@ class RecentViewModel(
 
     init {
         // Same order as the source chooser: extension order, then the user's language order within each extension
-        combine(
-            combineSources(sourceRepository, dao),
-            languageOrderState(sourceRepository, settings),
-        ) { list, languageOrder -> list.groupBy { it.packageName }.values.flatMap(languageOrder::sort) }
-            .onEach {
+        // Collected anew once loaded, so a list that comes with hasLoaded was read after the load, never before it
+        sourceRepository.hasLoaded
+            .flatMapLatest { hasLoaded ->
+                combine(
+                    combineSources(sourceRepository, dao),
+                    languageOrderState(sourceRepository, settings),
+                ) { list, languageOrder -> hasLoaded to list.groupBy { it.packageName }.values.flatMap(languageOrder::sort) }
+            }
+            .onEach { (hasLoaded, list) ->
                 sources.clear()
-                sources.addAll(it)
+                sources.addAll(list)
+                sourcesLoaded = hasLoaded
             }
             .launchIn(viewModelScope)
 
@@ -137,10 +142,6 @@ class RecentViewModel(
                 favoriteList.clear()
                 favoriteList.addAll(it)
             }
-            .launchIn(viewModelScope)
-
-        sourceRepository.hasLoaded
-            .onEach { sourcesLoaded = it }
             .launchIn(viewModelScope)
 
         // CurrentSourceRepository can still hold the last source for a moment after it is removed

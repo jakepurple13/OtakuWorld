@@ -40,6 +40,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -165,6 +166,63 @@ class RecentViewModelTest {
         awaitCondition { vm.sourcesLoaded }
     }
 
+    private fun RecentViewModel.content() = browseContent(sourcesLoaded, sources.isNotEmpty(), feed.items.isNotEmpty())
+
+    /** What Browse shows from now until [condition], looked at after each turn of the main thread. */
+    private suspend fun RecentViewModel.contentUntil(condition: () -> Boolean): Set<BrowseContent> {
+        val seen = mutableSetOf(content())
+        withTimeout(5_000) {
+            while (!condition()) {
+                yield()
+                seen += content()
+            }
+        }
+        return seen
+    }
+
+    @Test
+    fun installedSourcesNeverLookEmptyWhenLoadedBeforehand() = onMain {
+        sourceRepository.setSources(listOf(KmpSourceInformation(FakeApiService("A"), "A", null, "A")))
+        val vm = viewModel()
+
+        assertEquals(setOf(BrowseContent.Loading), vm.contentUntil { vm.sourcesLoaded && vm.sources.isNotEmpty() })
+    }
+
+    @Test
+    fun installedSourcesNeverLookEmptyWhenLoadedLater() = onMain {
+        val early = KmpSourceInformation(FakeApiService("Early"), "Early", null, "Early")
+        sourceRepository.addSource(early)
+        val vm = viewModel()
+        awaitCondition { vm.sources.isNotEmpty() }
+        // From here the ViewModel holds an empty list from before the load
+        sourceRepository.removeSource(early)
+        awaitCondition { vm.sources.isEmpty() }
+        assertEquals(BrowseContent.Loading, vm.content())
+
+        sourceRepository.setSources(listOf(KmpSourceInformation(FakeApiService("A"), "A", null, "A")))
+
+        assertEquals(setOf(BrowseContent.Loading), vm.contentUntil { vm.sourcesLoaded && vm.sources.isNotEmpty() })
+    }
+
+    @Test
+    fun onlyASourceThatDoesNotWorkIsEmpty() = onMain {
+        val untrusted = object : KmpApiService by FakeApiService("A") {
+            override val notWorking = true
+        }
+        sourceRepository.setSources(listOf(KmpSourceInformation(untrusted, "A", null, "A")))
+        val vm = viewModel()
+
+        awaitCondition { vm.content() == BrowseContent.Empty }
+    }
+
+    @Test
+    fun aLoadThatFindsNothingIsEmpty() = onMain {
+        sourceRepository.setSources(emptyList())
+        val vm = viewModel()
+
+        awaitCondition { vm.content() == BrowseContent.Empty }
+    }
+
     @Test
     fun secondListLoadsOnFirstOpenOnly() = onMain {
         val a = source("A")
@@ -266,13 +324,12 @@ class RecentViewModelTest {
 
         // CurrentSourceRepository still holds the removed source
         sourceRepository.setSources(emptyList())
-        awaitCondition { vm.currentSource == null }
+        awaitCondition { vm.currentSource == null && vm.sourcesLoaded }
 
         assertTrue(vm.feed.items.isEmpty())
         assertFalse(vm.feed.isRefreshing)
         assertNull(vm.secondList)
         assertEquals("", vm.searchText)
-        assertTrue(vm.sourcesLoaded)
     }
 
     // The ViewModel also retries when the network status arrives, so the number of failed loads is not fixed

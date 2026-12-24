@@ -33,7 +33,7 @@ class ExtensionListViewModel(
     private val sourceRepository: SourceRepository,
     private val sourceLoader: SourceLoader,
     otakuWorldCatalog: OtakuWorldCatalog,
-    settingsHandling: NewSettingsHandling,
+    private val settingsHandling: NewSettingsHandling,
     val downloadAndInstaller: DownloadAndInstaller,
     private val downloadStateRepository: DownloadStateInterface,
     private val extensionShareHandler: ExtensionShareHandler,
@@ -180,6 +180,14 @@ class ExtensionListViewModel(
                 sourceLoader.blockingLoad()
             }
         }
+    }
+
+    fun addCustomUrl(url: String) {
+        viewModelScope.launch { settingsHandling.addCustomUrl(url) }
+    }
+
+    fun removeCustomUrl(url: String) {
+        viewModelScope.launch { settingsHandling.removeCustomUrl(url) }
     }
 
     fun refreshExtensions() {

@@ -63,6 +63,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.CustomRepo
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.supportsCustomRepos
 import com.programmersbox.kmpuiviews.presentation.settings.utils.showSourceChooser
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalSourcesRepository
 import com.programmersbox.kmpuiviews.utils.composables.InfiniteListHandler
 import com.programmersbox.kmpuiviews.utils.rememberBiometricOpening
 import dev.chrisbanes.haze.HazeProgressive
@@ -87,7 +88,6 @@ private const val NO_SOURCE_PAGE = -1
 fun RecentView(
     viewModel: RecentViewModel = koinViewModel(),
 ) {
-    RegisterPageRefresh(viewModel.feed.isRefreshing, viewModel.feed::reset)
     val info = koinInject<KmpGenericInfo>()
     val settingsHandling: NewSettingsHandling = koinInject()
     val dataStoreHandling = koinInject<DataStoreHandling>()
@@ -136,6 +136,7 @@ fun RecentView(
         hasItems = viewModel.feed.items.isNotEmpty(),
     )
     val isEmpty = content == BrowseContent.Empty
+    if (!isEmpty) RegisterPageRefresh(viewModel.feed.isRefreshing, viewModel.feed::reset)
 
     var optionsSheet by optionsKmpSheet()
 
@@ -240,13 +241,14 @@ fun RecentView(
             BrowseContentSwitcher(
                 content = content,
                 empty = {
+                    val installed by LocalSourcesRepository.current.sources.collectAsStateWithLifecycle()
                     NoSourcesInstalled(
                         title = stringResource(
                             if (info.sourceType == "anime") Res.string.browse_empty_title_watch
                             else Res.string.browse_empty_title_read
                         ),
                         onGetExtensions = navActions::extensionList,
-                        onAddRepo = { showCustomRepos = true }.takeIf { supportsCustomRepos(nativeCatalogs, sourceList) },
+                        onAddRepo = { showCustomRepos = true }.takeIf { supportsCustomRepos(nativeCatalogs, installed) },
                         contentPadding = p,
                         modifier = Modifier.fillMaxSize(),
                     )

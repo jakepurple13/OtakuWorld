@@ -36,8 +36,8 @@ fun CustomReposSheetHost(
         statuses = viewModel.customRepos.statuses,
         catalogNames = viewModel.customCatalogs.map { it.name },
         installedPackages = viewModel.installedPackages,
-        onAdd = { scope.launch { settingsHandling.addCustomUrl(it) } },
-        onRemove = { scope.launch { settingsHandling.removeCustomUrl(it) } },
+        onAdd = viewModel::addCustomUrl,
+        onRemove = viewModel::removeCustomUrl,
         onRecheck = viewModel.customRepos::recheck,
         onRecheckAll = viewModel.customRepos::recheckAll,
         onBrowse = {
