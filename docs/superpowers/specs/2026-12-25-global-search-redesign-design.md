@@ -76,7 +76,7 @@ Closing the languages sheet searches again only if the set of sources to search 
 - The query is normalized the same way. Candidates rank by: equal to the query; starts with the query; contains the query as whole words and is on two or more sources. Anything else is not a candidate.
 - Ties go to the title on the most sources, then to the one that arrived first.
 - With no candidate there is no card.
-- The card may change only while sources are answering. It freezes when the last source has answered; a retry may change it again, unless the user touched the list. When the user touches or scrolls the results, also after the search has finished, the current card, or the absence of one, is kept until the next search. New sources are then added at the end of its buttons only, so the first button, the cover and what a tap opens never change under the finger. A favorite source that answers late gets its heart in place, and so does a copy that becomes a favorite after the search has finished: it does not move to the front.
+- The card may change only while sources are answering. It freezes when the last source has answered; a retry may change it again, unless the user touched the list. When the user touches or scrolls the results, also after the search has finished, the current card is kept until the next search. If there is no card, that is kept too, but only until the next search or retry: tapping Retry is itself a touch, and the retried source may be the one with the exact title. New sources are then added at the end of its buttons only, so the first button, the cover and what a tap opens never change under the finger. A favorite source that answers late gets its heart in place, and so does a copy that becomes a favorite after the search has finished: it does not move to the front.
 - Source buttons: a source where this title is a favorite comes first with a heart, then the order of answering. Three are shown, then "N more", which expands in place. A tap opens that source's Details. Tapping the cover does the same as the first button. Long press on the cover opens the options sheet. The cover art is the first button's.
 - If one source returns the same title twice, its first result is used on the card, and only that result is left out of the row.
 
@@ -86,7 +86,7 @@ Shown when the result's URL is in favorites. It updates live.
 
 ### Retry
 
-Retry searches only the chosen sources. Their segments return to searching, and a source that now has results joins the end of the rows. It keeps the card if the user touched the list; otherwise the card may change until the retry has finished. A new search cancels pending retries.
+Retry searches only the chosen sources. Their segments return to searching, and a source that now has results joins the end of the rows. It keeps a card if the user touched the list; otherwise the card may change, or appear, until the retry has finished. A new search cancels pending retries.
 
 ### Wide windows
 

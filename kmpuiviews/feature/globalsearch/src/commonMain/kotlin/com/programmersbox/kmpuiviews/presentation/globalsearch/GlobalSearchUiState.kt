@@ -25,6 +25,8 @@ data class SearchRun(
     val answered: List<String>,
     val waitingForSources: Boolean = false,
     val waitingForNetwork: Boolean = false,
+    /** Another one for every search, but not for a retry. */
+    val generation: Int = 0,
 )
 
 sealed interface GlobalSearchUiState {
@@ -40,6 +42,8 @@ sealed interface GlobalSearchUiState {
         val rows: List<ResultRow>,
         val resultCount: Int,
         val finished: Boolean,
+        /** [SearchRun.generation]. What the list remembers for one search must not return in the next. */
+        val generation: Int,
     ) : GlobalSearchUiState
 }
 
@@ -82,5 +86,5 @@ internal fun globalSearchUiState(
         if (covers.isEmpty()) null else ResultRow(source, covers, items.size)
     }
 
-    return GlobalSearchUiState.Results(run.query, run.sources, card, rows, resultCount, finished)
+    return GlobalSearchUiState.Results(run.query, run.sources, card, rows, resultCount, finished, run.generation)
 }

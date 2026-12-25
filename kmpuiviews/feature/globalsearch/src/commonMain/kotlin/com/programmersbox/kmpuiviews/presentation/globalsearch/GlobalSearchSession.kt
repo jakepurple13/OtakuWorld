@@ -52,7 +52,7 @@ class GlobalSearchSession(
     private data class Search(
         val scope: CoroutineScope,
         val run: SearchRun,
-        /** Set by [hold]. Lasts until the next search. */
+        /** Set by [hold]. Lasts until the next search, or if it holds no card, until a retry. */
         val hold: CardHold? = null,
         /** Set when the last source answers, so nothing moves afterwards. A retry lifts it. */
         val frozen: CardHold? = null,
@@ -109,7 +109,7 @@ class GlobalSearchSession(
         }
     }
 
-    /** Searches the failed sources among [keys] again. */
+    /** Searches the failed sources among [keys] again. A card that [hold] keeps stays, but its absence does not. */
     fun retry(keys: Set<String>) {
         val search = current.value ?: return
         val retried = search.run.sources.filter { it.key in keys && it.outcome == SourceOutcome.Failed }
@@ -120,7 +120,8 @@ class GlobalSearchSession(
                 sources = it.run.sources.map { s -> if (s.key in retriedKeys) s.copy(outcome = SourceOutcome.Searching) else s },
                 answered = it.run.answered - retriedKeys,
             )
-            it.copy(run = run, frozen = null)
+            // The tap on Retry was itself a touch, and must not keep the retried source from bringing up a card
+            it.copy(run = run, hold = it.hold?.takeIf { hold -> hold.key != null }, frozen = null)
         }
         search.scope.launch { searchAll(search.scope, search.run.query, retried) }
     }
@@ -128,7 +129,10 @@ class GlobalSearchSession(
     /** Searches every failed source again, also one that is no longer among the sources to search. */
     fun retryAll() = retry(current.value?.run?.sources.orEmpty().map { it.key }.toSet())
 
-    /** Keeps the card on screen, or its absence, until the next search, through retries too. Ignored until something was found. */
+    /**
+     * Keeps the card on screen until the next search, through retries too. With no card, keeps it that way until the next
+     * search or [retry]. Ignored until something was found.
+     */
     fun hold() {
         val shown = state.value as? GlobalSearchUiState.Results ?: return
         current.update { search ->
@@ -148,7 +152,14 @@ class GlobalSearchSession(
     private fun start(query: String, waitForNetwork: Boolean = true) {
         val searchScope = scope + SupervisorJob(scope.coroutineContext.job)
         val previous = current.getAndUpdate {
-            Search(searchScope, SearchRun(query, sources = emptyList(), answered = emptyList(), waitingForSources = true))
+            val run = SearchRun(
+                query = query,
+                sources = emptyList(),
+                answered = emptyList(),
+                waitingForSources = true,
+                generation = (it?.run?.generation ?: 0) + 1,
+            )
+            Search(searchScope, run)
         }
         previous?.scope?.cancel()
         searchScope.launch {

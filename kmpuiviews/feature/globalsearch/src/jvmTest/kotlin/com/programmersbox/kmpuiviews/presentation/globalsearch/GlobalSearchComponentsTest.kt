@@ -107,6 +107,7 @@ class GlobalSearchComponentsTest {
         rows = emptyList(),
         resultCount = sources.sumOf { (it.outcome as? SourceOutcome.Found)?.items?.size ?: 0 },
         finished = finished,
+        generation = 1,
     )
 
     private fun card(copies: Int, title: String = "Moonlit Courier") =
@@ -451,13 +452,6 @@ class GlobalSearchComponentsTest {
         assertEquals(listOf(covers[1]), held)
         onNode(hasText("Moonless") and hasContentDescription("In your favorites")).assertExists()
         assertEquals(1, onAllNodesWithContentDescription("In your favorites").fetchSemanticsNodes().size)
-    }
-
-    @Test
-    fun rowSurvivesTheSameResultTwice() = runComposeUiTest {
-        val twice = item("a", "Moonless")
-        show { SourceRow(ResultRow(source("a"), listOf(twice, twice), total = 2), emptySet(), {}, {}, {}) }
-        assertEquals(1, onAllNodesWithText("Moonless").fetchSemanticsNodes().size)
     }
 
     // Placeholders and notes

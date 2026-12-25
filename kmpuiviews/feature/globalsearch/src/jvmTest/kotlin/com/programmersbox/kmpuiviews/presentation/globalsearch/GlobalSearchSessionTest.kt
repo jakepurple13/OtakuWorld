@@ -529,6 +529,19 @@ class GlobalSearchSessionTest {
     }
 
     @Test
+    fun retryEndsTheHoldOnTheAbsenceOfACard() = runTest {
+        val env = env(a, b)
+        env.submit()
+        a.answer("Other")
+        b.fail()
+        assertNull(env.results { it.finished }.card)
+        env.session.hold()
+        env.session.retry(setOf(b.key))
+        b.answer("One Piece")
+        assertEquals("One Piece", env.results { it.finished && it.outcome(b) is SourceOutcome.Found }.card?.title)
+    }
+
+    @Test
     fun holdDuringARetry() = runTest {
         val env = env(a, b)
         env.submit()

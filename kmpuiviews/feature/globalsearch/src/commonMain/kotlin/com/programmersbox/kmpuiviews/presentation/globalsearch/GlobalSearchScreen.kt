@@ -47,6 +47,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -108,7 +109,6 @@ import otakuworld.kmpuiviews.generated.resources.global_search
 import otakuworld.kmpuiviews.generated.resources.gs_no_sources
 
 private const val MAX_WAITING_ROWS = 3
-private const val MAX_SINGLE_FAILED_NOTES = 3
 
 /** Searches every source, with the best match above a row of results for each source. */
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalComposeUiApi::class)
@@ -314,20 +314,23 @@ private fun LazyListScope.resultItems(
                 if (shown.card == null) {
                     BestMatchPlaceholder(coverWidth = cardCoverWidth)
                 } else {
-                    BestMatchCard(
-                        card = shown.card,
-                        favoriteUrls = favoriteUrls,
-                        sourceLabel = { copy -> shown.labelOf(copy) },
-                        onOpen = onOpen,
-                        onLongPress = onLongPress,
-                        coverWidth = cardCoverWidth,
-                    )
+                    // Not in the item's key, which would end the animation from one search to the next
+                    key(shown.generation) {
+                        BestMatchCard(
+                            card = shown.card,
+                            favoriteUrls = favoriteUrls,
+                            sourceLabel = { copy -> shown.labelOf(copy) },
+                            onOpen = onOpen,
+                            onLongPress = onLongPress,
+                            coverWidth = cardCoverWidth,
+                        )
+                    }
                 }
             }
         }
     }
 
-    items(state.rows, key = { "row_${it.source.key}" }, contentType = { "row" }) { row ->
+    items(state.rows, key = { "row_${state.generation}_${it.source.key}" }, contentType = { "row" }) { row ->
         SourceRow(
             row = row,
             favoriteUrls = favoriteUrls,
@@ -351,7 +354,7 @@ private fun LazyListScope.resultItems(
     }
 
     val failed = state.sources.filter { it.outcome == SourceOutcome.Failed }
-    if (failed.size > MAX_SINGLE_FAILED_NOTES) {
+    if (failed.size > MAX_FAILED_NOTES) {
         item(key = "failed") { FailedNote(failed, state.sources, onRetry, Modifier.animateItem()) }
     } else {
         items(failed, key = { "failed_${it.key}" }, contentType = { "failed" }) {

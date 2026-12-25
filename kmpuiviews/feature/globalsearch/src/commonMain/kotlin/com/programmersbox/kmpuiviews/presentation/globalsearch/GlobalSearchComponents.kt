@@ -52,7 +52,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -128,7 +127,9 @@ import otakuworld.kmpuiviews.generated.resources.source_search_retry
 
 private const val MAX_SEGMENTS = 20
 private const val CARD_BUTTONS = 3
-private const val MAX_FAILED_NOTES = 3
+
+/** With more, one note stands for all of them. */
+internal const val MAX_FAILED_NOTES = 3
 private const val MAX_NO_MATCH_NAMES = 8
 
 /** More than any window shows at once; the lazy row composes only those that fit. */
@@ -592,8 +593,6 @@ internal fun SourceRow(
     coverWidth: Dp = 104.dp,
 ) {
     val countDescription = pluralStringResource(Res.plurals.gs_results, row.total, row.total)
-    // Sources can return one result twice; keys and shared elements must be unique
-    val covers = remember(row.covers) { row.covers.distinctBy { it.url } }
     Column(modifier.fillMaxWidth()) {
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -619,7 +618,7 @@ internal fun SourceRow(
             horizontalArrangement = Arrangement.spacedBy(10.dp),
             modifier = Modifier.padding(bottom = 4.dp),
         ) {
-            items(covers, key = { it.url }, contentType = { "cover" }) { item ->
+            items(row.covers, key = { it.url }, contentType = { "cover" }) { item ->
                 ResultCover(
                     item = item,
                     favorite = item.url in favoriteUrls,

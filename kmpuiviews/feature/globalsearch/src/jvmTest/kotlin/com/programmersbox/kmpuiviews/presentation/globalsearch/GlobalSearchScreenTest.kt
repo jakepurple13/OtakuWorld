@@ -22,7 +22,9 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertWidthIsEqualTo
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -361,6 +363,63 @@ class GlobalSearchScreenTest {
         it.run { pressBack() }
 
         awaitText("s7 Display").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNewSearchShowsTheFirstCoversAgain() = runScreenTest {
+        it.install("a")
+        it.answer("a", *Array(12) { index -> "Garden $index" })
+        it.run { show("moon") }
+        awaitText("12 results from 1 source")
+        val row = hasScrollToIndexAction() and hasAnyAncestor(hasScrollToIndexAction())
+        onNode(row).performScrollToNode(hasText("Garden 11"))
+        waitForIdle()
+        onNodeWithText("Garden 0").assertDoesNotExist()
+
+        // Only typing keeps the place
+        field.performTextReplacement("garden of")
+        awaitText("Search for “garden of”")
+        it.run { pressBack() }
+        awaitText("Garden 11").assertIsDisplayed()
+
+        field.performTextReplacement("garden of")
+        awaitText("Search for “garden of”").performClick()
+        awaitText("12 results from 1 source")
+        awaitText("Garden 0").assertIsDisplayed()
+    }
+
+    @Test
+    fun aNewSearchShowsTheCardWithFewButtonsAgain() = runScreenTest {
+        val names = List(5) { index -> "s$index" }.toTypedArray()
+        it.install(*names)
+        names.forEach { name -> it.answer(name, "Moon") }
+        it.run { show("moon") }
+        awaitText("2 more").performClick()
+        awaitText("Show less")
+
+        field.performTextReplacement("moo")
+        awaitText("Search for “moo”").performClick()
+
+        awaitText("5 results from 5 sources")
+        awaitText("2 more").assertIsDisplayed()
+    }
+
+    @Test
+    fun retryCanBringUpACardWhereThereWasNone() = runScreenTest {
+        it.install("a", "b")
+        it.answer("a", "Garden")
+        it.fail("b")
+        it.run { show("moon") }
+        awaitText("1 result from 1 source")
+        onNodeWithText("Best match").assertDoesNotExist()
+
+        it.reset("b")
+        // A real tap, so the list sees the touch first
+        onNodeWithText("Retry").performTouchInput { click() }
+        it.answer("b", "Moon")
+
+        awaitText("2 results from 2 sources")
+        awaitText("Best match").assertIsDisplayed()
     }
 
     @OptIn(ExperimentalSharedTransitionApi::class)
