@@ -30,6 +30,8 @@ kotlin {
             dependencies {
                 implementation(commonLibs.koin.test)
                 implementation(commonLibs.cmp.ui.test)
+                implementation(commonLibs.cmp.navigationevent.compose)
+                implementation(commonLibs.material3.window.size)
                 implementation(compose.desktop.currentOs)
             }
         }
