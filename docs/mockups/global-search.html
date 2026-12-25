@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Global search proposals</title>
+<meta name="claude:search" content="Interactive mockups of a manga app's global search screen. Compares today's screen with four redesigns, A to D, in a working phone or wide window frame. Type a search, watch sources answer, retry a failed source, open a cover, and slow the motion down. Also called a UI proposal, prototype or design comparison.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;800&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1115);--ink:light-dark(#15181f,#e8eaf0);--mut:light-dark(#555b69,#a7adbb);--line:light-dark(#d9dce4,#2c313c);
+--field:light-dark(#1f4fbf,#17346f);
+--s:light-dark(#faf9fd,#121317);--s1:light-dark(#efedf4,#1e2025);--s2:light-dark(#e4e2ea,#2a2c32);--on:light-dark(#1a1b20,#e4e2e9);--onv:light-dark(#4b4d57,#c0c2cd);
+--p:light-dark(#2456c7,#b0c6ff);--onp:light-dark(#fff,#05296f);--pc:light-dark(#dbe2ff,#24438f);--onpc:light-dark(#0a2a6e,#dbe2ff);
+--tc:light-dark(#ffd9e6,#66304a);--ontc:light-dark(#5b1f3b,#ffd9e6);--err:light-dark(#ba1a1a,#ffb4ab);--ec:light-dark(#ffdad6,#6e1410);--onec:light-dark(#5c0a06,#ffdad6)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Roboto,system-ui,sans-serif;overflow-x:clip}
+button,input{font:inherit;color:inherit}button{border:0;background:none;cursor:pointer;padding:0;text-align:inherit}
+:focus-visible{outline:3px solid var(--p);outline-offset:2px}
+.wrap{max-width:1240px;margin:auto;padding-inline:max(16px,4vw)}
+header{background:var(--field);color:#fff;padding-block:28px 0}
+h1{font-size:clamp(30px,4.5vw,44px);line-height:1.05;margin:0 0 8px;font-weight:800}
+header p{margin:0 0 20px;max-width:64ch}
+.tabs{display:flex;gap:4px;overflow-x:auto}
+.tabs button{flex:none;min-height:52px;padding:8px 18px;border-radius:14px 14px 0 0;color:#fff;font-weight:500}
+.tabs button[aria-pressed=true]{background:var(--bg);color:var(--ink)}
+.tabs :focus-visible{outline-color:#fff;outline-offset:-4px}
+.bar{display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center;padding-block:16px}
+.grp{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.grp>span{color:var(--mut);font-size:14px}
+.grp button{min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:22px;font-size:15px}
+.grp button[aria-pressed=true]{background:var(--pc);color:var(--onpc);border-color:transparent}
+.grp .go{background:var(--p);color:var(--onp);border-color:transparent;font-weight:500}
+.stage{display:grid;grid-template-columns:372px 372px minmax(0,1fr);gap:32px;align-items:start;padding-bottom:48px}
+.stage.wide{grid-template-columns:minmax(0,1fr)}.stage.wide .old{display:none}
+figure{margin:0;width:min(372px,100%)}.wide figure{width:100%}
+figcaption{font-size:14px;color:var(--mut);padding:0 6px 8px}
+.phone{height:760px;border:6px solid light-dark(#20232b,#3a3f4b);border-radius:40px;overflow:hidden;background:var(--s)}
+.wide .phone{height:680px;border-radius:18px}
+.scr{container-type:inline-size;height:100%;position:relative;display:flex;flex-direction:column;color:var(--on);font-size:14px;line-height:1.35;overflow:hidden}
+.top{display:flex;align-items:center;gap:4px;padding:16px 12px 8px 6px;flex:none}
+.ib{width:44px;height:44px;display:grid;place-items:center;border-radius:50%;flex:none;color:var(--onv)}
+svg.i{width:24px;height:24px;fill:currentColor;flex:none;display:block}svg.i.s{width:18px;height:18px}
+.field{flex:1;display:flex;align-items:center;background:var(--s2);border-radius:28px;height:52px;padding-left:16px;gap:8px}
+.field input{flex:1;border:0;background:none;outline:0;font-size:16px;height:100%}.field:focus-within{outline:2px solid var(--p)}
+.body{flex:1;overflow-y:auto;overflow-x:hidden;padding:4px 0 96px;position:relative;scrollbar-width:thin}
+.nav{position:absolute;bottom:14px;left:50%;translate:-50%;display:flex;gap:4px;background:var(--s2);border-radius:32px;padding:6px;box-shadow:0 4px 14px #0004}
+.nav span{width:54px;height:42px;display:grid;place-items:center;border-radius:22px;color:var(--onv)}.nav .on{background:var(--pc);color:var(--onpc)}
+.it{position:relative}
+.badge{background:var(--tc);color:var(--ontc);border-radius:6px;padding:1px 6px;font-size:12px;flex:none}
+.pad{padding:0 16px}
+.chip{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:10px;border:1px solid var(--s2);white-space:nowrap;font-weight:500;flex:none}
+.chip.on{background:var(--pc);color:var(--onpc);border-color:transparent}
+.btn{min-height:40px;padding:0 18px;border-radius:20px;background:var(--p);color:var(--onp);font-weight:500;display:inline-flex;align-items:center;gap:8px}
+.btn.t{background:var(--pc);color:var(--onpc)}
+/* status */
+.stat{display:flex;align-items:center;gap:8px;padding:4px 16px 8px}.stat button.sum{flex:1;min-height:44px}
+.stat b{font-weight:500}.segs{display:flex;gap:3px;margin-top:6px}
+.segs i{flex:1;height:6px;border-radius:3px;background:var(--s2);transition:background calc(.3s*var(--k,1))}
+.segs .ok{background:var(--p)}.segs .empty{background:var(--onv);opacity:.45}.segs .fail{background:var(--err)}.segs .wait{animation:pulse calc(1.1s*var(--k,1)) infinite alternate}
+@keyframes pulse{to{opacity:.35}}
+.panel{margin:0 12px 10px;background:var(--s1);border-radius:20px;padding:8px 16px}
+.panel div{display:flex;gap:8px;align-items:center;min-height:36px}.panel .r{margin-left:auto;color:var(--onv)}
+/* covers */
+.cv{aspect-ratio:2/3;border-radius:14px;overflow:hidden;display:block;background:var(--s2);position:relative}
+.cv svg.a{width:100%;height:100%;display:block}
+.cv .lib,.libtag{position:absolute;top:6px;left:6px;width:26px;height:26px;border-radius:50%;background:var(--p);color:var(--onp);display:grid;place-items:center}
+.row{display:flex;gap:10px;overflow-x:auto;padding:0 16px 4px;scrollbar-width:none}.row>*{width:104px;flex:none}
+.it>button[data-t]:not(.hc):not(.ti *){width:100%}.cap{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:13px;margin-top:6px;min-height:2.7em}
+.sh{display:flex;align-items:center;gap:8px;width:100%;min-height:48px;padding:0 10px 0 16px;font-size:16px;font-weight:500}.sh .n{margin-left:auto;color:var(--onv);font-weight:400;font-size:14px;display:flex;align-items:center}
+.sk{background:linear-gradient(100deg,var(--s1) 35%,var(--s2) 50%,var(--s1) 65%) 0/300% 100%;animation:shim calc(1.4s*var(--k,1)) linear infinite}
+@keyframes shim{from{background-position:100% 0}to{background-position:0 0}}
+.note{margin:12px 16px 0;padding:12px 14px;border-radius:18px;background:var(--s1);display:flex;align-items:center;gap:12px}.note.e{background:var(--ec);color:var(--onec)}.note>span{flex:1}
+.note button{min-height:40px;font-weight:700;padding:0 6px}
+/* idle */
+.h{font-size:14px;font-weight:500;color:var(--onv);padding:12px 16px 6px}
+.hist{margin:0 12px 2px;background:var(--s1);border-radius:6px;display:flex;align-items:center}.hist.f{border-radius:20px 20px 6px 6px}.hist.l{border-radius:6px 6px 20px 20px}.hist.f.l{border-radius:20px}
+.hist .q{flex:1;display:flex;gap:14px;align-items:center;min-height:54px;padding-left:16px;font-size:16px}
+.mid{text-align:center;padding:72px 28px 0;display:grid;justify-items:center;gap:10px}.mid svg.i{width:52px;height:52px;color:var(--p)}.mid b{font-size:20px;font-weight:500;overflow-wrap:anywhere}.mid p{margin:0 0 8px;color:var(--onv);font-size:15px}
+.acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:center}
+/* today */
+.old .body{padding-top:8px}.tcard{background:var(--s1);border-radius:12px;margin-bottom:2px;padding-bottom:4px}
+.thead{display:flex;align-items:center;gap:8px;padding-left:4px;width:100%;min-height:48px;font-size:16px}.thead .n{margin-left:auto;display:flex;padding-right:10px}
+.tcard .row{gap:4px;padding:0 4px}.tcard .row>*{width:132px}.tcard .row>*:nth-child(3){width:78px}.tcard .cv{height:198px;width:100%;aspect-ratio:auto}.tt{position:absolute;inset:0;display:flex;align-items:end;justify-content:center;text-align:center;color:#fff;font-size:16px;padding:4px;background:linear-gradient(transparent 25%,#000)}
+.spin{width:44px;height:44px;border-radius:50%;border:4px solid var(--p);border-right-color:transparent;margin:10px auto;animation:sp calc(1s*var(--k,1)) linear infinite}@keyframes sp{to{rotate:1turn}}
+/* B */
+.lin{height:4px;border-radius:2px;background:var(--s2);margin:0 16px 8px;overflow:hidden}.lin i{display:block;height:100%;background:var(--p);transition:width calc(.35s*var(--k,1))}
+.blist{display:grid;gap:8px;padding:0 12px}
+.ti{background:var(--s1);border-radius:20px;overflow:hidden}.ti>.m{display:flex;gap:14px;padding:10px;width:100%;align-items:center}
+.ti .cv{width:66px;flex:none;border-radius:12px}.ti .x{flex:1}.ti b{font-size:16px;font-weight:500;display:block}.ti small{font-size:13px;color:var(--onv);display:block;margin-top:3px}
+.cnt{background:var(--pc);color:var(--onpc);border-radius:16px;min-width:36px;height:32px;display:grid;place-items:center;font-weight:700;flex:none}
+.inl{color:var(--p)!important;display:flex!important;align-items:center;gap:4px;font-weight:500}
+.srcs{padding:0 10px 10px;display:grid;gap:2px}.srcs button{display:flex;align-items:center;gap:8px;min-height:46px;padding:0 10px 0 14px;background:var(--s);border-radius:6px;font-size:15px}.srcs button:first-child{border-radius:14px 14px 6px 6px}.srcs button:last-child{border-radius:6px 6px 14px 14px}.srcs button:only-child{border-radius:14px}.srcs svg{margin-left:auto}
+/* C */
+.cwrap{display:flex;flex-direction:column;flex:1;min-height:0}
+.rail{display:flex;gap:8px;overflow-x:auto;padding:2px 12px 10px;flex:none;scrollbar-width:none}
+.rail .chip{min-height:44px;border-radius:14px}.rail .chip .c{color:var(--onv);font-weight:400}.rail .on .c{color:inherit}
+.dot{width:12px;height:12px;border-radius:50%;border:2px solid var(--onv);border-right-color:transparent;animation:sp calc(.9s*var(--k,1)) linear infinite}
+.rail .bad{color:var(--err)}.rail .none{opacity:.55}
+.grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px 10px;padding:0 12px}.grid .full{grid-column:1/-1}
+.from{display:flex;align-items:center;gap:4px;font-size:12px;color:var(--onv)}
+/* D */
+.hero{margin:0 12px 8px;background:var(--pc);color:var(--onpc);border-radius:28px;padding:14px;display:flex;gap:16px;align-items:center}
+.hero .cv{width:122px;flex:none;border-radius:18px}.hero .x{flex:1}.hero h3{margin:2px 0 6px;font-size:22px;line-height:1.15;font-weight:700}.hero p{margin:0 0 10px}
+.hs{display:flex;flex-wrap:wrap;gap:6px}.hs button{min-height:36px;padding:0 12px;border-radius:18px;background:var(--s);color:var(--on);font-weight:500;font-size:13px}.hs>:first-child button{background:var(--p);color:var(--onp)}
+/* details */
+.det{position:absolute;inset:0;background:var(--s);z-index:5;padding:16px 8px}.det>.cv{width:150px;margin:8px auto 18px;border-radius:20px}.det .tx{text-align:center;padding:0 20px}.det h3{font-size:24px;line-height:1.15;margin:0 0 6px}.det .tx p{color:var(--onv);margin:0 0 16px;font-size:15px}
+@container (min-width:640px){.row>*{width:128px}.blist{grid-template-columns:1fr 1fr;align-items:start}.grid{grid-template-columns:repeat(auto-fill,minmax(130px,1fr));padding:0 20px}.cwrap{flex-direction:row}.rail{flex-direction:column;width:210px;overflow-y:auto;overflow-x:hidden}.rail .chip .c,.rail .chip .dot,.rail .chip svg:last-child{margin-left:auto}.hero .cv{width:150px}.hero h3{font-size:30px}.idle{max-width:640px;margin:auto}}
+/* notes */
+.notes h2{font-size:28px;line-height:1.1;margin:24px 0 8px;font-weight:800}.notes h3{font-size:17px;margin:22px 0 6px}.notes p{margin:0;max-width:62ch}.notes ul{margin:0;padding-left:20px;max-width:62ch}.notes li{margin:4px 0}
+.mo{display:grid;gap:0;margin:0;max-width:62ch}.mo div{border-top:1px solid var(--line);padding:8px 0}.mo dt{font-weight:500}.mo dd{margin:0;color:var(--mut);font-size:14px}code{font-size:.93em;overflow-wrap:anywhere}
+.pick{background:var(--pc);color:var(--onpc);border-radius:16px;padding:12px 16px;margin-top:20px!important}
+.sec{border-top:1px solid var(--line);padding-block:32px 56px}.sec h2{font-size:28px;margin:0 0 16px}.cols{display:grid;grid-template-columns:repeat(auto-fit,minmax(250px,1fr));gap:20px 32px}.cols h3{margin:0 0 4px;font-size:17px}.cols p{margin:0;color:var(--mut);font-size:15px}
+@media(max-width:1100px){.stage:not(.wide){grid-template-columns:minmax(0,372px) minmax(0,1fr)}.stage .old{display:none}}
+@media(max-width:720px){.stage:not(.wide){grid-template-columns:minmax(0,1fr);justify-items:center}.notes{width:100%}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header><div class="wrap"><h1>Global search proposals</h1>
+<p>Four directions, all working. Type in the search field, tap covers, and retry the source that fails. Titles and sources are samples; the language button and bottom bar are for show.</p>
+<nav class="tabs" id="tabs" aria-label="Proposal"></nav></div></header>
+<main class="wrap">
+<div class="bar">
+<div class="grp"><button class="go" id="replay">Replay search</button></div>
+<div class="grp" id="scen"><span>State</span></div>
+<div class="grp" id="speed"><span>Motion</span></div>
+<div class="grp" id="size"><span>Window</span></div>
+</div>
+<div class="stage" id="stage">
+<figure class="old"><figcaption>Today</figcaption><div class="phone"><div class="scr" id="d0"></div></div></figure>
+<figure class="new"><figcaption id="cap"></figcaption><div class="phone"><div class="scr" id="d1"></div></div></figure>
+<section class="notes" id="notes"></section>
+</div>
+</main>
+<section class="sec"><div class="wrap"><h2>In every proposal</h2><div class="cols">
+<div><h3>Failed is not empty</h3><p>Today both kinds of source vanish without a word. Here a failed source says so and has its own Retry.</p></div>
+<div><h3>A real “no matches” screen</h3><p>Today a search that finds nothing still says “Search for something!”. Try the No matches state.</p></div>
+<div><h3>Recent searches up front</h3><p>Today they appear only after you open the bar. Here they are the start screen, and clearing the field brings them back.</p></div>
+<div><h3>Library mark</h3><p>A heart marks titles already in your favorites, so you don’t add the same series twice.</p></div>
+</div></div></section>
+<script>
+{
+const $=(s,e=document)=>e.querySelector(s),$$=(s,e=document)=>[...e.querySelectorAll(s)],esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const P={search:'M15.5 14h-.79l-.28-.27A6.47 6.47 0 0 0 16 9.5 6.5 6.5 0 1 0 9.5 16c1.61 0 3.09-.59 4.23-1.57l.27.28v.79l5 4.99L20.49 19l-4.99-5zm-6 0a4.5 4.5 0 1 1 0-9 4.5 4.5 0 0 1 0 9z',back:'M20 11H7.83l5.59-5.59L12 4l-8 8 8 8 1.41-1.41L7.83 13H20v-2z',x:'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',go:'M10 6 8.59 7.41 13.17 12l-4.58 4.59L10 18l6-6z',down:'M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z',up:'M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z',heart:'M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54z',hist:'M13 3a9 9 0 0 0-9 9H1l3.89 3.89.07.14L9 12H6a7 7 0 1 1 2.06 4.94l-1.42 1.42A9 9 0 1 0 13 3zm-1 5v5l4.28 2.54.72-1.21-3.5-2.08V8z',err:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zm1 15h-2v-2h2zm0-4h-2V7h2z',lang:'M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20zM4 12h4c0 1.400.15 2.700.4 4H5.100A8 8 0 0 1 4 12zm1.100-4H8.400A21 21 0 0 0 8 12H4a8 8 0 0 1 1.100-4zM12 4c.9 1.100 1.600 2.500 2 4h-4c.4-1.500 1.100-2.900 2-4zm0 16c-.9-1.100-1.600-2.500-2-4h4c-.4 1.500-1.100 2.900-2 4zm2.400-6H9.600a14 14 0 0 1 0-4h4.800a14 14 0 0 1 0 4zm1.200 2h3.300a8 8 0 0 1-3.900 3.400c.3-1 .5-2.200.6-3.400zm.4-4h4a8 8 0 0 1-.3 2H16zm-.4-4h3.300c.7 1.200 1.100 2.500 1.100 4h-4c0-1.400-.15-2.700-.4-4z',off:'M19.350 10.040A7.490 7.490 0 0 0 12 4c-1.480 0-2.850.430-4.010 1.170l1.460 1.460A5.500 5.500 0 0 1 17.500 11.500v.5H19a3 3 0 0 1 1.640 5.500l1.450 1.450A5 5 0 0 0 19.350 10.040zM3 5.270l2.750 2.740A6 6 0 0 0 6 20h11.730l2 2L21 20.730 4.270 4z',grid:'M4 4h7v7H4zm9 0h7v7h-7zM4 13h7v7H4zm9 0h7v7h-7z',gear:'M4 6h16v2H4zm0 5h16v2H4zm0 5h16v2H4z'};
+const ic=(n,s='')=>`<svg class="i ${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="${P[n]}"/></svg>`;
+// [title, sky, moon, ground, motif, in library]
+const T=[['Moonlit Courier','#1d3b78','#ffe08a','#0d1b3d',0,1],['Paper Moon Detective','#d9482b','#fff2d6','#5c1a12',1],['Moon Garden Diaries','#7fc7b5','#fffbe6','#1f5a50',2],['The Fox Who Ate the Moon','#f2a33a','#fff4cf','#7d3410',3],['Half Moon Harbor','#2f7f9e','#ffd9c2','#123c4f',4],['Moonrise Academy','#c96a94','#fff0f5','#4b1c36',1],['Tea at the Moon Gate','#e8d9b4','#d4482e','#5b4a2a',2],['Blue Moon Mechanic','#5a8fe0','#f4f7ff','#1b2f5c',1,1],['Garden of Quiet Swords','#3d6b4a','#e9f0c9','#142b1c',2],['Harbor Lights','#22304f','#ff9d5c','#0c1324',4],['Moonless','#24242b','#4a4a57','#0b0b0e',0],['Courier of the Ninth Sky','#8fb8d8','#fff','#2a4a66',0]].map((t,i)=>({i,n:t[0],c:t.slice(1,4),m:t[4],lib:t[5]}));
+const S=[['Inkwell','en',450,[0,1,2,3,10,8]],['PanelBox','en',900,[0,4,5,11]],['Tsuki Reader','ja',1300,[0,2,3,6,7,10]],['Komaru','en',1650,[]],['Lantern Scans','en',2100,[1,0,3,9,4]],['Page Harbor','en',2600,[],1],['Viñeta','es',3000,[0,3,5]],['Gutter Press','en',3500,[7,0,1,2,11,9,8]],['Nightshelf','en',4100,[10,4]],['Hoshi Library','ja',4800,[0,5,6,3]]].map((s,i)=>({i,n:s[0],l:s[1],d:s[2],t:s[3],f:s[4]}));
+const G=['<path d="M0 110l28-26 22 16 26-34 24 22v62H0z"/><path d="M50 78l22-9-8 20-5-7z" fill="#fff"/>','<path d="M0 95h16V72h18v23h12V56h20v39h10V80h24v70H0z"/><g fill="#ffe9a8"><path d="M20 78h4v5h-4zM51 64h4v5h-4zM59 74h4v5h-4zM82 88h4v5h-4z"/></g>','<path d="M0 118q50-24 100 0v32H0z"/><path d="M49 122V84h3v38z"/><circle cx="50" cy="80" r="13" fill="#fff" opacity=".85"/><circle cx="24" cy="106" r="8"/><circle cx="78" cy="104" r="9"/>','<path d="M0 122q50-14 100 0v28H0z"/><path d="M30 124q-4-30 18-36l-2-16 11 9 11-9-1 18q12 14 3 34z"/><path d="M68 122q24-2 20-28 14 26-8 32z"/>','<path d="M0 116h100v34H0z"/><path d="M22 108h56l-10 14H32z" fill="#fff"/><path d="M49 62v42H28zM53 70v34h18z" fill="#fff" opacity=".85"/>'];
+const art=t=>`<svg class="a" viewBox="0 0 100 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path fill="${t.c[0]}" d="M0 0h100v150H0z"/><circle cx="${32+t.i*17%40}" cy="40" r="${18+t.i%3*4}" fill="${t.c[1]}"/><g fill="${t.c[2]}">${G[t.m]}</g></svg>`;
+const cv=(t,x='')=>`<span class="cv">${art(t)}${x||(t.lib?`<span class="lib" title="In your favorites">${ic('heart','s')}</span>`:'')}</span>`;
+let k=1,cur='d',off=false;const slow=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const st={q:'moon',ran:'moon',phase:'idle',s:S.map(()=>'wait'),h:['moon','harbor','garden','courier']};
+let timers=[];
+const hits=s=>S[s].t.map(i=>T[i]).filter(t=>t.n.toLowerCase().includes(st.ran.toLowerCase()));
+const settle=(i,ok)=>{const r=hits(i);st.s[i]=S[i].f&&!ok?'fail':r.length?'ok':'empty';if(ok&&S[i].f)st.s[i]=retried(i).length?'ok':'empty';if(!st.s.includes('wait'))st.phase='done';draw()};
+const extra={5:[4,0,9]};const retried=i=>extra[i].map(x=>T[x]).filter(t=>t.n.toLowerCase().includes(st.ran.toLowerCase()));
+const res=i=>st.s[i]!=='ok'?[]:S[i].f?retried(i):hits(i);
+function run(q){timers.forEach(clearTimeout);timers=[];q=q.trim();st.q=q;if(!q){st.phase='idle';return draw()}
+ st.ran=q;st.phase='run';st.s=S.map(()=>'wait');st.h=[q,...st.h.filter(x=>x!==q)].slice(0,6);order=[];D.forEach(d=>{d.open=null;d.tab=-1;d.lock=null;$('.body',d.el)?.scrollTo(0,0)});draw();
+ S.forEach((s,i)=>timers.push(setTimeout(()=>{order.push(i);settle(i)},s.d*k)))}
+let order=[];
+function retry(i){st.s[i]='wait';st.phase='run';order=order.filter(x=>x!==i);draw();timers.push(setTimeout(()=>{order.push(i);settle(i,true)},1200*k))}
+// Keyed list: enter, exit and move, like Modifier.animateItem()
+const E='cubic-bezier(.2,.9,.25,1)',an=(e,f,o={})=>slow?null:e.animate(f,{duration:380*k,easing:E,...o});
+function list(el,items){
+ if(getComputedStyle(el).position==='static')el.style.position='relative';
+ const live=[...el.children].filter(c=>c._k!==undefined&&!c._out),m=new Map(live.map(c=>[c._k,c])),was=new Map(live.map(c=>[c._k,[c.offsetLeft,c.offsetTop,c.offsetHeight,c.offsetWidth]])),fresh=!live.length;
+ const keep=new Set(items.map(i=>i.k));
+ live.forEach(c=>{if(keep.has(c._k))return;const w=was.get(c._k);c._out=1;c.inert=true;Object.assign(c.style,{position:'absolute',left:w[0]+'px',top:w[1]+'px',width:w[3]+'px',margin:0,pointerEvents:'none'});const a=an(c,[{opacity:1},{opacity:0}],{duration:160*k,fill:'forwards'});a?setTimeout(()=>c.remove(),165*k):c.remove()});
+ const nx=n=>{while(n&&(n._out||n._k===undefined))n=n.nextSibling;return n};let ref=nx(el.firstChild);
+ items.forEach((it,n)=>{let c=m.get(it.k);const isNew=!c;if(isNew){c=document.createElement('div');c.className='it '+(it.c||'');c._k=it.k}
+  if(c===ref)ref=nx(ref.nextSibling);else el.insertBefore(c,ref);
+  if(c._h!==it.h){c.innerHTML=it.h;c._h=it.h}
+  it.sub&&it.sub(c);c._new=isNew});
+ items.forEach((it,n)=>{const c=[...el.children].find(x=>x._k===it.k&&!x._out);if(c._new)an(c,[{opacity:0,transform:'translateY(18px) scale(.97)'},{opacity:1,transform:'none'}],{delay:Math.min(n,6)*(fresh?35:0)*k,fill:'backwards'});
+  else{const w=was.get(it.k),dx=w[0]-c.offsetLeft,dy=w[1]-c.offsetTop;if(dx||dy)an(c,[{transform:`translate(${dx}px,${dy}px)`},{transform:'none'}]);const g=c.offsetHeight-w[2];if(g>4&&!it.sub)an(c,[{clipPath:`inset(0 0 ${g}px 0 round 20px)`},{clipPath:'inset(0 0 0 0 round 20px)'}])}});
+}
+const langs=`<button class="chip" title="Search languages">${ic('lang','s')}en, es, ja</button>`;
+const total=()=>S.reduce((a,_,i)=>a+res(i).length,0),done=()=>st.s.filter(x=>x!=='wait').length,pl=(n,w)=>`${n} ${w}${n===1?'':w==='match'?'es':'s'}`;
+const sumTxt=()=>st.phase==='done'?`${pl(total(),'result')} from ${pl(st.s.filter(x=>x==='ok').length,'source')}`:`Searching, ${done()} of ${S.length} sources`;
+const merged=()=>{const m={};order.forEach(i=>res(i).forEach(t=>(m[t.i]??={t,s:[]}).s.push(i)));const q=st.ran.toLowerCase();return Object.values(m).sort((a,b)=>(b.s.length+(b.t.n.toLowerCase().startsWith(q)?2:0))-(a.s.length+(a.t.n.toLowerCase().startsWith(q)?2:0))||a.t.i-b.t.i)};
+const open=(t,s,inner,c='')=>`<button class="${c}" data-t="${t.i}" data-s="${s}" style="display:block" aria-label="Open ${t.n} on ${S[s].n}">${inner}</button>`;
+const status=d=>({k:'stat',h:`<div class="stat"><button class="sum" data-a="panel" aria-label="Source status"><b class="txt"></b><span class="segs">${S.map(()=>'<i></i>').join('')}</span></button>${langs}</div>`,sub:e=>{$('.txt',e).textContent=sumTxt();$$('.segs i',e).forEach((x,i)=>x.className=st.s[i])}});
+const names={ok:i=>pl(res(i).length,'result'),empty:()=>'No matches',fail:()=>'Failed',wait:()=>'Searching…'};
+const panel=()=>({k:'panel',h:`<div class="panel">${S.map((s,i)=>`<div>${s.n}<span class="badge">${s.l}</span><span class="r">${st.s[i]==='fail'?`<button data-r="${i}" style="color:var(--err);font-weight:700;min-height:36px">Failed, retry</button>`:names[st.s[i]](i)}</span></div>`).join('')}</div>`});
+const tail=()=>{const o=[];S.forEach((s,i)=>st.s[i]==='fail'&&o.push({k:'f'+i,h:`<div class="note e">${ic('err')}<span>${s.n} didn’t respond</span><button data-r="${i}">Retry</button></div>`}));const e=S.filter((_,i)=>st.s[i]==='empty');if(e.length&&st.phase==='done')o.push({k:'none',h:`<div class="note"><span>No matches on ${e.map(s=>s.n).join(', ')}</span></div>`});return o};
+const srow=(i,ex)=>({k:'s'+i,h:`<button class="sh" data-more="${i}">${S[i].n}<span class="badge">${S[i].l}</span><span class="n"><span class="num"></span>${ic('go')}</span></button><div class="row"></div>`,sub:e=>{const r=res(i).filter(t=>t.i!==ex);$('.num',e).textContent=r.length;list($('.row',e),r.map(t=>({k:t.i,h:open(t,i,cv(t)+`<span class="cap">${t.n}</span>`)})))}});
+const skel=i=>({k:'w'+i,h:`<div class="sh" style="color:var(--onv)">${S[i].n}<span class="badge">${S[i].l}</span></div><div class="row" style="overflow:hidden">${'<span class="cv sk"></span>'.repeat(4)}</div>`});
+const waits=n=>S.map((_,i)=>i).filter(i=>st.s[i]==='wait').slice(0,n).map(skel);
+const idle=()=>[{k:'ih',c:'idle',h:st.h.length?'<div class="h">Recent searches</div>':`<div class="mid">${ic('search')}<b>Search every source at once</b></div>`},...st.h.map((q,i)=>({k:'h'+q,c:'idle',h:`<div class="hist ${i?'':'f'} ${i===st.h.length-1?'l':''}"><button class="q" data-q="${esc(q)}">${ic('hist')}${esc(q)}</button><button class="ib" data-del="${esc(q)}" aria-label="Remove ${esc(q)}">${ic('x','s')}</button></div>`})),{k:'il',c:'idle',h:`<div class="pad" style="padding-top:14px">${langs}</div>`}];
+const none=()=>{const f=st.s.indexOf('fail');return[{k:'no',h:`<div class="mid">${ic('search')}<b>No matches for “${esc(st.ran)}”</b><p>${S.length-(f<0?0:1)} sources answered${f<0?'.':`. ${S[f].n} didn’t respond.`}</p><div class="acts">${f<0?'':`<button class="btn" data-r="${f}">Retry ${S[f].n}</button>`}<button class="btn t">Change languages</button></div></div>`}]};
+const offl=()=>[{k:'off',h:`<div class="mid">${ic('off')}<b>You’re offline</b><p>Your search runs when the connection is back.</p></div>`}];
+const V={
+ today:()=>{ if(off)return[{k:'off',h:`<div class="mid" style="gap:0;padding-top:220px">${ic('off')}<span style="font-size:22px">You’re offline</span></div>`}];
+  const r=order.filter(i=>st.s[i]==='ok');const o=[{k:'l',h:`<div style="padding:0 4px 4px"><button class="chip on" style="font-weight:400">${ic('lang','s')}en, es, ja${ic('down','s')}</button></div>`}];
+  if(st.phase==='run'&&!r.length)return[...o,...[0,1,2].map(i=>({k:'p'+i,h:`<div class="tcard sk" style="height:246px;margin-bottom:2px"></div>`}))];
+  if(!r.length)return[...o,{k:'e',h:`<div class="mid" style="gap:0;padding-top:4px"><svg class="i" style="color:var(--on)" viewBox="0 0 24 24"><path d="${P.search}"/></svg><span style="font-size:16px">Search for something!</span></div>`}];
+  return[...o,...r.map(i=>({k:'t'+i,h:`<div class="tcard"><button class="thead" data-more="${i}">${S[i].n}<span class="badge">${S[i].l}</span><span class="n">${res(i).length}${ic('go')}</span></button><div class="row">${res(i).map(t=>open(t,i,cv(t,`<span class="tt">${t.n}</span>`))).join('')}</div></div>`})),...(st.phase==='run'?[{k:'sp',h:'<div class="spin"></div>'}]:[])]},
+ a:d=>[status(d),...(d.open==='panel'?[panel()]:[]),...order.filter(i=>st.s[i]==='ok').map(i=>srow(i)),...waits(3),...tail()],
+ b:d=>{let m=merged();if(d.lock){const p=x=>{const n=d.lock.indexOf(x.t.i);return n<0?99:n};m.sort((a,b)=>p(a)-p(b))}d.ids=m.map(x=>x.t.i);
+  return[{k:'top',h:`<div class="stat"><b class="txt" style="flex:1"></b>${langs}</div><div class="lin"><i></i></div>`,sub:e=>{$('.txt',e).textContent=st.phase==='done'?`${pl(m.length,'title')} on ${pl(st.s.filter(x=>x==='ok').length,'source')}`:sumTxt();$('.lin i',e).style.width=done()/S.length*100+'%'}},
+  {k:'bl',h:'<div class="blist"></div>',sub:e=>list($('.blist',e),[...m.map(x=>({k:x.t.i,h:`<div class="ti"><button class="m" data-x="${x.t.i}" aria-expanded="${d.open===x.t.i}">${cv(x.t,' ')}<span class="x"><b>${x.t.n}</b>${x.t.lib?`<small class="inl">${ic('heart','s')}In your favorites</small>`:''}<small>${x.s.slice(0,2).map(s=>S[s].n).join(', ')}${x.s.length>2?` and ${x.s.length-2} more`:''}</small></span><span class="cnt" title="Sources">${x.s.length}</span></button>${d.open===x.t.i?`<div class="srcs">${x.s.map(s=>`<button data-t="${x.t.i}" data-s="${s}">${S[s].n}<span class="badge">${S[s].l}</span>${ic('go')}</button>`).join('')}</div>`:''}</div>`})),...(st.phase==='run'&&m.length<4?[0,1,2].map(i=>({k:'z'+i,h:'<div class="ti sk" style="height:119px"></div>'})):[])])},...tail()]},
+ c:d=>{const i=d.tab;const all=[];if(i<0){for(let n=0;n<8;n++)order.forEach(s=>{const t=res(s)[n];t&&all.push([t,s])})}else res(i).forEach(t=>all.push([t,i]));
+  if(i>=0&&st.s[i]==='fail')return[{k:'cf',h:`<div class="mid">${ic('err')}<b>${S[i].n} didn’t respond</b><p>The other sources are not affected.</p><button class="btn" data-r="${i}">Retry</button></div>`}];
+  if(i>=0&&st.s[i]==='empty')return[{k:'ce',h:`<div class="mid">${ic('search')}<b>No matches on ${S[i].n}</b></div>`}];
+  const w=i<0?(st.phase==='run'?Math.max(3,9-all.length):0):st.s[i]==='wait'?9:0;
+  return[{k:'g'+i,h:'<div class="grid"></div>',sub:e=>list($('.grid',e),[...all.map(([t,s])=>({k:t.i+'_'+s,h:open(t,s,cv(t)+`<span class="cap" style="min-height:0">${t.n}</span>${i<0?`<span class="from">${S[s].n}</span>`:''}`)})),...Array.from({length:w},(_,n)=>({k:'z'+n,h:'<span class="cv sk"></span>'}))])}]},
+ d:d=>{const b=merged()[0];return[status(d),...(d.open==='panel'?[panel()]:[]),...(b?[{k:'hero'+b.t.i,h:`<div class="hero"><button data-t="${b.t.i}" data-s="${b.s[0]}" class="hc" aria-label="Open ${b.t.n}">${cv(b.t,' ')}</button><div class="x"><span>Best match</span><h3>${b.t.n}</h3><p class="on"></p><div class="hs"></div></div></div>`,sub:e=>{$('.on',e).textContent=(b.t.lib?'In your favorites. ':'')+`On ${pl(b.s.length,'source')}.`;const sh=d.more?b.s:b.s.slice(0,3);list($('.hs',e),[...sh.map(s=>({k:s,h:`<button data-t="${b.t.i}" data-s="${s}">${S[s].n}</button>`})),...(b.s.length>3?[{k:'m',h:`<button data-a="more">${d.more?'Show less':`${b.s.length-3} more`}</button>`}]:[])])}}]:[{k:'hs',h:'<div class="hero sk" style="height:212px"></div>'}]),...order.filter(i=>res(i).some(t=>t.i!==b.t.i)).map(i=>srow(i,b.t.i)),...waits(2),...tail()]}
+};
+const D=[{el:$('#d0'),v:()=>'today'},{el:$('#d1'),v:()=>cur}];
+D.forEach((d,n)=>{d.open=null;d.tab=-1;d.el.innerHTML=`<div class="top"><button class="ib" aria-label="Back">${ic('back')}</button><label class="field">${ic('search')}<input id="q${n}" placeholder="Global search" aria-label="Global search" autocomplete="off"><button class="ib clr" aria-label="Clear">${ic('x','s')}</button></label></div><div class="cwrap"><div class="rail" hidden></div><div class="body"></div></div><div class="nav"><span>${ic('grid')}</span><span class="on">${ic('search')}</span><span>${ic('gear')}</span></div>`;
+ const inp=$('input',d.el);inp.addEventListener('keydown',e=>{if(e.key==='Enter'){inp.blur();setOff(false);run(inp.value)}});
+ inp.addEventListener('input',()=>{st.q=inp.value;$$('.field input').forEach(x=>x!==inp&&(x.value=st.q));if(!st.q){d.typed=1}draw()});
+ $('.body',d.el).addEventListener('pointerdown',()=>{if(d.ids&&st.phase==='run'&&cur==='b')d.lock=d.lock||d.ids});
+ d.el.addEventListener('click',e=>{const b=e.target.closest('button');if(!b||b.closest('.it')?._out)return;const s=b.dataset;
+  if(b.classList.contains('clr')){st.q='';draw();inp.focus()}
+  else if(s.q!==undefined){setOff(false);run(s.q)}else if(s.del!==undefined){st.h=st.h.filter(x=>x!==s.del);draw()}
+  else if(s.r)retry(+s.r);else if(s.t)detail(d,b,T[s.t],S[s.s]);else if(s.x){d.open=d.open===+s.x?null:+s.x;draw()}
+  else if(s.more)seeAll(d,+s.more);else if(s.a==='panel'){d.open=d.open?null:'panel';draw()}else if(s.a==='more'){d.more=!d.more;draw()}
+  else if(s.tab!==undefined){const dir=Math.sign(+s.tab-d.tab);d.tab=+s.tab;const y=$('.body',d.el);y.scrollTop=0;y.replaceChildren();draw();an(y,[{transform:`translateX(${dir*60}px)`,opacity:0},{transform:'none',opacity:1}]);b.scrollIntoView({inline:'center',block:'nearest',behavior:slow?'auto':'smooth'})}
+ });d.det=null});
+function detail(d,b,t,s){const src=$('.cv',b)||$('.cv',b.closest('.ti,.hero'))||b,a=src.getBoundingClientRect(),o=document.createElement('div');o.className='det';o.innerHTML=`<button class="ib" aria-label="Back to results">${ic('back')}</button>${cv(t,' ')}<div class="tx"><h3>${t.n}</h3><p>${s.n}</p><p>The details screen stays as it is today.</p></div>`;d.el.append(o);const c=$('.cv',o),z=c.getBoundingClientRect(),f=[{transformOrigin:'0 0',transform:`translate(${a.left-z.left}px,${a.top-z.top}px) scale(${a.width/z.width},${a.height/z.height})`},{transformOrigin:'0 0',transform:'none'}];
+ an(c,f,{duration:450*k});an($('.tx',o),[{opacity:0,transform:'translateY(20px)'},{opacity:1,transform:'none'}],{duration:400*k,delay:80*k,fill:'backwards'});an(o,[{backgroundColor:'transparent'},{}],{duration:250*k});src.style.visibility='hidden';
+ const bk=$('button',o);bk.focus({preventScroll:true});bk.onclick=e=>{e.stopPropagation();const end=()=>{src.style.visibility='';o.remove()};$('.tx',o).style.opacity=0;const x=an(c,f,{duration:380*k,direction:'reverse',fill:'forwards'});an(o,[{},{backgroundColor:'transparent'}],{duration:300*k,fill:'forwards'});x?setTimeout(end,375*k):end()}}
+function seeAll(d,i){const o=document.createElement('div');o.className='det all';o.innerHTML=`<div style="display:flex;align-items:center;gap:8px;font-size:20px;padding-bottom:10px"><button class="ib" aria-label="Back to results">${ic('back')}</button>${S[i].n}<span class="badge">${S[i].l}</span></div><div class="grid">${res(i).map(t=>`<div class="it">${open(t,i,cv(t)+`<span class="cap">${t.n}</span>`)}</div>`).join('')}</div>`;d.el.append(o);an(o,[{transform:'translateX(30%)',opacity:0},{transform:'none',opacity:1}]);const b=$('button',o);b.focus({preventScroll:true});b.onclick=e=>{e.stopPropagation();const x=an(o,[{},{transform:'translateX(30%)',opacity:0}],{duration:220*k,fill:'forwards'});x?setTimeout(()=>o.remove(),220*k):o.remove()}}
+function draw(){D.forEach(d=>{const v=d.v(),inp=$('input',d.el),y=$('.body',d.el),r=$('.rail',d.el);if(inp!==document.activeElement)inp.value=st.q;$('.clr',d.el).style.visibility=st.q?'':'hidden';
+  if(d.last!==v){y.replaceChildren();y.scrollTop=0;d.open=null;d.tab=-1;d.last=v}
+  const start=v!=='today'&&(!st.q||st.phase==='idle'),nil=v!=='today'&&st.phase==='done'&&!total(),rail=v==='c'&&!off&&!start&&!nil;r.hidden=!rail;r.style.display=rail?'':'none';
+  if(rail){const h=[-1,...S.map((_,i)=>i)];if(!r.children.length)r.innerHTML=h.map(i=>`<button data-tab="${i}"></button>`).join('');h.forEach((i,n)=>{const b=r.children[n],s=i<0?0:st.s[i];b.className=`chip ${d.tab===i?'on':''} ${s==='fail'?'bad':s==='empty'?'none':''}`;b.setAttribute('aria-pressed',d.tab===i);const x=i<0?`All <span class="c">${total()}</span>`:`${S[i].n} ${s==='wait'?'<i class="dot"></i>':s==='fail'?ic('err','s'):`<span class="c">${res(i).length}</span>`}`;if(b._h!==x){b.innerHTML=x;b._h=x}})}
+  list(y,v!=='today'&&off?offl():start?idle():nil?none():V[v](d))})}
+const N={
+ a:['A','Live source rows','Today’s layout, cleaned up. One bar shows every source: blue has results, grey has none, red failed. Tap it for the full list.',['You can see when the search is finished','Rows hold their place while sources load, so covers don’t jump','Titles sit under the covers and stay readable'],['The same series still repeats in every row'],'Small. The view model has to keep a state per source; today it only keeps the ones with results.',[['Row arrives','Skeleton gives way to covers. <code>Modifier.animateItem()</code>'],['Source bar fills','<code>animateColorAsState</code> per segment'],['Status list opens','<code>AnimatedVisibility</code> with <code>expandVertically</code>']]],
+ b:['B','One title, many sources','Results are grouped by series instead of by source. The number shows how many sources have it. Tap a title to choose one.',['Answers “where can I read this?” at a glance','No repeats, so far less scrolling','Titles rise as more sources answer, and stop moving once you touch the list'],['Grouping compares names, so spelling differences can split or wrongly join a series','You can’t browse one source’s results in a row'],'Large. Needs name matching, with tests for odd titles.',[['Titles reorder as sources answer','<code>Modifier.animateItem()</code> placement spring'],['Title opens to its sources','<code>animateContentSize()</code>'],['Progress line','<code>animateFloatAsState</code>']]],
+ c:['C','Source tabs and grid','One big cover grid with a tab per source. All mixes everything; a source tab shows only that source. In a wide window the tabs move to the side.',['Most covers on screen','Each tab carries its own count, spinner or error','A source tab could replace the separate “see all” screen'],['Series repeat in All','With 20 or more sources, the tab row gets long'],'Medium. The most natural fit for desktop and tablets.',[['Switching tabs','Grid slides toward the tab. <code>AnimatedContent</code> with <code>slideInHorizontally</code>'],['Covers fill in','<code>Modifier.animateItem()</code> on the grid'],['Spinner becomes a count','<code>AnimatedContent</code> inside the chip']]],
+ d:['D','Best match first','The series you most likely meant sits on top, with a button for each source that has it. Everything else follows in A’s rows.',['A search for a known title ends in one tap','Browsing by source still works below','A wrong name match only affects one card'],['The top card takes about a third of the first screen','The best match can change while sources are still answering'],'Medium. A’s work plus a simple version of B’s name matching.',[['Best match changes','Card crossfades. <code>AnimatedContent</code> keyed by title'],['Source buttons join the card','<code>Modifier.animateBounds()</code> in a <code>FlowRow</code>'],['Row arrives','<code>Modifier.animateItem()</code>']]]
+};
+const press=(g,v)=>$$('button',g).forEach(b=>b.setAttribute('aria-pressed',b.dataset.v===v));
+function group(id,o,v,f){const g=$(id);g.insertAdjacentHTML('beforeend',o.map(([a,b])=>`<button data-v="${a}">${b}</button>`).join(''));press(g,v);g.addEventListener('click',e=>{const b=e.target.closest('button');if(b){press(g,b.dataset.v);f(b.dataset.v)}});return g}
+function setOff(v){off=v;if(!v&&$('#scen'))press($('#scen'),'res')}
+function show(v){cur=N[v]?v:'d';press($('#tabs'),cur);const[l,t,p,g,b,w,m]=N[cur];$('#tabs [aria-pressed=true]').scrollIntoView({inline:'center',block:'nearest'});$('#cap').textContent=`${l}: ${t}`;$('#notes').innerHTML=`<h2>${t}</h2><p>${p}</p>${cur==='d'?'<p class="pick">My pick. It fixes the slow part, finding a title you already know, and keeps browsing by source.</p>':''}<h3>Better</h3><ul>${g.map(x=>`<li>${x}</li>`).join('')}</ul><h3>Trade-offs</h3><ul>${b.map(x=>`<li>${x}</li>`).join('')}</ul><h3>Size of the change</h3><p>${w}</p><h3>Motion</h3><dl class="mo">${[...m,['Cover opens Details','The shared cover flight the app already has']].map(([a,c])=>`<div><dt>${a}</dt><dd>${c}</dd></div>`).join('')}</dl>`;$$('.det').forEach(x=>x.remove());draw()}
+group('#tabs',Object.entries(N).map(([a,n])=>[a,`${n[0]}. ${n[1]}`]),'d',v=>{history.replaceState(null,'','#'+v);show(v)});
+group('#scen',[['idle','Start'],['res','Results'],['none','No matches'],['off','Offline']],'res',v=>{$$('.det').forEach(x=>x.remove());off=v==='off';if(v==='idle')run('');else if(v==='res')run('moon');else if(v==='none')run('zeppelin');else draw()});
+group('#speed',[['1','Normal'],['4','Slow']],'1',v=>{k=+v;document.documentElement.style.setProperty('--k',v)});
+group('#size',[['p','Phone'],['w','Wide']],'p',v=>{$('#stage').classList.toggle('wide',v==='w');draw()});
+$('#replay').onclick=()=>{$$('.det').forEach(x=>x.remove());setOff(false);run(st.q||'moon')};
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+show(location.hash.slice(1)||'d');run('moon');
+}
+</script></body></html>
