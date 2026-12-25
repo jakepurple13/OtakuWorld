@@ -125,6 +125,9 @@ class GlobalSearchSession(
         search.scope.launch { searchAll(search.scope, search.run.query, retried) }
     }
 
+    /** Searches every failed source again, also one that is no longer among the sources to search. */
+    fun retryAll() = retry(current.value?.run?.sources.orEmpty().map { it.key }.toSet())
+
     /** Keeps the card on screen, or its absence, until the next search, through retries too. Ignored until something was found. */
     fun hold() {
         val shown = state.value as? GlobalSearchUiState.Results ?: return

@@ -211,7 +211,7 @@ class GlobalSearchViewModelTest {
         assertEquals(listOf("Source"), analytics.errors.map { it.params["source"] })
 
         gate = CompletableDeferred()
-        onMain { vm.retryAll() }
+        onMain { vm.session.retryAll() }
         vm.await<GlobalSearchUiState.Results>()
         gate.complete(Unit)
         vm.await<GlobalSearchUiState.AllFailed>()
@@ -250,23 +250,6 @@ class GlobalSearchViewModelTest {
 
         val event = Search(Search.GLOBAL, sourceCount = 1, resultCount = Buckets.count(2))
         assertEquals(listOf(event, event), analytics.searches)
-    }
-
-    @Test
-    fun `typed wildcards match only themselves in recent searches`() = runTest {
-        listOf("moon", "100% wolf", "a_b", "Moonrise").forEachIndexed { index, text ->
-            history.insertHistory(HistoryItem(time = index.toLong(), searchText = text))
-        }
-        val vm = viewModel()
-        suspend fun recentFor(typed: String, expected: List<String>) {
-            onMain { vm.searchText.setTextAndPlaceCursorAtEnd(typed) }
-            assertEquals(expected, vm.recent.first { recent -> recent.map { it.searchText } == expected }.map { it.searchText })
-        }
-
-        recentFor("", listOf("Moonrise", "a_b", "100% wolf", "moon"))
-        recentFor("%", listOf("100% wolf"))
-        recentFor("_", listOf("a_b"))
-        recentFor(" moon ", listOf("Moonrise", "moon"))
     }
 
     @Test

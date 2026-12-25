@@ -26,6 +26,7 @@ import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
+import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertTouchHeightIsEqualTo
@@ -36,6 +37,7 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onAllNodesWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -579,6 +581,26 @@ class GlobalSearchComponentsTest {
         onNodeWithContentDescription("Remove Harbor").assertHeightIsAtLeast(48.dp).assertWidthIsAtLeast(48.dp).performClick()
         assertEquals(listOf("Harbor"), deleted)
         assertEquals(2, searched.size)
+    }
+
+    @Test
+    fun typedWildcardsMatchOnlyThemselves() = runComposeUiTest {
+        var typed by mutableStateOf("%")
+        setContent {
+            MaterialTheme {
+                LazyColumn {
+                    val recent = listOf("moon", "100% wolf", "a_b").map { HistoryItem(time = 0, searchText = it) }
+                    startItems(typed, recent, languages = null, onSearch = {}, onDelete = {}, onLanguages = {})
+                }
+            }
+        }
+        onNodeWithText("100% wolf").assertExists()
+        onAllNodesWithTag("gs_recent").assertCountEquals(1)
+
+        typed = "_"
+        onNodeWithText("a_b").assertExists()
+        waitForIdle()
+        onAllNodesWithTag("gs_recent").assertCountEquals(1)
     }
 
     @Test

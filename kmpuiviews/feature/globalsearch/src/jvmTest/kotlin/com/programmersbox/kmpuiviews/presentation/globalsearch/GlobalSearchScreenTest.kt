@@ -345,6 +345,24 @@ class GlobalSearchScreenTest {
         awaitText("8 results from 8 sources").assertIsDisplayed()
     }
 
+    @Test
+    fun submittingBlankTextLeavesTheResultsInPlace() = runScreenTest {
+        val names = List(8) { index -> "s$index" }.toTypedArray()
+        it.install(*names)
+        names.forEach { name -> it.answer(name, "Moon $name") }
+        it.run { show("mo") }
+        awaitText("8 results from 8 sources")
+        list.performScrollToNode(hasText("s7 Display"))
+
+        field.performTextReplacement(" ")
+        awaitText("Search every source at once")
+        field.performImeAction()
+        waitForIdle()
+        it.run { pressBack() }
+
+        awaitText("s7 Display").assertIsDisplayed()
+    }
+
     @OptIn(ExperimentalSharedTransitionApi::class)
     @Test
     fun coversFlyToDetailsAndBack() = runScreenTest {

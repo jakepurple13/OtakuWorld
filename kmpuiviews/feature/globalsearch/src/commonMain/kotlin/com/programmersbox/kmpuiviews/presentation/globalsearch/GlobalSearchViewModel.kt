@@ -28,7 +28,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -56,17 +55,15 @@ class GlobalSearchViewModel(
 
     val searchText = TextFieldState(handle.title.orEmpty())
 
-    private val typed = snapshotFlow { searchText.text.toString() }
-
     val favoriteUrls: StateFlow<Set<String>> = favoritesRepository
         .getAllFavoritesFlow()
         .map { favorites -> favorites.map { it.url }.toSet() }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    /** Recent searches that contain the typed text. Not a query: LIKE would read a typed % or _ as a wildcard. */
-    val recent: StateFlow<List<HistoryItem>> = combine(historyDao.getAllHistory(), typed) { history, text ->
-        history.filter { it.searchText.contains(text.trim(), ignoreCase = true) }
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /** Every recent search, the latest first. */
+    val recent: StateFlow<List<HistoryItem>> = historyDao
+        .getAllHistory()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     val session = GlobalSearchSession(
         scope = viewModelScope,
@@ -74,7 +71,7 @@ class GlobalSearchViewModel(
         hasLoaded = sourceRepository.hasLoaded,
         connected = connected,
         favoriteUrls = favoriteUrls,
-        typed = typed,
+        typed = snapshotFlow { searchText.text.toString() },
         onFirstFailure = ::report,
         onFinished = { sourceCount, resultCount ->
             analytics.log(Search(Search.GLOBAL, sourceCount = sourceCount, resultCount = Buckets.count(resultCount)))
@@ -106,12 +103,6 @@ class GlobalSearchViewModel(
         if (searchText.text.trim().toString() == query) return false
         searchText.setTextAndPlaceCursorAtEnd(query)
         return true
-    }
-
-    /** Searches every failed source again. */
-    fun retryAll() {
-        val sources = languages.value?.sourcesToSearch().orEmpty()
-        session.retry(sources.map { SourceSearch(it, SourceOutcome.Failed).key }.toSet())
     }
 
     private fun report(source: KmpSourceInformation, error: Throwable) {

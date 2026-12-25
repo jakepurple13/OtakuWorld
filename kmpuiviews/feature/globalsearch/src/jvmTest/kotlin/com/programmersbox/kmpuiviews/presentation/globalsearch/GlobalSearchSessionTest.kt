@@ -289,6 +289,24 @@ class GlobalSearchSessionTest {
     }
 
     @Test
+    fun retryAllSearchesEveryFailedSourceEvenOnesNoLongerChosen() = runTest {
+        val env = env(a, b, c)
+        env.submit()
+        a.fail()
+        b.answer("Other")
+        c.fail()
+        env.results { it.finished }
+
+        env.languages.value = languages(listOf(b.info))
+        env.session.retryAll()
+        a.answer("Other")
+        c.answer("Other")
+
+        env.results { it.finished && it.rows.size == 3 }
+        assertEquals(listOf(2, 1, 2), listOf(a, b, c).map { it.calls.get() })
+    }
+
+    @Test
     fun retriesOfDifferentSourcesDoNotCancelEachOther() = runTest {
         val env = env(a, b)
         env.submit()

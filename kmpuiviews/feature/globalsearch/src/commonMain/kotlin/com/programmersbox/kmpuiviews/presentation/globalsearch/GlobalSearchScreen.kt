@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -137,6 +136,7 @@ fun GlobalSearchScreen(
     val resultsListState = rememberLazyListState()
 
     fun search(text: String) {
+        if (text.isBlank()) return
         focusManager.clearFocus()
         resultsListState.requestScrollToItem(0)
         viewModel.submit(text)
@@ -257,7 +257,7 @@ fun GlobalSearchScreen(
                 }
 
                 is GlobalSearchUiState.AllFailed -> item(key = "all_failed") {
-                    AllFailedMessage(current.sourceCount, onRetryAll = viewModel::retryAll, modifier = Modifier.animateItem())
+                    AllFailedMessage(current.sourceCount, onRetryAll = session::retryAll, modifier = Modifier.animateItem())
                 }
 
                 is GlobalSearchUiState.NoMatches -> item(key = "no_matches") {
