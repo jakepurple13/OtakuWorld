@@ -113,9 +113,6 @@ class GlobalSearchComponentsTest {
     private fun card(copies: Int, title: String = "Moonlit Courier") =
         BestMatch(normalizeTitle(title), title, List(copies) { item("s${it + 1}", title) })
 
-    private fun content(card: BestMatch, vararg labels: SourceLabel) =
-        CardContent(card, labels.toList().ifEmpty { card.copies.map { SourceLabel(it.source.serviceName) } }, generation = 1)
-
     private fun languages(vararg names: String, groups: Boolean = true) = SearchLanguagesState(
         sources = emptyList(),
         groups = if (groups) listOf(SearchLanguageGroup("pkg", "Multi", names.toList())) else emptyList(),
@@ -141,14 +138,14 @@ class GlobalSearchComponentsTest {
 
     @Composable
     private fun CardContent(card: BestMatch, coverHandoff: CoverHandoff = rememberCoverHandoff(card.copies[0].sharedItemKey())) =
-        BestMatchContent(content(card), emptySet(), {}, {}, 122.dp, coverHandoff)
+        BestMatchContent(card, emptySet(), { SourceLabel(it.source.serviceName) }, {}, {}, 122.dp, coverHandoff)
 
     private fun ComposeUiTest.showCard(
         card: BestMatch,
         favorites: Set<String> = emptySet(),
         onLongPress: (KmpItemModel) -> Unit = {},
         onOpen: (KmpItemModel) -> Unit = {},
-    ) = show { BestMatchCard(content(card), favorites, onOpen, onLongPress) }
+    ) = show { BestMatchCard(card, favorites, { SourceLabel(it.source.serviceName) }, onOpen, onLongPress) }
 
     // Status bar
 
@@ -289,7 +286,7 @@ class GlobalSearchComponentsTest {
     fun onlyTheFavoriteButtonHasTheHeart() = runComposeUiTest {
         val card = card(3)
         var favorites by mutableStateOf(setOf(card.copies[0].url))
-        show { BestMatchCard(content(card), favorites, {}, {}) }
+        show { BestMatchCard(card, favorites, { SourceLabel(it.source.serviceName) }, {}, {}) }
         onNode(hasText("s1") and hasContentDescription("In your favorites")).assertExists()
         assertEquals(1, onAllNodesWithContentDescription("In your favorites").fetchSemanticsNodes().size)
 
@@ -301,7 +298,7 @@ class GlobalSearchComponentsTest {
     @Test
     fun aNewTitleStartsCollapsed() = runComposeUiTest {
         var card by mutableStateOf(card(5))
-        show { BestMatchCard(content(card), emptySet(), {}, {}) }
+        show { BestMatchCard(card, emptySet(), { SourceLabel(it.source.serviceName) }, {}, {}) }
         onNodeWithText("2 more").performClick()
         onNodeWithText("Show less").assertExists()
 
@@ -321,7 +318,7 @@ class GlobalSearchComponentsTest {
         show {
             val saved = rememberSaveableStateHolder()
             if (onSearch) {
-                saved.SaveableStateProvider("search") { BestMatchCard(content(card(5)), emptySet(), {}, {}) }
+                saved.SaveableStateProvider("search") { BestMatchCard(card(5), emptySet(), { SourceLabel(it.source.serviceName) }, {}, {}) }
             }
         }
         onNodeWithText("2 more").performClick()
@@ -369,7 +366,7 @@ class GlobalSearchComponentsTest {
                         LocalNavigationAnimatedScope provides this,
                     ) {
                         Column {
-                            BestMatchCard(content(card), emptySet(), {}, {})
+                            BestMatchCard(card, emptySet(), { SourceLabel(it.source.serviceName) }, {}, {})
                             // Stand in for each copy's Details cover
                             full.copies.forEachIndexed { index, copy ->
                                 val state = rememberSharedContentState(OtakuImageElement(copy.sharedItemKey()))
@@ -417,7 +414,7 @@ class GlobalSearchComponentsTest {
         val title = "The very long moon story ".repeat(5).take(120)
         val card = card(4, title)
         val opened = mutableListOf<KmpItemModel>()
-        show(fontScale = 2f) { BestMatchCard(content(card), emptySet(), { opened += it }, {}) }
+        show(fontScale = 2f) { BestMatchCard(card, emptySet(), { SourceLabel(it.source.serviceName) }, { opened += it }, {}) }
 
         val layouts = mutableListOf<TextLayoutResult>()
         onNodeWithText(title).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
@@ -521,7 +518,7 @@ class GlobalSearchComponentsTest {
     @Test
     fun cardButtonKeepsTheLanguageOfALongName() = runComposeUiTest {
         val name = "A source with a name much too long for the card"
-        show { BestMatchCard(content(card(1), SourceLabel(name, "pt-BR")), emptySet(), {}, {}) }
+        show { BestMatchCard(card(1), emptySet(), { SourceLabel(name, "pt-BR") }, {}, {}) }
         val column = onNodeWithText("Best match").getBoundsInRoot()
         val button = onNodeWithText(name).getBoundsInRoot()
         val language = onNodeWithText("(pt-BR)", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()

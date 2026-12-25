@@ -49,7 +49,6 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -370,31 +369,10 @@ internal data class SourceLabel(val name: String, val language: String? = null) 
 }
 
 /** Has the language only when another of the [searched] sources has the same name. */
-internal fun SourceSearch.label(searched: List<SourceSearch>) = label(searched.titleCounts())
-
-/** The same with the [titleCounts] made once, for labels of many sources. */
-private fun SourceSearch.label(titleCounts: Map<String, Int>) = SourceLabel(
+internal fun SourceSearch.label(searched: List<SourceSearch>) = SourceLabel(
     name = title,
-    language = source.apiService.language?.takeIf { titleCounts.getOrElse(title) { 0 } > 1 },
+    language = source.apiService.language?.takeIf { searched.count { it.title == title } > 1 },
 )
-
-private fun List<SourceSearch>.titleCounts() = groupingBy { it.title }.eachCount()
-
-/** Everything [BestMatchCard] shows, and no more, since it is compared for every answer. [labels] are in the order of the copies. */
-@Immutable
-internal data class CardContent(val card: BestMatch, val labels: List<SourceLabel>, val generation: Int)
-
-internal fun Results.cardContent(): CardContent? = card?.let { card ->
-    val sourceByCopy = sources.mapNotNull { source ->
-        (source.outcome as? SourceOutcome.Found)?.byTitle?.get(card.key)?.let { it to source }
-    }
-    val titleCounts = sources.titleCounts()
-    CardContent(
-        card = card,
-        labels = card.copies.map { copy -> sourceByCopy.first { it.first === copy }.second.label(titleCounts) },
-        generation = generation,
-    )
-}
 
 /** The name and language badge. */
 @Composable
@@ -424,8 +402,9 @@ private val KmpItemModel.copyId: String get() = "${source.serviceName}|$url"
  */
 @Composable
 internal fun BestMatchCard(
-    content: CardContent,
+    card: BestMatch,
     favoriteUrls: Set<String>,
+    sourceLabel: (KmpItemModel) -> SourceLabel,
     onOpen: (KmpItemModel) -> Unit,
     onLongPress: (KmpItemModel) -> Unit,
     modifier: Modifier = Modifier,
@@ -440,13 +419,13 @@ internal fun BestMatchCard(
             .padding(bottom = 8.dp)
     ) {
         AnimatedContent(
-            targetState = content,
-            contentKey = { it.card.key },
+            targetState = card,
+            contentKey = { it.key },
             transitionSpec = { fadeIn() togetherWith fadeOut() using null },
             // Inside the surface, so its rounded corners follow the size
             modifier = Modifier.animateContentSize(),
         ) { shown ->
-            BestMatchContent(shown, favoriteUrls, onOpen, onLongPress, coverWidth)
+            BestMatchContent(shown, favoriteUrls, sourceLabel, onOpen, onLongPress, coverWidth)
         }
     }
 }
@@ -454,14 +433,14 @@ internal fun BestMatchCard(
 /** [coverHandoff] is for the first copy, whose art the cover shows. */
 @Composable
 internal fun BestMatchContent(
-    content: CardContent,
+    card: BestMatch,
     favoriteUrls: Set<String>,
+    sourceLabel: (KmpItemModel) -> SourceLabel,
     onOpen: (KmpItemModel) -> Unit,
     onLongPress: (KmpItemModel) -> Unit,
     coverWidth: Dp,
-    coverHandoff: CoverHandoff = rememberCoverHandoff(content.card.copies.first().sharedItemKey()),
+    coverHandoff: CoverHandoff = rememberCoverHandoff(card.copies.first().sharedItemKey()),
 ) {
-    val card = content.card
     val first = card.copies.first()
     // Saved so both survive a visit to Details
     // Holds the title it was opened for: a restored value may come from an earlier search's card
@@ -530,7 +509,7 @@ internal fun BestMatchContent(
                     copies.forEachIndexed { index, copy ->
                         key(copy.copyId) {
                             Glide {
-                                val label = content.labels[index]
+                                val label = sourceLabel(copy)
                                 CardButton(
                                     text = label.name,
                                     language = label.language,

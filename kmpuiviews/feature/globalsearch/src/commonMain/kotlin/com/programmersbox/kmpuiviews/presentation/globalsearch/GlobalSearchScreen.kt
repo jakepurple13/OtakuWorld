@@ -210,13 +210,6 @@ fun GlobalSearchScreen(
             return@NormalOtakuScaffold
         }
 
-        // Made here, where they stay the same from one answer to the next, so rows and card without changes are skipped
-        val onSeeAll = { source: SourceSearch, query: String ->
-            navController.sourceSearch(source.source.apiService.serviceName, query)
-        }
-        val onOpen: (KmpItemModel) -> Unit = { scope.launch { biometrics.openIfNotIncognito(it, OpenedFrom.SEARCH) } }
-        val onLongPress: (KmpItemModel) -> Unit = { optionsSheet = it }
-
         // Saved, so it is still open after a visit to Details
         var showSources by rememberSaveable { mutableStateOf(false) }
 
@@ -254,9 +247,9 @@ fun GlobalSearchScreen(
                         )
                     },
                     onRetry = session::retry,
-                    onSeeAll = onSeeAll,
-                    onOpen = onOpen,
-                    onLongPress = onLongPress,
+                    onSeeAll = { navController.sourceSearch(it.source.apiService.serviceName, current.query) },
+                    onOpen = { scope.launch { biometrics.openIfNotIncognito(it, OpenedFrom.SEARCH) } },
+                    onLongPress = { optionsSheet = it },
                 )
 
                 GlobalSearchUiState.Offline -> item(key = "offline") {
@@ -290,14 +283,12 @@ private fun LazyListScope.resultItems(
     showSources: Boolean,
     statusBar: @Composable (Modifier) -> Unit,
     onRetry: (Set<String>) -> Unit,
-    onSeeAll: (SourceSearch, query: String) -> Unit,
+    onSeeAll: (SourceSearch) -> Unit,
     onOpen: (KmpItemModel) -> Unit,
     onLongPress: (KmpItemModel) -> Unit,
 ) {
     val coverWidth = if (isWide) 128.dp else 104.dp
     val cardCoverWidth = if (isWide) 150.dp else 122.dp
-    // Not the state, which is a new one for every answer
-    val query = state.query
 
     item(key = "status") { statusBar(Modifier.animateItem()) }
 
@@ -314,20 +305,21 @@ private fun LazyListScope.resultItems(
     if (state.card != null || state.resultCount == 0) {
         item(key = "card") {
             AnimatedContent(
-                targetState = state.cardContent(),
+                targetState = state,
                 // From one title to another is up to the card
-                contentKey = { it != null },
+                contentKey = { it.card != null },
                 transitionSpec = { fadeIn() togetherWith fadeOut() using SizeTransform(clip = false) },
                 modifier = Modifier.animateItem(),
             ) { shown ->
-                if (shown == null) {
+                if (shown.card == null) {
                     BestMatchPlaceholder(coverWidth = cardCoverWidth)
                 } else {
                     // Not in the item's key, which would end the animation from one search to the next
                     key(shown.generation) {
                         BestMatchCard(
-                            content = shown,
+                            card = shown.card,
                             favoriteUrls = favoriteUrls,
+                            sourceLabel = { copy -> shown.labelOf(copy) },
                             onOpen = onOpen,
                             onLongPress = onLongPress,
                             coverWidth = cardCoverWidth,
@@ -342,7 +334,7 @@ private fun LazyListScope.resultItems(
         SourceRow(
             row = row,
             favoriteUrls = favoriteUrls,
-            onSeeAll = { onSeeAll(row.source, query) },
+            onSeeAll = { onSeeAll(row.source) },
             onOpen = onOpen,
             onLongPress = onLongPress,
             coverWidth = coverWidth,
@@ -375,6 +367,13 @@ private fun LazyListScope.resultItems(
         item(key = "none") { NoMatchesNote(noMatches, state.sources, Modifier.animateItem()) }
     }
 }
+
+/** What the card calls the source of [copy]. */
+private fun GlobalSearchUiState.Results.labelOf(copy: KmpItemModel): SourceLabel = sources
+    .firstOrNull { source -> (source.outcome as? SourceOutcome.Found)?.items.orEmpty().any { it === copy } }
+    ?.label(sources)
+    // A card that is fading out can be from the search before this one
+    ?: SourceLabel(copy.source.displayName)
 
 /** Calls [action] when a finger or button goes down, or the mouse wheel turns, whatever else reacts to it. */
 private fun Modifier.onTouchOrWheel(action: () -> Unit) = pointerInput(action) {
