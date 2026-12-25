@@ -26,6 +26,7 @@ import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -139,6 +140,28 @@ class GlobalSearchSessionTest {
             env.answeredBy(it)
         }
         assertEquals(listOf(c.key, a.key, b.key), env.results { it.finished }.rows.map { it.source.key })
+    }
+
+    @Test
+    fun titlesAreNotNormalizedAgainWhenAnotherSourceAnswers() = runTest {
+        val env = env(a, b, c)
+        env.submit()
+        a.answer("One Piece", "Other")
+        val found = assertIs<SourceOutcome.Found>(env.answeredBy(a).outcome(a))
+        b.answer("One Piece", "Another")
+        val second = env.answeredBy(b)
+        c.fail()
+        env.results { it.finished }
+        env.session.retry(setOf(c.key))
+        c.answer("One Piece")
+        val done = env.results { it.finished && it.outcome(c) is SourceOutcome.Found }
+
+        listOf(second, done).forEach { results ->
+            assertSame(found, results.outcome(a))
+            // Normalizing gives a new string each time, so this is the one made when the source answered
+            assertSame(found.byTitle.keys.first(), results.card?.key)
+        }
+        assertEquals(3, done.card?.copies?.size)
     }
 
     @Test

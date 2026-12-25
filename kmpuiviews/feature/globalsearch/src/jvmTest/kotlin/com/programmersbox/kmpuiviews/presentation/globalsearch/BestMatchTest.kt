@@ -20,7 +20,7 @@ class BestMatchTest {
         answers: List<List<KmpItemModel>>,
         favorites: Set<String> = emptySet(),
         hold: CardHold? = null,
-    ) = bestMatch(query, answers, favorites, hold)
+    ) = bestMatch(normalizeTitle(query), answers.map { SourceOutcome.Found(it) }, favorites, hold)
 
     private fun BestMatch?.urls() = this?.copies?.map { it.url }
 

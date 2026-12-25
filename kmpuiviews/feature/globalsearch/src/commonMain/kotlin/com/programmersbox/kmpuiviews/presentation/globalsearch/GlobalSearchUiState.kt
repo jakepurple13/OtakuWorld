@@ -7,7 +7,17 @@ sealed interface SourceOutcome {
     data object Searching : SourceOutcome
     data object NoMatches : SourceOutcome
     data object Failed : SourceOutcome
-    data class Found(val items: List<KmpItemModel>) : SourceOutcome
+
+    /** Normalizes every title once, when it is created: do that off the main thread. */
+    data class Found(val items: List<KmpItemModel>) : SourceOutcome {
+        /** The first item with each title, by [normalizeTitle]. Titles with nothing left are not in it. */
+        val byTitle: Map<String, KmpItemModel> = buildMap {
+            items.forEach { item ->
+                val title = normalizeTitle(item.title)
+                if (title.isNotEmpty() && title !in this) put(title, item)
+            }
+        }
+    }
 }
 
 data class SourceSearch(val source: KmpSourceInformation, val outcome: SourceOutcome) {
@@ -27,6 +37,8 @@ data class SearchRun(
     val waitingForNetwork: Boolean = false,
     /** Another one for every search, but not for a retry. */
     val generation: Int = 0,
+    /** [query] after [normalizeTitle]. A copy keeps it, so it is made once per search. */
+    val wantedTitle: String = normalizeTitle(query),
 )
 
 sealed interface GlobalSearchUiState {
@@ -67,9 +79,9 @@ internal fun globalSearchUiState(
     val byKey = run.sources.associateBy { it.key }
     val found = run.answered.mapNotNull { key ->
         val source = byKey[key]
-        (source?.outcome as? SourceOutcome.Found)?.let { source to it.items }
+        (source?.outcome as? SourceOutcome.Found)?.let { source to it }
     }
-    val resultCount = found.sumOf { (_, items) -> items.size }
+    val resultCount = found.sumOf { (_, answer) -> answer.items.size }
 
     if (finished && run.sources.isNotEmpty() && failed.size == run.sources.size) {
         return GlobalSearchUiState.AllFailed(failed.size)
@@ -78,12 +90,12 @@ internal fun globalSearchUiState(
         return GlobalSearchUiState.NoMatches(run.query, run.sources.size - failed.size, failed)
     }
 
-    val card = bestMatch(run.query, found.map { it.second }, favoriteUrls, hold)
-    val rows = found.mapNotNull { (source, items) ->
-        // The first item with the card's title is the one bestMatch put on the card.
-        val onCard = card?.let { items.indexOfFirst { item -> normalizeTitle(item.title) == it.key } } ?: -1
-        val covers = items.filterIndexed { index, _ -> index != onCard }
-        if (covers.isEmpty()) null else ResultRow(source, covers, items.size)
+    val card = bestMatch(run.wantedTitle, found.map { it.second }, favoriteUrls, hold)
+    val rows = found.mapNotNull { (source, answer) ->
+        // The one bestMatch put on the card.
+        val onCard = card?.let { answer.byTitle[it.key] }
+        val covers = if (onCard == null) answer.items else answer.items.filter { it !== onCard }
+        if (covers.isEmpty()) null else ResultRow(source, covers, answer.items.size)
     }
 
     return GlobalSearchUiState.Results(run.query, run.sources, card, rows, resultCount, finished, run.generation)

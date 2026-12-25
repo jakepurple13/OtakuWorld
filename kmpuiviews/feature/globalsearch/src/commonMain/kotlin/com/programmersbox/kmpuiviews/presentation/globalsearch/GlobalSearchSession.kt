@@ -4,6 +4,7 @@ import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.domain.SearchLanguagesState
 import com.programmersbox.kmpuiviews.domain.searchSources
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
@@ -25,6 +26,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.withContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
@@ -198,15 +200,13 @@ class GlobalSearchSession(
         onError: suspend (KmpSourceInformation, Throwable) -> Unit = { _, _ -> },
     ) {
         searchSources(sources.map { it.source }, query, timeout, onError).collect { result ->
-            val items = result.items.distinctBy { it.url }
-            val answer = SourceSearch(
-                source = result.source,
-                outcome = when {
-                    result.error != null -> SourceOutcome.Failed
-                    items.isEmpty() -> SourceOutcome.NoMatches
-                    else -> SourceOutcome.Found(items)
-                },
-            )
+            val outcome = when {
+                result.error != null -> SourceOutcome.Failed
+                result.items.isEmpty() -> SourceOutcome.NoMatches
+                // Normalizes the titles, too slow for the UI thread
+                else -> withContext(Dispatchers.Default) { SourceOutcome.Found(result.items.distinctBy { it.url }) }
+            }
+            val answer = SourceSearch(result.source, outcome)
             update(searchScope) { search ->
                 search.copy(
                     run = search.run.copy(
