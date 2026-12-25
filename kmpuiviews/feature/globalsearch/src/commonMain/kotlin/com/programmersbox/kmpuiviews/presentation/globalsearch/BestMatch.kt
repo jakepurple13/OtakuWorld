@@ -2,7 +2,14 @@ package com.programmersbox.kmpuiviews.presentation.globalsearch
 
 import com.programmersbox.kmpmodels.KmpItemModel
 
-private val marks = setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_SPACING_MARK, CharCategory.ENCLOSING_MARK)
+/** Kept besides letters and digits: marks, and numbers such as Ⅱ or ½ that tell one series from another. */
+private val keptCategories = setOf(
+    CharCategory.NON_SPACING_MARK,
+    CharCategory.COMBINING_SPACING_MARK,
+    CharCategory.ENCLOSING_MARK,
+    CharCategory.LETTER_NUMBER,
+    CharCategory.OTHER_NUMBER,
+)
 
 private val whitespace = Regex("\\s+")
 
@@ -12,7 +19,7 @@ private val whitespace = Regex("\\s+")
  */
 internal fun normalizeTitle(title: String): String = title
     .lowercase()
-    .map { if (it.isLetterOrDigit() || it.isSurrogate() || it.category in marks) it else ' ' }
+    .map { if (it.isLetterOrDigit() || it.isSurrogate() || it.category in keptCategories) it else ' ' }
     .joinToString("")
     .trim()
     .replace(whitespace, " ")

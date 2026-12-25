@@ -34,7 +34,8 @@ class GlobalSearchUiStateTest {
         typed: String = "one piece",
         noSources: Boolean = false,
         hold: CardHold? = null,
-    ) = globalSearchUiState(typed, run, noSources, emptySet(), hold)
+        favorites: Set<String> = emptySet(),
+    ) = globalSearchUiState(typed, run, noSources, favorites, hold)
 
     private fun results(run: SearchRun, hold: CardHold? = null) =
         assertIs<GlobalSearchUiState.Results>(state(run, hold = hold))
@@ -139,6 +140,18 @@ class GlobalSearchUiStateTest {
         assertEquals(listOf("a/One Piece Party", "second"), row.covers.map { it.url })
         assertEquals(3, row.total)
         assertEquals(4, results.resultCount)
+    }
+
+    @Test
+    fun favoriteCopyIsFirstOnTheCard() {
+        val state = state(run(found("a", "One Piece"), found("b", "One Piece")), favorites = setOf("b/One Piece"))
+        val card = assertIs<GlobalSearchUiState.Results>(state).card
+        assertEquals(listOf("b/One Piece", "a/One Piece"), card?.copies?.map { it.url })
+    }
+
+    @Test
+    fun finishedWithNoSourcesInTheRun() {
+        assertEquals(GlobalSearchUiState.NoMatches("one piece", answered = 0, failed = emptyList()), state(run()))
     }
 
     @Test

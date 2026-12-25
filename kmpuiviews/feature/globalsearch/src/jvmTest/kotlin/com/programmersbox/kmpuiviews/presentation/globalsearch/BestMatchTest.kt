@@ -43,6 +43,12 @@ class BestMatchTest {
     }
 
     @Test
+    fun normalizeKeepsNumericSymbols() {
+        assertNotEquals(normalizeTitle("Overlord"), normalizeTitle("Overlord Ⅱ"))
+        assertNotEquals(normalizeTitle("Ranma"), normalizeTitle("Ranma ½"))
+    }
+
+    @Test
     fun normalizeLeavesNothingOfPunctuation() {
         assertEquals("", normalizeTitle("!!!"))
     }
@@ -133,6 +139,11 @@ class BestMatchTest {
     @Test
     fun heldNoCardStaysNoCard() {
         assertNull(match("one piece", answers("One Piece"), hold = CardHold(null, emptyList())))
+    }
+
+    @Test
+    fun heldKeyWithNoCopiesGivesNoCard() {
+        assertNull(match("one piece", answers("One Piece"), hold = CardHold("one piece party", listOf("s0/One Piece Party"))))
     }
 
     @Test
