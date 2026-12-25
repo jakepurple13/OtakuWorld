@@ -7,6 +7,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,11 +29,11 @@ import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 /**
- * Runs global searches and turns them into one [state].
+ * Runs global searches and turns them into one [state]. Call its functions from one thread, the UI thread.
  *
  * [languages] is collected anew for each search and must then start with the current sources.
  * [connected] must start with the current status: a search waits for its first value.
- * [onFirstFailure] runs for each source that fails in a search, but not for retries.
+ * [onFirstFailure] runs for each source that fails in a search, but not for retries. What it throws is ignored.
  * [onFinished] runs once per search, when every source has answered for the first time.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -48,9 +49,18 @@ class GlobalSearchSession(
     private val timeout: Duration = 30.seconds,
 ) {
     /** One search. [scope] runs it and its retries, and tells it apart from other searches. */
-    private data class Search(val scope: CoroutineScope, val run: SearchRun, val hold: CardHold? = null)
+    private data class Search(
+        val scope: CoroutineScope,
+        val run: SearchRun,
+        /** Set by [hold]. Lasts until the next search. */
+        val hold: CardHold? = null,
+        /** Set when the last source answers, so nothing moves afterwards. A retry lifts it. */
+        val frozen: CardHold? = null,
+    )
 
     private val current = MutableStateFlow<Search?>(null)
+
+    private val favorites = favoriteUrls.stateIn(scope, SharingStarted.Eagerly, emptySet())
 
     // Collected anew once loaded, so the sources are read after the load and never before it.
     private val noSources = hasLoaded
@@ -61,9 +71,9 @@ class GlobalSearchSession(
         typed,
         current,
         noSources,
-        favoriteUrls.onStart { emit(emptySet()) },
-    ) { text, search, none, favorites ->
-        globalSearchUiState(text, search?.run, none, favorites, search?.hold)
+        favorites,
+    ) { text, search, none, urls ->
+        globalSearchUiState(text, search?.run, none, urls, search?.hold ?: search?.frozen)
     }.stateIn(scope, SharingStarted.Eagerly, GlobalSearchUiState.Start(""))
 
     /** The last submitted text, trimmed. */
@@ -105,25 +115,26 @@ class GlobalSearchSession(
         val retried = search.run.sources.filter { it.key in keys && it.outcome == SourceOutcome.Failed }
         if (retried.isEmpty()) return
         val retriedKeys = retried.map { it.key }.toSet()
-        update(search.scope) { run ->
-            run.copy(
-                sources = run.sources.map { if (it.key in retriedKeys) it.copy(outcome = SourceOutcome.Searching) else it },
-                answered = run.answered - retriedKeys,
+        update(search.scope) {
+            val run = it.run.copy(
+                sources = it.run.sources.map { s -> if (s.key in retriedKeys) s.copy(outcome = SourceOutcome.Searching) else s },
+                answered = it.run.answered - retriedKeys,
             )
+            it.copy(run = run, frozen = null)
         }
         search.scope.launch { searchAll(search.scope, search.run.query, retried) }
     }
 
-    /** Keeps the card on screen, or its absence, until the next search. Only while searching and once something was found. */
+    /** Keeps the card on screen, or its absence, until the next search, through retries too. Ignored until something was found. */
     fun hold() {
         val shown = state.value as? GlobalSearchUiState.Results ?: return
-        val hold = CardHold(shown.card?.key, shown.card?.copies.orEmpty().map { it.url })
         current.update { search ->
-            val canHold = search != null && search.hold == null && shown.showsResultsOf(search.run) &&
-                    (!shown.finished || search.run.sources.any { it.outcome == SourceOutcome.Searching })
-            if (canHold) search.copy(hold = hold) else search
+            val canHold = search != null && search.hold == null && shown.showsResultsOf(search.run)
+            if (canHold) search.copy(hold = shown.cardHold()) else search
         }
     }
+
+    private fun GlobalSearchUiState.Results?.cardHold() = CardHold(this?.card?.key, this?.card?.copies.orEmpty().map { it.url })
 
     /** False when nothing was found yet, or when the state still shows the search before [run]. */
     private fun GlobalSearchUiState.Results.showsResultsOf(run: SearchRun): Boolean {
@@ -141,8 +152,8 @@ class GlobalSearchSession(
             if (waitForNetwork) awaitNetwork(searchScope)
             hasLoaded.first { it }
             val sources = languages.first { it.sources.isNotEmpty() }.toSearch()
-            update(searchScope) { it.copy(sources = sources, waitingForSources = false) }
-            searchAll(searchScope, query, sources, onFirstFailure)
+            update(searchScope) { it.copy(run = it.run.copy(sources = sources, waitingForSources = false)) }
+            searchAll(searchScope, query, sources, ::reportFirstFailure)
             ensureActive()
             current.value?.takeIf { it.scope === searchScope }?.run?.let { run ->
                 onFinished(run.sources.size, run.sources.sumOf { (it.outcome as? SourceOutcome.Found)?.items?.size ?: 0 })
@@ -152,8 +163,17 @@ class GlobalSearchSession(
 
     private suspend fun awaitNetwork(searchScope: CoroutineScope) {
         connected.first { online ->
-            update(searchScope) { it.copy(waitingForNetwork = !online) }
+            update(searchScope) { it.copy(run = it.run.copy(waitingForNetwork = !online)) }
             online
+        }
+    }
+
+    private suspend fun reportFirstFailure(source: KmpSourceInformation, error: Throwable) {
+        try {
+            onFirstFailure(source, error)
+        } catch (_: Exception) {
+            // Failing to report must not stop the search. Only a cancelled search goes on throwing.
+            currentCoroutineContext().ensureActive()
         }
     }
 
@@ -173,18 +193,26 @@ class GlobalSearchSession(
                     else -> SourceOutcome.Found(items)
                 },
             )
-            update(searchScope) { run ->
-                run.copy(
-                    sources = run.sources.map { if (it.key == answer.key) answer else it },
-                    answered = run.answered + answer.key,
-                )
+            update(searchScope) { search ->
+                search.copy(
+                    run = search.run.copy(
+                        sources = search.run.sources.map { if (it.key == answer.key) answer else it },
+                        answered = search.run.answered + answer.key,
+                    )
+                ).frozenIfFinished()
             }
         }
     }
 
     /** Changes the search that [searchScope] belongs to. Does nothing once a newer search has replaced it. */
-    private fun update(searchScope: CoroutineScope, change: (SearchRun) -> SearchRun) {
-        current.update { search -> if (search?.scope === searchScope) search.copy(run = change(search.run)) else search }
+    private fun update(searchScope: CoroutineScope, change: (Search) -> Search) {
+        current.update { search -> if (search?.scope === searchScope) change(search) else search }
+    }
+
+    private fun Search.frozenIfFinished(): Search {
+        if (run.sources.any { it.outcome == SourceOutcome.Searching }) return this
+        val results = globalSearchUiState(run.query, run, noSources = false, favorites.value, hold) as? GlobalSearchUiState.Results
+        return copy(frozen = results.cardHold())
     }
 
     private fun SearchLanguagesState.toSearch() =

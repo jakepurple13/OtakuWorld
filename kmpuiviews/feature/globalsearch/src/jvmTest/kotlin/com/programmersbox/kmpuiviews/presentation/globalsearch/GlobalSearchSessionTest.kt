@@ -4,6 +4,7 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.domain.SearchLanguagesState
 import com.programmersbox.kmpuiviews.testing.FakeApiService
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -71,6 +72,7 @@ class GlobalSearchSessionTest {
         val typed = MutableStateFlow("")
         val failures = mutableListOf<String>()
         val finished = mutableListOf<Pair<Int, Int>>()
+        var failureError: Throwable? = null
         val session = GlobalSearchSession(
             scope = scope,
             languages = languages,
@@ -78,7 +80,10 @@ class GlobalSearchSessionTest {
             connected = connected,
             favoriteUrls = favorites,
             typed = typed,
-            onFirstFailure = { source, error -> failures += "${source.name}: ${error.message}" },
+            onFirstFailure = { source, error ->
+                failures += "${source.name}: ${error.message}"
+                failureError?.let { throw it }
+            },
             onFinished = { sourceCount, resultCount -> finished += sourceCount to resultCount },
         )
         val state get() = session.state.value
@@ -355,6 +360,23 @@ class GlobalSearchSessionTest {
     }
 
     @Test
+    fun failingOnFirstFailureDoesNotStopTheSearch() = runTest {
+        // The second is a time limit inside the callback, not a cancelled search.
+        listOf(IllegalStateException("log is full"), CancellationException("log timed out")).forEach { error ->
+            val env = env(a, b)
+            env.failureError = error
+            env.submit()
+            a.fail()
+            assertEquals(SourceOutcome.Failed, env.answeredBy(a).outcome(a))
+            b.answer("Other")
+            assertEquals(1, env.results { it.finished }.resultCount)
+            runCurrent()
+            assertEquals(listOf("a: down"), env.failures)
+            assertEquals(listOf(2 to 1), env.finished)
+        }
+    }
+
+    @Test
     fun offlineWaitsThenRunsOnce() = runTest {
         val env = env(a, online = false)
         env.submit()
@@ -490,36 +512,53 @@ class GlobalSearchSessionTest {
 
     @Test
     fun holdDuringARetry() = runTest {
+        val env = env(a, b)
+        env.submit()
+        a.answer("One Piece Party")
+        b.fail()
+        env.results { it.finished }
+        env.session.retry(setOf(b.key))
+        env.session.hold()
+        b.answer("One Piece")
+        assertEquals("One Piece Party", env.results { it.finished && it.outcome(b) is SourceOutcome.Found }.card?.title)
+    }
+
+    @Test
+    fun holdAfterFinishingLastsThroughRetries() = runTest {
         val env = env(a, b, c)
         env.submit()
         a.answer("One Piece Party")
         b.fail()
         c.fail()
         env.results { it.finished }
-        // Nothing can change now, so there is nothing to hold.
         env.session.hold()
-
-        env.session.retry(setOf(b.key))
-        b.answer("One Piece Saga", "One Piece Party")
-        assertEquals("One Piece Party", env.results { it.finished }.card?.title)
-
-        env.session.retry(setOf(c.key))
-        env.session.hold()
-        c.answer("One Piece")
-        assertEquals("One Piece Party", env.results { it.finished && it.outcome(c) is SourceOutcome.Found }.card?.title)
+        listOf(b, c).forEach { source ->
+            env.session.retry(setOf(source.key))
+            source.answer("One Piece")
+            val done = env.results { it.finished && it.outcome(source) is SourceOutcome.Found }
+            assertEquals("One Piece Party", done.card?.title)
+        }
     }
 
     @Test
-    fun holdAfterFinishingDoesNotCarryIntoARetry() = runTest {
-        val env = env(a, b)
+    fun finishedCardCanChangeDuringARetryThenFreezesAgain() = runTest {
+        val env = env(a, b, c)
         env.submit()
         a.answer("One Piece Party")
         b.fail()
-        env.results { it.finished }
-        env.session.hold()
-        env.session.retry(setOf(b.key))
+        c.fail()
+        assertEquals("One Piece Party", env.results { it.finished }.card?.title)
+
+        env.session.retry(setOf(b.key, c.key))
         b.answer("One Piece")
-        assertEquals("One Piece", env.results { it.finished && it.outcome(b) is SourceOutcome.Found }.card?.title)
+        assertEquals("One Piece", env.answeredBy(b).card?.title)
+        c.answer("One Piece")
+        val urls = env.results { it.finished }.card?.copies?.map { it.url }
+        assertEquals(listOf("b/One Piece", "c/One Piece"), urls)
+
+        env.favorites.value = setOf("c/One Piece")
+        runCurrent()
+        assertEquals(urls, assertIs<GlobalSearchUiState.Results>(env.state).card?.copies?.map { it.url })
     }
 
     @Test
@@ -596,18 +635,37 @@ class GlobalSearchSessionTest {
 
     @Test
     fun favoriteAddedLaterUpdatesState() = runTest {
-        val env = env(a, b)
+        val env = env(a, b, c)
         env.submit()
         a.answer("One Piece")
         env.answeredBy(a)
         b.answer("One Piece")
-        assertEquals(listOf("a/One Piece", "b/One Piece"), env.results { it.finished }.card?.copies?.map { it.url })
+        assertEquals(listOf("a/One Piece", "b/One Piece"), env.answeredBy(b).card?.copies?.map { it.url })
         env.favorites.value = setOf("b/One Piece")
         runCurrent()
         assertEquals(
             listOf("b/One Piece", "a/One Piece"),
             assertIs<GlobalSearchUiState.Results>(env.state).card?.copies?.map { it.url },
         )
+
+        // The card freezes in the order it had, with the favorite first.
+        c.answer("One Piece")
+        val urls = env.results { it.finished }.card?.copies?.map { it.url }
+        assertEquals(listOf("b/One Piece", "a/One Piece", "c/One Piece"), urls)
+    }
+
+    @Test
+    fun favoriteAddedAfterFinishingKeepsTheFirstCopy() = runTest {
+        val env = env(a, b)
+        env.submit()
+        a.answer("One Piece")
+        env.answeredBy(a)
+        b.answer("One Piece")
+        val done = env.results { it.finished }
+        assertEquals(listOf("a/One Piece", "b/One Piece"), done.card?.copies?.map { it.url })
+        env.favorites.value = setOf("b/One Piece")
+        runCurrent()
+        assertEquals(done, env.state)
     }
 
     /** On several threads: every retry writes its own answer at the same time as the others. */
