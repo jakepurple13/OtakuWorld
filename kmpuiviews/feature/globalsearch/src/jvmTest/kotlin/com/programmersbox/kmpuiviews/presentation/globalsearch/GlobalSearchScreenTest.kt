@@ -6,7 +6,10 @@ import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
@@ -363,6 +366,50 @@ class GlobalSearchScreenTest {
         it.run { pressBack() }
 
         awaitText("s7 Display").assertIsDisplayed()
+    }
+
+    /** The names of the composables that [action] runs, each time they run. Skipped ones are not in it. */
+    @OptIn(InternalComposeTracingApi::class)
+    private fun ComposeUiTest.composedDuring(action: () -> Unit): List<String> {
+        val composed = mutableListOf<String>()
+        Composer.setTracer(
+            object : CompositionTracer {
+                override fun isTraceInProgress() = true
+                override fun traceEventEnd() = Unit
+                override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                    // "package.Name (File.kt:1)"
+                    composed += info.substringBefore(" (").substringAfterLast('.')
+                }
+            }
+        )
+        try {
+            action()
+            waitForIdle()
+        } finally {
+            Composer.setTracer(null)
+        }
+        return composed
+    }
+
+    @Test
+    fun anAnswerComposesOnlyWhatItChanges() = runScreenTest {
+        it.install("a", "b", "c")
+        it.run { show("moon") }
+        awaitText("Searching, 0 of 3 sources")
+        val first = composedDuring {
+            it.answer("a", "Moon", "Moon Garden")
+            awaitText("Moon Garden")
+        }
+        // The names are the right ones
+        assertEquals(1, first.count { name -> name == "SourceRow" })
+        assertTrue("BestMatchCard" in first)
+
+        val second = composedDuring {
+            it.answer("b", "Paper Moon")
+            awaitText("Paper Moon")
+        }
+        assertEquals(1, second.count { name -> name == "SourceRow" }, "only the new row")
+        assertEquals(0, second.count { name -> name.startsWith("BestMatch") }, "the card stays the same")
     }
 
     @Test

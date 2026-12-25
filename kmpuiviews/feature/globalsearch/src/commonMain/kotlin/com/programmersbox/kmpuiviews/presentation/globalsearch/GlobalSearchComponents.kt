@@ -49,6 +49,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -374,6 +375,21 @@ internal fun SourceSearch.label(searched: List<SourceSearch>) = SourceLabel(
     language = source.apiService.language?.takeIf { searched.count { it.title == title } > 1 },
 )
 
+/** Everything [BestMatchCard] shows, and no more, since it is compared for every answer. [labels] are in the order of the copies. */
+@Immutable
+internal data class CardContent(val card: BestMatch, val labels: List<SourceLabel>, val generation: Int)
+
+internal fun Results.cardContent(): CardContent? = card?.let { card ->
+    val sourceByCopy = sources.mapNotNull { source ->
+        (source.outcome as? SourceOutcome.Found)?.byTitle?.get(card.key)?.let { it to source }
+    }
+    CardContent(
+        card = card,
+        labels = card.copies.map { copy -> sourceByCopy.first { it.first === copy }.second.label(sources) },
+        generation = generation,
+    )
+}
+
 /** The name and language badge. */
 @Composable
 private fun SourceName(source: SourceSearch, style: TextStyle, modifier: Modifier = Modifier) {
@@ -402,9 +418,8 @@ private val KmpItemModel.copyId: String get() = "${source.serviceName}|$url"
  */
 @Composable
 internal fun BestMatchCard(
-    card: BestMatch,
+    content: CardContent,
     favoriteUrls: Set<String>,
-    sourceLabel: (KmpItemModel) -> SourceLabel,
     onOpen: (KmpItemModel) -> Unit,
     onLongPress: (KmpItemModel) -> Unit,
     modifier: Modifier = Modifier,
@@ -419,13 +434,13 @@ internal fun BestMatchCard(
             .padding(bottom = 8.dp)
     ) {
         AnimatedContent(
-            targetState = card,
-            contentKey = { it.key },
+            targetState = content,
+            contentKey = { it.card.key },
             transitionSpec = { fadeIn() togetherWith fadeOut() using null },
             // Inside the surface, so its rounded corners follow the size
             modifier = Modifier.animateContentSize(),
         ) { shown ->
-            BestMatchContent(shown, favoriteUrls, sourceLabel, onOpen, onLongPress, coverWidth)
+            BestMatchContent(shown, favoriteUrls, onOpen, onLongPress, coverWidth)
         }
     }
 }
@@ -433,14 +448,14 @@ internal fun BestMatchCard(
 /** [coverHandoff] is for the first copy, whose art the cover shows. */
 @Composable
 internal fun BestMatchContent(
-    card: BestMatch,
+    content: CardContent,
     favoriteUrls: Set<String>,
-    sourceLabel: (KmpItemModel) -> SourceLabel,
     onOpen: (KmpItemModel) -> Unit,
     onLongPress: (KmpItemModel) -> Unit,
     coverWidth: Dp,
-    coverHandoff: CoverHandoff = rememberCoverHandoff(card.copies.first().sharedItemKey()),
+    coverHandoff: CoverHandoff = rememberCoverHandoff(content.card.copies.first().sharedItemKey()),
 ) {
+    val card = content.card
     val first = card.copies.first()
     // Saved so both survive a visit to Details
     // Holds the title it was opened for: a restored value may come from an earlier search's card
@@ -509,7 +524,7 @@ internal fun BestMatchContent(
                     copies.forEachIndexed { index, copy ->
                         key(copy.copyId) {
                             Glide {
-                                val label = sourceLabel(copy)
+                                val label = content.labels[index]
                                 CardButton(
                                     text = label.name,
                                     language = label.language,
