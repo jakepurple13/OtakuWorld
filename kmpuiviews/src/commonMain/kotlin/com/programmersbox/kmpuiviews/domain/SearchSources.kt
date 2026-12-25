@@ -50,8 +50,8 @@ private suspend fun search(source: KmpSourceInformation, query: String, timeout:
     // searchSourceList swallows source errors, so call search directly to surface them.
     val work = CoroutineScope(Dispatchers.IO).async { source.apiService.search(query, 1, emptyList()) }
     return try {
-        // Dispatchers.IO so that a test's virtual clock cannot fire the timeout early.
-        withContext(Dispatchers.IO) { withTimeout(timeout) { work.await() } }
+        // Not IO: stuck extensions can fill that pool. Not the caller's: a test's virtual clock would fire the timeout early.
+        withContext(Dispatchers.Default) { withTimeout(timeout) { work.await() } }
     } finally {
         work.cancel()
     }

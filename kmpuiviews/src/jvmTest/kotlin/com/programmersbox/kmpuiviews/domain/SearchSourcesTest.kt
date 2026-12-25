@@ -10,8 +10,10 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -85,10 +87,14 @@ class SearchSourcesTest {
     @Test
     fun sourceThatBlocksItsThreadStillTimesOut() = runTest {
         val release = CountDownLatch(1)
+        val returned = AtomicBoolean(false)
         // The bounded await only stops a broken time limit from hanging the test run.
-        val a = info(FakeApiService(serviceName = "A", onSearch = { release.await(10, TimeUnit.SECONDS); emptyList() }))
+        val a = info(
+            FakeApiService(serviceName = "A", onSearch = { release.await(10, TimeUnit.SECONDS); returned.set(true); emptyList() })
+        )
 
         val results = searchSources(listOf(a), "moon", timeout = 50.milliseconds).toList()
+        assertFalse(returned.get(), "the result waited for the blocked search")
         release.countDown()
 
         assertNotNull(results.single().error)
