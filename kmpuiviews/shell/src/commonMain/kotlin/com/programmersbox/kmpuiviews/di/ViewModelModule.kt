@@ -71,7 +71,8 @@ val viewModels: Module = module {
     viewModelOf(::ExtensionListViewModel)
     viewModelOf(::IncognitoViewModel)
     viewModelOf(::FavoriteViewModel)
-    viewModelOf(::GlobalSearchViewModel)
+    // Not viewModelOf: it would look for the connectivity flow in Koin
+    viewModel { params -> GlobalSearchViewModel(params.get(), get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::SourceSearchViewModel)
     viewModelOf(::RecentViewModel)
     viewModelOf(::ImportFullListViewModel)

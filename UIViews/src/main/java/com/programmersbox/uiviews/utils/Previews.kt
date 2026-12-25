@@ -43,6 +43,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportF
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListScreen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListViewModel
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.LocalHistoryDao
 import org.koin.compose.koinInject
@@ -63,17 +64,18 @@ private fun FavoriteScreenPreview() {
 private fun GlobalScreenPreview() {
     PreviewTheme {
         val dao = LocalHistoryDao.current
+        val favoritesRepository = koinInject<FavoritesRepository>()
         val exceptionDao = koinInject<ExceptionDao>()
         val settings = koinInject<NewSettingsHandling>()
         GlobalSearchScreen(
-            dao = dao,
             isHorizontal = false,
             screen = Screen.GlobalSearchScreen(),
             viewModel = viewModel {
                 GlobalSearchViewModel(
                     sourceRepository = SourceRepository(),
                     handle = Screen.GlobalSearchScreen(),
-                    dao = dao,
+                    historyDao = dao,
+                    favoritesRepository = favoritesRepository,
                     exceptionDao = exceptionDao,
                     settings = settings,
                 )

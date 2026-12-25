@@ -1366,4 +1366,74 @@
     <string name="browse_add_repo_link">Add a repo link</string>
     <string name="browse_change_list">Change list</string>
     <string name="popular">Popular</string>
+    <string name="gs_searching">Searching…</string>
+    <plurals name="gs_searching_sources">
+        <item quantity="one">Searching, %1$d of %2$d source</item>
+        <item quantity="other">Searching, %1$d of %2$d sources</item>
+    </plurals>
+    <plurals name="gs_results">
+        <item quantity="one">%1$d result</item>
+        <item quantity="other">%1$d results</item>
+    </plurals>
+    <plurals name="gs_results_from_sources">
+        <item quantity="one">%1$s from %2$d source</item>
+        <item quantity="other">%1$s from %2$d sources</item>
+    </plurals>
+    <string name="gs_bar_description">%1$d with results, %2$d with no matches, %3$d failed, %4$d searching</string>
+    <string name="gs_show_sources">Show sources</string>
+    <string name="gs_hide_sources">Hide sources</string>
+    <string name="gs_no_matches">No matches</string>
+    <string name="gs_failed_retry">Failed, retry</string>
+    <string name="gs_source_failed_retry">%1$s failed, retry</string>
+    <string name="gs_retry_source">Retry %1$s</string>
+    <string name="gs_languages">Search languages</string>
+    <string name="gs_languages_none">No languages</string>
+    <string name="gs_best_match">Best match</string>
+    <plurals name="gs_on_sources">
+        <item quantity="one">On %1$d source</item>
+        <item quantity="other">On %1$d sources</item>
+    </plurals>
+    <plurals name="gs_more_sources">
+        <item quantity="one">%1$d more</item>
+        <item quantity="other">%1$d more</item>
+    </plurals>
+    <string name="gs_show_less">Show less</string>
+    <string name="gs_in_favorites">In your favorites</string>
+    <string name="gs_see_all">See all</string>
+    <string name="gs_source_failed">%1$s didn't respond</string>
+    <plurals name="gs_sources_failed">
+        <item quantity="one">%1$d source didn't respond</item>
+        <item quantity="other">%1$d sources didn't respond</item>
+    </plurals>
+    <string name="gs_retry_all">Retry all</string>
+    <string name="gs_retry_failed">Retry failed</string>
+    <string name="gs_no_matches_on">No matches on %1$s</string>
+    <plurals name="gs_no_matches_on_more">
+        <item quantity="one">No matches on %1$s and %2$d more</item>
+        <item quantity="other">No matches on %1$s and %2$d more</item>
+    </plurals>
+    <string name="gs_start_hint">Search every source at once</string>
+    <string name="gs_search_for">Search for “%1$s”</string>
+    <string name="gs_recent">Recent searches</string>
+    <string name="gs_recent_remove">Remove %1$s</string>
+    <string name="gs_no_sources">No sources installed</string>
+    <string name="gs_offline_title">You're offline</string>
+    <string name="gs_offline_body">Your search runs when the connection is back.</string>
+    <string name="gs_try_now">Try now</string>
+    <string name="gs_all_failed_title">No source responded</string>
+    <plurals name="gs_all_failed_body">
+        <item quantity="one">%1$d source failed. The site or your connection may be having trouble.</item>
+        <item quantity="other">All %1$d sources failed. The site or your connection may be having trouble.</item>
+    </plurals>
+    <string name="gs_no_matches_for">No matches for “%1$s”</string>
+    <plurals name="gs_sources_answered">
+        <item quantity="one">%1$d source answered.</item>
+        <item quantity="other">%1$d sources answered.</item>
+    </plurals>
+    <string name="gs_source_failed_sentence">%1$s didn't respond.</string>
+    <plurals name="gs_sources_failed_sentence">
+        <item quantity="one">%1$d source didn't respond.</item>
+        <item quantity="other">%1$d sources didn't respond.</item>
+    </plurals>
+    <string name="gs_change_languages">Change languages</string>
 </resources>

@@ -34,6 +34,13 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   extensions, instead of only an icon and a button. MangaWorld and AnimeWorld also have a button to
   add a repo link
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
+- **Best match in Global search:** the title that fits your search best is now on a card at the top,
+  with a button for each source that has it. A source where it's in your favorites comes first, with
+  a heart. The results of each source are listed below
+  ([#2821](https://github.com/jakepurple13/OtakuWorld/pull/2821))
+- **See how every source did:** a bar in Global search shows how many sources have answered. Tap it
+  to see which ones had results, had no matches, or failed. Failed sources have a **Retry** button
+  ([#2821](https://github.com/jakepurple13/OtakuWorld/pull/2821))
 
 #### Improvements
 
@@ -43,6 +50,15 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - **Favorites is the default middle button** in the bottom bar. If yours was set to All, it is now
   Favorites
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
+- Global search opens with your recent searches, and typing narrows them down. Going back while you
+  type brings your last results back
+  ([#2821](https://github.com/jakepurple13/OtakuWorld/pull/2821))
+- Global search now tells you when nothing matched, when every source failed, when you're offline, and
+  when no sources are installed. A search you start offline runs when the connection is back
+  ([#2821](https://github.com/jakepurple13/OtakuWorld/pull/2821))
+- A source that doesn't answer within 30 seconds counts as failed, so it can't hold up a search. This
+  also goes for searching other sources from Details
+  ([#2821](https://github.com/jakepurple13/OtakuWorld/pull/2821))
 
 #### Removed
 

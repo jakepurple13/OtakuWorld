@@ -1,161 +1,136 @@
 package com.programmersbox.kmpuiviews.presentation.globalsearch
 
 import androidx.compose.foundation.text.input.TextFieldState
-import com.programmersbox.telemetry.events.SourceError
-import com.programmersbox.kmpuiviews.telemetry.TelemetrySourceNamer
-import com.programmersbox.telemetry.events.Search
-import com.programmersbox.telemetry.Buckets
-import com.programmersbox.telemetry.NoOpAnalytics
-import com.programmersbox.telemetry.Analytics
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
+import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.ExceptionDao
 import com.programmersbox.favoritesdatabase.HistoryDao
-import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.favoritesdatabase.HistoryItem
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.createConnectivity
+import com.programmersbox.kmpuiviews.domain.SearchLanguagesState
 import com.programmersbox.kmpuiviews.domain.searchLanguagesState
 import com.programmersbox.kmpuiviews.presentation.Screen
-import com.programmersbox.kmpuiviews.utils.dispatchIoAndCatchList
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.IO
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.collect
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.telemetry.TelemetrySourceNamer
+import com.programmersbox.telemetry.Analytics
+import com.programmersbox.telemetry.Buckets
+import com.programmersbox.telemetry.NoOpAnalytics
+import com.programmersbox.telemetry.events.Search
+import com.programmersbox.telemetry.events.SourceError
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.filter
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.launch
+import kotlin.time.Clock
+import kotlin.time.Duration.Companion.seconds
 
+/** [connected] is as in [GlobalSearchSession]. */
 class GlobalSearchViewModel(
     handle: Screen.GlobalSearchScreen,
-    val sourceRepository: SourceRepository,
-    val dao: HistoryDao,
+    sourceRepository: SourceRepository,
+    private val historyDao: HistoryDao,
+    favoritesRepository: FavoritesRepository,
     private val exceptionDao: ExceptionDao,
     settings: NewSettingsHandling,
     private val analytics: Analytics = NoOpAnalytics,
     private val sourceNamer: TelemetrySourceNamer? = null,
+    connected: Flow<Boolean> = createConnectivity().statusUpdates.map { it.isConnected }.offlineUntilAnswered(),
 ) : ViewModel() {
 
     private val languagesFlow = searchLanguagesState(sourceRepository, settings)
 
-    val languages = languagesFlow.stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    val languages: StateFlow<SearchLanguagesState?> = languagesFlow.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
-    private val initialSearch: String = handle.title ?: ""
+    val searchText = TextFieldState(handle.title.orEmpty())
 
-    val observeNetwork = createConnectivity()
-        .statusUpdates
-        .map { it.isConnected }
-        .flowOn(Dispatchers.IO)
+    val favoriteUrls: StateFlow<Set<String>> = favoritesRepository
+        .getAllFavoritesFlow()
+        .map { favorites -> favorites.map { it.url }.toSet() }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
 
-    var searchText by mutableStateOf(TextFieldState(initialSearch))
-    var searchListPublisher by mutableStateOf<List<SearchModel>>(emptyList())
-    var isRefreshing by mutableStateOf(false)
-    var isSearching by mutableStateOf(false)
+    /** Every recent search, the latest first. */
+    val recent: StateFlow<List<HistoryItem>> = historyDao
+        .getAllHistory()
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** The query behind [searchListPublisher], which can differ from [searchText] once the user edits it. */
-    var searchedText by mutableStateOf("")
-        private set
-
-    private var searchJob: Job? = null
+    val session = GlobalSearchSession(
+        scope = viewModelScope,
+        languages = languagesFlow,
+        hasLoaded = sourceRepository.hasLoaded,
+        connected = connected,
+        favoriteUrls = favoriteUrls,
+        typed = snapshotFlow { searchText.text.toString() },
+        onFirstFailure = ::report,
+        onFinished = { sourceCount, resultCount ->
+            analytics.log(Search(Search.GLOBAL, sourceCount = sourceCount, resultCount = Buckets.count(resultCount)))
+        },
+    )
 
     init {
-        if (initialSearch.isNotEmpty()) {
-            searchForItems()
-        }
+        session.search(searchText.text.toString())
     }
 
-    fun searchForItems() {
-        searchJob?.cancel()
-        searchJob = viewModelScope.launch {
-            // this populates dynamically
-            isRefreshing = true
-            isSearching = true
-            searchListPublisher = emptyList()
-            searchedText = searchText.text.toString()
-            //TODO: Add option to have live population or all at once
-            searchFlow().collect()
-            //searchAllFlow()
-            analytics.log(
-                Search(
-                    Search.GLOBAL,
-                    sourceCount = languagesFlow.first().sourcesToSearch().size,
-                    resultCount = Buckets.count(searchListPublisher.sumOf { it.data.size }),
-                )
-            )
-            isRefreshing = false
-            isSearching = false
+    /** Searches [text] and adds it to the recent searches. Does nothing when it is blank. */
+    fun submit(text: String) {
+        val query = text.trim()
+        if (query.isEmpty()) return
+        searchText.setTextAndPlaceCursorAtEnd(query)
+        viewModelScope.launch {
+            historyDao.insertHistory(HistoryItem(time = Clock.System.now().toEpochMilliseconds(), searchText = query))
         }
+        session.search(query)
     }
 
-    private fun searchFlow() = channelFlow {
-        languagesFlow
-            .first()
-            .sourcesToSearch()
-            .map { a ->
-                a
-                    .apiService
-                    .searchSourceList(searchText.text.toString(), list = emptyList())
-                    .dispatchIoAndCatchList { e ->
-                        val s = a.apiService.serviceName
-                        analytics.log(SourceError(sourceNamer?.name(s) ?: s, SourceError.SEARCH, e::class.simpleName ?: "Exception"))
-                    }
-                    .map { SearchModel(a.apiService.displayName, it, a.apiService.language, a.apiService.serviceName) }
-                    .filter { it.data.isNotEmpty() }
-                    .onEach {
-                        searchListPublisher += it
-                        // Stop the placeholder once there is something to show; searchForItems clears it when every source is done
-                        isRefreshing = false
-                    }
-                    .catch { exceptionDao.insertException(it) }
+    fun deleteRecent(item: HistoryItem) {
+        viewModelScope.launch { historyDao.deleteHistory(item) }
+    }
+
+    /** Puts the searched text back in the field, which shows its results again. False when there is nothing to put back. */
+    fun stopEditing(): Boolean {
+        val query = session.lastQuery ?: return false
+        if (searchText.text.trim().toString() == query) return false
+        searchText.setTextAndPlaceCursorAtEnd(query)
+        return true
+    }
+
+    private fun report(source: KmpSourceInformation, error: Throwable) {
+        val name = source.apiService.serviceName
+        analytics.log(SourceError(sourceNamer?.name(name) ?: name, SourceError.SEARCH, error::class.simpleName ?: "Exception"))
+        // On its own, so a new search does not cancel it
+        viewModelScope.launch {
+            try {
+                exceptionDao.insertException(error)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: Exception) {
+                // Only the entry on the Exceptions screen is lost
             }
-            .forEach { launch { send(it.firstOrNull()) } }
-    }
-
-    private suspend fun searchAllFlow() {
-        // this populates after it all finishes
-        val d = coroutineScope {
-            sourceRepository
-                .list
-                .map { a ->
-                    async {
-                        a
-                            .apiService
-                            .searchSourceList(searchText.text.toString(), list = emptyList())
-                            .dispatchIoAndCatchList()
-                            .map { SearchModel(a.apiService.displayName, it, a.apiService.language, a.apiService.serviceName) }
-                            .filter { it.data.isNotEmpty() }
-                            .firstOrNull()
-                    }
-                }
-                .awaitAll()
-                .filterNotNull()
         }
-        searchListPublisher = d
-        isRefreshing = false
     }
-
 }
 
-data class SearchModel(
-    val apiName: String,
-    val data: List<KmpItemModel>,
-    val language: String? = null,
-    val serviceName: String,
-) {
-    /** [apiName] without the language suffix, which is shown as a badge instead. */
-    val title: String get() = language?.let { apiName.removeSuffix(" ($it)") } ?: apiName
-}
+/**
+ * Starts with false when the check gives no answer for 2 seconds. On desktop the check is a web request that can hang
+ * for 10 seconds, and a search waits for its answer. Offline has a button to search at once, and the search still
+ * runs by itself when the check answers.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+internal fun Flow<Boolean>.offlineUntilAnswered(): Flow<Boolean> = this
+    .map<Boolean, Boolean?> { it }
+    .onStart { emit(null) }
+    .transformLatest { online ->
+        if (online == null) delay(2.seconds)
+        emit(online ?: false)
+    }
