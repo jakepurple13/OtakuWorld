@@ -6,10 +6,13 @@ private val marks = setOf(CharCategory.NON_SPACING_MARK, CharCategory.COMBINING_
 
 private val whitespace = Regex("\\s+")
 
-/** Two titles are the same series when this gives the same text. Empty means the title matches nothing. */
+/**
+ * Two titles are the same series when this gives the same text. Empty means the title matches nothing.
+ * Surrogates are kept so letters outside the basic plane survive; emoji then count as text too.
+ */
 internal fun normalizeTitle(title: String): String = title
     .lowercase()
-    .map { if (it.isLetterOrDigit() || it.category in marks) it else ' ' }
+    .map { if (it.isLetterOrDigit() || it.isSurrogate() || it.category in marks) it else ' ' }
     .joinToString("")
     .trim()
     .replace(whitespace, " ")

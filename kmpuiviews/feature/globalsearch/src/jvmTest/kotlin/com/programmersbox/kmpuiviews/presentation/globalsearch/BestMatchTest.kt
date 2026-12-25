@@ -4,6 +4,7 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.testing.FakeApiService
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 
 class BestMatchTest {
@@ -33,6 +34,12 @@ class BestMatchTest {
         assertEquals("呪術廻戦", normalizeTitle("呪術廻戦"))
         assertEquals("나 혼자만 레벨업", normalizeTitle("나 혼자만 레벨업"))
         assertEquals("สวัสดี", normalizeTitle("สวัสดี"))
+    }
+
+    @Test
+    fun normalizeKeepsLettersOutsideTheBasicPlane() {
+        assertEquals("𠮷野家", normalizeTitle("𠮷野家"))
+        assertNotEquals(normalizeTitle("𠮷野家"), normalizeTitle("𠀋野家"))
     }
 
     @Test
