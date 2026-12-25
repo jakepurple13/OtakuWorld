@@ -370,10 +370,15 @@ internal data class SourceLabel(val name: String, val language: String? = null) 
 }
 
 /** Has the language only when another of the [searched] sources has the same name. */
-internal fun SourceSearch.label(searched: List<SourceSearch>) = SourceLabel(
+internal fun SourceSearch.label(searched: List<SourceSearch>) = label(searched.titleCounts())
+
+/** The same with the [titleCounts] made once, for labels of many sources. */
+private fun SourceSearch.label(titleCounts: Map<String, Int>) = SourceLabel(
     name = title,
-    language = source.apiService.language?.takeIf { searched.count { it.title == title } > 1 },
+    language = source.apiService.language?.takeIf { titleCounts.getOrElse(title) { 0 } > 1 },
 )
+
+private fun List<SourceSearch>.titleCounts() = groupingBy { it.title }.eachCount()
 
 /** Everything [BestMatchCard] shows, and no more, since it is compared for every answer. [labels] are in the order of the copies. */
 @Immutable
@@ -383,9 +388,10 @@ internal fun Results.cardContent(): CardContent? = card?.let { card ->
     val sourceByCopy = sources.mapNotNull { source ->
         (source.outcome as? SourceOutcome.Found)?.byTitle?.get(card.key)?.let { it to source }
     }
+    val titleCounts = sources.titleCounts()
     CardContent(
         card = card,
-        labels = card.copies.map { copy -> sourceByCopy.first { it.first === copy }.second.label(sources) },
+        labels = card.copies.map { copy -> sourceByCopy.first { it.first === copy }.second.label(titleCounts) },
         generation = generation,
     )
 }

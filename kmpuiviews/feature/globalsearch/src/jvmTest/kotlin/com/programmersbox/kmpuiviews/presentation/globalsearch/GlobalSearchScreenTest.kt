@@ -28,6 +28,7 @@ import androidx.compose.ui.test.assertWidthIsEqualTo
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -410,6 +411,23 @@ class GlobalSearchScreenTest {
         }
         assertEquals(1, second.count { name -> name == "SourceRow" }, "only the new row")
         assertEquals(0, second.count { name -> name.startsWith("BestMatch") }, "the card stays the same")
+    }
+
+    @Test
+    fun aNewFavoriteGetsItsHeartInTheRowAndOnTheCard() = runScreenTest {
+        it.install("a", "b")
+        it.answer("a", "Moon", "Moon Garden")
+        it.answer("b", "Moon")
+        it.run { show("moon") }
+        awaitText("3 results from 2 sources")
+        val heart = hasContentDescription("In your favorites")
+        onNode(heart).assertDoesNotExist()
+
+        it.addFavorites("a/Moon Garden", "b/Moon")
+
+        waitUntil(timeoutMillis = 5_000) { onAllNodes(heart).fetchSemanticsNodes().size == 2 }
+        onNode(hasText("Moon Garden") and heart).assertIsDisplayed()
+        onNode(hasText("b Display") and heart).assertIsDisplayed()
     }
 
     @Test

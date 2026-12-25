@@ -21,7 +21,8 @@ sealed interface SourceOutcome {
     }
 }
 
-// Immutable so that a source that did not change is not composed again when another one answers
+// Immutable so that a source that did not change is not composed again when another one answers.
+// The items' extras are not compared, which is fine because a source answers with results once per search.
 @Immutable
 data class SourceSearch(val source: KmpSourceInformation, val outcome: SourceOutcome) {
     val key: String get() = "${source.packageName}/${source.apiService.serviceName}"

@@ -25,6 +25,7 @@ import androidx.navigationevent.NavigationEventDispatcherOwner
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.HistoryItem
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.KmpApiService
@@ -118,6 +119,12 @@ class GlobalSearchUiFixture {
     fun addRecent(vararg texts: String) = runBlocking {
         texts.forEachIndexed { index, text ->
             historyDatabase.historyDao().insertHistory(HistoryItem(time = -index.toLong(), searchText = text))
+        }
+    }
+
+    fun addFavorites(vararg urls: String) = runBlocking {
+        urls.forEach { url ->
+            itemDatabase.itemDao().insertFavorite(DbModel(title = url, description = "", url = url, imageUrl = "", source = "a"))
         }
     }
 
