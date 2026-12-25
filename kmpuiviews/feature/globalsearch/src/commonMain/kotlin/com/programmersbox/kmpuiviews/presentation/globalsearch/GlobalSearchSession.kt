@@ -1,0 +1,192 @@
+package com.programmersbox.kmpuiviews.presentation.globalsearch
+
+import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpuiviews.domain.SearchLanguagesState
+import com.programmersbox.kmpuiviews.domain.searchSources
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.getAndUpdate
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+/**
+ * Runs global searches and turns them into one [state].
+ *
+ * [languages] is collected anew for each search and must then start with the current sources.
+ * [connected] must start with the current status: a search waits for its first value.
+ * [onFirstFailure] runs for each source that fails in a search, but not for retries.
+ * [onFinished] runs once per search, when every source has answered for the first time.
+ */
+@OptIn(ExperimentalCoroutinesApi::class)
+class GlobalSearchSession(
+    private val scope: CoroutineScope,
+    private val languages: Flow<SearchLanguagesState>,
+    private val hasLoaded: StateFlow<Boolean>,
+    private val connected: Flow<Boolean>,
+    favoriteUrls: Flow<Set<String>>,
+    typed: Flow<String>,
+    private val onFirstFailure: suspend (KmpSourceInformation, Throwable) -> Unit,
+    private val onFinished: (sourceCount: Int, resultCount: Int) -> Unit,
+    private val timeout: Duration = 30.seconds,
+) {
+    /** One search. [scope] runs it and its retries, and tells it apart from other searches. */
+    private data class Search(val scope: CoroutineScope, val run: SearchRun, val hold: CardHold? = null)
+
+    private val current = MutableStateFlow<Search?>(null)
+
+    // Collected anew once loaded, so the sources are read after the load and never before it.
+    private val noSources = hasLoaded
+        .flatMapLatest { loaded -> if (loaded) languages.map { it.sources.isEmpty() } else flowOf(false) }
+        .onStart { emit(false) }
+
+    val state: StateFlow<GlobalSearchUiState> = combine(
+        typed,
+        current,
+        noSources,
+        favoriteUrls.onStart { emit(emptySet()) },
+    ) { text, search, none, favorites ->
+        globalSearchUiState(text, search?.run, none, favorites, search?.hold)
+    }.stateIn(scope, SharingStarted.Eagerly, GlobalSearchUiState.Start(""))
+
+    /** The last submitted text, trimmed. */
+    val lastQuery: String? get() = current.value?.run?.query
+
+    /** Replaces the current search. Returns false and does nothing when [query] is blank. */
+    fun search(query: String): Boolean {
+        val text = query.trim()
+        if (text.isEmpty()) return false
+        start(text)
+        return true
+    }
+
+    /** Runs a search that is waiting for the network without waiting any longer. */
+    fun searchNow() {
+        current.value?.run?.takeIf { it.waitingForNetwork }?.let { start(it.query, waitForNetwork = false) }
+    }
+
+    /** Searches the last submitted text again. */
+    fun repeat() {
+        lastQuery?.let { start(it) }
+    }
+
+    /** Searches the last submitted text again if the sources to search are not the ones it was searched on. */
+    fun repeatIfSourcesChanged() {
+        val search = current.value ?: return
+        // A new search cancels this, and reads the sources itself.
+        search.scope.launch {
+            val keys = languages.first().toSearch().map { it.key }.toSet()
+            val run = current.value?.takeIf { it.scope === search.scope }?.run ?: return@launch
+            // A search still waiting for its sources reads them later.
+            if (!run.waitingForSources && keys != run.sources.map { it.key }.toSet()) start(run.query)
+        }
+    }
+
+    /** Searches the failed sources among [keys] again. */
+    fun retry(keys: Set<String>) {
+        val search = current.value ?: return
+        val retried = search.run.sources.filter { it.key in keys && it.outcome == SourceOutcome.Failed }
+        if (retried.isEmpty()) return
+        val retriedKeys = retried.map { it.key }.toSet()
+        update(search.scope) { run ->
+            run.copy(
+                sources = run.sources.map { if (it.key in retriedKeys) it.copy(outcome = SourceOutcome.Searching) else it },
+                answered = run.answered - retriedKeys,
+            )
+        }
+        search.scope.launch { searchAll(search.scope, search.run.query, retried) }
+    }
+
+    /** Keeps the card on screen, or its absence, until the next search. Only while searching and once something was found. */
+    fun hold() {
+        val shown = state.value as? GlobalSearchUiState.Results ?: return
+        val hold = CardHold(shown.card?.key, shown.card?.copies.orEmpty().map { it.url })
+        current.update { search ->
+            val canHold = search != null && search.hold == null && shown.showsResultsOf(search.run) &&
+                    (!shown.finished || search.run.sources.any { it.outcome == SourceOutcome.Searching })
+            if (canHold) search.copy(hold = hold) else search
+        }
+    }
+
+    /** False when nothing was found yet, or when the state still shows the search before [run]. */
+    private fun GlobalSearchUiState.Results.showsResultsOf(run: SearchRun): Boolean {
+        val outcomes = run.sources.associate { it.key to it.outcome }
+        return sources.any { it.outcome is SourceOutcome.Found && it.outcome === outcomes[it.key] }
+    }
+
+    private fun start(query: String, waitForNetwork: Boolean = true) {
+        val searchScope = scope + SupervisorJob(scope.coroutineContext.job)
+        val previous = current.getAndUpdate {
+            Search(searchScope, SearchRun(query, sources = emptyList(), answered = emptyList(), waitingForSources = true))
+        }
+        previous?.scope?.cancel()
+        searchScope.launch {
+            if (waitForNetwork) awaitNetwork(searchScope)
+            hasLoaded.first { it }
+            val sources = languages.first { it.sources.isNotEmpty() }.toSearch()
+            update(searchScope) { it.copy(sources = sources, waitingForSources = false) }
+            searchAll(searchScope, query, sources, onFirstFailure)
+            ensureActive()
+            current.value?.takeIf { it.scope === searchScope }?.run?.let { run ->
+                onFinished(run.sources.size, run.sources.sumOf { (it.outcome as? SourceOutcome.Found)?.items?.size ?: 0 })
+            }
+        }
+    }
+
+    private suspend fun awaitNetwork(searchScope: CoroutineScope) {
+        connected.first { online ->
+            update(searchScope) { it.copy(waitingForNetwork = !online) }
+            online
+        }
+    }
+
+    private suspend fun searchAll(
+        searchScope: CoroutineScope,
+        query: String,
+        sources: List<SourceSearch>,
+        onError: suspend (KmpSourceInformation, Throwable) -> Unit = { _, _ -> },
+    ) {
+        searchSources(sources.map { it.source }, query, timeout, onError).collect { result ->
+            val items = result.items.distinctBy { it.url }
+            val answer = SourceSearch(
+                source = result.source,
+                outcome = when {
+                    result.error != null -> SourceOutcome.Failed
+                    items.isEmpty() -> SourceOutcome.NoMatches
+                    else -> SourceOutcome.Found(items)
+                },
+            )
+            update(searchScope) { run ->
+                run.copy(
+                    sources = run.sources.map { if (it.key == answer.key) answer else it },
+                    answered = run.answered + answer.key,
+                )
+            }
+        }
+    }
+
+    /** Changes the search that [searchScope] belongs to. Does nothing once a newer search has replaced it. */
+    private fun update(searchScope: CoroutineScope, change: (SearchRun) -> SearchRun) {
+        current.update { search -> if (search?.scope === searchScope) search.copy(run = change(search.run)) else search }
+    }
+
+    private fun SearchLanguagesState.toSearch() =
+        sourcesToSearch().map { SourceSearch(it, SourceOutcome.Searching) }.distinctBy { it.key }
+}
