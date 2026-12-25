@@ -25,5 +25,13 @@ kotlin {
                 implementation(commonLibs.connectivity.core)
             }
         }
+
+        jvmTest {
+            dependencies {
+                implementation(commonLibs.koin.test)
+                implementation(commonLibs.cmp.ui.test)
+                implementation(compose.desktop.currentOs)
+            }
+        }
     }
 }
