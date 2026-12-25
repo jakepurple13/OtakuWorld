@@ -1,7 +1,12 @@
 package com.programmersbox.kmpuiviews.presentation.globalsearch
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.ExperimentalSharedTransitionApi
+import androidx.compose.animation.SharedTransitionLayout
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -10,9 +15,11 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.SemanticsActions
@@ -43,24 +50,43 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.programmersbox.favoritesdatabase.HistoryItem
+import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.domain.SearchLanguageGroup
 import com.programmersbox.kmpuiviews.domain.SearchLanguagesState
 import com.programmersbox.kmpuiviews.testing.FakeApiService
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.LocalNavigationAnimatedScope
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.LocalSharedElementScope
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
-import org.koin.compose.KoinApplication
-import org.koin.dsl.koinConfiguration
-import org.koin.dsl.module
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import org.koin.compose.KoinIsolatedContext
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 
 @OptIn(ExperimentalTestApi::class)
 class GlobalSearchComponentsTest {
 
     private fun source(name: String, outcome: SourceOutcome = SourceOutcome.Searching) = SourceSearch(
         KmpSourceInformation(apiService = FakeApiService(name), name = name, icon = null, packageName = "pkg.$name"),
+        outcome,
+    )
+
+    private class LanguageApi(override val language: String) : KmpApiService by FakeApiService("Multi $language") {
+        override val displayName = "Multi ($language)"
+    }
+
+    /** One language of an extension; every language has the same title. */
+    private fun multi(language: String, outcome: SourceOutcome) = SourceSearch(
+        KmpSourceInformation(apiService = LanguageApi(language), name = "Multi", icon = null, packageName = "pkg.multi"),
         outcome,
     )
 
@@ -91,8 +117,12 @@ class GlobalSearchComponentsTest {
         overrides = emptyMap(),
     )
 
-    private fun ComposeUiTest.show(fontScale: Float = 1f, content: @Composable () -> Unit) = setContent {
-        KoinApplication(koinConfiguration { modules(module { single { SharedCoverBitmaps() } }) }) {
+    private fun ComposeUiTest.show(
+        fontScale: Float = 1f,
+        bitmaps: SharedCoverBitmaps = SharedCoverBitmaps(),
+        content: @Composable () -> Unit,
+    ) = setContent {
+        KoinIsolatedContext(remember { koinApplication { modules(module { single { bitmaps } }) } }) {
             CompositionLocalProvider(
                 LocalDensity provides Density(LocalDensity.current.density, fontScale),
             ) {
@@ -103,12 +133,16 @@ class GlobalSearchComponentsTest {
         }
     }
 
+    @Composable
+    private fun CardContent(card: BestMatch, coverHandoff: CoverHandoff = rememberCoverHandoff(card.copies[0].sharedItemKey())) =
+        BestMatchContent(card, emptySet(), { SourceLabel(it.source.serviceName) }, {}, {}, 122.dp, coverHandoff)
+
     private fun ComposeUiTest.showCard(
         card: BestMatch,
         favorites: Set<String> = emptySet(),
         onLongPress: (KmpItemModel) -> Unit = {},
         onOpen: (KmpItemModel) -> Unit = {},
-    ) = show { BestMatchCard(card, favorites, { it.source.serviceName }, onOpen, onLongPress) }
+    ) = show { BestMatchCard(card, favorites, { SourceLabel(it.source.serviceName) }, onOpen, onLongPress) }
 
     // Status bar
 
@@ -249,7 +283,7 @@ class GlobalSearchComponentsTest {
     fun onlyTheFavoriteButtonHasTheHeart() = runComposeUiTest {
         val card = card(3)
         var favorites by mutableStateOf(setOf(card.copies[0].url))
-        show { BestMatchCard(card, favorites, { it.source.serviceName }, {}, {}) }
+        show { BestMatchCard(card, favorites, { SourceLabel(it.source.serviceName) }, {}, {}) }
         onNode(hasText("s1") and hasContentDescription("In your favorites")).assertExists()
         assertEquals(1, onAllNodesWithContentDescription("In your favorites").fetchSemanticsNodes().size)
 
@@ -261,7 +295,7 @@ class GlobalSearchComponentsTest {
     @Test
     fun aNewTitleStartsCollapsed() = runComposeUiTest {
         var card by mutableStateOf(card(5))
-        show { BestMatchCard(card, emptySet(), { it.source.serviceName }, {}, {}) }
+        show { BestMatchCard(card, emptySet(), { SourceLabel(it.source.serviceName) }, {}, {}) }
         onNodeWithText("2 more").performClick()
         onNodeWithText("Show less").assertExists()
 
@@ -281,7 +315,7 @@ class GlobalSearchComponentsTest {
         show {
             val saved = rememberSaveableStateHolder()
             if (onSearch) {
-                saved.SaveableStateProvider("search") { BestMatchCard(card(5), emptySet(), { it.source.serviceName }, {}, {}) }
+                saved.SaveableStateProvider("search") { BestMatchCard(card(5), emptySet(), { SourceLabel(it.source.serviceName) }, {}, {}) }
             }
         }
         onNodeWithText("2 more").performClick()
@@ -294,11 +328,90 @@ class GlobalSearchComponentsTest {
     }
 
     @Test
+    fun aNewTitleStartsCollapsedAfterTheCardWasAway() = runComposeUiTest {
+        var shown by mutableStateOf(true)
+        var card by mutableStateOf(card(5))
+        show {
+            val saved = rememberSaveableStateHolder()
+            if (shown) {
+                saved.SaveableStateProvider("card") { CardContent(card) }
+            }
+        }
+        onNodeWithText("2 more").performClick()
+        onNodeWithText("Show less").assertExists()
+
+        shown = false
+        waitForIdle()
+        card = card(5, title = "Moonrise Academy")
+        shown = true
+        onNodeWithText("Moonrise Academy").assertExists()
+        onNodeWithText("2 more").assertExists()
+        onNodeWithText("Show less").assertDoesNotExist()
+    }
+
+    @OptIn(ExperimentalSharedTransitionApi::class)
+    @Test
+    fun coverTakesTheSharedElementOfTheCopyLastOpened() = runComposeUiTest {
+        val full = card(3)
+        var card by mutableStateOf(full)
+        val matched = mutableMapOf<Int, () -> Boolean>()
+        show {
+            SharedTransitionLayout {
+                AnimatedVisibility(true) {
+                    CompositionLocalProvider(
+                        LocalSharedElementScope provides this@SharedTransitionLayout,
+                        LocalNavigationAnimatedScope provides this,
+                    ) {
+                        Column {
+                            BestMatchCard(card, emptySet(), { SourceLabel(it.source.serviceName) }, {}, {})
+                            // Stand in for each copy's Details cover
+                            full.copies.forEachIndexed { index, copy ->
+                                val state = rememberSharedContentState(OtakuImageElement(copy.sharedItemKey()))
+                                matched[index] = { state.isMatchFound }
+                                Box(Modifier.sharedElementWithCallerManagedVisibility(state, visible = false).size(10.dp))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        fun matches() = runOnIdle { matched.filterValues { it() }.keys }
+        assertEquals(setOf(0), matches())
+
+        onNodeWithText("s3").performClick()
+        assertEquals(setOf(2), matches())
+
+        // The opened copy is gone, as after a retry that no longer finds it
+        card = full.copy(copies = full.copies.take(2))
+        assertEquals(setOf(0), matches())
+    }
+
+    @Test
+    fun onlyTheFirstCopyHandsItsCoverOver() = runComposeUiTest {
+        val card = card(2)
+        val first = card.copies[0].sharedItemKey()
+        val bitmaps = SharedCoverBitmaps()
+        show(bitmaps = bitmaps) {
+            val handoff = rememberCoverHandoff(first)
+            // The image loader does not report its bitmap on desktop
+            handoff.onImageSet(ImageBitmap(1, 1))
+            CardContent(card, handoff)
+        }
+        onNodeWithText("s2").performClick()
+        waitForIdle()
+        assertNull(bitmaps.take(first))
+
+        onNodeWithText("s1").performClick()
+        waitForIdle()
+        assertNotNull(bitmaps.take(first))
+    }
+
+    @Test
     fun longTitleAtDoubleFontSizeKeepsButtons() = runComposeUiTest {
         val title = "The very long moon story ".repeat(5).take(120)
         val card = card(4, title)
         val opened = mutableListOf<KmpItemModel>()
-        show(fontScale = 2f) { BestMatchCard(card, emptySet(), { it.source.serviceName }, { opened += it }, {}) }
+        show(fontScale = 2f) { BestMatchCard(card, emptySet(), { SourceLabel(it.source.serviceName) }, { opened += it }, {}) }
 
         val layouts = mutableListOf<TextLayoutResult>()
         onNodeWithText(title).performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
@@ -360,7 +473,7 @@ class GlobalSearchComponentsTest {
     @Test
     fun upToThreeFailuresGetTheirOwnNote() = runComposeUiTest {
         val retried = mutableListOf<Set<String>>()
-        show { FailedNote(sources(3, SourceOutcome.Failed), onRetry = { retried += it }) }
+        show { FailedNote(sources(3, SourceOutcome.Failed), emptyList(), onRetry = { retried += it }) }
         (1..3).forEach { onNodeWithText("s$it Display didn't respond").assertExists() }
         assertEquals(3, onAllNodesWithText("Retry").fetchSemanticsNodes().size)
         onNodeWithContentDescription("Retry s2 Display").assertHeightIsAtLeast(48.dp).performClick()
@@ -370,7 +483,7 @@ class GlobalSearchComponentsTest {
     @Test
     fun moreFailuresShareOneNote() = runComposeUiTest {
         val retried = mutableListOf<Set<String>>()
-        show { FailedNote(sources(4, SourceOutcome.Failed), onRetry = { retried += it }) }
+        show { FailedNote(sources(4, SourceOutcome.Failed), emptyList(), onRetry = { retried += it }) }
         onNodeWithText("4 sources didn't respond").assertExists()
         onNodeWithText("Retry").assertDoesNotExist()
         onNodeWithText("Retry all").performClick()
@@ -380,11 +493,45 @@ class GlobalSearchComponentsTest {
     @Test
     fun noMatchesNoteNamesEightSources() = runComposeUiTest {
         var count by mutableStateOf(8)
-        show { NoMatchesNote(sources(count, SourceOutcome.NoMatches)) }
+        show { NoMatchesNote(sources(count, SourceOutcome.NoMatches), emptyList()) }
         val eight = (1..8).joinToString { "s$it Display" }
         onNodeWithText("No matches on $eight").assertExists()
         count = 9
         onNodeWithText("No matches on $eight and 1 more").assertExists()
+    }
+
+    @Test
+    fun sourcesWithTheSameNameAreToldApartByLanguage() = runComposeUiTest {
+        val failed = multi("en", SourceOutcome.Failed)
+        val empty = listOf(multi("es", SourceOutcome.NoMatches), source("a", SourceOutcome.NoMatches))
+        val searched = empty + failed
+        show {
+            SourceOutcomeList(searched, onRetry = {})
+            FailedNote(listOf(failed), searched, onRetry = {})
+            NoMatchesNote(empty, searched)
+        }
+        // Heard on the button, with what happened
+        onNodeWithContentDescription("Multi (en) failed, retry").assertExists()
+        onNodeWithText("Multi (en) didn't respond").assertExists()
+        onNodeWithContentDescription("Retry Multi (en)").assertExists()
+        onNodeWithText("No matches on Multi (es), a Display").assertExists()
+
+        assertEquals(SourceLabel("Multi"), failed.label(listOf(failed)))
+    }
+
+    @Test
+    fun cardButtonKeepsTheLanguageOfALongName() = runComposeUiTest {
+        val name = "A source with a name much too long for the card"
+        show { BestMatchCard(card(1), emptySet(), { SourceLabel(name, "pt-BR") }, {}, {}) }
+        val column = onNodeWithText("Best match").getBoundsInRoot()
+        val button = onNodeWithText(name).getBoundsInRoot()
+        val language = onNodeWithText("(pt-BR)", useUnmergedTree = true).assertIsDisplayed().getBoundsInRoot()
+        val layouts = mutableListOf<TextLayoutResult>()
+        onNodeWithText("(pt-BR)", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { assertTrue(it(layouts)) }
+        val whole = layouts.single()
+        assertTrue(whole.size.width >= whole.multiParagraph.maxIntrinsicWidth)
+        assertTrue(language.left > column.left && language.right < button.right)
     }
 
     // Start

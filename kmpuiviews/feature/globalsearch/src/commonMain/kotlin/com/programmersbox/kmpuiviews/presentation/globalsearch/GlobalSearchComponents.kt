@@ -34,8 +34,8 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.BrokenImage
-import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Error
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Language
@@ -89,6 +89,7 @@ import com.programmersbox.kmpuiviews.presentation.components.placeholder.shimmer
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchUiState.Results
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
 import com.programmersbox.kmpuiviews.utils.composables.modifiers.combineClickableWithIndication
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuTitleElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
@@ -121,6 +122,7 @@ import otakuworld.kmpuiviews.generated.resources.gs_see_all
 import otakuworld.kmpuiviews.generated.resources.gs_show_less
 import otakuworld.kmpuiviews.generated.resources.gs_show_sources
 import otakuworld.kmpuiviews.generated.resources.gs_source_failed
+import otakuworld.kmpuiviews.generated.resources.gs_source_failed_retry
 import otakuworld.kmpuiviews.generated.resources.gs_sources_failed
 import otakuworld.kmpuiviews.generated.resources.source_search_retry
 
@@ -324,8 +326,8 @@ internal fun SourceOutcomeList(
                             SourceOutcome.Searching -> OutcomeText(stringResource(Res.string.gs_searching))
                             SourceOutcome.Failed -> RetryButton(
                                 text = stringResource(Res.string.gs_failed_retry),
-                                source = source,
-                                onRetry = onRetry,
+                                description = stringResource(Res.string.gs_source_failed_retry, source.label(sources).text),
+                                onClick = { onRetry(setOf(source.key)) },
                                 colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
                                 contentPadding = PaddingValues(start = 8.dp),
                             )
@@ -347,19 +349,29 @@ private fun OutcomeText(text: String) = Text(
 @Composable
 private fun RetryButton(
     text: String,
-    source: SourceSearch,
-    onRetry: (Set<String>) -> Unit,
+    description: String,
+    onClick: () -> Unit,
     colors: ButtonColors,
     contentPadding: PaddingValues,
 ) {
-    val description = stringResource(Res.string.gs_retry_source, source.title)
     TextButton(
-        onClick = { onRetry(setOf(source.key)) },
+        onClick = onClick,
         colors = colors,
         contentPadding = contentPadding,
         modifier = Modifier.heightIn(min = 48.dp).semantics { contentDescription = description },
     ) { Text(text, fontWeight = FontWeight.Bold) }
 }
+
+/** What to call a source where no [LanguageBadge] tells its languages apart. */
+internal data class SourceLabel(val name: String, val language: String? = null) {
+    val text: String get() = if (language == null) name else "$name ($language)"
+}
+
+/** Has the language only when another of the [searched] sources has the same name. */
+internal fun SourceSearch.label(searched: List<SourceSearch>) = SourceLabel(
+    name = title,
+    language = source.apiService.language?.takeIf { searched.count { it.title == title } > 1 },
+)
 
 /** The name and language badge. */
 @Composable
@@ -391,7 +403,7 @@ private val KmpItemModel.copyId: String get() = "${source.serviceName}|$url"
 internal fun BestMatchCard(
     card: BestMatch,
     favoriteUrls: Set<String>,
-    sourceTitle: (KmpItemModel) -> String,
+    sourceLabel: (KmpItemModel) -> SourceLabel,
     onOpen: (KmpItemModel) -> Unit,
     onLongPress: (KmpItemModel) -> Unit,
     modifier: Modifier = Modifier,
@@ -404,36 +416,39 @@ internal fun BestMatchCard(
             .fillMaxWidth()
             .padding(horizontal = 12.dp)
             .padding(bottom = 8.dp)
-            .animateContentSize()
     ) {
         AnimatedContent(
             targetState = card,
             contentKey = { it.key },
-            // The card animates its own size
             transitionSpec = { fadeIn() togetherWith fadeOut() using null },
+            // Inside the surface, so its rounded corners follow the size
+            modifier = Modifier.animateContentSize(),
         ) { shown ->
-            BestMatchContent(shown, favoriteUrls, sourceTitle, onOpen, onLongPress, coverWidth)
+            BestMatchContent(shown, favoriteUrls, sourceLabel, onOpen, onLongPress, coverWidth)
         }
     }
 }
 
+/** [coverHandoff] is for the first copy, whose art the cover shows. */
 @Composable
-private fun BestMatchContent(
+internal fun BestMatchContent(
     card: BestMatch,
     favoriteUrls: Set<String>,
-    sourceTitle: (KmpItemModel) -> String,
+    sourceLabel: (KmpItemModel) -> SourceLabel,
     onOpen: (KmpItemModel) -> Unit,
     onLongPress: (KmpItemModel) -> Unit,
     coverWidth: Dp,
+    coverHandoff: CoverHandoff = rememberCoverHandoff(card.copies.first().sharedItemKey()),
 ) {
     val first = card.copies.first()
     // Saved so both survive a visit to Details
-    var expanded by rememberSaveable(card.key) { mutableStateOf(false) }
-    var selectedId by rememberSaveable(card.key) { mutableStateOf<String?>(null) }
+    // Holds the title it was opened for: a restored value may come from an earlier search's card
+    var expandedKey by rememberSaveable { mutableStateOf<String?>(null) }
+    val expanded = expandedKey == card.key
+    var selectedId by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = card.copies.firstOrNull { it.copyId == selectedId } ?: first
 
     val scope = rememberCoroutineScope()
-    val coverHandoff = rememberCoverHandoff(first.sharedItemKey())
     fun open(item: KmpItemModel) {
         selectedId = item.copyId
         scope.launch {
@@ -493,8 +508,10 @@ private fun BestMatchContent(
                     copies.forEachIndexed { index, copy ->
                         key(copy.copyId) {
                             Glide {
+                                val label = sourceLabel(copy)
                                 CardButton(
-                                    text = sourceTitle(copy),
+                                    text = label.name,
+                                    language = label.language,
                                     onClick = { open(copy) },
                                     primary = index == 0,
                                     favorite = copy.url in favoriteUrls,
@@ -513,7 +530,7 @@ private fun BestMatchContent(
                                     } else {
                                         pluralStringResource(Res.plurals.gs_more_sources, hidden, hidden)
                                     },
-                                    onClick = { expanded = !expanded },
+                                    onClick = { expandedKey = if (expanded) null else card.key },
                                 )
                             }
                         }
@@ -529,6 +546,7 @@ private fun CardButton(
     text: String,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
+    language: String? = null,
     primary: Boolean = false,
     favorite: Boolean = false,
 ) {
@@ -549,7 +567,15 @@ private fun CardButton(
             if (favorite) {
                 Icon(Icons.Default.Favorite, stringResource(Res.string.gs_in_favorites), modifier = Modifier.size(15.dp))
             }
-            Text(text, style = MaterialTheme.typography.labelLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(
+                text,
+                style = MaterialTheme.typography.labelLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false),
+            )
+            // Separate, so cutting off a long name leaves it visible
+            if (language != null) Text("($language)", style = MaterialTheme.typography.labelLarge, maxLines = 1)
         }
     }
 }
@@ -586,7 +612,7 @@ internal fun SourceRow(
                     .padding(start = 8.dp)
                     .semantics { contentDescription = countDescription }
             )
-            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
         LazyRow(
             contentPadding = PaddingValues(horizontal = 16.dp),
@@ -729,9 +755,17 @@ private fun Modifier.searchShimmer(shape: Shape): Modifier = m3placeholder(
     },
 )
 
-/** A note with Retry for each of the failed [sources], or one for all of them when there are more than three. */
+/**
+ * A note with Retry for each of the failed [sources], or one for all of them when there are more than three.
+ * [searched] is every source of the search, to tell those with the same name apart.
+ */
 @Composable
-internal fun FailedNote(sources: List<SourceSearch>, onRetry: (Set<String>) -> Unit, modifier: Modifier = Modifier) {
+internal fun FailedNote(
+    sources: List<SourceSearch>,
+    searched: List<SourceSearch>,
+    onRetry: (Set<String>) -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.onErrorContainer)
     Column(modifier.fillMaxWidth()) {
         if (sources.size > MAX_FAILED_NOTES) {
@@ -743,11 +777,12 @@ internal fun FailedNote(sources: List<SourceSearch>, onRetry: (Set<String>) -> U
         } else {
             sources.forEach { source ->
                 key(source.key) {
-                    ErrorNote(stringResource(Res.string.gs_source_failed, source.title)) {
+                    val name = source.label(searched).text
+                    ErrorNote(stringResource(Res.string.gs_source_failed, name)) {
                         RetryButton(
                             text = stringResource(Res.string.source_search_retry),
-                            source = source,
-                            onRetry = onRetry,
+                            description = stringResource(Res.string.gs_retry_source, name),
+                            onClick = { onRetry(setOf(source.key)) },
                             colors = colors,
                             contentPadding = ButtonDefaults.TextButtonContentPadding,
                         )
@@ -780,10 +815,10 @@ private fun ErrorNote(text: String, action: @Composable () -> Unit) {
     }
 }
 
-/** Names the [sources] that had no matches. */
+/** Names the [sources] that had no matches. [searched] is as in [FailedNote]. */
 @Composable
-internal fun NoMatchesNote(sources: List<SourceSearch>, modifier: Modifier = Modifier) {
-    val names = sources.take(MAX_NO_MATCH_NAMES).joinToString { it.title }
+internal fun NoMatchesNote(sources: List<SourceSearch>, searched: List<SourceSearch>, modifier: Modifier = Modifier) {
+    val names = sources.take(MAX_NO_MATCH_NAMES).joinToString { it.label(searched).text }
     val more = sources.size - MAX_NO_MATCH_NAMES
     Surface(
         color = MaterialTheme.colorScheme.surfaceContainer,

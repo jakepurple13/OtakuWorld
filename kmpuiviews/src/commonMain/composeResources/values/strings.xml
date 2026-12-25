@@ -1384,6 +1384,7 @@
     <string name="gs_hide_sources">Hide sources</string>
     <string name="gs_no_matches">No matches</string>
     <string name="gs_failed_retry">Failed, retry</string>
+    <string name="gs_source_failed_retry">%1$s failed, retry</string>
     <string name="gs_retry_source">Retry %1$s</string>
     <string name="gs_languages">Search languages</string>
     <string name="gs_languages_none">No languages</string>
