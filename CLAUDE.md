@@ -21,6 +21,7 @@ extension loader system.
 ./gradlew :mangaworld:assembleNoFirebaseDebug
 ./gradlew :animeworld:assembleNoFirebaseDebug
 ./gradlew :novelworld:assembleNoFirebaseDebug
+./gradlew :animeworldtv:assembleNoFirebaseDebug
 
 # Build the desktop app
 ./gradlew :mangaworld:desktop:run
@@ -91,6 +92,7 @@ Flavor-specific Firebase utility implementations live in
 | `mangaworld:shared`       | Shared manga reader UI (KMP)                                                                                                    |
 | `mangaworld:desktop`      | JVM/Desktop Compose app for MangaWorld                                                                                          |
 | `animeworld`              | AnimeWorld Android app                                                                                                          |
+| `animeworldtv`            | AnimeWorld Android TV app: Compose for TV screens over the shared code, `GenericAnimeTv` implementation                          |
 | `novelworld`              | NovelWorld Android app                                                                                                          |
 | `novelworld:shared`       | Shared novel reader UI (KMP)                                                                                                    |
 | `app`                     | OtakuWorld companion/manager app                                                                                                |
