@@ -13,8 +13,6 @@ import androidx.media3.common.util.Util
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A held key jumps this often. The remote repeats it faster than anyone can follow. */
@@ -42,11 +40,9 @@ class PendingJump {
 internal class PlayerUiState(
     private val player: Player?,
     private val pending: PendingJump,
+    private val heldKey: HeldKey,
     private val scope: CoroutineScope,
 ) {
-    /** Whether a key of the remote is held. A jump waits for its release, or the video could end under a held key. */
-    val keyIsDown = MutableStateFlow(false)
-
     /** Whether the button in the middle offers to pause. Also true while it loads and will play after that. */
     var wantsToPlay by mutableStateOf(true)
         private set
@@ -148,9 +144,17 @@ internal class PlayerUiState(
         settling?.cancel()
         settling = scope.launch {
             delay(SETTLE_MILLIS)
-            keyIsDown.first { !it }
+            // Or the video could end under a held key
+            heldKey.awaitRelease()
             pending.finish(player)
         }
+    }
+
+    /** Does a jump that waits now. Nothing more will be added to it. */
+    fun finishJump() {
+        settling?.cancel()
+        pending.finish(player ?: return)
+        updatePosition()
     }
 
     private fun showBadge(badge: JumpBadge) {

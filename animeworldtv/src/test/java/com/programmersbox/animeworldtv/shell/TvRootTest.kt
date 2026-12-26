@@ -235,6 +235,7 @@ class TvRootTest {
                 storageHolder = get(),
                 subtitleSettings = InMemorySubtitleSettingsRepository(),
                 downloadReadMarker = idleReadMarker(compose.activity),
+                favoritesRepository = favorites,
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }

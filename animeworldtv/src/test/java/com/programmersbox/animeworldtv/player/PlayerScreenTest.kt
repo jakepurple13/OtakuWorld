@@ -7,6 +7,7 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
@@ -19,6 +20,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.media3.common.C
@@ -53,22 +55,30 @@ class PlayerScreenTest {
     private var left = 0
 
     private fun start(player: TestPlayer?) {
+        show(player)
+        // The OK that opened the player doesn't count
+        compose.mainClock.advanceTimeBy(500)
+    }
+
+    private fun show(player: TestPlayer?) {
         current = player
         compose.setContent {
             TvTheme {
                 PlayerContent(
                     player = current,
                     pendingJump = pendingJump,
+                    heldKey = remember { HeldKey() },
                     episode = "Part 1",
                     show = "Lantern Road",
                     subtitleSettings = InMemorySubtitleSettingsRepository(),
+                    pictureSize = TvPictureSize.Fit,
+                    panelOpen = false,
                     onOpenPanel = { panels += it },
                     onLeave = { left++ },
+                    panels = {},
                 )
             }
         }
-        // The OK that opened the player doesn't count
-        compose.mainClock.advanceTimeBy(500)
     }
 
     private val pendingJump = PendingJump()
@@ -245,9 +255,7 @@ class PlayerScreenTest {
     @Test
     fun the_ok_that_opened_the_player_does_not_pause_it() {
         val player = TestPlayer()
-        compose.setContent {
-            TvTheme { PlayerContent(player, PendingJump(), "Part 1", null, InMemorySubtitleSettingsRepository(), {}, {}) }
-        }
+        show(player)
         compose.press(Key.DirectionCenter)
         assertEquals(emptyList<String>(), player.calls)
 
@@ -486,6 +494,24 @@ class PlayerScreenTest {
         assertEquals(listOf(PlayerPanel.Episodes, PlayerPanel.Subtitles, PlayerPanel.Picture, PlayerPanel.Episodes), panels)
         assertBarsHidden()
         button("Video").assertIsFocused()
+    }
+
+    // The shown time would stay on the target while the old spot plays on
+    @Test
+    fun opening_a_panel_finishes_a_waiting_jump() {
+        val player = playerAt(60_000)
+        start(player)
+        hideBars()
+
+        // In one go, so that the jump has no time to settle. Down stays held.
+        compose.onNode(isRoot()).performKeyInput {
+            pressKey(Key.DirectionRight)
+            pressKey(Key.DirectionRight)
+            keyDown(Key.DirectionDown)
+        }
+
+        assertEquals(listOf(PlayerPanel.Episodes), panels)
+        assertEquals(listOf(70_000L, 80_000L), player.seeks)
     }
 
     @Test

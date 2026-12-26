@@ -48,6 +48,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.paneTitle
@@ -80,6 +81,7 @@ internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key
  * @param header a heading above this row, for the first row of a group
  * @param closes whether choosing this row closes the panel. It closes before [onClick] runs, so [onClick] may open
  * the next one.
+ * @param onLeftRight gets -1 for Left and 1 for Right, for a row with a value to change
  */
 data class TvPanelItem(
     val key: String,
@@ -89,6 +91,8 @@ data class TvPanelItem(
     val header: String? = null,
     val selected: Boolean = false,
     val closes: Boolean = true,
+    val trailing: ImageVector? = null,
+    val onLeftRight: ((direction: Int) -> Unit)? = null,
     val onClick: () -> Unit,
 )
 
@@ -101,8 +105,9 @@ fun TvPanel(
     items: List<TvPanelItem>,
     onDismiss: () -> Unit,
     ignoreOkMillis: Long = 0,
+    dim: Float = 1f - BEHIND_PANEL_BRIGHTNESS,
 ) {
-    TvPanelFrame(visible, title, subtitle, onDismiss, ignoreOkMillis) {
+    TvPanelFrame(visible, title, subtitle, onDismiss, ignoreOkMillis, dim) {
         val memory = rememberTvFocusMemory()
         val selected = items.indexOfFirst { it.selected }.coerceAtLeast(0)
         LazyColumn(
@@ -129,18 +134,29 @@ fun TvPanel(
                         title = item.title,
                         detail = item.detail,
                         leading = item.icon,
+                        trailing = item.trailing,
                         selected = item.selected,
                         onClick = {
                             if (item.closes) onDismiss()
                             item.onClick()
                         },
-                        modifier = Modifier.focusMemory(memory, item.key),
+                        modifier = Modifier.leftRight(item.onLeftRight).focusMemory(memory, item.key),
                     )
                 }
             }
         }
         RestoreFocus(memory, remember(items) { items.map { it.key } }, items.getOrNull(selected)?.key)
     }
+}
+
+private fun Modifier.leftRight(onPress: ((direction: Int) -> Unit)?) = if (onPress == null) this else onKeyEvent {
+    val direction = when (it.key) {
+        Key.DirectionLeft -> -1
+        Key.DirectionRight -> 1
+        else -> return@onKeyEvent false
+    }
+    if (it.type == KeyEventType.KeyDown) onPress(direction)
+    true
 }
 
 /**
@@ -150,6 +166,7 @@ fun TvPanel(
  * opened it. The press that opened it never reaches [content], even when OK is held down past that point.
  *
  * @param ignoreOkMillis how long OK does nothing after the panel opens, for one that opens by itself
+ * @param dim how much the page behind it darkens, from 0 to 1
  */
 @Composable
 fun TvPanelFrame(
@@ -158,6 +175,7 @@ fun TvPanelFrame(
     subtitle: String?,
     onDismiss: () -> Unit,
     ignoreOkMillis: Long = 0,
+    dim: Float = 1f - BEHIND_PANEL_BRIGHTNESS,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tracker = LocalTvFocusTracker.current
@@ -179,7 +197,7 @@ fun TvPanelFrame(
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 1f - BEHIND_PANEL_BRIGHTNESS))
+                    .background(Color.Black.copy(alpha = dim))
             )
         }
         AnimatedVisibility(

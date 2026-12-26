@@ -39,7 +39,7 @@ val tvAppModule = module {
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
     singleOf(::WatchLog)
-    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get()) }
+    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get()) }
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
     singleOf(::Backup)

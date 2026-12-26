@@ -15,9 +15,11 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -54,10 +56,12 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -85,11 +89,14 @@ class PlayerPageTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private object Hoshi : KmpApiService {
+    /** The streams of each episode. */
+    private var qualities = listOf("1080p")
+
+    private val hoshi = object : KmpApiService {
         override val baseUrl = "https://hoshi.example"
         override val serviceName = "hoshi"
         override suspend fun chapterInfo(chapterModel: KmpChapterModel) =
-            listOf(KmpStorage(link = "https://cdn.example/${chapterModel.name}.mp4"))
+            qualities.map { KmpStorage(link = "https://cdn.example/${chapterModel.name}-$it.mp4", quality = it) }
     }
 
     private val scope = MainScope()
@@ -99,8 +106,8 @@ class PlayerPageTest {
     private val notifier = DefaultInAppNotifier(scope)
     private val koin = koinApplication { modules(module { single<InAppNotifier> { notifier } }) }
 
-    private val episodes = (1..2).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", Hoshi) }
-    private val show = KmpInfoModel("Lantern Road", "", "https://hoshi.example/lantern", "", episodes, emptyList(), emptyList(), Hoshi)
+    private val episodes = (1..2).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", hoshi) }
+    private val show = KmpInfoModel("Lantern Road", "", "https://hoshi.example/lantern", "", episodes, emptyList(), emptyList(), hoshi)
 
     /** One for each page that was opened. */
     private val players = mutableListOf<TestPlayer>()
@@ -118,28 +125,31 @@ class PlayerPageTest {
     @After
     fun stop() = scope.cancel()
 
-    private fun load(episode: KmpChapterModel) = scope.launch {
+    private suspend fun load(episode: KmpChapterModel) =
         loader.load(EpisodeAction.Play, episode, show, onResolved = {
-            holder.hold(it, episode, show)
-            if (actions.backStack.last() is VideoScreen) actions.popBackStack()
-            actions.navigate(episodeVideoScreen(it, episode, show, null))
+            withContext(Dispatchers.Main) {
+                holder.hold(it, episode, show)
+                if (actions.backStack.last() is VideoScreen) actions.popBackStack()
+                actions.navigate(episodeVideoScreen(it, episode, show, null))
+            }
         })
-    }
 
     private val pages = entryProvider<NavKey> {
         entry<Screen.RecentScreen> {
             val memory = rememberTvFocusMemory()
-            TvButton("Play", onClick = { load(episodes[0]) }, modifier = Modifier.focusMemory(memory, "play"))
+            TvButton("Play", onClick = { scope.launch { load(episodes[0]) } }, modifier = Modifier.focusMemory(memory, "play"))
             RestoreFocus(memory, listOf("play"), "play")
         }
         entry<VideoScreen>(metadata = FullScreenMetadata) { key ->
             val context = compose.activity.applicationContext
             val viewModel = viewModel {
-                TvPlayerViewModel(key, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context)) {
+                TvPlayerViewModel(
+                    key, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context), testFavorites(context),
+                ) {
                     TestPlayer().also { it.failure = failure }.also { players += it }.asExoPlayer()
                 }.also { viewModels += it }
             }
-            PlayerScreen(key, viewModel, loader)
+            PlayerScreen(key, viewModel, loader, loadEpisode = { episode, _ -> load(episode) })
         }
     }
 
@@ -193,7 +203,7 @@ class PlayerPageTest {
     fun the_loader_is_free_when_the_player_closes_before_it_was_drawn() {
         show()
         compose.mainClock.autoAdvance = false
-        compose.runOnUiThread { load(episodes[0]) }
+        compose.runOnUiThread { scope.launch { load(episodes[0]) } }
         compose.waitUntil(5_000) {
             shadowOf(Looper.getMainLooper()).idle()
             loader.state?.step == EpisodeLoadStep.OpeningPlayer && actions.backStack.last() is VideoScreen
@@ -251,6 +261,72 @@ class PlayerPageTest {
         assertBackOnTheFirstPage()
         assertEquals(0L, saved())
         assertEquals(1, players[0].calls.count { it == "release" })
+    }
+
+    /** The end comes while the key is down. */
+    private fun holdPastTheEnd(key: Key) {
+        compose.onNode(isRoot()).performKeyInput {
+            keyDown(key)
+            advanceEventTime(1_000)
+        }
+        compose.runOnUiThread { players[0].changeTo(Player.STATE_ENDED) }
+        compose.waitForIdle()
+    }
+
+    // Its repeats would go on in the page below
+    @Test
+    fun the_end_waits_until_a_held_key_is_released() {
+        open()
+        holdPastTheEnd(Key.DirectionRight)
+        compose.onNode(isRoot()).performKeyInput { advanceEventTime(3_000) }
+        compose.waitForIdle()
+        assertEquals(2, actions.backStack.size)
+
+        compose.onNode(isRoot()).performKeyInput { keyUp(Key.DirectionRight) }
+
+        assertBackOnTheFirstPage()
+        assertEquals(0L, saved())
+    }
+
+    // Another window has the remote by then
+    @Test
+    fun the_end_doesnt_wait_forever_for_a_key_up_that_never_comes() {
+        open()
+        holdPastTheEnd(Key.DirectionRight)
+        assertEquals(2, actions.backStack.size)
+
+        compose.mainClock.advanceTimeBy(1_100)
+
+        assertBackOnTheFirstPage()
+        assertEquals(1, players[0].calls.count { it == "release" })
+    }
+
+    @Test
+    fun stop_in_a_panel_goes_back() {
+        open()
+        compose.press(Key.DirectionRight, times = 4)
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        compose.onNode(isFocused() and hasText("1×")).assertExists()
+
+        compose.press(Key.MediaStop)
+
+        assertBackOnTheFirstPage()
+    }
+
+    // The panel may get the key-up instead
+    @Test
+    fun the_key_that_opened_a_panel_doesnt_delay_the_end() {
+        open()
+        compose.pressBack()
+        compose.onNode(isRoot()).performKeyInput { keyDown(Key.DirectionDown) }
+        compose.waitForIdle()
+        compose.onNodeWithText("Playing").assertExists()
+
+        compose.runOnUiThread { players[0].changeTo(Player.STATE_ENDED) }
+
+        assertBackOnTheFirstPage()
     }
 
     @Test
@@ -347,7 +423,7 @@ class PlayerPageTest {
 
         compose.runOnUiThread {
             viewModels[0].prepareToSwitch()
-            load(episodes[1])
+            scope.launch { load(episodes[1]) }
         }
         waitFor(hasText("Part 2"))
         compose.waitUntil(5_000) { "release" in players[0].calls }
@@ -360,5 +436,84 @@ class PlayerPageTest {
         assertSame(episodes[1], holder.nowPlaying?.episode)
         assertNull(loader.state)
         compose.onNodeWithContentDescription("Pause").assertIsFocused()
+    }
+
+    /** Opens the panel with the servers of the episode that plays. */
+    private fun openServers() {
+        qualities = listOf("1080p", "720p")
+        compose.press(Key.DirectionRight, times = 4)
+        compose.onNodeWithContentDescription("Picture and speed").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 2)
+        compose.onNode(isFocused() and hasText("Server")).assertExists()
+        compose.press(Key.DirectionCenter)
+        // The row that was just pressed names the stream too
+        waitFor(isFocused() and hasText("1080p") and !hasText("Server"))
+    }
+
+    @Test
+    fun another_server_goes_on_where_this_one_was() {
+        open()
+        players[0].positionMs = 90_000
+        openServers()
+        assertEquals(false, players[0].playWhenReady)
+        assertEquals(90_000L, saved())
+
+        // The panel ignores a quick second OK
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) {
+            // Tells Compose about the new page
+            compose.waitForIdle()
+            "release" in players[0].calls
+        }
+        waitFor(isFocused() and hasContentDescription("Pause"))
+
+        assertEquals(2, actions.backStack.size)
+        assertEquals("https://cdn.example/Part 1-720p.mp4", (actions.backStack.last() as VideoScreen).showPath)
+        assertEquals(90_000L, players[1].positionMs)
+        assertNull(loader.state)
+    }
+
+    @Test
+    fun a_cancelled_switch_leaves_the_player_ready_to_go_on() {
+        open()
+        players[0].positionMs = 90_000
+        openServers()
+
+        compose.pressBack()
+        compose.waitUntil(5_000) { loader.state == null }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Picture and speed").assertIsFocused()
+        assertEquals(2, actions.backStack.size)
+        compose.press(Key.DirectionLeft, times = 4)
+        compose.onNodeWithContentDescription("Play").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        assertEquals(true, players[0].isPlaying)
+        assertEquals(90_000L, players[0].positionMs)
+    }
+
+    // Nothing was focused but the video, so there is no button to go back to
+    @Test
+    fun a_failed_switch_that_began_without_the_bars_ends_on_play() {
+        open()
+        players[0].positionMs = 90_000
+        compose.pressBack()
+        qualities = emptyList()
+        compose.press(Key.DirectionDown, times = 2)
+        compose.onNode(isFocused() and hasText("Part 2")).assertExists()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Try again"))
+
+        compose.pressBack()
+        compose.waitUntil(5_000) { loader.state == null }
+        compose.waitForIdle()
+
+        compose.onNodeWithContentDescription("Play").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        assertEquals(true, players[0].isPlaying)
+        assertEquals(90_000L, players[0].positionMs)
     }
 }

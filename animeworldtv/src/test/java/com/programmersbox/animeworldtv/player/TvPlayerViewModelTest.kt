@@ -92,6 +92,7 @@ class TvPlayerViewModelTest {
                 storageHolder = holder,
                 subtitleSettings = subtitles,
                 downloadReadMarker = idleReadMarker(context) { watched.release() },
+                favoritesRepository = testFavorites(context),
                 buildPlayer = { player.asExoPlayer() },
             )
             store.put("player", viewModel)

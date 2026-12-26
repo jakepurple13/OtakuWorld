@@ -2,6 +2,9 @@ package com.programmersbox.animeworldtv.player
 
 import android.content.Context
 import androidx.annotation.OptIn
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.lifecycle.ViewModel
@@ -16,12 +19,19 @@ import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.anime.shared.videoplayer.PlaybackSession
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 private const val PROGRESS_MILLIS = 500L
@@ -40,6 +50,7 @@ class TvPlayerViewModel(
     private val storageHolder: StorageHolder,
     subtitleSettings: SubtitleSettingsRepository,
     downloadReadMarker: DownloadReadMarker,
+    favoritesRepository: FavoritesRepository,
     private val buildPlayer: (Context) -> ExoPlayer = ::buildExoPlayer,
 ) : ViewModel() {
 
@@ -53,6 +64,19 @@ class TvPlayerViewModel(
     val session = PlaybackSession(videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope)
 
     val pendingJump = PendingJump()
+
+    /** The URLs of the show's watched episodes. */
+    val watched: StateFlow<Set<String>> = (nowPlaying?.let { favoritesRepository.getChapters(it.show.url) } ?: emptyFlow())
+        .map { episodes -> episodes.mapTo(mutableSetOf()) { it.url } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptySet())
+
+    /** Such as "Vidwave 1080p". Null when the source says nothing about its stream. */
+    val server: String? = listOfNotNull(storage?.server, storage?.quality)
+        .filter { it.isNotBlank() }
+        .joinToString(" ")
+        .ifEmpty { null }
+
+    var pictureSize by mutableStateOf(TvPictureSize.Fit)
 
     /** Whether the player starts by itself when it is ready. */
     private var autoPlay = true
@@ -98,6 +122,10 @@ class TvPlayerViewModel(
         if (autoLoad) player.prepare()
         session.player = player
         return player
+    }
+
+    fun changeSubtitles(transform: (SubtitleStyle) -> SubtitleStyle) {
+        viewModelScope.launch { session.subtitleSettings.update(transform) }
     }
 
     /** For when nothing on screen can control it anymore. It stays paused after that. */

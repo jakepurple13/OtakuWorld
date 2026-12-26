@@ -36,7 +36,14 @@ fun tvNavGraph(): Module = module {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }
     navigation<VideoScreen>(metadata = FullScreenMetadata) {
-        PlayerScreen(it, koinViewModel { parametersOf(it) }, koinInject<GenericAnimeTv>().episodeLoader)
+        val anime = koinInject<GenericAnimeTv>()
+        val navActions = LocalNavActions.current
+        PlayerScreen(
+            videoScreen = it,
+            viewModel = koinViewModel { parametersOf(it) },
+            episodeLoader = anime.episodeLoader,
+            loadEpisode = { episode, show -> anime.chapterOnClick(episode, show.chapters, show, navActions) },
+        )
     }
 }
 

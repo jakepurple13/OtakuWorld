@@ -1,0 +1,560 @@
+package com.programmersbox.animeworldtv.player
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.unit.dp
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.media3.common.C
+import androidx.media3.common.Format
+import androidx.media3.common.MimeTypes
+import androidx.media3.common.Player
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.Tracks
+import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.episodeVideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.hold
+import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ChapterWatched
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
+import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.compose.KoinIsolatedContext
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+
+/** The panels over the player, on its page. */
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(
+    application = Application::class,
+    sdk = [34],
+    qualifiers = "w960dp-h540dp-land-television-notouch",
+)
+class PlayerPanelsTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private object Hoshi : KmpApiService {
+        override val baseUrl = "https://hoshi.example"
+        override val serviceName = "hoshi"
+    }
+
+    private val actions = Navigation3Actions()
+    private val holder = StorageHolder()
+    private val subtitles = InMemorySubtitleSettingsRepository()
+    private val watched = MutableStateFlow(emptyList<ChapterWatched>())
+    private val koin = koinApplication { modules(module { single<InAppNotifier> { DefaultInAppNotifier() } }) }
+
+    /** What was loaded, and the last thing the player had been told by then. */
+    private val loads = CopyOnWriteArrayList<Pair<String, String>>()
+    private lateinit var player: TestPlayer
+    private lateinit var viewModel: TvPlayerViewModel
+
+    @Before
+    fun loadPreferences() {
+        otakuDataStore = object : DataStore<Preferences> {
+            override val data = flowOf(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
+        }
+    }
+
+    private fun format(mime: String?, language: String?, label: String?) =
+        Format.Builder().setSampleMimeType(mime).setLanguage(language).setLabel(label).build()
+
+    private fun text(label: String, language: String? = null) = TrackGroup(label, format(MimeTypes.TEXT_VTT, language, label))
+    private fun audio(id: String, language: String? = null, label: String? = null) =
+        TrackGroup(id, format(MimeTypes.AUDIO_AAC, language, label))
+
+    private val video = TrackGroup("video", format(MimeTypes.VIDEO_H264, null, null))
+
+    /** A show whose source lists its [count] episodes the newest first. */
+    private fun showOf(count: Int) = KmpInfoModel(
+        "Lantern Road", "", "https://hoshi.example/lantern", "",
+        (count downTo 1).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", Hoshi) },
+        emptyList(), emptyList(), Hoshi,
+    )
+
+    /** Opens the player for an episode of [show], with the bars and Pause focused. */
+    private fun start(
+        vararg groups: TrackGroup,
+        show: KmpInfoModel = showOf(3),
+        number: Int = 2,
+        knowsShow: Boolean = true,
+    ) {
+        player = TestPlayer(groups = listOf(video) + groups)
+        val episode = show.chapters.first { it.name == "Part $number" }
+        val storage = KmpStorage(link = "https://cdn.example/$number.mp4", server = "Vidwave", quality = "1080p")
+        if (knowsShow) holder.hold(storage, episode, show)
+        val screen = episodeVideoScreen(storage, episode, show, null)
+        actions.navigate(screen)
+        val loader = EpisodeLoader()
+        compose.setContent {
+            KoinIsolatedContext(koin) {
+                CompositionLocalProvider(LocalNavActions provides actions) {
+                    TvTheme {
+                        val context = compose.activity.applicationContext
+                        viewModel = viewModel {
+                            TvPlayerViewModel(
+                                screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context, watched),
+                            ) { player.asExoPlayer() }
+                        }
+                        PlayerScreen(screen, viewModel, loader, loadEpisode = { it, _ -> loads += it.name to player.calls.last() })
+                    }
+                }
+            }
+        }
+        compose.waitUntil(5_000) { viewModel.session.player != null }
+        // The OK that opened the player doesn't count
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+        button("Pause").assertIsFocused()
+    }
+
+    private fun button(description: String) = compose.onNodeWithContentDescription(description)
+    private fun row(text: String) = compose.onNodeWithText(text, substring = true)
+    private fun assertFocusedRow(vararg texts: String) =
+        texts.forEach { compose.onNode(isFocused() and hasText(it, substring = true)).assertExists() }
+
+    private fun assertNoPanel(title: String) = compose.onNodeWithText(title).assertDoesNotExist()
+
+    private fun openSubtitles() {
+        compose.press(Key.DirectionRight, times = 3)
+        button("Subtitles").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+    }
+
+    private fun openPicture() {
+        compose.press(Key.DirectionRight, times = 4)
+        button("Picture and speed").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+    }
+
+    private fun openEpisodes() {
+        compose.press(Key.DirectionLeft, times = 2)
+        button("Episodes").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+    }
+
+    /** Moves down to the row with [text] and presses OK. */
+    private fun choose(text: String) {
+        repeat(12) {
+            if (compose.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+        }
+        assertFocusedRow(text)
+        compose.press(Key.DirectionCenter)
+    }
+
+    private fun selected(type: Int) = player.currentTracks.groups.filter { it.type == type && it.isSelected }
+        .map { it.getTrackFormat(0).label ?: it.mediaTrackGroup.id }
+
+    // Subtitles
+
+    @Test
+    fun subtitles_lists_every_track_and_off() {
+        start(text("English"), text("Signs and songs"))
+        openSubtitles()
+
+        assertFocusedRow("English")
+        row("English").assertIsSelected()
+        listOf("Signs and songs", "Off").forEach { row(it).assertIsDisplayed().assert(!isSelected()) }
+    }
+
+    @Test
+    fun choosing_subtitles_applies_and_the_panel_stays() {
+        start(text("English"), text("Signs and songs"))
+        openSubtitles()
+
+        choose("Signs and songs")
+
+        assertEquals(listOf("Signs and songs"), selected(C.TRACK_TYPE_TEXT))
+        assertFocusedRow("Signs and songs")
+        row("Signs and songs").assertIsSelected()
+        row("English").assert(!isSelected())
+    }
+
+    @Test
+    fun subtitles_that_are_off_stay_off() {
+        start(text("English"), audio("a", "ja"), audio("b", "en"))
+        openSubtitles()
+        choose("Off")
+        assertEquals(emptyList<String>(), selected(C.TRACK_TYPE_TEXT))
+        row("Off").assertIsSelected()
+
+        compose.pressBack()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        choose("Audio track")
+        choose("English")
+        compose.pressBack()
+        compose.press(Key.DirectionUp)
+        choose("Speed")
+        choose("1.5×")
+
+        assertEquals(listOf("b"), selected(C.TRACK_TYPE_AUDIO))
+        assertEquals(emptyList<String>(), selected(C.TRACK_TYPE_TEXT))
+    }
+
+    @Test
+    fun subtitles_can_be_turned_on_again() {
+        start(text("English"))
+        openSubtitles()
+        choose("Off")
+
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionCenter)
+
+        assertEquals(listOf("English"), selected(C.TRACK_TYPE_TEXT))
+    }
+
+    @Test
+    fun without_subtitles_the_panel_says_so() {
+        start()
+        openSubtitles()
+
+        row("This video has no subtitles").assertIsDisplayed()
+        assertFocusedRow("Off")
+        row("Off").assertIsSelected()
+        row("Size").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_broken_track_is_no_choice() {
+        start(TrackGroup("broken", Format.Builder().setContainerMimeType(MimeTypes.TEXT_VTT).setLabel("English").build()))
+        openSubtitles()
+
+        row("This video has no subtitles").assertIsDisplayed()
+        row("English").assertDoesNotExist()
+        assertFocusedRow("Off")
+    }
+
+    @Test
+    fun left_and_right_change_the_size_and_the_height() {
+        start(text("English"))
+        openSubtitles()
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocusedRow("Size", "100%")
+
+        compose.press(Key.DirectionRight, times = 2)
+        assertFocusedRow("Size", "120%")
+        compose.press(Key.DirectionLeft)
+        assertFocusedRow("Size", "110%")
+
+        compose.press(Key.DirectionDown)
+        assertFocusedRow("Raise from bottom", "6%")
+        compose.press(Key.DirectionRight)
+        assertFocusedRow("Raise from bottom", "7%")
+
+        val style = runBlocking { subtitles.style.first() }
+        assertEquals(110 to 7, style.sizePercent to style.raisePercent)
+        assertEquals(emptyList<Long>(), player.seeks)
+    }
+
+    @Test
+    fun subtitles_move_out_from_under_the_panel() {
+        start(text("English"))
+        openSubtitles()
+
+        val shown = compose.onNodeWithTag(SUBTITLES_TAG).getBoundsInRoot()
+        assertEquals(960.dp - TvSizes.PanelWidth, shown.right)
+
+        compose.pressBack()
+        assertEquals(960.dp - TvSizes.SafeX, compose.onNodeWithTag(SUBTITLES_TAG).getBoundsInRoot().right)
+    }
+
+    // Audio
+
+    private fun tracks(vararg groups: TrackGroup) = TestPlayer(groups = groups.toList()).apply { prepare() }.currentTracks
+
+    @Test
+    fun audio_is_named_by_label_then_language_then_number() {
+        assertEquals(
+            listOf("Track 1", "Track 2"),
+            audioOptions(tracks(video, audio("a"), text("English"), audio("b", "und"))).map { it.label },
+        )
+        val options = audioOptions(tracks(audio("a", "ja"), audio("b", "en", "Commentary"), audio("c")))
+        assertEquals(listOf("Japanese", "Commentary", "Track 3"), options.map { it.label })
+        assertEquals(listOf(true, false, false), options.map { it.selected })
+        assertEquals(emptyList<AudioOption>(), audioOptions(Tracks.EMPTY))
+    }
+
+    @Test
+    fun audio_that_the_tv_cannot_play_is_no_choice() {
+        val unknown = TrackGroup("c", Format.Builder().setContainerMimeType(MimeTypes.AUDIO_AAC).setLabel("Surround").build())
+        assertEquals(listOf("Japanese"), audioOptions(tracks(audio("a", "ja"), unknown)).map { it.label })
+    }
+
+    @Test
+    fun audio_is_offered_only_when_there_is_a_choice() {
+        start(audio("a", "ja"))
+        openPicture()
+        row("Audio track").assertDoesNotExist()
+    }
+
+    @Test
+    fun choosing_audio_applies() {
+        start(audio("a"), audio("b"))
+        openPicture()
+        choose("Audio track")
+        compose.onNode(isFocused() and isSelected()).assert(hasText("Track 1"))
+
+        choose("Track 2")
+        assertEquals(listOf("b"), selected(C.TRACK_TYPE_AUDIO))
+
+        compose.pressBack()
+        assertFocusedRow("Audio track", "Track 2")
+    }
+
+    // Picture and speed
+
+    @Test
+    fun speed_starts_at_1_and_changes_at_once() {
+        start()
+        openPicture()
+        assertFocusedRow("Picture size", "Fit")
+        choose("Speed")
+        compose.onNode(isFocused() and isSelected()).assert(hasText("1×"))
+
+        choose("1.5×")
+        assertEquals(1.5f, player.playbackParameters.speed)
+        assertFocusedRow("1.5×")
+
+        compose.pressBack()
+        assertFocusedRow("Speed", "1.5×")
+        compose.pressBack()
+        assertNoPanel("Speed")
+        button("Picture and speed").assertIsFocused()
+    }
+
+    @Test
+    fun the_picture_can_fill_the_screen() {
+        start()
+        openPicture()
+        choose("Picture size")
+        assertFocusedRow("Fit")
+        choose("Stretch")
+
+        assertEquals(TvPictureSize.Stretch, viewModel.pictureSize)
+        compose.pressBack()
+        assertFocusedRow("Picture size", "Stretch")
+        assertEquals(
+            listOf(ContentScale.Fit, ContentScale.Crop, ContentScale.FillBounds),
+            TvPictureSize.entries.map { it.contentScale },
+        )
+    }
+
+    // Episodes
+
+    @Test
+    fun episodes_opens_on_the_one_that_plays() {
+        watched.value = listOf(ChapterWatched("https://hoshi.example/lantern/1", "Part 1", "https://hoshi.example/lantern"))
+        start()
+        openEpisodes()
+
+        assertFocusedRow("Part 2", "Playing")
+        compose.onNode(hasText("Part 1") and hasText("Watched")).assertExists()
+        compose.onNode(hasText("Part 3") and hasText("Watched")).assertDoesNotExist()
+        // The newest first, as Details
+        compose.press(Key.DirectionUp)
+        assertFocusedRow("Part 3")
+    }
+
+    @Test
+    fun episodes_of_a_long_show_open_on_the_one_that_plays() {
+        start(show = showOf(1_000), number = 371)
+        openEpisodes()
+
+        assertFocusedRow("Part 371", "Playing")
+        compose.onNode(isFocused()).assertIsDisplayed()
+        compose.press(Key.DirectionDown)
+        assertFocusedRow("Part 370")
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocusedRow("Part 372")
+    }
+
+    @Test
+    fun another_episode_stops_this_one_and_then_loads() {
+        start()
+        openEpisodes()
+        compose.press(Key.DirectionDown)
+        assertFocusedRow("Part 1")
+
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { loads.isNotEmpty() }
+
+        assertEquals(listOf("Part 1" to "stop"), loads)
+        row("Playing").assertDoesNotExist()
+    }
+
+    @Test
+    fun the_playing_episode_only_closes_the_panel() {
+        start()
+        openEpisodes()
+        compose.press(Key.DirectionCenter)
+
+        row("Playing").assertDoesNotExist()
+        button("Episodes").assertIsFocused()
+        assertEquals(true, player.isPlaying)
+        assertEquals(emptyList<Any>(), loads)
+    }
+
+    @Test
+    fun without_a_known_show_there_are_no_episodes_and_no_server() {
+        start(knowsShow = false)
+        openEpisodes()
+        row("Open the show again").assertIsDisplayed()
+        compose.pressBack()
+        button("Episodes").assertIsFocused()
+
+        compose.press(Key.DirectionRight, times = 6)
+        compose.press(Key.DirectionCenter)
+        row("Picture size").assertExists()
+        row("Server").assertDoesNotExist()
+    }
+
+    @Test
+    fun server_loads_the_same_episode_again() {
+        start()
+        openPicture()
+        row("Vidwave 1080p").assertExists()
+        choose("Server")
+        compose.waitUntil(5_000) { loads.isNotEmpty() }
+
+        assertEquals(listOf("Part 2" to "stop"), loads)
+        assertNoPanel("Server")
+    }
+
+    // The bars, the keys and the end
+
+    @Test
+    fun the_bars_stay_while_a_panel_is_open() {
+        start()
+        openSubtitles()
+        compose.mainClock.advanceTimeBy(20_000)
+        compose.waitForIdle()
+        button("Episodes").assertExists()
+
+        compose.pressBack()
+        button("Subtitles").assertIsFocused()
+        compose.mainClock.advanceTimeBy(6_000)
+        compose.waitForIdle()
+        button("Episodes").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_panel_opened_with_down_closes_to_the_video_alone() {
+        start()
+        compose.pressBack()
+        compose.press(Key.DirectionDown)
+        assertFocusedRow("Part 2")
+        button("Subtitles").assertDoesNotExist()
+
+        compose.pressBack()
+
+        button("Subtitles").assertDoesNotExist()
+        button("Video").assertIsFocused()
+        assertEquals(2, actions.backStack.size)
+    }
+
+    // The list would run away under the key
+    @Test
+    fun holding_down_only_opens_the_panel() {
+        start(show = showOf(20), number = 10)
+        compose.pressBack()
+        compose.onNode(isRoot()).performKeyInput {
+            keyDown(Key.DirectionDown)
+            advanceEventTime(3_000)
+            keyUp(Key.DirectionDown)
+        }
+        compose.waitForIdle()
+        assertFocusedRow("Part 10")
+
+        compose.press(Key.DirectionDown)
+        assertFocusedRow("Part 9")
+        compose.onNode(isRoot()).performKeyInput {
+            keyDown(Key.DirectionDown)
+            advanceEventTime(700)
+            keyUp(Key.DirectionDown)
+        }
+        compose.waitForIdle()
+        // Its next press may be held as usual
+        compose.onNode(isFocused()).assert(!hasText("Part 9") and !hasText("Part 8"))
+    }
+
+    @Test
+    fun media_keys_work_in_a_panel_and_the_others_belong_to_it() {
+        start()
+        compose.pressBack()
+        compose.press(Key.DirectionDown)
+
+        compose.press(Key.MediaPause)
+        assertEquals(false, player.playWhenReady)
+        assertFocusedRow("Part 2")
+        compose.press(Key.MediaPlay)
+        assertEquals(true, player.isPlaying)
+
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionLeft)
+        assertEquals(emptyList<Long>(), player.seeks)
+        assertFocusedRow("Part 2")
+
+        compose.press(Key.MediaStop)
+        assertEquals(1, actions.backStack.size)
+        assertTrue("release" in player.calls)
+    }
+
+    @Test
+    fun the_end_closes_the_player_with_its_panel() {
+        start()
+        openEpisodes()
+
+        compose.runOnUiThread { player.changeTo(Player.STATE_ENDED) }
+        compose.waitForIdle()
+
+        assertEquals(1, actions.backStack.size)
+    }
+}

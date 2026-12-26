@@ -6,30 +6,41 @@ import androidx.datastore.core.DataStore
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
+import androidx.media3.common.TrackGroup
+import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
+import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
+import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.supabaseintegration.auth.AuthManager
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
 
-/** Plays nothing. Time stands still in it until a test sets [positionMs]. */
+/**
+ * Plays nothing. Time stands still in it until a test sets [positionMs].
+ *
+ * @param groups its tracks once it is prepared, each group with one or more formats. A format without a MIME type can't be played.
+ */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class TestPlayer(
     private val durationMs: Long = 600_000,
     private val seekable: Boolean = true,
     private val live: Boolean = false,
+    private val groups: List<TrackGroup> = emptyList(),
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
 
     /** What it was told to do, in order. */
@@ -44,7 +55,31 @@ class TestPlayer(
     private var wantsToPlay = true
     private var state = Player.STATE_READY
     private var error: PlaybackException? = null
-    private var tracks = TrackSelectionParameters.DEFAULT
+    private var selection = TrackSelectionParameters.DEFAULT
+    private var speed = PlaybackParameters.DEFAULT
+
+    /** The first of each type unless something else was chosen, as a real player does for these. */
+    private fun tracks(): Tracks {
+        if ("prepare" !in calls) return Tracks.EMPTY
+        val selected = mutableMapOf<Int, TrackSelectionOverride>()
+        groups.forEach { group ->
+            if (group.type in selection.disabledTrackTypes || group.getFormat(0).sampleMimeType == null) return@forEach
+            val override = selection.overrides[group]
+            if (override != null || group.type !in selected) selected[group.type] = override ?: TrackSelectionOverride(group, 0)
+        }
+        return Tracks(
+            groups.map { group ->
+                Tracks.Group(
+                    group,
+                    /* adaptiveSupported = */ false,
+                    IntArray(group.length) { if (group.getFormat(it).sampleMimeType == null) C.FORMAT_UNSUPPORTED_TYPE else C.FORMAT_HANDLED },
+                    BooleanArray(group.length) { index ->
+                        selected[group.type]?.let { it.mediaTrackGroup == group && index in it.trackIndices } == true
+                    },
+                )
+            }
+        )
+    }
 
     fun changeTo(state: Int) {
         this.state = state
@@ -61,11 +96,13 @@ class TestPlayer(
         .setPlayWhenReady(wantsToPlay, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
         .setPlaybackState(state)
         .setPlayerError(error)
-        .setTrackSelectionParameters(tracks)
+        .setTrackSelectionParameters(selection)
+        .setPlaybackParameters(speed)
         .setPlaylist(
             listOf(
                 MediaItemData.Builder("video")
                     .setDurationUs(if (durationMs == C.TIME_UNSET) C.TIME_UNSET else durationMs * 1_000)
+                    .setTracks(tracks())
                     .setIsSeekable(seekable)
                     .setIsDynamic(live)
                     .setLiveConfiguration(if (live) MediaItem.LiveConfiguration.UNSET else null)
@@ -105,8 +142,13 @@ class TestPlayer(
     }
 
     override fun handleSetTrackSelectionParameters(trackSelectionParameters: TrackSelectionParameters): ListenableFuture<*> {
-        tracks = trackSelectionParameters
+        selection = trackSelectionParameters
         return done("tracks")
+    }
+
+    override fun handleSetPlaybackParameters(playbackParameters: PlaybackParameters): ListenableFuture<*> {
+        speed = playbackParameters
+        return done("speed ${playbackParameters.speed}")
     }
 
     override fun handleSetVideoOutput(videoOutput: Any): ListenableFuture<*> = Futures.immediateVoidFuture()
@@ -134,24 +176,37 @@ class TestPlayer(
         } as ExoPlayer
 }
 
-/** Saves nothing. [onWatched] is called on another thread for each episode marked as watched. */
-fun idleReadMarker(context: Context, onWatched: () -> Unit = {}): DownloadReadMarker {
+/** Knows only what is [watched]. [onWatched] is called on another thread for each episode marked as watched. */
+fun testFavorites(
+    context: Context,
+    watched: Flow<List<ChapterWatched>> = flowOf(emptyList()),
+    onWatched: () -> Unit = {},
+): FavoritesRepository {
     fun <T> proxy(type: Class<T>, answer: (String) -> Any?): T =
         type.cast(Proxy.newProxyInstance(type.classLoader, arrayOf(type)) { _, method, _ -> answer(method.name) })!!
 
-    val itemDao = proxy(ItemDao::class.java) { if (it == "insertChapter") onWatched() else null }
-    return DownloadReadMarker(
-        FavoritesRepository(
-            dao = itemDao,
-            systemAlerter = SystemAlerter(itemDao, context, context.packageName),
-            authManager = proxy(AuthManager::class.java) { error(it) },
-            sourceRepository = SourceRepository(),
-        ),
-        NewSettingsHandling(
-            object : DataStore<Settings> {
-                override val data = flowOf(Settings())
-                override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
-            }
-        ),
+    val itemDao = proxy(ItemDao::class.java) {
+        when (it) {
+            "getAllChapters" -> watched
+            "insertChapter" -> onWatched()
+            else -> null
+        }
+    }
+    return FavoritesRepository(
+        dao = itemDao,
+        systemAlerter = SystemAlerter(itemDao, context, context.packageName),
+        authManager = proxy(AuthManager::class.java) { error(it) },
+        sourceRepository = SourceRepository(),
     )
 }
+
+/** Saves nothing. [onWatched] is called on another thread for each episode marked as watched. */
+fun idleReadMarker(context: Context, onWatched: () -> Unit = {}) = DownloadReadMarker(
+    testFavorites(context, onWatched = onWatched),
+    NewSettingsHandling(
+        object : DataStore<Settings> {
+            override val data = flowOf(Settings())
+            override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
+        }
+    ),
+)
