@@ -38,6 +38,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -195,6 +196,7 @@ class WatchLogTest {
     fun the_same_episode_opened_again_later_counts_again() {
         play(Source(listOf(stream)))
         waitUntil { "upsertHeatMap" in written }
+        val first = actions.backStack.last()
         tv.episodeLoader.finishHandoff()
         actions.popBackStack()
         waitUntil {
@@ -203,6 +205,8 @@ class WatchLogTest {
         }
 
         waitUntil { written.count { it == "upsertHeatMap" } == 2 }
+        // An equal page could get the closed player of the one that still fades out
+        assertNotEquals(first, actions.backStack.last())
     }
 
     @Test

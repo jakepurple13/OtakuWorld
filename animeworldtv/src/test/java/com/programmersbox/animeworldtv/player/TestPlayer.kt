@@ -88,6 +88,8 @@ class TestPlayer(
     override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
         this.positionMs = positionMs
         seeks += positionMs
+        // As a real one, which plays on from there
+        if (state == Player.STATE_ENDED) state = Player.STATE_READY
         return done("seek $positionMs")
     }
 

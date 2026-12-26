@@ -1,7 +1,7 @@
 package com.programmersbox.animeworldtv.player
 
 /** How close to the end a jump may go. At the end itself the player would close. */
-private const val END_MARGIN_MS = 1_000L
+internal const val END_MARGIN_MS = 1_000L
 
 /** Works out where a jump goes. Presses in one direction, each within [windowMs] of the last, add up. */
 class JumpSeeker(private val stepMs: Long = 10_000, private val windowMs: Long = 1_000) {

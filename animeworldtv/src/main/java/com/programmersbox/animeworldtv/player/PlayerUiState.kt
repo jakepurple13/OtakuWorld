@@ -13,6 +13,8 @@ import androidx.media3.common.util.Util
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 
 /** A held key jumps this often. The remote repeats it faster than anyone can follow. */
@@ -23,10 +25,27 @@ private const val SETTLE_MILLIS = 300L
 
 private const val BADGE_MILLIS = 800L
 
+/** Where a jump goes that the player doesn't know yet. The view model has it, so that it can't forget it when it saves. */
+class PendingJump {
+    internal var targetMs: Long? = null
+
+    /** Does the jump now. A video that ended meanwhile stays at its end. */
+    fun finish(player: Player) {
+        targetMs?.takeIf { player.playbackState != Player.STATE_ENDED }?.let(player::seekTo)
+        targetMs = null
+    }
+}
+
 /** What the player page shows about [player], and what its keys and buttons do to it. Nothing works while that is null. */
 @Stable
 @OptIn(UnstableApi::class)
-internal class PlayerUiState(private val player: Player?, private val scope: CoroutineScope) {
+internal class PlayerUiState(
+    private val player: Player?,
+    private val pending: PendingJump,
+    private val scope: CoroutineScope,
+) {
+    /** Whether a key of the remote is held. A jump waits for its release, or the video could end under a held key. */
+    val keyIsDown = MutableStateFlow(false)
 
     /** Whether the button in the middle offers to pause. Also true while it loads and will play after that. */
     var wantsToPlay by mutableStateOf(true)
@@ -54,7 +73,6 @@ internal class PlayerUiState(private val player: Player?, private val scope: Cor
     private val tenSeconds = JumpSeeker()
     private val skip = JumpSeeker(stepMs = 90_000)
     private var lastJumpMs = 0L
-    private var pendingMs: Long? = null
     private var settling: Job? = null
     private var hidingBadge: Job? = null
 
@@ -83,7 +101,7 @@ internal class PlayerUiState(private val player: Player?, private val scope: Cor
     fun updatePosition() {
         if (player == null) return
         // In a live stream it can be before the start
-        positionMs = pendingMs ?: player.currentPosition.coerceAtLeast(0)
+        positionMs = pending.targetMs ?: player.currentPosition.coerceAtLeast(0)
         durationMs = player.duration
         isLive = player.isCurrentMediaItemLive
     }
@@ -113,28 +131,26 @@ internal class PlayerUiState(private val player: Player?, private val scope: Cor
         if (player == null || !player.isCurrentMediaItemSeekable) return
         if (held && nowMs - lastJumpMs < HELD_JUMP_MILLIS) return
         lastJumpMs = nowMs
-        val from = pendingMs ?: player.currentPosition.coerceAtLeast(0)
+        val from = pending.targetMs ?: player.currentPosition.coerceAtLeast(0)
         val jump = seeker.press(direction, from, player.duration, nowMs)
         showBadge(JumpBadge(direction, jump.totalSeconds))
-        if (jump.targetMs != from) seekTo(player, jump.targetMs)
+        if (jump.targetMs != from || pending.targetMs != null) seekTo(player, jump.targetMs)
     }
 
-    /** The first jump is done at once. Those that follow it soon wait, because each seek makes the player load again. */
+    /**
+     * The first jump is done at once. Those that follow it soon wait, because each seek makes the player load again. One
+     * to the end always waits, so that the other direction can still correct it.
+     */
     private fun seekTo(player: Player, targetMs: Long) {
-        if (settling?.isActive == true) pendingMs = targetMs else player.seekTo(targetMs)
+        val isEnd = player.duration > 0 && targetMs >= player.duration - END_MARGIN_MS
+        if (settling?.isActive == true || isEnd) pending.targetMs = targetMs else player.seekTo(targetMs)
         positionMs = targetMs
         settling?.cancel()
         settling = scope.launch {
             delay(SETTLE_MILLIS)
-            finishJump()
+            keyIsDown.first { !it }
+            pending.finish(player)
         }
-    }
-
-    /** Does what is left of a jump now. */
-    fun finishJump() {
-        val target = pendingMs ?: return
-        pendingMs = null
-        player?.seekTo(target)
     }
 
     private fun showBadge(badge: JumpBadge) {

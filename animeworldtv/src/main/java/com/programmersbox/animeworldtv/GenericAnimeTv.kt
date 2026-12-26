@@ -57,7 +57,7 @@ class GenericAnimeTv(
     appConfig: AppConfig,
 ) : GenericSharedAnime(appConfig = appConfig), GenericInfo {
 
-    private var reloads = 0
+    private var pagesOpened = 0
 
     override val deepLinkUri: String get() = "animeworldtv://"
 
@@ -95,9 +95,9 @@ class GenericAnimeTv(
         storageHolder.hold(storage, model, infoModel)
         // One player at a time, however many episodes are chosen in it
         if (playerIsOpen) navController.popBackStack()
-        // The source may answer with the link that already plays, and an equal page would not open again. The TV's player
-        // has no use for the color, so that tells them apart.
-        navController.navigate(if (isReload) screen.copy(seedColor = ++reloads) else screen)
+        // The source may answer with a link that was open before. An equal page would get its closed player, or not open at
+        // all. The TV's player has no use for the color, so that tells them apart.
+        navController.navigate(screen.copy(seedColor = ++pagesOpened))
         // The same episode from another server was counted already
         if (!isReload) watchLog.onEpisodeStarted(infoModel)
     }

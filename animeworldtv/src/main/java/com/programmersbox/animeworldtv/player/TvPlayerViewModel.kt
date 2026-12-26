@@ -52,8 +52,13 @@ class TvPlayerViewModel(
     /** Its player is null until the settings are read, and after [close]. */
     val session = PlaybackSession(videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope)
 
+    val pendingJump = PendingJump()
+
     /** Whether the player starts by itself when it is ready. */
     private var autoPlay = true
+
+    /** Whether the player loads by itself when it is ready. If not, playing makes it load. */
+    private var autoLoad = true
 
     private val listener = object : Player.Listener {
         override fun onTracksChanged(tracks: Tracks) = session.updateTextTracks(tracks)
@@ -90,7 +95,7 @@ class TvPlayerViewModel(
         // Without a position a live stream starts at what is on now
         session.loadPosition().takeIf { it > 0 }?.let(player::seekTo)
         player.playWhenReady = autoPlay
-        player.prepare()
+        if (autoLoad) player.prepare()
         session.player = player
         return player
     }
@@ -100,6 +105,7 @@ class TvPlayerViewModel(
         autoPlay = false
         session.player?.let {
             it.pause()
+            pendingJump.finish(it)
             savePosition(it)
         }
     }
@@ -111,6 +117,7 @@ class TvPlayerViewModel(
      * cancelled, playing again continues from the same position.
      */
     fun prepareToSwitch() {
+        autoLoad = false
         pause()
         session.player?.let {
             reportProgress(it)
@@ -121,7 +128,8 @@ class TvPlayerViewModel(
     /** Saves the position and ends playback for good. Call it before going back, because Details shows the position. */
     fun close() {
         playing.cancel()
-        if (storageHolder.storageModel === storage) {
+        // Both, because a source may answer with the same storage twice
+        if (storageHolder.storageModel === storage && storageHolder.nowPlaying === nowPlaying) {
             storageHolder.storageModel = null
             storageHolder.showTitle = null
             storageHolder.posterUrl = null
@@ -129,6 +137,7 @@ class TvPlayerViewModel(
             storageHolder.nowPlaying = null
         }
         val player = session.player ?: return
+        pendingJump.finish(player)
         reportProgress(player)
         savePosition(player)
         session.player = null

@@ -43,6 +43,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.keepScreenOn
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -101,7 +102,6 @@ fun PlayerScreen(videoScreen: VideoScreen, viewModel: TvPlayerViewModel, episode
         navActions.remove(videoScreen)
     }
 
-    // Before the content, which has to finish a jump before the position is saved. Stopping goes the other way around.
     LifecycleStartEffect(viewModel) {
         onStopOrDispose { viewModel.pause() }
     }
@@ -125,6 +125,7 @@ fun PlayerScreen(videoScreen: VideoScreen, viewModel: TvPlayerViewModel, episode
     Box(Modifier.fillMaxSize()) {
         PlayerContent(
             player = player,
+            pendingJump = viewModel.pendingJump,
             episode = videoScreen.showName,
             show = viewModel.nowPlaying?.show?.title,
             subtitleSettings = viewModel.session.subtitleSettings,
@@ -160,6 +161,7 @@ private fun FinishHandoff(loader: EpisodeLoader) {
 @Composable
 internal fun PlayerContent(
     player: Player?,
+    pendingJump: PendingJump,
     episode: String,
     show: String?,
     subtitleSettings: SubtitleSettingsRepository,
@@ -167,14 +169,13 @@ internal fun PlayerContent(
     onLeave: () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
-    val state = remember(player) { PlayerUiState(player, scope) }
+    val state = remember(player) { PlayerUiState(player, pendingJump, scope) }
     var barsVisible by remember { mutableStateOf(true) }
     val presses = remember { mutableIntStateOf(0) }
     val heldKey = remember { HeldKey() }
     val memory = rememberTvFocusMemory()
 
     DisposableEffect(state) { onDispose(state.observe()) }
-    LifecycleStartEffect(state) { onStopOrDispose { state.finishJump() } }
     LaunchedEffect(state, barsVisible) {
         while (barsVisible) {
             state.updatePosition()
@@ -201,10 +202,7 @@ internal fun PlayerContent(
             PlayerAction.ShowBars -> Unit
             PlayerAction.HideBars -> barsVisible = false
             PlayerAction.OpenEpisodes -> onOpenPanel(PlayerPanel.Episodes)
-            PlayerAction.Leave -> {
-                state.finishJump()
-                onLeave()
-            }
+            PlayerAction.Leave -> onLeave()
         }
         if (action in ShowsBars) barsVisible = true
     }
@@ -212,6 +210,7 @@ internal fun PlayerContent(
     fun onKey(event: KeyEvent): Boolean {
         // Back only arrives here on some Android versions, so BackHandler does it
         if (event.key == Key.Back) return false
+        state.keyIsDown.value = event.type == KeyEventType.KeyDown
         if (event.type == KeyEventType.KeyUp) return heldKey.release(event.key)
         if (event.type != KeyEventType.KeyDown) return false
         presses.intValue++
@@ -265,6 +264,8 @@ internal fun PlayerContent(
 private val Repeats = setOf(PlayerAction.JumpBack, PlayerAction.JumpForward)
 private val ShowsBars = setOf(PlayerAction.TogglePause, PlayerAction.Play, PlayerAction.Pause, PlayerAction.ShowBars)
 
+internal const val SUBTITLES_TAG = "subtitles"
+
 private const val VIDEO = "video"
 private val VideoKeys = listOf(VIDEO)
 
@@ -301,7 +302,7 @@ private fun Subtitles(player: Player, settings: SubtitleSettingsRepository, rais
             // Moved, not made smaller, because the size of the text depends on the height
             .graphicsLayer { translationY = -rise.toPx() }
             .padding(start = TvSizes.SafeX, end = TvSizes.SafeX, top = TvSizes.SafeY, bottom = SubtitlesLow)
-            .semantics { contentDescription = "Subtitle text" },
+            .testTag(SUBTITLES_TAG),
     )
 }
 

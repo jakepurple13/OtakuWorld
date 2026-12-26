@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.ViewModelStore
 import androidx.media3.common.C
 import androidx.media3.common.Player
+import androidx.media3.common.util.Util
 import androidx.test.core.app.ApplicationProvider
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.StorageHolder
@@ -127,6 +128,38 @@ class TvPlayerViewModelTest {
 
         assertSame(b.storage, holder.storageModel)
         assertEquals("Lantern Road", holder.showTitle)
+    }
+
+    @Test
+    fun closing_the_old_page_keeps_the_new_one_when_the_source_reuses_its_answer() {
+        val a = Opened()
+        val b = Opened(storage = a.storage)
+
+        a.store.clear()
+
+        assertSame(b.storage, holder.storageModel)
+        assertSame(b.viewModel.nowPlaying, holder.nowPlaying)
+    }
+
+    @Test
+    fun a_player_that_is_ready_during_a_switch_loads_nothing_until_it_plays_again() {
+        saveBefore(90_000)
+        preferences.resetReplayCache()
+        val a = Opened(player = TestPlayer().apply { changeTo(Player.STATE_IDLE) })
+
+        a.viewModel.prepareToSwitch()
+        preferences.tryEmit(emptyPreferences())
+        idle()
+
+        assertFalse("${a.player.calls}", "prepare" in a.player.calls)
+        assertFalse(a.player.isPlaying)
+        assertEquals(90_000L, saved())
+
+        // The switch was cancelled
+        Util.handlePlayButtonAction(a.viewModel.session.player!!)
+        idle()
+        assertTrue(a.player.isPlaying)
+        assertEquals(90_000L, a.player.positionMs)
     }
 
     @Test

@@ -298,6 +298,49 @@ class PlayerPageTest {
     }
 
     @Test
+    fun leaving_saves_the_target_of_a_jump_that_waits() {
+        open()
+        players[0].positionMs = 90_000
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 2)
+
+        compose.press(Key.MediaStop)
+
+        assertBackOnTheFirstPage()
+        assertEquals(110_000L, saved())
+    }
+
+    @Test
+    fun a_switch_saves_the_target_of_a_jump_that_waits() {
+        open()
+        players[0].positionMs = 90_000
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 2)
+        assertEquals(listOf(100_000L), players[0].seeks)
+
+        compose.runOnUiThread { viewModels[0].prepareToSwitch() }
+
+        assertEquals(110_000L, saved())
+        // Cancelled: it goes on from there
+        compose.press(Key.MediaPlay)
+        assertEquals(true, players[0].isPlaying)
+        assertEquals(110_000L, players[0].positionMs)
+    }
+
+    @Test
+    fun the_end_wins_over_a_jump_that_waits() {
+        open()
+        players[0].positionMs = 90_000
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 2)
+
+        compose.runOnUiThread { players[0].changeTo(Player.STATE_ENDED) }
+
+        assertBackOnTheFirstPage()
+        assertEquals(0L, saved())
+    }
+
+    @Test
     fun the_next_episode_takes_the_place_of_this_one() {
         open()
         players[0].positionMs = 90_000

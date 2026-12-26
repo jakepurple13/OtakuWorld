@@ -16,6 +16,7 @@ import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.unit.dp
@@ -57,6 +58,7 @@ class PlayerScreenTest {
             TvTheme {
                 PlayerContent(
                     player = current,
+                    pendingJump = pendingJump,
                     episode = "Part 1",
                     show = "Lantern Road",
                     subtitleSettings = InMemorySubtitleSettingsRepository(),
@@ -68,6 +70,8 @@ class PlayerScreenTest {
         // The OK that opened the player doesn't count
         compose.mainClock.advanceTimeBy(500)
     }
+
+    private val pendingJump = PendingJump()
 
     private fun playerAt(positionMs: Long, player: TestPlayer = TestPlayer()) = player.also { it.positionMs = positionMs }
 
@@ -242,7 +246,7 @@ class PlayerScreenTest {
     fun the_ok_that_opened_the_player_does_not_pause_it() {
         val player = TestPlayer()
         compose.setContent {
-            TvTheme { PlayerContent(player, "Part 1", null, InMemorySubtitleSettingsRepository(), {}, {}) }
+            TvTheme { PlayerContent(player, PendingJump(), "Part 1", null, InMemorySubtitleSettingsRepository(), {}, {}) }
         }
         compose.press(Key.DirectionCenter)
         assertEquals(emptyList<String>(), player.calls)
@@ -289,9 +293,98 @@ class PlayerScreenTest {
 
         // 10 seconds at once, and then every 150 ms from half a second on
         assertTrue("${player.positionMs}", player.positionMs in 140_000..190_000)
-        // The first press, the first repeat, and where it ended
-        assertEquals(listOf(10_000L, 20_000L, player.positionMs), player.seeks)
+        // The first press, and where it was let go
+        assertEquals(listOf(10_000L, player.positionMs), player.seeks)
         assertBarsHidden()
+    }
+
+    /** Holds the key without letting go. */
+    private fun keepHolding(key: Key, millis: Long) {
+        compose.onNode(isRoot()).performKeyInput {
+            keyDown(key)
+            advanceEventTime(millis)
+        }
+        compose.waitForIdle()
+    }
+
+    private fun letGo(key: Key) {
+        compose.onNode(isRoot()).performKeyInput { keyUp(key) }
+        compose.waitForIdle()
+    }
+
+    private fun settle() {
+        compose.mainClock.advanceTimeBy(400)
+        compose.waitForIdle()
+    }
+
+    // At the end the video would finish, and the held key would go on in Details
+    @Test
+    fun holding_right_past_the_end_goes_there_only_after_letting_go() {
+        val player = playerAt(500_000)
+        start(player)
+        hideBars()
+
+        keepHolding(Key.DirectionRight, 5_000)
+        assertFalse("${player.seeks}", 599_000L in player.seeks)
+
+        letGo(Key.DirectionRight)
+        settle()
+        assertEquals(listOf(510_000L, 599_000L), player.seeks)
+    }
+
+    @Test
+    fun a_first_press_that_reaches_the_end_waits_too() {
+        val player = playerAt(595_000)
+        start(player)
+        compose.press(Key.DirectionUp)
+
+        keepHolding(Key.DirectionRight, 5_000)
+        assertEquals(emptyList<Long>(), player.seeks)
+        assertShown("9:59")
+
+        letGo(Key.DirectionRight)
+        settle()
+        assertEquals(listOf(599_000L), player.seeks)
+    }
+
+    @Test
+    fun quick_presses_at_the_end_wait_for_the_last_one() {
+        val player = playerAt(595_000)
+        start(player)
+        hideBars()
+
+        compose.press(Key.DirectionRight, times = 5)
+        assertEquals(emptyList<Long>(), player.seeks)
+
+        settle()
+        assertEquals(listOf(599_000L), player.seeks)
+    }
+
+    @Test
+    fun left_corrects_a_jump_to_the_end() {
+        val player = playerAt(500_000)
+        start(player)
+        hideBars()
+        holdFor(Key.DirectionRight, 5_000)
+
+        compose.press(Key.DirectionLeft)
+        settle()
+
+        assertEquals(listOf(510_000L, 589_000L), player.seeks)
+    }
+
+    @Test
+    fun holding_left_past_the_start_seeks_there_once() {
+        val player = playerAt(100_000)
+        start(player)
+        hideBars()
+
+        keepHolding(Key.DirectionLeft, 5_000)
+        assertEquals(listOf(90_000L), player.seeks)
+
+        letGo(Key.DirectionLeft)
+        settle()
+        assertEquals(listOf(90_000L, 0L), player.seeks)
     }
 
     @Test
@@ -309,20 +402,6 @@ class PlayerScreenTest {
         compose.waitForIdle()
         assertShown("1:30")
         assertEquals(listOf(70_000L, 90_000L), player.seeks)
-    }
-
-    @Test
-    fun a_jump_that_waits_is_not_lost_on_leaving() {
-        val player = playerAt(60_000)
-        start(player)
-        compose.press(Key.DirectionUp)
-        compose.press(Key.DirectionRight, times = 2)
-        assertEquals(listOf(70_000L), player.seeks)
-
-        compose.press(Key.MediaStop)
-
-        assertEquals(1, left)
-        assertEquals(listOf(70_000L, 80_000L), player.seeks)
     }
 
     @Test
@@ -375,6 +454,7 @@ class PlayerScreenTest {
         compose.press(Key.DirectionRight, times = 2)
         compose.press(Key.DirectionCenter)
 
+        settle()
         assertEquals(599_000L, player.positionMs)
     }
 
@@ -482,12 +562,12 @@ class PlayerScreenTest {
     @Test
     fun subtitles_rise_above_the_bars() {
         start(TestPlayer())
-        val raised = button("Subtitle text").getBoundsInRoot()
+        val raised = compose.onNodeWithTag(SUBTITLES_TAG).getBoundsInRoot()
         assertEquals(540.dp - 158.dp, raised.bottom)
 
         hideBars()
 
-        val low = button("Subtitle text").getBoundsInRoot()
+        val low = compose.onNodeWithTag(SUBTITLES_TAG).getBoundsInRoot()
         assertEquals(540.dp - 44.dp, low.bottom)
         // The size of the text comes from this
         assertEquals(raised.height, low.height)
