@@ -35,6 +35,7 @@ import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
@@ -139,14 +140,14 @@ class PlayerPageTest {
     @After
     fun stop() = scope.cancel()
 
-    private suspend fun load(episode: KmpChapterModel, preferredLabel: String? = null) =
+    private suspend fun load(episode: KmpChapterModel, preferredStream: StreamKey? = null) =
         loader.load(EpisodeAction.Play, episode, show, onResolved = {
             withContext(Dispatchers.Main) {
                 holder.hold(it, episode, show)
                 if (actions.backStack.last() is VideoScreen) actions.popBackStack()
                 actions.navigate(episodeVideoScreen(it, episode, show, null))
             }
-        }, preferredLabel = preferredLabel)
+        }, preferredStream = preferredStream)
 
     private val pages = entryProvider<NavKey> {
         entry<Screen.RecentScreen> {
@@ -167,7 +168,7 @@ class PlayerPageTest {
             PlayerScreen(key, viewModel, loader, loadEpisode = { episode, _, fromSameServer ->
                 asked += episode.name
                 sameServer += fromSameServer
-                load(episode, if (fromSameServer) loader.playedLabel else null)
+                load(episode, if (fromSameServer) loader.playedStream else null)
             })
         }
     }

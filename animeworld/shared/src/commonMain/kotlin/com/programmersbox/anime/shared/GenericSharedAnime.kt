@@ -28,6 +28,7 @@ import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.unit.dp
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.episodeload.downloadRowStates
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -74,13 +75,13 @@ abstract class GenericSharedAnime(
         seedColor: Int?,
     ) = loadToPlay(model, infoModel, navController, seedColor)
 
-    /** @param preferredLabel the stream to play without asking, as [EpisodeLoader.load] has it */
+    /** @param preferredStream the stream to play without asking, as [EpisodeLoader.load] has it */
     protected open suspend fun loadToPlay(
         model: KmpChapterModel,
         infoModel: KmpInfoModel,
         navController: NavigationActions,
         seedColor: Int?,
-        preferredLabel: String? = null,
+        preferredStream: StreamKey? = null,
     ) {
         runCatching { koinAnalytics().log(ChapterOpened(koinSourceName(model.source.serviceName), "anime", OpenedFrom.DETAILS)) }
         episodeLoader.load(
@@ -89,7 +90,7 @@ abstract class GenericSharedAnime(
             infoModel = infoModel,
             // Callers run this on IO; navigating mutates the back stack, which belongs on Main.
             onResolved = { withContext(Dispatchers.Main) { playOrCast(navController, it, model, infoModel, seedColor) } },
-            preferredLabel = preferredLabel,
+            preferredStream = preferredStream,
         )
     }
 

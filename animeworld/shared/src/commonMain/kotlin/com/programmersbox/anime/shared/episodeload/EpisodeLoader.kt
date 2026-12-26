@@ -79,9 +79,9 @@ class EpisodeLoader(
     var loadNumber by mutableIntStateOf(0)
         private set
 
-    /** Source and quality of the stream that was last handed to the player, such as "Vidwave 1080p". Null when it has neither. */
+    /** The stream that was last handed to the player. Null when it says nothing about itself. */
     @Volatile
-    var playedLabel: String? = null
+    var playedStream: StreamKey? = null
         private set
 
     private val decisions = Channel<EpisodeLoadDecision>(Channel.CONFLATED)
@@ -122,7 +122,7 @@ class EpisodeLoader(
      * Only one load runs at a time; a call while another is active (including a Play's player hand-off) returns
      * immediately. A Play returns right after [onResolved]; the overlay is held until [finishHandoff] or a timeout.
      * [onDownloadFailed]'s `storage == null` means no sources were found.
-     * [preferredLabel] picks the stream with that label. Without one, or with no match, the user chooses as before.
+     * [preferredStream] is played without asking if the episode has it. Without one, or with no match, the user chooses as before.
      */
     suspend fun load(
         action: EpisodeAction,
@@ -130,7 +130,7 @@ class EpisodeLoader(
         infoModel: KmpInfoModel,
         onResolved: suspend (KmpStorage) -> Unit,
         onDownloadFailed: suspend (KmpStorage?, Throwable?) -> Unit = { _, _ -> },
-        preferredLabel: String? = null,
+        preferredStream: StreamKey? = null,
     ) {
         if (!busy.tryLock()) return
         // The last load has cleared its state by now, so no state is ever seen with another load's number
@@ -140,7 +140,7 @@ class EpisodeLoader(
             coroutineScope {
                 // Lazy so a Cancel that arrives as soon as the first step shows still finds the job.
                 val job = launch(start = CoroutineStart.LAZY) {
-                    handedOff = run(action, model, infoModel, onResolved, onDownloadFailed, preferredLabel)
+                    handedOff = run(action, model, infoModel, onResolved, onDownloadFailed, preferredStream)
                 }
                 activeJob = job
                 job.start()
@@ -178,7 +178,7 @@ class EpisodeLoader(
         infoModel: KmpInfoModel,
         onResolved: suspend (KmpStorage) -> Unit,
         onDownloadFailed: suspend (KmpStorage?, Throwable?) -> Unit,
-        preferredLabel: String?,
+        preferredStream: StreamKey?,
     ): Boolean {
         drainDecisions()
 
@@ -241,8 +241,8 @@ class EpisodeLoader(
 
             var storage: KmpStorage? = sources.singleOrNull()
             var label: String? = null
-            if (storage == null && preferredLabel != null) {
-                storage = sources.firstOrNull { it.label() == preferredLabel }
+            if (storage == null && preferredStream != null) {
+                storage = sources.firstOrNull { it.key() == preferredStream }
                 label = storage?.label()
             }
             while (true) {
@@ -283,7 +283,7 @@ class EpisodeLoader(
                 val wait = CompletableDeferred<Unit>().also { handoff = it }
                 show(EpisodeLoadStep.OpeningPlayer)
                 onResolved(resolved)
-                playedLabel = current.label()
+                playedStream = current.key()
                 // No suspension from here on: the hand-off job takes over the state and the lock.
                 owned = false
                 holdHandoff(wait)
@@ -295,6 +295,16 @@ class EpisodeLoader(
     }
 }
 
+/** Tells the streams of an episode apart, and finds the same one in another episode. */
+data class StreamKey(val server: String?, val source: String?, val quality: String?)
+
+private fun KmpStorage.key(): StreamKey? = StreamKey(
+    server = server?.ifBlank { null },
+    source = source?.ifBlank { null },
+    quality = quality?.ifBlank { null },
+).takeIf { it != StreamKey(null, null, null) }
+
+/** What the user sees while it resolves. */
 private fun KmpStorage.label(): String? = listOfNotNull(source, quality)
     .filter { it.isNotBlank() }
     .joinToString(" ")

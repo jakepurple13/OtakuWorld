@@ -7,6 +7,7 @@ import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.episodeVideoScreen
+import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
@@ -70,21 +71,21 @@ class GenericAnimeTv(
 
     /** Plays [episode] from the same server as the one before it, if it is offered. */
     suspend fun playFromSameServer(episode: KmpChapterModel, show: KmpInfoModel, navController: NavigationActions) =
-        loadToPlay(episode, show, navController, seedColor = null, preferredLabel = episodeLoader.playedLabel)
+        loadToPlay(episode, show, navController, seedColor = null, preferredStream = episodeLoader.playedStream)
 
     override suspend fun loadToPlay(
         model: KmpChapterModel,
         infoModel: KmpInfoModel,
         navController: NavigationActions,
         seedColor: Int?,
-        preferredLabel: String?,
+        preferredStream: StreamKey?,
     ) {
         // The loader ignores this one then. Mostly it still waits for a source that doesn't notice the cancelling.
         if (episodeLoader.state != null) {
             notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
             return
         }
-        super.loadToPlay(model, infoModel, navController, seedColor, preferredLabel)
+        super.loadToPlay(model, infoModel, navController, seedColor, preferredStream)
     }
 
     override fun playOrCast(
