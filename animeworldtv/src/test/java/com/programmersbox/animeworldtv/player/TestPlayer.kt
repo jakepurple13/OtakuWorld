@@ -13,6 +13,7 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
@@ -34,6 +35,7 @@ import java.lang.reflect.Proxy
  * Plays nothing. Time stands still in it until a test sets [positionMs].
  *
  * @param groups its tracks once it is prepared, each group with one or more formats. A format without a MIME type can't be played.
+ * @param adaptive whether it can switch between the formats of a group while it plays, so that it selects more than one
  */
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
 class TestPlayer(
@@ -41,6 +43,7 @@ class TestPlayer(
     private val seekable: Boolean = true,
     private val live: Boolean = false,
     private val groups: List<TrackGroup> = emptyList(),
+    private val adaptive: Boolean = false,
 ) : SimpleBasePlayer(Looper.getMainLooper()) {
 
     /** What it was told to do, in order. */
@@ -58,20 +61,42 @@ class TestPlayer(
     private var selection = TrackSelectionParameters.DEFAULT
     private var speed = PlaybackParameters.DEFAULT
 
+    /** A real player doesn't know its tracks until it has loaded some of the video. */
+    var knowsTracks = true
+        set(value) {
+            field = value
+            invalidateState()
+        }
+
+    var picture: VideoSize = VideoSize.UNKNOWN
+        set(value) {
+            field = value
+            invalidateState()
+        }
+
+    /** What a real player selects by itself: one format, or all that differ only in quality if it can switch. */
+    private fun TrackGroup.default(): TrackSelectionOverride? {
+        val playable = (0 until length).filter { getFormat(it).sampleMimeType != null }
+        val first = getFormat(playable.firstOrNull() ?: return null)
+        val same = playable.filter { getFormat(it).language == first.language && getFormat(it).label == first.label }
+        return TrackSelectionOverride(this, if (adaptive) same else same.take(1))
+    }
+
     /** The first of each type unless something else was chosen, as a real player does for these. */
     private fun tracks(): Tracks {
-        if ("prepare" !in calls) return Tracks.EMPTY
+        if ("prepare" !in calls || !knowsTracks) return Tracks.EMPTY
         val selected = mutableMapOf<Int, TrackSelectionOverride>()
         groups.forEach { group ->
-            if (group.type in selection.disabledTrackTypes || group.getFormat(0).sampleMimeType == null) return@forEach
+            if (group.type in selection.disabledTrackTypes) return@forEach
             val override = selection.overrides[group]
-            if (override != null || group.type !in selected) selected[group.type] = override ?: TrackSelectionOverride(group, 0)
+            val default = group.default() ?: return@forEach
+            if (override != null || group.type !in selected) selected[group.type] = override ?: default
         }
         return Tracks(
             groups.map { group ->
                 Tracks.Group(
                     group,
-                    /* adaptiveSupported = */ false,
+                    /* adaptiveSupported = */ adaptive,
                     IntArray(group.length) { if (group.getFormat(it).sampleMimeType == null) C.FORMAT_UNSUPPORTED_TYPE else C.FORMAT_HANDLED },
                     BooleanArray(group.length) { index ->
                         selected[group.type]?.let { it.mediaTrackGroup == group && index in it.trackIndices } == true
@@ -98,6 +123,7 @@ class TestPlayer(
         .setPlayerError(error)
         .setTrackSelectionParameters(selection)
         .setPlaybackParameters(speed)
+        .setVideoSize(picture)
         .setPlaylist(
             listOf(
                 MediaItemData.Builder("video")

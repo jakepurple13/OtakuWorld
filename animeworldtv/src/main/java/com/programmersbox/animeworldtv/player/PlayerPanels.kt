@@ -17,7 +17,9 @@ import androidx.compose.material.icons.filled.UnfoldMore
 import androidx.compose.material.icons.filled.VerticalAlignBottom
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -30,6 +32,7 @@ import androidx.media3.common.Format
 import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionOverride
+import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.episodesOldestFirst
@@ -51,26 +54,35 @@ private val PlayerPanel.parent: PlayerPanel?
         PlayerPanel.Episodes, PlayerPanel.Subtitles, PlayerPanel.Picture -> null
     }
 
-/** One audio track of the video. [group] and [trackIndex] are what the player selects it by. */
-data class AudioOption(val group: Tracks.Group, val trackIndex: Int, val label: String, val selected: Boolean)
+/** One audio of the video. [trackIndices] are its bitrates in [group], between which the player may switch. */
+data class AudioOption(val group: Tracks.Group, val trackIndices: List<Int>, val label: String, val selected: Boolean)
 
-/** The audio tracks that this TV can play. One that says nothing about itself is named by its number. */
-fun audioOptions(tracks: Tracks): List<AudioOption> = tracks.groups
-    .filter { it.type == C.TRACK_TYPE_AUDIO }
-    .flatMap { group -> (0 until group.length).filter(group::isTrackSupported).map { group to it } }
-    .mapIndexed { position, (group, index) ->
+/** The audio that this TV can play. A label is always unique: what has no name, or a repeated one, gets its number. */
+fun audioOptions(tracks: Tracks): List<AudioOption> {
+    val options = tracks.groups
+        .filter { it.type == C.TRACK_TYPE_AUDIO }
+        .flatMap { group ->
+            (0 until group.length)
+                .filter(group::isTrackSupported)
+                .groupBy { group.getTrackFormat(it).run { realLabel() to realLanguage() } }
+                .map { (name, indices) -> Triple(group, indices, name.first ?: name.second) }
+        }
+    val names = options.groupingBy { (_, _, name) -> name }.eachCount()
+    return options.mapIndexed { position, (group, indices, name) ->
+        val number = "Track ${position + 1}"
         AudioOption(
             group = group,
-            trackIndex = index,
-            label = group.getTrackFormat(index).audioName() ?: "Track ${position + 1}",
-            selected = group.isTrackSelected(index),
+            trackIndices = indices,
+            label = if (name == null) number else if (names[name] == 1) name else "$name ($number)",
+            selected = indices.any(group::isTrackSelected),
         )
     }
+}
 
-private fun Format.audioName(): String? =
-    label?.takeUnless { it.isBlank() || it.equals("Unknown", ignoreCase = true) }
-        ?: language?.takeUnless { it.isBlank() || it == C.LANGUAGE_UNDETERMINED }
-            ?.let { Locale.forLanguageTag(it).displayLanguage.ifBlank { it } }
+private fun Format.realLabel(): String? = label?.takeUnless { it.isBlank() || it.equals("Unknown", ignoreCase = true) }
+
+private fun Format.realLanguage(): String? = language?.takeUnless { it.isBlank() || it == C.LANGUAGE_UNDETERMINED }
+    ?.let { Locale.forLanguageTag(it).displayName.ifBlank { it } }
 
 /** How the picture fits the screen. */
 enum class TvPictureSize {
@@ -154,16 +166,22 @@ internal fun PlayerPanels(
 
 private fun Player.selectAudio(option: AudioOption) {
     trackSelectionParameters = trackSelectionParameters.buildUpon()
-        .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.trackIndex))
+        .setOverrideForType(TrackSelectionOverride(option.group.mediaTrackGroup, option.trackIndices))
         .build()
 }
 
 /** What the panels show about the player. */
+@Stable
 private class Playback(player: Player?) {
     var tracks by mutableStateOf(player?.currentTracks ?: Tracks.EMPTY)
     var speed by mutableFloatStateOf(player?.playbackParameters?.speed ?: 1f)
-    val audio get() = audioOptions(tracks)
+    val audio by derivedStateOf { audioOptions(tracks) }
+
+    /** Off, whether or not the video has any. */
+    var textIsOff by mutableStateOf(player?.trackSelectionParameters.hasNoText())
 }
+
+private fun TrackSelectionParameters?.hasNoText() = this != null && C.TRACK_TYPE_TEXT in disabledTrackTypes
 
 @Composable
 private fun rememberPlayback(player: Player?): Playback {
@@ -172,6 +190,10 @@ private fun rememberPlayback(player: Player?): Playback {
         val listener = object : Player.Listener {
             override fun onTracksChanged(tracks: Tracks) {
                 playback.tracks = tracks
+            }
+
+            override fun onTrackSelectionParametersChanged(parameters: TrackSelectionParameters) {
+                playback.textIsOff = parameters.hasNoText()
             }
 
             override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
@@ -236,6 +258,8 @@ private fun SubtitlesPanel(visible: Boolean, viewModel: TvPlayerViewModel, playb
     val session = viewModel.session
     val style by session.subtitleSettings.style.collectAsState(SubtitleStyle())
     val tracks = session.textTracks.filter { it.group.isSupported }
+    // Until the tracks are known, one of them may still come on
+    val isOff = playback.textIsOff || (!playback.tracks.isEmpty && tracks.none { it.selected })
     TvPanel(
         visible = visible,
         title = "Subtitles",
@@ -249,9 +273,7 @@ private fun SubtitlesPanel(visible: Boolean, viewModel: TvPlayerViewModel, playb
                 add(choice("track:$index", track.label, Icons.Default.Subtitles, track.selected) { session.selectTextTrack(track) })
             }
             add(
-                choice("off", "Off", Icons.Default.SubtitlesOff, selected = tracks.none { it.selected }) {
-                    session.selectTextTrack(null)
-                }
+                choice("off", "Off", Icons.Default.SubtitlesOff, isOff) { session.selectTextTrack(null) }
             )
             if (tracks.isNotEmpty()) {
                 add(

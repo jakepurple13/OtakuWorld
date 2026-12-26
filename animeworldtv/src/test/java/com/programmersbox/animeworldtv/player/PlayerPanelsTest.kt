@@ -1,10 +1,12 @@
 package com.programmersbox.animeworldtv.player
 
 import android.app.Application
+import android.view.SurfaceView
+import android.view.View
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
@@ -30,6 +32,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoSize
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
@@ -125,8 +128,9 @@ class PlayerPanelsTest {
         show: KmpInfoModel = showOf(3),
         number: Int = 2,
         knowsShow: Boolean = true,
+        adaptive: Boolean = false,
     ) {
-        player = TestPlayer(groups = listOf(video) + groups)
+        player = TestPlayer(groups = listOf(video) + groups, adaptive = adaptive)
         val episode = show.chapters.first { it.name == "Part $number" }
         val storage = KmpStorage(link = "https://cdn.example/$number.mp4", server = "Vidwave", quality = "1080p")
         if (knowsShow) holder.hold(storage, episode, show)
@@ -306,9 +310,140 @@ class PlayerPanelsTest {
         assertEquals(960.dp - TvSizes.SafeX, compose.onNodeWithTag(SUBTITLES_TAG).getBoundsInRoot().right)
     }
 
+    @Test
+    fun off_is_not_marked_while_the_tracks_are_unknown() {
+        start(text("English"))
+        player.knowsTracks = false
+        openSubtitles()
+        row("isn't loaded yet").assertIsDisplayed()
+        assertFocusedRow("Off")
+        compose.onNode(isSelected()).assertDoesNotExist()
+
+        compose.runOnUiThread { player.knowsTracks = true }
+        compose.waitForIdle()
+        compose.onNode(isFocused() and isSelected()).assert(hasText("English"))
+    }
+
+    @Test
+    fun off_is_marked_before_the_tracks_are_known_when_it_was_chosen() {
+        start(text("English"))
+        player.knowsTracks = false
+        openSubtitles()
+
+        compose.press(Key.DirectionCenter)
+        row("Off").assertIsSelected()
+
+        compose.runOnUiThread { player.knowsTracks = true }
+        compose.waitForIdle()
+        row("Off").assertIsSelected()
+        assertEquals(emptyList<String>(), selected(C.TRACK_TYPE_TEXT))
+    }
+
     // Audio
 
-    private fun tracks(vararg groups: TrackGroup) = TestPlayer(groups = groups.toList()).apply { prepare() }.currentTracks
+    private fun tracks(vararg groups: TrackGroup, adaptive: Boolean = false) =
+        TestPlayer(groups = groups.toList(), adaptive = adaptive).apply { prepare() }.currentTracks
+
+    /** A group with one audio in each of [bitrates]. One below 0 stands for a format this TV can't play. */
+    private fun audioFormats(language: String?, label: String?, vararg bitrates: Int) = bitrates.map {
+        Format.Builder()
+            .setContainerMimeType(MimeTypes.AUDIO_MP4)
+            .setSampleMimeType(MimeTypes.AUDIO_AAC.takeIf { _ -> it > 0 })
+            .setLanguage(language).setLabel(label).setAverageBitrate(kotlin.math.abs(it))
+            .build()
+    }
+
+    private fun group(id: String, vararg formats: List<Format>) = TrackGroup(id, *formats.flatMap { it }.toTypedArray())
+
+    private fun summary(options: List<AudioOption>) = options.map { Triple(it.label, it.trackIndices, it.selected) }
+
+    @Test
+    fun one_audio_in_several_bitrates_is_one_choice() {
+        val japanese = group("a", audioFormats("ja", null, 64_000, 128_000, 256_000))
+        val english = group("b", audioFormats("en", null, 64_000, 128_000))
+        val options = audioOptions(tracks(japanese, english, adaptive = true))
+
+        assertEquals(
+            listOf(Triple("Japanese", listOf(0, 1, 2), true), Triple("English", listOf(0, 1), false)),
+            summary(options),
+        )
+    }
+
+    @Test
+    fun different_audio_in_one_group_stays_apart() {
+        val mixed = group(
+            "a",
+            audioFormats("ja", null, 64_000), audioFormats("en", null, 64_000),
+            audioFormats("ja", null, 128_000), audioFormats("en", "Commentary", 64_000),
+        )
+        assertEquals(
+            listOf(
+                Triple("Japanese", listOf(0, 2), true),
+                Triple("English", listOf(1), false),
+                Triple("Commentary", listOf(3), false),
+            ),
+            summary(audioOptions(tracks(mixed, adaptive = true))),
+        )
+    }
+
+    @Test
+    fun one_language_of_two_countries_is_two_choices() {
+        val mixed = group("a", audioFormats("pt-BR", null, 64_000), audioFormats("pt-PT", null, 64_000))
+        assertEquals(
+            listOf("Portuguese (Brazil)", "Portuguese (Portugal)"),
+            audioOptions(tracks(mixed, adaptive = true)).map { it.label },
+        )
+    }
+
+    // A label may say nothing about the language
+    @Test
+    fun one_label_in_two_languages_is_two_choices() {
+        val mixed = group("a", audioFormats("ja", "Stereo", 64_000), audioFormats("en", "Stereo", 64_000))
+        assertEquals(
+            listOf(Triple("Stereo (Track 1)", listOf(0), true), Triple("Stereo (Track 2)", listOf(1), false)),
+            summary(audioOptions(tracks(mixed, adaptive = true))),
+        )
+    }
+
+    @Test
+    fun formats_that_the_tv_cannot_play_are_left_out_of_a_choice() {
+        val some = group("a", audioFormats("ja", null, -64_000, 128_000, -192_000, 256_000))
+        val none = group("b", audioFormats("en", null, -64_000, -128_000))
+        assertEquals(
+            listOf(Triple("Japanese", listOf(1, 3), true)),
+            summary(audioOptions(tracks(some, none, adaptive = true))),
+        )
+    }
+
+    @Test
+    fun the_same_audio_from_two_groups_can_be_told_apart() {
+        val options = audioOptions(tracks(audio("a", "en"), audio("b", "ja"), audio("c", "en")))
+        assertEquals(listOf("English (Track 1)", "Japanese", "English (Track 3)"), options.map { it.label })
+    }
+
+    @Test
+    fun bitrates_alone_are_no_choice_of_audio() {
+        start(group("a", audioFormats("ja", null, 64_000, 128_000)), adaptive = true)
+        openPicture()
+        row("Audio track").assertDoesNotExist()
+    }
+
+    @Test
+    fun choosing_audio_keeps_all_its_bitrates() {
+        start(
+            group("a", audioFormats("ja", null, 64_000, 128_000)),
+            group("b", audioFormats("en", null, 64_000, -96_000, 128_000)),
+            adaptive = true,
+        )
+        openPicture()
+        choose("Audio track")
+        choose("English")
+
+        val english = player.currentTracks.groups.single { it.mediaTrackGroup.id == "b" }
+        assertEquals(listOf(true, false, true), (0..2).map(english::isTrackSelected))
+        compose.onNode(isFocused() and isSelected()).assert(hasText("English"))
+        assertEquals(listOf("b"), player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }.map { it.mediaTrackGroup.id })
+    }
 
     @Test
     fun audio_is_named_by_label_then_language_then_number() {
@@ -373,18 +508,30 @@ class PlayerPanelsTest {
     @Test
     fun the_picture_can_fill_the_screen() {
         start()
+        // 4:3 on a screen of 960 x 540
+        compose.runOnUiThread { player.picture = VideoSize(1_440, 1_080) }
         openPicture()
         choose("Picture size")
         assertFocusedRow("Fit")
-        choose("Stretch")
+        assertEquals(720 to 540, pictureOnScreen())
 
-        assertEquals(TvPictureSize.Stretch, viewModel.pictureSize)
+        choose("Fill")
+        assertEquals(960 to 720, pictureOnScreen())
+        choose("Stretch")
+        assertEquals(960 to 540, pictureOnScreen())
+
         compose.pressBack()
         assertFocusedRow("Picture size", "Stretch")
-        assertEquals(
-            listOf(ContentScale.Fit, ContentScale.Crop, ContentScale.FillBounds),
-            TvPictureSize.entries.map { it.contentScale },
-        )
+    }
+
+    /** The size of what the video is drawn on. */
+    private fun pictureOnScreen(): Pair<Int, Int> = compose.runOnIdle {
+        fun View.surfaces(): List<SurfaceView> = when (this) {
+            is SurfaceView -> listOf(this)
+            is ViewGroup -> (0 until childCount).flatMap { getChildAt(it).surfaces() }
+            else -> emptyList()
+        }
+        compose.activity.window.decorView.surfaces().single().let { it.width to it.height }
     }
 
     // Episodes

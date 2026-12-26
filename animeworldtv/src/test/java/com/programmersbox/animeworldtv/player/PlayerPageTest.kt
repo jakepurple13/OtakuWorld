@@ -64,6 +64,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -76,6 +77,8 @@ import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 
 /** The player as a page above another one, opened by the real loader. */
 @RunWith(RobolectricTestRunner::class)
@@ -92,7 +95,11 @@ class PlayerPageTest {
     /** The streams of each episode. */
     private var qualities = listOf("1080p")
 
+    /** While set, a stream is resolved only once this is open, and nothing can cancel that. */
+    private var gate: CountDownLatch? = null
+
     private val hoshi = object : KmpApiService {
+        override suspend fun resolve(storage: KmpStorage) = storage.also { gate?.await() }
         override val baseUrl = "https://hoshi.example"
         override val serviceName = "hoshi"
         override suspend fun chapterInfo(chapterModel: KmpChapterModel) =
@@ -113,6 +120,9 @@ class PlayerPageTest {
     private val players = mutableListOf<TestPlayer>()
     private var failure: String? = null
     private val viewModels = mutableListOf<TvPlayerViewModel>()
+
+    /** The episodes that the player wanted to load. */
+    private val asked = CopyOnWriteArrayList<String>()
 
     @Before
     fun loadPreferences() {
@@ -149,7 +159,10 @@ class PlayerPageTest {
                     TestPlayer().also { it.failure = failure }.also { players += it }.asExoPlayer()
                 }.also { viewModels += it }
             }
-            PlayerScreen(key, viewModel, loader, loadEpisode = { episode, _ -> load(episode) })
+            PlayerScreen(key, viewModel, loader, loadEpisode = { episode, _ ->
+                asked += episode.name
+                load(episode)
+            })
         }
     }
 
@@ -493,6 +506,37 @@ class PlayerPageTest {
         compose.press(Key.DirectionCenter)
         assertEquals(true, players[0].isPlaying)
         assertEquals(90_000L, players[0].positionMs)
+    }
+
+    // The loader refuses it, and says so in a banner
+    @Test
+    fun an_episode_that_cannot_load_yet_doesnt_stop_this_one() {
+        open()
+        val answer = CountDownLatch(1).also { gate = it }
+        try {
+            compose.pressBack()
+            repeat(2) { attempt ->
+                compose.press(Key.DirectionDown, times = 2)
+                compose.onNode(isFocused() and hasText("Part 2")).assertExists()
+                compose.press(Key.DirectionCenter)
+                compose.waitUntil(5_000) { asked.size == attempt + 1 }
+                if (attempt == 0) {
+                    waitFor(isFocused() and hasText("Cancel"))
+                    compose.waitUntil(5_000) { loader.state?.step is EpisodeLoadStep.Resolving }
+                    compose.pressBack()
+                    assertNotNull(loader.state)
+                    compose.press(Key.MediaPlay)
+                    compose.pressBack()
+                }
+                compose.waitForIdle()
+            }
+
+            assertEquals(true, players[0].isPlaying)
+            assertEquals(1, players[0].calls.count { it == "stop" })
+            compose.onNodeWithContentDescription("Video").assertIsFocused()
+        } finally {
+            answer.countDown()
+        }
     }
 
     // Nothing was focused but the video, so there is no button to go back to

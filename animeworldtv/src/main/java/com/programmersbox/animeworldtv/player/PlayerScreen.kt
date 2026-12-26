@@ -169,7 +169,8 @@ fun PlayerScreen(
             viewModel = viewModel,
             onSwitch = { episode ->
                 val show = viewModel.nowPlaying?.show ?: return@PlayerPanels
-                viewModel.prepareToSwitch()
+                // While a cancelled load still blocks the loader, this one is refused. Then the video goes on.
+                if (episodeLoader.state == null) viewModel.prepareToSwitch()
                 viewModel.viewModelScope.launch(Dispatchers.IO) { loadEpisode(episode, show) }
             },
         )
