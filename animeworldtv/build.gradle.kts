@@ -50,10 +50,13 @@ dependencies {
     implementation(Deps.jakepurple13Libs)
     val composeBom = platform(androidLibs.composePlatform)
     implementation(composeBom)
-    // No phone Material 3 here: its components have no TV focus styling
+    // Phone Material 3 components are not for TV screens: they have no TV focus styling
     implementation(androidLibs.bundles.composeTv)
     implementation(androidLibs.composeFoundation)
     implementation(androidLibs.tv.material)
+    // Only the colors of the shared banners and the window size that shared code reads
+    implementation(androidLibs.materialYou)
+    implementation(androidLibs.materialWindow)
     implementation(commonLibs.kmpalette.core)
     implementation(commonLibs.bundles.datastoreLibs)
 

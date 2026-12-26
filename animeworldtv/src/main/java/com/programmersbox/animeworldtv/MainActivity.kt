@@ -3,13 +3,9 @@ package com.programmersbox.animeworldtv
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.setContent
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.res.colorResource
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.programmersbox.animeworldtv.shell.TvRoot
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
 import com.programmersbox.jsextensionloader.JSExtensionLoader
@@ -60,7 +56,7 @@ class MainActivity : FragmentActivity() {
         }
 
         setContent {
-            Box(Modifier.fillMaxSize().background(colorResource(R.color.background)))
+            TvRoot()
         }
     }
 }

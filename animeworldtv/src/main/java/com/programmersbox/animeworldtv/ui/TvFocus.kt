@@ -98,13 +98,14 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         first = null
     }
 
-    internal suspend fun restoreWhenNeeded() {
+    internal suspend fun restoreWhenNeeded(tracker: TvFocusTracker) {
         while (true) {
-            snapshotFlow { pending && canFocusAny() }.first { it }
+            snapshotFlow { pending && !tracker.menuOpen && canFocusAny() }.first { it }
             // Items that just arrived are laid out by the next frame. What is still missing then is scrolled off.
             val target = target()
             if (target != null && target !in placed) withFrameNanos { }
-            focusBest()
+            // It may have opened during that frame
+            if (!tracker.menuOpen) focusBest()
         }
     }
 
@@ -192,13 +193,14 @@ fun Modifier.focusMemory(memory: TvFocusMemory, key: String): Modifier = this th
  *
  * [keys] must list every [focusMemory] key of the screen, in order. If the item to focus is scrolled off, the nearest
  * one on screen gets focus. If the screen is still loading, focus moves on to the remembered item or the new [first]
- * once they arrive, unless the user already moved.
+ * once they arrive, unless the user already moved. While the side menu is open all of this waits.
  */
 @Composable
 fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
     // Not in an effect: by then a removed item is gone, and with it the knowledge that it had focus
     memory.update(keys, first)
-    LaunchedEffect(memory) { memory.restoreWhenNeeded() }
+    val tracker = LocalTvFocusTracker.current
+    LaunchedEffect(memory, tracker) { memory.restoreWhenNeeded(tracker) }
     DisposableEffect(memory) { onDispose { memory.leave() } }
 }
 
@@ -206,6 +208,9 @@ fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
 internal class TvFocusTracker {
     var memory: TvFocusMemory? = null
     var control: FocusTrackerNode? = null
+
+    /** The open side menu keeps focus, so [RestoreFocus] waits until it closes. */
+    var menuOpen by mutableStateOf(false)
 
     /** The open panels, the top one last. */
     private val panels = mutableListOf<Opener>()

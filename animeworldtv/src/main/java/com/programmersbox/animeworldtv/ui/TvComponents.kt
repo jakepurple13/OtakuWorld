@@ -62,7 +62,7 @@ private fun focusScale(focused: Boolean, focusedScale: Float): State<Float> = an
  * Not the tv-material `Surface`: after a long press it waits for the key-up to reset itself. When the long press opens
  * a panel the key-up goes there, and the next OK on the surface does nothing.
  */
-private fun Modifier.remoteClickable(
+internal fun Modifier.remoteClickable(
     interactions: MutableInteractionSource,
     onClick: () -> Unit,
     onHold: (() -> Unit)?,
