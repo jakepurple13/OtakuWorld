@@ -4,6 +4,7 @@ import androidx.compose.runtime.getValue
 import com.programmersbox.telemetry.events.EpisodePlayRequested
 import com.programmersbox.telemetry.NoOpAnalytics
 import com.programmersbox.telemetry.Analytics
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -74,6 +75,10 @@ class EpisodeLoader(
     var state: EpisodeLoadState? by mutableStateOf(null)
         private set
 
+    /** How many loads have started. Tells two loads apart when [state] can't, such as when the end of the first was missed. */
+    var loadNumber by mutableIntStateOf(0)
+        private set
+
     private val decisions = Channel<EpisodeLoadDecision>(Channel.CONFLATED)
 
     // decide/finishHandoff run on Main while load runs on IO.
@@ -121,6 +126,8 @@ class EpisodeLoader(
         onDownloadFailed: suspend (KmpStorage?, Throwable?) -> Unit = { _, _ -> },
     ) {
         if (!busy.tryLock()) return
+        // The last load has cleared its state by now, so no state is ever seen with another load's number
+        loadNumber++
         var handedOff = false
         try {
             coroutineScope {

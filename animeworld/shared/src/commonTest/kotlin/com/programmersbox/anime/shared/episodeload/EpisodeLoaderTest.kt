@@ -113,6 +113,26 @@ class EpisodeLoaderTest {
     }
 
     @Test
+    fun loadNumberCountsTheLoadsThatStarted() = runTest {
+        val h = harness(FakeSource(listOf(storage("720p"), storage("1080p"))))
+        assertEquals(0, h.loader.loadNumber)
+        val first = startLoad(h, EpisodeAction.Play)
+        runCurrent()
+        assertEquals(1, h.loader.loadNumber)
+
+        // Ignored, because the first one still runs
+        h.load(EpisodeAction.Play)
+        assertEquals(1, h.loader.loadNumber)
+
+        h.loader.decide(EpisodeLoadDecision.Cancel)
+        first.join()
+        val second = startLoad(h, EpisodeAction.Play)
+        runCurrent()
+        assertEquals(2, h.loader.loadNumber)
+        second.cancel()
+    }
+
+    @Test
     fun playEntersOpeningPlayerBeforeOnResolved() = runTest {
         val h = harness(FakeSource(listOf(storage("720p"))))
         val job = startLoad(h, EpisodeAction.Play)

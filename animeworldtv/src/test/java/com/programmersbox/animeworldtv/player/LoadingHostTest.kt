@@ -53,11 +53,15 @@ import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,6 +140,8 @@ class LoadingHostTest {
     /** Holds the loader's thread at the step after the stream. */
     private var handOver = CountDownLatch(0)
 
+    private var lastLoad: Job? = null
+
     private fun stream(quality: String?, server: String? = null) =
         KmpStorage(link = "https://videos.example/$server/$quality", quality = quality, server = server)
 
@@ -149,7 +155,7 @@ class LoadingHostTest {
                 actions.navigate(episodeVideoScreen(it, episode, show, null))
             }
         })
-    }
+    }.also { lastLoad = it }
 
     private val pages = entryProvider<NavKey> {
         entry<Screen.RecentScreen> {
@@ -598,6 +604,43 @@ class LoadingHostTest {
         Hoshi.blocked = CountDownLatch(1)
         resolve(subbed)
         assertCancelsWhileBlocked()
+    }
+
+    /** Cancels a load that its source holds, lets it end, and gets the next one to a step, all before the UI runs again. */
+    private fun replaceBlockedLoad(next: () -> Unit, step: (EpisodeLoadStep?) -> Boolean) {
+        Hoshi.blocked = CountDownLatch(1)
+        startLoading()
+        answer(subbed, dubbed)
+        compose.pressBack()
+        assertTrue(loader.state != null)
+        assertNothingOverThePage()
+
+        // Blocks the main thread, so nothing sees that there was no load in between
+        Hoshi.blocked?.countDown()
+        runBlocking { withTimeout(5_000) { lastLoad?.join() } }
+        Hoshi.blocked = null
+        load(episodes[2])
+        next()
+        runBlocking { withTimeout(5_000) { while (!step(loader.state?.step)) delay(5) } }
+    }
+
+    @Test
+    fun a_server_choice_is_shown_when_it_comes_before_the_ui_saw_the_cancelled_load_end() {
+        replaceBlockedLoad({ answer(subbed, dubbed) }) { it is EpisodeLoadStep.ChooseSource }
+
+        waitForFocus("1080p")
+        compose.onNodeWithText("Play Part 3").assertExists()
+        compose.pressBack()
+        assertBackOnThePage()
+    }
+
+    @Test
+    fun a_failure_is_shown_when_it_comes_before_the_ui_saw_the_cancelled_load_end() {
+        replaceBlockedLoad({ answer() }) { it is EpisodeLoadStep.Failed }
+
+        waitForFocus("Try again")
+        compose.pressBack()
+        assertBackOnThePage()
     }
 
     @Test
