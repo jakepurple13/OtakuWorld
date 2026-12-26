@@ -13,9 +13,11 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -46,7 +48,7 @@ import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 
-private val CoverShape = RoundedCornerShape(9.dp)
+internal val CoverShape = RoundedCornerShape(9.dp)
 
 /** Grows to [focusedScale] with a small overshoot. Read it in a graphics layer, so growing only redraws. */
 @Composable
@@ -155,7 +157,13 @@ fun TvButton(
     ) {
         if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
         if (text != null) {
-            Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            Text(
+                text,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
@@ -217,6 +225,25 @@ fun TvRow(
             }
         }
         if (trailing != null) Icon(trailing, contentDescription = null, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** What a page shows when it has nothing else, in the middle of the space it is given. [button] says what to do about it. */
+@Composable
+fun TvMessage(title: String, text: String?, modifier: Modifier = Modifier, button: @Composable () -> Unit) {
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        modifier = modifier
+            .fillMaxSize()
+            .padding(end = TvSizes.SafeX, bottom = TvSizes.SafeY),
+    ) {
+        Text(title, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        if (text != null) {
+            Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        Spacer(Modifier.height(8.dp))
+        button()
     }
 }
 

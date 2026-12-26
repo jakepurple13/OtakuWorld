@@ -5,35 +5,58 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.startup.AppInitializer
+import androidx.startup.Initializer
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
+import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.BlurHashDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.DateTimeFormatHandler
+import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.LocalCurrentSource
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalSettingsHandling
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.compose.KoinIsolatedContext
 import org.koin.core.annotation.KoinExperimentalAPI
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
@@ -56,38 +79,138 @@ class TvRootTest {
     private val actions = Navigation3Actions()
     private val settings = NewSettingsHandling(
         object : DataStore<Settings> {
-            override val data = emptyFlow<Settings>()
+            override val data = flowOf(Settings())
             override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
         }
     )
     private val currentSource = CurrentSourceRepository()
+    private val sources = SourceRepository()
+
+    private class Source(override val serviceName: String) : KmpApiService {
+        override val baseUrl = "https://$serviceName.example"
+
+        // A real source does repeat items
+        override suspend fun recent(page: Int) =
+            listOf(0, 1, 2, 1, 0).map { KmpItemModel("$serviceName $it", "", "$baseUrl/$it", "", this) }
+    }
+
+    private val hoshi = Source("Hoshi")
+    private val kitsune = Source("Kitsune")
+
+    @Before
+    fun startConnectivity() {
+        // The app's manifest starts it. The view model watches the network.
+        val initializer = Class.forName("dev.jordond.connectivity.tools.ContextProviderInitializer")
+        @Suppress("UNCHECKED_CAST")
+        AppInitializer.getInstance(compose.activity).initializeComponent(initializer as Class<Initializer<Any>>)
+    }
+
+    @Before
+    fun addSources() {
+        sources.setSources(listOf(hoshi, kitsune).map { KmpSourceInformation(it, it.serviceName, null, it.serviceName) })
+        currentSource.tryEmit(hoshi)
+        otakuDataStore = object : DataStore<Preferences> {
+            override val data = MutableStateFlow(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+                transform(data.value).also { data.value = it }
+        }
+    }
 
     private val surroundings = module {
         single { actions }
         single<InAppNotifier> { DefaultInAppNotifier() }
         single { settings }
         single { currentSource }
-        single { SourceRepository() }
+        single { sources }
         single { DateTimeFormatHandler(compose.activity) }
-        single<ItemDao> { unused() }
+        single<ItemDao> { itemDao }
+        single { DataStoreHandling() }
+        viewModel {
+            RecentViewModel(
+                dao = itemDao,
+                sourceRepository = sources,
+                currentSourceRepository = currentSource,
+                settings = settings,
+                favoritesRepository = FavoritesRepository(
+                    dao = itemDao,
+                    systemAlerter = SystemAlerter(itemDao, compose.activity, "tv"),
+                    authManager = unused(),
+                    sourceRepository = sources,
+                ),
+                exceptionDao = unused(),
+                notifier = get(),
+                crashReporter = unused(),
+            )
+        }
         single<BlurHashDao> { unused() }
         single<HistoryDao> { unused() }
     }
 
-    private inline fun <reified T> unused() =
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, _ -> error(method) } as T
+    private inline fun <reified T> unused() = proxy<T> { error(it) }
+
+    private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, _ -> answer(method.name) } as T
+
+    private val itemDao = proxy<ItemDao> {
+        when (it) {
+            "getSourceOrder", "getAllFavorites" -> flowOf(emptyList<Any>())
+            "getIncognitoSourceByName" -> emptyFlow<Any>()
+            else -> error(it)
+        }
+    }
+
+    private fun show() {
+        val koin = koinApplication { modules(surroundings, tvNavGraph()) }
+        compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
+        // Sources load on another thread
+        compose.waitUntil(5_000) { compose.onAllNodes(isFocused() and hasText("Hoshi 0")).fetchSemanticsNodes().isNotEmpty() }
+    }
 
     @Test
     fun the_app_starts_on_browse_and_the_menu_reaches_every_destination() {
-        val koin = koinApplication { modules(surroundings, tvNavGraph()) }
-        compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
-        compose.onNodeWithText("Browse is not built yet").assertIsFocused()
+        show()
 
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
 
         compose.onNodeWithText("Extensions is not built yet").assertIsFocused()
+    }
+
+    @Test
+    fun a_page_the_tv_does_not_have_says_so_and_goes_back() {
+        show()
+        compose.press(Key.DirectionRight)
+
+        compose.runOnIdle { actions.navigate(Screen.HistoryScreen) }
+        compose.onNodeWithText("This page isn't on TV yet").assertExists()
+        compose.onNodeWithText("Go back").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+
+        compose.onNodeWithText("This page isn't on TV yet").assertDoesNotExist()
+        compose.onNodeWithText("Hoshi 1").assertIsFocused()
+    }
+
+    @Test
+    fun browse_opens_the_details_of_a_cover() {
+        show()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+
+        val details = actions.backStack.last() as Screen.DetailsScreen.Details
+        assertEquals("Hoshi 1", details.title)
+        assertEquals(OpenedFrom.RECENT, details.from)
+    }
+
+    @Test
+    fun browse_stores_the_source_that_was_picked() {
+        show()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+
+        assertEquals("Kitsune", runBlocking { DataStoreHandling().currentService.asFlow().first() })
     }
 
     @OptIn(KoinExperimentalAPI::class)
@@ -100,6 +223,7 @@ class TvRootTest {
                 assertSame(actions, LocalNav3Actions.current)
                 assertSame(settings, LocalSettingsHandling.current)
                 assertSame(currentSource, LocalCurrentSource.current)
+                assertEquals(0.dp, LocalNavHostPadding.current.calculateBottomPadding())
                 assertEquals(WindowWidthSizeClass.Expanded, LocalWindowSizeClass.current.widthSizeClass)
                 checked = true
             }

@@ -35,7 +35,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-private val NoCover = Color(0xFF2A2733)
+internal val NoCover = Color(0xFF2A2733)
 
 /** A cover image. Accessibility services skip it, because the title is always next to it. */
 @Composable

@@ -11,6 +11,7 @@ import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.darkColorScheme
@@ -44,6 +45,7 @@ import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import org.koin.compose.koinInject
 import org.koin.compose.navigation3.koinEntryProvider
@@ -84,9 +86,21 @@ fun TvRoot() {
     KmpLocalCompositionSetup(actions) {
         CompositionLocalProvider(
             LocalNav3Actions provides actions,
+            // Shared code adds the space its app's navigation bar takes. The TV has none.
+            LocalNavHostPadding provides PaddingValues(),
             LocalWindowSizeClass provides remember(window) { WindowSizeClass.calculateFromSize(window) },
         ) {
-            TvTheme { TvShell(actions, koinEntryProvider()) }
+            val entryProvider = koinEntryProvider<NavKey>()
+            TvTheme {
+                TvShell(actions) { key ->
+                    // Shared code can open pages that only the other apps have
+                    try {
+                        entryProvider(key)
+                    } catch (_: IllegalStateException) {
+                        missingPageEntry(key)
+                    }
+                }
+            }
         }
     }
 }
