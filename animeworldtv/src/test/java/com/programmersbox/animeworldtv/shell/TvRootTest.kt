@@ -468,6 +468,18 @@ class TvRootTest {
         assertEquals("Kitsune", runBlocking { DataStoreHandling().currentService.asFlow().first() })
     }
 
+    @Test
+    fun browse_offers_extensions_when_the_only_one_is_broken() {
+        val broken = object : KmpApiService by hoshi {
+            override val notWorking = true
+        }
+        sources.setSources(listOf(KmpSourceInformation(broken, "Hoshi", null, "Hoshi")))
+        // As SetupRepository does
+        currentSource.tryEmit(null)
+
+        show("Get extensions")
+    }
+
     /** Presses OK twice on "Update all", the second time before the rows show that anything started. */
     private fun updateAllTwice(fileType: String) {
         catalogs = listOf(Updates(fileType))
