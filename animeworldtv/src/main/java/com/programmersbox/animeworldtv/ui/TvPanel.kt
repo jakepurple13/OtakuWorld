@@ -60,7 +60,10 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 
 private const val SLIDE_MILLIS = 360
-private const val FADE_MILLIS = 250
+
+/** The page behind a panel dims to this much of its brightness, over this time. */
+internal const val BEHIND_PANEL_BRIGHTNESS = .4f
+internal const val PANEL_FADE_MILLIS = 250
 private val PanelEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
 
 /** The start edge is inside the screen, the end edge is the screen's. */
@@ -161,11 +164,11 @@ fun TvPanelFrame(
     BackHandler(enabled = visible, onBack = onDismiss)
 
     Box(Modifier.fillMaxSize()) {
-        AnimatedVisibility(visible, enter = fadeIn(tween(FADE_MILLIS)), exit = fadeOut(tween(FADE_MILLIS))) {
+        AnimatedVisibility(visible, enter = fadeIn(tween(PANEL_FADE_MILLIS)), exit = fadeOut(tween(PANEL_FADE_MILLIS))) {
             Box(
                 Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = .6f))
+                    .background(Color.Black.copy(alpha = 1f - BEHIND_PANEL_BRIGHTNESS))
             )
         }
         AnimatedVisibility(

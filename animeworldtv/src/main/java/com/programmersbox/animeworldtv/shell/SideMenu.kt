@@ -54,7 +54,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.ui.BEHIND_PANEL_BRIGHTNESS
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
+import com.programmersbox.animeworldtv.ui.PANEL_FADE_MILLIS
 import com.programmersbox.animeworldtv.ui.TvFocusTracker
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.remoteClickable
@@ -84,6 +86,7 @@ enum class TvDestination(val key: NavKey, val label: String, val icon: ImageVect
 internal class SideMenuState(private val tracker: TvFocusTracker) {
     val current = FocusRequester()
     val isOpen get() = tracker.menuOpen
+    val isBehindPanel get() = tracker.panelOpen
     var hasFocus = false
     private var opener: TvFocusTracker.Opener? = null
 
@@ -127,7 +130,19 @@ internal fun SideMenu(
     onChoose: (TvDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    AnimatedVisibility(visible, enter = fadeIn(), exit = fadeOut(), modifier = modifier) {
+    // The page's panel can't cover the menu, which is drawn over the page. Closed, it is only icons, so fading them
+    // over the dimmed page looks the same.
+    val brightness = animateFloatAsState(
+        targetValue = if (state.isBehindPanel) BEHIND_PANEL_BRIGHTNESS else 1f,
+        animationSpec = tween(PANEL_FADE_MILLIS),
+        label = "menuBrightness",
+    )
+    AnimatedVisibility(
+        visible = visible,
+        enter = fadeIn(),
+        exit = fadeOut(),
+        modifier = modifier.graphicsLayer { alpha = brightness.value },
+    ) {
         val open = state.isOpen
         val width = animateDpAsState(
             targetValue = if (open) TvSizes.RailOpen else TvSizes.RailClosed,

@@ -230,6 +230,10 @@ internal class TvFocusTracker {
     /** The open panels, the top one last. */
     private val panels = mutableListOf<Opener>()
 
+    /** Whether any panel is open, for what is drawn over a page and has to dim with it. */
+    var panelOpen by mutableStateOf(false)
+        private set
+
     /** What has focus now. Read it before the panel takes focus. */
     fun opener(): Opener = Opener(
         memory = memory?.takeIf { it.hasFocus },
@@ -241,10 +245,12 @@ internal class TvFocusTracker {
 
     fun onOpen(opener: Opener) {
         panels += opener
+        panelOpen = true
     }
 
     fun onClose(opener: Opener) {
         panels -= opener
+        panelOpen = panels.isNotEmpty()
         opener.focus()
     }
 

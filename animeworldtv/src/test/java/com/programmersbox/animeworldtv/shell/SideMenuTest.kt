@@ -2,17 +2,21 @@ package com.programmersbox.animeworldtv.shell
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.requestFocus
+import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -25,6 +29,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -342,5 +347,25 @@ class SideMenuTest {
         compose.runOnIdle { assertTrue(shell.inputMode.requestInputMode(InputMode.Keyboard)) }
         compose.onNodeWithText("Undo").requestFocus()
         shell.assertFocused("browse 2")
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun an_open_panel_dims_the_menu_with_the_page() {
+        shell.show()
+        val before = brightestInMenu()
+
+        compose.hold(Key.DirectionCenter)
+        assertTrue(shell.panelOpen)
+        assertEquals(before * .4f, brightestInMenu(), .03f)
+
+        compose.pressBack()
+        assertEquals(before, brightestInMenu(), .01f)
+    }
+
+    private fun brightestInMenu(): Float {
+        val pixels = compose.onRoot().captureToImage().toPixelMap()
+        val width = with(compose.density) { TvSizes.RailClosed.roundToPx() }
+        return (0 until width).maxOf { x -> (0 until pixels.height).maxOf { y -> pixels[x, y].red } }
     }
 }
