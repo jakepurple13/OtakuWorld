@@ -169,7 +169,7 @@ playServices = "com.google.android.gms:play-services-auth:21.6.0"
 
 # Glide
 glide = { module = "com.github.bumptech.glide:glide", version.ref = "glideVersion" }
-glideCompose = "com.github.bumptech.glide:compose:1.0.0-beta11"
+glideCompose = "com.github.bumptech.glide:compose:4.14.0"
 glideCompiler = { module = "com.github.bumptech.glide:ksp", version.ref = "glideVersion" }
 glideRecyclerview = { module = "com.github.bumptech.glide:recyclerview-integration", version.ref = "glideVersion" }
 
