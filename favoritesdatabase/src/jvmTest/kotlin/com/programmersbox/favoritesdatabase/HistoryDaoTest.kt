@@ -31,6 +31,18 @@ class HistoryDaoTest {
         timestamp = timestamp,
     )
 
+    private fun watching(itemUrl: String, episodeUrl: String = "$itemUrl/1", time: Long = 0L) = ContinueWatching(
+        itemUrl = itemUrl,
+        source = "ExampleService",
+        title = "Title",
+        imageUrl = "$itemUrl.jpg",
+        episodeUrl = episodeUrl,
+        episodeName = "Episode",
+        positionMs = 1_000L,
+        durationMs = 0L,
+        time = time,
+    )
+
     @BeforeTest
     fun setUp() {
         dbFile = File.createTempFile("history-dao-test", ".db").also { it.deleteOnExit() }
@@ -119,5 +131,18 @@ class HistoryDaoTest {
 
         assertEquals(listOf("https://example.com/2"), dao.getRecentlyViewed().first().map { it.url })
         assertEquals(1, dao.getAllRecentHistoryCount().first())
+    }
+
+    @Test fun `saveContinueWatching keeps one row per show`() = runTest {
+        dao.saveContinueWatching(watching("show", episodeUrl = "show/1"))
+        dao.saveContinueWatching(watching("show", episodeUrl = "show/2"))
+
+        assertEquals(listOf("show/2"), dao.getContinueWatching().first().map { it.episodeUrl })
+    }
+
+    @Test fun `getContinueWatching returns the newest first`() = runTest {
+        listOf(1L, 3L, 2L).forEach { dao.saveContinueWatching(watching("show$it", time = it)) }
+
+        assertEquals(listOf(3L, 2L, 1L), dao.getContinueWatching().first().map { it.time })
     }
 }

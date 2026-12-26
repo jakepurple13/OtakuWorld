@@ -7,11 +7,13 @@ import com.programmersbox.kmpuiviews.testing.FakeAnalytics
 import androidx.lifecycle.ViewModelStore
 import androidx.room3.Room
 import androidx.sqlite.driver.bundled.BundledSQLiteDriver
+import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HistoryDatabase
 import com.programmersbox.favoritesdatabase.RecentModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -71,6 +73,26 @@ class HistoryViewModelTest {
     private suspend fun insert(vararg items: RecentModel) {
         items.forEach { database.historyDao().insertRecentlyViewed(it) }
     }
+
+    private suspend fun watch(vararg urls: String) {
+        urls.forEach {
+            database.historyDao().saveContinueWatching(
+                ContinueWatching(
+                    itemUrl = it,
+                    source = "ExampleService",
+                    title = "Title",
+                    imageUrl = "$it.jpg",
+                    episodeUrl = "$it/1",
+                    episodeName = "Episode 1",
+                    positionMs = 1_000L,
+                    durationMs = 0L,
+                    time = 0L,
+                )
+            )
+        }
+    }
+
+    private suspend fun watching() = database.historyDao().getContinueWatching().first().map { it.itemUrl }.toSet()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     @BeforeTest
@@ -174,6 +196,44 @@ class HistoryViewModelTest {
         assertEquals(listOf("2"), vm.filteredItems.map { it.url })
     }
 
+    @Test fun `commitRemoval drops the continue watching row of the removed item only`() = runTest {
+        insert(recent("1"), recent("2"))
+        watch("1", "2")
+        val vm = viewModel()
+        awaitCondition { vm.items.size == 2 }
+
+        vm.commitRemoval(vm.removeWithUndo(vm.filteredItems.filter { it.url == "1" })!!)
+
+        awaitCondition { watching() == setOf("2") }
+    }
+
+    @Test fun `an undone removal keeps the continue watching row`() = runTest {
+        insert(recent("1"))
+        watch("1")
+        val vm = viewModel()
+        awaitCondition { vm.items.size == 1 }
+
+        val batch = vm.removeWithUndo(vm.filteredItems)!!
+        assertEquals(setOf("1"), watching())
+        vm.undoRemoval(batch)
+        vm.commitRemoval(batch)
+
+        assertEquals(setOf("1"), watching())
+    }
+
+    @Test fun `leaving the screen drops the continue watching row of a pending removal`() = runTest {
+        insert(recent("1"))
+        watch("1")
+        val vm = viewModel()
+        awaitCondition { vm.items.size == 1 }
+        vm.removeWithUndo(vm.filteredItems)
+
+        viewModelStore.clear()
+        vm.clearedRemovals?.join()
+
+        assertTrue(watching().isEmpty())
+    }
+
     @Test fun `source filter resets when its last item is removed`() = runTest {
         insert(recent("1", source = "A"), recent("2", source = "B"))
         val vm = viewModel()
@@ -213,6 +273,14 @@ class HistoryViewModelTest {
 
         awaitCondition { vm.items.isEmpty() }
         assertEquals(0, vm.historyCount)
+    }
+
+    @Test fun `clearAll empties continue watching`() = runTest {
+        watch("1", "2")
+
+        viewModel().clearAll()
+
+        awaitCondition { watching().isEmpty() }
     }
 
     @Test fun `groupByDay buckets today, yesterday, this week, then by month`() {
