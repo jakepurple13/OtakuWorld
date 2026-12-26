@@ -317,7 +317,6 @@ composeTv = [
     "composeAnimation",
     "composeActivity", "composeLifecycle", "composeLifecycleRuntime",
     "composeRuntimeLivedata",
-    "landscapist-bom", "landscapistGlide", "landscapistPalette", "landscapistPlaceholder",
     "composeConstraintLayout",
     "drawablePainter", "uiUtil",
 ]

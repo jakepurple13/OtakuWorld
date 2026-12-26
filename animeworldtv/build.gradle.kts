@@ -22,29 +22,17 @@ androidComponents {
 }
 
 dependencies {
-    implementation(androidLibs.material)
-    implementation(androidx.constraintlayout.constraintlayout)
-    implementation(androidx.preference.preferenceKtx)
     implementation(platform(androidLibs.firebasePlatform))
     implementation(androidLibs.bundles.firebaseCrashLibs)
-
-    implementation(androidLibs.gson)
-
-    implementation(androidLibs.iconicsCore)
-    implementation(Deps.materialTypeface)
-    implementation(Deps.fontawesomeTypeface)
 
     implementation(projects.uiViews)
     implementation(projects.kmpmodels)
     implementation(projects.kmpuiviews.shell)
     implementation(projects.sourceUtilities.aniyomi)
     implementation(projects.sourceUtilities.cloudstream)
-    implementation(androidLibs.fragmentCompose)
     implementation(projects.favoritesdatabase)
     implementation(projects.favoritesdatabase.supabaseIntegration)
     implementation(projects.sharedutils)
-
-    implementation(commonLibs.bundles.roomLibs)
 
     //Custom Libraries
     implementation(Deps.jakepurple13Libs)
