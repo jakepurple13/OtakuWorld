@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -261,6 +262,8 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
     val focus = remember(memory) { HomeFocus(memory, places) }
     val firstCard = focus.update(rows)
     var held by remember { mutableStateOf<HeldCard?>(null) }
+    // Otherwise its menu would open by itself once the card is back
+    if (held != null && rows.none { row -> row.cards.any { it.key == held?.key } }) SideEffect { held = null }
 
     val covered by rememberUpdatedState(ui.resuming != null)
     val isTopPage = LocalIsTopPage.current
@@ -394,11 +397,23 @@ private fun CardRow(
 ) {
     val listState = rememberLazyListState()
     val focusedIndex = rememberSaveable { mutableIntStateOf(-1) }
-    remember {
-        // The list only remembers its position. An episode that was just watched is the first of its row now.
+    // The list only remembers its position, or follows its first visible card. An episode that was just watched moves to the
+    // front of its row.
+    remember(row.cards.map { it.key }) {
         Snapshot.withoutReadObservation {
-            val index = row.cards.indexOfFirst { it.key == focus.memory.lastKey }
-            if (index >= 0 && index != focusedIndex.intValue) listState.requestScrollToItem(index)
+            val lastKey = focus.memory.lastKey
+            val index = row.cards.indexOfFirst { it.key == lastKey }
+            if (index < 0) return@withoutReadObservation
+            val layout = listState.layoutInfo
+            val shown = layout.visibleItemsInfo.firstOrNull { it.key == lastKey }
+            if (shown != null) {
+                // The others move around it
+                val end = layout.viewportEndOffset - layout.afterContentPadding - shown.size
+                listState.requestScrollToItem(index, -shown.offset.coerceAtMost(end).coerceAtLeast(0))
+            } else if (index != focusedIndex.intValue) {
+                listState.requestScrollToItem(index)
+            }
+            focusedIndex.intValue = index
         }
     }
     Column(modifier) {
@@ -539,11 +554,13 @@ private class HomeFocus(val memory: TvFocusMemory, private val places: MutableMa
 
     /** The card with focus, or the one after it if that is gone. */
     private fun nextTarget(newRows: List<HomeRow>): String? {
-        val last = memory.lastKey
+        var last = memory.lastKey
         val left = newRows.flatMapTo(mutableSetOf()) { row -> row.cards.map { it.key } }
+        // It went earlier, and focus hasn't come back to the rows since
+        if (last != null && last !in left && rowOf(last) < 0) last = target
         if (last in left) return last
 
-        val oldRow = rows.indexOfFirst { row -> row.cards.any { it.key == last } }
+        val oldRow = rowOf(last)
         if (oldRow >= 0) {
             val cards = rows[oldRow].cards.map { it.key }
             val index = cards.indexOf(last)

@@ -94,12 +94,12 @@ class GenericAnimeTv(
         seedColor: Int?,
         preferredStream: StreamKey?,
     ) {
-        // The loader ignores this one then. Mostly it still waits for a source that doesn't notice the cancelling.
-        if (episodeLoader.state != null) {
-            notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
-            return
-        }
+        val loads = episodeLoader.loadNumber
         super.loadToPlay(model, infoModel, navController, seedColor, preferredStream)
+        // The loader was busy and ignored this one. Mostly it still waits for a source that doesn't notice the cancelling.
+        if (episodeLoader.loadNumber == loads) {
+            notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
+        }
     }
 
     override fun playOrCast(

@@ -57,6 +57,8 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customShar
 internal val CoverShape = RoundedCornerShape(9.dp)
 private val WideCardShape = RoundedCornerShape(12.dp)
 
+private fun Modifier.cardBorder(focused: Boolean, shape: Shape) = if (focused) border(2.5.dp, Color.White, shape) else this
+
 /** Grows to [focusedScale] with a small overshoot. Read it in a graphics layer, so growing only redraws. */
 @Composable
 internal fun focusScale(focused: Boolean, focusedScale: Float): State<Float> = animateFloatAsState(
@@ -123,7 +125,7 @@ fun TvCoverCard(
                     scaleX = scale.value
                     scaleY = scale.value
                 }
-                .then(if (focused) Modifier.border(2.5.dp, Color.White, CoverShape) else Modifier)
+                .cardBorder(focused, CoverShape)
                 .clip(CoverShape)
         ) {
             TvCover(imageUrl, headers, Modifier.fillMaxSize(), onImage)
@@ -179,7 +181,7 @@ fun TvWideCard(
                 scaleX = scale.value
                 scaleY = scale.value
             }
-            .then(if (focused) Modifier.border(3.dp, MaterialTheme.colorScheme.inverseSurface, WideCardShape) else Modifier)
+            .cardBorder(focused, WideCardShape)
             .clip(WideCardShape)
             .background(NoCover)
     ) {

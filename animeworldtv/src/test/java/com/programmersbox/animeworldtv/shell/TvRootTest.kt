@@ -22,6 +22,8 @@ import androidx.startup.AppInitializer
 import androidx.startup.Initializer
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
@@ -91,11 +93,15 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCove
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -461,8 +467,41 @@ class TvRootTest {
             compose.onNodeWithText("Cancel").assertDoesNotExist()
             compose.onNode(isFocused() and hasText("0")).assertExists()
             assertEquals(listOf(TvHome), actions.backStack.toList())
+
+            // The loader still waits for that source, so it takes no other episode
+            compose.press(Key.DirectionCenter)
+            waitFor(hasText("The last episode is still stopping"))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            compose.onNode(isFocused() and hasText("0")).assertExists()
+            compose.onNodeWithText("Cancel").assertDoesNotExist()
         } finally {
             answer.countDown()
+        }
+    }
+
+    @Test
+    fun home_explains_a_loader_that_is_busy_without_showing_anything() {
+        continuing.value = listOf(watching("0"))
+        showHome("0")
+        val show = runBlocking { hoshi.itemInfo(KmpItemModel("1", "", "https://Hoshi.example/1", "", hoshi)) }
+        val playerOpens = CompletableDeferred<Unit>()
+        val last = CoroutineScope(Dispatchers.IO).launch {
+            anime.episodeLoader.load(EpisodeAction.Play, show.chapters.first(), show, onResolved = { playerOpens.await() })
+        }
+        try {
+            compose.waitUntil(5_000) { anime.episodeLoader.state?.step == EpisodeLoadStep.OpeningPlayer }
+            // The state is gone at once, but the loader is taken until the player is there
+            anime.episodeLoader.decide(EpisodeLoadDecision.Cancel)
+            waitFor(isFocused() and hasText("0"))
+
+            compose.press(Key.DirectionCenter)
+
+            waitFor(hasText("The last episode is still stopping"))
+            waitFor(isFocused() and hasText("0"))
+            assertEquals(listOf(TvHome), actions.backStack.toList())
+        } finally {
+            playerOpens.complete(Unit)
+            runBlocking { last.join() }
         }
     }
 

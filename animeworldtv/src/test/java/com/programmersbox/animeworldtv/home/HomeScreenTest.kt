@@ -376,6 +376,24 @@ class HomeScreenTest {
 
         control("Details").assertDoesNotExist()
         assertFocused("New 0")
+
+        // It doesn't open by itself when the title is back
+        updateRows(row("Secret", 1), row("New"))
+        control("Details").assertDoesNotExist()
+        assertFocused("New 0")
+    }
+
+    @Test
+    fun a_menu_stays_closed_after_every_title_was_gone() {
+        show(ui.copy(rows = listOf(row("New", 1))))
+        compose.hold(Key.DirectionCenter)
+        assertFocused("Details")
+
+        updateRows()
+        updateRows(row("New", 1))
+
+        control("Details").assertDoesNotExist()
+        assertFocused("New 0")
     }
 
     @Test
@@ -520,6 +538,89 @@ class HomeScreenTest {
         assertTrue("$card", card.left >= TvSizes.ContentStart && card.right <= 960.dp - TvSizes.SafeX)
     }
 
+    /** Twelve cards to go on with, focus on the one numbered [focused], and then the cards as [change] leaves them. */
+    private fun reorder(focused: Int, change: (List<HomeCard>) -> List<HomeCard>): Pair<DpRect, DpRect> {
+        val cards = List(12) { watching(it) }
+        show(ui.copy(rows = listOf(HomeRow("continue", "Continue watching", cards), row("New"))))
+        compose.press(Key.DirectionRight, times = focused)
+        val before = bounds(control("Watching $focused"))
+
+        updateRows(HomeRow("continue", "Continue watching", change(cards)), row("New"))
+
+        assertFocused("Watching $focused")
+        val after = bounds(control("Watching $focused"))
+        assertEquals("$after", 236.dp, after.width)
+        assertTrue("$after", after.left >= TvSizes.ContentStart && after.right <= 960.dp - TvSizes.SafeX)
+        return before to after
+    }
+
+    @Test
+    fun a_focused_card_that_moves_to_the_front_stays_in_view() {
+        reorder(focused = 8) { listOf(it[8]) + (it - it[8]) }
+        compose.press(Key.DirectionRight)
+        assertFocused("Watching 0")
+
+        // Back finds it at its new place too
+        compose.press(Key.DirectionLeft)
+        compose.runOnIdle { navigation.details(KmpItemModel("Other", "", "https://hoshi.example/other", "", Hoshi)) }
+        compose.pressBack()
+        assertFocused("Watching 8")
+        control("Watching 8").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_card_that_gets_focus_while_the_row_is_still_moving_ends_up_in_view() {
+        val cards = List(12) { watching(it) }
+        show(ui.copy(rows = listOf(HomeRow("continue", "Continue watching", cards), row("New"))))
+        compose.press(Key.DirectionRight, times = 8)
+
+        compose.mainClock.autoAdvance = false
+        ui = ui.copy(rows = listOf(HomeRow("continue", "Continue watching", listOf(cards[8]) + (cards - cards[8])), row("New")))
+        compose.passTime(80)
+        compose.press(Key.DirectionRight, times = 2)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+
+        assertFocused("Watching 1")
+        val card = bounds(control("Watching 1"))
+        assertEquals("$card", 236.dp, card.width)
+        assertTrue("$card", card.left >= TvSizes.ContentStart && card.right <= 960.dp - TvSizes.SafeX)
+    }
+
+    @Test
+    fun a_focused_card_that_moves_to_the_end_stays_in_view() {
+        reorder(focused = 2) { (it - it[2]) + it[2] }
+        compose.press(Key.DirectionLeft)
+        assertFocused("Watching 11")
+    }
+
+    @Test
+    fun a_focused_card_stays_in_place_when_the_first_one_in_view_moves() {
+        val (before, after) = reorder(focused = 8) { listOf(it[7]) + (it - it[7]) }
+        assertEquals(before, after)
+    }
+
+    @Test
+    fun a_focused_card_stays_in_place_when_a_new_one_comes_first() {
+        val (before, after) = reorder(focused = 8) { listOf(watching(20)) + it }
+        assertEquals(before, after)
+    }
+
+    @Test
+    fun focus_goes_to_the_next_row_when_that_changes_again_behind_the_menu() {
+        show(ui.copy(rows = listOf(row("A"), row("B"), row("C"))))
+        compose.press(Key.DirectionDown, times = 2)
+        compose.press(Key.DirectionRight)
+        compose.pressBack()
+        control("Home").assertIsFocused()
+
+        updateRows(row("A"), row("B"))
+        updateRows(row("A"), HomeRow("B", "Row B", row("B").cards.drop(1)))
+        compose.press(Key.DirectionRight)
+
+        assertFocused("B 1")
+    }
+
     @Test
     fun removing_the_last_row_goes_to_the_one_above() {
         show()
@@ -630,6 +731,27 @@ class HomeScreenTest {
         control("Loading episodes").assertIsFocused()
         compose.pressBack()
         assertFocused("Watching 1")
+    }
+
+    @Test
+    fun a_loading_page_that_fails_moves_focus_to_its_first_button() {
+        show()
+        update(ui.copy(resuming = ResumeState.Loading(watching(0))))
+        assertFocused("Cancel")
+        val title = compose.onNodeWithText("Part 0").fetchSemanticsNode().id
+
+        update(ui.copy(resuming = ResumeState.Failed(watching(0))))
+        assertFocused("Try again")
+        control("Cancel").assertDoesNotExist()
+        // The same node, so the poster beside it wasn't built again either
+        assertEquals(title, compose.onNodeWithText("Couldn't load Watching 0").fetchSemanticsNode().id)
+
+        update(ui.copy(resuming = ResumeState.Loading(watching(0))))
+        assertFocused("Cancel")
+
+        update(ui.copy(resuming = ResumeState.NotInstalled(watching(0))))
+        assertFocused("Get extensions")
+        control("Cancel").assertDoesNotExist()
     }
 
     @Test

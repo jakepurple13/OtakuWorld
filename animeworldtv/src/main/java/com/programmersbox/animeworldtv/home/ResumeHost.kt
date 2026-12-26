@@ -29,47 +29,43 @@ internal fun ResumeHost(state: ResumeState?, actions: HomeActions) {
 
     LoadingPage(state) { shown ->
         val card = shown.card
+        val resume = card.resume
+        val busy = shown is ResumeState.Loading || shown is ResumeState.EpisodeGone
         val close = LoadingButton("Go back", onClick = actions.cancelResume)
-        when (shown) {
-            is ResumeState.Loading, is ResumeState.EpisodeGone -> LoadingLayout(
-                posterUrl = card.imageUrl,
-                posterHeaders = card.headers,
-                title = card.resume?.episodeName ?: card.title,
-                subtitle = card.title.takeIf { card.resume != null },
-                detail = card.resume?.let { resumingAt(it.episodeUrl) },
-                busy = true,
-                buttons = listOf(LoadingButton("Cancel", onClick = actions.cancelResume)),
-            )
+        // One call for every state, so that the poster stays when the state changes
+        LoadingLayout(
+            posterUrl = card.imageUrl,
+            posterHeaders = card.headers,
+            title = when (shown) {
+                is ResumeState.Loading, is ResumeState.EpisodeGone -> resume?.episodeName ?: card.title
+                is ResumeState.Failed -> "Couldn't load ${card.title}"
+                is ResumeState.NotInstalled -> "The extension for ${card.title} isn't installed"
+            },
+            subtitle = card.title.takeIf { busy && resume != null },
+            detail = when {
+                shown is ResumeState.Failed -> "The site may be down, or the TV may be offline."
+                busy && resume != null -> resumingAt(resume.episodeUrl)
+                else -> null
+            },
+            busy = busy,
+            buttons = when (shown) {
+                is ResumeState.Loading, is ResumeState.EpisodeGone ->
+                    listOf(LoadingButton("Cancel", onClick = actions.cancelResume))
 
-            is ResumeState.Failed -> LoadingLayout(
-                posterUrl = card.imageUrl,
-                posterHeaders = card.headers,
-                title = "Couldn't load ${card.title}",
-                subtitle = null,
-                detail = "The site may be down, or the TV may be offline.",
-                busy = false,
-                buttons = listOf(
+                is ResumeState.Failed -> listOf(
                     LoadingButton("Try again", primary = true) { actions.resume(card) },
                     LoadingButton("Details") { actions.open(card) },
                     close,
-                ),
-            )
+                )
 
-            is ResumeState.NotInstalled -> LoadingLayout(
-                posterUrl = card.imageUrl,
-                posterHeaders = card.headers,
-                title = "The extension for ${card.title} isn't installed",
-                subtitle = null,
-                detail = null,
-                busy = false,
-                buttons = listOf(
+                is ResumeState.NotInstalled -> listOf(
                     LoadingButton("Get extensions", primary = true) {
                         actions.cancelResume()
                         actions.getExtensions()
                     },
                     close,
-                ),
-            )
-        }
+                )
+            },
+        )
     }
 }
