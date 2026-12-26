@@ -107,7 +107,12 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
                 if (viewModel.catalogInstalls[it.downloadLink] != DownloadAndInstallStatus.Installing) viewModel.install(it)
             },
             // Not updateAll, which would start again what a catalog is already updating
-            installAll = viewModel::installAll,
+            installAll = { remotes ->
+                // As above, a second OK can come before the rows. Then at least one of these is already running.
+                val running = viewModel.catalogInstalls.filterValues { it == DownloadAndInstallStatus.Installing }
+                val waiting = viewModel.installedItems.updateRemotes().filter { it.downloadLink !in running }
+                if (waiting.containsAll(remotes)) viewModel.installAll(remotes)
+            },
             uninstall = viewModel::uninstall,
             trust = viewModel::trust,
             retry = viewModel::retry,

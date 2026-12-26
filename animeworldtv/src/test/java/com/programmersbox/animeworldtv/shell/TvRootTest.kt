@@ -1,6 +1,8 @@
 package com.programmersbox.animeworldtv.shell
 
 import android.app.Application
+import android.content.pm.PackageInfo
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.input.key.Key
@@ -39,8 +41,10 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.NativeCatalogs
@@ -79,6 +83,7 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCove
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -99,6 +104,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -203,6 +209,27 @@ class TvRootTest {
     private val historyDao = proxy<HistoryDao> { watched += it }
     private val heatMapDao = proxy<HeatMapDao> { watched += it }
 
+    private var catalogs = emptyList<KmpExternalCustomApiServicesCatalog>()
+
+    /** Every install that was started. */
+    private val installs = CopyOnWriteArrayList<String>()
+
+    /** Has an update for both sources. Installs .cs3 files itself, which never ends. */
+    private inner class Updates(private val fileType: String) : KmpExternalCustomApiServicesCatalog {
+        override val name = "Updates"
+        override val hasRemoteSources = true
+        override suspend fun initialize() = Unit
+        override fun getSources() = emptyList<KmpSourceInformation>()
+        override suspend fun getRemoteSources(customUrls: List<String>) = listOf("Hoshi", "Kitsune")
+            .map { KmpRemoteSources(it, it, "2.0.0", "", "https://repo.example/$it.$fileType", emptyList()) }
+
+        override suspend fun install(remote: KmpRemoteSources): Boolean {
+            if (fileType != "cs3") return false
+            installs += remote.name
+            awaitCancellation()
+        }
+    }
+
     private val noAi: AiText by lazy { proxy { if (it.startsWith("availab")) flowOf(null) else null } }
 
     private val surroundings = module {
@@ -281,10 +308,14 @@ class TvRootTest {
                     InstallStatusRepository(),
                 ),
                 downloadStateRepository = proxy {
-                    if (it == "getDownloadList") flowOf(emptyList<DownloadAndInstallState>()) else error(it)
+                    when (it) {
+                        "getDownloadList" -> flowOf(emptyList<DownloadAndInstallState>())
+                        "downloadAndInstall" -> installs += "APK"
+                        else -> error(it)
+                    }
                 },
                 extensionShareHandler = ExtensionShareHandler(compose.activity, unused()),
-                nativeCatalogs = NativeCatalogs(emptyList()),
+                nativeCatalogs = NativeCatalogs(catalogs),
                 sourceInfoRepository = SourceInfoRepository(compose.activity),
             )
         }
@@ -435,6 +466,42 @@ class TvRootTest {
         compose.press(Key.DirectionCenter)
 
         assertEquals("Kitsune", runBlocking { DataStoreHandling().currentService.asFlow().first() })
+    }
+
+    /** Presses OK twice on "Update all", the second time before the rows show that anything started. */
+    private fun updateAllTwice(fileType: String) {
+        catalogs = listOf(Updates(fileType))
+        val packages = shadowOf(compose.activity.packageManager)
+        packages.setCanRequestPackageInstalls(true)
+        listOf("Hoshi", "Kitsune").forEach {
+            packages.installPackage(PackageInfo().apply { packageName = it; versionName = "1.0.0" })
+        }
+        show()
+        compose.runOnIdle { actions.extensionList() }
+        waitFor(hasText("Update all"))
+        compose.press(Key.DirectionUp)
+        compose.onNode(isFocused() and hasText("Update all")).assertExists()
+
+        // Without giving the UI a turn in between
+        compose.runOnUiThread {
+            listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP, KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach {
+                compose.activity.dispatchKeyEvent(KeyEvent(it, KeyEvent.KEYCODE_DPAD_CENTER))
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun a_second_ok_on_update_all_does_not_start_a_catalogs_installs_again() {
+        updateAllTwice("cs3")
+        // One after the other, and the first never ends
+        assertEquals(listOf("Hoshi"), installs)
+    }
+
+    @Test
+    fun a_second_ok_on_update_all_does_not_start_the_downloads_again() {
+        updateAllTwice("apk")
+        assertEquals(listOf("APK", "APK"), installs)
     }
 
     @OptIn(KoinExperimentalAPI::class)
