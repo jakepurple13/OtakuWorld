@@ -11,6 +11,7 @@ import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
@@ -44,10 +45,10 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     private val placed = mutableStateMapOf<String, FocusMemoryNode>()
 
     /** What [RestoreFocus] was last given. Null while it isn't on screen. */
-    private var keys: List<String>? = null
-    private var first: String? = null
+    private var keys by mutableStateOf<List<String>?>(null)
+    private var first by mutableStateOf<String?>(null)
 
-    /** [RestoreFocus] has to focus something. */
+    /** [RestoreFocus] has to focus something. Stays true until there is something to focus. */
     private var pending by mutableStateOf(false)
 
     /** The item that should get focus, if it is there. */
@@ -61,10 +62,14 @@ class TvFocusMemory internal constructor(lastKey: String?) {
 
     internal val hasFocus get() = focusedKey != null
 
-    internal fun update(keys: List<String>, first: String?) {
+    /** Whether a [RestoreFocus] is on screen for this. */
+    internal val isRestored get() = keys != null
+
+    // Unobserved, or the composition that calls this would run again after its own changes and on every focus move
+    internal fun update(keys: List<String>, first: String?) = Snapshot.withoutReadObservation {
         val oldKeys = this.keys
         val oldFirst = this.first
-        if (keys == oldKeys && first == oldFirst) return
+        if (keys == oldKeys && first == oldFirst) return@withoutReadObservation
         this.keys = keys
         this.first = first
         rememberIndex(oldKeys.orEmpty())
@@ -95,7 +100,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
 
     internal suspend fun restoreWhenNeeded() {
         while (true) {
-            snapshotFlow { pending && placed.isNotEmpty() }.first { it }
+            snapshotFlow { pending && canFocusAny() }.first { it }
             // Items that just arrived are laid out by the next frame. What is still missing then is scrolled off.
             val target = target()
             if (target != null && target !in placed) withFrameNanos { }
@@ -103,16 +108,23 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         }
     }
 
-    /** Focuses the item that had focus last, or the best one left. */
+    /** Focuses the item that had focus last, or the best one left. With none on screen, the next to arrive gets it. */
     internal fun focusAgain(): Boolean {
         wanted = lastKey
         return focusBest()
     }
 
+    /** False while only removed items are still laid out. */
+    private fun canFocusAny(): Boolean {
+        val keys = keys.orEmpty()
+        return placed.keys.any { it == first || it in keys }
+    }
+
     private fun target() = wanted?.takeIf { it in keys.orEmpty() } ?: first
 
     private fun focusBest(): Boolean {
-        pending = false
+        pending = !canFocusAny()
+        if (pending) return false
         val keys = keys.orEmpty()
         rememberIndex(keys)
         val focused = target()?.takeIf(::focus)
@@ -222,9 +234,11 @@ internal class TvFocusTracker {
         private val control: FocusTrackerNode?,
         private val behind: Opener?,
     ) {
-        fun focus(): Boolean = memory?.focusAgain() == true
-                || control?.focus() == true
-                || behind?.focus() == true
+        fun focus(): Boolean = focusHere() || behind?.focus() == true
+
+        // The memory knows when its item is about to be removed, and the control doesn't
+        private fun focusHere() =
+            if (memory != null && memory.isRestored) memory.focusAgain() else control?.focus() == true
     }
 }
 

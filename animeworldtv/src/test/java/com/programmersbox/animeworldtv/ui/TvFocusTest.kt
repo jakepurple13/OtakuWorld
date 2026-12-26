@@ -195,6 +195,19 @@ class TvFocusTest {
     }
 
     @Test
+    fun focus_comes_back_when_the_list_empties_and_loads_again() {
+        keys += items(5)
+        compose.setContent { TvTheme { Screen() } }
+        compose.press(Key.DirectionDown, times = 3)
+        assertFocused("item 3")
+
+        keys.clear()
+        compose.waitForIdle()
+        keys += items(5)
+        assertFocused("item 3")
+    }
+
+    @Test
     fun focus_goes_to_the_nearest_item_when_the_first_is_scrolled_off() {
         keys += items(30)
         compose.setContent { TvTheme { Screen() } }

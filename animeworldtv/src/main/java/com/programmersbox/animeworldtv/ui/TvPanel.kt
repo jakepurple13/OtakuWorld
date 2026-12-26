@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
@@ -61,7 +62,10 @@ import androidx.tv.material3.Text
 private const val SLIDE_MILLIS = 360
 private const val FADE_MILLIS = 250
 private val PanelEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
-private val PanelPadding = 24.dp
+
+/** The start edge is inside the screen, the end edge is the screen's. */
+private val PanelStart = 24.dp
+private val PanelEnd = TvSizes.SafeX
 
 /** The keys that count as OK, the same ones a clickable reacts to. */
 private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)
@@ -92,11 +96,13 @@ fun TvPanel(visible: Boolean, title: String, subtitle: String?, items: List<TvPa
         val selected = items.indexOfFirst { it.selected }.coerceAtLeast(0)
         LazyColumn(
             state = rememberLazyListState(initialFirstVisibleItemIndex = selected),
-            contentPadding = PaddingValues(start = PanelPadding, end = PanelPadding, top = 4.dp, bottom = TvSizes.SafeY),
+            contentPadding = PaddingValues(start = PanelStart, end = PanelEnd, top = 4.dp, bottom = TvSizes.SafeY),
             verticalArrangement = Arrangement.spacedBy(6.dp),
-            // As wide as the panel, or the list would cut the edges off the grown row
+            // As wide as the panel, or the list would cut the edges off the grown row. It is centered between
+            // the paddings, so move it by half their difference.
             modifier = Modifier
                 .weight(1f)
+                .offset(x = (PanelEnd - PanelStart) / 2)
                 .requiredWidth(TvSizes.PanelWidth),
         ) {
             items(items, key = { it.key }) { item ->
@@ -199,7 +205,7 @@ fun TvPanelFrame(
                             onEnter = { if (!isOnTop()) cancelFocusChange() }
                         }
                         .focusGroup()
-                        .padding(start = PanelPadding, end = PanelPadding, top = 30.dp)
+                        .padding(start = PanelStart, end = PanelEnd, top = 30.dp)
                 ) {
                     Text(
                         shown.title,

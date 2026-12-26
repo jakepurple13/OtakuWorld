@@ -4,6 +4,10 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
@@ -13,11 +17,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
@@ -264,5 +271,73 @@ class TvPanelTest {
         assertRowFocused("About")
         compose.pressBack()
         compose.onNodeWithTag("cover 1").assertIsFocused()
+    }
+
+    @Test
+    fun focus_comes_back_when_the_page_was_empty_as_the_panel_closed() {
+        show(item("a"))
+        openPanel()
+        covers.clear()
+        compose.waitForIdle()
+        compose.pressBack()
+
+        covers += listOf("cover 5", "cover 6")
+        compose.onNodeWithTag("cover 5").assertIsFocused()
+    }
+
+    @Test
+    fun focus_comes_back_after_a_choice_that_empties_a_lazy_page() {
+        compose.setContent {
+            TvTheme {
+                Box {
+                    val memory = rememberTvFocusMemory()
+                    val shown = covers.toList()
+                    LazyRow {
+                        items(shown, key = { it }) {
+                            TvCoverCard(
+                                title = it,
+                                imageUrl = "",
+                                headers = emptyMap(),
+                                onClick = { opens++ },
+                                onHold = { open = true },
+                                modifier = Modifier.testTag(it).focusMemory(memory, it),
+                            )
+                        }
+                    }
+                    RestoreFocus(memory, shown, shown.firstOrNull())
+                    TvPanel(open, "Menu", null, listOf(item("Reload") { covers.clear() }), onDismiss = { open = false })
+                }
+            }
+        }
+        openPanel()
+        compose.press(Key.DirectionCenter)
+        assertFalse(open)
+
+        covers += listOf("cover 5", "cover 1")
+        // The remembered cover is back, so it wins over the first one
+        compose.onNodeWithTag("cover 1").assertIsFocused()
+    }
+
+    @Test
+    fun panel_content_stays_inside_the_safe_area() {
+        show(item("a"), item("b"))
+        openPanel()
+        // The panel is the right 340 dp of 960. The focused row is a little larger, so measure the other one.
+        compose.onNodeWithText("b").assertLeftPositionInRootIsEqualTo(644.dp)
+        assertEquals(912.dp, compose.onNodeWithText("b").getBoundsInRoot().right)
+    }
+
+    @Test
+    fun panel_frame_content_stays_inside_the_safe_area() {
+        compose.setContent {
+            Page {
+                TvPanelFrame(open, "About", null, onDismiss = { open = false }) {
+                    Box(Modifier.fillMaxWidth().height(10.dp).testTag("content"))
+                }
+            }
+        }
+        openPanel()
+        compose.onNodeWithTag("content").assertLeftPositionInRootIsEqualTo(644.dp)
+        assertEquals(912.dp, compose.onNodeWithTag("content").getBoundsInRoot().right)
     }
 }
