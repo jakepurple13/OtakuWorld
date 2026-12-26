@@ -17,6 +17,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.requestFocus
 import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -47,13 +48,13 @@ class SideMenuTest {
     @Test
     fun left_from_the_first_column_opens_the_menu_on_the_current_destination() {
         shell.show()
-        shell.assertFocused("browse 0")
+        shell.assertFocused("home 0")
         assertFalse(shell.menuIsOpen)
 
         compose.press(Key.DirectionLeft)
 
         assertTrue(shell.menuIsOpen)
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
     }
 
     @Test
@@ -73,7 +74,7 @@ class SideMenuTest {
 
         compose.press(Key.DirectionLeft)
 
-        shell.assertFocused("browse 1")
+        shell.assertFocused("home 1")
         assertFalse(shell.menuIsOpen)
     }
 
@@ -94,10 +95,10 @@ class SideMenuTest {
         shell.show()
 
         compose.press(Key.DirectionUp)
-        shell.assertFocused("browse 0")
+        shell.assertFocused("home 0")
 
         compose.press(Key.DirectionDown)
-        shell.assertFocused("browse 0")
+        shell.assertFocused("home 0")
         assertFalse(shell.menuIsOpen)
     }
 
@@ -108,13 +109,13 @@ class SideMenuTest {
         // Opened with Back, because Left would only get here from the first item
         compose.pressBack()
         assertTrue(shell.menuIsOpen)
-        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionDown, times = 2)
         shell.menuItem(TvDestination.Extensions).assertIsFocused()
 
         compose.press(Key.DirectionRight)
 
         assertFalse(shell.menuIsOpen)
-        shell.assertFocused("browse 2")
+        shell.assertFocused("home 2")
     }
 
     @Test
@@ -126,7 +127,7 @@ class SideMenuTest {
         shell.menuItem(TvDestination.Extensions).assertIsFocused()
 
         compose.press(Key.DirectionUp, times = 3)
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
         assertTrue(shell.menuIsOpen)
     }
 
@@ -134,7 +135,7 @@ class SideMenuTest {
     fun ok_opens_a_destination_and_closes_the_menu() {
         shell.show()
         compose.press(Key.DirectionLeft)
-        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionDown, times = 2)
 
         compose.press(Key.DirectionCenter)
 
@@ -148,14 +149,14 @@ class SideMenuTest {
         shell.show()
         repeat(2) {
             compose.press(Key.DirectionLeft)
-            compose.press(Key.DirectionDown)
+            compose.press(Key.DirectionDown, times = 2)
             compose.press(Key.DirectionCenter)
             shell.assertFocused("extensions 0")
 
             compose.press(Key.DirectionLeft)
-            compose.press(Key.DirectionUp)
+            compose.press(Key.DirectionUp, times = 2)
             compose.press(Key.DirectionCenter)
-            shell.assertFocused("browse 0")
+            shell.assertFocused("home 0")
         }
     }
 
@@ -166,9 +167,9 @@ class SideMenuTest {
 
         compose.press(Key.DirectionCenter)
 
-        assertEquals(listOf(Screen.RecentScreen), shell.actions.backStack.toList())
+        assertEquals(listOf(TvHome), shell.actions.backStack.toList())
         assertFalse(shell.menuIsOpen)
-        shell.assertFocused("browse 0")
+        shell.assertFocused("home 0")
     }
 
     @Test
@@ -181,43 +182,43 @@ class SideMenuTest {
 
         compose.press(Key.DirectionCenter)
 
-        assertEquals(listOf(Screen.RecentScreen, Screen.ExtensionListScreen), shell.actions.backStack.toList())
+        assertEquals(listOf(TvHome, Screen.ExtensionListScreen), shell.actions.backStack.toList())
         shell.assertFocused("extensions 0")
     }
 
     @Test
     fun opening_the_menu_does_not_move_the_page() {
         shell.show()
-        val page = compose.onNodeWithTag("browse").getBoundsInRoot()
-        val cover = compose.onNodeWithTag("browse 0").getBoundsInRoot()
+        val page = compose.onNodeWithTag("home").getBoundsInRoot()
+        val cover = compose.onNodeWithTag("home 0").getBoundsInRoot()
 
         compose.press(Key.DirectionLeft)
 
         assertTrue(shell.menuIsOpen)
-        assertEquals(page, compose.onNodeWithTag("browse").getBoundsInRoot())
-        assertEquals(cover, compose.onNodeWithTag("browse 0").getBoundsInRoot())
+        assertEquals(page, compose.onNodeWithTag("home").getBoundsInRoot())
+        assertEquals(cover, compose.onNodeWithTag("home 0").getBoundsInRoot())
     }
 
     @Test
     fun the_menu_stays_inside_the_safe_area_at_the_top() {
         shell.show()
-        shell.menuItem(TvDestination.Browse).assertTopPositionInRootIsEqualTo(TvSizes.SafeY)
+        shell.menuItem(TvDestination.Home).assertTopPositionInRootIsEqualTo(TvSizes.SafeY)
     }
 
     @Test
     fun a_page_that_loads_behind_the_open_menu_waits_for_it() {
-        shell.covers["browse"] = 0
+        shell.covers["home"] = 0
         shell.show()
         compose.pressBack()
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
 
-        shell.covers["browse"] = 3
+        shell.covers["home"] = 3
         compose.waitForIdle()
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
         assertTrue(shell.menuIsOpen)
 
         compose.press(Key.DirectionRight)
-        shell.assertFocused("browse 0")
+        shell.assertFocused("home 0")
         assertFalse(shell.menuIsOpen)
     }
 
@@ -228,13 +229,13 @@ class SideMenuTest {
 
         compose.runOnIdle { shell.pageFocus.requestFocus() }
 
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
         assertTrue(shell.menuIsOpen)
     }
 
     @Test
     fun left_opens_the_menu_when_the_app_starts_on_a_loading_page() {
-        shell.covers["browse"] = 0
+        shell.covers["home"] = 0
         shell.show()
         compose.press(Key.DirectionDown)
         assertFalse(shell.menuIsOpen)
@@ -242,7 +243,7 @@ class SideMenuTest {
         compose.press(Key.DirectionLeft)
 
         assertTrue(shell.menuIsOpen)
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
     }
 
     @Test
@@ -250,15 +251,15 @@ class SideMenuTest {
         shell.show()
         compose.press(Key.DirectionRight, times = 2)
         compose.pressBack()
-        shell.covers["browse"] = 0
+        shell.covers["home"] = 0
         compose.waitForIdle()
 
-        shell.covers["browse"] = 3
+        shell.covers["home"] = 3
         compose.waitForIdle()
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
 
         compose.press(Key.DirectionRight)
-        shell.assertFocused("browse 2")
+        shell.assertFocused("home 2")
     }
 
     @Test
@@ -266,7 +267,7 @@ class SideMenuTest {
         shell.covers["extensions"] = 0
         shell.show()
         compose.press(Key.DirectionLeft)
-        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionDown, times = 2)
         compose.press(Key.DirectionCenter)
         // Something always has focus
         shell.menuItem(TvDestination.Extensions).assertIsFocused()
@@ -283,7 +284,7 @@ class SideMenuTest {
         shell.covers["extensions"] = 0
         shell.show()
         compose.press(Key.DirectionLeft)
-        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionDown, times = 2)
         compose.press(Key.DirectionCenter)
 
         compose.press(Key.DirectionUp)
@@ -302,7 +303,7 @@ class SideMenuTest {
         compose.press(Key.DirectionCenter)
         shell.assertFocused("details 0")
 
-        shell.menuItem(TvDestination.Browse).assertDoesNotExist()
+        shell.menuItem(TvDestination.Home).assertDoesNotExist()
         compose.press(Key.DirectionLeft)
         shell.assertFocused("details 0")
     }
@@ -313,7 +314,7 @@ class SideMenuTest {
         compose.mainClock.autoAdvance = false
         compose.press(Key.DirectionCenter)
         compose.mainClock.advanceTimeBy(100)
-        shell.menuItem(TvDestination.Browse).assertExists()
+        shell.menuItem(TvDestination.Home).assertExists()
 
         compose.press(Key.DirectionLeft)
         compose.mainClock.autoAdvance = true
@@ -333,7 +334,7 @@ class SideMenuTest {
 
     @Test
     fun a_banner_never_takes_focus() {
-        shell.covers["browse"] = 3
+        shell.covers["home"] = 3
         shell.show()
         compose.runOnIdle { shell.notifier.info("Banner", action = "Undo", durationMillis = 600_000) }
         compose.onNodeWithText("Banner").assertExists()
@@ -341,12 +342,12 @@ class SideMenuTest {
         listOf(Key.DirectionUp, Key.DirectionRight, Key.DirectionRight, Key.DirectionRight, Key.DirectionUp)
             .forEach { compose.press(it) }
 
-        compose.onNode(isFocused()).assertTextContains("browse 2")
+        compose.onNode(isFocused()).assertTextContains("home 2")
 
         // In touch mode, where tests start, the button could not take focus anyway
         compose.runOnIdle { assertTrue(shell.inputMode.requestInputMode(InputMode.Keyboard)) }
         compose.onNodeWithText("Undo").requestFocus()
-        shell.assertFocused("browse 2")
+        shell.assertFocused("home 2")
     }
 
     @Test

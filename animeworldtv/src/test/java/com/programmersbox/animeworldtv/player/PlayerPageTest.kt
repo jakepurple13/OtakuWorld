@@ -36,6 +36,7 @@ import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
@@ -52,7 +53,6 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
-import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
@@ -115,7 +115,7 @@ class PlayerPageTest {
 
     private val scope = MainScope()
     private val loader = EpisodeLoader(handoffScope = scope)
-    private val actions = Navigation3Actions()
+    private val actions = Navigation3Actions(TvHome)
     private val holder = StorageHolder()
     private val notifier = DefaultInAppNotifier(scope)
     private val koin = koinApplication { modules(module { single<InAppNotifier> { notifier }; single { DataStoreHandling() } }) }
@@ -152,7 +152,7 @@ class PlayerPageTest {
         }, preferredStream = preferredStream)
 
     private val pages = entryProvider<NavKey> {
-        entry<Screen.RecentScreen> {
+        entry<TvHome> {
             val memory = rememberTvFocusMemory()
             TvButton("Play", onClick = { scope.launch { load(episodes[0]) } }, modifier = Modifier.focusMemory(memory, "play"))
             RestoreFocus(memory, listOf("play"), "play")
@@ -208,7 +208,7 @@ class PlayerPageTest {
 
     private fun assertBackOnTheFirstPage() {
         compose.waitForIdle()
-        assertEquals(listOf<NavKey>(Screen.RecentScreen), actions.backStack.toList())
+        assertEquals(listOf<NavKey>(TvHome), actions.backStack.toList())
         compose.onNode(isFocused() and hasText("Play")).assertExists()
         compose.onNodeWithContentDescription("Video").assertDoesNotExist()
     }
@@ -255,7 +255,7 @@ class PlayerPageTest {
 
         // The first page's own Back
         compose.waitForIdle()
-        compose.onNode(isFocused() and hasText("Browse")).assertExists()
+        compose.onNode(isFocused() and hasText("Home")).assertExists()
     }
 
     @Test

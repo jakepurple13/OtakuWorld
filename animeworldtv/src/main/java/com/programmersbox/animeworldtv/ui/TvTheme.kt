@@ -20,6 +20,8 @@ object TvSizes {
     val PanelWidth = 340.dp
     val CoverWidth = 98.dp
     val CoverHeight = 146.dp
+    val WideCardWidth = 236.dp
+    val WideCardHeight = 96.dp
 }
 
 private val TvColors = darkColorScheme(

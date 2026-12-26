@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Home
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -54,6 +55,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.ui.BEHIND_PANEL_BRIGHTNESS
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.animeworldtv.ui.PANEL_FADE_MILLIS
@@ -72,6 +74,7 @@ private val MenuEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
 
 /** What the side menu lists, in its order. Each [key] needs an entry in [tvNavGraph]. */
 enum class TvDestination(val key: NavKey, val label: String, val icon: ImageVector) {
+    Home(TvHome, "Home", Icons.Default.Home),
     Browse(Screen.RecentScreen, "Browse", Icons.Default.Explore),
     Extensions(Screen.ExtensionListScreen, "Extensions", Icons.Default.Extension),
 }
@@ -87,6 +90,7 @@ internal class SideMenuState(private val tracker: TvFocusTracker) {
     val current = FocusRequester()
     val isOpen get() = tracker.menuOpen
     val isBehindPanel get() = tracker.panelOpen
+    val isCovered get() = tracker.pageCoversMenu
     var hasFocus = false
     private var opener: TvFocusTracker.Opener? = null
 
@@ -138,7 +142,7 @@ internal fun SideMenu(
         label = "menuBrightness",
     )
     AnimatedVisibility(
-        visible = visible,
+        visible = visible && !state.isCovered,
         enter = fadeIn(),
         exit = fadeOut(),
         modifier = modifier.graphicsLayer { alpha = brightness.value },
@@ -179,7 +183,7 @@ internal fun SideMenu(
                     onEnter = {
                         when {
                             // It is still here while it fades out
-                            !visible -> cancelFocusChange()
+                            !visible || state.isCovered -> cancelFocusChange()
                             requestedFocusDirection == FocusDirection.Left -> state.open()
                             // Otherwise nothing else had focus, such as when the app starts on a page that is loading.
                             // The menu stays closed, and the page takes focus once it can.

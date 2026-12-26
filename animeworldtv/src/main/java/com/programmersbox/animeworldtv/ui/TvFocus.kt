@@ -232,6 +232,9 @@ internal class TvFocusTracker {
     /** The open side menu keeps focus, so [RestoreFocus] waits until it closes. */
     var menuOpen by mutableStateOf(false)
 
+    /** The page shows something over all of itself, so the menu has to go until it is done. */
+    var pageCoversMenu by mutableStateOf(false)
+
     /** The open panels, the top one last. */
     private val panels = mutableListOf<Opener>()
 

@@ -61,7 +61,7 @@ import org.koin.core.annotation.KoinExperimentalAPI
 import androidx.compose.material3.MaterialTheme as PhoneMaterialTheme
 
 /** Where Back ends up, and what the app starts on. */
-private val Home = TvDestination.Browse
+private val Home = TvDestination.Home
 
 /** The remote's keys that act on a page. */
 private val PageKeys = OkKeys + setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)

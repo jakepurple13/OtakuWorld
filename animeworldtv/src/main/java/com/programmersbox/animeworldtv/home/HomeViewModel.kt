@@ -41,10 +41,13 @@ private val LoadTimeout = 30.seconds
  * One card.
  *
  * @param key unique on the whole page
+ * @param description of the title itself. Empty when it isn't known.
  * @param sourceName the source's serviceName, which is known even when it isn't installed
  * @param source null when its extension isn't installed
  * @param headers for loading the cover
  * @param resume the episode to go on with. Only in Continue watching.
+ * @param news what is new about it. Only in the row of updates.
+ * @param openedFrom one of [OpenedFrom], for when its details open
  */
 data class HomeCard(
     val key: String,
@@ -56,6 +59,8 @@ data class HomeCard(
     val source: KmpApiService?,
     val headers: Map<String, Any> = emptyMap(),
     val resume: ContinueWatching? = null,
+    val news: String = "",
+    val openedFrom: String = OpenedFrom.OTHER,
 )
 
 data class HomeRow(val key: String, val title: String, val cards: List<HomeCard>)
@@ -82,6 +87,7 @@ fun recentRow(source: KmpApiService, items: List<KmpItemModel>): HomeRow? =
             sourceName = item.source.serviceName,
             source = item.source,
             headers = item.extras,
+            openedFrom = OpenedFrom.RECENT,
         )
     }
 
@@ -104,14 +110,18 @@ fun homeRows(
     return buildList {
         add(
             homeRow("continue", "Continue watching", continuing, { it.itemUrl }) { row, key ->
-                HomeCard(key, row.title, "", row.itemUrl, row.imageUrl, row.source, source(row.source), resume = row)
+                HomeCard(
+                    key, row.title, "", row.itemUrl, row.imageUrl, row.source, source(row.source),
+                    resume = row, openedFrom = OpenedFrom.HISTORY,
+                )
             }
         )
         val newestUpdates = updates.filterNot { it.isDeleted }.sortedByDescending { it.createdAt }
         add(
             homeRow("updates", "New episodes in your favorites", newestUpdates, { it.url }) { update, key ->
                 HomeCard(
-                    key, update.notiTitle, update.summaryText, update.url, update.imageUrl.orEmpty(), update.source, source(update.source),
+                    key, update.notiTitle, "", update.url, update.imageUrl.orEmpty(), update.source, source(update.source),
+                    news = update.summaryText, openedFrom = OpenedFrom.NOTIFICATION,
                 )
             }
         )
@@ -119,7 +129,10 @@ fun homeRows(
         lists.filterNot { it.item.useBiometric }.forEach { list ->
             add(
                 homeRow("list:${list.item.uuid}", "From your list “${list.item.name}”", list.list, { it.url }) { item, key ->
-                    HomeCard(key, item.title, item.description, item.url, item.imageUrl, item.source, source(item.source))
+                    HomeCard(
+                        key, item.title, item.description, item.url, item.imageUrl, item.source, source(item.source),
+                        openedFrom = OpenedFrom.LISTS,
+                    )
                 }
             )
         }
@@ -134,7 +147,7 @@ data class SavedRows(
     val favorites: Set<String>,
 )
 
-/** How far going on with the episode of [card] is. */
+/** How far going on with the episode of [card] is, or opening its details while its source isn't known. */
 sealed interface ResumeState {
     val card: HomeCard
 
@@ -219,6 +232,22 @@ class HomeViewModel(
             resuming = result
         }
     }
+
+    /** Hands the title of [card] to [show]. While the sources still load, that waits for its source. */
+    fun open(card: HomeCard, show: (KmpItemModel) -> Unit) {
+        cancelResume()
+        if (card.source != null) return show(card.toItem(card.source))
+        resuming = ResumeState.Loading(card)
+        resumeJob = viewModelScope.launch {
+            val source = findSource(card.sourceName)
+            ensureActive()
+            resuming = if (source == null) ResumeState.NotInstalled(card) else null
+            if (source != null) show(card.toItem(source))
+        }
+    }
+
+    private fun HomeCard.toItem(source: KmpApiService) =
+        KmpItemModel(title, description, url, imageUrl, source).also { it.extras.putAll(headers) }
 
     /** Also leaves the state that a failed resume ended in. */
     fun cancelResume() {

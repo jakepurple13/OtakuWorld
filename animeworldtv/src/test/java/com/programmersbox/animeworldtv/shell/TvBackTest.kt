@@ -7,6 +7,7 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
 import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -60,7 +61,7 @@ class TvBackTest {
 
         compose.pressBack()
         assertTrue(shell.menuIsOpen)
-        shell.menuItem(TvDestination.Browse).assertIsFocused()
+        shell.menuItem(TvDestination.Home).assertIsFocused()
         assertFalse(hasLeft())
 
         compose.pressBack()
@@ -71,15 +72,15 @@ class TvBackTest {
     fun back_from_a_page_returns_to_the_item_that_opened_it() {
         shell.show()
         compose.press(Key.DirectionRight, times = 9)
-        shell.assertFocused("browse 9")
+        shell.assertFocused("home 9")
         compose.press(Key.DirectionCenter)
         shell.assertFocused("details 0")
 
         compose.pressBack()
 
-        shell.assertFocused("browse 9")
+        shell.assertFocused("home 9")
         assertFalse(shell.menuIsOpen)
-        assertEquals(listOf(Screen.RecentScreen), shell.actions.backStack.toList())
+        assertEquals(listOf(TvHome), shell.actions.backStack.toList())
     }
 
     @Test
@@ -93,7 +94,7 @@ class TvBackTest {
 
         assertFalse(shell.panelOpen)
         assertFalse(shell.menuIsOpen)
-        shell.assertFocused("browse 1")
+        shell.assertFocused("home 1")
     }
 
     @Test
@@ -124,9 +125,9 @@ class TvBackTest {
 
             compose.pressBack()
 
-            assertEquals(listOf(Screen.RecentScreen), shell.actions.backStack.toList())
+            assertEquals(listOf(TvHome), shell.actions.backStack.toList())
             assertFalse(shell.menuIsOpen)
-            shell.assertFocused("browse 1")
+            shell.assertFocused("home 1")
         }
     }
 }

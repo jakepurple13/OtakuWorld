@@ -86,16 +86,10 @@ import com.programmersbox.animeworldtv.ui.rememberWhile
 import com.programmersbox.kmpmodels.KmpStorage
 import kotlinx.coroutines.flow.filterNotNull
 
-private const val FADE_MILLIS = 200
+internal const val LOADING_FADE_MILLIS = 200
 
 /** A second press of the OK that led to a step must not choose something in it. */
 private const val IGNORE_OK_MILLIS = 500L
-
-// Focus keys
-private const val CANCEL = "cancel"
-private const val RETRY = "retry"
-private const val OTHER = "other"
-private const val BACK = "back"
 
 /** What [LoadingHost] shows, and whether the pages under it may react to anything. */
 @Stable
@@ -199,34 +193,75 @@ private fun List<KmpStorage>.toPanelItems(onPick: (KmpStorage) -> Unit): List<Tv
     }
 }
 
-/** Covers everything while there is a [load]. While it fades out it lets go of focus. */
+/** Covers everything while there is a [load]. */
 @Composable
-private fun LoadingScreen(load: EpisodeLoadState?, onDecision: (EpisodeLoadDecision) -> Unit) {
-    val active by rememberUpdatedState(load != null)
-    val shown = rememberWhile(load != null, load)
-    AnimatedVisibility(load != null, enter = fadeIn(tween(FADE_MILLIS)), exit = fadeOut(tween(FADE_MILLIS))) {
+private fun LoadingScreen(load: EpisodeLoadState?, onDecision: (EpisodeLoadDecision) -> Unit) = LoadingPage(load) { shown ->
+    val failed = shown.step as? EpisodeLoadStep.Failed
+    val cancel = { onDecision(EpisodeLoadDecision.Cancel) }
+    LoadingLayout(
+        posterUrl = shown.posterUrl,
+        posterHeaders = shown.posterHeaders,
+        title = failed?.message ?: shown.episodeName,
+        subtitle = shown.showTitle,
+        detail = if (failed != null) failed.detail else resumingAt(shown.episodeUrl),
+        busy = failed == null,
+        // Cancel and Back do the same, but as two buttons, so that focus goes to Try again after a failure
+        buttons = if (failed == null) {
+            listOf(LoadingButton("Cancel", onClick = cancel))
+        } else {
+            listOfNotNull(
+                LoadingButton("Try again", primary = true) { onDecision(EpisodeLoadDecision.Retry) },
+                LoadingButton("Other server") { onDecision(EpisodeLoadDecision.PickOther) }.takeIf { failed.canPickOther },
+                LoadingButton("Back", onClick = cancel),
+            )
+        },
+    )
+}
+
+/**
+ * Covers everything below it while there is a [step], and keeps focus and the remote. While it fades out it lets go of
+ * focus.
+ */
+@Composable
+internal fun <T : Any> LoadingPage(step: T?, content: @Composable (T) -> Unit) {
+    val active by rememberUpdatedState(step != null)
+    val shown = rememberWhile(step != null, step)
+    val isTopPage = LocalIsTopPage.current
+    val isOnTop = remember(isTopPage) { { active && isTopPage() } }
+    AnimatedVisibility(step != null, enter = fadeIn(tween(LOADING_FADE_MILLIS)), exit = fadeOut(tween(LOADING_FADE_MILLIS))) {
         if (shown == null) return@AnimatedVisibility
-        CompositionLocalProvider(LocalIsTopPage provides remember { { active } }) {
+        CompositionLocalProvider(LocalIsTopPage provides isOnTop) {
             Box(
                 contentAlignment = Alignment.Center,
                 modifier = Modifier
                     .fillMaxSize()
                     // An air mouse could click the page underneath
-                    .then(if (load != null) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
-                    .ignoreHeldOk(load, IGNORE_OK_MILLIS)
-                    .focusProperties { onExit = { if (active) cancelFocusChange() } }
+                    .then(if (step != null) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
+                    .ignoreHeldOk(step, IGNORE_OK_MILLIS)
+                    .focusProperties { onExit = { if (isOnTop()) cancelFocusChange() } }
                     .focusGroup(),
             ) {
-                TvCoverBackground(shown.posterUrl, shown.posterHeaders)
-                LoadingContent(shown, onDecision)
+                content(shown)
             }
         }
     }
 }
 
+/** [text] tells the buttons of a page apart. */
+internal class LoadingButton(val text: String, val primary: Boolean = false, val onClick: () -> Unit)
+
+/** What a [LoadingPage] shows. The first of [buttons] gets focus. */
 @Composable
-private fun LoadingContent(load: EpisodeLoadState, onDecision: (EpisodeLoadDecision) -> Unit) {
-    val failed = load.step as? EpisodeLoadStep.Failed
+internal fun LoadingLayout(
+    posterUrl: String?,
+    posterHeaders: Map<String, Any>,
+    title: String,
+    subtitle: String?,
+    detail: String?,
+    busy: Boolean,
+    buttons: List<LoadingButton>,
+) {
+    TvCoverBackground(posterUrl, posterHeaders)
     val dim = MaterialTheme.colorScheme.onSurfaceVariant
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -236,13 +271,13 @@ private fun LoadingContent(load: EpisodeLoadState, onDecision: (EpisodeLoadDecis
             .widthIn(max = 640.dp),
     ) {
         TvCover(
-            imageUrl = load.posterUrl.orEmpty(),
-            headers = load.posterHeaders,
+            imageUrl = posterUrl.orEmpty(),
+            headers = posterHeaders,
             modifier = Modifier.size(140.dp, 208.dp).clip(RoundedCornerShape(14.dp)),
         )
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                failed?.message ?: load.episodeName,
+                title,
                 style = MaterialTheme.typography.headlineSmall,
                 fontSize = 24.sp,
                 fontWeight = FontWeight.Bold,
@@ -250,14 +285,15 @@ private fun LoadingContent(load: EpisodeLoadState, onDecision: (EpisodeLoadDecis
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
-            Text(
-                load.showTitle,
-                style = MaterialTheme.typography.bodyMedium,
-                color = dim,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            val detail = if (failed != null) failed.detail else resumingAt(load.episodeUrl)
+            if (subtitle != null) {
+                Text(
+                    subtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = dim,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
             if (detail != null) {
                 Text(
                     detail,
@@ -269,14 +305,14 @@ private fun LoadingContent(load: EpisodeLoadState, onDecision: (EpisodeLoadDecis
                 )
             }
         }
-        if (failed == null) ProgressRing()
-        LoadingButtons(failed, onDecision)
+        if (busy) ProgressRing()
+        LoadingButtons(buttons)
     }
 }
 
 /** Where the player will start, if the episode was started before. */
 @Composable
-private fun resumingAt(episodeUrl: String): String? {
+internal fun resumingAt(episodeUrl: String): String? {
     val context = LocalContext.current
     return remember(context, episodeUrl) {
         context.streamPositions().getLong(episodeUrl, 0).takeIf { it > 0 }?.let { "Resuming at ${formatPlayerTime(it)}" }
@@ -284,40 +320,21 @@ private fun resumingAt(episodeUrl: String): String? {
 }
 
 @Composable
-private fun LoadingButtons(failed: EpisodeLoadStep.Failed?, onDecision: (EpisodeLoadDecision) -> Unit) {
+private fun LoadingButtons(buttons: List<LoadingButton>) {
     val memory = rememberTvFocusMemory()
-    // Cancel and Back do the same, but as two buttons, so that focus goes to Try again after a failure
-    val buttons = when {
-        failed == null -> listOf(CANCEL)
-        failed.canPickOther -> listOf(RETRY, OTHER, BACK)
-        else -> listOf(RETRY, BACK)
-    }
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         buttons.forEach { button ->
-            key(button) {
+            key(button.text) {
                 TvButton(
-                    text = when (button) {
-                        RETRY -> "Try again"
-                        OTHER -> "Other server"
-                        BACK -> "Back"
-                        else -> "Cancel"
-                    },
-                    primary = button == RETRY,
-                    onClick = {
-                        onDecision(
-                            when (button) {
-                                RETRY -> EpisodeLoadDecision.Retry
-                                OTHER -> EpisodeLoadDecision.PickOther
-                                else -> EpisodeLoadDecision.Cancel
-                            }
-                        )
-                    },
-                    modifier = Modifier.focusMemory(memory, button),
+                    text = button.text,
+                    primary = button.primary,
+                    onClick = button.onClick,
+                    modifier = Modifier.focusMemory(memory, button.text),
                 )
             }
         }
     }
-    RestoreFocus(memory, buttons, buttons.first())
+    RestoreFocus(memory, buttons.map { it.text }, buttons.first().text)
 }
 
 @Composable

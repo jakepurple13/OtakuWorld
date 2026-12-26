@@ -1,5 +1,6 @@
 plugins {
     `otaku-application`
+    id("kotlinx-serialization")
 }
 
 android {

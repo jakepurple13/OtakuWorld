@@ -404,6 +404,48 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun a_title_opens_at_once_when_its_source_is_known() {
+        val source = Source()
+        val opened = mutableListOf<KmpItemModel>()
+        val card = recent("a", source = source)!!.cards.single().copy(headers = mapOf("Referer" to "hoshi"))
+        viewModel.open(card) { opened += it }
+
+        assertEquals(listOf(KmpItemModel("a", "", url("a"), "", source)), opened)
+        assertEquals(mapOf<String, Any>("Referer" to "hoshi"), opened.single().extras)
+        assertNull(viewModel.resuming)
+    }
+
+    @Test
+    fun a_title_waits_for_the_sources_to_load() {
+        val opened = mutableListOf<KmpItemModel>()
+        viewModel.open(card()) { opened += it }
+        scheduler.runCurrent()
+        assertEquals(ResumeState.Loading(card()), viewModel.resuming)
+
+        val source = Source()
+        sources.setSources(listOf(installed(source)))
+        waitUntil { viewModel.resuming == null }
+        assertSame(source, opened.single().source)
+
+        sources.setSources(listOf(installed(Source("other"))))
+        viewModel.open(card()) { opened += it }
+        waitUntil { viewModel.resuming !is ResumeState.Loading }
+        assertEquals(ResumeState.NotInstalled(card()), viewModel.resuming)
+        assertEquals(1, opened.size)
+    }
+
+    @Test
+    fun an_update_is_news_and_not_the_description_of_the_title() {
+        lists.tryEmit(emptyList())
+        val card = rows(updates = listOf(update("a"))).single().cards.single()
+        assertEquals("Part 4", card.news)
+
+        viewModel.setFavorite(card, true)
+        scheduler.runCurrent()
+        assertEquals("", favorites.value.single().description)
+    }
+
+    @Test
     fun remove_deletes_only_that_show() {
         viewModel.remove(card("lantern"))
         scheduler.runCurrent()

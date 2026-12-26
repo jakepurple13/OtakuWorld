@@ -10,6 +10,8 @@ import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.browse.BrowseScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
+import com.programmersbox.animeworldtv.home.HomeScreen
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -30,6 +32,7 @@ import org.koin.dsl.navigation3.navigation
 /** The TV's own screens, in place of the phone's `buildKmpGraph()`. */
 @OptIn(KoinExperimentalAPI::class)
 fun tvNavGraph(): Module = module {
+    navigation<TvHome> { HomeScreen() }
     navigation<Screen.RecentScreen> { BrowseScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
