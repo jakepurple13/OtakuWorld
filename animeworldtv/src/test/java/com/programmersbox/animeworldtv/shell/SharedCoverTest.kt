@@ -32,6 +32,7 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -79,7 +80,7 @@ class SharedCoverTest {
     private fun show() {
         val gridState = LazyGridState()
         val browse = BrowseActions(
-            open = { item, _ -> actions.details(item) },
+            open = { actions.details(it) },
             setFavorite = { _, _ -> },
             chooseSource = {},
             chooseList = {},
@@ -97,7 +98,10 @@ class SharedCoverTest {
                 DetailsContent(DetailsUi(item, details(item)), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
             }
         }
-        val koin = koinApplication { modules(module { single<InAppNotifier> { DefaultInAppNotifier(MainScope()) } }) }
+        val koin = koinApplication { modules(module {
+            single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
+            single { SharedCoverBitmaps() }
+        }) }
         compose.setContent { KoinIsolatedContext(koin) { TvTheme { TvShell(actions, pages) } } }
     }
 

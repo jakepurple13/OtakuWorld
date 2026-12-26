@@ -150,7 +150,7 @@ class DetailsScreenTest {
     }
 
     @Test
-    fun watched_episodes_that_load_late_move_the_list_until_the_user_goes_there() {
+    fun the_list_follows_the_episode_to_resume() {
         start(DetailsUi(item, show(50)))
         control("1–24").assertIsSelected()
 
@@ -160,9 +160,14 @@ class DetailsScreenTest {
 
         goToTheEpisodes()
         assertFocused("Part 31")
+        compose.press(Key.DirectionDown)
+
+        // Also when the user has been in the list
         update(ui.copy(watched = watched(1..48)))
-        assertFocused("Part 31")
-        control("25–48").assertIsSelected()
+        assertFocused("Play episode 49")
+        control("49–50").assertIsSelected()
+        goToTheEpisodes()
+        assertFocused("Part 49")
     }
 
     @Test
@@ -199,7 +204,7 @@ class DetailsScreenTest {
     }
 
     @Test
-    fun right_goes_to_the_top_of_a_range_without_the_episode_to_resume() {
+    fun a_chosen_range_stays_until_the_episode_to_resume_changes() {
         start(DetailsUi(item, show(50), watched = watched(1..30)))
         goToTheEpisodes()
         compose.press(Key.DirectionUp, times = 18)
@@ -216,8 +221,18 @@ class DetailsScreenTest {
         compose.press(Key.DirectionDown, times = 9)
         compose.press(Key.DirectionLeft)
         assertMoreFocused()
+        comeBack()
+        assertMoreFocused()
+        control("1–24").assertIsSelected()
         compose.press(Key.DirectionRight)
         assertFocused("Part 24")
+        compose.press(Key.DirectionLeft)
+
+        comeBack(ui.copy(watched = watched(1..31)))
+        control("25–48").assertIsSelected()
+        control("Part 32").assertIsDisplayed()
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 32")
     }
 
     @Test
@@ -482,36 +497,102 @@ class DetailsScreenTest {
         assertEquals(listOf("refresh", "mark all Part 1, Part 2"), calls)
     }
 
-    @Test
-    fun coming_back_from_an_episode_restores_its_row() {
-        start(DetailsUi(item, show(50), watched = watched(1..30)))
-        goToTheEpisodes()
-        compose.press(Key.DirectionDown, times = 5)
-        assertFocused("Part 26")
-
+    /** Leaves the page as opening the player does, and returns to it once [state] is what is known. */
+    private fun comeBack(state: DetailsUi = ui) {
         onScreen = false
         compose.waitForIdle()
-        ui = ui.copy(watched = watched(1..48))
+        ui = state
         onScreen = true
         compose.waitForIdle()
-
-        assertFocused("Part 26")
-        control("25–48").assertIsSelected()
     }
 
     @Test
-    fun coming_back_after_play_shows_the_next_range() {
-        start(DetailsUi(item, show(50), watched = watched(1..47)))
-        assertFocused("Play episode 48")
+    fun coming_back_with_nothing_changed_keeps_the_row_and_the_scroll_position() {
+        start(DetailsUi(item, show(50), watched = watched(1..45)))
+        goToTheEpisodes()
+        compose.press(Key.DirectionDown, times = 16)
+        // Away from the edge, or focus itself would scroll
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocused("Part 32")
+        val before = control("Part 32").getBoundsInRoot()
 
-        onScreen = false
-        compose.waitForIdle()
-        ui = ui.copy(watched = watched(1..48))
-        onScreen = true
-        compose.waitForIdle()
+        comeBack()
 
-        assertFocused("Play episode 49")
-        control("49–50").assertIsSelected()
+        assertFocused("Part 32")
+        assertEquals(before, control("Part 32").getBoundsInRoot())
+    }
+
+    @Test
+    fun coming_back_shows_the_next_episode_in_the_next_range() {
+        start(DetailsUi(item, show(50), watched = watched(1..23)))
+        assertFocused("Play episode 24")
+
+        comeBack(ui.copy(watched = watched(1..24)))
+
+        assertFocused("Play episode 25")
+        control("25–48").assertIsSelected()
+        control("Part 25").assertIsDisplayed()
+        goToTheEpisodes()
+        assertFocused("Part 25")
+    }
+
+    @Test
+    fun coming_back_shows_the_next_episode_in_the_same_range() {
+        start(DetailsUi(item, show(50), watched = watched(1..9)))
+        // Scrolls the episode to resume away
+        goToTheEpisodes()
+        compose.press(Key.DirectionUp, times = 14)
+        compose.press(Key.DirectionLeft, times = 2)
+        control("Part 10").assertDoesNotExist()
+
+        comeBack(ui.copy(watched = watched(1..10)))
+
+        control("Part 11").assertIsDisplayed()
+    }
+
+    @Test
+    fun coming_back_to_a_played_row_shows_the_next_one_too() {
+        start(DetailsUi(item, show(50), watched = watched(1..9)))
+        goToTheEpisodes()
+        assertFocused("Part 10")
+        comeBack(ui.copy(watched = watched(1..10)))
+        assertFocused("Part 10")
+        control("Part 11").assertIsDisplayed()
+
+        // With the oldest first, the next one is below
+        compose.press(Key.DirectionUp, times = 15)
+        assertFocused("1–24")
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        assertFocused("Oldest")
+        compose.press(Key.DirectionLeft, times = 4)
+        assertMoreFocused()
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 11")
+        comeBack(ui.copy(watched = watched(1..11)))
+        assertFocused("Part 11")
+        control("Part 12").assertIsDisplayed()
+    }
+
+    @Test
+    fun marking_a_row_as_watched_does_not_move_the_list() {
+        start(DetailsUi(item, show(50), watched = watched(1..9)))
+        goToTheEpisodes()
+        compose.press(Key.DirectionUp, times = 5)
+        assertFocused("Part 15")
+        val before = control("Part 15").getBoundsInRoot()
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("mark Part 15 true"), calls)
+
+        update(ui.copy(watched = ui.watched + url(15)))
+
+        assertFocused("Part 15")
+        assertEquals(before, control("Part 15").getBoundsInRoot())
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 16")
     }
 
     @Test

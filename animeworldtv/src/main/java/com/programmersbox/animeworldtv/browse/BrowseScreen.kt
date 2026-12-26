@@ -1,6 +1,5 @@
 package com.programmersbox.animeworldtv.browse
 
-import android.graphics.Bitmap
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -37,9 +36,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asAndroidBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -67,7 +63,8 @@ import com.programmersbox.kmpuiviews.presentation.recent.BrowseList
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.languageDisplayName
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
-import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.launch
@@ -110,8 +107,7 @@ data class BrowseUi(
 )
 
 class BrowseActions(
-    /** The image is the cover, if it has loaded. */
-    val open: (KmpItemModel, ImageBitmap?) -> Unit,
+    val open: (KmpItemModel) -> Unit,
     val setFavorite: (KmpItemModel, favorite: Boolean) -> Unit,
     val chooseSource: (KmpApiService) -> Unit,
     val chooseList: (BrowseList) -> Unit,
@@ -125,16 +121,13 @@ class BrowseActions(
 fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
     val dataStoreHandling = koinInject<DataStoreHandling>()
     val navActions = LocalNavActions.current
-    val coverBitmaps = koinInject<SharedCoverBitmaps>()
     val scope = rememberCoroutineScope()
     val favorites by remember(viewModel) { derivedStateOf { viewModel.favoriteList.mapTo(mutableSetOf()) { it.url } } }
-    val actions = remember(viewModel, navActions, dataStoreHandling, coverBitmaps) {
+    val actions = remember(viewModel, navActions, dataStoreHandling) {
         BrowseActions(
-            open = { item, cover ->
-                // Its copy, because the image loader may reuse the bitmap once this page is gone
-                cover?.copy()?.let { coverBitmaps.offer(item.sharedItemKey(), it) }
+            open = {
                 val from = if (viewModel.visibleList == BrowseList.Recent) OpenedFrom.RECENT else OpenedFrom.ALL
-                navActions.details(item, from)
+                navActions.details(it, from)
             },
             setFavorite = { item, favorite ->
                 viewModel.favoriteAction(
@@ -168,14 +161,7 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
     )
 }
 
-/** A title in the grid, and its cover once that is on screen. */
-private class OpenableCover(val item: KmpItemModel) {
-    var image: ImageBitmap? = null
-}
-
-/** Null when the bitmap is gone already. */
-private fun ImageBitmap.copy(): ImageBitmap? =
-    asAndroidBitmap().takeUnless { it.isRecycled }?.copy(Bitmap.Config.ARGB_8888, false)?.asImageBitmap()
+private class HeldCover(val item: KmpItemModel, val handoff: CoverHandoff)
 
 private enum class Body { Covers, NoSources, Loading, Failed, Empty }
 
@@ -197,7 +183,7 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
     }
     val memory = rememberTvFocusMemory()
     var sourcesOpen by remember { mutableStateOf(false) }
-    var held by remember { mutableStateOf<OpenableCover?>(null) }
+    var held by remember { mutableStateOf<HeldCover?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY)) {
@@ -300,7 +286,7 @@ private fun CoverGrid(
     covers: List<KmpItemModel>,
     memory: TvFocusMemory,
     actions: BrowseActions,
-    onHold: (OpenableCover) -> Unit,
+    onHold: (HeldCover) -> Unit,
 ) {
     // The last cover there was when more were asked for
     var askedAfter by remember { mutableStateOf<String?>(null) }
@@ -336,16 +322,19 @@ private fun CoverGrid(
             .onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
     ) {
         itemsIndexed(covers, key = { _, item -> coverKey(item) }) { index, item ->
-            val cover = remember(item) { OpenableCover(item) }
+            val handoff = rememberCoverHandoff(item.sharedItemKey())
             TvCoverCard(
                 title = item.title,
                 imageUrl = item.imageUrl,
                 headers = item.extras,
                 badge = if (item.url in ui.favorites) Icons.Default.Favorite else null,
                 sharedKey = item.sharedItemKey(),
-                onImage = { cover.image = it },
-                onClick = { actions.open(item, cover.image) },
-                onHold = { onHold(cover) },
+                onImage = handoff.onImageSet,
+                onClick = {
+                    handoff.handOff()
+                    actions.open(item)
+                },
+                onHold = { onHold(HeldCover(item, handoff)) },
                 modifier = Modifier
                     .animateItem()
                     .focusMemory(memory, coverKey(item))
@@ -410,7 +399,7 @@ private fun SourcePanel(visible: Boolean, ui: BrowseUi, actions: BrowseActions, 
 
 /** What holding OK on a cover offers. Open while [cover] isn't null. */
 @Composable
-private fun CoverPanel(cover: OpenableCover?, ui: BrowseUi, actions: BrowseActions, onDismiss: () -> Unit) {
+private fun CoverPanel(cover: HeldCover?, ui: BrowseUi, actions: BrowseActions, onDismiss: () -> Unit) {
     val item = cover?.item
     val isFavorite = item?.url in ui.favorites
     TvPanel(
@@ -418,7 +407,10 @@ private fun CoverPanel(cover: OpenableCover?, ui: BrowseUi, actions: BrowseActio
         title = item?.title.orEmpty(),
         subtitle = ui.source?.displayName,
         items = if (item == null) emptyList() else listOf(
-            TvPanelItem("details", "Details", icon = Icons.Default.Info) { actions.open(item, cover.image) },
+            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
+                cover.handoff.handOff()
+                actions.open(item)
+            },
             TvPanelItem(
                 key = "favorite",
                 title = if (isFavorite) "Remove from favorites" else "Add to favorites",

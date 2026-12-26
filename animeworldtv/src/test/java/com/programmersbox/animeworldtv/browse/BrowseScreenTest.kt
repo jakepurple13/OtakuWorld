@@ -38,11 +38,15 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SecondList
 import com.programmersbox.kmpuiviews.presentation.recent.BrowseList
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.compose.KoinIsolatedContext
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
@@ -82,7 +86,7 @@ class BrowseScreenTest {
     private val calls = mutableListOf<String>()
 
     private val actions = BrowseActions(
-        open = { item, _ -> calls += "open ${item.title}" },
+        open = { calls += "open ${it.title}" },
         setFavorite = { item, favorite -> calls += "favorite ${item.title} $favorite" },
         chooseSource = { calls += "source ${it.serviceName}" },
         chooseList = { calls += "list $it" },
@@ -93,7 +97,8 @@ class BrowseScreenTest {
 
     private fun show(state: BrowseUi = ui) {
         ui = state
-        compose.setContent { TvTheme { BrowseContent(ui, actions) } }
+        val koin = koinApplication { modules(module { single { SharedCoverBitmaps() } }) }
+        compose.setContent { KoinIsolatedContext(koin) { TvTheme { BrowseContent(ui, actions) } } }
     }
 
     private fun update(state: BrowseUi) {

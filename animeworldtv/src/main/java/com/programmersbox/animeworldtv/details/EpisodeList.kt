@@ -24,14 +24,17 @@ import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
@@ -59,6 +62,7 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
+import kotlin.math.abs
 
 /** Room on both sides of a list, so that it doesn't cut off a focused row, which is wider than the others. */
 internal val RowGrowth = 10.dp
@@ -68,6 +72,33 @@ private const val RANGE = "range:"
 private const val EPISODE = "episode:"
 
 private fun rangeKey(range: IntRange) = "$RANGE${range.first}"
+
+/**
+ * Where the list begins. It is kept until the episode to resume changes.
+ *
+ * @param resume the episode to resume that this was made for
+ * @param episode the one the list started on, which also decides the range
+ */
+private class ListStart(
+    val resume: Int,
+    val episode: Int,
+    val newestFirst: Boolean,
+    val scroll: LazyListState,
+) {
+    companion object {
+        // One value, so that a scroll position is never restored for another episode
+        val Saver = Saver<ListStart?, List<Any>>(
+            save = { start ->
+                start?.run {
+                    listOf(resume, episode, newestFirst, scroll.firstVisibleItemIndex, scroll.firstVisibleItemScrollOffset)
+                }
+            },
+            restore = { (resume, episode, newestFirst, index, offset) ->
+                ListStart(resume as Int, episode as Int, newestFirst as Boolean, LazyListState(index as Int, offset as Int))
+            },
+        )
+    }
+}
 
 /**
  * One range of the episodes, and what is on the screen for it. Episodes are named by their index, the oldest first.
@@ -86,16 +117,15 @@ internal class EpisodeListState(
     val focusKeys: List<String>,
     val scroll: LazyListState,
     val memory: TvFocusMemory,
-    private val shown: Int,
+    private val firstEpisode: Int,
     private val episodeKeys: List<String>,
-    private val setNewestFirst: (Boolean) -> Unit,
-    private val setAnchor: (Int) -> Unit,
+    private val show: (IntRange, newestFirst: Boolean) -> Unit,
 ) {
     fun keyOf(episode: Int) = episodeKeys[episode]
 
-    /** Goes to the episode to resume, or to where the list started when it is in another range. */
+    /** Goes to the episode to resume, or to where the list started when the user chose another range. */
     fun focusEpisode(): Boolean {
-        val episode = resume?.index?.takeIf { it in rows } ?: shown
+        val episode = resume?.index?.takeIf { it in rows } ?: firstEpisode
         val position = rows.indexOf(episode)
         // Scrolls at once, which composes the row. Focus then brings all of it in, animated.
         while (!memory.isPlaced(keyOf(episode))) {
@@ -105,20 +135,10 @@ internal class EpisodeListState(
         return memory.moveTo(keyOf(episode))
     }
 
-    fun choose(range: IntRange) = setAnchor(start(range, newestFirst))
+    /** Shows [range] until there is another episode to resume. */
+    fun choose(range: IntRange) = show(range, newestFirst)
 
-    fun reverse() {
-        setAnchor(start(range, !newestFirst))
-        setNewestFirst(!newestFirst)
-    }
-
-    /** Stops following the episode to resume, so that the list doesn't change under the user. */
-    fun stay() = setAnchor(shown)
-
-    private fun start(range: IntRange, newestFirst: Boolean): Int {
-        val resume = resume?.index
-        return if (resume != null && resume + 1 in range) resume else (if (newestFirst) range.last else range.first) - 1
-    }
+    fun reverse() = show(range, !newestFirst)
 }
 
 @Composable
@@ -129,37 +149,60 @@ internal fun rememberEpisodeListState(ui: DetailsUi, memory: TvFocusMemory): Epi
     val resume = remember(episodes, ui.watched, ui.positions) {
         resumeTarget(episodes, ui.watched) { ui.positions[it] ?: 0 }
     }
-    val newestFirst: MutableState<Boolean> = rememberSaveable { mutableStateOf(true) }
-    // The episode that the list started on, which also decides the range. Null while it follows the one to resume.
-    val anchor: MutableState<Int?> = rememberSaveable { mutableStateOf(null) }
-    val shown = (anchor.value ?: resume?.index ?: 0).coerceIn(0, episodes.lastIndex.coerceAtLeast(0))
-    val ranges = remember(episodes.size, newestFirst.value) {
-        episodeRanges(episodes.size).let { if (newestFirst.value) it.reversed() else it }
+    val oldestFirstRanges = remember(episodes.size) { episodeRanges(episodes.size) }
+    fun rangeOf(episode: Int) = oldestFirstRanges.find { episode + 1 in it } ?: IntRange.EMPTY
+
+    fun startIn(range: IntRange, newestFirst: Boolean, resume: Int): ListStart {
+        val hasResume = resume + 1 in range
+        val top = if (newestFirst) range.last else range.first
+        val episode = if (hasResume) resume else top - 1
+        // One row above it stays in sight. That is the one just played when the oldest is first.
+        val position = (abs(top - 1 - episode) - 1).coerceAtLeast(0)
+        return ListStart(resume, episode, newestFirst, LazyListState(position))
     }
-    val range = ranges.find { shown + 1 in it } ?: IntRange.EMPTY
-    val rows = remember(range, newestFirst.value) {
-        range.map { it - 1 }.let { if (newestFirst.value) it.reversed() else it }
+
+    var saved by rememberSaveable(stateSaver = ListStart.Saver) { mutableStateOf<ListStart?>(null) }
+    val arriving = remember { booleanArrayOf(true) }
+    val old = saved
+    val start = when {
+        resume == null || old?.resume == resume.index -> old
+        // The user is in this list, so it stays where it is
+        old != null && !arriving[0] && rangeOf(old.episode) == rangeOf(resume.index) &&
+            Snapshot.withoutReadObservation { memory.lastKey }?.startsWith(EPISODE) == true ->
+            ListStart(resume.index, resume.index, old.newestFirst, old.scroll)
+        else -> startIn(rangeOf(resume.index), old?.newestFirst ?: true, resume.index)
     }
-    val scroll = rememberSaveable(shown, newestFirst.value, episodes.isEmpty(), saver = LazyListState.Saver) {
-        LazyListState(firstVisibleItemIndex = rows.indexOf(shown).coerceAtLeast(0))
+    SideEffect {
+        saved = start
+        arriving[0] = false
+    }
+
+    val newestFirst = start?.newestFirst ?: true
+    val firstEpisode = (start?.episode ?: 0).coerceIn(0, episodes.lastIndex.coerceAtLeast(0))
+    val range = rangeOf(firstEpisode)
+    val ranges = remember(oldestFirstRanges, newestFirst) {
+        if (newestFirst) oldestFirstRanges.reversed() else oldestFirstRanges
+    }
+    val rows = remember(range, newestFirst) {
+        range.map { it - 1 }.let { if (newestFirst) it.reversed() else it }
     }
     val focusKeys = remember(ranges, rows, episodeKeys) {
         ranges.map(::rangeKey) + ORDER + rows.map { episodeKeys[it] }
     }
+    val noScroll = remember { LazyListState() }
     return EpisodeListState(
         episodes = episodes,
         resume = resume,
         ranges = ranges,
         range = range,
         rows = rows,
-        newestFirst = newestFirst.value,
+        newestFirst = newestFirst,
         focusKeys = focusKeys,
-        scroll = scroll,
+        scroll = start?.scroll ?: noScroll,
         memory = memory,
-        shown = shown,
+        firstEpisode = firstEpisode,
         episodeKeys = episodeKeys,
-        setNewestFirst = { newestFirst.value = it },
-        setAnchor = { anchor.value = it },
+        show = { chosen, order -> if (resume != null) saved = startIn(chosen, order, resume.index) },
     )
 }
 
@@ -171,10 +214,7 @@ internal fun EpisodeList(
     onHold: (Int) -> Unit,
 ) {
     val memory = state.memory
-    Column(
-        verticalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.onFocusChanged { if (it.hasFocus) state.stay() },
-    ) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
