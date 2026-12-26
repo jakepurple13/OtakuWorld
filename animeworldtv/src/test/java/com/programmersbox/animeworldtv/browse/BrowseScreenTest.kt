@@ -10,6 +10,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
@@ -140,12 +141,44 @@ class BrowseScreenTest {
     }
 
     @Test
-    fun a_failed_page_is_asked_for_again_on_the_next_move() {
-        show(ui.copy(items = covers(14)))
+    fun a_failed_page_is_not_asked_for_again_while_focus_stays_near_the_end() {
+        show()
+        compose.press(Key.DirectionDown, times = 2)
         assertEquals(listOf("more"), calls)
 
         update(ui.copy(failed = true))
+        compose.press(Key.DirectionRight, times = 3)
+        assertFocused("Show 17")
+        compose.press(Key.DirectionDown)
+        control("Show 17").assertIsNotFocused()
+
         assertEquals(listOf("more"), calls)
+    }
+
+    @Test
+    fun a_failed_page_is_asked_for_once_more_when_focus_leaves_the_end_and_comes_back() {
+        show()
+        compose.press(Key.DirectionDown, times = 2)
+        update(ui.copy(failed = true))
+
+        compose.press(Key.DirectionUp)
+        assertEquals(listOf("more"), calls)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 2)
+
+        assertFocused("Show 16")
+        assertEquals(listOf("more", "more"), calls)
+    }
+
+    @Test
+    fun a_failed_page_can_be_asked_for_again_when_every_row_is_near_the_end() {
+        show(ui.copy(items = covers(14)))
+        update(ui.copy(failed = true))
+        compose.press(Key.DirectionRight)
+        assertEquals(listOf("more"), calls)
+
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionDown)
         compose.press(Key.DirectionRight)
 
         assertEquals(listOf("more", "more"), calls)

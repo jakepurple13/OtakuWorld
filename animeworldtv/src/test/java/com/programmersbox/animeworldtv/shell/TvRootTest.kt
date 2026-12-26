@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -92,6 +93,8 @@ class TvRootTest {
         // A real source does repeat items
         override suspend fun recent(page: Int) =
             listOf(0, 1, 2, 1, 0).map { KmpItemModel("$serviceName $it", "", "$baseUrl/$it", "", this) }
+
+        override suspend fun allList(page: Int) = listOf(KmpItemModel("$serviceName all", "", "$baseUrl/all", "", this))
     }
 
     private val hoshi = Source("Hoshi")
@@ -162,9 +165,12 @@ class TvRootTest {
     private fun show() {
         val koin = koinApplication { modules(surroundings, tvNavGraph()) }
         compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
-        // Sources load on another thread
-        compose.waitUntil(5_000) { compose.onAllNodes(isFocused() and hasText("Hoshi 0")).fetchSemanticsNodes().isNotEmpty() }
+        waitFor(isFocused() and hasText("Hoshi 0"))
     }
+
+    /** Sources load on another thread. */
+    private fun waitFor(matcher: SemanticsMatcher) =
+        compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
     fun the_app_starts_on_browse_and_the_menu_reaches_every_destination() {
@@ -200,6 +206,21 @@ class TvRootTest {
         val details = actions.backStack.last() as Screen.DetailsScreen.Details
         assertEquals("Hoshi 1", details.title)
         assertEquals(OpenedFrom.RECENT, details.from)
+    }
+
+    @Test
+    fun a_cover_of_the_second_list_is_opened_from_there() {
+        show()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 2)
+        compose.press(Key.DirectionCenter)
+        waitFor(hasText("Hoshi all"))
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+
+        val details = actions.backStack.last() as Screen.DetailsScreen.Details
+        assertEquals("Hoshi all", details.title)
+        assertEquals(OpenedFrom.ALL, details.from)
     }
 
     @Test

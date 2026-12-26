@@ -121,7 +121,10 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
     val favorites by remember(viewModel) { derivedStateOf { viewModel.favoriteList.mapTo(mutableSetOf()) { it.url } } }
     val actions = remember(viewModel, navActions, dataStoreHandling) {
         BrowseActions(
-            open = { navActions.details(it, OpenedFrom.RECENT) },
+            open = {
+                val from = if (viewModel.visibleList == BrowseList.Recent) OpenedFrom.RECENT else OpenedFrom.ALL
+                navActions.details(it, from)
+            },
             setFavorite = { item, favorite ->
                 viewModel.favoriteAction(
                     if (favorite) RecentViewModel.FavoriteAction.Add(item) else RecentViewModel.FavoriteAction.Remove(item)
@@ -281,14 +284,19 @@ private fun CoverGrid(
 ) {
     // The last cover there was when more were asked for
     var askedAfter by remember { mutableStateOf<String?>(null) }
+    // Whether focus was away from the last rows since then
+    var leftTheEnd by remember { mutableStateOf(false) }
 
     fun onFocused(index: Int) {
         val nearEnd = index / COLUMNS >= covers.lastIndex / COLUMNS - 1
+        if (!nearEnd) leftTheEnd = true
         if (!nearEnd || !ui.canLoadMore || ui.loading) return
-        // Once per page, or every move at the end of the list would ask again. A page that failed may be asked for again.
+        // Once per page, or every move at the end of the list would ask again. Going away and coming back retries a page
+        // that failed. Not sooner, because every failure is reported and shows a banner.
         val last = covers.last().url
-        if (askedAfter == last && !ui.failed) return
+        if (askedAfter == last && !(ui.failed && leftTheEnd)) return
         askedAfter = last
+        leftTheEnd = false
         actions.loadMore()
     }
 
@@ -299,7 +307,11 @@ private fun CoverGrid(
         contentPadding = PaddingValues(top = 12.dp, bottom = TvSizes.SafeY),
         horizontalArrangement = Arrangement.spacedBy(ColumnGap),
         verticalArrangement = Arrangement.spacedBy(RowGap),
-        modifier = Modifier.width(GridWidth).fillMaxHeight(),
+        modifier = Modifier
+            .width(GridWidth)
+            .fillMaxHeight()
+            // In a short list every row is one of the last, so leaving the grid counts too
+            .onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
     ) {
         itemsIndexed(covers, key = { _, item -> coverKey(item) }) { index, item ->
             TvCoverCard(
