@@ -27,6 +27,7 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -45,6 +46,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 
 /** Starting an episode, from OK on its row to the player, writes to the history and the heat map. */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -85,10 +87,12 @@ class WatchLogTest {
         sourceRepository = SourceRepository(),
     )
     private val actions = Navigation3Actions()
+    private val notifier = DefaultInAppNotifier()
     private val tv by lazy {
         GenericAnimeTv(
             storageHolder = StorageHolder(),
             watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
+            notifier = notifier,
             appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
         )
     }
@@ -173,6 +177,36 @@ class WatchLogTest {
 
         Thread.sleep(200)
         assertEquals(emptyList<Any>(), written)
+    }
+
+    @Test
+    fun ok_while_a_cancelled_episode_still_blocks_says_so_and_nothing_opens_later() {
+        val answer = CountDownLatch(1)
+        val source = object : KmpApiService by Source(listOf(stream)) {
+            override suspend fun resolve(storage: KmpStorage) = storage.also { answer.await() }
+        }
+        play(source) {
+            try {
+                waitUntil { tv.episodeLoader.state?.step is EpisodeLoadStep.Resolving }
+                tv.episodeLoader.decide(EpisodeLoadDecision.Cancel)
+                assertEquals(emptyList<Any>(), notifier.banners.value)
+
+                play(Source(listOf(stream)))
+                play(Source(listOf(stream)))
+
+                assertEquals(listOf("The last episode is still stopping"), notifier.banners.value.map { it.title })
+            } finally {
+                answer.countDown()
+            }
+        }
+
+        Thread.sleep(200)
+        assertEquals(emptyList<Any>(), written)
+        assertEquals(1, actions.backStack.size)
+
+        play(Source(listOf(stream)))
+        assertTrue(actions.backStack.last() is VideoScreen)
+        waitUntil { "upsertHeatMap" in written }
     }
 
     @Test

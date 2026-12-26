@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import kotlinx.coroutines.delay
 
 private const val SLIDE_MILLIS = 360
 
@@ -93,8 +94,15 @@ data class TvPanelItem(
 
 /** The right-side panel with a list of choices. Focus starts on the selected one. See [TvPanelFrame]. */
 @Composable
-fun TvPanel(visible: Boolean, title: String, subtitle: String?, items: List<TvPanelItem>, onDismiss: () -> Unit) {
-    TvPanelFrame(visible, title, subtitle, onDismiss) {
+fun TvPanel(
+    visible: Boolean,
+    title: String,
+    subtitle: String?,
+    items: List<TvPanelItem>,
+    onDismiss: () -> Unit,
+    ignoreOkMillis: Long = 0,
+) {
+    TvPanelFrame(visible, title, subtitle, onDismiss, ignoreOkMillis) {
         val memory = rememberTvFocusMemory()
         val selected = items.indexOfFirst { it.selected }.coerceAtLeast(0)
         LazyColumn(
@@ -140,6 +148,8 @@ fun TvPanel(visible: Boolean, title: String, subtitle: String?, items: List<TvPa
  *
  * While it is [visible] focus can't leave it, and Back calls [onDismiss]. When it closes, focus goes back to whatever
  * opened it. The press that opened it never reaches [content], even when OK is held down past that point.
+ *
+ * @param ignoreOkMillis how long OK does nothing after the panel opens, for one that opens by itself
  */
 @Composable
 fun TvPanelFrame(
@@ -147,6 +157,7 @@ fun TvPanelFrame(
     title: String,
     subtitle: String?,
     onDismiss: () -> Unit,
+    ignoreOkMillis: Long = 0,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val tracker = LocalTvFocusTracker.current
@@ -200,7 +211,7 @@ fun TvPanelFrame(
                         .fillMaxHeight()
                         .background(MaterialTheme.colorScheme.surface)
                         .semantics { paneTitle = shown.title }
-                        .ignoreHeldOk(visible)
+                        .ignoreHeldOk(visible, ignoreOkMillis)
                         .focusRequester(panel)
                         .onFocusChanged { hasFocus = it.hasFocus }
                         .focusProperties {
@@ -254,14 +265,22 @@ internal fun <T> rememberWhile(current: Boolean, value: T): T {
 
 /**
  * Holding OK can open the panel while the key is still down. The repeats and the key-up that follow would press
- * whatever is focused in it, so OK only counts from the first new key-down.
+ * whatever is focused in it, so OK only counts from the first new key-down, at least [quietMillis] after [step] began.
  */
 @Composable
-private fun Modifier.ignoreHeldOk(visible: Boolean): Modifier {
-    val pressed = remember(visible) { booleanArrayOf(false) }
+internal fun Modifier.ignoreHeldOk(step: Any?, quietMillis: Long): Modifier {
+    val guard = remember(step) { OkGuard(quiet = quietMillis > 0) }
+    LaunchedEffect(guard) {
+        delay(quietMillis)
+        guard.quiet = false
+    }
     return onPreviewKeyEvent {
         if (it.key !in OkKeys) return@onPreviewKeyEvent false
-        if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0) pressed[0] = true
-        !pressed[0]
+        if (it.type == KeyEventType.KeyDown && it.nativeKeyEvent.repeatCount == 0 && !guard.quiet) guard.pressed = true
+        !guard.pressed
     }
+}
+
+private class OkGuard(var quiet: Boolean) {
+    var pressed = false
 }

@@ -52,13 +52,17 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -68,6 +72,7 @@ import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.CountDownLatch
 
 /**
  * The real loader over a page of episodes with the side menu beside it, which is where Back and Left would open the menu.
@@ -90,8 +95,20 @@ class LoadingHostTest {
 
         override val baseUrl = "https://hoshi.example"
         override val serviceName = "hoshi"
-        override suspend fun chapterInfo(chapterModel: KmpChapterModel) = sources.receive()
-        override suspend fun resolve(storage: KmpStorage) = streams.receive().getOrThrow()
+        /** Holds the thread of whatever is asked for, as a synchronous HTTP call does. Cancelling doesn't reach it. */
+        var blocked: CountDownLatch? = null
+
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
+            val answer = sources.receive()
+            blocked?.await()
+            return answer
+        }
+
+        override suspend fun resolve(storage: KmpStorage): KmpStorage {
+            val answer = streams.receive()
+            blocked?.await()
+            return answer.getOrThrow()
+        }
     }
 
     private val scope = MainScope()
@@ -116,14 +133,21 @@ class LoadingHostTest {
     /** Holds the player back after the stream is ready. */
     private var openPlayer = CompletableDeferred(Unit)
 
+    /** Holds the loader's thread at the step after the stream. */
+    private var handOver = CountDownLatch(0)
+
     private fun stream(quality: String?, server: String? = null) =
         KmpStorage(link = "https://videos.example/$server/$quality", quality = quality, server = server)
 
-    private fun load(episode: KmpChapterModel) = scope.launch {
+    // On IO, as Details does
+    private fun load(episode: KmpChapterModel) = scope.launch(Dispatchers.IO) {
         loader.load(EpisodeAction.Play, episode, show, onResolved = {
-            openPlayer.await()
-            opened += it
-            actions.navigate(episodeVideoScreen(it, episode, show, null))
+            handOver.await()
+            withContext(Dispatchers.Main) {
+                openPlayer.await()
+                opened += it
+                actions.navigate(episodeVideoScreen(it, episode, show, null))
+            }
         })
     }
 
@@ -163,7 +187,12 @@ class LoadingHostTest {
     }
 
     @After
-    fun stop() = scope.cancel()
+    fun stop() {
+        Hoshi.blocked?.countDown()
+        Hoshi.blocked = null
+        handOver.countDown()
+        scope.cancel()
+    }
 
     /** Opens the page and presses OK on the second episode. */
     private fun startLoading() {
@@ -173,7 +202,7 @@ class LoadingHostTest {
         compose.press(Key.DirectionDown)
         assertFocused("Part 2")
         compose.press(Key.DirectionCenter)
-        assertFocused("Cancel")
+        waitForFocus("Cancel")
     }
 
     private fun answer(vararg sources: KmpStorage) {
@@ -188,6 +217,12 @@ class LoadingHostTest {
         Hoshi.streams.trySend(Result.failure(IllegalStateException(message)))
     }
 
+    /** OK, once the loading screen or the panel listens to it. */
+    private fun pressOk() {
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionCenter)
+    }
+
     /** Sources answer on another thread. */
     private fun waitFor(matcher: SemanticsMatcher) =
         compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
@@ -199,6 +234,11 @@ class LoadingHostTest {
             step(loader.state?.step)
         }
         compose.waitForIdle()
+    }
+
+    private fun waitForStepWithoutDrawing(step: (EpisodeLoadStep?) -> Boolean) = compose.waitUntil(5_000) {
+        shadowOf(Looper.getMainLooper()).idle()
+        step(loader.state?.step)
     }
 
     private fun control(text: String) = compose.onNode(hasText(text) and hasClickAction())
@@ -252,7 +292,7 @@ class LoadingHostTest {
         waitForFocus("Player")
         // Nobody called finishHandoff
         assertEquals(EpisodeLoadStep.OpeningPlayer, loader.state?.step)
-        compose.press(Key.DirectionCenter)
+        pressOk()
         assertEquals(listOf("Part 2", "player"), chosen)
 
         compose.pressBack()
@@ -294,7 +334,7 @@ class LoadingHostTest {
         assertGone("Cancel")
         compose.press(Key.DirectionDown)
         assertFocused("480p")
-        compose.press(Key.DirectionCenter)
+        pressOk()
 
         waitForStep { it == EpisodeLoadStep.Resolving("480p") }
         assertGone("Choose a stream")
@@ -339,7 +379,7 @@ class LoadingHostTest {
     fun back_while_resolving_cancels() {
         startLoading()
         chooseServer()
-        compose.press(Key.DirectionCenter)
+        pressOk()
         waitForStep { it is EpisodeLoadStep.Resolving }
 
         compose.pressBack()
@@ -351,7 +391,7 @@ class LoadingHostTest {
     @Test
     fun the_cancel_button_cancels() {
         startLoading()
-        compose.press(Key.DirectionCenter)
+        pressOk()
         assertBackOnThePage()
     }
 
@@ -366,7 +406,7 @@ class LoadingHostTest {
         compose.onNodeWithText("HTTP 503").assertExists()
         assertGone("Other server")
         assertGone("Cancel")
-        compose.press(Key.DirectionCenter)
+        pressOk()
 
         waitForFocus("Cancel")
         resolve(subbed)
@@ -378,18 +418,18 @@ class LoadingHostTest {
     fun a_failed_stream_can_be_swapped_for_another_server() {
         startLoading()
         chooseServer()
-        compose.press(Key.DirectionCenter)
+        pressOk()
         fail()
         waitForFocus("Try again")
         compose.press(Key.DirectionRight)
         assertFocused("Other server")
-        compose.press(Key.DirectionCenter)
+        pressOk()
 
         waitForFocus("1080p")
         compose.onNodeWithText("Choose a stream").assertExists()
         assertGone("Try again")
         compose.press(Key.DirectionDown, times = 2)
-        compose.press(Key.DirectionCenter)
+        pressOk()
         resolve(dubbed)
 
         waitForFocus("Player")
@@ -401,7 +441,7 @@ class LoadingHostTest {
     fun back_after_a_failure_leaves() {
         startLoading()
         chooseServer()
-        compose.press(Key.DirectionCenter)
+        pressOk()
         fail()
         waitForFocus("Try again")
 
@@ -420,7 +460,7 @@ class LoadingHostTest {
         assertGone("Other server")
         compose.press(Key.DirectionRight)
         assertFocused("Back")
-        compose.press(Key.DirectionCenter)
+        pressOk()
 
         assertBackOnThePage()
     }
@@ -441,7 +481,7 @@ class LoadingHostTest {
         compose.press(Key.DirectionUp)
         assertFocused1080pOfTheFirstServer()
 
-        compose.press(Key.DirectionCenter)
+        pressOk()
         waitForStep { it is EpisodeLoadStep.Resolving }
         pressArrows()
         assertFocused("Cancel")
@@ -470,9 +510,8 @@ class LoadingHostTest {
         }
         compose.press(Key.DirectionDown)
         compose.mainClock.autoAdvance = false
-        compose.runOnUiThread { load(episodes[1]) }
-        shadowOf(Looper.getMainLooper()).idle()
-        assertEquals(EpisodeLoadStep.FetchingSources, loader.state?.step)
+        load(episodes[1])
+        waitForStepWithoutDrawing { it == EpisodeLoadStep.FetchingSources }
         assertGone("Cancel")
 
         compose.press(Key.DirectionCenter)
@@ -494,7 +533,7 @@ class LoadingHostTest {
         compose.hold(Key.DirectionCenter)
         assertFocused("Play")
 
-        compose.press(Key.DirectionCenter)
+        pressOk()
         waitForFocus("Cancel")
         assertGone("Episode")
         chooseServer()
@@ -503,28 +542,188 @@ class LoadingHostTest {
         assertBackOnThePage()
     }
 
-    @Test
-    fun a_quick_choice_brings_the_fading_loading_screen_back() {
-        startLoading()
+    /** Back while the source holds its thread. The page works at once, and nothing comes of the answer. */
+    private fun assertCancelsWhileBlocked() {
+        compose.pressBack()
+
+        assertTrue(loader.state != null)
+        assertNothingOverThePage()
+        assertFocused("Part 2")
+        compose.press(Key.DirectionDown)
+        assertFocused("Part 3")
+        compose.press(Key.DirectionUp)
+        compose.pressBack()
+        compose.onNode(hasText("Browse") and isFocused()).assertExists()
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 2")
+
+        var shown = false
         compose.mainClock.autoAdvance = false
-        answer(subbed, dubbed)
+        Hoshi.blocked?.countDown()
         compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
             shadowOf(Looper.getMainLooper()).idle()
-            loader.state?.step is EpisodeLoadStep.ChooseSource
+            shown = shown || compose.onAllNodes(hasText("Cancel") or hasText("Choose a stream")).fetchSemanticsNodes().isNotEmpty()
+            loader.state == null
         }
-        compose.mainClock.advanceTimeBy(112)
-        compose.onNodeWithText("Cancel").assertExists()
-        assertFocused1080pOfTheFirstServer()
-
-        compose.press(Key.DirectionCenter)
         compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFalse(shown)
+        assertNothingOverThePage()
+        assertFocused("Part 2")
+        assertEquals(emptyList<KmpStorage>(), opened)
+        assertEquals(listOf<NavKey>(Screen.RecentScreen), actions.backStack.toList())
 
-        waitForStep { it == EpisodeLoadStep.Resolving("1080p") }
-        assertFocused("Cancel")
-        fail()
-        waitForFocus("Try again")
+        Hoshi.blocked = null
+        load(episodes[2])
+        waitForFocus("Cancel")
+        chooseServer()
         compose.pressBack()
         assertBackOnThePage()
+    }
+
+    @Test
+    fun back_works_at_once_while_a_source_blocks_on_its_streams() {
+        Hoshi.blocked = CountDownLatch(1)
+        startLoading()
+        answer(subbed, dubbed)
+        assertCancelsWhileBlocked()
+    }
+
+    @Test
+    fun back_works_at_once_while_a_source_blocks_on_the_stream() {
+        startLoading()
+        answer(subbed)
+        waitForStep { it is EpisodeLoadStep.Resolving }
+        Hoshi.blocked = CountDownLatch(1)
+        resolve(subbed)
+        assertCancelsWhileBlocked()
+    }
+
+    @Test
+    fun every_step_of_the_next_load_is_shown_after_a_cancel_that_took_effect_at_once() {
+        openPlayer = CompletableDeferred()
+        startLoading()
+        answer(subbed)
+        resolve(subbed)
+        waitForStep { it == EpisodeLoadStep.OpeningPlayer }
+        compose.runOnIdle { compose.activity.onBackPressedDispatcher.onBackPressed() }
+        waitForStep { it == null }
+        // Too late to stop this one
+        openPlayer.complete(Unit)
+        waitForFocus("Player")
+
+        load(episodes[2])
+        chooseServer()
+        pressOk()
+        fail()
+        waitForFocus("Try again")
+    }
+
+    @Test
+    fun a_later_step_of_a_cancelled_load_is_not_shown() {
+        startLoading()
+        answer(subbed)
+        waitForStep { it is EpisodeLoadStep.Resolving }
+        Hoshi.blocked = CountDownLatch(1)
+        handOver = CountDownLatch(1)
+        resolve(subbed)
+        compose.pressBack()
+
+        Hoshi.blocked?.countDown()
+        waitForStep { it == EpisodeLoadStep.OpeningPlayer }
+        assertNothingOverThePage()
+        assertFocused("Part 2")
+
+        handOver.countDown()
+        waitForStep { it == null }
+        assertEquals(emptyList<KmpStorage>(), opened)
+        assertBackOnThePage()
+    }
+
+    /** Draws just enough for [text] to have focus, so that the 500 ms have only begun. */
+    private fun drawUntilFocused(text: String) {
+        compose.mainClock.autoAdvance = false
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            shadowOf(Looper.getMainLooper()).idle()
+            compose.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        }
+    }
+
+    private fun startLoadingAndStopAtTheFirstFrames() {
+        compose.setContent {
+            KoinIsolatedContext(koin) { TvTheme { TvShell(actions, loader, pages) } }
+        }
+        compose.press(Key.DirectionDown)
+        compose.mainClock.autoAdvance = false
+        compose.press(Key.DirectionCenter)
+        drawUntilFocused("Cancel")
+    }
+
+    @Test
+    fun a_double_ok_on_an_episode_keeps_loading() {
+        startLoadingAndStopAtTheFirstFrames()
+        compose.press(Key.DirectionCenter)
+        compose.mainClock.advanceTimeBy(300)
+        assertEquals(EpisodeLoadStep.FetchingSources, loader.state?.step)
+        assertFocused("Cancel")
+
+        compose.mainClock.autoAdvance = true
+        pressOk()
+        assertBackOnThePage()
+    }
+
+    @Test
+    fun a_held_second_ok_does_not_cancel() {
+        startLoadingAndStopAtTheFirstFrames()
+        // Repeats past the 500 ms
+        compose.hold(Key.DirectionCenter)
+        assertEquals(EpisodeLoadStep.FetchingSources, loader.state?.step)
+
+        compose.mainClock.autoAdvance = true
+        pressOk()
+        assertBackOnThePage()
+    }
+
+    @Test
+    fun back_cancels_at_once() {
+        startLoadingAndStopAtTheFirstFrames()
+        compose.pressBack()
+        compose.mainClock.autoAdvance = true
+        assertBackOnThePage()
+    }
+
+    @Test
+    fun a_double_ok_does_not_choose_a_stream() {
+        startLoading()
+        answer(subbed, dubbed)
+        drawUntilFocused("1080p")
+        compose.press(Key.DirectionCenter)
+        assertTrue(loader.state?.step is EpisodeLoadStep.ChooseSource)
+
+        compose.mainClock.autoAdvance = true
+        pressOk()
+        waitForStep { it == EpisodeLoadStep.Resolving("1080p") }
+
+        // Nor does the second press of that cancel what was chosen
+        drawUntilFocused("Cancel")
+        compose.press(Key.DirectionCenter)
+        assertEquals(EpisodeLoadStep.Resolving("1080p"), loader.state?.step)
+    }
+
+    @Test
+    fun ok_on_cancel_as_a_failure_appears_does_not_try_again() {
+        startLoading()
+        answer(subbed)
+        fail()
+        drawUntilFocused("Try again")
+        compose.press(Key.DirectionCenter)
+        assertTrue(loader.state?.step is EpisodeLoadStep.Failed)
+
+        compose.mainClock.autoAdvance = true
+        pressOk()
+        waitForFocus("Cancel")
     }
 
     @Test
@@ -549,10 +748,7 @@ class LoadingHostTest {
         startLoading()
         compose.mainClock.autoAdvance = false
         compose.pressBack()
-        compose.waitUntil(5_000) {
-            shadowOf(Looper.getMainLooper()).idle()
-            loader.state == null
-        }
+        waitForStepWithoutDrawing { it == null }
         compose.mainClock.advanceTimeBy(64)
         assertFocused("Part 2")
         compose.onNodeWithText("Cancel").assertExists()

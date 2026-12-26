@@ -226,6 +226,7 @@ class TvRootTest {
             GenericAnimeTv(
                 storageHolder = StorageHolder(),
                 watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
+                notifier = get(),
                 appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
             )
         } bind KmpGenericInfo::class

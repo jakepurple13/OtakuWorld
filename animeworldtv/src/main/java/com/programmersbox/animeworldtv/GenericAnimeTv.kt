@@ -25,6 +25,7 @@ import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
 import com.programmersbox.kmpuiviews.utils.Zipper
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
@@ -49,6 +50,7 @@ val tvAppModule = module {
 class GenericAnimeTv(
     private val storageHolder: StorageHolder,
     private val watchLog: WatchLog,
+    private val notifier: InAppNotifier,
     appConfig: AppConfig,
 ) : GenericSharedAnime(appConfig = appConfig), GenericInfo {
 
@@ -58,6 +60,21 @@ class GenericAnimeTv(
 
     // No TV APK is published yet, and the shared answer is the phone's
     override val apkString: AppUpdate.AppUpdates.() -> String? get() = { null }
+
+    override suspend fun chapterOnClick(
+        model: KmpChapterModel,
+        allChapters: List<KmpChapterModel>,
+        infoModel: KmpInfoModel,
+        navController: NavigationActions,
+        seedColor: Int?,
+    ) {
+        // The loader ignores this one then. Mostly it still waits for a source that doesn't notice the cancelling.
+        if (episodeLoader.state != null) {
+            notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
+            return
+        }
+        super.chapterOnClick(model, allChapters, infoModel, navController, seedColor)
+    }
 
     override fun playOrCast(
         navController: NavigationActions,

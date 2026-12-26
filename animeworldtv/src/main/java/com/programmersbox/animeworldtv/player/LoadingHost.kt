@@ -79,12 +79,16 @@ import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.ignoreHeldOk
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.animeworldtv.ui.rememberWhile
 import com.programmersbox.kmpmodels.KmpStorage
 import kotlinx.coroutines.flow.filterNotNull
 
 private const val FADE_MILLIS = 200
+
+/** A second press of the OK that led to a step must not choose something in it. */
+private const val IGNORE_OK_MILLIS = 500L
 
 // Focus keys
 private const val CANCEL = "cancel"
@@ -98,12 +102,16 @@ internal class LoadingHostState(private val loader: EpisodeLoader, private val t
 
     private var opened by mutableStateOf<EpisodeLoadState?>(null)
 
+    /** Where the load was cancelled. A source that blocks its thread keeps the loader busy with it for up to minutes. */
+    private var cancelled by mutableStateOf<EpisodeLoadState?>(null)
+
     /**
      * The load to show. Null once its player page is open, although the loader waits there for the first picture. It
-     * stays null then, so that leaving the player in the meantime doesn't bring the loading screen back.
+     * stays null then, so that leaving the player in the meantime doesn't bring the loading screen back. Null too once
+     * the load is cancelled, although the loader may still be busy with it.
      */
     val load: EpisodeLoadState?
-        get() = loader.state?.takeIf { it.action == EpisodeAction.Play && it !== opened && !hasPlayer(it) }
+        get() = loader.state?.takeIf { it.action == EpisodeAction.Play && it !== opened && !hasPlayer(it) && !isCancelled(it) }
 
     /** Set by [LoadingHost] once it has drawn its last change. */
     internal var isShown by mutableStateOf(false)
@@ -114,9 +122,22 @@ internal class LoadingHostState(private val loader: EpisodeLoader, private val t
      */
     val coversPages: Boolean get() = load != null || isShown
 
-    fun decide(decision: EpisodeLoadDecision) = loader.decide(decision)
+    fun decide(decision: EpisodeLoadDecision) {
+        if (decision == EpisodeLoadDecision.Cancel) cancelled = loader.state
+        loader.decide(decision)
+    }
 
     suspend fun rememberOpened() = snapshotFlow { loader.state?.takeIf(::hasPlayer) }.filterNotNull().collect { opened = it }
+
+    /** Has to run all the time, or the load after a cancelled one would count as cancelled too. */
+    suspend fun forgetCancelled() = snapshotFlow {
+        // Not a Boolean: when the loader ends the load at once, that would never change
+        cancelled.takeIf { loader.state?.let(::isCancelled) != true }
+    }.filterNotNull().collect { cancelled = null }
+
+    /** A cancelled load may still get to another step before the loader ends it. Only a new one starts with its sources. */
+    private fun isCancelled(load: EpisodeLoadState) =
+        cancelled != null && (load === cancelled || load.step != EpisodeLoadStep.FetchingSources)
 
     private fun hasPlayer(load: EpisodeLoadState) =
         load.step == EpisodeLoadStep.OpeningPlayer && (topPage() as? VideoScreen)?.episodeUrl == load.episodeUrl
@@ -127,6 +148,7 @@ internal fun rememberLoadingHostState(loader: EpisodeLoader, topPage: () -> NavK
     val currentTopPage by rememberUpdatedState(topPage)
     val state = remember(loader) { LoadingHostState(loader) { currentTopPage() } }
     LaunchedEffect(state) { state.rememberOpened() }
+    LaunchedEffect(state) { state.forgetCancelled() }
     return state
 }
 
@@ -150,6 +172,7 @@ internal fun LoadingHost(state: LoadingHostState) {
             choice?.sources.orEmpty().toPanelItems { state.decide(EpisodeLoadDecision.Pick(it)) }
         },
         onDismiss = ::cancel,
+        ignoreOkMillis = IGNORE_OK_MILLIS,
     )
 }
 
@@ -193,6 +216,7 @@ private fun LoadingScreen(load: EpisodeLoadState?, onDecision: (EpisodeLoadDecis
                     .fillMaxSize()
                     // An air mouse could click the page underneath
                     .then(if (load != null) Modifier.pointerInput(Unit) { detectTapGestures { } } else Modifier)
+                    .ignoreHeldOk(load, IGNORE_OK_MILLIS)
                     .focusProperties { onExit = { if (active) cancelFocusChange() } }
                     .focusGroup(),
             ) {
