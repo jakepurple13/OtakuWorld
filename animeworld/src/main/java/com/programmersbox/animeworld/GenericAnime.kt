@@ -88,6 +88,8 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
+import com.programmersbox.anime.shared.episodeVideoScreen
+import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.videoplayer.VideoPlayerUi
 import com.programmersbox.anime.shared.videoplayer.defaultSubtitleIndex
 import com.programmersbox.anime.shared.videoplayer.playerHeaders
@@ -294,24 +296,8 @@ class GenericAnime(
             }
             episodeLoader.finishHandoff()
         } else {
-            storageHolder.storageModel = storage
-            storageHolder.sourceName = runCatching { model.source.serviceName }.getOrNull()
-            storageHolder.showTitle = infoModel.title
-            storageHolder.posterUrl = infoModel.imageUrl
-            storageHolder.showUrl = infoModel.url
-            navController.navigate(
-                VideoScreen(
-                    showPath = storage.link.orEmpty(),
-                    showName = model.name,
-                    downloadOrStream = false,
-                    referer = storage.headers["referer"] ?: storage.source.orEmpty(),
-                    seedColor = seedColor,
-                    episodeUrl = model.url,
-                    itemUrl = infoModel.url,
-                    episodeName = model.name,
-                    source = runCatching { model.source.serviceName }.getOrNull(),
-                )
-            )
+            storageHolder.hold(storage, model, infoModel)
+            navController.navigate(episodeVideoScreen(storage, model, infoModel, seedColor))
         }
     }
 

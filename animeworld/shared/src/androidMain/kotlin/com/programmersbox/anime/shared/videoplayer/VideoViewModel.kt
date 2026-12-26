@@ -280,6 +280,7 @@ class VideoViewModel(
         storageHolder.showTitle = null
         storageHolder.posterUrl = null
         storageHolder.showUrl = null
+        storageHolder.nowPlaying = null
     }
 }
 

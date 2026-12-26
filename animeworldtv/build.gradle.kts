@@ -1,50 +1,73 @@
 plugins {
     `otaku-application`
-    kotlin("kapt")
 }
 
 android {
+    namespace = "com.programmersbox.animeworldtv"
+
     defaultConfig {
         applicationId = "com.programmersbox.animeworldtv"
     }
 
-    namespace = "com.programmersbox.animeworldtv"
+    testOptions.unitTests.isIncludeAndroidResources = true
+}
 
-    configurations.all {
-        resolutionStrategy.force(androidLibs.lifecycleViewModel)
+// Sample clip for the built-in Example source, never in release.
+androidComponents {
+    onVariants { v ->
+        if (v.buildType == "debug") {
+            v.sources.assets?.addStaticSourceDirectory("../animeworld/src/examples/assets")
+        }
     }
 }
 
 dependencies {
-    implementation(androidLibs.bundles.leanbackLibs)
-    implementation(androidLibs.glide)
-    kapt(androidLibs.glideCompiler)
-    implementation(libs.androidxLegacySupport)
-    implementation(libs.material)
-    implementation(libs.constraintlayout)
+    implementation(androidLibs.material)
+    implementation(androidx.constraintlayout.constraintlayout)
+    implementation(androidx.preference.preferenceKtx)
     implementation(platform(androidLibs.firebasePlatform))
     implementation(androidLibs.bundles.firebaseCrashLibs)
-    implementation(androidLibs.firebaseAuth)
-    implementation(androidLibs.playServices)
-    //implementation(libs.palette)
-    implementation(androidLibs.bundles.media3)
-    // For building media playback UIs for Android TV using the Jetpack Leanback library
-    implementation(androidLibs.exoplayerleanback)
 
-    implementation(projects.models)
-    implementation(projects.animeSources)
+    implementation(androidLibs.gson)
+
+    implementation(androidLibs.iconicsCore)
+    implementation(Deps.materialTypeface)
+    implementation(Deps.fontawesomeTypeface)
+
+    implementation(projects.uiViews)
+    implementation(projects.kmpmodels)
+    implementation(projects.kmpuiviews.shell)
+    implementation(projects.sourceUtilities.aniyomi)
+    implementation(projects.sourceUtilities.cloudstream)
+    implementation(androidLibs.fragmentCompose)
     implementation(projects.favoritesdatabase)
+    implementation(projects.favoritesdatabase.supabaseIntegration)
     implementation(projects.sharedutils)
+
+    implementation(commonLibs.bundles.roomLibs)
 
     //Custom Libraries
     implementation(Deps.jakepurple13Libs)
-    implementation(platform(commonLibs.koin.bom))
-    implementation(androidLibs.koin.android)
-    implementation(commonLibs.bundles.roomLibs)
-    implementation(androidLibs.gson)
-
-    implementation(platform(androidLibs.composePlatform))
+    val composeBom = platform(androidLibs.composePlatform)
+    implementation(composeBom)
+    // No phone Material 3 here: its components have no TV focus styling
     implementation(androidLibs.bundles.composeTv)
-    implementation(androidLibs.tv.foundation)
+    implementation(androidLibs.composeFoundation)
     implementation(androidLibs.tv.material)
+    implementation(commonLibs.bundles.datastoreLibs)
+
+    implementation(androidLibs.bundles.media3)
+    implementation(androidLibs.exoplayeruicompose)
+
+    implementation(commonLibs.ktorAndroid)
+
+    implementation(projects.animeworld.shared)
+
+    testImplementation(TestDeps.junit)
+    testImplementation(androidLibs.robolectric)
+    testImplementation(composeBom)
+    testImplementation(androidLibs.uiTestJunit4)
+    debugImplementation(androidLibs.uiTestManifest)
+    testImplementation(commonLibs.koin.test)
+    testImplementation(projects.telemetry.android)
 }
