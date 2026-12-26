@@ -1,0 +1,530 @@
+package com.programmersbox.animeworldtv.details
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotSelected
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.dp
+import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
+import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
+import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(
+    application = Application::class,
+    sdk = [34],
+    qualifiers = "w960dp-h540dp-land-television-notouch",
+)
+class DetailsScreenTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private object Hoshi : KmpApiService {
+        override val baseUrl = "https://hoshi.example"
+        override val serviceName = "hoshi"
+        override val displayName = "Hoshi Stream"
+    }
+
+    private val item = KmpItemModel("Lantern Road", "", "https://hoshi.example/lantern", "", Hoshi)
+
+    /** The show with [count] episodes, the newest first, as a source lists them. */
+    private fun show(count: Int) = info((count downTo 1).map { episode(it) })
+
+    private fun episode(n: Int, name: String = "Part $n") = KmpChapterModel(name, url(n), "$n Dec", "", Hoshi)
+    private fun url(n: Int) = "https://hoshi.example/lantern/$n"
+    private fun watched(episodes: IntRange) = episodes.mapTo(mutableSetOf(), ::url)
+
+    private fun info(episodes: List<KmpChapterModel>) = KmpInfoModel(
+        title = item.title,
+        description = "",
+        url = item.url,
+        imageUrl = "",
+        chapters = episodes,
+        genres = listOf("Drama", "Mystery"),
+        alternativeNames = emptyList(),
+        source = Hoshi,
+    )
+
+    private var ui by mutableStateOf(DetailsUi(item))
+    private var onScreen by mutableStateOf(true)
+
+    /** Every action, in order. */
+    private val calls = mutableListOf<String>()
+
+    private val actions = DetailsActions(
+        play = { calls += "play ${it.name}" },
+        toggleFavorite = { calls += "favorite" },
+        markAs = { episode, watched -> calls += "mark ${episode.name} $watched" },
+        markAllWatched = { episodes -> calls += "mark all ${episodes.joinToString { it.name }}" },
+        refresh = { calls += "refresh" },
+        searchOtherSources = { calls += "search" },
+        open = { calls += "open ${it.title}" },
+    )
+
+    private fun start(state: DetailsUi) {
+        ui = state
+        compose.setContent {
+            val pages = rememberSaveableStateHolder()
+            TvTheme { if (onScreen) pages.SaveableStateProvider("details") { DetailsContent(ui, actions) } }
+        }
+    }
+
+    private fun update(state: DetailsUi) {
+        ui = state
+        compose.waitForIdle()
+    }
+
+    private fun control(text: String) = compose.onNode(hasText(text) and hasClickAction())
+    private fun assertFocused(text: String) = control(text).assertIsFocused()
+    private fun assertMoreFocused() = compose.onNode(hasContentDescription("More")).assertIsFocused()
+
+    /** From Play, over Favorite and More. */
+    private fun goToTheEpisodes() = compose.press(Key.DirectionRight, times = 3)
+
+    private val rows = SemanticsMatcher("is an episode") { node ->
+        SemanticsActions.OnClick in node.config &&
+            node.config.getOrNull(SemanticsProperties.Text)?.first()?.text?.startsWith("Part ") == true
+    }
+
+    @Test
+    fun play_button_is_focused_and_names_the_episode() {
+        start(DetailsUi(item, show(3)))
+        assertFocused("Play episode 1")
+
+        update(ui.copy(watched = watched(1..1), positions = mapOf(url(3) to 90_000)))
+        assertFocused("Resume episode 3")
+        compose.press(Key.DirectionCenter)
+
+        assertEquals(listOf("play Part 3"), calls)
+    }
+
+    @Test
+    fun something_has_focus_before_the_details_load() {
+        start(DetailsUi(item))
+        assertFocused("Loading episodes")
+        compose.onNodeWithText("Lantern Road").assertExists()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        assertEquals(emptyList<String>(), calls)
+
+        update(ui.copy(info = show(3)))
+
+        assertFocused("Play episode 1")
+    }
+
+    @Test
+    fun watched_episodes_that_load_late_move_the_list_until_the_user_goes_there() {
+        start(DetailsUi(item, show(50)))
+        control("1–24").assertIsSelected()
+
+        update(ui.copy(watched = watched(1..30)))
+        control("25–48").assertIsSelected()
+        control("Part 31").assertIsDisplayed()
+
+        goToTheEpisodes()
+        assertFocused("Part 31")
+        update(ui.copy(watched = watched(1..48)))
+        assertFocused("Part 31")
+        control("25–48").assertIsSelected()
+    }
+
+    @Test
+    fun right_goes_to_the_episode_to_resume() {
+        start(DetailsUi(item, show(24), watched = watched(1..11)))
+        compose.press(Key.DirectionRight)
+        assertFocused("Favorite")
+        compose.press(Key.DirectionRight)
+        assertMoreFocused()
+
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 12")
+        compose.press(Key.DirectionLeft)
+        assertMoreFocused()
+
+        // Far away from it, in both directions
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionDown, times = 11)
+        assertFocused("Part 1")
+        control("Part 12").assertDoesNotExist()
+        compose.press(Key.DirectionLeft)
+        assertMoreFocused()
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 12")
+        control("Part 12").assertIsDisplayed()
+
+        compose.press(Key.DirectionUp, times = 12)
+        assertFocused("Part 24")
+        compose.press(Key.DirectionLeft)
+        assertMoreFocused()
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 12")
+        control("Part 12").assertIsDisplayed()
+    }
+
+    @Test
+    fun right_goes_to_the_top_of_a_range_without_the_episode_to_resume() {
+        start(DetailsUi(item, show(50), watched = watched(1..30)))
+        goToTheEpisodes()
+        compose.press(Key.DirectionUp, times = 18)
+        assertFocused("25–48")
+        compose.press(Key.DirectionRight)
+        assertFocused("1–24")
+
+        compose.press(Key.DirectionCenter)
+        assertFocused("1–24")
+        control("1–24").assertIsSelected()
+        control("25–48").assertIsNotSelected()
+        compose.press(Key.DirectionDown)
+        assertFocused("Part 24")
+        compose.press(Key.DirectionDown, times = 9)
+        compose.press(Key.DirectionLeft)
+        assertMoreFocused()
+        compose.press(Key.DirectionRight)
+        assertFocused("Part 24")
+    }
+
+    @Test
+    fun left_from_the_first_range_goes_back_to_the_button() {
+        start(DetailsUi(item, show(50), watched = watched(1..47)))
+        goToTheEpisodes()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionLeft)
+        assertFocused("49–50")
+        compose.press(Key.DirectionLeft)
+
+        assertMoreFocused()
+    }
+
+    @Test
+    fun up_and_down_stay_in_their_column() {
+        start(DetailsUi(item, show(2)))
+        compose.press(Key.DirectionDown)
+        assertFocused("Play episode 1")
+        compose.press(Key.DirectionUp)
+        assertFocused("Play episode 1")
+
+        goToTheEpisodes()
+        assertFocused("Part 1")
+        compose.press(Key.DirectionDown)
+        assertFocused("Part 1")
+    }
+
+    @Test
+    fun opens_on_the_range_that_holds_the_resume_target() {
+        start(DetailsUi(item, show(50), watched = watched(1..30)))
+
+        control("25–48").assertIsSelected()
+        control("49–50").assertIsNotSelected()
+        control("Part 31").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_short_show_has_one_range() {
+        start(DetailsUi(item, show(12)))
+
+        control("All 12").assertIsSelected()
+        compose.onNodeWithText("Hoshi Stream, 12 episodes").assertExists()
+        compose.onNodeWithText("Drama, Mystery").assertExists()
+    }
+
+    @Test
+    fun the_order_can_be_reversed() {
+        start(DetailsUi(item, show(3)))
+        fun order() = (1..3).sortedBy { control("Part $it").getBoundsInRoot().top }
+        assertEquals(listOf(3, 2, 1), order())
+        goToTheEpisodes()
+        compose.press(Key.DirectionUp, times = 3)
+        compose.press(Key.DirectionRight)
+        assertFocused("Newest")
+
+        compose.press(Key.DirectionCenter)
+
+        assertFocused("Oldest")
+        assertEquals(listOf(1, 2, 3), order())
+    }
+
+    @Test
+    fun duplicate_episode_urls_do_not_crash() {
+        start(DetailsUi(item, info(listOf(episode(2), episode(1, "Part 1 again"), episode(1)))))
+        goToTheEpisodes()
+        assertFocused("Part 1")
+        compose.press(Key.DirectionUp)
+        assertFocused("Part 1 again")
+
+        compose.press(Key.DirectionCenter)
+
+        assertEquals(listOf("play Part 1 again"), calls)
+    }
+
+    @Test
+    fun a_thousand_episodes_show_only_one_range() {
+        start(DetailsUi(item, show(1_000), watched = watched(1..500)))
+        control("505–528").assertDoesNotExist()
+        control("481–504").assertIsSelected()
+        assertTrue(compose.onAllNodes(rows).fetchSemanticsNodes().size <= 24)
+        goToTheEpisodes()
+        assertFocused("Part 501")
+        compose.press(Key.DirectionUp, times = 4)
+        assertFocused("481–504")
+
+        // Choosing a range doesn't move the chips
+        compose.press(Key.DirectionRight, times = 5)
+        fun chosen() = control("361–384").getBoundsInRoot().left
+        val before = chosen()
+        compose.press(Key.DirectionCenter)
+        control("361–384").assertIsSelected()
+        assertEquals(before, chosen())
+        compose.press(Key.DirectionRight, times = 15)
+
+        assertFocused("1–24")
+        control("1–24").assertIsDisplayed()
+        control("481–504").assertDoesNotExist()
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 40)
+        assertFocused("Part 1")
+        compose.onAllNodes(hasText("Part 25")).assertCountEquals(0)
+    }
+
+    @Test
+    fun rows_show_what_was_watched() {
+        start(DetailsUi(item, show(3), watched = watched(1..1), positions = mapOf(url(2) to 725_000)))
+
+        control("Watched, 1 Dec").assertExists()
+        control("Stopped at 12:05, 2 Dec").assertExists()
+        control("3 Dec").assertExists()
+    }
+
+    @Test
+    fun hold_ok_on_an_episode() {
+        start(DetailsUi(item, show(3), watched = watched(1..1)))
+        goToTheEpisodes()
+        compose.hold(Key.DirectionCenter)
+        assertFocused("Play")
+        compose.press(Key.DirectionDown)
+        assertFocused("Mark as watched")
+        compose.press(Key.DirectionDown)
+        assertFocused("Mark all before as watched")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Part 2")
+
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("mark all Part 1", "mark Part 2 true", "play Part 2"), calls)
+
+        // Nothing is before the first episode
+        compose.press(Key.DirectionDown)
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 3)
+        assertFocused("Mark as not watched")
+        compose.press(Key.DirectionCenter)
+        assertEquals("mark Part 1 false", calls.last())
+    }
+
+    @Test
+    fun favorite_says_what_it_is() {
+        start(DetailsUi(item, show(3)))
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("favorite"), calls)
+
+        update(ui.copy(favorite = true))
+
+        assertFocused("In favorites")
+    }
+
+    @Test
+    fun error_shows_other_sources() {
+        start(DetailsUi(item))
+        update(ui.copy(failed = true))
+        compose.onNodeWithText("Couldn't load from Hoshi Stream").assertExists()
+        assertFocused("Try again")
+        compose.press(Key.DirectionRight)
+        assertFocused("Search other sources")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("search"), calls)
+
+        val found = OtherSourceRow("kitsune", "Kitsune TV", OtherSourceStatus.Found, listOf(item.copy(title = "Lantern Road (TV)")))
+        val searching = OtherSourceRow("tanuki", "Tanuki", OtherSourceStatus.Searching)
+        update(ui.copy(otherSources = listOf(searching)))
+        assertFocused("Try again")
+        compose.onNodeWithText("Searching other sources…").assertExists()
+        update(ui.copy(otherSources = listOf(found, searching.copy(status = OtherSourceStatus.NoMatch))))
+        compose.onNodeWithText("Found on other sources").assertExists()
+
+        compose.press(Key.DirectionRight)
+        compose.onNode(isFocused() and hasText("Kitsune TV") and hasText("Lantern Road (TV)")).assertExists()
+        compose.press(Key.DirectionLeft)
+        assertFocused("Try again")
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("search", "open Lantern Road (TV)"), calls)
+    }
+
+    @Test
+    fun other_sources_without_the_title_say_so() {
+        val row = OtherSourceRow("tanuki", "Tanuki", OtherSourceStatus.NoMatch)
+        start(DetailsUi(item, failed = true, otherSources = listOf(row)))
+
+        compose.onNodeWithText("No other source has this title").assertExists()
+        compose.press(Key.DirectionRight)
+        assertFocused("Try again")
+    }
+
+    @Test
+    fun trying_again_ends_on_play() {
+        start(DetailsUi(item, failed = true))
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("refresh"), calls)
+        update(ui.copy(refreshing = true))
+        assertFocused("Trying again…")
+
+        update(DetailsUi(item, show(3)))
+
+        assertFocused("Play episode 1")
+    }
+
+    @Test
+    fun a_show_without_episodes_offers_a_refresh() {
+        start(DetailsUi(item))
+        update(ui.copy(info = show(0)))
+        compose.onNodeWithText("No episodes yet").assertExists()
+        assertFocused("Refresh from source")
+        compose.press(Key.DirectionLeft)
+        assertMoreFocused()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+
+        assertEquals(listOf("refresh"), calls)
+    }
+
+    private val longText = (1..60).joinToString("\n") { "Sentence number $it of the story." }
+
+    @Test
+    fun more_shows_the_full_description() {
+        start(DetailsUi(item, show(3), description = longText))
+        val shown = mutableListOf<TextLayoutResult>()
+        compose.onNodeWithText(longText).fetchSemanticsNode().config[SemanticsActions.GetTextLayoutResult].action!!(shown)
+        assertEquals(4, shown.single().lineCount)
+        assertTrue(shown.single().hasVisualOverflow)
+
+        compose.press(Key.DirectionRight, times = 2)
+        compose.press(Key.DirectionCenter)
+        assertFocused("Read description")
+        compose.press(Key.DirectionCenter)
+        val text = compose.onNode(hasText(longText) and isFocused())
+        fun scrolled() = text.fetchSemanticsNode().config[SemanticsProperties.VerticalScrollAxisRange]
+        assertTrue(scrolled().maxValue() > 0)
+        compose.press(Key.DirectionDown, times = 30)
+        assertEquals(scrolled().maxValue(), scrolled().value())
+        compose.press(Key.DirectionUp, times = 30)
+        assertEquals(0f, scrolled().value())
+
+        compose.pressBack()
+        assertMoreFocused()
+    }
+
+    @Test
+    fun more_refreshes_and_marks_everything() {
+        start(DetailsUi(item, show(2)))
+        compose.press(Key.DirectionRight, times = 2)
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionDown)
+        assertFocused("Refresh from source")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(refreshing = true))
+        compose.onNodeWithText("Refreshing from Hoshi Stream…").assertExists()
+        assertMoreFocused()
+
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Mark all as watched")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("refresh", "mark all Part 1, Part 2"), calls)
+    }
+
+    @Test
+    fun coming_back_from_an_episode_restores_its_row() {
+        start(DetailsUi(item, show(50), watched = watched(1..30)))
+        goToTheEpisodes()
+        compose.press(Key.DirectionDown, times = 5)
+        assertFocused("Part 26")
+
+        onScreen = false
+        compose.waitForIdle()
+        ui = ui.copy(watched = watched(1..48))
+        onScreen = true
+        compose.waitForIdle()
+
+        assertFocused("Part 26")
+        control("25–48").assertIsSelected()
+    }
+
+    @Test
+    fun coming_back_after_play_shows_the_next_range() {
+        start(DetailsUi(item, show(50), watched = watched(1..47)))
+        assertFocused("Play episode 48")
+
+        onScreen = false
+        compose.waitForIdle()
+        ui = ui.copy(watched = watched(1..48))
+        onScreen = true
+        compose.waitForIdle()
+
+        assertFocused("Play episode 49")
+        control("49–50").assertIsSelected()
+    }
+
+    @Test
+    fun the_page_stays_inside_the_safe_area() {
+        start(DetailsUi(item, show(50), description = longText))
+
+        val more = compose.onNode(hasContentDescription("More")).getBoundsInRoot()
+        assertTrue("$more", more.right <= TvSizes.SafeX + 440.dp)
+        val order = control("Newest").getBoundsInRoot()
+        assertTrue("$order", order.top >= TvSizes.SafeY && order.right <= 960.dp - TvSizes.SafeX)
+        assertEquals(960.dp - TvSizes.SafeX, control("Part 1").getBoundsInRoot().right)
+        // It is wider while it has focus
+        compose.press(Key.DirectionRight)
+        control("Play episode 1").assertLeftPositionInRootIsEqualTo(TvSizes.SafeX)
+    }
+}

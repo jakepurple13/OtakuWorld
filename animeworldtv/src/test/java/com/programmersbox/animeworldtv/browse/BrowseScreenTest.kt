@@ -82,7 +82,7 @@ class BrowseScreenTest {
     private val calls = mutableListOf<String>()
 
     private val actions = BrowseActions(
-        open = { calls += "open ${it.title}" },
+        open = { item, _ -> calls += "open ${item.title}" },
         setFavorite = { item, favorite -> calls += "favorite ${item.title} $favorite" },
         chooseSource = { calls += "source ${it.serviceName}" },
         chooseList = { calls += "list $it" },

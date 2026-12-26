@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv.shell
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.ContentTransform
+import androidx.compose.animation.SharedTransitionLayout
 import androidx.compose.animation.core.CubicBezierEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -35,6 +36,7 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
+import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.tv.material3.MaterialTheme
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
@@ -47,6 +49,8 @@ import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.LocalNavigationAnimatedScope
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.LocalSharedElementScope
 import org.koin.compose.koinInject
 import org.koin.compose.navigation3.koinEntryProvider
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -148,21 +152,26 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
             .fillMaxSize()
             .background(MaterialTheme.colorScheme.background)
     ) {
-        NavDisplay(
-            backStack = backStack,
-            onBack = ::onBack,
-            entryDecorators = listOf(
-                rememberSaveableStateHolderNavEntryDecorator(),
-                rememberViewModelStoreNavEntryDecorator(),
-                rememberLeavingPageDecorator { entryProvider(backStack.last()).contentKey },
-            ),
-            entryProvider = entryProvider,
-            transitionSpec = { pageTransform() },
-            popTransitionSpec = { pageTransform() },
-            predictivePopTransitionSpec = { pageTransform() },
-            // A group, so that a key press looks through the whole page before the menu
-            modifier = Modifier.fillMaxSize().focusGroup(),
-        )
+        // Only around the pages, so that a flying cover stays under the menu and the banners
+        SharedTransitionLayout {
+            CompositionLocalProvider(LocalSharedElementScope provides this) {
+                NavDisplay(
+                    backStack = backStack,
+                    onBack = ::onBack,
+                    entryDecorators = listOf(
+                        rememberSaveableStateHolderNavEntryDecorator(),
+                        rememberViewModelStoreNavEntryDecorator(),
+                        rememberLeavingPageDecorator { entryProvider(backStack.last()).contentKey },
+                    ),
+                    entryProvider = entryProvider,
+                    transitionSpec = { pageTransform() },
+                    popTransitionSpec = { pageTransform() },
+                    predictivePopTransitionSpec = { pageTransform() },
+                    // A group, so that a key press looks through the whole page before the menu
+                    modifier = Modifier.fillMaxSize().focusGroup(),
+                )
+            }
+        }
         SideMenu(
             state = menu,
             current = backStack.asReversed().firstNotNullOf { key -> TvDestination.entries.find { it.key == key } },
@@ -183,7 +192,11 @@ private fun rememberLeavingPageDecorator(topContentKey: () -> Any): NavEntryDeco
     return remember {
         NavEntryDecorator { entry ->
             val isTopPage = remember(entry.contentKey) { { currentTopContentKey() == entry.contentKey } }
-            CompositionLocalProvider(LocalIsTopPage provides isTopPage) {
+            CompositionLocalProvider(
+                LocalIsTopPage provides isTopPage,
+                // For the covers that fly between the pages
+                LocalNavigationAnimatedScope provides LocalNavAnimatedContentScope.current,
+            ) {
                 Box(
                     Modifier
                         .fillMaxSize()

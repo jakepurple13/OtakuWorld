@@ -580,7 +580,7 @@ class DetailsViewModel(
     }
 
     /** Searches every global search source but the failing one for this title. Runs once until cleared. */
-    private fun searchOtherSources() {
+    fun searchOtherSources() {
         val model = itemModel ?: return
         if (model.title.isBlank() || otherSources != null || otherSourcesJob?.isActive == true) return
         otherSourcesJob = viewModelScope.launch {

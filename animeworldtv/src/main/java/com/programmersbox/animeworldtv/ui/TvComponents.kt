@@ -33,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -47,6 +48,9 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 
 internal val CoverShape = RoundedCornerShape(9.dp)
 
@@ -80,7 +84,13 @@ internal fun Modifier.remoteClickable(
         onClick = onClick,
     )
 
-/** A portrait cover with its title. [onHold] runs when OK is held. */
+/**
+ * A portrait cover with its title.
+ *
+ * @param onHold runs when OK is held
+ * @param sharedKey the title it stands for, so that the cover can fly to a page about it
+ * @param onImage gets the cover once it has loaded
+ */
 @Composable
 fun TvCoverCard(
     title: String,
@@ -90,6 +100,8 @@ fun TvCoverCard(
     onHold: () -> Unit,
     modifier: Modifier = Modifier,
     badge: ImageVector? = null,
+    sharedKey: SharedItemKey? = null,
+    onImage: (ImageBitmap) -> Unit = {},
 ) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
@@ -102,6 +114,7 @@ fun TvCoverCard(
     ) {
         Box(
             Modifier
+                .customSharedElement(sharedKey?.let(::OtakuImageElement))
                 .size(TvSizes.CoverWidth, TvSizes.CoverHeight)
                 .graphicsLayer {
                     scaleX = scale.value
@@ -110,7 +123,7 @@ fun TvCoverCard(
                 .then(if (focused) Modifier.border(2.5.dp, Color.White, CoverShape) else Modifier)
                 .clip(CoverShape)
         ) {
-            TvCover(imageUrl, headers, Modifier.fillMaxSize())
+            TvCover(imageUrl, headers, Modifier.fillMaxSize(), onImage)
             if (badge != null) {
                 Icon(
                     badge,

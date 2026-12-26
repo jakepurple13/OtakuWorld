@@ -39,25 +39,40 @@ internal val NoCover = Color(0xFF2A2733)
 
 /** A cover image. Accessibility services skip it, because the title is always next to it. */
 @Composable
-fun TvCover(imageUrl: String, headers: Map<String, Any>, modifier: Modifier = Modifier) {
+fun TvCover(
+    imageUrl: String,
+    headers: Map<String, Any>,
+    modifier: Modifier = Modifier,
+    onImage: (ImageBitmap) -> Unit = {},
+) {
     ImageLoaderChoice(
         imageUrl = imageUrl,
         name = "",
         headers = headers,
         placeHolder = { ColorPainter(NoCover) },
         contentScale = ContentScale.Crop,
+        onImageSet = onImage,
         modifier = modifier
             .background(NoCover)
             .clearAndSetSemantics { },
     )
 }
 
-/** Fills the page with a gradient made from the cover's colors. Plain when there is no cover or it doesn't load. */
+/**
+ * Fills the page with a gradient made from the cover's colors. Plain when there is no cover or it doesn't load.
+ *
+ * @param image the cover, if it is loaded already
+ */
 @Composable
-fun TvCoverBackground(imageUrl: String?, headers: Map<String, Any>, modifier: Modifier = Modifier) {
+fun TvCoverBackground(
+    imageUrl: String?,
+    headers: Map<String, Any>,
+    modifier: Modifier = Modifier,
+    image: ImageBitmap? = null,
+) {
     val plain = MaterialTheme.colorScheme.background
     var colors by remember { mutableStateOf<CoverColors?>(null) }
-    var cover by remember(imageUrl) { mutableStateOf<ImageBitmap?>(null) }
+    var cover by remember(imageUrl, image) { mutableStateOf(image) }
     var failed by remember(imageUrl) { mutableStateOf(imageUrl.isNullOrBlank()) }
     LaunchedEffect(cover, failed) {
         // While a new cover loads the old colors stay, so moving between covers doesn't flash
@@ -76,7 +91,7 @@ fun TvCoverBackground(imageUrl: String?, headers: Map<String, Any>, modifier: Mo
                 drawRect(radial(glow.value.copy(alpha = .4f), Offset(size.width * .88f, size.height * .12f), size.width * .5f))
             }
     ) {
-        if (!imageUrl.isNullOrBlank()) {
+        if (image == null && !imageUrl.isNullOrBlank()) {
             // Only its colors are needed. It is this small so that the bitmap is too.
             ImageLoaderChoice(
                 imageUrl = imageUrl,

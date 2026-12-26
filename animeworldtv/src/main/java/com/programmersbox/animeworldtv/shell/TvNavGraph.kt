@@ -1,10 +1,12 @@
 package com.programmersbox.animeworldtv.shell
 
 import androidx.compose.foundation.layout.padding
+import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.animeworldtv.browse.BrowseScreen
+import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -14,8 +16,10 @@ import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.module.Module
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 
@@ -24,14 +28,23 @@ import org.koin.dsl.navigation3.navigation
 fun tvNavGraph(): Module = module {
     navigation<Screen.RecentScreen> { BrowseScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
+    navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
+        DetailsScreen(koinViewModel { parametersOf(it) })
+    }
 }
 
 /** Shown instead of crashing for a page without an entry in [tvNavGraph]. */
 internal fun missingPageEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) {
+    GoBackMessage("This page isn't on TV yet")
+}
+
+/** A page with nothing but [title] and a way back. */
+@Composable
+internal fun GoBackMessage(title: String) {
     val navActions = LocalNavActions.current
     val memory = rememberTvFocusMemory()
     TvMessage(
-        title = "This page isn't on TV yet",
+        title = title,
         text = null,
         modifier = Modifier.padding(start = TvSizes.ContentStart),
     ) {

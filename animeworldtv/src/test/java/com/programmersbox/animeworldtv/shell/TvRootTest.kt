@@ -16,7 +16,12 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.startup.AppInitializer
 import androidx.startup.Initializer
+import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
@@ -26,24 +31,36 @@ import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.DateTimeFormatHandler
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
+import com.programmersbox.kmpuiviews.presentation.details.TldrCache
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
+import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
+import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
+import com.programmersbox.kmpuiviews.utils.ImageModifier
 import com.programmersbox.kmpuiviews.utils.LocalCurrentSource
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -51,6 +68,7 @@ import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalSettingsHandling
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
@@ -113,6 +131,19 @@ class TvRootTest {
             listOf(0, 1, 2, 1, 0).map { KmpItemModel("$serviceName $it", "", "$baseUrl/$it", "", this) }
 
         override suspend fun allList(page: Int) = listOf(KmpItemModel("$serviceName all", "", "$baseUrl/all", "", this))
+
+        // Only Hoshi has details
+        override suspend fun itemInfo(model: KmpItemModel): KmpInfoModel {
+            check(serviceName == "Hoshi") { "down" }
+            val episodes = listOf(3, 2, 1).map { KmpChapterModel("Part $it", "${model.url}/$it", "", "", this) }
+            return KmpInfoModel(model.title, "", model.url, "", episodes, emptyList(), emptyList(), this)
+        }
+
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel) =
+            listOf(KmpStorage(link = "https://videos.example/video.mp4"))
+
+        override suspend fun search(searchText: CharSequence, page: Int, list: List<KmpItemModel>) =
+            listOf(KmpItemModel("$serviceName result", "", "$baseUrl/result", "", this))
     }
 
     private val hoshi = Source("Hoshi")
@@ -150,6 +181,17 @@ class TvRootTest {
         }
     }
 
+    private val favorites by lazy {
+        FavoritesRepository(
+            dao = itemDao,
+            systemAlerter = SystemAlerter(itemDao, compose.activity, "tv"),
+            authManager = unused(),
+            sourceRepository = sources,
+        )
+    }
+
+    private val noAi: AiText by lazy { proxy { if (it.startsWith("availab")) flowOf(null) else null } }
+
     private val surroundings = module {
         single { actions }
         single<InAppNotifier> { DefaultInAppNotifier() }
@@ -165,15 +207,34 @@ class TvRootTest {
                 sourceRepository = sources,
                 currentSourceRepository = currentSource,
                 settings = settings,
-                favoritesRepository = FavoritesRepository(
-                    dao = itemDao,
-                    systemAlerter = SystemAlerter(itemDao, compose.activity, "tv"),
-                    authManager = unused(),
-                    sourceRepository = sources,
-                ),
+                favoritesRepository = favorites,
                 exceptionDao = unused(),
                 notifier = get(),
                 crashReporter = unused(),
+            )
+        }
+        single { SharedCoverBitmaps() }
+        single<KmpGenericInfo> { GenericAnimeTv(StorageHolder(), AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true)) }
+        viewModel { parameters ->
+            DetailsViewModel(
+                details = parameters.get(),
+                genericInfo = get(),
+                blurHashDao = proxy { if (it == "getHash") flowOf(null) else error(it) },
+                sourceRepository = sources,
+                favoritesRepository = favorites,
+                translationHandler = proxy { if (it != "clear") error(it) },
+                exceptionDao = proxy { },
+                imageModifier = ImageModifier(compose.activity),
+                bookmarkRepository = BookmarkRepository(
+                    dao = proxy { if (it == "getBookmarksForDetail") flowOf(emptyList<Any>()) else error(it) },
+                    authManager = unused(),
+                ),
+                sharedCoverBitmaps = get(),
+                aiText = noAi,
+                tldrCache = TldrCache(),
+                moodRepository = MoodRepository(itemDao, noAi),
+                crashReporter = unused(),
+                settings = settings,
             )
         }
         viewModel {
@@ -208,14 +269,17 @@ class TvRootTest {
         when (it) {
             "getSourceOrder", "getAllFavorites" -> flowOf(emptyList<Any>())
             "getIncognitoSourceByName" -> emptyFlow<Any>()
+            "containsItem" -> flowOf(false)
+            "getAllChapters", "favoriteMoodRows", "listMoodsFlow" -> flowOf(emptyList<Any>())
+            "getDbModel", "moodsFlow" -> flowOf(null)
             else -> error(it)
         }
     }
 
-    private fun show() {
+    private fun show(firstCover: String = "Hoshi 0") {
         val koin = koinApplication { modules(surroundings, tvNavGraph()) }
         compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
-        waitFor(isFocused() and hasText("Hoshi 0"))
+        waitFor(isFocused() and hasText(firstCover))
     }
 
     /** Sources load on another thread. */
@@ -272,6 +336,55 @@ class TvRootTest {
         val details = actions.backStack.last() as Screen.DetailsScreen.Details
         assertEquals("Hoshi all", details.title)
         assertEquals(OpenedFrom.ALL, details.from)
+    }
+
+    @Test
+    fun an_episode_goes_to_the_player_and_back_returns_through_details_to_the_cover() {
+        compose.activity.streamPositions().edit().putLong("https://Hoshi.example/1/2", 90_000).commit()
+        show()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Resume episode 2"))
+        compose.press(Key.DirectionRight, times = 3)
+        compose.press(Key.DirectionUp)
+        compose.onNode(isFocused() and hasText("Part 3")).assertExists()
+
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Go back"))
+        assertEquals("https://Hoshi.example/1/3", (actions.backStack.last() as VideoScreen).episodeUrl)
+
+        compose.pressBack()
+        compose.onNode(isFocused() and hasText("Part 3")).assertExists()
+        compose.pressBack()
+        compose.onNodeWithText("Hoshi 1").assertIsFocused()
+    }
+
+    @Test
+    fun a_title_that_does_not_load_opens_from_another_source_in_its_place() {
+        currentSource.tryEmit(kitsune)
+        show("Kitsune 0")
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Try again"))
+
+        // The settings here can't be written, so this also shows that searching doesn't change them
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        waitFor(hasText("Hoshi result"))
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+
+        waitFor(isFocused() and hasText("Play episode 1"))
+        compose.pressBack()
+        compose.onNodeWithText("Kitsune 0").assertIsFocused()
+    }
+
+    @Test
+    fun a_title_whose_extension_is_gone_says_so() {
+        show()
+        compose.runOnIdle { actions.details("Old show", "", "https://old.example", "", "old", OpenedFrom.OTHER) }
+
+        compose.onNodeWithText("The extension for this title isn't installed").assertExists()
+        compose.onNodeWithText("Go back").assertIsFocused()
     }
 
     @Test
