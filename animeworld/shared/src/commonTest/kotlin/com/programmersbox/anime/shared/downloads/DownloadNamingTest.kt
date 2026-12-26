@@ -3,6 +3,7 @@ package com.programmersbox.anime.shared.downloads
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class DownloadNamingTest {
@@ -34,6 +35,32 @@ class DownloadNamingTest {
         assertEquals(SubtitleFormat.Srt, subtitleFormat("https://h/sub?id=3", "1\n00:00"))
         assertEquals(SubtitleFormat.Ass, subtitleFormat("https://h/a.ass?x=1", ""))
         assertEquals(SubtitleFormat.Ass, subtitleFormat("https://h/a.ssa", ""))
+    }
+
+    @Test
+    fun sniffsSubtitleFormatPastBomAndBlankLines() {
+        for (prefix in listOf("\uFEFF", "\n\r\n", "\uFEFF\r\n\n")) {
+            assertEquals(SubtitleFormat.Vtt, subtitleFormat("https://h/sub", "${prefix}WEBVTT\n"))
+            assertEquals(SubtitleFormat.Ass, subtitleFormat("https://h/sub", "$prefix[Script Info]\n"))
+            assertEquals(SubtitleFormat.Srt, subtitleFormat("https://h/sub", "${prefix}1\n00:00"))
+        }
+        assertEquals(SubtitleFormat.Srt, subtitleFormat("https://h/sub", "<html>"))
+    }
+
+    @Test
+    fun subtitleFormatFromUrl_byExtension() {
+        assertEquals(SubtitleFormat.Vtt, subtitleFormatFromUrl("https://x/en.vtt?token=1"))
+        assertEquals(SubtitleFormat.Srt, subtitleFormatFromUrl("https://x/a.srt#t"))
+        assertEquals(SubtitleFormat.Ass, subtitleFormatFromUrl("https://x/en.ass"))
+        assertEquals(SubtitleFormat.Ass, subtitleFormatFromUrl("https://x/en.SSA"))
+        assertNull(subtitleFormatFromUrl("https://x/en.unknown"))
+        assertNull(subtitleFormatFromUrl("https://x.example/en"))
+    }
+
+    @Test
+    fun knownExtensionBeatsContent() {
+        assertEquals(SubtitleFormat.Vtt, subtitleFormat("https://h/a.vtt", "[Script Info]"))
+        assertEquals(SubtitleFormat.Srt, subtitleFormat("https://h/a.srt", "WEBVTT"))
     }
 
     @Test

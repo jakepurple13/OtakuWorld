@@ -35,6 +35,7 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastRequest
 import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.closestSubtitleIndex
+import com.programmersbox.anime.shared.downloads.subtitleFormatFromUrl
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.helpfulutils.battery
 import com.programmersbox.kmpmodels.KmpSubtitle
@@ -328,7 +329,7 @@ fun Context.getMediaSource(
         .setSubtitleConfigurations(
             subtitles.mapIndexed { index, it ->
                 MediaItem.SubtitleConfiguration.Builder(it.url.toUri())
-                    .setMimeType(subtitleMime(it.url))
+                    .setMimeType(subtitleFormatFromUrl(it.url)?.mime ?: UNKNOWN_SUBTITLE_MIME)
                     .setLanguage(it.lang)
                     .setLabel(it.lang)
                     // Unflagged sidecar tracks whose language doesn't match a preference are never auto-selected.
@@ -338,7 +339,9 @@ fun Context.getMediaSource(
         )
         .build()
     // Only DefaultMediaSourceFactory merges sidecar subtitle configurations.
-    return DefaultMediaSourceFactory(dataSourceFactory).createMediaSource(mediaItem)
+    return DefaultMediaSourceFactory(dataSourceFactory)
+        .setSubtitleParserFactory(SidecarSubtitleParserFactory())
+        .createMediaSource(mediaItem)
 }
 
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)

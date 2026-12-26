@@ -45,21 +45,6 @@ class PlayerRequestTest {
         assertEquals("https://b/", playerHeaders(emptyMap(), "https://b/")["referer"])
     }
 
-    @Test
-    fun subtitleMime_byExtension() {
-        assertEquals("text/vtt", subtitleMime("https://x/en.vtt"))
-        assertEquals("application/x-subrip", subtitleMime("https://x/en.srt"))
-        assertEquals("text/x-ssa", subtitleMime("https://x/en.ass"))
-        assertEquals("text/x-ssa", subtitleMime("https://x/en.ssa"))
-        assertEquals("text/vtt", subtitleMime("https://x/en.unknown"))
-    }
-
-    @Test
-    fun subtitleMime_ignoresQuery() {
-        assertEquals("text/vtt", subtitleMime("https://x/en.vtt?token=1"))
-        assertEquals("application/x-subrip", subtitleMime("https://x/a.srt#t"))
-    }
-
     private fun subs(vararg langs: String) = langs.map { KmpSubtitle("https://x/$it.vtt", it) }
 
     @Test

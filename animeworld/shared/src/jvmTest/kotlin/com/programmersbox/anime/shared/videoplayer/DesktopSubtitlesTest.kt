@@ -116,6 +116,20 @@ class DesktopSubtitlesTest {
     }
 
     @Test
+    fun cueLoaderReadsExtensionlessAss() = runTest {
+        MockWebServer().use { server ->
+            server.enqueue(
+                MockResponse.Builder().body("[Script Info]\n\n[Events]\nDialogue: 0,0:00:01.00,0:00:02.00,Default,,0,0,0,,Hello\n").build()
+            )
+            server.start()
+
+            val cues = SubtitleCueLoader(OkHttpClient()).load(KmpSubtitle(server.url("/subs/42").toString(), "English"), referer = null)
+
+            assertEquals(listOf(VttCue(1_000, 2_000, "Hello")), cues)
+        }
+    }
+
+    @Test
     fun cueLoaderReadsLocalSidecar() = runTest {
         val dir = Files.createTempDirectory("sidecar").toFile()
         try {

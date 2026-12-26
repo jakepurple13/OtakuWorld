@@ -1,18 +1,6 @@
 package com.programmersbox.anime.shared.cast
 
-import com.programmersbox.anime.shared.videoplayer.subtitleMime
-
-enum class SubtitleFormat {
-    Vtt, Srt, Ass;
-
-    companion object {
-        fun fromUrl(url: String): SubtitleFormat = when (subtitleMime(url)) {
-            "application/x-subrip" -> Srt
-            "text/x-ssa" -> Ass
-            else -> Vtt
-        }
-    }
-}
+import com.programmersbox.anime.shared.downloads.SubtitleFormat
 
 data class VttCue(val startMs: Long, val endMs: Long, val text: String)
 
