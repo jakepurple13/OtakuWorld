@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.ViewModelStore
+import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.common.util.Util
@@ -25,6 +26,7 @@ import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -229,10 +231,16 @@ class TvPlayerViewModelTest {
         assertEquals(0L, saved())
     }
 
-    /** Plays near the end for a while. What to mark is read in the background, so it can take more than one turn. */
+    /** Plays near the end for a while. */
     private fun isWatchedAt95Percent(player: TestPlayer): Boolean {
-        Opened(player = player)
-        Thread.sleep(200)
+        val jobs = Opened(player = player).viewModel.viewModelScope.coroutineContext.job.children
+        // What to mark is read in the background. After that only the progress is left, which goes on until the player closes.
+        val deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (jobs.count() > 1) {
+            check(System.nanoTime() < deadline) { "Still busy: ${jobs.toList()}" }
+            Thread.sleep(5)
+            idle()
+        }
         player.positionMs = 570_000
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         return watched.tryAcquire(500, TimeUnit.MILLISECONDS)
