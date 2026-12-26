@@ -1,0 +1,334 @@
+package com.programmersbox.animeworldtv.search
+
+import androidx.compose.foundation.focusGroup
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvPanel
+import com.programmersbox.animeworldtv.ui.TvPanelItem
+import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.favoritesdatabase.HistoryItem
+import com.programmersbox.favoritesdatabase.toDbModel
+import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchUiState
+import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
+import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceOutcome
+import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceSearch
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.rememberBiometricOpening
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import org.koin.compose.koinInject
+
+/** How long nothing may be typed before it is searched. */
+private const val TYPING_PAUSE_MILLIS = 600L
+
+/** A shorter text would match nearly everything. */
+private const val MIN_LENGTH = 2
+
+private const val EXTENSIONS = "extensions"
+
+/**
+ * What Search shows.
+ *
+ * @param results may be those of the search before, while the next one has none yet
+ * @param progress null when nothing was searched
+ * @param recent the recent searches, the latest first
+ * @param favorites the URLs of all favorites
+ */
+data class SearchUi(
+    val results: GlobalSearchUiState,
+    val progress: SearchProgress?,
+    val recent: List<HistoryItem>,
+    val favorites: Set<String>,
+)
+
+class SearchActions(
+    val searchAgain: (HistoryItem) -> Unit,
+    val removeRecent: (HistoryItem) -> Unit,
+    val open: (KmpItemModel) -> Unit,
+    val setFavorite: (KmpItemModel, favorite: Boolean) -> Unit,
+    /** Keeps what is on screen in its place when more sources answer. */
+    val holdResults: () -> Unit,
+    val retry: (SourceSearch) -> Unit,
+    val retryAll: () -> Unit,
+    val searchNow: () -> Unit,
+    val getExtensions: () -> Unit,
+)
+
+/**
+ * The results to show for [states]. The search itself has none to show from the first new letter on, and this keeps the
+ * old ones until there are others. It is a view model so that they are still there after a visit to Details.
+ */
+internal class ShownResults(states: StateFlow<GlobalSearchUiState>) : ViewModel() {
+    private val nothing: GlobalSearchUiState = GlobalSearchUiState.Start("")
+
+    val state: StateFlow<GlobalSearchUiState> = states
+        .scan(nothing) { shown, new -> if (new.hasNothingYet && shown.isAnAnswer) shown else if (new is GlobalSearchUiState.Start) nothing else new }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, nothing)
+}
+
+/** Something is typed, but no source has found anything for it so far. */
+private val GlobalSearchUiState.hasNothingYet
+    get() = when (this) {
+        is GlobalSearchUiState.Start -> typed.isNotEmpty()
+        is GlobalSearchUiState.Results -> resultCount == 0
+        else -> false
+    }
+
+private val GlobalSearchUiState.isAnAnswer
+    get() = this is GlobalSearchUiState.Results || this is GlobalSearchUiState.NoMatches || this is GlobalSearchUiState.AllFailed
+
+private fun GlobalSearchUiState.progress(): SearchProgress? = when (this) {
+    is GlobalSearchUiState.Results -> SearchProgress(
+        answered = sources.count { it.outcome != SourceOutcome.Searching && it.outcome != SourceOutcome.Failed },
+        total = sources.size,
+        searching = !finished,
+    )
+
+    is GlobalSearchUiState.NoMatches -> SearchProgress(answered, answered + failed.size, searching = false)
+    is GlobalSearchUiState.AllFailed -> SearchProgress(0, sourceCount, searching = false)
+    else -> null
+}
+
+/** Searches every source, with letters to type on the left. */
+@Composable
+fun SearchScreen(viewModel: GlobalSearchViewModel) {
+    val session = viewModel.session
+    val shownResults = viewModel { ShownResults(session.state) }
+    val favoritesRepository = koinInject<FavoritesRepository>()
+    val notifier = koinInject<InAppNotifier>()
+    val navActions = LocalNavActions.current
+    val biometrics = rememberBiometricOpening()
+    val scope = rememberCoroutineScope()
+    val actions = remember(viewModel, shownResults, favoritesRepository, navActions, biometrics) {
+        var opening: Job? = null
+        SearchActions(
+            searchAgain = { viewModel.submit(it.searchText) },
+            removeRecent = viewModel::deleteRecent,
+            open = { item ->
+                // It asks the database first, and a second OK may come in the meantime
+                if (opening?.isActive != true) {
+                    (shownResults.state.value as? GlobalSearchUiState.Results)?.let { viewModel.addToRecent(it.query) }
+                    opening = scope.launch { biometrics.openIfNotIncognito(item, OpenedFrom.SEARCH) }
+                }
+            },
+            setFavorite = { item, favorite ->
+                viewModel.viewModelScope.launch {
+                    if (favorite) {
+                        favoritesRepository.addFavorite(item.toDbModel(), from = OpenedFrom.LONG_PRESS)
+                    } else {
+                        favoritesRepository.removeFavorite(item.toDbModel(), userAction = true)
+                    }
+                }
+            },
+            holdResults = session::hold,
+            retry = { session.retry(setOf(it.key)) },
+            retryAll = session::retryAll,
+            searchNow = session::searchNow,
+            getExtensions = navActions::extensionList,
+        )
+    }
+    val onVoice = rememberVoiceSearch(
+        onText = viewModel::submit,
+        onFailure = { notifier.error("Couldn't start voice search") },
+    )
+
+    LaunchedEffect(viewModel) {
+        snapshotFlow { viewModel.searchText.text.toString() }.collectLatest { typed ->
+            delay(TYPING_PAUSE_MILLIS)
+            val query = typed.trim()
+            if (query.length >= MIN_LENGTH && query != session.lastQuery) session.search(query)
+        }
+    }
+
+    val state by session.state.collectAsState()
+    val shown by shownResults.state.collectAsState()
+    val recent by viewModel.recent.collectAsState()
+    val favorites by viewModel.favoriteUrls.collectAsState()
+    SearchContent(
+        text = viewModel.searchText,
+        ui = SearchUi(
+            results = shown,
+            progress = (if (state is GlobalSearchUiState.Start) shown else state).progress(),
+            recent = recent,
+            favorites = favorites,
+        ),
+        actions = actions,
+        onVoice = onVoice,
+    )
+}
+
+@Composable
+internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchActions, onVoice: (() -> Unit)?) {
+    val memory = rememberTvFocusMemory()
+    val places = rememberSaveable { HashMap<String, String>() }
+    val focus = remember(memory) { SearchFocus(memory, places) }
+    val noSources = ui.results is GlobalSearchUiState.NoSources
+    val lines = remember(ui.results, ui.recent) {
+        when (val results = ui.results) {
+            is GlobalSearchUiState.Start -> recentLines(ui.recent)
+            is GlobalSearchUiState.Results -> results.lines()
+            else -> emptyList()
+        }
+    }
+    val rows = remember(ui.results, lines) { ui.results.focusRows(lines) }
+    val others = remember(noSources, onVoice != null) {
+        if (noSources) listOf(EXTENSIONS) else keyboardKeys(hasVoice = onVoice != null)
+    }
+    var heldCover by remember { mutableStateOf<HeldCover?>(null) }
+    var heldRecent by remember { mutableStateOf<HistoryItem?>(null) }
+
+    Box(Modifier.fillMaxSize()) {
+        if (noSources) {
+            TvMessage(
+                title = "Nothing to search yet",
+                text = "Extensions connect the app to sites. Add one to search it.",
+                modifier = Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY),
+            ) {
+                TvButton(
+                    text = "Get extensions",
+                    icon = Icons.Default.Extension,
+                    primary = true,
+                    onClick = actions.getExtensions,
+                    modifier = Modifier.focusMemory(memory, EXTENSIONS),
+                )
+            }
+        } else {
+            Row(Modifier.padding(start = TvSizes.ContentStart).typeInto(text)) {
+                SearchKeyboard(
+                    text = text,
+                    memory = memory,
+                    progress = ui.progress,
+                    onVoice = onVoice,
+                    modifier = Modifier
+                        .side(cameFrom = FocusDirection.Left, onEnter = focus::enterKeyboard)
+                        .padding(top = TvSizes.SafeY),
+                )
+                Spacer(Modifier.width(32.dp - CardGrowth))
+                ResultsSide(ui.results, actions, focus) {
+                    SearchResults(
+                        results = ui.results,
+                        lines = lines,
+                        favorites = ui.favorites,
+                        focus = focus,
+                        actions = actions,
+                        onHoldCover = { heldCover = it },
+                        onHoldRecent = { heldRecent = it },
+                    )
+                }
+            }
+        }
+        CoverPanel(heldCover, ui.favorites, actions, onDismiss = { heldCover = null })
+        RecentPanel(heldRecent, actions, onDismiss = { heldRecent = null })
+    }
+
+    RestoreFocus(
+        memory = memory,
+        keys = remember(others, rows) { others + rows.flatten() },
+        first = focus.update(rows, others),
+    )
+}
+
+/** Holds [results] for as long as focus is in them. */
+@Composable
+private fun ResultsSide(
+    results: GlobalSearchUiState,
+    actions: SearchActions,
+    focus: SearchFocus,
+    content: @Composable () -> Unit,
+) {
+    var hasFocus by remember { mutableStateOf(false) }
+    // Again for new results, because a new search and a retry both let go
+    LaunchedEffect(hasFocus, results) { if (hasFocus) actions.holdResults() }
+    Box(
+        Modifier
+            .fillMaxHeight()
+            .onFocusChanged { hasFocus = it.hasFocus }
+            .side(cameFrom = FocusDirection.Right, onEnter = focus::enterResults)
+    ) { content() }
+}
+
+/** The keyboard or the results. [onEnter] picks what to focus when focus comes from the other one. */
+private fun Modifier.side(cameFrom: FocusDirection, onEnter: () -> Unit) = this
+    .focusProperties { this.onEnter = { if (requestedFocusDirection == cameFrom) onEnter() } }
+    .focusGroup()
+
+/** What holding OK on a cover offers. Open while [cover] isn't null. */
+@Composable
+private fun CoverPanel(cover: HeldCover?, favorites: Set<String>, actions: SearchActions, onDismiss: () -> Unit) {
+    val item = cover?.result?.item
+    val isFavorite = item?.url in favorites
+    TvPanel(
+        visible = item != null,
+        title = item?.title.orEmpty(),
+        subtitle = cover?.result?.source,
+        items = if (item == null) emptyList() else listOf(
+            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
+                cover.handoff.handOff()
+                actions.open(item)
+            },
+            TvPanelItem(
+                key = "favorite",
+                title = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                icon = if (isFavorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
+            ) { actions.setFavorite(item, !isFavorite) },
+        ),
+        onDismiss = onDismiss,
+    )
+}
+
+/** What holding OK on a recent search offers. Open while [recent] isn't null. */
+@Composable
+private fun RecentPanel(recent: HistoryItem?, actions: SearchActions, onDismiss: () -> Unit) = TvPanel(
+    visible = recent != null,
+    title = recent?.searchText.orEmpty(),
+    subtitle = null,
+    items = if (recent == null) emptyList() else listOf(
+        TvPanelItem("remove", "Remove", icon = Icons.Default.Close) { actions.removeRecent(recent) },
+    ),
+    onDismiss = onDismiss,
+)

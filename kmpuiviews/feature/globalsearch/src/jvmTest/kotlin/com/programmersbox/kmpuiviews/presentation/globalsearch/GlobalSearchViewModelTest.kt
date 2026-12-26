@@ -176,6 +176,21 @@ class GlobalSearchViewModelTest {
     }
 
     @Test
+    fun `addToRecent saves the trimmed text without searching it`() = runTest {
+        install("Moon")
+        val vm = viewModel()
+
+        onMain {
+            vm.addToRecent(" ")
+            vm.addToRecent(" moon ")
+        }
+
+        assertEquals(listOf("moon"), history.getAllHistory().first { it.isNotEmpty() }.map { it.searchText })
+        assertEquals("", vm.searchText.text.toString())
+        assertEquals(null, vm.session.lastQuery)
+    }
+
+    @Test
     fun `clearing the field shows the start and stopEditing brings the results back`() = runTest {
         install("Moon")
         val vm = viewModel(title = "moon")

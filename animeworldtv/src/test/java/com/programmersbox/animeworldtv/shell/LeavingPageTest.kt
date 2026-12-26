@@ -48,7 +48,7 @@ class LeavingPageTest {
 
     private fun chooseLoadingExtensions() {
         shell.covers["extensions"] = 0
-        compose.press(Key.DirectionDown, times = 2)
+        compose.press(Key.DirectionDown, times = 3)
         pressOkAndStopHalfway(leaving = "home")
         assertExtensionsIconFocused()
     }

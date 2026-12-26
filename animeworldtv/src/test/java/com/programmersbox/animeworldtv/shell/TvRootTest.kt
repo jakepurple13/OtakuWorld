@@ -39,6 +39,7 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.PlatformDataStoreHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.BlurHashDao
@@ -68,6 +69,7 @@ import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.TldrCache
+import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
@@ -370,19 +372,28 @@ class TvRootTest {
             )
         }
         single<BlurHashDao> { unused() }
-        single<HistoryDao> { unused() }
+        single<HistoryDao> { proxy { if (it == "getAllHistory") flowOf(emptyList<Any>()) else Unit } }
+        single { favorites }
+        single { PlatformDataStoreHandling() }
+        viewModel {
+            GlobalSearchViewModel(it.get(), sources, get(), favorites, proxy { }, settings, connected = flowOf(true))
+        }
     }
 
     private inline fun <reified T> unused() = proxy<T> { error(it) }
 
     private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) =
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, _ -> answer(method.name) } as T
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { self, method, args ->
+            // Compose compares what it remembers
+            if (method.name == "equals") self === args[0] else answer(method.name)
+        } as T
 
     private val itemDao = proxy<ItemDao> {
         when (it) {
             "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow" -> flowOf(emptyList<Any>())
             "getIncognitoSourceByName" -> emptyFlow<Any>()
             "getIncognitoSourceSync" -> null
+            "doesIncognitoSourceExistSync" -> false
             "containsItem" -> flowOf(false)
             "getAllChapters", "favoriteMoodRows", "listMoodsFlow" -> flowOf(emptyList<Any>())
             "getDbModel", "moodsFlow" -> flowOf(null)
@@ -414,8 +425,14 @@ class TvRootTest {
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("a"))
+        assertEquals(listOf(TvHome, Screen.GlobalSearchScreen()), actions.backStack.toList())
+
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Hoshi 0"))
-        assertEquals(listOf(TvHome, Screen.RecentScreen), actions.backStack.toList())
+        assertEquals(listOf(TvHome, Screen.GlobalSearchScreen(), Screen.RecentScreen), actions.backStack.toList())
         compose.onNodeWithText("All").assertExists()
 
         compose.press(Key.DirectionLeft)
@@ -427,6 +444,47 @@ class TvRootTest {
         compose.pressBack()
         waitFor(isFocused() and hasText("Hoshi 0"))
         assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun a_search_from_browse_opens_a_title_and_back_returns_through_it() {
+        show()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 3)
+        compose.onNode(isFocused() and hasText("Search")).assertExists()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("a"))
+        assertEquals(listOf(TvHome, Screen.RecentScreen, Screen.GlobalSearchScreen()), actions.backStack.toList())
+
+        // A real keyboard
+        compose.press(Key.H)
+        compose.press(Key.O)
+        compose.mainClock.advanceTimeBy(600)
+        waitFor(hasText("Hoshi result"))
+        compose.press(Key.DirectionRight, times = 6)
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { actions.backStack.last() is Screen.DetailsScreen.Details }
+        assertEquals(OpenedFrom.SEARCH, (actions.backStack.last() as Screen.DetailsScreen.Details).from)
+        compose.pressBack()
+        waitFor(hasText("Hoshi result"))
+
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Search"))
+        assertEquals(listOf(TvHome, Screen.RecentScreen), actions.backStack.toList())
+    }
+
+    @Test
+    fun the_search_chip_goes_back_to_a_search_that_is_open() {
+        actions.homeScreenNavigate(TvDestination.Search.key)
+        show()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 3)
+
+        compose.press(Key.DirectionCenter)
+
+        // Never twice on the stack
+        assertEquals(listOf(TvHome, Screen.GlobalSearchScreen()), actions.backStack.toList())
+        waitFor(isFocused() and hasText("a"))
     }
 
     @Test

@@ -86,6 +86,7 @@ class SharedCoverTest {
             chooseSource = {},
             chooseList = {},
             loadMore = {},
+            search = {},
             reset = {},
             getExtensions = {},
         )

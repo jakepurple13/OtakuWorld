@@ -271,6 +271,25 @@ fun TvChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
     }
 }
 
+/** A key of an on-screen keyboard. For one with an [icon], describe it with `Modifier.semantics`. It is as wide as [modifier] says. */
+@Composable
+fun TvKey(onClick: () -> Unit, modifier: Modifier = Modifier, text: String? = null, icon: ImageVector? = null) {
+    FocusSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = Color.White.copy(alpha = .1f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        focusedScale = 1.12f,
+        minHeight = 38.dp,
+        padding = PaddingValues(),
+        spacing = 0.dp,
+        modifier = modifier,
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        if (text != null) Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
+    }
+}
+
 /** One full-width line of a list. [onHold] runs when OK is held. */
 @Composable
 fun TvRow(

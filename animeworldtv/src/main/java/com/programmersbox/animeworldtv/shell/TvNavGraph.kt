@@ -13,6 +13,7 @@ import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
 import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.PlayerScreen
+import com.programmersbox.animeworldtv.search.SearchScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvMessage
@@ -33,6 +34,7 @@ import org.koin.dsl.navigation3.navigation
 @OptIn(KoinExperimentalAPI::class)
 fun tvNavGraph(): Module = module {
     navigation<TvHome> { HomeScreen() }
+    navigation<Screen.GlobalSearchScreen> { SearchScreen(koinViewModel { parametersOf(it) }) }
     navigation<Screen.RecentScreen> { BrowseScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {

@@ -39,6 +39,7 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -62,6 +63,7 @@ import com.programmersbox.kmpuiviews.domain.SearchLanguages
 import com.programmersbox.kmpuiviews.presentation.recent.BrowseList
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.languageDisplayName
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
@@ -80,6 +82,7 @@ private val GridWidth = TvSizes.CoverWidth * COLUMNS + ColumnGap * (COLUMNS - 1)
 private const val SOURCE = "source"
 private const val RECENT = "recent"
 private const val SECOND = "second"
+private const val SEARCH = "search"
 private const val RETRY = "retry"
 private const val EXTENSIONS = "extensions"
 
@@ -112,6 +115,7 @@ class BrowseActions(
     val chooseSource: (KmpApiService) -> Unit,
     val chooseList: (BrowseList) -> Unit,
     val loadMore: () -> Unit,
+    val search: () -> Unit,
     val reset: () -> Unit,
     val getExtensions: () -> Unit,
 )
@@ -121,9 +125,10 @@ class BrowseActions(
 fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
     val dataStoreHandling = koinInject<DataStoreHandling>()
     val navActions = LocalNavActions.current
+    val backStack = LocalNav3Actions.current?.backStack.orEmpty()
     val scope = rememberCoroutineScope()
     val favorites by remember(viewModel) { derivedStateOf { viewModel.favoriteList.mapTo(mutableSetOf()) { it.url } } }
-    val actions = remember(viewModel, navActions, dataStoreHandling) {
+    val actions = remember(viewModel, navActions, backStack, dataStoreHandling) {
         BrowseActions(
             open = {
                 val from = if (viewModel.visibleList == BrowseList.Recent) OpenedFrom.RECENT else OpenedFrom.ALL
@@ -137,6 +142,11 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             chooseSource = { scope.launch { dataStoreHandling.currentService.set(it.serviceName) } },
             chooseList = viewModel::selectList,
             loadMore = { viewModel.feed.loadMore() },
+            search = {
+                val search = TvDestination.Search.key
+                // A page may be on the stack only once
+                if (search in backStack) navActions.popBackStack(search, inclusive = false) else navActions.globalSearch()
+            },
             reset = { viewModel.feed.reset() },
             getExtensions = navActions::extensionList,
         )
@@ -212,6 +222,12 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
                             modifier = Modifier.focusMemory(memory, SECOND),
                         )
                     }
+                    TvChip(
+                        text = "Search",
+                        selected = false,
+                        onClick = actions.search,
+                        modifier = Modifier.focusMemory(memory, SEARCH),
+                    )
                 }
             }
             when (body) {
@@ -263,6 +279,7 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
                     add(RECENT)
                     add(SECOND)
                 }
+                if (body != Body.NoSources) add(SEARCH)
                 when (body) {
                     Body.Covers -> covers.mapTo(this, ::coverKey)
                     Body.NoSources -> add(EXTENSIONS)

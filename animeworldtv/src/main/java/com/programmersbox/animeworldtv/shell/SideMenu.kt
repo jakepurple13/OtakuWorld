@@ -26,6 +26,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
@@ -75,6 +76,7 @@ private val MenuEasing = CubicBezierEasing(.2f, 0f, 0f, 1f)
 /** What the side menu lists, in its order. Each [key] needs an entry in [tvNavGraph]. */
 enum class TvDestination(val key: NavKey, val label: String, val icon: ImageVector) {
     Home(TvHome, "Home", Icons.Default.Home),
+    Search(Screen.GlobalSearchScreen(), "Search", Icons.Default.Search),
     Browse(Screen.RecentScreen, "Browse", Icons.Default.Explore),
     Extensions(Screen.ExtensionListScreen, "Extensions", Icons.Default.Extension),
 }

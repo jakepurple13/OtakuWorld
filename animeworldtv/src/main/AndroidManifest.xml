@@ -16,6 +16,13 @@
         android:name="android.software.leanback"
         android:required="true" />
 
+    <!-- Search listens through another app, which has the microphone permission itself -->
+    <queries>
+        <intent>
+            <action android:name="android.speech.action.RECOGNIZE_SPEECH" />
+        </intent>
+    </queries>
+
     <application
         android:name=".AnimeWorldTV"
         android:allowBackup="true"
