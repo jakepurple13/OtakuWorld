@@ -9,6 +9,7 @@ import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -34,6 +35,7 @@ val tvAppModule = module {
     singleOf(::GenericAnimeTv) { bindsGenericInfo() }
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
+    singleOf(::WatchLog)
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
     singleOf(::Backup)
@@ -46,6 +48,7 @@ val tvAppModule = module {
 
 class GenericAnimeTv(
     private val storageHolder: StorageHolder,
+    private val watchLog: WatchLog,
     appConfig: AppConfig,
 ) : GenericSharedAnime(appConfig = appConfig), GenericInfo {
 
@@ -65,6 +68,7 @@ class GenericAnimeTv(
     ) {
         storageHolder.hold(storage, model, infoModel)
         navController.navigate(episodeVideoScreen(storage, model, infoModel, seedColor))
+        watchLog.onEpisodeStarted(infoModel)
     }
 
     // The TV has no downloads yet

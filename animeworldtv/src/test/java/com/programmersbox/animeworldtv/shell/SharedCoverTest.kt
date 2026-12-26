@@ -15,6 +15,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.browse.BrowseActions
 import com.programmersbox.animeworldtv.browse.BrowseContent
 import com.programmersbox.animeworldtv.browse.BrowseUi
@@ -102,7 +103,7 @@ class SharedCoverTest {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
         }) }
-        compose.setContent { KoinIsolatedContext(koin) { TvTheme { TvShell(actions, pages) } } }
+        compose.setContent { KoinIsolatedContext(koin) { TvTheme { TvShell(actions, EpisodeLoader(), pages) } } }
     }
 
     private fun control(text: String) = compose.onNode(hasText(text) and hasClickAction())

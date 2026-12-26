@@ -39,6 +39,10 @@ import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.tv.material3.MaterialTheme
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.player.LoadingHost
+import com.programmersbox.animeworldtv.player.rememberLoadingHostState
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -86,6 +90,7 @@ fun tvBackAction(stackSize: Int, atHome: Boolean, menuOpen: Boolean): TvBackActi
 @Composable
 fun TvRoot() {
     val actions = koinInject<Navigation3Actions>()
+    val episodeLoader = koinInject<GenericAnimeTv>().episodeLoader
     val window = LocalWindowInfo.current.containerDpSize
     KmpLocalCompositionSetup(actions) {
         CompositionLocalProvider(
@@ -96,7 +101,7 @@ fun TvRoot() {
         ) {
             val entryProvider = koinEntryProvider<NavKey>()
             TvTheme {
-                TvShell(actions) { key ->
+                TvShell(actions, episodeLoader) { key ->
                     // Shared code can open pages that only the other apps have
                     try {
                         entryProvider(key)
@@ -109,10 +114,11 @@ fun TvRoot() {
     }
 }
 
-/** The pages of [actions], with the side menu and the banners over them. */
+/** The pages of [actions], with the side menu, what [episodeLoader] is doing and the banners over them. */
 @Composable
-internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> NavEntry<NavKey>) {
+internal fun TvShell(actions: Navigation3Actions, episodeLoader: EpisodeLoader, entryProvider: (NavKey) -> NavEntry<NavKey>) {
     val menu = rememberSideMenuState()
+    val loading = rememberLoadingHostState(episodeLoader) { actions.backStack.last() }
     val backStack = actions.backStack
     val page = backStack.last()
 
@@ -161,7 +167,10 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
                     entryDecorators = listOf(
                         rememberSaveableStateHolderNavEntryDecorator(),
                         rememberViewModelStoreNavEntryDecorator(),
-                        rememberLeavingPageDecorator { entryProvider(backStack.last()).contentKey },
+                        rememberLeavingPageDecorator {
+                            // While an episode loads, that is on top of every page
+                            if (loading.coversPages) null else entryProvider(backStack.last()).contentKey
+                        },
                     ),
                     entryProvider = entryProvider,
                     transitionSpec = { pageTransform() },
@@ -178,6 +187,7 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
             visible = FULL_SCREEN !in remember(page, entryProvider) { entryProvider(page).metadata },
             onChoose = ::choose,
         )
+        LoadingHost(loading)
         TvBanners()
     }
 }
@@ -187,7 +197,7 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
  * keeps focus until the new page has something to focus.
  */
 @Composable
-private fun rememberLeavingPageDecorator(topContentKey: () -> Any): NavEntryDecorator<NavKey> {
+private fun rememberLeavingPageDecorator(topContentKey: () -> Any?): NavEntryDecorator<NavKey> {
     val currentTopContentKey by rememberUpdatedState(topContentKey)
     return remember {
         NavEntryDecorator { entry ->

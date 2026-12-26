@@ -245,7 +245,7 @@ private class PanelContent(
 
 /** [value], or the last one from while [current] was true. */
 @Composable
-private fun <T> rememberWhile(current: Boolean, value: T): T {
+internal fun <T> rememberWhile(current: Boolean, value: T): T {
     val held = remember { arrayOf<Any?>(value) }
     if (current) held[0] = value
     @Suppress("UNCHECKED_CAST")

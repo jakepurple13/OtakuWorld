@@ -20,6 +20,7 @@ import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.datastore.DataStoreHandling
@@ -27,6 +28,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.BlurHashDao
+import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpextensionloader.SourceLoader
@@ -87,6 +89,7 @@ import org.junit.runner.RunWith
 import org.koin.compose.KoinIsolatedContext
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.bind
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
@@ -98,6 +101,7 @@ import java.net.InetSocketAddress
 import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
+import java.util.concurrent.CopyOnWriteArrayList
 import java.net.Proxy as NetworkProxy
 
 /** The real root with the real navigation graph. */
@@ -190,6 +194,10 @@ class TvRootTest {
         )
     }
 
+    private val watched = CopyOnWriteArrayList<String>()
+    private val historyDao = proxy<HistoryDao> { watched += it }
+    private val heatMapDao = proxy<HeatMapDao> { watched += it }
+
     private val noAi: AiText by lazy { proxy { if (it.startsWith("availab")) flowOf(null) else null } }
 
     private val surroundings = module {
@@ -214,7 +222,13 @@ class TvRootTest {
             )
         }
         single { SharedCoverBitmaps() }
-        single<KmpGenericInfo> { GenericAnimeTv(StorageHolder(), AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true)) }
+        single {
+            GenericAnimeTv(
+                storageHolder = StorageHolder(),
+                watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
+                appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
+            )
+        } bind KmpGenericInfo::class
         viewModel { parameters ->
             DetailsViewModel(
                 details = parameters.get(),
@@ -269,6 +283,7 @@ class TvRootTest {
         when (it) {
             "getSourceOrder", "getAllFavorites" -> flowOf(emptyList<Any>())
             "getIncognitoSourceByName" -> emptyFlow<Any>()
+            "getIncognitoSourceSync" -> null
             "containsItem" -> flowOf(false)
             "getAllChapters", "favoriteMoodRows", "listMoodsFlow" -> flowOf(emptyList<Any>())
             "getDbModel", "moodsFlow" -> flowOf(null)
@@ -351,6 +366,9 @@ class TvRootTest {
 
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Go back"))
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.waitUntil(5_000) { watched.size == 3 }
+        assertEquals(listOf("insertRecentlyViewed", "removeOldData", "upsertHeatMap"), watched)
         assertEquals("https://Hoshi.example/1/3", (actions.backStack.last() as VideoScreen).episodeUrl)
 
         compose.pressBack()

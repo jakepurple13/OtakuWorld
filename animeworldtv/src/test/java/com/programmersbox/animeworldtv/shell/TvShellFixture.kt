@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCoverCard
@@ -83,7 +84,7 @@ class TvShellFixture(private val compose: AndroidComposeTestRule<*, out Componen
     fun show() = compose.setContent {
         KoinIsolatedContext(koin) {
             inputMode = LocalInputModeManager.current
-            TvTheme { TvShell(actions, pages) }
+            TvTheme { TvShell(actions, EpisodeLoader(), pages) }
         }
     }
 
