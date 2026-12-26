@@ -6,6 +6,7 @@ import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -18,9 +19,13 @@ import androidx.startup.AppInitializer
 import androidx.startup.Initializer
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.player.TestPlayer
+import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
+import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.datastore.DataStoreHandling
@@ -222,9 +227,20 @@ class TvRootTest {
             )
         }
         single { SharedCoverBitmaps() }
+        single { StorageHolder() }
+        viewModel {
+            TvPlayerViewModel(
+                videoScreen = it.get(),
+                context = compose.activity.applicationContext,
+                storageHolder = get(),
+                subtitleSettings = InMemorySubtitleSettingsRepository(),
+                downloadReadMarker = idleReadMarker(compose.activity),
+                buildPlayer = { TestPlayer().asExoPlayer() },
+            )
+        }
         single {
             GenericAnimeTv(
-                storageHolder = StorageHolder(),
+                storageHolder = get(),
                 watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
                 notifier = get(),
                 appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
@@ -366,12 +382,15 @@ class TvRootTest {
         compose.onNode(isFocused() and hasText("Part 3")).assertExists()
 
         compose.press(Key.DirectionCenter)
-        waitFor(isFocused() and hasText("Go back"))
+        waitFor(isFocused() and hasContentDescription("Pause"))
         compose.onNodeWithText("Cancel").assertDoesNotExist()
+        compose.onNodeWithText("Hoshi 1").assertExists()
         compose.waitUntil(5_000) { watched.size == 3 }
         assertEquals(listOf("insertRecentlyViewed", "removeOldData", "upsertHeatMap"), watched)
         assertEquals("https://Hoshi.example/1/3", (actions.backStack.last() as VideoScreen).episodeUrl)
 
+        // The first one hides the bars
+        compose.pressBack()
         compose.pressBack()
         compose.onNode(isFocused() and hasText("Part 3")).assertExists()
         compose.pressBack()

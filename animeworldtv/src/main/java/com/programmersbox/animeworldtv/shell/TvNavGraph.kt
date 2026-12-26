@@ -5,9 +5,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
+import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.browse.BrowseScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
+import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvMessage
@@ -16,6 +19,7 @@ import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.module.Module
@@ -30,6 +34,9 @@ fun tvNavGraph(): Module = module {
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
+    }
+    navigation<VideoScreen>(metadata = FullScreenMetadata) {
+        PlayerScreen(it, koinViewModel { parametersOf(it) }, koinInject<GenericAnimeTv>().episodeLoader)
     }
 }
 

@@ -8,6 +8,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.navigation3.runtime.entryProvider
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.animeworldtv.shell.TvDestination
@@ -65,6 +66,7 @@ class TvKoinTest {
                 Screen.DetailsScreen.Details::class,
                 Screen.CustomListScreen.CustomListItem::class,
                 Screen.DictionaryScreen.Form::class,
+                VideoScreen::class,
                 SavedStateHandle::class,
                 // Constructor parameters that the definitions fill by hand in their lambda (verify() only reads constructors)
                 BuildType::class,
@@ -75,6 +77,7 @@ class TvKoinTest {
                 File::class,
                 Flow::class,
                 Function0::class,
+                Function1::class,
                 Function2::class,
                 Function3::class,
                 HttpClientEngine::class,

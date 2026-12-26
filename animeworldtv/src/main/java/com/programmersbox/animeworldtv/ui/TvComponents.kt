@@ -56,7 +56,7 @@ internal val CoverShape = RoundedCornerShape(9.dp)
 
 /** Grows to [focusedScale] with a small overshoot. Read it in a graphics layer, so growing only redraws. */
 @Composable
-private fun focusScale(focused: Boolean, focusedScale: Float): State<Float> = animateFloatAsState(
+internal fun focusScale(focused: Boolean, focusedScale: Float): State<Float> = animateFloatAsState(
     targetValue = if (focused) focusedScale else 1f,
     animationSpec = spring(dampingRatio = .65f, stiffness = 600f),
     label = "focusScale",

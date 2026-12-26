@@ -324,7 +324,7 @@ private fun LoadingButtons(failed: EpisodeLoadStep.Failed?, onDecision: (Episode
 }
 
 @Composable
-private fun ProgressRing() {
+internal fun ProgressRing() {
     val color = MaterialTheme.colorScheme.tertiary
     val turn = rememberInfiniteTransition(label = "ring").animateFloat(
         initialValue = 0f,

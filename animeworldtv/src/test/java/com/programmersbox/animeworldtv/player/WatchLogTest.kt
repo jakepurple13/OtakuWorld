@@ -121,8 +121,8 @@ class WatchLogTest {
     }
 
     /** Runs [during] while the episode loads, then waits until the load is over. */
-    private fun play(source: KmpApiService, during: () -> Unit = {}) = runBlocking {
-        val episode = KmpChapterModel("Part 1", "https://hoshi.example/lantern/1", "", "", source)
+    private fun play(source: KmpApiService, number: Int = 1, during: () -> Unit = {}) = runBlocking {
+        val episode = KmpChapterModel("Part $number", "https://hoshi.example/lantern/$number", "", "", source)
         val show = KmpInfoModel(
             "Lantern Road", "About lanterns", "https://hoshi.example/lantern", "cover", listOf(episode), emptyList(), emptyList(), source,
         )
@@ -155,6 +155,54 @@ class WatchLogTest {
 
         Thread.sleep(200)
         assertEquals(1, written.count { it == "upsertHeatMap" })
+    }
+
+    @Test
+    fun the_same_episode_from_another_server_is_not_another_start() {
+        play(Source(listOf(stream)))
+        waitUntil { "upsertHeatMap" in written }
+        val first = actions.backStack.last()
+        tv.episodeLoader.finishHandoff()
+        waitUntil { tv.episodeLoader.state == null }
+        // The loader's lock is released a moment later
+        waitUntil {
+            play(Source(listOf(stream)))
+            actions.backStack.last() != first
+        }
+
+        Thread.sleep(200)
+        assertEquals(1, written.count { it == "upsertHeatMap" })
+        // A page of its own although the link is the same, or it wouldn't open. The old one is gone.
+        assertTrue(actions.backStack.last() is VideoScreen)
+        assertEquals(2, actions.backStack.size)
+    }
+
+    @Test
+    fun another_episode_from_the_player_takes_its_place_and_counts() {
+        play(Source(listOf(stream)))
+        waitUntil { "upsertHeatMap" in written }
+        tv.episodeLoader.finishHandoff()
+        waitUntil {
+            play(Source(listOf(stream)), number = 2)
+            (actions.backStack.last() as VideoScreen).episodeName == "Part 2"
+        }
+
+        waitUntil { written.count { it == "upsertHeatMap" } == 2 }
+        assertEquals(2, actions.backStack.size)
+    }
+
+    @Test
+    fun the_same_episode_opened_again_later_counts_again() {
+        play(Source(listOf(stream)))
+        waitUntil { "upsertHeatMap" in written }
+        tv.episodeLoader.finishHandoff()
+        actions.popBackStack()
+        waitUntil {
+            play(Source(listOf(stream)))
+            actions.backStack.size == 2
+        }
+
+        waitUntil { written.count { it == "upsertHeatMap" } == 2 }
     }
 
     @Test

@@ -1,0 +1,304 @@
+package com.programmersbox.animeworldtv.player
+
+import android.app.Application
+import android.content.Context
+import android.os.Looper
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.lifecycle.ViewModelStore
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.test.core.app.ApplicationProvider
+import com.programmersbox.anime.shared.NowPlaying
+import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.episodeVideoScreen
+import com.programmersbox.anime.shared.hold
+import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
+import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpmodels.KmpSubtitle
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import java.time.Duration
+import java.util.concurrent.Semaphore
+import java.util.concurrent.TimeUnit
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
+class TvPlayerViewModelTest {
+
+    private object Hoshi : KmpApiService {
+        override val baseUrl = "https://hoshi.example"
+        override val serviceName = "hoshi"
+    }
+
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val holder = StorageHolder()
+    private val subtitles = InMemorySubtitleSettingsRepository()
+    private val preferences = MutableSharedFlow<Preferences>(replay = 1)
+    private val watched = Semaphore(0)
+    private val stores = mutableListOf<ViewModelStore>()
+
+    private val episodes = (1..2).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", Hoshi) }
+    private val show = KmpInfoModel("Lantern Road", "", "https://hoshi.example/lantern", "", episodes, emptyList(), emptyList(), Hoshi)
+
+    @Before
+    fun loadPreferences() {
+        preferences.tryEmit(emptyPreferences())
+        otakuDataStore = object : DataStore<Preferences> {
+            override val data = preferences
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
+        }
+    }
+
+    @After
+    fun clear() = stores.forEach { it.clear() }
+
+    /** Opens the player for an episode, as playOrCast does. Clearing the store closes it. */
+    private inner class Opened(
+        episode: KmpChapterModel = episodes[0],
+        val storage: KmpStorage = KmpStorage(link = "https://cdn.example/${episode.name}.mp4"),
+        val player: TestPlayer = TestPlayer(),
+    ) {
+        val store = ViewModelStore().also { stores += it }
+        val viewModel: TvPlayerViewModel
+
+        init {
+            holder.hold(storage, episode, show)
+            viewModel = TvPlayerViewModel(
+                videoScreen = episodeVideoScreen(storage, episode, show, null),
+                context = context,
+                storageHolder = holder,
+                subtitleSettings = subtitles,
+                downloadReadMarker = idleReadMarker(context) { watched.release() },
+                buildPlayer = { player.asExoPlayer() },
+            )
+            store.put("player", viewModel)
+            idle()
+        }
+    }
+
+    private fun idle() = shadowOf(Looper.getMainLooper()).idle()
+    private fun saved(episode: KmpChapterModel = episodes[0]) = context.streamPositions().getLong(episode.url, -1)
+
+    private fun saveBefore(positionMs: Long) =
+        context.streamPositions().edit().putLong(episodes[0].url, positionMs).commit()
+
+    @Test
+    fun closing_the_old_player_keeps_the_new_episode() {
+        val a = Opened(episodes[0])
+        val b = Opened(episodes[1])
+
+        a.store.clear()
+
+        assertSame(b.storage, holder.storageModel)
+        assertEquals(NowPlaying(show, episodes[1]), holder.nowPlaying)
+        assertEquals(1, a.player.calls.count { it == "release" })
+        assertEquals(0, b.player.calls.count { it == "release" })
+    }
+
+    @Test
+    fun closing_the_old_server_keeps_the_new_one_of_the_same_episode() {
+        val a = Opened()
+        // Equal, as when the source answers with the same link again
+        val b = Opened(storage = a.storage.copy())
+
+        a.store.clear()
+
+        assertSame(b.storage, holder.storageModel)
+        assertEquals("Lantern Road", holder.showTitle)
+    }
+
+    @Test
+    fun closing_the_last_player_clears_the_holder() {
+        val a = Opened()
+        assertEquals(NowPlaying(show, episodes[0]), a.viewModel.nowPlaying)
+
+        a.store.clear()
+
+        assertNull(holder.storageModel)
+        assertNull(holder.nowPlaying)
+        assertNull(holder.showTitle)
+        assertNull(holder.showUrl)
+        assertNull(holder.posterUrl)
+    }
+
+    @Test
+    fun prepareToSwitch_saves_the_position_first() {
+        val a = Opened()
+        a.player.positionMs = 90_000
+        a.player.calls.clear()
+
+        a.viewModel.prepareToSwitch()
+
+        assertEquals(90_000L, saved())
+        assertEquals(listOf("pause", "stop"), a.player.calls)
+        // The next load reads it
+        assertEquals(listOf(90_000L), Opened().player.seeks)
+    }
+
+    @Test
+    fun closing_saves_and_then_releases_once() {
+        val a = Opened()
+        a.player.positionMs = 90_000
+        var savedAtRelease = -1L
+        a.player.onRelease = { savedAtRelease = saved() }
+
+        a.viewModel.close()
+        assertNull(a.viewModel.session.player)
+        a.viewModel.close()
+        a.store.clear()
+
+        assertEquals(90_000L, savedAtRelease)
+        assertEquals(1, a.player.calls.count { it == "release" })
+    }
+
+    @Test
+    fun a_finished_episode_starts_from_the_beginning_next_time() {
+        val a = Opened()
+        a.player.positionMs = 600_000
+        a.player.changeTo(Player.STATE_ENDED)
+
+        a.viewModel.close()
+
+        assertEquals(0L, saved())
+        assertEquals(emptyList<Long>(), Opened().player.seeks)
+    }
+
+    @Test
+    fun a_live_stream_has_no_position_to_come_back_to() {
+        val a = Opened(player = TestPlayer(live = true))
+        a.player.positionMs = 90_000
+
+        a.viewModel.close()
+
+        assertEquals(0L, saved())
+    }
+
+    /** Plays near the end for a while. What to mark is read in the background, so it can take more than one turn. */
+    private fun isWatchedAt95Percent(player: TestPlayer): Boolean {
+        Opened(player = player)
+        Thread.sleep(200)
+        player.positionMs = 570_000
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        return watched.tryAcquire(500, TimeUnit.MILLISECONDS)
+    }
+
+    @Test
+    fun an_episode_is_watched_near_its_end() = assertTrue(isWatchedAt95Percent(TestPlayer()))
+
+    @Test
+    fun a_live_stream_is_never_watched() = assertFalse(isWatchedAt95Percent(TestPlayer(live = true)))
+
+    @Test
+    fun pausing_saves_the_position() {
+        val a = Opened()
+        a.player.positionMs = 90_000
+
+        a.viewModel.session.player!!.pause()
+        idle()
+
+        assertEquals(90_000L, saved())
+    }
+
+    @Test
+    fun the_background_pauses_and_saves() {
+        val a = Opened()
+        a.player.positionMs = 90_000
+
+        a.viewModel.pause()
+
+        assertEquals(false, a.viewModel.session.player!!.playWhenReady)
+        assertEquals(90_000L, saved())
+        assertEquals(0, a.player.calls.count { it == "release" })
+    }
+
+    @Test
+    fun a_player_that_is_ready_in_the_background_does_not_start() {
+        preferences.resetReplayCache()
+        val a = Opened()
+        assertNull(a.viewModel.session.player)
+
+        a.viewModel.pause()
+        preferences.tryEmit(emptyPreferences())
+        idle()
+
+        assertEquals(false, a.viewModel.session.player!!.playWhenReady)
+    }
+
+    @Test
+    fun closing_before_the_player_is_there_never_builds_it() {
+        saveBefore(90_000)
+        preferences.resetReplayCache()
+        val a = Opened()
+
+        a.viewModel.close()
+        preferences.tryEmit(emptyPreferences())
+        idle()
+
+        assertEquals(emptyList<String>(), a.player.calls)
+        assertEquals(90_000L, saved())
+    }
+
+    @Test
+    fun starts_where_it_was_left() {
+        saveBefore(90_000)
+
+        val a = Opened()
+
+        assertEquals(listOf(90_000L), a.player.seeks)
+        assertEquals(true, a.viewModel.session.player!!.playWhenReady)
+        assertTrue("prepare" in a.player.calls)
+    }
+
+    private val withSubtitles = KmpStorage(
+        link = "https://cdn.example/1.mp4",
+        subtitles = listOf("Spanish", "English").map { KmpSubtitle("https://cdn.example/$it.vtt", it) },
+    )
+
+    @Test
+    fun the_default_subtitle_is_preferred() {
+        val tracks = Opened(storage = withSubtitles).viewModel.session.player!!.trackSelectionParameters
+
+        assertEquals(1, tracks.preferredTextLanguages.size)
+        assertTrue(C.TRACK_TYPE_TEXT !in tracks.disabledTrackTypes)
+    }
+
+    @Test
+    fun subtitles_stay_off_when_they_are_not_turned_on_by_default() {
+        runBlocking { subtitles.update { it.copy(autoEnable = false) } }
+
+        val tracks = Opened(storage = withSubtitles).viewModel.session.player!!.trackSelectionParameters
+
+        assertTrue(C.TRACK_TYPE_TEXT in tracks.disabledTrackTypes)
+    }
+
+    @Test
+    fun the_real_player_is_set_up_for_video() {
+        val player = buildExoPlayer(context)
+
+        assertEquals(C.AUDIO_CONTENT_TYPE_MOVIE, player.audioAttributes.contentType)
+        assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
+        player.release()
+    }
+}

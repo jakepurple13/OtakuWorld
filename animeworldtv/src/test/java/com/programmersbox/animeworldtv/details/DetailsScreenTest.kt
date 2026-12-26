@@ -537,6 +537,22 @@ class DetailsScreenTest {
     }
 
     @Test
+    fun coming_back_from_the_last_row_of_a_range_shows_the_next_range() {
+        start(DetailsUi(item, show(50), watched = watched(1..23)))
+        goToTheEpisodes()
+        assertFocused("Part 24")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("play Part 24"), calls)
+
+        comeBack(ui.copy(watched = watched(1..24)))
+
+        // The row that opened the player isn't in this range
+        assertFocused("Play episode 25")
+        control("25–48").assertIsSelected()
+        control("Part 25").assertIsDisplayed()
+    }
+
+    @Test
     fun coming_back_shows_the_next_episode_in_the_same_range() {
         start(DetailsUi(item, show(50), watched = watched(1..9)))
         // Scrolls the episode to resume away

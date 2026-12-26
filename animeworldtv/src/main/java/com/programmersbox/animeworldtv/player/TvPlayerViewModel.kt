@@ -1,0 +1,163 @@
+package com.programmersbox.animeworldtv.player
+
+import android.content.Context
+import androidx.annotation.OptIn
+import androidx.compose.runtime.snapshotFlow
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import androidx.media3.common.AudioAttributes
+import androidx.media3.common.C
+import androidx.media3.common.Player
+import androidx.media3.common.Tracks
+import androidx.media3.common.util.UnstableApi
+import androidx.media3.exoplayer.ExoPlayer
+import com.programmersbox.anime.shared.NowPlaying
+import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlaybackSession
+import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+
+private const val PROGRESS_MILLIS = 500L
+
+/** The phone's setting. The phone's code for it can't be used from here. */
+private val IGNORE_SSL = booleanPreferencesKey("ignore_ssl")
+
+/**
+ * Plays one episode and remembers where it was left.
+ *
+ * @param context the application's, because this outlives the activity
+ */
+class TvPlayerViewModel(
+    videoScreen: VideoScreen,
+    private val context: Context,
+    private val storageHolder: StorageHolder,
+    subtitleSettings: SubtitleSettingsRepository,
+    downloadReadMarker: DownloadReadMarker,
+    private val buildPlayer: (Context) -> ExoPlayer = ::buildExoPlayer,
+) : ViewModel() {
+
+    // By the time this closes, the holder may already have the next episode, or this one from another server
+    private val storage = storageHolder.storageModel
+
+    /** The show and episode that play. Null when the player was opened with only a link. */
+    val nowPlaying: NowPlaying? = storageHolder.nowPlaying
+
+    /** Its player is null until the settings are read, and after [close]. */
+    val session = PlaybackSession(videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope)
+
+    /** Whether the player starts by itself when it is ready. */
+    private var autoPlay = true
+
+    private val listener = object : Player.Listener {
+        override fun onTracksChanged(tracks: Tracks) = session.updateTextTracks(tracks)
+
+        // Also when another app takes the sound
+        override fun onIsPlayingChanged(isPlaying: Boolean) {
+            if (!isPlaying) session.player?.let(::savePosition)
+        }
+    }
+
+    private val playing = viewModelScope.launch {
+        val ignoreSsl = otakuDataStore.data.first()[IGNORE_SSL] ?: true
+        // The source needs the default subtitle, which comes with it
+        snapshotFlow { session.initialSubtitleStyle }.filterNotNull().first()
+        val player = start(ignoreSsl)
+        while (true) {
+            delay(PROGRESS_MILLIS)
+            reportProgress(player)
+        }
+    }
+
+    @OptIn(UnstableApi::class)
+    private fun start(ignoreSsl: Boolean): ExoPlayer {
+        val source = session.mediaSource(ignoreSsl)
+        val player = buildPlayer(context)
+        player.addListener(listener)
+        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+            .apply {
+                session.defaultSubtitle?.let { setPreferredTextLanguage(session.subtitles[it].lang) }
+                if (session.initialSubtitleStyle?.autoEnable == false) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
+            }
+            .build()
+        player.setMediaSource(source)
+        // Without a position a live stream starts at what is on now
+        session.loadPosition().takeIf { it > 0 }?.let(player::seekTo)
+        player.playWhenReady = autoPlay
+        player.prepare()
+        session.player = player
+        return player
+    }
+
+    /** For when nothing on screen can control it anymore. It stays paused after that. */
+    fun pause() {
+        autoPlay = false
+        session.player?.let {
+            it.pause()
+            savePosition(it)
+        }
+    }
+
+    /**
+     * Saves the position and stops playback. Call before loading another episode or server.
+     *
+     * The old player stays until its page is gone, so this also frees its decoder: a TV may have only one. If the load is
+     * cancelled, playing again continues from the same position.
+     */
+    fun prepareToSwitch() {
+        pause()
+        session.player?.let {
+            reportProgress(it)
+            it.stop()
+        }
+    }
+
+    /** Saves the position and ends playback for good. Call it before going back, because Details shows the position. */
+    fun close() {
+        playing.cancel()
+        if (storageHolder.storageModel === storage) {
+            storageHolder.storageModel = null
+            storageHolder.showTitle = null
+            storageHolder.posterUrl = null
+            storageHolder.showUrl = null
+            storageHolder.nowPlaying = null
+        }
+        val player = session.player ?: return
+        reportProgress(player)
+        savePosition(player)
+        session.player = null
+        player.removeListener(listener)
+        player.release()
+    }
+
+    override fun onCleared() = close()
+
+    // A live stream is always near the end of what it has so far, which would count as watched
+    private fun reportProgress(player: Player) {
+        if (!player.isCurrentMediaItemLive) session.onPlaybackProgress(player.currentPosition, player.duration)
+    }
+
+    /** What is over, or live, starts from the beginning next time. */
+    private fun savePosition(player: Player) {
+        val startsOver = player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive
+        session.savePosition(if (startsOver) 0 else player.currentPosition)
+    }
+}
+
+/** The phone's player without its upscaling. */
+internal fun buildExoPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(context)
+    .setHandleAudioBecomingNoisy(true)
+    .setAudioAttributes(
+        AudioAttributes.Builder()
+            .setUsage(C.USAGE_MEDIA)
+            .setContentType(C.AUDIO_CONTENT_TYPE_MOVIE)
+            .build(),
+        /* handleAudioFocus = */ true,
+    )
+    .build()

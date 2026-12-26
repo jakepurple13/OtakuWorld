@@ -9,6 +9,7 @@ import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
@@ -30,6 +31,7 @@ import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
 import org.koin.core.module.dsl.singleOf
+import org.koin.core.module.dsl.viewModel
 import org.koin.dsl.module
 
 val tvAppModule = module {
@@ -37,6 +39,7 @@ val tvAppModule = module {
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
     singleOf(::WatchLog)
+    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get()) }
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
     singleOf(::Backup)
@@ -53,6 +56,8 @@ class GenericAnimeTv(
     private val notifier: InAppNotifier,
     appConfig: AppConfig,
 ) : GenericSharedAnime(appConfig = appConfig), GenericInfo {
+
+    private var reloads = 0
 
     override val deepLinkUri: String get() = "animeworldtv://"
 
@@ -83,9 +88,18 @@ class GenericAnimeTv(
         infoModel: KmpInfoModel,
         seedColor: Int?,
     ) {
+        val screen = episodeVideoScreen(storage, model, infoModel, seedColor)
+        val playerIsOpen = navController.isOnTop(screen)
+        val playing = storageHolder.nowPlaying?.takeIf { playerIsOpen }
+        val isReload = playing?.episode?.url == model.url && playing.show.url == infoModel.url
         storageHolder.hold(storage, model, infoModel)
-        navController.navigate(episodeVideoScreen(storage, model, infoModel, seedColor))
-        watchLog.onEpisodeStarted(infoModel)
+        // One player at a time, however many episodes are chosen in it
+        if (playerIsOpen) navController.popBackStack()
+        // The source may answer with the link that already plays, and an equal page would not open again. The TV's player
+        // has no use for the color, so that tells them apart.
+        navController.navigate(if (isReload) screen.copy(seedColor = ++reloads) else screen)
+        // The same episode from another server was counted already
+        if (!isReload) watchLog.onEpisodeStarted(infoModel)
     }
 
     // The TV has no downloads yet
