@@ -196,7 +196,7 @@ abstract class GenericSharedAnime(
 }
 
 /** Grid keys for [urls]: the url itself, so keys don't shift on insert; only repeats get a count so they stay unique. */
-internal fun gridItemKeys(urls: List<String>): List<String> {
+fun gridItemKeys(urls: List<String>): List<String> {
     val seen = mutableMapOf<String, Int>()
     return urls.map { url ->
         val count = seen[url] ?: 0
