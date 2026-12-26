@@ -6,6 +6,7 @@ import androidx.compose.ui.input.InputMode
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertTextContains
+import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -14,6 +15,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.requestFocus
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.kmpuiviews.presentation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -137,6 +139,22 @@ class SideMenuTest {
     }
 
     @Test
+    fun the_menu_goes_there_and_back_again() {
+        shell.show()
+        repeat(2) {
+            compose.press(Key.DirectionLeft)
+            compose.press(Key.DirectionDown)
+            compose.press(Key.DirectionCenter)
+            shell.assertFocused("extensions 0")
+
+            compose.press(Key.DirectionLeft)
+            compose.press(Key.DirectionUp)
+            compose.press(Key.DirectionCenter)
+            shell.assertFocused("browse 0")
+        }
+    }
+
+    @Test
     fun ok_on_the_current_destination_only_closes_the_menu() {
         shell.show()
         compose.press(Key.DirectionLeft)
@@ -173,6 +191,12 @@ class SideMenuTest {
         assertTrue(shell.menuIsOpen)
         assertEquals(page, compose.onNodeWithTag("browse").getBoundsInRoot())
         assertEquals(cover, compose.onNodeWithTag("browse 0").getBoundsInRoot())
+    }
+
+    @Test
+    fun the_menu_stays_inside_the_safe_area_at_the_top() {
+        shell.show()
+        shell.menuItem(TvDestination.Browse).assertTopPositionInRootIsEqualTo(TvSizes.SafeY)
     }
 
     @Test

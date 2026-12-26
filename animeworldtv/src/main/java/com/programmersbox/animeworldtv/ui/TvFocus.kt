@@ -25,6 +25,8 @@ import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
 import androidx.compose.ui.platform.InspectorInfo
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
 import kotlin.math.abs
 
@@ -98,14 +100,21 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         first = null
     }
 
-    internal suspend fun restoreWhenNeeded(tracker: TvFocusTracker) {
+    /** For a page that comes back before it was gone, so its composition never ended. */
+    internal fun restoreAgain() {
+        wanted = lastKey
+        pending = true
+    }
+
+    /** [canTakeFocus] has to read snapshot state, because this waits for it to change. */
+    internal suspend fun restoreWhenNeeded(canTakeFocus: () -> Boolean) {
         while (true) {
-            snapshotFlow { pending && !tracker.menuOpen && canFocusAny() }.first { it }
+            snapshotFlow { pending && canTakeFocus() && canFocusAny() }.first { it }
             // Items that just arrived are laid out by the next frame. What is still missing then is scrolled off.
             val target = target()
             if (target != null && target !in placed) withFrameNanos { }
-            // It may have opened during that frame
-            if (!tracker.menuOpen) focusBest()
+            // The menu may have opened or the page may have started to leave during that frame
+            if (canTakeFocus()) focusBest()
         }
     }
 
@@ -193,14 +202,20 @@ fun Modifier.focusMemory(memory: TvFocusMemory, key: String): Modifier = this th
  *
  * [keys] must list every [focusMemory] key of the screen, in order. If the item to focus is scrolled off, the nearest
  * one on screen gets focus. If the screen is still loading, focus moves on to the remembered item or the new [first]
- * once they arrive, unless the user already moved. While the side menu is open all of this waits.
+ * once they arrive, unless the user already moved. While the side menu is open or the page is
+ * leaving, all of this waits.
  */
 @Composable
 fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
     // Not in an effect: by then a removed item is gone, and with it the knowledge that it had focus
     memory.update(keys, first)
     val tracker = LocalTvFocusTracker.current
-    LaunchedEffect(memory, tracker) { memory.restoreWhenNeeded(tracker) }
+    val isTopPage = LocalIsTopPage.current
+    LaunchedEffect(memory, tracker, isTopPage) { memory.restoreWhenNeeded { isTopPage() && !tracker.menuOpen } }
+    LaunchedEffect(memory, isTopPage) {
+        // The first value is not a return
+        snapshotFlow(isTopPage).drop(1).filter { it }.collect { memory.restoreAgain() }
+    }
     DisposableEffect(memory) { onDispose { memory.leave() } }
 }
 
@@ -246,6 +261,12 @@ internal class TvFocusTracker {
             if (memory != null && memory.isRestored) memory.focusAgain() else control?.focus() == true
     }
 }
+
+/**
+ * False on a page that is only still here to fade out. Provide it with a function that reads snapshot state. True where
+ * nothing provides it.
+ */
+internal val LocalIsTopPage = staticCompositionLocalOf<() -> Boolean> { { true } }
 
 internal val LocalTvFocusTracker = staticCompositionLocalOf<TvFocusTracker> { error("Put TvTheme around this screen") }
 

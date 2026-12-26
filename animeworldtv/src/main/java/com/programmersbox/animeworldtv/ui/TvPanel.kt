@@ -68,7 +68,7 @@ private val PanelStart = 24.dp
 private val PanelEnd = TvSizes.SafeX
 
 /** The keys that count as OK, the same ones a clickable reacts to. */
-private val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)
+internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key.Spacebar)
 
 /**
  * One row of a [TvPanel].

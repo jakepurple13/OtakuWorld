@@ -19,17 +19,25 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.navigation3.rememberViewModelStoreNavEntryDecorator
 import androidx.navigation3.runtime.NavEntry
+import androidx.navigation3.runtime.NavEntryDecorator
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.rememberSaveableStateHolderNavEntryDecorator
 import androidx.navigation3.ui.NavDisplay
 import androidx.tv.material3.MaterialTheme
+import com.programmersbox.animeworldtv.ui.LocalIsTopPage
+import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
@@ -44,6 +52,9 @@ import androidx.compose.material3.MaterialTheme as PhoneMaterialTheme
 
 /** Where Back ends up, and what the app starts on. */
 private val Home = TvDestination.Browse
+
+/** The remote's keys that act on a page. */
+private val PageKeys = OkKeys + setOf(Key.DirectionUp, Key.DirectionDown, Key.DirectionLeft, Key.DirectionRight)
 
 private const val FULL_SCREEN = "tvFullScreen"
 
@@ -105,7 +116,8 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
 
     fun choose(destination: TvDestination) {
         when (destination.key) {
-            page -> menu.returnToPage()
+            // Not `page`: Compose sees every `::choose` as equal, so the menu keeps the first one with its first page
+            backStack.last() -> menu.returnToPage()
             // Goes back to it instead of adding it again, because a page may be on the stack only once
             in backStack -> actions.popBackStack(destination.key, inclusive = false)
             else -> actions.homeScreenNavigate(destination.key)
@@ -115,7 +127,7 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
     // Only for home. NavDisplay handles Back whenever there is a page below, and a panel comes before both because it is
     // added later. With the menu open nothing handles it, so the system leaves the app.
     MenuBackHandler(enabled = { backAction() == TvBackAction.OpenMenu }, onBack = ::onBack)
-    LaunchedEffect(page) { menu.close() }
+    LaunchedEffect(page) { menu.onPageChanged() }
 
     Box(
         Modifier
@@ -128,6 +140,7 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
             entryDecorators = listOf(
                 rememberSaveableStateHolderNavEntryDecorator(),
                 rememberViewModelStoreNavEntryDecorator(),
+                rememberLeavingPageDecorator { entryProvider(backStack.last()).contentKey },
             ),
             entryProvider = entryProvider,
             transitionSpec = { pageTransform() },
@@ -143,6 +156,32 @@ internal fun TvShell(actions: Navigation3Actions, entryProvider: (NavKey) -> Nav
             onChoose = ::choose,
         )
         TvBanners()
+    }
+}
+
+/**
+ * Makes every page but the top one refuse focus and the remote. A page stays composed while it fades out, and its cover
+ * keeps focus until the new page has something to focus.
+ */
+@Composable
+private fun rememberLeavingPageDecorator(topContentKey: () -> Any): NavEntryDecorator<NavKey> {
+    val currentTopContentKey by rememberUpdatedState(topContentKey)
+    return remember {
+        NavEntryDecorator { entry ->
+            val isTopPage = remember(entry.contentKey) { { currentTopContentKey() == entry.contentKey } }
+            CompositionLocalProvider(LocalIsTopPage provides isTopPage) {
+                Box(
+                    Modifier
+                        .fillMaxSize()
+                        // Not Back, which the page above needs
+                        .onPreviewKeyEvent { it.key in PageKeys && !isTopPage() }
+                        .focusProperties { onEnter = { if (!isTopPage()) cancelFocusChange() } }
+                        .focusGroup()
+                ) {
+                    entry.Content()
+                }
+            }
+        }
     }
 }
 

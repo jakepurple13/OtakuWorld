@@ -99,14 +99,15 @@ internal class SideMenuState(private val tracker: TvFocusTracker) {
         tracker.menuOpen = true
     }
 
-    /** Lets the page take focus. */
-    fun close() {
+    /** Lets the new page take focus. What had focus before is on the page that is leaving. */
+    fun onPageChanged() {
         tracker.menuOpen = false
+        opener = null
     }
 
     /** Closes the menu and focuses what had focus before it. False if that has nothing to focus now. */
     fun returnToPage(): Boolean {
-        close()
+        tracker.menuOpen = false
         return opener?.focus() == true
     }
 }
@@ -172,7 +173,7 @@ internal fun SideMenu(
                     onExit = { if (state.isOpen) cancelFocusChange() }
                 }
                 .focusGroup()
-                .padding(horizontal = 10.dp, vertical = 22.dp),
+                .padding(horizontal = 10.dp, vertical = TvSizes.SafeY),
         ) {
             TvDestination.entries.forEach { destination ->
                 SideMenuItem(
