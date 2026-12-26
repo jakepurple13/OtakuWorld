@@ -68,19 +68,23 @@ class GenericAnimeTv(
     // No TV APK is published yet, and the shared answer is the phone's
     override val apkString: AppUpdate.AppUpdates.() -> String? get() = { null }
 
-    override suspend fun chapterOnClick(
+    /** Plays [episode] from the same server as the one before it, if it is offered. */
+    suspend fun playFromSameServer(episode: KmpChapterModel, show: KmpInfoModel, navController: NavigationActions) =
+        loadToPlay(episode, show, navController, seedColor = null, preferredLabel = episodeLoader.playedLabel)
+
+    override suspend fun loadToPlay(
         model: KmpChapterModel,
-        allChapters: List<KmpChapterModel>,
         infoModel: KmpInfoModel,
         navController: NavigationActions,
         seedColor: Int?,
+        preferredLabel: String?,
     ) {
         // The loader ignores this one then. Mostly it still waits for a source that doesn't notice the cancelling.
         if (episodeLoader.state != null) {
             notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
             return
         }
-        super.chapterOnClick(model, allChapters, infoModel, navController, seedColor)
+        super.loadToPlay(model, infoModel, navController, seedColor, preferredLabel)
     }
 
     override fun playOrCast(

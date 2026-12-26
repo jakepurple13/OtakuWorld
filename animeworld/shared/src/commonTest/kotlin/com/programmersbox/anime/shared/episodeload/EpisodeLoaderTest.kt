@@ -70,7 +70,12 @@ class EpisodeLoaderTest {
             loader = EpisodeLoader(handoffScope, analytics = { RecordingAnalytics(events) })
         }
 
-        suspend fun load(action: EpisodeAction, chapter: KmpChapterModel = chapter(), info: KmpInfoModel = info()) =
+        suspend fun load(
+            action: EpisodeAction,
+            chapter: KmpChapterModel = chapter(),
+            info: KmpInfoModel = info(),
+            preferredLabel: String? = null,
+        ) =
             loader.load(
                 action, chapter, info,
                 onResolved = { storage ->
@@ -78,6 +83,7 @@ class EpisodeLoaderTest {
                     resolved += Resolved(action, storage)
                 },
                 onDownloadFailed = { storage, e -> failures += storage to e },
+                preferredLabel = preferredLabel,
             )
 
         fun chapter(name: String = "Ep 1", url: String = "u") = KmpChapterModel(name, url, "", url, source)
@@ -401,6 +407,99 @@ class EpisodeLoaderTest {
         assertTrue(job.isCompleted)
         assertEquals("http://v/720p?resolved", h.resolved.single().storage.link)
         assertEquals(EpisodeLoadStep.OpeningPlayer, h.step())
+    }
+
+    @Test
+    fun preferredLabelPicksItsStreamWithoutAsking() = runTest {
+        val h = harness(FakeSource(listOf(storage("720p"), storage("1080p"))))
+        record(h)
+        h.load(EpisodeAction.Play, preferredLabel = "src 1080p")
+        assertEquals("http://v/1080p?resolved", h.resolved.single().storage.link)
+        assertTrue(h.steps.none { it is EpisodeLoadStep.ChooseSource })
+        assertTrue(EpisodeLoadStep.Resolving("src 1080p") in h.steps)
+    }
+
+    @Test
+    fun preferredLabelWithoutAMatchAsks() = runTest {
+        val sources = listOf(storage("720p"), storage("1080p"))
+        val h = harness(FakeSource(sources))
+        val job = launch { h.load(EpisodeAction.Play, preferredLabel = "src 480p") }
+        runCurrent()
+        assertEquals(EpisodeLoadStep.ChooseSource(sources), h.step())
+        job.cancel()
+    }
+
+    @Test
+    fun preferredLabelOfTwoStreamsPicksTheFirst() = runTest {
+        val sources = listOf("a", "b", "c").map { KmpStorage(link = "http://v/$it", quality = if (it == "a") "720p" else "1080p", source = "src") }
+        val h = harness(FakeSource(sources))
+        h.load(EpisodeAction.Play, preferredLabel = "src 1080p")
+        assertEquals("http://v/b?resolved", h.resolved.single().storage.link)
+    }
+
+    @Test
+    fun preferredStreamThatFailsOffersTheOthers() = runTest {
+        val sources = listOf(storage("720p"), storage("1080p"))
+        val h = harness(FakeSource(sources, resolveError = IllegalStateException("boom")))
+        val job = launch { h.load(EpisodeAction.Play, preferredLabel = "src 1080p") }
+        runCurrent()
+        assertEquals(EpisodeLoadStep.Failed("Couldn't load Ep 1", "boom", true), h.step())
+        h.loader.decide(EpisodeLoadDecision.PickOther)
+        runCurrent()
+        assertEquals(EpisodeLoadStep.ChooseSource(sources), h.step())
+        job.cancel()
+    }
+
+    /** Plays the stream that is picked, or the only one, and frees the loader. */
+    private suspend fun TestScope.playToTheEnd(h: Harness, pick: KmpStorage? = null) {
+        val job = startLoad(h, EpisodeAction.Play)
+        runCurrent()
+        pick?.let { h.loader.decide(EpisodeLoadDecision.Pick(it)) }
+        job.join()
+        h.loader.finishHandoff()
+        runCurrent()
+    }
+
+    @Test
+    fun playedLabelNamesTheStreamThatPlayed() = runTest {
+        val sources = listOf(storage("720p"), storage("1080p"))
+        val h = harness(FakeSource(sources))
+        assertNull(h.loader.playedLabel)
+        playToTheEnd(h, pick = sources[1])
+        assertEquals("src 1080p", h.loader.playedLabel)
+
+        // A single stream has no label while it resolves, but this still names it
+        h.source.storages = sources.take(1)
+        playToTheEnd(h)
+        assertEquals("src 720p", h.loader.playedLabel)
+
+        h.source.storages = listOf(KmpStorage(link = "http://v/plain"))
+        playToTheEnd(h)
+        assertNull(h.loader.playedLabel)
+    }
+
+    @Test
+    fun onlyAPlayedStreamChangesPlayedLabel() = runTest {
+        val sources = listOf(storage("720p"), storage("1080p"))
+        val h = harness(FakeSource(sources))
+        playToTheEnd(h, pick = sources[0])
+
+        // Cancelled after the choice
+        h.source.resolveError = IllegalStateException("boom")
+        val failed = startLoad(h, EpisodeAction.Play)
+        runCurrent()
+        h.loader.decide(EpisodeLoadDecision.Pick(sources[1]))
+        runCurrent()
+        assertIs<EpisodeLoadStep.Failed>(h.step())
+        h.loader.decide(EpisodeLoadDecision.Cancel)
+        failed.join()
+        assertEquals("src 720p", h.loader.playedLabel)
+
+        h.source.resolveError = null
+        h.source.storages = sources.drop(1)
+        h.load(EpisodeAction.Download)
+        assertEquals(2, h.resolved.size)
+        assertEquals("src 720p", h.loader.playedLabel)
     }
 
     @Test

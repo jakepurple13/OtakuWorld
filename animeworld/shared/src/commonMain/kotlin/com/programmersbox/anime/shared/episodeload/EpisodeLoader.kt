@@ -79,6 +79,11 @@ class EpisodeLoader(
     var loadNumber by mutableIntStateOf(0)
         private set
 
+    /** Source and quality of the stream that was last handed to the player, such as "Vidwave 1080p". Null when it has neither. */
+    @Volatile
+    var playedLabel: String? = null
+        private set
+
     private val decisions = Channel<EpisodeLoadDecision>(Channel.CONFLATED)
 
     // decide/finishHandoff run on Main while load runs on IO.
@@ -117,6 +122,7 @@ class EpisodeLoader(
      * Only one load runs at a time; a call while another is active (including a Play's player hand-off) returns
      * immediately. A Play returns right after [onResolved]; the overlay is held until [finishHandoff] or a timeout.
      * [onDownloadFailed]'s `storage == null` means no sources were found.
+     * [preferredLabel] picks the stream with that label. Without one, or with no match, the user chooses as before.
      */
     suspend fun load(
         action: EpisodeAction,
@@ -124,6 +130,7 @@ class EpisodeLoader(
         infoModel: KmpInfoModel,
         onResolved: suspend (KmpStorage) -> Unit,
         onDownloadFailed: suspend (KmpStorage?, Throwable?) -> Unit = { _, _ -> },
+        preferredLabel: String? = null,
     ) {
         if (!busy.tryLock()) return
         // The last load has cleared its state by now, so no state is ever seen with another load's number
@@ -133,7 +140,7 @@ class EpisodeLoader(
             coroutineScope {
                 // Lazy so a Cancel that arrives as soon as the first step shows still finds the job.
                 val job = launch(start = CoroutineStart.LAZY) {
-                    handedOff = run(action, model, infoModel, onResolved, onDownloadFailed)
+                    handedOff = run(action, model, infoModel, onResolved, onDownloadFailed, preferredLabel)
                 }
                 activeJob = job
                 job.start()
@@ -171,6 +178,7 @@ class EpisodeLoader(
         infoModel: KmpInfoModel,
         onResolved: suspend (KmpStorage) -> Unit,
         onDownloadFailed: suspend (KmpStorage?, Throwable?) -> Unit,
+        preferredLabel: String?,
     ): Boolean {
         drainDecisions()
 
@@ -233,15 +241,16 @@ class EpisodeLoader(
 
             var storage: KmpStorage? = sources.singleOrNull()
             var label: String? = null
+            if (storage == null && preferredLabel != null) {
+                storage = sources.firstOrNull { it.label() == preferredLabel }
+                label = storage?.label()
+            }
             while (true) {
                 val current = storage ?: run {
                     drainDecisions()
                     show(EpisodeLoadStep.ChooseSource(sources))
                     val picked = (awaitDecision { it is EpisodeLoadDecision.Pick } as EpisodeLoadDecision.Pick).storage
-                    label = listOfNotNull(picked.source, picked.quality)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" ")
-                        .ifBlank { null }
+                    label = picked.label()
                     picked
                 }
                 storage = current
@@ -274,6 +283,7 @@ class EpisodeLoader(
                 val wait = CompletableDeferred<Unit>().also { handoff = it }
                 show(EpisodeLoadStep.OpeningPlayer)
                 onResolved(resolved)
+                playedLabel = current.label()
                 // No suspension from here on: the hand-off job takes over the state and the lock.
                 owned = false
                 holdHandoff(wait)
@@ -284,6 +294,11 @@ class EpisodeLoader(
         }
     }
 }
+
+private fun KmpStorage.label(): String? = listOfNotNull(source, quality)
+    .filter { it.isNotBlank() }
+    .joinToString(" ")
+    .ifBlank { null }
 
 /** Resolves [storage] via its source, carrying headers/extras over; a blank link throws. */
 suspend fun resolveStream(model: KmpChapterModel, storage: KmpStorage): KmpStorage {

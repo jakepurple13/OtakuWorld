@@ -72,6 +72,15 @@ abstract class GenericSharedAnime(
         infoModel: KmpInfoModel,
         navController: NavigationActions,
         seedColor: Int?,
+    ) = loadToPlay(model, infoModel, navController, seedColor)
+
+    /** @param preferredLabel the stream to play without asking, as [EpisodeLoader.load] has it */
+    protected open suspend fun loadToPlay(
+        model: KmpChapterModel,
+        infoModel: KmpInfoModel,
+        navController: NavigationActions,
+        seedColor: Int?,
+        preferredLabel: String? = null,
     ) {
         runCatching { koinAnalytics().log(ChapterOpened(koinSourceName(model.source.serviceName), "anime", OpenedFrom.DETAILS)) }
         episodeLoader.load(
@@ -80,6 +89,7 @@ abstract class GenericSharedAnime(
             infoModel = infoModel,
             // Callers run this on IO; navigating mutates the back stack, which belongs on Main.
             onResolved = { withContext(Dispatchers.Main) { playOrCast(navController, it, model, infoModel, seedColor) } },
+            preferredLabel = preferredLabel,
         )
     }
 

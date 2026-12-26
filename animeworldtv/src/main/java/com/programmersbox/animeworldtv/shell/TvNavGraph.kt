@@ -42,7 +42,13 @@ fun tvNavGraph(): Module = module {
             videoScreen = it,
             viewModel = koinViewModel { parametersOf(it) },
             episodeLoader = anime.episodeLoader,
-            loadEpisode = { episode, show -> anime.chapterOnClick(episode, show.chapters, show, navActions) },
+            loadEpisode = { episode, show, fromSameServer ->
+                if (fromSameServer) {
+                    anime.playFromSameServer(episode, show, navActions)
+                } else {
+                    anime.chapterOnClick(episode, show.chapters, show, navActions)
+                }
+            },
         )
     }
 }

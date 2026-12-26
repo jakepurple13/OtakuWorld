@@ -54,6 +54,10 @@ class PlayerScreenTest {
     private val panels = mutableListOf<PlayerPanel>()
     private var left = 0
 
+    /** Null is an episode that isn't there. */
+    private var onPrevious: (() -> Unit)? = null
+    private var onNext: (() -> Unit)? = null
+
     private fun start(player: TestPlayer?) {
         show(player)
         // The OK that opened the player doesn't count
@@ -75,6 +79,8 @@ class PlayerScreenTest {
                     panelOpen = false,
                     onOpenPanel = { panels += it },
                     onLeave = { left++ },
+                    onPrevious = onPrevious,
+                    onNext = onNext,
                     panels = {},
                 )
             }
@@ -529,6 +535,66 @@ class PlayerScreenTest {
 
         compose.press(Key.MediaStop)
         assertEquals(1, left)
+    }
+
+    @Test
+    fun previous_and_next_stand_beside_episodes_and_subtitles() {
+        onPrevious = {}
+        onNext = {}
+        start(TestPlayer())
+
+        val row = listOf(
+            "Episodes", "Previous episode", "Back 10 seconds", "Pause", "Forward 10 seconds", null, "Next episode", "Subtitles", "Picture and speed",
+        )
+        compose.press(Key.DirectionLeft, times = 3)
+        row.forEach {
+            if (it == null) compose.onNodeWithText("Skip +1:30").assertIsFocused() else button(it).assertIsFocused()
+            compose.press(Key.DirectionRight)
+        }
+    }
+
+    @Test
+    fun an_episode_that_isnt_there_has_no_button_and_its_key_does_nothing() {
+        val player = TestPlayer()
+        start(player)
+        button("Previous episode").assertDoesNotExist()
+        button("Next episode").assertDoesNotExist()
+        hideBars()
+
+        compose.press(Key.MediaNext)
+        compose.press(Key.MediaPrevious)
+
+        assertBarsHidden()
+        assertEquals(emptyList<String>(), player.calls)
+        button("Video").assertIsFocused()
+    }
+
+    @Test
+    fun holding_a_media_key_changes_the_episode_once() {
+        val switches = mutableListOf<String>()
+        onPrevious = { switches += "previous" }
+        onNext = { switches += "next" }
+        start(TestPlayer())
+
+        holdFor(Key.MediaNext, 3_000)
+        hideBars()
+        holdFor(Key.MediaPrevious, 3_000)
+
+        assertEquals(listOf("next", "previous"), switches)
+    }
+
+    // It would skip the episode that just opened
+    @Test
+    fun a_second_press_of_next_does_nothing_in_the_episode_it_opened() {
+        var switches = 0
+        onNext = { switches++ }
+        show(TestPlayer())
+        compose.press(Key.MediaNext)
+        assertEquals(0, switches)
+
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.MediaNext)
+        assertEquals(1, switches)
     }
 
     // What the page leaves goes to the app that played something last

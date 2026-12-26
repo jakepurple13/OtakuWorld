@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv.player
 
 import android.app.Application
 import android.os.Looper
+import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
@@ -98,6 +99,9 @@ class PlayerPageTest {
     /** While set, a stream is resolved only once this is open, and nothing can cancel that. */
     private var gate: CountDownLatch? = null
 
+    /** What the last loads asked for: the server of the episode before, or a choice. */
+    private val sameServer = CopyOnWriteArrayList<Boolean>()
+
     private val hoshi = object : KmpApiService {
         override suspend fun resolve(storage: KmpStorage) = storage.also { gate?.await() }
         override val baseUrl = "https://hoshi.example"
@@ -113,8 +117,8 @@ class PlayerPageTest {
     private val notifier = DefaultInAppNotifier(scope)
     private val koin = koinApplication { modules(module { single<InAppNotifier> { notifier } }) }
 
-    private val episodes = (1..2).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", hoshi) }
-    private val show = KmpInfoModel("Lantern Road", "", "https://hoshi.example/lantern", "", episodes, emptyList(), emptyList(), hoshi)
+    private val episodes = (1..3).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", hoshi) }
+    private val show = KmpInfoModel("Lantern Road", "", "https://hoshi.example/lantern", "", episodes.reversed(), emptyList(), emptyList(), hoshi)
 
     /** One for each page that was opened. */
     private val players = mutableListOf<TestPlayer>()
@@ -135,14 +139,14 @@ class PlayerPageTest {
     @After
     fun stop() = scope.cancel()
 
-    private suspend fun load(episode: KmpChapterModel) =
+    private suspend fun load(episode: KmpChapterModel, preferredLabel: String? = null) =
         loader.load(EpisodeAction.Play, episode, show, onResolved = {
             withContext(Dispatchers.Main) {
                 holder.hold(it, episode, show)
                 if (actions.backStack.last() is VideoScreen) actions.popBackStack()
                 actions.navigate(episodeVideoScreen(it, episode, show, null))
             }
-        })
+        }, preferredLabel = preferredLabel)
 
     private val pages = entryProvider<NavKey> {
         entry<Screen.RecentScreen> {
@@ -160,9 +164,10 @@ class PlayerPageTest {
                     TestPlayer().also { it.failure = failure }.also { players += it }.asExoPlayer()
                 }.also { viewModels += it }
             }
-            PlayerScreen(key, viewModel, loader, loadEpisode = { episode, _ ->
+            PlayerScreen(key, viewModel, loader, loadEpisode = { episode, _, fromSameServer ->
                 asked += episode.name
-                load(episode)
+                sameServer += fromSameServer
+                load(episode, if (fromSameServer) loader.playedLabel else null)
             })
         }
     }
@@ -318,7 +323,7 @@ class PlayerPageTest {
     @Test
     fun stop_in_a_panel_goes_back() {
         open()
-        compose.press(Key.DirectionRight, times = 4)
+        compose.press(Key.DirectionRight, times = 5)
         compose.press(Key.DirectionCenter)
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
@@ -455,7 +460,7 @@ class PlayerPageTest {
     /** Opens the panel with the servers of the episode that plays. */
     private fun openServers() {
         qualities = listOf("1080p", "720p")
-        compose.press(Key.DirectionRight, times = 4)
+        compose.press(Key.DirectionRight, times = 5)
         compose.onNodeWithContentDescription("Picture and speed").assertIsFocused()
         compose.press(Key.DirectionCenter)
         compose.press(Key.DirectionDown, times = 2)
@@ -502,7 +507,7 @@ class PlayerPageTest {
 
         compose.onNodeWithContentDescription("Picture and speed").assertIsFocused()
         assertEquals(2, actions.backStack.size)
-        compose.press(Key.DirectionLeft, times = 4)
+        compose.press(Key.DirectionLeft, times = 5)
         compose.onNodeWithContentDescription("Play").assertIsFocused()
         compose.press(Key.DirectionCenter)
         assertEquals(true, players[0].isPlaying)
@@ -517,7 +522,8 @@ class PlayerPageTest {
         try {
             compose.pressBack()
             repeat(2) { attempt ->
-                compose.press(Key.DirectionDown, times = 2)
+                compose.press(Key.DirectionDown)
+                compose.press(Key.DirectionUp)
                 compose.onNode(isFocused() and hasText("Part 2")).assertExists()
                 compose.press(Key.DirectionCenter)
                 compose.waitUntil(5_000) { asked.size == attempt + 1 }
@@ -547,7 +553,8 @@ class PlayerPageTest {
         players[0].positionMs = 90_000
         compose.pressBack()
         qualities = emptyList()
-        compose.press(Key.DirectionDown, times = 2)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionUp)
         compose.onNode(isFocused() and hasText("Part 2")).assertExists()
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Try again"))
@@ -560,5 +567,165 @@ class PlayerPageTest {
         compose.press(Key.DirectionCenter)
         assertEquals(true, players[0].isPlaying)
         assertEquals(90_000L, players[0].positionMs)
+    }
+
+    /** Waits for the page of episode [number] and until its keys work. */
+    private fun waitForPage(number: Int) {
+        compose.waitUntil(5_000) {
+            // Tells Compose about the new page
+            compose.waitForIdle()
+            (actions.backStack.last() as? VideoScreen)?.episodeName == "Part $number" && loader.state == null
+        }
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.mainClock.advanceTimeBy(500)
+        compose.waitForIdle()
+    }
+
+    private fun assertPlays(number: Int) {
+        waitForPage(number)
+        assertEquals(2, actions.backStack.size)
+        assertEquals(true, players.last().isPlaying)
+    }
+
+    /** Opens the player and waits until its keys work. */
+    private fun openReady() {
+        open()
+        waitForPage(1)
+    }
+
+    @Test
+    fun next_and_previous_play_the_neighbors() {
+        openReady()
+        players[0].positionMs = 90_000
+        compose.press(Key.MediaNext)
+        assertPlays(2)
+        assertEquals(90_000L, saved(1))
+        assertEquals(1, players[0].calls.count { it == "stop" })
+
+        compose.press(Key.DirectionLeft, times = 2)
+        compose.onNodeWithContentDescription("Previous episode").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        assertPlays(1)
+
+        assertEquals(listOf("Part 2", "Part 1"), asked)
+        assertEquals(listOf(true, true), sameServer)
+    }
+
+    @Test
+    fun the_first_and_last_episode_have_one_neighbor() {
+        openReady()
+        compose.onNodeWithContentDescription("Previous episode").assertDoesNotExist()
+        compose.press(Key.MediaPrevious)
+        assertEquals(true, players[0].isPlaying)
+
+        compose.press(Key.MediaNext)
+        assertPlays(2)
+        compose.press(Key.MediaNext)
+        assertPlays(3)
+        compose.onNodeWithContentDescription("Next episode").assertDoesNotExist()
+        compose.press(Key.MediaNext)
+        assertEquals(true, players[2].isPlaying)
+
+        assertEquals(listOf("Part 2", "Part 3"), asked)
+    }
+
+    @Test
+    fun next_keeps_the_server_that_was_chosen() {
+        openReady()
+        openServers()
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            players.size == 2
+        }
+        waitForPage(1)
+        assertEquals(listOf(false), sameServer)
+
+        compose.press(Key.MediaNext)
+
+        assertPlays(2)
+        assertEquals("https://cdn.example/Part 2-720p.mp4", (actions.backStack.last() as VideoScreen).showPath)
+    }
+
+    /** Presses [key] twice before the UI gets a turn. */
+    private fun pressTwiceAtOnce(key: Int) {
+        compose.runOnUiThread {
+            repeat(2) {
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, key))
+                compose.activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, key))
+            }
+        }
+    }
+
+    @Test
+    fun two_quick_presses_of_next_load_one_episode() {
+        openReady()
+        pressTwiceAtOnce(KeyEvent.KEYCODE_MEDIA_NEXT)
+        assertPlays(2)
+
+        compose.press(Key.DirectionRight, times = 3)
+        compose.onNodeWithContentDescription("Next episode").assertIsFocused()
+        pressTwiceAtOnce(KeyEvent.KEYCODE_DPAD_CENTER)
+        assertPlays(3)
+
+        assertEquals(listOf("Part 2", "Part 3"), asked)
+    }
+
+    @Test
+    fun a_cancelled_next_returns_to_its_button_and_can_be_pressed_again() {
+        openReady()
+        qualities = listOf("720p", "480p")
+        compose.press(Key.DirectionRight, times = 3)
+        repeat(2) {
+            compose.onNodeWithContentDescription("Next episode").assertIsFocused()
+            compose.press(Key.DirectionCenter)
+            waitFor(isFocused() and hasText("720p"))
+            compose.pressBack()
+            compose.waitUntil(5_000) { loader.state == null }
+            compose.waitForIdle()
+        }
+
+        compose.onNodeWithContentDescription("Next episode").assertIsFocused()
+        assertEquals(listOf("Part 2", "Part 2"), asked)
+        assertEquals(2, actions.backStack.size)
+    }
+
+    @Test
+    fun next_works_in_a_panel() {
+        openReady()
+        compose.press(Key.DirectionRight, times = 5)
+        compose.press(Key.DirectionCenter)
+        compose.onNode(isFocused() and hasText("Picture size")).assertExists()
+
+        compose.press(Key.MediaNext)
+
+        assertPlays(2)
+        compose.onNodeWithText("Picture size").assertDoesNotExist()
+    }
+
+    // The loader refuses it, and says so in a banner
+    @Test
+    fun next_while_a_cancelled_load_still_blocks_leaves_the_video_playing() {
+        openReady()
+        val answer = CountDownLatch(1).also { gate = it }
+        try {
+            compose.press(Key.MediaNext)
+            waitFor(isFocused() and hasText("Cancel"))
+            compose.waitUntil(5_000) { loader.state?.step is EpisodeLoadStep.Resolving }
+            compose.pressBack()
+            assertNotNull(loader.state)
+            compose.press(Key.MediaPlay)
+
+            compose.press(Key.MediaNext)
+            compose.waitUntil(5_000) { asked.size == 2 }
+            compose.waitForIdle()
+
+            assertEquals(true, players[0].isPlaying)
+            assertEquals(1, players[0].calls.count { it == "stop" })
+        } finally {
+            answer.countDown()
+        }
     }
 }

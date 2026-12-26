@@ -114,6 +114,7 @@ import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.net.Proxy as NetworkProxy
 
 /** The real root with the real navigation graph. */
@@ -155,8 +156,16 @@ class TvRootTest {
             return KmpInfoModel(model.title, "", model.url, "", episodes, emptyList(), emptyList(), this)
         }
 
+        /** The streams of every episode. */
+        var qualities: List<String?> = listOf(null)
+
+        /** While set, a stream is resolved only once this is open, and nothing can cancel that. */
+        var gate: CountDownLatch? = null
+
         override suspend fun chapterInfo(chapterModel: KmpChapterModel) =
-            listOf(KmpStorage(link = "https://videos.example/video.mp4"))
+            qualities.map { KmpStorage(link = "https://videos.example/${it ?: "video"}.mp4", quality = it) }
+
+        override suspend fun resolve(storage: KmpStorage) = storage.also { gate?.await() }
 
         override suspend fun search(searchText: CharSequence, page: Int, list: List<KmpItemModel>) =
             listOf(KmpItemModel("$serviceName result", "", "$baseUrl/result", "", this))
@@ -429,6 +438,42 @@ class TvRootTest {
         compose.onNode(isFocused() and hasText("Part 3")).assertExists()
         compose.pressBack()
         compose.onNodeWithText("Hoshi 1").assertIsFocused()
+    }
+
+    @Test
+    fun next_plays_from_the_same_server_and_says_when_it_cannot_yet() {
+        hoshi.qualities = listOf("1080p", "720p")
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("1080p"))
+        // The panel ignores a quick second OK
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.mainClock.advanceTimeBy(500)
+
+        compose.press(Key.MediaNext)
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            (actions.backStack.last() as? VideoScreen)?.episodeName == "Part 2"
+        }
+        assertEquals("https://videos.example/720p.mp4", (actions.backStack.last() as VideoScreen).showPath)
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.mainClock.advanceTimeBy(500)
+
+        val answer = CountDownLatch(1).also { hoshi.gate = it }
+        try {
+            compose.press(Key.MediaNext)
+            waitFor(isFocused() and hasText("Cancel"))
+            compose.pressBack()
+            compose.press(Key.MediaNext)
+            waitFor(hasText("The last episode is still stopping"))
+        } finally {
+            answer.countDown()
+        }
     }
 
     @Test

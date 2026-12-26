@@ -148,7 +148,7 @@ class PlayerPanelsTest {
                                 testContinueWatchingLog(context),
                             ) { player.asExoPlayer() }
                         }
-                        PlayerScreen(screen, viewModel, loader, loadEpisode = { it, _ -> loads += it.name to player.calls.last() })
+                        PlayerScreen(screen, viewModel, loader, loadEpisode = { it, _, _ -> loads += it.name to player.calls.last() })
                     }
                 }
             }
@@ -168,19 +168,19 @@ class PlayerPanelsTest {
     private fun assertNoPanel(title: String) = compose.onNodeWithText(title).assertDoesNotExist()
 
     private fun openSubtitles() {
-        compose.press(Key.DirectionRight, times = 3)
+        compose.press(Key.DirectionRight, times = 4)
         button("Subtitles").assertIsFocused()
         compose.press(Key.DirectionCenter)
     }
 
     private fun openPicture() {
-        compose.press(Key.DirectionRight, times = 4)
+        compose.press(Key.DirectionRight, times = 5)
         button("Picture and speed").assertIsFocused()
         compose.press(Key.DirectionCenter)
     }
 
-    private fun openEpisodes() {
-        compose.press(Key.DirectionLeft, times = 2)
+    private fun openEpisodes(hasPrevious: Boolean = true) {
+        compose.press(Key.DirectionLeft, times = if (hasPrevious) 3 else 2)
         button("Episodes").assertIsFocused()
         compose.press(Key.DirectionCenter)
     }
@@ -593,7 +593,7 @@ class PlayerPanelsTest {
     @Test
     fun without_a_known_show_there_are_no_episodes_and_no_server() {
         start(knowsShow = false)
-        openEpisodes()
+        openEpisodes(hasPrevious = false)
         row("Open the show again").assertIsDisplayed()
         compose.pressBack()
         button("Episodes").assertIsFocused()
