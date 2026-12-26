@@ -28,6 +28,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
@@ -256,10 +257,9 @@ internal fun PlayerContent(
     val presses = remember { mutableIntStateOf(0) }
     var justOpened by remember { mutableStateOf(true) }
     val memory = rememberTvFocusMemory()
-    var isTimeForNext by remember { mutableStateOf(false) }
     // A live stream has no end to count down to
     val offersNext = upNext != null && !state.isLive
-    val cardVisible = offersNext && isTimeForNext && !panelOpen
+    val cardVisible = rememberUpNextVisible(state, allowed = offersNext && !panelOpen)
     val barsShown = barsVisible && !cardVisible
 
     DisposableEffect(state) { onDispose(state.observe()) }
@@ -284,22 +284,15 @@ internal fun PlayerContent(
         }
     }
 
-    LaunchedEffect(state) {
-        snapshotFlow { state.isNearEnd }.collectLatest { nearEnd ->
-            if (nearEnd) {
-                // The card would take the timeline away from someone who paused to look for something
-                snapshotFlow { state.wantsToPlay || state.hasEnded }.first { it }
-                state.awaitJump()
-            }
-            isTimeForNext = nearEnd
-        }
-    }
     LaunchedEffect(cardVisible) {
         // A video that isn't playing needs them again once the card is gone
         if (cardVisible && state.wantsToPlay) barsVisible = false
     }
-    LaunchedEffect(state.hasEnded, offersNext) {
-        if (!state.hasEnded || offersNext) return@LaunchedEffect
+    val canCloseAtEnd by rememberUpdatedState(!offersNext && !panelOpen)
+    LaunchedEffect(state.hasEnded) {
+        if (!state.hasEnded) return@LaunchedEffect
+        // The offer can end in an open panel, which has to stay
+        if (offersNext) snapshotFlow { canCloseAtEnd }.first { it }
         // Its repeats would go on in the page below
         heldKey.awaitRelease()
         onLeave()
@@ -400,7 +393,7 @@ internal fun PlayerContent(
         PlayerBars(barsShown, episode, show, state, memory, ::openPanel, onPrevious, onNext)
         UpNextCard(
             episode = upNext.takeIf { cardVisible },
-            running = state.wantsToPlay || state.hasEnded,
+            running = state.goesOn,
             memory = memory,
             onPlay = onPlayUpNext,
             onStay = onStay,

@@ -68,6 +68,9 @@ internal class PlayerUiState(
     /** Whether it is time to offer the next episode. Changes rarely, but reads the position. */
     val isNearEnd get() = !isLive && (hasEnded || isUpNext(positionMs, durationMs))
 
+    /** Whether nobody paused or stopped the video. */
+    val goesOn get() = wantsToPlay || hasEnded
+
     /** The jumps just made, for when the timeline isn't on screen. */
     var badge by mutableStateOf<JumpBadge?>(null)
         private set
@@ -87,10 +90,10 @@ internal class PlayerUiState(
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = update()
 
-            // onEvents comes a little later. A video that is stopped at its end for the next episode must not close the page.
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                hasEnded = playbackState == Player.STATE_ENDED
-            }
+            // onEvents comes a little later. A video that is stopped for another episode must not close the page or offer the
+            // next one until then.
+            override fun onPlaybackStateChanged(playbackState: Int) = update()
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = update()
         }
         player?.addListener(listener)
         update()

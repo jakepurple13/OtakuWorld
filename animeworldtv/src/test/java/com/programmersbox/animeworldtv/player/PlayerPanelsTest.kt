@@ -776,4 +776,43 @@ class PlayerPanelsTest {
         assertTrue(compose.onNodeWithTag(SUBTITLES_TAG).getBoundsInRoot().right < card.left)
         button("Episodes").assertDoesNotExist()
     }
+
+    @Test
+    fun a_video_paused_in_a_panel_keeps_its_bars_until_it_plays_again() {
+        start()
+        openPicture()
+        reachTheLast30Seconds()
+        compose.press(Key.MediaPause)
+        compose.passTime(300)
+
+        compose.pressBack()
+        compose.passTime(1_000)
+        compose.onNodeWithText("Up next").assertDoesNotExist()
+        button("Picture and speed").assertIsFocused()
+
+        compose.press(Key.MediaPlay)
+        compose.passTime(1_000)
+        assertFocusedRow("Play now")
+        // It stays from then on
+        compose.press(Key.MediaPause)
+        compose.passTime(1_000)
+        assertFocusedRow("Play now")
+    }
+
+    @Test
+    fun turning_autoplay_off_after_the_end_keeps_the_panel_open() {
+        start()
+        openPicture()
+        compose.runOnUiThread { player.changeTo(Player.STATE_ENDED) }
+        choose("Autoplay next episode")
+        compose.waitForIdle()
+
+        assertFocusedRow("Autoplay next episode", "Off")
+        assertEquals(2, actions.backStack.size)
+
+        compose.pressBack()
+        compose.waitForIdle()
+        assertEquals(1, actions.backStack.size)
+        assertEquals(emptyList<Any>(), loads)
+    }
 }

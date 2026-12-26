@@ -23,8 +23,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -83,6 +85,31 @@ fun upNextWindowMs(durationMs: Long): Long = minOf(30_000, durationMs / 10)
 /** False while the length is unknown. */
 fun isUpNext(positionMs: Long, durationMs: Long): Boolean =
     durationMs > 0 && positionMs >= durationMs - upNextWindowMs(durationMs)
+
+/**
+ * Whether the card is up. It comes up near the end of a video that goes on, once no key is held and every jump is done.
+ * A pause doesn't take it away again, but seeking back does.
+ *
+ * @param allowed false while there is nothing to offer, or a panel is open
+ */
+@Composable
+internal fun rememberUpNextVisible(state: PlayerUiState, allowed: Boolean): Boolean {
+    var isUp by remember { mutableStateOf(false) }
+    LaunchedEffect(state, allowed) {
+        isUp = false
+        if (!allowed) return@LaunchedEffect
+        snapshotFlow { state.isNearEnd }.collectLatest { nearEnd ->
+            if (!nearEnd) isUp = false
+            // Over a paused video it would take the timeline away from someone who is looking for something
+            else snapshotFlow { state.goesOn }.collectLatest { goesOn ->
+                if (goesOn) state.awaitJump()
+                // Read again, because it may have been stopped a moment ago
+                if (state.goesOn) isUp = true
+            }
+        }
+    }
+    return allowed && isUp
+}
 
 /** Animations can be sped up or turned off in the system's settings, but the user still needs the time to press Stay. */
 private object RealTime : MotionDurationScale {

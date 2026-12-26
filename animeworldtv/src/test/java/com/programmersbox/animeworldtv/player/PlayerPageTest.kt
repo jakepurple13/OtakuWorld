@@ -1168,4 +1168,75 @@ class PlayerPageTest {
             answer.countDown()
         }
     }
+
+    /** Cancels the choice of a stream that is open. The card must not have come up under it. */
+    private fun cancelLoadWithoutCard() {
+        repeat(10) {
+            pass(80)
+            assertNoCard()
+        }
+        letTimePass()
+        waitFor(isFocused() and hasText("720p"))
+        compose.pressBack()
+        compose.waitUntil(5_000) { loader.state == null }
+        pass(2_000)
+        assertNoCard()
+        compose.onNode(isFocused()).assertExists()
+    }
+
+    /** The load that was cancelled hasn't used up the offer. */
+    private fun assertCardOncePlaying() {
+        pressInTime(Key.MediaPlay)
+        pass(500)
+        assertCard()
+        assertEquals(1, asked.size)
+    }
+
+    @Test
+    fun no_card_over_a_load_that_was_chosen_in_a_panel() {
+        openReady()
+        qualities = listOf("720p", "480p")
+        compose.pressBack()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionUp)
+        compose.onNode(isFocused() and hasText("Part 2")).assertExists()
+        playTo(570_000)
+
+        compose.press(Key.DirectionCenter)
+
+        cancelLoadWithoutCard()
+        assertCardOncePlaying()
+    }
+
+    @Test
+    fun no_card_over_a_load_that_began_after_the_end_in_a_panel() {
+        openReady()
+        qualities = listOf("720p", "480p")
+        compose.pressBack()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionUp)
+        playTo(600_000)
+        end()
+
+        compose.press(Key.DirectionCenter)
+
+        cancelLoadWithoutCard()
+        assertEquals(2, actions.backStack.size)
+    }
+
+    @Test
+    fun no_card_over_a_load_that_began_while_a_jump_settled() {
+        openReady()
+        qualities = listOf("720p", "480p")
+        players[0].positionMs = 565_000
+        compose.mainClock.autoAdvance = false
+        compose.press(Key.MediaFastForward)
+        compose.passTime(80)
+        assertNoCard()
+
+        compose.press(Key.MediaNext)
+
+        cancelLoadWithoutCard()
+        assertCardOncePlaying()
+    }
 }

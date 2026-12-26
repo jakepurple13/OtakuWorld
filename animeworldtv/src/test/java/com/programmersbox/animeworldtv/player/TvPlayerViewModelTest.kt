@@ -279,6 +279,32 @@ class TvPlayerViewModelTest {
     }
 
     @Test
+    fun a_finished_episode_that_is_rewound_continues_from_there() {
+        val opened = Opened()
+        opened.player.positionMs = 570_000
+        opened.viewModel.prepareToSwitch(isOver = true)
+
+        opened.player.seekTo(300_000)
+        opened.store.clear()
+
+        assertEquals(300_000L, saved())
+    }
+
+    // The real one loads for a while before it is playing
+    @Test
+    fun a_finished_episode_that_is_about_to_play_on_continues_from_there() {
+        val opened = Opened()
+        opened.player.positionMs = 570_000
+        opened.viewModel.prepareToSwitch(isOver = true)
+        opened.player.changeTo(Player.STATE_BUFFERING)
+
+        opened.player.play()
+        opened.store.clear()
+
+        assertEquals(570_000L, saved())
+    }
+
+    @Test
     fun an_episode_is_watched_near_its_end() = assertTrue(isWatchedAt95Percent(TestPlayer()))
 
     @Test

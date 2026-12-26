@@ -85,7 +85,7 @@ class TvPlayerViewModel(
     /** Whether the next episode may still be offered here. False once the user has answered, or the time for that was over. */
     var offersNext by mutableStateOf(true)
 
-    /** The next episode follows this one, so it starts from the beginning next time. */
+    /** The next episode follows this one, so it starts from the beginning next time. Unless the user goes on with this one. */
     private var isOver = false
 
     /** Whether the player starts by itself when it is ready. */
@@ -99,8 +99,16 @@ class TvPlayerViewModel(
 
         // Also when another app takes the sound
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            // It plays on when the next episode couldn't load
-            if (isPlaying) isOver = false else session.player?.let(::savePosition)
+            if (!isPlaying) session.player?.let(::savePosition)
+        }
+
+        // These two are for when the next episode couldn't load
+        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+            if (playWhenReady) isOver = false
+        }
+
+        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
+            if (reason == Player.DISCONTINUITY_REASON_SEEK) isOver = false
         }
     }
 
