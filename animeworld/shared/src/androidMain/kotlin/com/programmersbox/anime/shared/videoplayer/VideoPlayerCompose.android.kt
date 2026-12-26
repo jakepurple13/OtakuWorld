@@ -95,7 +95,6 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.net.toUri
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
@@ -110,7 +109,6 @@ import androidx.media3.common.VideoSize
 import androidx.media3.common.text.CueGroup
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
-import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
 import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
@@ -148,13 +146,9 @@ import kotlinx.coroutines.launch
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.episodeload.shouldFinishHandoff
 import org.koin.compose.koinInject
-import java.security.SecureRandom
 import java.util.Locale
 import java.util.Objects
 import java.util.concurrent.TimeUnit
-import javax.net.ssl.HttpsURLConnection
-import javax.net.ssl.SSLContext
-import javax.net.ssl.SSLSession
 import android.graphics.Bitmap
 import android.graphics.Rect
 import android.graphics.drawable.BitmapDrawable
@@ -385,39 +379,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
             // The subtitle style picks the default track the media source is built with.
             if (useTextureView != null && ignoreSsl != null && viewModel.initialSubtitleStyle != null && support != null && upscaling != null) {
                 VideoPlayer(
-                    source = remember {
-                        if (viewModel.downloadOrStream) {
-                            //download
-                            context.getMediaSource(
-                                viewModel.showPath.toUri(),
-                                false,
-                                DefaultBandwidthMeter.Builder(context).build(),
-                                emptyMap(),
-                                viewModel.subtitles,
-                                null,
-                                viewModel.defaultSubtitle,
-                            )
-                        } else {
-                            //stream
-                            if (ignoreSsl) {
-                                val sslContext: SSLContext = SSLContext.getInstance("TLS")
-                                sslContext.init(null, arrayOf(SSLTrustManager()), SecureRandom())
-                                sslContext.createSSLEngine()
-                                HttpsURLConnection.setDefaultHostnameVerifier { _: String, _: SSLSession -> true }
-                                HttpsURLConnection.setDefaultSSLSocketFactory(sslContext.socketFactory)
-                            }
-
-                            context.getMediaSource(
-                                viewModel.showPath.toUri(),
-                                false,
-                                DefaultBandwidthMeter.Builder(context).build(),
-                                viewModel.requestHeaders,
-                                viewModel.subtitles,
-                                viewModel.mimeType,
-                                viewModel.defaultSubtitle
-                            )
-                        }
-                    },
+                    source = remember { viewModel.mediaSource(ignoreSsl) },
                     viewModel = viewModel,
                     useTextureView = useTextureView,
                     upscalingSupport = support,
@@ -671,7 +633,7 @@ fun VideoPlayer(
 
     // Kept in the ViewModel across the forced rotation, so the stream is only prepared once; a rebuild replaces it.
     val exoPlayer = viewModel.exoPlayer ?: remember {
-        newPlayer(initialUpscaling, context.loadPosition(viewModel), playWhenReady = true, carryOver = null)
+        newPlayer(initialUpscaling, viewModel.loadPosition(), playWhenReady = true, carryOver = null)
     }
 
     var hdrVideo by remember(exoPlayer) { mutableStateOf(exoPlayer.currentTracks.hasHdrVideo()) }
@@ -877,7 +839,7 @@ fun VideoPlayer(
             viewModel.onPlaybackProgress(player.currentPosition, player.duration)
             // A finished episode resumes from the start next time, not at its end.
             val ended = player.playbackState == Player.STATE_ENDED
-            context.savePosition(viewModel, if (ended) 0L else player.currentPosition)
+            viewModel.savePosition(if (ended) 0L else player.currentPosition)
             // A rotation keeps the player in the ViewModel for the recreated screen; it releases it if never reused.
             if (activity?.isChangingConfigurations != true) {
                 player.release()
