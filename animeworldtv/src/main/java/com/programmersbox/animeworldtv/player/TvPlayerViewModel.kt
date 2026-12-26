@@ -82,6 +82,12 @@ class TvPlayerViewModel(
 
     var pictureSize by mutableStateOf(TvPictureSize.Fit)
 
+    /** Whether the next episode may still be offered here. False once the user has answered, or the time for that was over. */
+    var offersNext by mutableStateOf(true)
+
+    /** The next episode follows this one, so it starts from the beginning next time. */
+    private var isOver = false
+
     /** Whether the player starts by itself when it is ready. */
     private var autoPlay = true
 
@@ -93,7 +99,8 @@ class TvPlayerViewModel(
 
         // Also when another app takes the sound
         override fun onIsPlayingChanged(isPlaying: Boolean) {
-            if (!isPlaying) session.player?.let(::savePosition)
+            // It plays on when the next episode couldn't load
+            if (isPlaying) isOver = false else session.player?.let(::savePosition)
         }
     }
 
@@ -147,13 +154,19 @@ class TvPlayerViewModel(
      *
      * The old player stays until its page is gone, so this also frees its decoder: a TV may have only one. If the load is
      * cancelled, playing again continues from the same position.
+     *
+     * @param isOver this episode counts as finished, although its last seconds may not have played
      */
-    fun prepareToSwitch() {
+    fun prepareToSwitch(isOver: Boolean = false) {
         autoLoad = false
         pause()
         session.player?.let {
             reportProgress(it)
             it.stop()
+            if (isOver) {
+                this.isOver = true
+                savePosition(it)
+            }
         }
     }
 
@@ -186,7 +199,7 @@ class TvPlayerViewModel(
 
     /** What is over, or live, starts from the beginning next time. */
     private fun savePosition(player: Player) {
-        val startsOver = player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive
+        val startsOver = isOver || player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive
         session.savePosition(if (startsOver) 0 else player.currentPosition)
     }
 }

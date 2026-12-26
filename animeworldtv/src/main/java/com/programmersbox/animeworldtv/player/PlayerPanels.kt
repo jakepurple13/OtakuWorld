@@ -10,6 +10,7 @@ import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Equalizer
 import androidx.compose.material.icons.filled.FormatSize
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.Speed
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.SubtitlesOff
@@ -105,6 +106,7 @@ private const val DIM = .2f
  * Whichever panel is [open]. The video goes on under it, so nothing here may read the position.
  *
  * @param onOpen gets null to close all of them
+ * @param autoplay whether the next episode plays by itself after this one
  * @param onSwitch stops the video and loads the episode, which may be the one that plays
  */
 @Composable
@@ -112,6 +114,8 @@ internal fun PlayerPanels(
     open: PlayerPanel?,
     onOpen: (PlayerPanel?) -> Unit,
     viewModel: TvPlayerViewModel,
+    autoplay: Boolean,
+    onAutoplay: (Boolean) -> Unit,
     onSwitch: (KmpChapterModel) -> Unit,
 ) {
     val player: Player? = viewModel.session.player
@@ -126,6 +130,8 @@ internal fun PlayerPanels(
         pictureSize = viewModel.pictureSize,
         nowPlaying = nowPlaying,
         server = viewModel.server,
+        autoplay = autoplay,
+        onAutoplay = onAutoplay,
         onOpen = onOpen,
         onSwitch = onSwitch,
     )
@@ -323,6 +329,8 @@ private fun PicturePanel(
     pictureSize: TvPictureSize,
     nowPlaying: NowPlaying?,
     server: String?,
+    autoplay: Boolean,
+    onAutoplay: (Boolean) -> Unit,
     onOpen: (PlayerPanel?) -> Unit,
     onSwitch: (KmpChapterModel) -> Unit,
 ) {
@@ -357,6 +365,15 @@ private fun PicturePanel(
                     ) { onSwitch(nowPlaying.episode) }
                 )
             }
+            add(
+                TvPanelItem(
+                    key = "autoplay",
+                    title = "Autoplay next episode",
+                    detail = if (autoplay) "On" else "Off",
+                    icon = Icons.Default.SkipNext,
+                    closes = false,
+                ) { onAutoplay(!autoplay) }
+            )
         },
         onDismiss = { onOpen(null) },
         dim = DIM,

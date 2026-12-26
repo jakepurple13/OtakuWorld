@@ -264,6 +264,21 @@ class TvPlayerViewModelTest {
     }
 
     @Test
+    fun an_episode_that_the_next_one_follows_starts_over_but_reports_where_it_was() {
+        val opened = Opened()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        // Not so near the end that the log goes on to the next episode
+        opened.player.positionMs = 500_000
+
+        opened.viewModel.prepareToSwitch(isOver = true)
+        assertEquals(0L, saved())
+        opened.store.clear()
+
+        assertEquals(0L, saved())
+        assertEquals(500_000L, rows.poll(5, TimeUnit.SECONDS)?.positionMs)
+    }
+
+    @Test
     fun an_episode_is_watched_near_its_end() = assertTrue(isWatchedAt95Percent(TestPlayer()))
 
     @Test

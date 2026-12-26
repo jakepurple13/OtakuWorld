@@ -47,6 +47,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -72,6 +73,8 @@ import com.programmersbox.animeworldtv.ui.ignoreHeldOk
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.animeworldtv.ui.rememberWhile
 import com.programmersbox.animeworldtv.ui.trackFocus
+import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.datastore.asState
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -122,7 +125,7 @@ fun PlayerScreen(
     val next = remember(nowPlaying) { nowPlaying?.run { show.nextEpisode(episode.url) } }
     var switching by remember { mutableStateOf<Job?>(null) }
     val heldKey = remember { HeldKey() }
-    var ended by remember { mutableStateOf(false) }
+    var autoplay by koinInject<DataStoreHandling>().autoplayNextEpisode.asState()
     var panel by remember { mutableStateOf<PlayerPanel?>(null) }
 
     FinishHandoff(episodeLoader)
@@ -135,16 +138,17 @@ fun PlayerScreen(
         navActions.remove(videoScreen)
     }
 
-    fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean) {
+    fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean, isOver: Boolean = false) {
         val show = nowPlaying?.show ?: return
         // A second press can come before the loader has started, or before its screen covers this page
         val isStarting = switching?.isActive == true && episodeLoader.state == null
         if (isStarting || !isTopPage()) return
-        // While a cancelled load still blocks the loader, this one is refused. Then the video goes on.
-        if (episodeLoader.state == null) {
+        // While a cancelled load still blocks the loader, this one is refused. Then the video goes on. One that
+        // ended is stopped anyway, because the page closes at the end.
+        if (episodeLoader.state == null || player?.playbackState == Player.STATE_ENDED) {
             // An open panel would keep focus from what comes next
             panel = null
-            viewModel.prepareToSwitch()
+            viewModel.prepareToSwitch(isOver)
         }
         switching = viewModel.viewModelScope.launch(Dispatchers.IO) { loadEpisode(episode, show, fromSameServer) }
     }
@@ -154,10 +158,6 @@ fun PlayerScreen(
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
-            override fun onPlaybackStateChanged(playbackState: Int) {
-                ended = playbackState == Player.STATE_ENDED
-            }
-
             override fun onPlayerError(error: PlaybackException) {
                 notifier.error("Playback failed", error.message)
                 leave()
@@ -167,12 +167,6 @@ fun PlayerScreen(
         // It was already loading before this page knew it
         player?.playerError?.let(listener::onPlayerError)
         onDispose { player?.removeListener(listener) }
-    }
-    LaunchedEffect(ended) {
-        if (!ended) return@LaunchedEffect
-        // Its repeats would go on in the page below
-        heldKey.awaitRelease()
-        leave()
     }
 
     PlayerContent(
@@ -188,11 +182,20 @@ fun PlayerScreen(
         onLeave = ::leave,
         onPrevious = previous?.let { { switchTo(it, fromSameServer = true) } },
         onNext = next?.let { { switchTo(it, fromSameServer = true) } },
+        upNext = next?.name?.takeIf { autoplay && viewModel.offersNext },
+        onPlayUpNext = {
+            // Also when it can't load, or it would be tried again and again
+            viewModel.offersNext = false
+            next?.let { switchTo(it, fromSameServer = true, isOver = true) }
+        },
+        onStay = { viewModel.offersNext = false },
     ) {
         PlayerPanels(
             open = panel,
             onOpen = { panel = it },
             viewModel = viewModel,
+            autoplay = autoplay,
+            onAutoplay = { autoplay = it },
             onSwitch = { switchTo(it, fromSameServer = false) },
         )
     }
@@ -224,6 +227,8 @@ private fun FinishHandoff(loader: EpisodeLoader) {
  * @param player null while it is being set up, and after it was released
  * @param panelOpen whether one of the [panels] is open. It gets the arrows and OK then, and the bars stay as they are.
  * @param onPrevious null when there is no such episode. [onNext] too.
+ * @param upNext the episode to offer near the end. With null the page closes at the end.
+ * @param onStay has to take [upNext] away
  */
 @OptIn(UnstableApi::class)
 @Composable
@@ -240,6 +245,9 @@ internal fun PlayerContent(
     onLeave: () -> Unit,
     onPrevious: (() -> Unit)?,
     onNext: (() -> Unit)?,
+    upNext: String?,
+    onPlayUpNext: () -> Unit,
+    onStay: () -> Unit,
     panels: @Composable () -> Unit,
 ) {
     val scope = rememberCoroutineScope()
@@ -248,10 +256,16 @@ internal fun PlayerContent(
     val presses = remember { mutableIntStateOf(0) }
     var justOpened by remember { mutableStateOf(true) }
     val memory = rememberTvFocusMemory()
+    var isTimeForNext by remember { mutableStateOf(false) }
+    // A live stream has no end to count down to
+    val offersNext = upNext != null && !state.isLive
+    val cardVisible = offersNext && isTimeForNext && !panelOpen
+    val barsShown = barsVisible && !cardVisible
 
     DisposableEffect(state) { onDispose(state.observe()) }
-    LaunchedEffect(state, barsVisible) {
-        while (barsVisible) {
+    val followsPosition = barsVisible || offersNext
+    LaunchedEffect(state, followsPosition) {
+        while (followsPosition) {
             state.updatePosition()
             delay(500)
         }
@@ -270,10 +284,38 @@ internal fun PlayerContent(
         }
     }
 
+    LaunchedEffect(state) {
+        snapshotFlow { state.isNearEnd }.collectLatest { nearEnd ->
+            if (nearEnd) {
+                // The card would take the timeline away from someone who paused to look for something
+                snapshotFlow { state.wantsToPlay || state.hasEnded }.first { it }
+                state.awaitJump()
+            }
+            isTimeForNext = nearEnd
+        }
+    }
+    LaunchedEffect(cardVisible) {
+        // A video that isn't playing needs them again once the card is gone
+        if (cardVisible && state.wantsToPlay) barsVisible = false
+    }
+    LaunchedEffect(state.hasEnded, offersNext) {
+        if (!state.hasEnded || offersNext) return@LaunchedEffect
+        // Its repeats would go on in the page below
+        heldKey.awaitRelease()
+        onLeave()
+    }
+
     fun openPanel(panel: PlayerPanel) {
         state.finishJump()
         heldKey.forgetPress()
         onOpenPanel(panel)
+    }
+
+    fun changeEpisode(change: (() -> Unit)?) {
+        if (justOpened || change == null) return
+        // Or it would count down again after a load that was cancelled
+        if (cardVisible) onStay()
+        change()
     }
 
     fun act(action: PlayerAction, nowMs: Long = 0, held: Boolean = false) {
@@ -286,8 +328,8 @@ internal fun PlayerContent(
             PlayerAction.ShowBars -> Unit
             PlayerAction.HideBars -> barsVisible = false
             PlayerAction.OpenEpisodes -> openPanel(PlayerPanel.Episodes)
-            PlayerAction.Next -> if (!justOpened) onNext?.invoke()
-            PlayerAction.Previous -> if (!justOpened) onPrevious?.invoke()
+            PlayerAction.Next -> changeEpisode(onNext)
+            PlayerAction.Previous -> changeEpisode(onPrevious)
             PlayerAction.Leave -> onLeave()
         }
         if (action in ShowsBars) barsVisible = true
@@ -304,8 +346,8 @@ internal fun PlayerContent(
         val action = if (repeated && event.key == heldKey.key) {
             heldKey.action
         } else {
-            // A panel gets the same keys as the bars
-            playerAction(event.key, barsVisible || panelOpen)
+            // A panel and the card get the same keys as the bars
+            playerAction(event.key, barsVisible || panelOpen || cardVisible)
         }
         heldKey.press(event.key, action, repeated)
         if (action == null) return false
@@ -313,7 +355,7 @@ internal fun PlayerContent(
         return true
     }
 
-    BackHandler { playerAction(Key.Back, barsVisible)?.let { act(it) } }
+    BackHandler { if (cardVisible) onStay() else playerAction(Key.Back, barsVisible)?.let { act(it) } }
 
     Box(
         Modifier
@@ -341,7 +383,12 @@ internal fun PlayerContent(
                 keepContentOnReset = true,
             )
         }
-        if (player != null) Subtitles(player, subtitleSettings, raised = barsVisible, besidePanel = panelOpen)
+        if (player != null) Subtitles(
+            player = player,
+            settings = subtitleSettings,
+            raised = barsShown,
+            end = if (panelOpen) TvSizes.PanelWidth else if (cardVisible) UpNextSpace else TvSizes.SafeX,
+        )
         AnimatedVisibility(
             visible = state.isWaiting,
             // Not for the moment that a jump takes
@@ -349,13 +396,25 @@ internal fun PlayerContent(
             exit = fadeOut(tween(200)),
             modifier = Modifier.align(Alignment.Center),
         ) { ProgressRing() }
-        Badge(state, enabled = !barsVisible)
-        PlayerBars(barsVisible, episode, show, state, memory, ::openPanel, onPrevious, onNext)
+        Badge(state, enabled = !barsShown)
+        PlayerBars(barsShown, episode, show, state, memory, ::openPanel, onPrevious, onNext)
+        UpNextCard(
+            episode = upNext.takeIf { cardVisible },
+            running = state.wantsToPlay || state.hasEnded,
+            memory = memory,
+            onPlay = onPlayUpNext,
+            onStay = onStay,
+        )
         // Inside this box, so that media keys and the release of every key still arrive here
         panels()
     }
 
-    RestoreFocus(memory, if (barsVisible) BarKeys else VideoKeys, if (barsVisible) PLAY else VIDEO)
+    val (focusKeys, firstKey) = when {
+        cardVisible -> UpNextKeys to PLAY_NOW
+        barsVisible -> BarKeys to PLAY
+        else -> VideoKeys to VIDEO
+    }
+    RestoreFocus(memory, focusKeys, firstKey)
 }
 
 private val Repeats = setOf(PlayerAction.JumpBack, PlayerAction.JumpForward)
@@ -410,9 +469,9 @@ internal class HeldKey {
 }
 
 @Composable
-private fun Subtitles(player: Player, settings: SubtitleSettingsRepository, raised: Boolean, besidePanel: Boolean) {
+private fun Subtitles(player: Player, settings: SubtitleSettingsRepository, raised: Boolean, end: Dp) {
     val rise by animateDpAsState(if (raised) SubtitlesAboveBars - SubtitlesLow else 0.dp, tween(300, easing = BarEasing), label = "rise")
-    val end by animateDpAsState(if (besidePanel) TvSizes.PanelWidth else TvSizes.SafeX, tween(300, easing = BarEasing), label = "end")
+    val animatedEnd by animateDpAsState(end, tween(300, easing = BarEasing), label = "end")
     SubtitleOverlay(
         player = player,
         settings = settings,
@@ -420,7 +479,7 @@ private fun Subtitles(player: Player, settings: SubtitleSettingsRepository, rais
             .fillMaxSize()
             // Moved, not made smaller, because the size of the text depends on the height
             .graphicsLayer { translationY = -rise.toPx() }
-            .padding(start = TvSizes.SafeX, end = end, top = TvSizes.SafeY, bottom = SubtitlesLow)
+            .padding(start = TvSizes.SafeX, end = animatedEnd, top = TvSizes.SafeY, bottom = SubtitlesLow)
             .testTag(SUBTITLES_TAG),
     )
 }

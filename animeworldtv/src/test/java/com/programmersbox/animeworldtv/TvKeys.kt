@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv
 
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
@@ -32,6 +33,17 @@ fun AndroidComposeTestRule<*, out ComponentActivity>.pressBack() {
     runOnUiThread {
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
         activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
+    }
+    waitForIdle()
+}
+
+/** Lets [millis] pass in small steps, for while the clock is stopped. Nothing else tells Compose about changes then. */
+fun ComposeTestRule.passTime(millis: Long) {
+    // Five frames, because the clock only stops at whole ones
+    val step = 80L
+    repeat(((millis + step - 1) / step).toInt()) {
+        runOnUiThread { Snapshot.sendApplyNotifications() }
+        mainClock.advanceTimeBy(step)
     }
     waitForIdle()
 }

@@ -81,6 +81,9 @@ class PlayerScreenTest {
                     onLeave = { left++ },
                     onPrevious = onPrevious,
                     onNext = onNext,
+                    upNext = null,
+                    onPlayUpNext = {},
+                    onStay = {},
                     panels = {},
                 )
             }

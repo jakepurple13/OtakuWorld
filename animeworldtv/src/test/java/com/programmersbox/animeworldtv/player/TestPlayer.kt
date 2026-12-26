@@ -3,6 +3,8 @@ package com.programmersbox.animeworldtv.player
 import android.content.Context
 import android.os.Looper
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -30,6 +32,7 @@ import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -203,6 +206,13 @@ class TestPlayer(
                 }
             }
         } as ExoPlayer
+}
+
+/** Settings that last as long as the test. */
+class TestPreferences : DataStore<Preferences> {
+    override val data = MutableStateFlow(emptyPreferences())
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+        transform(data.value).also { data.value = it }
 }
 
 /** Knows only what is [watched]. [onWatched] is called on another thread for each episode marked as watched. */

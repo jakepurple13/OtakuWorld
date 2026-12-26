@@ -22,9 +22,6 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.unit.dp
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -38,10 +35,12 @@ import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.kmpmodels.KmpApiService
@@ -54,7 +53,6 @@ import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -91,7 +89,7 @@ class PlayerPanelsTest {
     private val holder = StorageHolder()
     private val subtitles = InMemorySubtitleSettingsRepository()
     private val watched = MutableStateFlow(emptyList<ChapterWatched>())
-    private val koin = koinApplication { modules(module { single<InAppNotifier> { DefaultInAppNotifier() } }) }
+    private val koin = koinApplication { modules(module { single<InAppNotifier> { DefaultInAppNotifier() }; single { DataStoreHandling() } }) }
 
     /** What was loaded, and the last thing the player had been told by then. */
     private val loads = CopyOnWriteArrayList<Pair<String, String>>()
@@ -100,11 +98,10 @@ class PlayerPanelsTest {
 
     @Before
     fun loadPreferences() {
-        otakuDataStore = object : DataStore<Preferences> {
-            override val data = flowOf(emptyPreferences())
-            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
-        }
+        otakuDataStore = TestPreferences()
     }
+
+    private fun autoplays() = runBlocking { DataStoreHandling().autoplayNextEpisode.get() }
 
     private fun format(mime: String?, language: String?, label: String?) =
         Format.Builder().setSampleMimeType(mime).setLanguage(language).setLabel(label).build()
@@ -695,14 +692,88 @@ class PlayerPanelsTest {
         assertTrue("release" in player.calls)
     }
 
+    // Part 3 is the last one
     @Test
     fun the_end_closes_the_player_with_its_panel() {
-        start()
+        start(number = 3)
         openEpisodes()
 
         compose.runOnUiThread { player.changeTo(Player.STATE_ENDED) }
         compose.waitForIdle()
 
         assertEquals(1, actions.backStack.size)
+    }
+
+    // Up next
+
+    /** The video goes on to its last 30 seconds. */
+    private fun reachTheLast30Seconds() {
+        player.positionMs = 570_000
+        // Otherwise the test would wait for the countdown, like for every other animation
+        compose.mainClock.autoAdvance = false
+        compose.passTime(1_000)
+    }
+
+    @Test
+    fun autoplay_is_turned_off_and_on_in_the_open_panel() {
+        start()
+        openPicture()
+        choose("Autoplay next episode")
+        assertFocusedRow("Autoplay next episode", "Off")
+        assertEquals(false, autoplays())
+
+        compose.press(Key.DirectionCenter)
+        assertFocusedRow("Autoplay next episode", "On")
+        assertEquals(true, autoplays())
+    }
+
+    @Test
+    fun turning_autoplay_off_in_a_panel_means_no_card_after_it() {
+        start()
+        openPicture()
+        reachTheLast30Seconds()
+        compose.mainClock.autoAdvance = true
+        choose("Autoplay next episode")
+
+        compose.pressBack()
+
+        compose.onNodeWithText("Up next").assertDoesNotExist()
+        button("Picture and speed").assertIsFocused()
+    }
+
+    @Test
+    fun the_card_waits_for_the_panel_to_close() {
+        start()
+        openPicture()
+        reachTheLast30Seconds()
+        compose.runOnUiThread { player.changeTo(Player.STATE_ENDED) }
+        compose.passTime(60_000)
+        compose.onNodeWithText("Up next").assertDoesNotExist()
+        assertFocusedRow("Picture size")
+
+        compose.pressBack()
+        compose.passTime(1_000)
+
+        assertFocusedRow("Play now")
+        compose.onNodeWithText("Part 3").assertExists()
+        assertEquals(emptyList<Any>(), loads)
+        compose.passTime(8_000)
+        assertEquals(emptyList<Any>(), loads)
+        compose.passTime(2_000)
+        compose.waitUntil(5_000) { loads.isNotEmpty() }
+        assertEquals(listOf("Part 3" to "stop"), loads)
+    }
+
+    @Test
+    fun subtitles_end_left_of_the_card() {
+        start(text("English"))
+        reachTheLast30Seconds()
+
+        val card = compose.onNodeWithTag(UP_NEXT_TAG).getBoundsInRoot()
+        assertEquals(960.dp - 48.dp, card.right)
+        assertEquals(960.dp - 48.dp - 360.dp, card.left)
+        assertEquals(540.dp - 36.dp, card.bottom)
+        assertTrue(compose.onNodeWithTag(SUBTITLES_TAG).getBoundsInRoot().right < card.left)
+        button("Episodes").assertDoesNotExist()
     }
 }
