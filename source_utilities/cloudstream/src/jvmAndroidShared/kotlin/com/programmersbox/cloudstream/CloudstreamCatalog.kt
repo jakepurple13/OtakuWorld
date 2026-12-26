@@ -142,6 +142,7 @@ class CloudstreamCatalog internal constructor(
     private fun placeholder(plugin: InstalledPlugin, reason: String, canTrust: Boolean) = KmpSourceInformation(
         apiService = UntrustedCloudstreamApiService(
             internalName = plugin.internalName,
+            repoUrl = plugin.repoUrl,
             reason = reason,
             canTrust = canTrust,
             onTrust = { addTrustedRepo(plugin.repoUrl) },

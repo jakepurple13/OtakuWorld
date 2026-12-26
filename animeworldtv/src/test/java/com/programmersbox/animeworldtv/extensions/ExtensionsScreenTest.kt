@@ -11,6 +11,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -21,10 +22,13 @@ import androidx.compose.ui.test.performTextInput
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.cloudstream.UntrustedCloudstreamApiService
+import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItemState
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.shelfOrder
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import kotlinx.coroutines.CancellationException
@@ -61,7 +65,7 @@ class ExtensionsScreenTest {
 
     private val actions = ExtensionsActions(
         install = { calls += "install ${it.name}" },
-        updateAll = { calls += "update all" },
+        installAll = { calls += "install all ${it.map { remote -> remote.name }}" },
         uninstall = { calls += "uninstall ${it.name}" },
         trust = { calls += "trust ${it.name}" },
         retry = { calls += "retry $it" },
@@ -166,23 +170,44 @@ class ExtensionsScreenTest {
         show(catalogs = arrayOf(aniyomi(3)))
         down()
         val downloading = RemoteItemState.Installing(DownloadAndInstallStatus.Downloading(.4f))
-        // The shared list puts what is being installed first
-        update(catalogs = arrayOf(aniyomi(remoteItem("Item 1", downloading), remoteItem("Item 0"), remoteItem("Item 2"))))
+        update(catalogs = arrayOf(aniyomi(remoteItem("Item 0"), remoteItem("Item 1", downloading), remoteItem("Item 2"))))
 
         assertFocused("Item 1")
         control("Item 1").assertExists()
         compose.onNodeWithText("Downloading 40%", useUnmergedTree = true).assertExists()
     }
 
+    /** A long catalog as the view model orders them, with item 40 in [state]. */
+    private fun longCatalog(state: RemoteItemState) = aniyomi(
+        *List(60) { remoteItem("Item ${10 + it}", if (it == 30) state else RemoteItemState.NotInstalled) }
+            .shelfOrder().toTypedArray()
+    )
+
+    @Test
+    fun installing_from_far_down_a_catalog_keeps_the_place() {
+        show(catalogs = arrayOf(longCatalog(RemoteItemState.NotInstalled)))
+        down(30)
+        assertFocused("Item 40")
+        val before = control("Item 40").getBoundsInRoot()
+
+        update(catalogs = arrayOf(longCatalog(RemoteItemState.Installing(DownloadAndInstallStatus.Downloading(.2f)))))
+        assertFocused("Item 40")
+        assertEquals(before, control("Item 40").getBoundsInRoot())
+
+        val installed = installedItem("Item 40")
+        update(listOf(installed), longCatalog(RemoteItemState.Installed(installed.info)))
+        assertFocused("Item 41")
+        control("Item 41").assertIsDisplayed()
+    }
+
     @Test
     fun a_focused_row_that_moves_far_stays_on_screen() {
-        show(catalogs = arrayOf(aniyomi(60)))
-        down(40)
+        fun installed(update: KmpRemoteSources?) = List(60) { installedItem("Item $it", update = update.takeIf { _ -> it == 40 }) }
+        show(installed(remote("Item 40", "2")))
         assertFocused("Item 40")
 
-        val installing = RemoteItemState.Installing(DownloadAndInstallStatus.Installing)
-        val others = (0 until 60).filter { it != 40 }.map { remoteItem("Item $it") }
-        update(catalogs = arrayOf(aniyomi(remoteItem("Item 40", installing), *others.toTypedArray())))
+        // Once updated it is no longer among the updates at the top
+        update(installed(null))
 
         assertFocused("Item 40")
         control("Item 40").assertIsDisplayed()
@@ -299,7 +324,7 @@ class ExtensionsScreenTest {
         compose.press(Key.DirectionUp)
         assertFocused("Update all")
         ok()
-        assertEquals(listOf("update all"), calls)
+        assertEquals(listOf("install all [A, B]"), calls)
 
         update(listOf(a.copy(installing = DownloadAndInstallStatus.Installing), b))
         control("Update all").assertDoesNotExist()
@@ -394,7 +419,39 @@ class ExtensionsScreenTest {
         control("Trust").assertDoesNotExist()
     }
 
+    // A CloudStream plugin is trusted by its repo, and every other plugin of that repo with it
+    @Test
+    fun trusting_a_cloudstream_plugin_names_its_repo_and_says_what_else_it_trusts() {
+        val source = UntrustedCloudstreamApiService(
+            internalName = "A",
+            repoUrl = "https://repo.example/repo.json",
+            reason = "Untrusted repo: https://repo.example/repo.json",
+            canTrust = true,
+            onTrust = { error("Only the view model may call this") },
+        )
+        show(listOf(installedItem("A", source = source)))
+        ok()
+        ok()
+
+        compose.onNodeWithText("Trust this repo?").assertExists()
+        compose.onNodeWithText(
+            "A comes from https://repo.example/repo.json. This trusts the whole repo: everything installed from it, " +
+                "now or later, will run its own code on this TV."
+        ).assertExists()
+        assertFocused("Cancel")
+        down()
+        assertFocused("Trust the repo")
+        ok()
+        assertEquals(listOf("trust A"), calls)
+    }
+
     // The repo link
+
+    @Test
+    fun the_link_panel_says_that_a_repo_is_trusted() {
+        openLinkPanel()
+        compose.onNodeWithText("Adding a repo also trusts the extensions it signs", substring = true).assertExists()
+    }
 
     private fun field() = compose.onNode(hasSetTextAction())
 

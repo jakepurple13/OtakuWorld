@@ -91,7 +91,9 @@ internal fun RepoLinkPanel(
     TvPanelFrame(
         visible = visible,
         title = "Add a repo link",
-        subtitle = "A repo is a list of extensions on the web. Its page shows the link to use here.",
+        // Aniyomi extensions signed with their repo's key run without a trust question
+        subtitle = "A repo is a list of extensions on the web. Its page shows the link to use here. " +
+            "Adding a repo also trusts the extensions it signs, so they run without asking you first.",
         onDismiss = onDismiss,
     ) {
         LinkField(

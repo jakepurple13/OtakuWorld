@@ -5,6 +5,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledI
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItemState
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.findInstalled
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 
 /** One line of the Extensions list. Each kind has its own prefix in [key], because any name can be a catalog's. */
 sealed interface ExtensionRow {
@@ -32,14 +33,28 @@ sealed interface ExtensionRow {
     }
 }
 
+private val byName = compareBy<ExtensionRow.Available, String>(String.CASE_INSENSITIVE_ORDER) { it.item.remote.name }
+    .thenBy { it.key }
+
 /** The same for loading and failed, so that a retry keeps focus. */
 private fun statusKey(catalog: String) = "status:$catalog"
 
-/** Everything installed, updates first, then what each catalog has besides that. */
-fun extensionRows(installed: List<InstalledItem>, catalogs: Map<String, CatalogUi>): List<ExtensionRow> = buildList {
+/**
+ * Everything installed, updates first, then what each catalog has besides that.
+ *
+ * @param catalogInstalls the installs that catalogs do themselves, by download link
+ */
+fun extensionRows(
+    installed: List<InstalledItem>,
+    catalogs: Map<String, CatalogUi>,
+    catalogInstalls: Map<String, DownloadAndInstallStatus> = emptyMap(),
+): List<ExtensionRow> = buildList {
     if (installed.isNotEmpty()) {
         add(ExtensionRow.Header("header:installed", "Installed"))
-        installed.sortedBy { it.update == null }.mapTo(this) { ExtensionRow.Installed(it) }
+        installed.sortedBy { it.update == null }.mapTo(this) {
+            val status = catalogInstalls[it.update?.downloadLink]
+            ExtensionRow.Installed(if (status == null) it else it.copy(installing = status))
+        }
     }
     val infos = installed.map { it.info }
 
@@ -60,7 +75,14 @@ fun extensionRows(installed: List<InstalledItem>, catalogs: Map<String, CatalogU
                     add(ExtensionRow.Header("header:catalog:$name", name, "No extensions in this catalog"))
                 } else if (available.isNotEmpty()) {
                     add(ExtensionRow.Header("header:catalog:$name", name))
-                    available.mapTo(this) { ExtensionRow.Available(it) }
+                    available
+                        .map {
+                            val status = catalogInstalls[it.remote.downloadLink]
+                            ExtensionRow.Available(if (status == null) it else it.copy(state = RemoteItemState.Installing(status)))
+                        }
+                        // The shared order puts what is being installed first, which would move the row the user is on
+                        .sortedWith(byName)
+                        .let(::addAll)
                 }
             }
         }

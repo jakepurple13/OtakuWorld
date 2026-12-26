@@ -53,6 +53,7 @@ import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.cloudstream.UntrustedCloudstreamApiService
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
@@ -82,7 +83,7 @@ private const val UPDATE_ALL = "update-all"
  */
 class ExtensionsActions(
     val install: (KmpRemoteSources) -> Unit,
-    val updateAll: () -> Unit,
+    val installAll: (List<KmpRemoteSources>) -> Unit,
     val uninstall: (KmpSourceInformation) -> Unit,
     val trust: (KmpSourceInformation) -> Unit,
     val retry: (catalog: String) -> Unit,
@@ -101,8 +102,12 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
     val keyboard = LocalSoftwareKeyboardController.current
     val actions = remember(viewModel, settings, context, view, keyboard) {
         ExtensionsActions(
-            install = viewModel::install,
-            updateAll = viewModel::updateAll,
+            install = {
+                // Asked here too, because the rows follow a moment later and a second OK can come before them
+                if (viewModel.catalogInstalls[it.downloadLink] != DownloadAndInstallStatus.Installing) viewModel.install(it)
+            },
+            // Not updateAll, which would start again what a catalog is already updating
+            installAll = viewModel::installAll,
             uninstall = viewModel::uninstall,
             trust = viewModel::trust,
             retry = viewModel::retry,
@@ -121,11 +126,13 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
     val rows by remember(viewModel) {
         // Read on the main thread, where the view model changes them in more than one step. Every percent of a download
         // changes them, and a catalog can have hundreds of rows, so those are put together on another one.
-        snapshotFlow { viewModel.installedItems to viewModel.catalogs }
-            .map { (installed, catalogs) -> withContext(Dispatchers.Default) { extensionRows(installed, catalogs) } }
+        snapshotFlow { Triple(viewModel.installedItems, viewModel.catalogs, viewModel.catalogInstalls) }
+            .map { (installed, catalogs, installs) ->
+                withContext(Dispatchers.Default) { extensionRows(installed, catalogs, installs) }
+            }
     }.collectAsState(
         // There from the first frame, so that coming back finds the same scroll position
-        initial = remember(viewModel) { extensionRows(viewModel.installedItems, viewModel.catalogs) },
+        initial = remember(viewModel) { extensionRows(viewModel.installedItems, viewModel.catalogs, viewModel.catalogInstalls) },
     )
     ExtensionsContent(rows, actions)
 }
@@ -223,7 +230,7 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
                             title = "Update all",
                             detail = "${updates.size} updates",
                             leading = Icons.Default.Update,
-                            onClick = { whenAllowed(updates, actions.updateAll) },
+                            onClick = { whenAllowed(updates) { actions.installAll(updates) } },
                             modifier = Modifier.animateItem().focusMemory(memory, UPDATE_ALL),
                         )
                     }
@@ -246,10 +253,17 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
             item = opened,
             onUpdate = ::install,
             onTrust = {
+                // CloudStream trusts repos, not single extensions
+                val repo = (it.apiService as? UntrustedCloudstreamApiService)?.repoUrl
                 question = Question(
-                    title = "Trust ${it.name}?",
-                    text = "Extensions run their own code on this TV. Only trust ones whose maker you know.",
-                    yes = "Trust",
+                    title = if (repo == null) "Trust ${it.name}?" else "Trust this repo?",
+                    text = if (repo == null) {
+                        "Extensions run their own code on this TV. Only trust ones whose maker you know."
+                    } else {
+                        "${it.apiService.displayName} comes from $repo. This trusts the whole repo: everything installed " +
+                            "from it, now or later, will run its own code on this TV."
+                    },
+                    yes = if (repo == null) "Trust" else "Trust the repo",
                     icon = Icons.Default.VerifiedUser,
                     onYes = { actions.trust(it) },
                 )

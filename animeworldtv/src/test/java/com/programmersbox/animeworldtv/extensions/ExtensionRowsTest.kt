@@ -6,6 +6,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledI
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItemState
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -53,6 +54,60 @@ class ExtensionRowsTest {
                     remoteItem("A", RemoteItemState.Installed(a.info)),
                 ),
             ),
+        )
+    }
+
+    // The shared list puts what is being installed first, which would move the row the user just pressed
+    @Test
+    fun available_extensions_are_in_order_of_name_whatever_their_state() = assertEquals(
+        listOf("# Aniyomi", "available a", "available B", "available c"),
+        rows(
+            catalogs = arrayOf(
+                "Aniyomi" to loaded(
+                    remoteItem("c", RemoteItemState.Installing(DownloadAndInstallStatus.Installing)),
+                    remoteItem("a"),
+                    remoteItem("B"),
+                ),
+            ),
+        ),
+    )
+
+    @Test
+    fun extensions_with_one_name_keep_their_order_while_one_is_installed() {
+        val one = remoteItem("One", remote = remote("One").copy(name = "Same"))
+        val two = remoteItem("Two", remote = remote("Two").copy(name = "Same"))
+        val installing = two.copy(state = RemoteItemState.Installing(DownloadAndInstallStatus.Installing))
+        fun keys(vararg items: RemoteItem) = extensionRows(emptyList(), mapOf("Aniyomi" to loaded(*items))).map { it.key }
+
+        assertEquals(keys(one, two), keys(installing, one))
+    }
+
+    @Test
+    fun an_install_by_a_catalog_shows_in_the_row_it_is_for() {
+        val update = remote("A", version = "2")
+        val failed = DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "No space")
+        val rows = extensionRows(
+            installed = listOf(installedItem("A", update = update)),
+            catalogs = mapOf(
+                "CloudStream" to loaded(
+                    remoteItem("A", RemoteItemState.UpdateAvailable(installedItem("A").info, "1"), remote = update),
+                    remoteItem("B"),
+                    remoteItem("C"),
+                ),
+            ),
+            catalogInstalls = mapOf(
+                update.downloadLink to DownloadAndInstallStatus.Installing,
+                remote("B").downloadLink to failed,
+            ),
+        )
+
+        assertEquals(
+            listOf(DownloadAndInstallStatus.Installing),
+            rows.filterIsInstance<ExtensionRow.Installed>().map { it.item.installing },
+        )
+        assertEquals(
+            listOf("B" to RemoteItemState.Installing(failed), "C" to RemoteItemState.NotInstalled),
+            rows.filterIsInstance<ExtensionRow.Available>().map { it.item.remote.name to it.item.state },
         )
     }
 
