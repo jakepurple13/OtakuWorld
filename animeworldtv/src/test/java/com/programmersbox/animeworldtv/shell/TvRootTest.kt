@@ -24,23 +24,33 @@ import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.BlurHashDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.DateTimeFormatHandler
+import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
+import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
+import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.LocalCurrentSource
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalSettingsHandling
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
@@ -49,6 +59,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertSame
 import org.junit.Before
@@ -63,7 +74,13 @@ import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.lang.reflect.Proxy
+import java.net.InetSocketAddress
+import java.net.ProxySelector
+import java.net.SocketAddress
+import java.net.URI
+import java.net.Proxy as NetworkProxy
 
 /** The real root with the real navigation graph. */
 @RunWith(RobolectricTestRunner::class)
@@ -85,6 +102,7 @@ class TvRootTest {
         }
     )
     private val currentSource = CurrentSourceRepository()
+    private val systemProxies = ProxySelector.getDefault()
     private val sources = SourceRepository()
 
     private class Source(override val serviceName: String) : KmpApiService {
@@ -107,6 +125,19 @@ class TvRootTest {
         @Suppress("UNCHECKED_CAST")
         AppInitializer.getInstance(compose.activity).initializeComponent(initializer as Class<Initializer<Any>>)
     }
+
+    // The extension list always asks GitHub for its catalog
+    @Before
+    fun goOffline() = ProxySelector.setDefault(
+        object : ProxySelector() {
+            // Nothing listens on this port
+            override fun select(uri: URI?) = listOf(NetworkProxy(NetworkProxy.Type.HTTP, InetSocketAddress("127.0.0.1", 9)))
+            override fun connectFailed(uri: URI?, address: SocketAddress?, error: IOException?) = Unit
+        }
+    )
+
+    @After
+    fun goOnline() = ProxySelector.setDefault(systemProxies)
 
     @Before
     fun addSources() {
@@ -145,6 +176,25 @@ class TvRootTest {
                 crashReporter = unused(),
             )
         }
+        viewModel {
+            ExtensionListViewModel(
+                sourceRepository = sources,
+                sourceLoader = SourceLoader(compose.activity.application, compose.activity, "anime", sources),
+                otakuWorldCatalog = OtakuWorldCatalog("Anime"),
+                settingsHandling = settings,
+                downloadAndInstaller = DownloadAndInstaller(
+                    compose.activity,
+                    PackageInstallEngine(compose.activity),
+                    InstallStatusRepository(),
+                ),
+                downloadStateRepository = proxy {
+                    if (it == "getDownloadList") flowOf(emptyList<DownloadAndInstallState>()) else error(it)
+                },
+                extensionShareHandler = ExtensionShareHandler(compose.activity, unused()),
+                nativeCatalogs = NativeCatalogs(emptyList()),
+                sourceInfoRepository = SourceInfoRepository(compose.activity),
+            )
+        }
         single<BlurHashDao> { unused() }
         single<HistoryDao> { unused() }
     }
@@ -180,7 +230,8 @@ class TvRootTest {
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
 
-        compose.onNodeWithText("Extensions is not built yet").assertIsFocused()
+        compose.onNodeWithText("Add a repo link").assertExists()
+        waitFor(isFocused() and hasText("Hoshi"))
     }
 
     @Test

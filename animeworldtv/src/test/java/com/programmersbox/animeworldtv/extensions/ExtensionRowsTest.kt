@@ -1,0 +1,111 @@
+package com.programmersbox.animeworldtv.extensions
+
+import com.programmersbox.kmpmodels.KmpRemoteSources
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledItem
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItemState
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class ExtensionRowsTest {
+
+    /** The rows as short text, so that a test shows the whole list. */
+    private fun rows(installed: List<InstalledItem> = emptyList(), vararg catalogs: Pair<String, CatalogUi>) =
+        extensionRows(installed, mapOf(*catalogs)).map {
+            when (it) {
+                is ExtensionRow.Header -> "# ${it.title}" + it.note?.let { note -> " ($note)" }.orEmpty()
+                is ExtensionRow.Installed -> "installed ${it.item.info.name}"
+                is ExtensionRow.Available -> "available ${it.item.remote.name}"
+                is ExtensionRow.Loading -> "loading ${it.catalog}"
+                is ExtensionRow.Failed -> "failed ${it.catalog}: ${it.message}"
+            }
+        }
+
+    private fun loaded(vararg items: RemoteItem) = CatalogUi.Loaded(items.toList())
+
+    @Test
+    fun installed_come_first_with_updates_before_the_rest() = assertEquals(
+        listOf("# Installed", "installed B", "installed D", "installed A", "installed C", "# Aniyomi", "available E"),
+        rows(
+            listOf(
+                installedItem("A"),
+                installedItem("B", update = remote("B", version = "2")),
+                installedItem("C"),
+                installedItem("D", update = remote("D", version = "2")),
+            ),
+            "Aniyomi" to loaded(remoteItem("E")),
+        ),
+    )
+
+    @Test
+    fun an_installed_extension_is_not_repeated_under_its_catalog() {
+        val a = installedItem("A")
+        val b = installedItem("B", update = remote("B", version = "2"))
+        assertEquals(
+            listOf("# Installed", "installed B", "installed A", "# Aniyomi", "available C"),
+            rows(
+                listOf(a, b),
+                "Aniyomi" to loaded(
+                    remoteItem("B", RemoteItemState.UpdateAvailable(b.info, "1")),
+                    remoteItem("C"),
+                    remoteItem("A", RemoteItemState.Installed(a.info)),
+                ),
+            ),
+        )
+    }
+
+    // While it downloads, its state no longer says that an older version is installed
+    @Test
+    fun an_extension_that_is_being_updated_is_not_repeated_either() {
+        val downloading = DownloadAndInstallStatus.Downloading(.5f)
+        assertEquals(
+            listOf("# Installed", "installed A", "# Aniyomi", "available B"),
+            rows(
+                listOf(installedItem("A", update = remote("A", version = "2"), installing = downloading)),
+                "Aniyomi" to loaded(
+                    remoteItem("A", RemoteItemState.Installing(downloading)),
+                    remoteItem("B", RemoteItemState.Installing(downloading)),
+                ),
+            ),
+        )
+    }
+
+    @Test
+    fun a_catalog_that_is_loading_or_failed_is_one_row() = assertEquals(
+        listOf("loading Aniyomi", "failed CloudStream: No network"),
+        rows(catalogs = arrayOf("Aniyomi" to CatalogUi.Loading, "CloudStream" to CatalogUi.Error("No network"))),
+    )
+
+    @Test
+    fun an_empty_catalog_says_so_and_a_fully_installed_one_is_left_out() {
+        val a = installedItem("A")
+        assertEquals(
+            listOf("# Installed", "installed A", "# CloudStream (No extensions in this catalog)"),
+            rows(
+                listOf(a),
+                "Aniyomi" to loaded(remoteItem("A", RemoteItemState.Installed(a.info))),
+                "CloudStream" to loaded(),
+            ),
+        )
+    }
+
+    @Test
+    fun keys_are_unique() {
+        fun blank(link: String) =
+            RemoteItem(KmpRemoteSources("Same", "", "1", "", link, emptyList()), "Aniyomi", RemoteItemState.NotInstalled)
+
+        val rows = extensionRows(
+            installed = listOf(installedItem("A"), installedItem("B", packageName = "")),
+            catalogs = mapOf(
+                "Aniyomi" to loaded(remoteItem("A"), remoteItem("C"), blank("https://one"), blank("https://two")),
+                // The same packages again, in a catalog named like the first heading
+                "Installed" to loaded(remoteItem("A", catalog = "Installed"), remoteItem("C", catalog = "Installed")),
+                "Loading" to CatalogUi.Loading,
+                "Failed" to CatalogUi.Error(null),
+            ),
+        )
+        assertEquals(rows.size, rows.distinctBy { it.key }.size)
+    }
+}
