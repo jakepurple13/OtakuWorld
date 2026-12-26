@@ -39,7 +39,9 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.input.key.utf16CodePoint
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -69,7 +71,7 @@ internal fun keyboardKeys(hasVoice: Boolean): List<String> =
     Characters.map(::characterKey) + listOfNotNull(SPACE, DELETE, VOICE.takeIf { hasVoice })
 
 /** How many of the sources answered. [total] is 0 until the sources are known. */
-data class SearchProgress(val answered: Int, val total: Int, val searching: Boolean)
+data class SearchProgress(val answered: Int, val failed: Int, val total: Int, val searching: Boolean)
 
 /**
  * What is typed, the keys, and how far the search is.
@@ -155,18 +157,20 @@ private fun TypedText(text: TextFieldState) {
 
 @Composable
 private fun Progress(progress: SearchProgress, modifier: Modifier) {
-    val (answered, total) = progress
+    val (answered, failed, total) = progress
+    val finished = if (total == 0) 0f else (answered + failed).toFloat() / total
     Column(modifier, verticalArrangement = Arrangement.spacedBy(5.dp)) {
+        val sources = if (total == 1) "source" else "sources"
         Text(
             when {
-                progress.searching && answered == 0 -> "Searching…"
-                total == 1 -> "$answered of 1 source answered"
-                else -> "$answered of $total sources answered"
+                progress.searching && answered + failed == 0 -> "Searching…"
+                failed == 0 -> "$answered of $total $sources answered"
+                else -> "$answered of $total $sources answered, $failed failed"
             },
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
-        WatchedBar(if (total == 0) 0f else answered.toFloat() / total)
+        WatchedBar(finished, Modifier.semantics { progressBarRangeInfo = ProgressBarRangeInfo(finished, 0f..1f) })
     }
 }
 
@@ -180,8 +184,10 @@ private fun Modifier.whileOkIsDown(action: () -> Unit) = onPreviewKeyEvent {
 /**
  * Types into [text] with a real keyboard, whatever has focus in here. Space counts as OK on a TV, so a focused button
  * must not get it. Enter still presses that button.
+ *
+ * @param isTopPage while false, another page covers this one and the keys do nothing
  */
-internal fun Modifier.typeInto(text: TextFieldState) = onPreviewKeyEvent {
+internal fun Modifier.typeInto(text: TextFieldState, isTopPage: () -> Boolean) = onPreviewKeyEvent {
     val edit: () -> Unit = when {
         it.key == Key.Spacebar -> ({ text.type(" ") })
         it.key == Key.Backspace -> text::deleteLast
@@ -190,7 +196,7 @@ internal fun Modifier.typeInto(text: TextFieldState) = onPreviewKeyEvent {
         it.utf16CodePoint <= 0 || Character.isISOControl(it.utf16CodePoint) -> return@onPreviewKeyEvent false
         else -> ({ text.type(String(Character.toChars(it.utf16CodePoint))) })
     }
-    if (it.type == KeyEventType.KeyDown) edit()
+    if (it.type == KeyEventType.KeyDown && isTopPage()) edit()
     true
 }
 

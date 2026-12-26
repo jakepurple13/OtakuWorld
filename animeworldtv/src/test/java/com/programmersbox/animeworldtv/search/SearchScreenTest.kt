@@ -8,14 +8,18 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
-import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -59,9 +63,6 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchUiState
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
-import com.programmersbox.kmpuiviews.presentation.globalsearch.ResultRow
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceOutcome
-import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceSearch
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -402,6 +403,35 @@ class SearchScreenTest {
     }
 
     @Test
+    fun deleting_a_letter_before_anything_is_found_shows_the_recent_searches() {
+        recent("ember")
+        val gate = CompletableDeferred<Unit>()
+        listOf(hoshi, kitsune).forEach { it.gates["na"] = gate }
+        show()
+        search("na", shows = "Searching…")
+        control("ember").assertDoesNotExist()
+
+        compose.press(Key.Backspace)
+
+        control("ember").assertExists()
+        compose.onNode(hasContentDescription("Loading")).assertDoesNotExist()
+        compose.onNodeWithText("Searching…").assertDoesNotExist()
+    }
+
+    @Test
+    fun results_of_an_unfinished_search_do_not_look_like_it_goes_on() {
+        kitsune.gates["na"] = CompletableDeferred()
+        show()
+        search("na", shows = "Show 0")
+        compose.onNodeWithText("1 of 2 sources answered").assertExists()
+
+        compose.press(Key.Backspace)
+
+        control("Show 0").assertExists()
+        compose.onNodeWithText("answered", substring = true).assertDoesNotExist()
+    }
+
+    @Test
     fun a_real_keyboard_types() {
         kitsune.titles = emptyList()
         show()
@@ -424,6 +454,24 @@ class SearchScreenTest {
         assertEquals("nar ", typed)
         compose.press(Key.Enter)
         assertEquals("nar f", typed)
+    }
+
+    @Test
+    fun a_real_keyboard_does_not_type_under_details() {
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.mainClock.autoAdvance = false
+        compose.press(Key.DirectionCenter)
+        assertTrue(navigation.backStack.last() is Screen.DetailsScreen.Details)
+
+        // Focus is still on the cover
+        type("r")
+        compose.press(Key.Backspace, times = 2)
+        compose.press(Key.Spacebar)
+
+        assertEquals("na", typed)
     }
 
     @Test
@@ -641,11 +689,46 @@ class SearchScreenTest {
         listOf(hoshi, kitsune).forEach { it.gates["na"] = gate }
 
         compose.press(Key.DirectionCenter)
-        assertFocused("f")
+        compose.onNodeWithText("Searching…").assertExists()
+        assertFocused("Search anyway")
         gate.complete(Unit)
         waitForText("Show 0")
+        awaitAnswers()
         compose.onNodeWithText("You're offline").assertDoesNotExist()
-        assertFocused("f")
+        compose.onNode(isFocused() and (hasText("Show 0") or hasText("Film 0"))).assertExists()
+    }
+
+    @Test
+    fun typing_while_offline_keeps_the_offline_page() {
+        connected.value = false
+        show()
+        search("na", shows = "You're offline")
+        goToResults()
+
+        type("r")
+        assertFocused("Search anyway")
+        pause(600)
+        assertEquals("nar", query)
+        assertFocused("Search anyway")
+
+        connected.value = true
+        waitForText("Show 0")
+        compose.onNodeWithText("You're offline").assertDoesNotExist()
+    }
+
+    @Test
+    fun search_anyway_searches_the_text_that_was_offline() {
+        connected.value = false
+        show()
+        search("na", shows = "You're offline")
+        compose.press(Key.Backspace)
+        goToResults()
+        assertFocused("Search anyway")
+
+        compose.press(Key.DirectionCenter)
+
+        waitForText("Show 0")
+        assertEquals("na", typed)
     }
 
     @Test
@@ -672,13 +755,50 @@ class SearchScreenTest {
     }
 
     @Test
+    fun after_deleting_a_letter_it_can_still_try_every_source_again() {
+        hoshi.titles = null
+        kitsune.titles = null
+        show()
+        search("na", shows = "No source answered")
+        compose.press(Key.Backspace)
+        goToResults()
+        assertFocused("Try again")
+        hoshi.titles = listOf("Show 0")
+
+        compose.press(Key.DirectionCenter)
+
+        waitForText("Show 0")
+        assertEquals("na", typed)
+    }
+
+    @Test
+    fun after_deleting_a_letter_it_can_still_ask_a_failed_source_again() {
+        hoshi.titles = null
+        show()
+        search("na", shows = "Hoshi Stream didn't answer")
+        awaitAnswers()
+        compose.press(Key.Backspace)
+        goToResults()
+        compose.press(Key.DirectionDown)
+        assertFocused("Try again")
+        hoshi.titles = listOf("Show 0")
+
+        compose.press(Key.DirectionCenter)
+
+        waitForText("Show 0")
+        assertEquals("na", typed)
+    }
+
+    @Test
     fun a_failed_source_comes_last_and_can_be_asked_again() {
         hoshi.titles = null
         show()
         search("na", shows = "Hoshi Stream didn't answer")
         waitForText("Film 0")
         awaitAnswers()
-        compose.onNodeWithText("1 of 2 sources answered").assertExists()
+        compose.onNodeWithText("1 of 2 sources answered, 1 failed").assertExists()
+        // Nothing is left to wait for
+        compose.onNode(hasProgressBarRangeInfo(ProgressBarRangeInfo(1f, 0f..1f))).assertExists()
 
         goToResults()
         assertFocused("Film 0")
@@ -882,45 +1002,41 @@ class SearchScreenTest {
         assertEquals("Show 2", (navigation.backStack.last() as Screen.DetailsScreen.Details).title)
     }
 
+    @OptIn(InternalComposeTracingApi::class)
     @Test
-    fun typing_and_moving_do_not_compose_the_results_again() {
-        var reads = 0
-        // Composing a cover asks whether it is a favorite
-        val favorites = object : AbstractSet<String>() {
-            override val size get() = 0
-            override fun iterator() = emptyList<String>().iterator()
-            override fun contains(element: String) = false.also { reads++ }
-        }
+    fun typing_and_moving_do_not_compose_the_page_again() {
         // They all fit, so moving brings no new ones
-        val items = List(4) { KmpItemModel("Show $it", "", "https://hoshi.example/$it", "", hoshi) }
-        val source = SourceSearch(KmpSourceInformation(hoshi, "hoshi", null, "hoshi"), SourceOutcome.Found(items))
-        val results = GlobalSearchUiState.Results(
-            query = "na", sources = listOf(source), card = null, rows = listOf(ResultRow(source, items, 4)),
-            resultCount = 4, finished = true, generation = 1,
-        )
-        val text = TextFieldState("na")
-        val koin = koinApplication { modules(module { single { SharedCoverBitmaps() } }) }
-        compose.setContent {
-            KoinIsolatedContext(koin) {
-                TvTheme {
-                    SearchContent(
-                        text = text,
-                        ui = SearchUi(results, SearchProgress(1, 1, searching = false), emptyList(), favorites),
-                        actions = SearchActions({}, {}, {}, { _, _ -> }, {}, {}, {}, {}, {}),
-                        onVoice = null,
-                    )
-                }
+        hoshi.titles = List(4) { "Show $it" }
+        kitsune.titles = emptyList()
+        val page = listOf("SearchScreen", "SearchContent", "SearchKeyboard", "SearchResults", "CoverRow", "TypedText")
+        val composed = mutableListOf<String>()
+        Composer.setTracer(object : CompositionTracer {
+            override fun isTraceInProgress() = true
+            override fun traceEventEnd() = Unit
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                val name = info.substringBefore(" (").substringAfterLast('.')
+                if (name in page) composed += name
             }
+        })
+        try {
+            show()
+            search("na", shows = "Show 0")
+            awaitAnswers()
+            assertEquals(page.toSet(), composed.toSet())
+
+            composed.clear()
+            type("r")
+            assertEquals("nar", typed)
+            assertEquals(listOf("TypedText"), composed)
+
+            compose.press(Key.Backspace)
+            goToResults()
+            composed.clear()
+            compose.press(Key.DirectionRight, times = 2)
+            assertFocused("Show 2")
+            assertEquals(emptyList<String>(), composed)
+        } finally {
+            Composer.setTracer(null)
         }
-        compose.waitForIdle()
-        val before = reads
-        assertTrue(before > 0)
-
-        type("r")
-        compose.press(Key.DirectionRight, times = 8)
-
-        assertEquals("nar", text.text.toString())
-        assertFocused("Show 2")
-        assertEquals(before, reads)
     }
 }

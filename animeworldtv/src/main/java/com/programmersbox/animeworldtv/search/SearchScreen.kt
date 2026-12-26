@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -33,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvMessage
@@ -107,7 +109,13 @@ internal class ShownResults(states: StateFlow<GlobalSearchUiState>) : ViewModel(
     private val nothing: GlobalSearchUiState = GlobalSearchUiState.Start("")
 
     val state: StateFlow<GlobalSearchUiState> = states
-        .scan(nothing) { shown, new -> if (new.hasNothingYet && shown.isAnAnswer) shown else if (new is GlobalSearchUiState.Start) nothing else new }
+        .scan(nothing) { shown, new ->
+            when {
+                new.hasNothingYet && shown.isWorthKeeping -> shown
+                new is GlobalSearchUiState.Start -> nothing
+                else -> new
+            }
+        }
         .stateIn(viewModelScope, SharingStarted.Eagerly, nothing)
 }
 
@@ -119,18 +127,27 @@ private val GlobalSearchUiState.hasNothingYet
         else -> false
     }
 
-private val GlobalSearchUiState.isAnAnswer
-    get() = this is GlobalSearchUiState.Results || this is GlobalSearchUiState.NoMatches || this is GlobalSearchUiState.AllFailed
+/** Not a search that has found nothing so far: when it is left, nothing would ever replace its loading state. */
+private val GlobalSearchUiState.isWorthKeeping
+    get() = when (this) {
+        is GlobalSearchUiState.Results -> resultCount > 0
+        is GlobalSearchUiState.NoMatches, is GlobalSearchUiState.AllFailed, GlobalSearchUiState.Offline -> true
+        else -> false
+    }
 
 private fun GlobalSearchUiState.progress(): SearchProgress? = when (this) {
-    is GlobalSearchUiState.Results -> SearchProgress(
-        answered = sources.count { it.outcome != SourceOutcome.Searching && it.outcome != SourceOutcome.Failed },
-        total = sources.size,
-        searching = !finished,
-    )
+    is GlobalSearchUiState.Results -> {
+        val failed = sources.count { it.outcome == SourceOutcome.Failed }
+        SearchProgress(
+            answered = sources.count { it.outcome != SourceOutcome.Searching } - failed,
+            failed = failed,
+            total = sources.size,
+            searching = !finished,
+        )
+    }
 
-    is GlobalSearchUiState.NoMatches -> SearchProgress(answered, answered + failed.size, searching = false)
-    is GlobalSearchUiState.AllFailed -> SearchProgress(0, sourceCount, searching = false)
+    is GlobalSearchUiState.NoMatches -> SearchProgress(answered, failed.size, answered + failed.size, searching = false)
+    is GlobalSearchUiState.AllFailed -> SearchProgress(answered = 0, failed = sourceCount, total = sourceCount, searching = false)
     else -> null
 }
 
@@ -166,9 +183,19 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
                 }
             },
             holdResults = session::hold,
-            retry = { session.retry(setOf(it.key)) },
-            retryAll = session::retryAll,
-            searchNow = session::searchNow,
+            // The page shows none of these while another text is typed
+            retry = {
+                viewModel.stopEditing()
+                session.retry(setOf(it.key))
+            },
+            retryAll = {
+                viewModel.stopEditing()
+                session.retryAll()
+            },
+            searchNow = {
+                viewModel.stopEditing()
+                session.searchNow()
+            },
             getExtensions = navActions::extensionList,
         )
     }
@@ -185,18 +212,25 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
         }
     }
 
-    val state by session.state.collectAsState()
-    val shown by shownResults.state.collectAsState()
+    val state = session.state.collectAsState()
+    val shownState = shownResults.state.collectAsState()
+    val shown by shownState
     val recent by viewModel.recent.collectAsState()
     val favorites by viewModel.favoriteUrls.collectAsState()
+    // The state changes with every letter, and this doesn't
+    val progress by remember(state, shownState) {
+        derivedStateOf {
+            if (state.value !is GlobalSearchUiState.Start) {
+                state.value.progress()
+            } else {
+                // The rest of a search that was left never shows
+                shownState.value.progress()?.takeIf { !it.searching }
+            }
+        }
+    }
     SearchContent(
         text = viewModel.searchText,
-        ui = SearchUi(
-            results = shown,
-            progress = (if (state is GlobalSearchUiState.Start) shown else state).progress(),
-            recent = recent,
-            favorites = favorites,
-        ),
+        ui = remember(shown, progress, recent, favorites) { SearchUi(shown, progress, recent, favorites) },
         actions = actions,
         onVoice = onVoice,
     )
@@ -238,7 +272,7 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
                 )
             }
         } else {
-            Row(Modifier.padding(start = TvSizes.ContentStart).typeInto(text)) {
+            Row(Modifier.padding(start = TvSizes.ContentStart).typeInto(text, LocalIsTopPage.current)) {
                 SearchKeyboard(
                     text = text,
                     memory = memory,
