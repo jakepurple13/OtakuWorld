@@ -1,7 +1,10 @@
 package com.programmersbox.animeworldtv
 
+import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.isRoot
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.pressKey
@@ -20,6 +23,15 @@ fun ComposeTestRule.hold(key: Key) {
         keyDown(key)
         advanceEventTime(viewConfiguration.longPressTimeoutMillis * 2)
         keyUp(key)
+    }
+    waitForIdle()
+}
+
+/** Presses the remote's Back. It goes through the activity, because `BackHandler` never sees keys sent to a node. */
+fun AndroidComposeTestRule<*, out ComponentActivity>.pressBack() {
+    runOnUiThread {
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_BACK))
+        activity.dispatchKeyEvent(KeyEvent(KeyEvent.ACTION_UP, KeyEvent.KEYCODE_BACK))
     }
     waitForIdle()
 }

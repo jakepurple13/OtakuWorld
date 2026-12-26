@@ -1,0 +1,324 @@
+package com.programmersbox.animeworldtv.ui
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusEventModifierNode
+import androidx.compose.ui.focus.FocusRequesterModifierNode
+import androidx.compose.ui.focus.FocusState
+import androidx.compose.ui.focus.requestFocus
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
+import androidx.compose.ui.node.LayoutAwareModifierNode
+import androidx.compose.ui.node.ModifierNodeElement
+import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.platform.InspectorInfo
+import kotlinx.coroutines.flow.first
+import kotlin.math.abs
+
+/**
+ * Remembers which item of a screen had focus. Mark the items with [focusMemory] and put one [RestoreFocus]
+ * on the screen.
+ */
+@Stable
+class TvFocusMemory internal constructor(lastKey: String?) {
+
+    /** The item that has focus, or had it before focus went to a panel or another screen. */
+    var lastKey by mutableStateOf(lastKey)
+        private set
+
+    private var focusedKey: String? = null
+
+    /** The items that are laid out now. A lazy list has only a few of its keys here. */
+    private val placed = mutableStateMapOf<String, FocusMemoryNode>()
+
+    /** What [RestoreFocus] was last given. Null while it isn't on screen. */
+    private var keys: List<String>? = null
+    private var first: String? = null
+
+    /** [RestoreFocus] has to focus something. */
+    private var pending by mutableStateOf(false)
+
+    /** The item that should get focus, if it is there. */
+    private var wanted: String? = null
+
+    /** The item that got focus because [wanted] wasn't there. Null once the user moves. */
+    private var standIn: String? = null
+
+    /** Where the last item was in [keys], to find a neighbor once it is gone. */
+    private var lastIndex = 0
+
+    internal val hasFocus get() = focusedKey != null
+
+    internal fun update(keys: List<String>, first: String?) {
+        val oldKeys = this.keys
+        val oldFirst = this.first
+        if (keys == oldKeys && first == oldFirst) return
+        this.keys = keys
+        this.first = first
+        rememberIndex(oldKeys.orEmpty())
+
+        val focused = focusedKey
+        when {
+            oldKeys == null -> {
+                wanted = lastKey
+                pending = true
+            }
+
+            pending || focused == null -> Unit
+
+            focused !in keys -> {
+                wanted = focused
+                pending = true
+            }
+
+            // The screen was still loading when it got focus, and now the right item is there
+            focused == standIn && (keys.contains(wanted) || (focused == oldFirst && first != oldFirst)) -> pending = true
+        }
+    }
+
+    internal fun leave() {
+        keys = null
+        first = null
+    }
+
+    internal suspend fun restoreWhenNeeded() {
+        while (true) {
+            snapshotFlow { pending && placed.isNotEmpty() }.first { it }
+            // Items that just arrived are laid out by the next frame. What is still missing then is scrolled off.
+            val target = target()
+            if (target != null && target !in placed) withFrameNanos { }
+            focusBest()
+        }
+    }
+
+    /** Focuses the item that had focus last, or the best one left. */
+    internal fun focusAgain(): Boolean {
+        wanted = lastKey
+        return focusBest()
+    }
+
+    private fun target() = wanted?.takeIf { it in keys.orEmpty() } ?: first
+
+    private fun focusBest(): Boolean {
+        pending = false
+        val keys = keys.orEmpty()
+        rememberIndex(keys)
+        val focused = target()?.takeIf(::focus)
+            ?: first?.takeIf(::focus)
+            ?: placed.keys.filter { it in keys }
+                .sortedBy { abs(keys.indexOf(it) - lastIndex) }
+                .firstOrNull(::focus)
+        standIn = focused.takeIf { it != wanted }
+        return focused != null
+    }
+
+    private fun focus(key: String): Boolean {
+        val node = placed[key] ?: return false
+        // Set first, so that onFocused doesn't take this for a move by the user
+        standIn = key
+        return node.requestFocus()
+    }
+
+    private fun rememberIndex(keys: List<String>) {
+        val index = keys.indexOf(lastKey)
+        if (index >= 0) lastIndex = index
+    }
+
+    internal fun onFocused(key: String) {
+        focusedKey = key
+        lastKey = key
+        if (!pending && key != standIn) {
+            wanted = null
+            standIn = null
+        }
+    }
+
+    internal fun onUnfocused(key: String) {
+        if (focusedKey == key) focusedKey = null
+    }
+
+    internal fun onPlaced(key: String, node: FocusMemoryNode) {
+        placed[key] = node
+    }
+
+    internal fun onGone(key: String, node: FocusMemoryNode) {
+        if (placed[key] === node) placed.remove(key)
+        onUnfocused(key)
+    }
+
+    internal companion object {
+        // An empty list stands for "nothing yet", because a saver can't tell null from "nothing saved"
+        val Saver = Saver<TvFocusMemory, List<String>>(
+            save = { listOfNotNull(it.lastKey) },
+            restore = { TvFocusMemory(it.firstOrNull()) },
+        )
+    }
+}
+
+/** Survives leaving the screen and coming back to it. */
+@Composable
+fun rememberTvFocusMemory(): TvFocusMemory = rememberSaveable(saver = TvFocusMemory.Saver) { TvFocusMemory(null) }
+
+/** Makes [memory] remember this item, as [key], when it or anything in it has focus. */
+fun Modifier.focusMemory(memory: TvFocusMemory, key: String): Modifier = this then FocusMemoryElement(memory, key)
+
+/**
+ * Focuses [TvFocusMemory.lastKey] if it is still in [keys], else [first]. Runs on entry and when the focused key
+ * leaves [keys].
+ *
+ * [keys] must list every [focusMemory] key of the screen, in order. If the item to focus is scrolled off, the nearest
+ * one on screen gets focus. If the screen is still loading, focus moves on to the remembered item or the new [first]
+ * once they arrive, unless the user already moved.
+ */
+@Composable
+fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
+    // Not in an effect: by then a removed item is gone, and with it the knowledge that it had focus
+    memory.update(keys, first)
+    LaunchedEffect(memory) { memory.restoreWhenNeeded() }
+    DisposableEffect(memory) { onDispose { memory.leave() } }
+}
+
+/** Knows what has focus, so that a panel can give it back. */
+internal class TvFocusTracker {
+    var memory: TvFocusMemory? = null
+    var control: FocusTrackerNode? = null
+
+    /** The open panels, the top one last. */
+    private val panels = mutableListOf<Opener>()
+
+    /** What has focus now. Read it before the panel takes focus. */
+    fun opener(): Opener = Opener(
+        memory = memory?.takeIf { it.hasFocus },
+        control = control,
+        behind = panels.lastOrNull(),
+    )
+
+    fun isTop(opener: Opener) = panels.lastOrNull() === opener
+
+    fun onOpen(opener: Opener) {
+        panels += opener
+    }
+
+    fun onClose(opener: Opener) {
+        panels -= opener
+        opener.focus()
+    }
+
+    /** Whatever had focus when a panel opened. [behind] is the panel it was in, which may be gone by now. */
+    class Opener(
+        private val memory: TvFocusMemory?,
+        private val control: FocusTrackerNode?,
+        private val behind: Opener?,
+    ) {
+        fun focus(): Boolean = memory?.focusAgain() == true
+                || control?.focus() == true
+                || behind?.focus() == true
+    }
+}
+
+internal val LocalTvFocusTracker = staticCompositionLocalOf<TvFocusTracker> { error("Put TvTheme around this screen") }
+
+/** Lets a panel give focus back to this control even when it has no [focusMemory]. */
+internal fun Modifier.trackFocus(): Modifier = this then FocusTrackerElement
+
+private data object FocusTrackerElement : ModifierNodeElement<FocusTrackerNode>() {
+    override fun create() = FocusTrackerNode()
+    override fun update(node: FocusTrackerNode) = Unit
+    override fun InspectorInfo.inspectableProperties() {
+        name = "trackFocus"
+    }
+}
+
+internal class FocusTrackerNode :
+    Modifier.Node(), FocusEventModifierNode, FocusRequesterModifierNode, CompositionLocalConsumerModifierNode {
+
+    private var tracker: TvFocusTracker? = null
+
+    override fun onAttach() {
+        tracker = currentValueOf(LocalTvFocusTracker)
+    }
+
+    override fun onDetach() = untrack()
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (focusState.hasFocus) tracker?.control = this else untrack()
+    }
+
+    fun focus() = isAttached && requestFocus()
+
+    private fun untrack() {
+        tracker?.let { if (it.control === this) it.control = null }
+    }
+}
+
+private data class FocusMemoryElement(
+    private val memory: TvFocusMemory,
+    private val key: String,
+) : ModifierNodeElement<FocusMemoryNode>() {
+    override fun create() = FocusMemoryNode(memory, key)
+    override fun update(node: FocusMemoryNode) = node.update(memory, key)
+    override fun InspectorInfo.inspectableProperties() {
+        name = "focusMemory"
+        properties["key"] = key
+    }
+}
+
+internal class FocusMemoryNode(private var memory: TvFocusMemory, private var key: String) :
+    Modifier.Node(), FocusEventModifierNode, FocusRequesterModifierNode, LayoutAwareModifierNode,
+    CompositionLocalConsumerModifierNode {
+
+    private var tracker: TvFocusTracker? = null
+    private var hasFocus = false
+
+    // Kept here because reading the memory's map while placing would place this again on every change to it
+    private var isPlaced = false
+
+    override fun onAttach() {
+        tracker = currentValueOf(LocalTvFocusTracker)
+    }
+
+    override fun onPlaced(coordinates: LayoutCoordinates) {
+        if (isPlaced) return
+        isPlaced = true
+        memory.onPlaced(key, this)
+    }
+
+    override fun onDetach() {
+        isPlaced = false
+        hasFocus = false
+        memory.onGone(key, this)
+    }
+
+    override fun onFocusEvent(focusState: FocusState) {
+        if (hasFocus == focusState.hasFocus) return
+        hasFocus = focusState.hasFocus
+        if (hasFocus) onFocused() else memory.onUnfocused(key)
+    }
+
+    /** A list without item keys reuses this node for another item, focus included. */
+    fun update(memory: TvFocusMemory, key: String) {
+        if (this.memory === memory && this.key == key) return
+        this.memory.onGone(this.key, this)
+        this.memory = memory
+        this.key = key
+        if (isPlaced) memory.onPlaced(key, this)
+        if (hasFocus) onFocused()
+    }
+
+    private fun onFocused() {
+        tracker?.memory = memory
+        memory.onFocused(key)
+    }
+}

@@ -54,6 +54,7 @@ dependencies {
     implementation(androidLibs.bundles.composeTv)
     implementation(androidLibs.composeFoundation)
     implementation(androidLibs.tv.material)
+    implementation(commonLibs.kmpalette.core)
     implementation(commonLibs.bundles.datastoreLibs)
 
     implementation(androidLibs.bundles.media3)
