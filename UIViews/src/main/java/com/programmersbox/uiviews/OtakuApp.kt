@@ -65,6 +65,9 @@ abstract class OtakuApp : KmpOtakuApp(), Configuration.Provider {
 
     override val isDebug: Boolean = BuildConfig.DEBUG
 
+    /** Set this to share synced rows with another app. Null uses the app name. */
+    open val syncAppId: String? = null
+
     override fun Module.models() {
         includes(
             appModules,

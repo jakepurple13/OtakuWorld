@@ -8,6 +8,7 @@ import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.PlatformGenericInfo
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
+import com.programmersbox.kmpuiviews.presentation.navigation.buildKmpGraph
 import com.programmersbox.kmpuiviews.translation.bergamot.BergamotIndex
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.tabs.TabNavigation3Actions
@@ -30,7 +31,7 @@ class KoinGraphTest {
     @Test
     fun kmp_modules_verify() {
         module {
-            includes(kmpModule, noOpTelemetryModule(printToConsole = false), desktopTabsModule)
+            includes(kmpModule, buildKmpGraph(), noOpTelemetryModule(printToConsole = false), desktopTabsModule)
         }.verify(
             extraTypes = listOf(
                 // Supplied by each app (DesktopUi: appConfig() and genericInfo(this).bindsPlatformGenericInfo())
