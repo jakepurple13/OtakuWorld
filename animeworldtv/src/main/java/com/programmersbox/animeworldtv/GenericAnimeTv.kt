@@ -3,6 +3,7 @@ package com.programmersbox.animeworldtv
 import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.episodeVideoScreen
@@ -39,7 +40,8 @@ val tvAppModule = module {
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
     singleOf(::WatchLog)
-    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get()) }
+    singleOf(::ContinueWatchingLog)
+    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get()) }
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
     singleOf(::Backup)

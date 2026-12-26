@@ -6,6 +6,20 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 /** Sources list the newest episode first. */
 fun KmpInfoModel.episodesOldestFirst(): List<KmpChapterModel> = chapters.reversed()
 
+/** Null when [url] is the newest episode or isn't in the show. */
+fun KmpInfoModel.nextEpisode(url: String): KmpChapterModel? {
+    val episodes = episodesOldestFirst()
+    // Some sources list an episode twice, so this is the one after both
+    val index = episodes.indexOfLast { it.url == url }
+    return if (index < 0) null else episodes.getOrNull(index + 1)
+}
+
+/** Null when [url] is the oldest episode or isn't in the show. */
+fun KmpInfoModel.previousEpisode(url: String): KmpChapterModel? {
+    val episodes = episodesOldestFirst()
+    return episodes.getOrNull(episodes.indexOfFirst { it.url == url } - 1)
+}
+
 /** 1-based ranges, oldest first. One range when [count] <= [size]. */
 fun episodeRanges(count: Int, size: Int = 24): List<IntRange> =
     (1..count step size).map { it..minOf(it + size - 1, count) }

@@ -57,4 +57,28 @@ class EpisodeOrderTest {
 
     @Test
     fun nothing_to_resume_without_episodes() = assertNull(resumeTarget(emptyList(), emptySet()) { 0 })
+
+    /** A show with [urls], oldest first. */
+    private fun showOf(vararg urls: String) =
+        KmpInfoModel("", "", "", "", urls.map { KmpChapterModel(it, it, "", "", Source) }.reversed(), emptyList(), emptyList(), Source)
+
+    @Test
+    fun the_neighbors_of_an_episode() {
+        val show = showOf("e0", "e1", "e2", "e3", "e4")
+
+        assertEquals("e3", show.nextEpisode("e2")?.url)
+        assertEquals("e1", show.previousEpisode("e2")?.url)
+        assertNull(show.nextEpisode("e4"))
+        assertNull(show.previousEpisode("e0"))
+        assertNull(show.nextEpisode("gone"))
+        assertNull(show.previousEpisode("gone"))
+    }
+
+    @Test
+    fun an_episode_that_is_listed_twice_is_not_its_own_neighbor() {
+        val show = showOf("e0", "e1", "e1", "e2")
+
+        assertEquals("e2", show.nextEpisode("e1")?.url)
+        assertEquals("e0", show.previousEpisode("e1")?.url)
+    }
 }

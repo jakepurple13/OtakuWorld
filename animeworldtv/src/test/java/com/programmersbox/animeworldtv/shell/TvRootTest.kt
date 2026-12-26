@@ -28,6 +28,7 @@ import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.idleReadMarker
+import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.datastore.DataStoreHandling
@@ -263,6 +264,7 @@ class TvRootTest {
                 subtitleSettings = InMemorySubtitleSettingsRepository(),
                 downloadReadMarker = idleReadMarker(compose.activity),
                 favoritesRepository = favorites,
+                continueWatching = testContinueWatchingLog(compose.activity),
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }

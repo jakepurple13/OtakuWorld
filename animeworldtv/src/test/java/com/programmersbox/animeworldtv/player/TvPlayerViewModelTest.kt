@@ -19,6 +19,7 @@ import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -41,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -60,6 +62,7 @@ class TvPlayerViewModelTest {
     private val subtitles = InMemorySubtitleSettingsRepository()
     private val preferences = MutableSharedFlow<Preferences>(replay = 1)
     private val watched = Semaphore(0)
+    private val rows = LinkedBlockingQueue<ContinueWatching>()
     private val stores = mutableListOf<ViewModelStore>()
 
     private val episodes = (1..2).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", Hoshi) }
@@ -95,6 +98,7 @@ class TvPlayerViewModelTest {
                 subtitleSettings = subtitles,
                 downloadReadMarker = idleReadMarker(context) { watched.release() },
                 favoritesRepository = testFavorites(context),
+                continueWatching = testContinueWatchingLog(context, onSave = rows::add),
                 buildPlayer = { player.asExoPlayer() },
             )
             store.put("player", viewModel)
@@ -244,6 +248,19 @@ class TvPlayerViewModelTest {
         player.positionMs = 570_000
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         return watched.tryAcquire(500, TimeUnit.MILLISECONDS)
+    }
+
+    @Test
+    fun closing_the_player_saves_where_to_continue() {
+        val opened = Opened()
+        opened.player.positionMs = 1_000
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        opened.player.positionMs = 14_000
+        opened.store.clear()
+
+        val row = rows.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(listOf(show.url, episodes[0].url), listOf(row.itemUrl, row.episodeUrl))
+        assertEquals(14_000L to 600_000L, row.positionMs to row.durationMs)
     }
 
     @Test

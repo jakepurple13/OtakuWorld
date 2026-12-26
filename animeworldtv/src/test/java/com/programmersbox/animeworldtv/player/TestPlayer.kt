@@ -17,9 +17,12 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.favoritesdatabase.ChapterWatched
+import com.programmersbox.favoritesdatabase.ContinueWatching
+import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
@@ -224,6 +227,14 @@ fun testFavorites(
         authManager = proxy(AuthManager::class.java) { error(it) },
         sourceRepository = SourceRepository(),
     )
+}
+
+/** [onSave] is called on another thread for each row that is written. */
+fun testContinueWatchingLog(context: Context, onSave: (ContinueWatching) -> Unit = {}): ContinueWatchingLog {
+    val historyDao = Proxy.newProxyInstance(HistoryDao::class.java.classLoader, arrayOf(HistoryDao::class.java)) { _, method, args ->
+        if (method.name == "saveContinueWatching") onSave(args[0] as ContinueWatching) else error(method.name)
+    } as HistoryDao
+    return ContinueWatchingLog(historyDao, testFavorites(context))
 }
 
 /** Saves nothing. [onWatched] is called on another thread for each episode marked as watched. */

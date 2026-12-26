@@ -12,6 +12,8 @@ import androidx.media3.common.Tracks
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.DefaultBandwidthMeter
+import com.programmersbox.anime.shared.ContinueWatchingLog
+import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
@@ -32,11 +34,12 @@ import java.util.Locale
 import javax.net.ssl.HttpsURLConnection
 import javax.net.ssl.SSLContext
 import javax.net.ssl.SSLSession
+import kotlin.math.abs
 
 /**
- * What the phone and TV players share about playing one episode: the stream, its subtitles, the resume position and
- * the watched mark. [storage] is only read here, at the start. The owner builds and releases [player], and passes an
- * application [context] when it outlives the Activity.
+ * What the phone and TV players share about playing one episode: the stream, its subtitles, the resume position, the
+ * watched mark and what to continue watching. [storage] is only read here, at the start. The owner builds and releases
+ * [player], and passes an application [context] when it outlives the Activity.
  */
 class PlaybackSession(
     videoScreen: VideoScreen,
@@ -45,6 +48,8 @@ class PlaybackSession(
     val subtitleSettings: SubtitleSettingsRepository,
     private val downloadReadMarker: DownloadReadMarker,
     scope: CoroutineScope,
+    nowPlaying: NowPlaying?,
+    private val continueWatching: ContinueWatchingLog,
 ) {
 
     val showPath: String = storage?.link ?: videoScreen.showPath
@@ -78,6 +83,34 @@ class PlaybackSession(
 
     fun onPlaybackProgress(positionMs: Long, durationMs: Long) {
         watchTracker.onProgress(positionMs, durationMs)
+        if (player?.isCurrentMediaItemLive == true) return
+        val moved = abs(positionMs - (reported?.positionMs ?: positionMs))
+        reported = Progress(positionMs, durationMs)
+        unsavedMs += moved
+        // Standing still means it is paused, which may be the last thing that happens
+        if (unsavedMs >= SAVE_EVERY_MILLIS || (moved == 0L && hasSaved)) saveToContinue()
+    }
+
+    // A download or a link alone doesn't know its show, and the show that is held may be another episode's
+    private val toContinue = nowPlaying?.takeIf { !downloadOrStream && it.episode.url == videoScreen.episodeUrl }
+
+    private class Progress(val positionMs: Long, val durationMs: Long)
+
+    // All for continue watching, and used on the main thread only
+    private var reported: Progress? = null
+
+    /** How far the position has moved, either way, since it was last saved. */
+    private var unsavedMs = 0L
+
+    /** False until the position has moved [SAVE_EVERY_MILLIS], so an episode that was only looked at isn't kept. */
+    private var hasSaved = false
+
+    private fun saveToContinue() {
+        val progress = reported ?: return
+        if (toContinue == null || unsavedMs == 0L) return
+        continueWatching.save(toContinue, progress.positionMs, progress.durationMs)
+        unsavedMs = 0
+        hasSaved = true
     }
 
     /** Where the resume position is kept: the episode URL for streams, since the resolved link is often signed and expires. */
@@ -149,6 +182,8 @@ class PlaybackSession(
     }
 
     fun savePosition(positionMs: Long) {
+        // From the last report, because [positionMs] is 0 for an episode that is over
+        if (hasSaved) saveToContinue()
         val videos = context.getSharedPreferences("videos", Context.MODE_PRIVATE)
         if (downloadOrStream) {
             videos.edit().putLong(resumeKey, positionMs).apply()
@@ -197,3 +232,4 @@ class PlaybackSession(
 }
 
 private const val TAG = "AnimeWorldPlayer"
+private const val SAVE_EVERY_MILLIS = 10_000L

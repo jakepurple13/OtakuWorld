@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
@@ -51,6 +52,7 @@ class TvPlayerViewModel(
     subtitleSettings: SubtitleSettingsRepository,
     downloadReadMarker: DownloadReadMarker,
     favoritesRepository: FavoritesRepository,
+    continueWatching: ContinueWatchingLog,
     private val buildPlayer: (Context) -> ExoPlayer = ::buildExoPlayer,
 ) : ViewModel() {
 
@@ -61,7 +63,9 @@ class TvPlayerViewModel(
     val nowPlaying: NowPlaying? = storageHolder.nowPlaying
 
     /** Its player is null until the settings are read, and after [close]. */
-    val session = PlaybackSession(videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope)
+    val session = PlaybackSession(
+        videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope, nowPlaying, continueWatching,
+    )
 
     val pendingJump = PendingJump()
 

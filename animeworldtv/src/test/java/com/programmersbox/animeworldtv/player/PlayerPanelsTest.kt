@@ -145,6 +145,7 @@ class PlayerPanelsTest {
                         viewModel = viewModel {
                             TvPlayerViewModel(
                                 screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context, watched),
+                                testContinueWatchingLog(context),
                             ) { player.asExoPlayer() }
                         }
                         PlayerScreen(screen, viewModel, loader, loadEpisode = { it, _ -> loads += it.name to player.calls.last() })

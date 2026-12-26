@@ -155,6 +155,7 @@ class PlayerPageTest {
             val viewModel = viewModel {
                 TvPlayerViewModel(
                     key, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context), testFavorites(context),
+                    testContinueWatchingLog(context),
                 ) {
                     TestPlayer().also { it.failure = failure }.also { players += it }.asExoPlayer()
                 }.also { viewModels += it }
