@@ -1,14 +1,17 @@
 package com.programmersbox.animeworldtv.browse
 
 import android.app.Application
+import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsNotSelected
@@ -23,6 +26,8 @@ import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
@@ -39,6 +44,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
@@ -286,6 +292,111 @@ class BrowseScreenTest {
 
         assertFocused("Show 0")
         assertEquals(listOf("more", "more"), calls)
+    }
+
+    /** Presses [key] with no frame in between, then lets the page settle. */
+    private fun pressAtOnce(key: Key, times: Int) {
+        compose.mainClock.autoAdvance = false
+        compose.onRoot().performKeyInput {
+            repeat(times) {
+                keyDown(key)
+                keyUp(key)
+            }
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    /** Presses [key] every two frames, while the page is still scrolling from the press before. */
+    private fun pressWhileScrolling(key: Key, times: Int) {
+        compose.mainClock.autoAdvance = false
+        repeat(times) {
+            compose.onRoot().performKeyInput {
+                keyDown(key)
+                keyUp(key)
+            }
+            compose.mainClock.advanceTimeBy(32)
+        }
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+    }
+
+    /** A TV keeps the focused row higher up than other devices do. */
+    private fun scrollLikeATv() =
+        shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+
+    @Test
+    fun fast_presses_keep_the_column() {
+        scrollLikeATv()
+        show(ui.copy(items = covers(140)))
+        compose.press(Key.DirectionRight, times = 3)
+
+        pressAtOnce(Key.DirectionDown, times = 4)
+        assertFocused("Show 31")
+        pressWhileScrolling(Key.DirectionDown, times = 8)
+        assertFocused("Show 87")
+        pressWhileScrolling(Key.DirectionUp, times = 6)
+        assertFocused("Show 45")
+        pressAtOnce(Key.DirectionUp, times = 6)
+        assertFocused("Show 3")
+    }
+
+    @Test
+    fun the_last_column_is_kept_when_the_next_row_was_never_on_screen() {
+        show(ui.copy(items = covers(140)))
+        compose.press(Key.DirectionRight, times = 6)
+
+        compose.press(Key.DirectionDown, times = 10)
+        assertFocused("Show 76")
+        compose.press(Key.DirectionUp, times = 10)
+        assertFocused("Show 6")
+    }
+
+    @Test
+    fun holding_down_keeps_the_column_and_the_focused_cover_on_screen() {
+        scrollLikeATv()
+        show(ui.copy(items = covers(140)))
+        compose.press(Key.DirectionRight, times = 3)
+
+        // Repeats every 50 ms
+        compose.onRoot().performKeyInput {
+            keyDown(Key.DirectionDown)
+            advanceEventTime(1_000)
+        }
+        val focused = compose.onNode(isFocused())
+        val number = focused.fetchSemanticsNode().config[SemanticsProperties.Text].single().text.removePrefix("Show ").toInt()
+        assertEquals(3, number % 7)
+        assertTrue("only got to $number", number > 28)
+        focused.assertIsDisplayed()
+        compose.onRoot().performKeyInput { keyUp(Key.DirectionDown) }
+    }
+
+    @Test
+    fun a_short_last_row_does_not_change_the_column() {
+        show(ui.copy(items = covers(37)))
+        compose.press(Key.DirectionRight, times = 3)
+
+        pressAtOnce(Key.DirectionDown, times = 7)
+        assertFocused("Show 36")
+
+        pressAtOnce(Key.DirectionUp, times = 2)
+        assertFocused("Show 24")
+    }
+
+    @Test
+    fun left_and_right_change_the_column() {
+        show(ui.copy(items = covers(37)))
+        compose.press(Key.DirectionRight, times = 3)
+        compose.press(Key.DirectionDown, times = 5)
+        assertFocused("Show 36")
+
+        // Also when they end on the cover they started from
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionRight)
+        assertFocused("Show 36")
+        compose.press(Key.DirectionUp)
+
+        assertFocused("Show 29")
     }
 
     @Test

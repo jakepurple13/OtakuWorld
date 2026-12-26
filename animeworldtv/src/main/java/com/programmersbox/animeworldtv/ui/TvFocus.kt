@@ -124,6 +124,11 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         return focusBest()
     }
 
+    internal fun isPlaced(key: String) = key in placed
+
+    /** Focuses the item, as a move by the user. */
+    internal fun moveTo(key: String): Boolean = placed[key]?.requestFocus() == true
+
     /** False while only removed items are still laid out. */
     private fun canFocusAny(): Boolean {
         val keys = keys.orEmpty()

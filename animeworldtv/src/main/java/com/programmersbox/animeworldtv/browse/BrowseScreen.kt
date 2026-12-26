@@ -51,6 +51,7 @@ import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.keepColumn
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpmodels.KmpApiService
@@ -300,6 +301,7 @@ private fun CoverGrid(
         actions.loadMore()
     }
 
+    val keys = remember(covers) { covers.map(::coverKey) }
     LazyVerticalGrid(
         columns = GridCells.Fixed(COLUMNS),
         state = ui.gridState,
@@ -310,6 +312,7 @@ private fun CoverGrid(
         modifier = Modifier
             .width(GridWidth)
             .fillMaxHeight()
+            .keepColumn(ui.gridState, memory, keys, COLUMNS)
             // In a short list every row is one of the last, so leaving the grid counts too
             .onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
     ) {
