@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv
 
+import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.content.SharedPreferences
@@ -27,6 +28,9 @@ import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.AccountWorkState
 import com.programmersbox.animeworldtv.account.TvConnectivity
+import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.ai.TvAi
+import com.programmersbox.animeworldtv.ai.TvModelPicker
 import com.programmersbox.animeworldtv.data.BackupParts
 import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.data.BackupWork
@@ -56,10 +60,23 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.BuildType
+import com.programmersbox.kmpuiviews.dailyoverview.NanoEngine
 import com.programmersbox.kmpuiviews.di.kmpModule
+import com.programmersbox.kmpuiviews.domain.aimodel.DeviceSpecs
 import com.programmersbox.kmpuiviews.domain.aimodel.ExitReasons
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloader
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloads
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
+import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
@@ -67,6 +84,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.supabaseintegration.credentials.CredentialManager
@@ -122,10 +140,12 @@ import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 import org.koin.test.verify.verify
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.lang.reflect.Proxy
+import kotlin.reflect.KClass
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -144,6 +164,7 @@ class TvKoinTest {
                 androidTelemetryModule(printToConsole = false),
                 tvSyncModule,
                 tvHistoryModule,
+                tvAiModule,
             )
         }.verify(
             extraTypes = listOf(
@@ -163,6 +184,7 @@ class TvKoinTest {
                 BuildType::class,
                 CoroutineScope::class,
                 DataStore::class,
+                DeviceSpecs::class,
                 EpisodeLoader::class,
                 Drawable::class,
                 ExitReasons::class,
@@ -404,6 +426,41 @@ class TvKoinTest {
         Snapshot.sendApplyNotifications()
         assertTrue(runBlocking { withTimeout(10_000) { prompt.await() } })
         scope.cancel()
+    }
+
+    private fun setMemory(bytes: Long) {
+        val manager = ApplicationProvider.getApplicationContext<Application>().getSystemService(ActivityManager::class.java)
+        shadowOf(manager).setMemoryInfo(ActivityManager.MemoryInfo().apply { totalMem = bytes })
+    }
+
+    @OptIn(KoinInternalApi::class)
+    private fun Koin.isCreated(type: KClass<*>): Boolean =
+        instanceRegistry.instances.getValue(indexKey(type, null, scopeRegistry.rootScope.scopeQualifier)).isCreated(null)
+
+    @Test
+    fun a_small_tv_has_nothing_of_ai() {
+        setMemory(2_000_000_000)
+        val koin = realKoin()
+        assertFalse(koin.get<TvAi>().fits)
+        assertSame(NoAiText, koin.get<AiText>())
+        assertNotNull(koin.get<Backup>())
+        runBlocking {
+            koin.get<ModelChoiceMigration>().run()
+            assertEquals(SummaryEngineId.Template, koin.get<EngineResolver>().resolve(SummaryEngineId.entries) { null }.id)
+        }
+        listOf(LocalModelRunner::class, LocalModels::class, NanoEngine::class, ModelDownloads::class, ModelPickerActions::class, ModelImporter::class)
+            .forEach { assertFalse("$it", koin.isCreated(it)) }
+    }
+
+    @Test
+    fun a_large_tv_has_the_models() {
+        setMemory(3_800_000_000)
+        val koin = realKoin()
+        assertTrue(koin.get<TvAi>().fits)
+        assertTrue(koin.get<AiText>() is DefaultAiText)
+        assertTrue(koin.get<ModelPickerActions>() is TvModelPicker)
+        assertNotNull(koin.get<ModelDownloader>())
+        assertNotNull(koin.get<EngineResolver>())
     }
 
     private inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any?) =

@@ -41,6 +41,7 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.account.testSignIn
+import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.LinkedPhone
 import com.programmersbox.animeworldtv.link.LinkedPhones
@@ -66,6 +67,7 @@ import com.programmersbox.datastore.SettingsSerializer
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.aimodel.DeviceSpecs
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
@@ -114,6 +116,7 @@ class SettingsScreenTest {
                     single<InAppNotifier> { DefaultInAppNotifier() }
                     single { DataStoreHandling() }
                     single { testUpscaling() }
+                    single { TvAi(DeviceSpecs(0, runsLocalModels = false)) {} }
                     single { SourceRepository() }
                     single {
                         NewSettingsHandling(object : DataStore<Settings> {

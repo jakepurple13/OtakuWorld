@@ -65,6 +65,7 @@ import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.account.TestSync
 import com.programmersbox.animeworldtv.account.testSignIn
+import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
@@ -155,6 +156,7 @@ import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.DeviceSpecs
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
@@ -538,6 +540,7 @@ class TvRootTest {
         single { DataStoreHandling() }
         single { DailyOverviewSettings(get()) }
         single { testUpscaling() }
+        single { TvAi(DeviceSpecs(0, runsLocalModels = false)) {} }
         single<Analytics> { NoOpAnalytics }
         single<CrashReporter> { NoOpCrashReporter }
         viewModel {

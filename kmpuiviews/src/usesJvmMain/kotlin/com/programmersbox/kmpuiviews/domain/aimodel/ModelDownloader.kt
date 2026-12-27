@@ -46,6 +46,8 @@ class ModelDownloader(
     private val models: LocalModels,
     private val health: ModelHealthStore,
     private val usableSpace: (File) -> Long = { it.usableSpace },
+    /** Waits until a model may be loaded, which takes a lot of memory. */
+    private val beforeCheck: suspend () -> Unit = {},
 ) {
     private class DownloadFailed(val reason: DownloadError) : Exception(reason.name)
 
@@ -227,6 +229,7 @@ class ModelDownloader(
     }
 
     private suspend fun check(spec: ModelSpec): Boolean {
+        beforeCheck()
         val file = LocalModels.catalogFile(modelsDir, spec)
         val modes = if (spec.fastFirst) listOf(RunMode.Fast, RunMode.Slow) else listOf(RunMode.Slow)
         for (mode in modes) {

@@ -19,3 +19,6 @@
 # If you keep the line number information, uncomment this to
 # hide the original source file name.
 #-renamesourcefileattribute SourceFile
+
+# LiteRT-LM ships no rules, and its native code calls these classes by name
+-keep class com.google.ai.edge.litertlm.** { *; }

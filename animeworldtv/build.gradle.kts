@@ -62,6 +62,8 @@ dependencies {
     implementation(androidLibs.exoplayeruicompose)
 
     implementation(commonLibs.ktorAndroid)
+    // Downloads the AI models
+    implementation(commonLibs.ktorOkHttp)
     // The server for linked phones
     implementation(commonLibs.ktorNetwork)
     implementation(commonLibs.ktorWebsockets)

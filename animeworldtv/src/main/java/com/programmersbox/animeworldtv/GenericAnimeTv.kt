@@ -29,6 +29,10 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.TvConnectivity
+import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.ai.QuietEngine
+import com.programmersbox.animeworldtv.ai.TvAi
+import com.programmersbox.animeworldtv.ai.TvModelPicker
 import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.data.BackupWork
 import com.programmersbox.animeworldtv.data.PhoneBackups
@@ -51,6 +55,7 @@ import com.programmersbox.animeworldtv.library.ContinuingViewModel
 import com.programmersbox.animeworldtv.library.ListFiles
 import com.programmersbox.animeworldtv.library.SavedViewModel
 import com.programmersbox.animeworldtv.library.ShownHistory
+import com.programmersbox.animeworldtv.library.ShownUpdates
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkTyping
@@ -94,14 +99,31 @@ import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.dailyoverview.LiteRtRuntime
 import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.aimodel.DefaultModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
+import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloader
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloads
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aimodel.androidDeviceSpecs
+import com.programmersbox.kmpuiviews.domain.aimodel.installModelDownloadTimeouts
+import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
+import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
@@ -124,6 +146,8 @@ import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
 import com.programmersbox.telemetry.events.DownloadStarted
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.okhttp.OkHttp
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -145,7 +169,7 @@ import org.koin.dsl.module
 import java.io.File
 
 /** With less than this, a download doesn't start: a TV with full storage misbehaves. */
-private const val MIN_FREE_BYTES = 500_000_000L
+internal const val MIN_FREE_BYTES = 500_000_000L
 
 private val tvNavigationModule = module {
     single { Navigation3Actions(TvHome) } binds arrayOf(NavigationActions::class, Navigator::class)
@@ -282,6 +306,63 @@ val tvHistoryModule = module {
             incognito = { get<FavoritesRepository>().incognitoNames().first() },
         )
     }
+}
+
+/** The engines of the AI features. Without AI only the one that fills in a text, so that the others aren't even made. */
+private fun Scope.tvEngines(): List<SummaryEngine> {
+    if (!get<TvAi>().fits) return listOf(get<TemplateEngine>())
+    return getAll<SummaryEngine>().map {
+        if (it.id == SummaryEngineId.Template) it else QuietEngine(it, get(), get<TvFront>().watching)
+    }
+}
+
+/** AI only on a TV that can run it, and never during an episode. In place of the phone's too, so it has to come after the shared modules. */
+val tvAiModule = module {
+    single { TvAi(androidDeviceSpecs(get())) { System.loadLibrary("litertlm_jni") } }
+    single<AiText> { if (get<TvAi>().fits) DefaultAiText(tvEngines(), getOrNull(), get(), analytics = get()) else NoAiText }
+    single { EngineResolver(tvEngines()) }
+    // A restored backup runs it, and it looks for models
+    single { ModelChoiceMigration { if (get<TvAi>().fits) get<LocalModels>().restored() } }
+    single {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        val runner = LocalModelRunner(LiteRtRuntime(get<Context>()), scope)
+        // The player needs the memory more than the next answer does
+        scope.launch { get<TvFront>().watching.collect { if (it) runner.unload() } }
+        runner
+    }
+    single {
+        ModelDownloader(
+            http = HttpClient(OkHttp) { installModelDownloadTimeouts() },
+            modelsDir = File(get<Context>().filesDir, "models"),
+            models = get(),
+            health = get(),
+            beforeCheck = { get<TvFront>().watching.first { !it } },
+        )
+    }
+    single<ModelPickerActions> {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val downloads = get<ModelDownloads>()
+        TvModelPicker(
+            all = DefaultModelPickerActions(
+                models = get(),
+                health = get(),
+                downloads = downloads,
+                imports = get(),
+                settings = get(),
+                engines = getAll(),
+                device = androidDeviceSpecs(get()),
+                scope = scope,
+            ),
+            downloads = downloads.state,
+            ai = get(),
+            connectivity = get(),
+            ownStorage = { get<EpisodeFiles>().drives().firstOrNull() },
+            notifier = get(),
+            scope = scope,
+        )
+    }
+    // Its summary of the updates starts by itself
+    viewModel { NotificationScreenViewModel(ShownUpdates(get(), get()), get(), get(), get(), get(), get()) }
 }
 
 class GenericAnimeTv(
