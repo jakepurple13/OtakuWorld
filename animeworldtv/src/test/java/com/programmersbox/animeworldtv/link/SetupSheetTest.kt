@@ -1,9 +1,11 @@
 package com.programmersbox.animeworldtv.link
 
 import android.app.Application
+import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -20,6 +22,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.test.platform.app.InstrumentationRegistry
 import com.programmersbox.anime.shared.link.ContinueRow
 import com.programmersbox.anime.shared.link.LinkExtension
 import com.programmersbox.anime.shared.link.LinkStatus
@@ -62,7 +65,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -124,7 +129,10 @@ class SetupSheetTest {
         server.stop()
     }
 
-    private fun show() = restoration.setContent {
+    private fun show() = restoration.setContent { Page() }
+
+    @Composable
+    private fun Page() {
         CompositionLocalProvider(
             LocalNavActions provides Navigation3Actions(Screen.RecentScreen),
             LocalNavHostPadding provides PaddingValues(0.dp),
@@ -177,6 +185,21 @@ class SetupSheetTest {
         assertEquals("•".repeat(15), field.getOrNull(SemanticsProperties.EditableText)?.text)
         send().performScrollTo().performClick()
         assertEquals("hidden-password", offer().second.sync?.password)
+    }
+
+    // Android writes that to the storage
+    @Test
+    fun the_password_is_not_saved_with_the_page() {
+        compose.setContent { Page() }
+        openSheet()
+        switch("Extensions and repos").performScrollTo().performClick()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("hidden-password")
+        compose.waitForIdle()
+        val saved = Bundle()
+        compose.runOnUiThread { InstrumentationRegistry.getInstrumentation().callActivityOnSaveInstanceState(compose.activity, saved) }
+        // What the user has chosen is there
+        assertTrue("Extensions" in "$saved")
+        assertFalse("hidden-password" in "$saved")
     }
 
     @Test

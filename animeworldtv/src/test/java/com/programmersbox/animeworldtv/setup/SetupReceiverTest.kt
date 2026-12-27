@@ -39,6 +39,7 @@ import com.programmersbox.favoritesdatabase.BookmarkDatabase
 import com.programmersbox.favoritesdatabase.BookmarkedChapter
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.ContinueWatching
+import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.DatabaseBuilder
@@ -52,6 +53,7 @@ import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.ListDatabase
 import com.programmersbox.favoritesdatabase.NoteItem
+import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.favoritesdatabase.NotesDatabase
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.RecentModel
@@ -91,6 +93,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
@@ -269,9 +272,15 @@ class SetupReceiverTest {
             retryAfter = listOf(1.milliseconds), localAddress = { it },
         )
         val answers = Channel<LinkMessage>(Channel.UNLIMITED)
+        val heard = CopyOnWriteArrayList<LinkMessage>()
 
         suspend fun connect(): Phone {
-            scope.launch(start = CoroutineStart.UNDISPATCHED) { link.messages.collect(answers::send) }
+            scope.launch(start = CoroutineStart.UNDISPATCHED) {
+                link.messages.collect {
+                    heard += it
+                    answers.send(it)
+                }
+            }
             link.setForeground(true)
             link.pair(server.invite()!!).getOrThrow()
             link.status.first { it is LinkStatus.Connected }
@@ -315,10 +324,10 @@ class SetupReceiverTest {
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
 
-    private fun receiver(patience: Duration = 30.seconds, sayAgain: Duration = 10.seconds) = SetupReceiver(
+    private fun receiver(patience: Duration = 30.seconds, sayAgain: Duration = 10.seconds, notes: NotesDao = tv.notes) = SetupReceiver(
         server = server,
         restore = SetupRestore(
-            tv.items, tv.lists, tv.notes, tv.bookmarks, tv.history, tv.heatMap, tv.favorites, tv.backup, tv.settings,
+            tv.items, tv.lists, notes, tv.bookmarks, tv.history, tv.heatMap, tv.favorites, tv.backup, tv.settings,
         ) { listOf(catalog) },
         folder = folder,
         freeBytes = { freeBytes },
@@ -472,17 +481,79 @@ class SetupReceiverTest {
     }
 
     @Test
+    fun what_the_tv_deleted_later_stays_deleted() = test {
+        receiver()
+        // The phone adds favorites with only the time when they were added
+        phone.items.insertFavorite(favorite(1).copy(createdAt = 10))
+        phone.items.insertFavorite(favorite(2).copy(createdAt = 10))
+        tv.items.insertFavorite(favorite(1).copy(isDeleted = true, updatedAt = 11))
+        tv.items.insertFavorite(favorite(2).copy(isDeleted = true, updatedAt = 9))
+        phone.heatMap.insertHeatMap(HeatMapItem(LocalDate(2026, 12, 1), 4, updatedAt = 10))
+        tv.heatMap.insertHeatMap(HeatMapItem(LocalDate(2026, 12, 1), 1, updatedAt = 11, isDeleted = true))
+        phone.notes.upsertNote(NoteItem("show1", "Title 1", "Good", timestamp = 10))
+        tv.notes.upsertNote(NoteItem("show1", "Title 1", "", timestamp = 1, updatedAt = 11, isDeleted = true))
+        phone.history.insertHistory(HistoryItem(10, "title"))
+        tv.history.insertHistory(HistoryItem(1, "title", updatedAt = 9, isDeleted = true))
+        // A list that is deleted isn't filled, and a list without a title doesn't get it back
+        listOf("gone", "here").forEach { list ->
+            phone.lists.createList(CustomListItem(list, "List", time = 10))
+            phone.lists.addItem(CustomListInfo("$list on the phone", list, "Title 1", "", "show1", "", "source", createdAt = 10))
+            phone.lists.addItem(CustomListInfo("$list new", list, "Title 2", "", "show2", "", "source", createdAt = 10))
+        }
+        tv.lists.createList(CustomListItem("gone", "List", time = 1, isDeleted = true, updatedAt = 5))
+        tv.lists.createList(CustomListItem("here", "List", time = 1))
+        tv.lists.addItem(CustomListInfo("on the TV", "here", "Title 1", "", "show1", "", "source", updatedAt = 11, isDeleted = true))
+
+        val connected = Phone().connect()
+        sender(connected.link).sendAll(connected)
+        assertEquals(listOf("show2"), tv.items.getAllFavoritesSync().filterNot { it.isDeleted }.map { it.url })
+        assertTrue(tv.heatMap.getAllHeatMapsSync().single().isDeleted)
+        assertTrue(tv.notes.getAllNotesSync().single().isDeleted)
+        assertFalse(tv.history.getAllHistorySync().single().isDeleted)
+        assertTrue(tv.lists.getAllCustomListItemsSync().single { it.uuid == "gone" }.isDeleted)
+        assertEquals(emptyList<CustomListInfo>(), tv.lists.getAllCustomListInfoSync().filter { it.uuid == "gone" })
+        assertEquals(listOf("show2"), tv.lists.getCustomListItem("here")!!.list.map { it.url })
+    }
+
+    @Test
+    fun a_big_backup_in_many_pieces() = test {
+        receiver()
+        // Random, or the zip would make one piece of it
+        val letters = ('a'..'z') + ('0'..'9')
+        val texts = List(60) { n -> Random(n).let { random -> String(CharArray(100_000) { letters.random(random) }) } }
+        texts.forEachIndexed { n, text -> phone.notes.upsertNote(NoteItem("show$n", "Title $n", text, timestamp = 1)) }
+        val connected = Phone().connect()
+        val sender = sender(connected.link)
+        val fractions = mutableSetOf<Float>()
+        val following = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            sender.state.collect { state -> (state?.phase as? SendPhase.Sending)?.let { fractions += it.fraction } }
+        }
+        assertEquals(SetupStatus.Done, sender.sendAll(connected).first().status)
+        following.cancel()
+        assertTrue("${fractions.size}", fractions.size > 5)
+        assertEquals(texts.toSet(), tv.notes.getAllNotesSync().map { it.content }.toSet())
+    }
+
+    @Test
     fun a_locked_list_stays_locked() = test {
         fill(phone)
         receiver()
         // It was sent before the phone locked it
         tv.lists.createList(CustomListItem("list2", "Private", time = 2))
+        repeat(200) { phone.lists.addItem(CustomListInfo("private$it", "list2", "Private $it", "", "private$it", "", "source")) }
+        val shown = CopyOnWriteArrayList<CustomList>()
+        val watching = scope.launch(start = CoroutineStart.UNDISPATCHED) {
+            tv.lists.getAllLists().collect { lists -> shown += lists.filter { it.item.uuid == "list2" } }
+        }
+        while (shown.isEmpty()) yield()
         // Locked on the TV's side only, for example by sync
         tv.lists.createList(CustomListItem("list1", "Later", time = 1, useBiometric = true))
         val connected = Phone().connect()
         sender(connected.link).sendAll(connected)
         assertEquals(mapOf("list1" to true, "list2" to true), tv.lists.getAllListsSync().associate { it.item.uuid to it.item.useBiometric })
-        assertEquals(1, tv.lists.getCustomListItem("list2")!!.list.size)
+        while (shown.last().list.size < 201) yield()
+        watching.cancel()
+        assertEquals(emptyList<CustomList>(), shown.filter { !it.item.useBiometric && it.list.isNotEmpty() })
     }
 
     @Test
@@ -532,6 +603,18 @@ class SetupReceiverTest {
         assertEquals(listOf(LinkExtension("a", "A")), receiver.state.value!!.extensions)
     }
 
+    @Test
+    fun more_repos_than_it_adds() = test {
+        val receiver = receiver()
+        val connected = Phone().connect()
+        val links = List(53) { "https://repo$it.example" }
+        connected.send(offer(keys = emptySet(), repos = links), ByteArray(0))
+        connected.link.send(SetupEnd)
+        assertEquals(listOf(SetupStep(SetupKind.Extensions, SetupStatus.Failed, "Couldn't add 3 of 53 repos")), connected.over())
+        assertEquals(links.take(50), tv.settings.customUrls.first())
+        assertEquals(links.drop(50), receiver.state.value!!.failedRepos)
+    }
+
     // endregion
 
     // region It doesn't arrive
@@ -564,6 +647,21 @@ class SetupReceiverTest {
         connected.link.send(SetupStart(offer(ByteArray(10))))
         assertEquals(LEFT, connected.over().first().detail)
         assertFalse(receiver.fromPhone.value)
+    }
+
+    @Test
+    fun empty_pieces_are_no_progress() = test {
+        receiver(patience = 1.seconds)
+        val connected = Phone().connect()
+        connected.link.send(SetupStart(offer(ByteArray(10))))
+        val sending = scope.launch {
+            while (true) {
+                connected.link.send(SetupData(ByteArray(0)))
+                delay(20.milliseconds)
+            }
+        }
+        assertEquals(LEFT, connected.over().first().detail)
+        sending.cancel()
     }
 
     @Test
@@ -603,6 +701,40 @@ class SetupReceiverTest {
         assertEquals("Later", tv.lists.getAllListsSync().single().item.name)
         assertEquals(1, tv.history.getNewestContinueWatching(10).size)
         assertFalse(ShadowLog.getLogs().any { "Hidden title" in it.msg.orEmpty() || "Hidden title" in it.throwable?.message.orEmpty() })
+    }
+
+    @Test
+    fun a_part_that_needs_too_much_memory() = test {
+        receiver(notes = object : NotesDao by tv.notes {
+            override suspend fun getAllNotesSync() = throw OutOfMemoryError()
+        })
+        val bytes = zip("notes.json" to "[]", "favorites.json" to favoriteJson(1))
+        val connected = Phone().connect()
+        connected.send(offer(bytes, keys = setOf("favorites.json", "notes.json")), bytes)
+        connected.link.send(SetupEnd)
+        assertEquals("Couldn't restore: Notes", connected.over().single().detail)
+        assertEquals(1, tv.items.getAllFavoritesSync().size)
+    }
+
+    // The phone would show it as ended, and then as going on
+    @Test
+    fun nothing_comes_after_the_end() = test {
+        receiver(sayAgain = 1.milliseconds)
+        val connected = Phone().connect()
+        repeat(300) { n ->
+            connected.link.send(SetupStart(offer(keys = emptySet(), rows = listOf(row(1, time = n + 1L)))))
+            connected.link.send(SetupEnd)
+            connected.over()
+        }
+        // All of the others are in front of its answer
+        connected.link.send(SetupStart(offer(keys = emptySet())))
+        connected.link.send(SetupEnd)
+        val ended = mutableSetOf<Long>()
+        connected.heard.takeWhile { (it as? SetupProgress)?.id != offers }.filterIsInstance<SetupProgress>().forEach {
+            assertTrue("${it.id}", it.isOver || it.id !in ended)
+            if (it.isOver) ended += it.id
+        }
+        assertEquals(300, ended.size)
     }
 
     @Test
@@ -747,6 +879,8 @@ class SetupReceiverTest {
         fun bomb(name: String, megabytes: Int) = ByteArrayOutputStream().also { out ->
             ZipOutputStream(out).use { zip ->
                 zip.putNextEntry(ZipEntry(name))
+                // Nothing is wrong with it but its size
+                zip.write("[]".toByteArray())
                 val spaces = ByteArray(1024 * 1024) { ' '.code.toByte() }
                 repeat(megabytes) { zip.write(spaces) }
                 zip.putNextEntry(ZipEntry("favorites.json"))

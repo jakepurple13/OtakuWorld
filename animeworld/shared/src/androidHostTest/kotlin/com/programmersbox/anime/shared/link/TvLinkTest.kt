@@ -98,6 +98,23 @@ class TvLinkTest {
     }
 
     @Test
+    fun a_message_for_one_connection_goes_to_no_other() = test {
+        val old = TestTv("old").start()
+        val new = TestTv("new").start()
+        tvs.add(old.linked)
+        finder.tvs.value = listOf(old.open, new.open)
+        link.setForeground(true)
+        val before = until<LinkStatus.Connected>()
+        assertTrue(link.send(TypeText(1, "old", done = true), before))
+        assertEquals(TypeText(1, "old", done = true), old.received.receive())
+        assertTrue(link.pair(new.invite()).isSuccess)
+        val after = link.status.first { it is LinkStatus.Connected && it.tv.deviceId == "new" } as LinkStatus.Connected
+        assertFalse(link.send(TypeText(1, "old", done = true), before))
+        assertTrue(link.send(TypeText(1, "new", done = true), after))
+        assertEquals(TypeText(1, "new", done = true), new.received.receive())
+    }
+
+    @Test
     fun a_new_tv_takes_the_place_of_the_connected_one() = test {
         val old = TestTv("old").start()
         val new = TestTv("new").start()

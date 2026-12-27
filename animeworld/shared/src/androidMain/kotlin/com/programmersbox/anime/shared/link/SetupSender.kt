@@ -30,6 +30,7 @@ private const val MAX_ROW_BYTES = 10 * 1024
 
 private const val NOT_SENT = "The connection to the TV ended. Try again."
 private const val SENT_BUT_GONE = "The connection to the TV ended. Look there how far it is."
+private const val SIGNED_OUT = "This phone isn't signed in to sync anymore. Try again without your sync account."
 private const val NO_ANSWER = "The TV doesn't answer. Update AnimeWorld on the TV and try again."
 private const val SILENT = "The TV doesn't answer anymore. Look there how far it is."
 internal const val NOT_READ = "Couldn't read what is on this phone."
@@ -126,15 +127,15 @@ class SetupSender(
             val file = File(folder, "backup.zip")
             val keys = setupKeys(parts)
             if (keys.isNotEmpty()) phone.backup(file, keys)
-            val start = SetupStart(offer(id, parts, keys, file.length(), password()))
-            // Not to another TV, which can be connected by now
-            if (link.status.value !== connection || !link.send(start)) return@coroutineScope SendPhase.Failed(NOT_SENT)
+            val offer = offer(id, parts, keys, file.length(), password())
+                ?: return@coroutineScope SendPhase.Failed(SIGNED_OUT)
+            if (!link.send(SetupStart(offer), connection)) return@coroutineScope SendPhase.Failed(NOT_SENT)
 
             val answer = withTimeoutOrNull(patience) { answers.receiveCatching() }
                 ?: return@coroutineScope SendPhase.Failed(NO_ANSWER)
             endOf(answer.getOrNull())?.let { return@coroutineScope it }
-            if (keys.isNotEmpty()) sendPieces(tv, file, answers)?.let { return@coroutineScope it }
-            if (!link.send(SetupEnd)) return@coroutineScope SendPhase.Failed(NOT_SENT)
+            if (keys.isNotEmpty()) sendPieces(tv, connection, file, answers)?.let { return@coroutineScope it }
+            if (!link.send(SetupEnd, connection)) return@coroutineScope SendPhase.Failed(NOT_SENT)
             file.delete()
             waitForTheTv(tv, answers)
         } finally {
@@ -153,7 +154,12 @@ class SetupSender(
     }
 
     /** Null once all are sent. */
-    private suspend fun sendPieces(tv: LinkedTv, file: File, answers: Channel<LinkMessage?>): SendPhase? {
+    private suspend fun sendPieces(
+        tv: LinkedTv,
+        connection: LinkStatus.Connected,
+        file: File,
+        answers: Channel<LinkMessage?>,
+    ): SendPhase? {
         val size = file.length()
         var sent = 0L
         val buffer = ByteArray(SetupData.MAX_BYTES)
@@ -167,7 +173,7 @@ class SetupSender(
                     endOf(answer.getOrNull())?.let { return it }
                 }
                 // Waits while the TV is slow
-                if (!link.send(SetupData(buffer.copyOf(count)))) return SendPhase.Failed(NOT_SENT)
+                if (!link.send(SetupData(buffer.copyOf(count)), connection)) return SendPhase.Failed(NOT_SENT)
                 sent += count
                 _state.value = SendState(tv, SendPhase.Sending(sent.toFloat() / size))
             }
@@ -185,8 +191,10 @@ class SetupSender(
         }
     }
 
-    private suspend fun offer(id: Long, parts: Set<SetupPart>, keys: Set<String>, bytes: Long, password: String): SetupOffer {
+    /** Null if the sync account is chosen, but not there anymore. */
+    private suspend fun offer(id: Long, parts: Set<SetupPart>, keys: Set<String>, bytes: Long, password: String): SetupOffer? {
         val contents = phone.read()
+        if (SetupPart.Sync in parts && contents.account == null) return null
         val offer = SetupOffer(
             backupKeys = keys,
             backupBytes = bytes,

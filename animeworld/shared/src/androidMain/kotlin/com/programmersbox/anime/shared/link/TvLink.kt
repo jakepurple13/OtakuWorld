@@ -117,8 +117,10 @@ class TvLink(
     private val searches = MutableStateFlow(0)
     private val refused = MutableStateFlow(emptySet<String>())
 
+    private class Connection(val status: LinkStatus.Connected, val channel: LinkChannel)
+
     @Volatile
-    private var channel: LinkChannel? = null
+    private var connection: Connection? = null
 
     private val _openTvs = MutableStateFlow(emptyList<LinkedTv>())
 
@@ -203,7 +205,11 @@ class TvLink(
     }
 
     /** False if no TV is connected. True only says that the message is on its way. */
-    suspend fun send(message: LinkMessage): Boolean = channel?.send(message) ?: false
+    suspend fun send(message: LinkMessage): Boolean = connection?.channel?.send(message) ?: false
+
+    /** As above, but only while [to] is still the [status]. So it can't get to another TV, or to the same one after a break. */
+    suspend fun send(message: LinkMessage, to: LinkStatus.Connected): Boolean =
+        connection?.takeIf { it.status === to }?.channel?.send(message) ?: false
 
     // region Linking
 
@@ -389,8 +395,9 @@ class TvLink(
             channel.close()
         }
         try {
-            this@TvLink.channel = channel
-            _status.value = LinkStatus.Connected(tv)
+            val connected = LinkStatus.Connected(tv)
+            connection = Connection(connected, channel)
+            _status.value = connected
             try {
                 tvs.used(tv, tv.name)
             } catch (e: CancellationException) {
@@ -401,7 +408,7 @@ class TvLink(
             }
             channel.incoming.collect { if (it !is Welcome) _messages.emit(it) }
         } finally {
-            this@TvLink.channel = null
+            connection = null
             removed.cancel()
         }
     }

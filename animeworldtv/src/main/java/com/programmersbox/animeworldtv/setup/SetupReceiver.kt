@@ -131,20 +131,24 @@ class SetupReceiver(
         }
         scope.launch(start = CoroutineStart.UNDISPATCHED) {
             // It may have left in the middle, or come back after its connection was lost
-            server.joined.collect { phoneId -> _state.value?.takeIf { it.phoneId == phoneId }?.let { tell(it) } }
+            server.joined.collect { phoneId -> if (_state.value?.phoneId == phoneId) tell() }
         }
         scope.launch {
             _state.filterNotNull().collectLatest { state ->
-                tell(state)
+                tell()
                 while (!state.isOver) {
                     delay(sayAgain)
-                    tell(state)
+                    tell()
                 }
             }
         }
     }
 
-    private suspend fun tell(state: SetupState) = server.send(SetupProgress(state.steps, state.isOver, state.id), state.phoneId)
+    /** Tells the phone how it is now. Only called on [oneByOne], so an older state never comes after a newer one. */
+    private suspend fun tell() {
+        val state = _state.value ?: return
+        server.send(SetupProgress(state.steps, state.isOver, state.id), state.phoneId)
+    }
 
     // region Receiving
 
@@ -188,6 +192,8 @@ class SetupReceiver(
     }.map { SetupStep(it, SetupStatus.Waiting) }
 
     private suspend fun save(transfer: Transfer, piece: ByteArray) {
+        // Nothing, so it doesn't count as progress either
+        if (piece.isEmpty()) return
         // Never more than there was space for
         if (transfer.received + piece.size > transfer.offer.backupBytes) return fail(INCOMPLETE)
         transfer.out.write(piece)
@@ -241,10 +247,9 @@ class SetupReceiver(
     }
 
     private suspend fun end(steps: (List<SetupStep>) -> List<SetupStep>) {
-        val ended = _state.value?.let { it.with(steps = steps(it.steps), isOver = true) } ?: return
-        _state.value = ended
+        _state.update { it?.with(steps = steps(it.steps), isOver = true) }
         // Here too, because the next setup can replace the state before it is told
-        tell(ended)
+        tell()
     }
 
     // endregion

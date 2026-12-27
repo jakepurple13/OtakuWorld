@@ -2,8 +2,10 @@ package com.programmersbox.anime.shared.link
 
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.first
@@ -31,6 +33,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -229,7 +232,7 @@ class SetupSenderTest {
 
     @Test
     fun a_tv_that_falls_silent() = test {
-        val sender = sender(patience = 1.seconds)
+        val sender = sender(patience = 5.seconds)
         sender.send(tv.linked, setOf(SetupPart.Library))
         offer()
         say(progress(SetupStatus.Waiting))
@@ -265,7 +268,7 @@ class SetupSenderTest {
 
     @Test
     fun a_connection_that_does_not_come_back() = test {
-        val sender = sender(patience = 1.seconds)
+        val sender = sender(patience = 5.seconds)
         sender.send(tv.linked, setOf(SetupPart.Library))
         offer()
         say(progress(SetupStatus.Waiting))
@@ -327,10 +330,35 @@ class SetupSenderTest {
         val sender = sender()
         sender.send(tv.linked, SetupPart.entries.toSet(), password = "")
         assertNull(sender.state.value)
-        // Without an account there is nothing to ask for
+    }
+
+    // Signed out while the sheet was open
+    @Test
+    fun without_the_account_it_ends() = test {
         contents = contents.copy(account = null)
-        sender.send(tv.linked, setOf(SetupPart.Sync), password = "secret")
-        assertNull(offer().sync)
+        val sender = sender()
+        sender.send(tv.linked, SetupPart.entries.toSet(), password = "secret")
+        assertEquals(
+            "This phone isn't signed in to sync anymore. Try again without your sync account.",
+            sender.until<SendPhase.Failed>().message,
+        )
+        assertTrue(tv.received.tryReceive().isFailure)
+        assertEquals(emptyList(), folder.list().orEmpty().toList())
+    }
+
+    @Test
+    fun the_end_stays_the_end() = test {
+        val sender = sender()
+        sender.send(tv.linked, setOf(SetupPart.Library))
+        offer()
+        say(progress(SetupStatus.Waiting))
+        data()
+        say(progress(SetupStatus.Done, isOver = true))
+        val over = sender.until<SendPhase.Over>()
+        val heard = async(start = CoroutineStart.UNDISPATCHED) { link.messages.first() }
+        say(progress(SetupStatus.Running))
+        heard.await()
+        assertSame(over, sender.state.value?.phase)
     }
 
     @Test
