@@ -62,6 +62,8 @@ dependencies {
     implementation(commonLibs.ktorWebsockets)
 
     implementation(commonLibs.qrose)
+    // zxing, for QR codes with a lot of text: qrose makes them too dense for a camera
+    implementation(desktopLibs.core)
 
     implementation(projects.animeworld.shared)
 
@@ -75,8 +77,6 @@ dependencies {
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)
     testImplementation(commonLibs.koin.test)
-    // Reads the QR codes
-    testImplementation(desktopLibs.core)
     testImplementation(projects.telemetry.android)
     testImplementation(commonLibs.roomRuntime)
     // The databases. Android's library only runs on Android.

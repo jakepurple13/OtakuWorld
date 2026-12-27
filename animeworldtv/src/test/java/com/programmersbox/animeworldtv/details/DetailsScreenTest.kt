@@ -808,6 +808,22 @@ class DetailsScreenTest {
         icon("Notes").assertIsFocused()
     }
 
+    // Another device can delete it
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_code_of_a_note_that_is_deleted_stays() {
+        start(DetailsUi(item, show(3), note = "First"))
+        goToIcon("Notes")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Open on phone")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(note = null))
+        assertEquals("First", compose.readQrCode())
+        assertFocused("Done")
+        compose.press(Key.DirectionCenter)
+        icon("Notes").assertIsFocused()
+    }
+
     @Test
     fun a_long_note_says_that_the_phone_only_gets_its_start() {
         start(DetailsUi(item, show(3), note = longText))

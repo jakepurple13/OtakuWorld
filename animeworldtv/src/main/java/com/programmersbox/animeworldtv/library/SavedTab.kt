@@ -18,6 +18,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -38,6 +39,7 @@ import com.programmersbox.animeworldtv.details.NotePanel
 import com.programmersbox.animeworldtv.details.RowGrowth
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.details.WriteNotePanel
+import com.programmersbox.animeworldtv.details.noteForPhone
 import com.programmersbox.animeworldtv.details.onOneLine
 import com.programmersbox.animeworldtv.titles.TitleActions
 import com.programmersbox.animeworldtv.titles.TitleCard
@@ -47,6 +49,7 @@ import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
+import com.programmersbox.animeworldtv.ui.TvQrPanel
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.favoritesdatabase.BookmarkedChapter
@@ -115,7 +118,7 @@ class SavedViewModel(
     private fun <T> Flow<T>.whilePageLives() = stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 
-private enum class NoteStep { Read, Write, Delete }
+private enum class NoteStep { Read, Write, OnPhone, Delete }
 
 /**
  * The bookmarked episodes beside the notes.
@@ -321,11 +324,13 @@ private fun NotePanels(note: NoteItem?, step: NoteStep?, onStep: (NoteStep?) -> 
         items = listOfNotNull(
             TvPanelItem("edit", "Edit", icon = Icons.Default.Edit) { onStep(NoteStep.Write) },
             onDetails?.let { TvPanelItem("details", "Details", icon = Icons.Default.Info, onClick = it) },
+            TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode) { onStep(NoteStep.OnPhone) },
             TvPanelItem("delete", "Delete", icon = Icons.Default.Delete) { onStep(NoteStep.Delete) },
         ),
         onDismiss = close,
     )
     WriteNotePanel(step == NoteStep.Write, title, content, save, close)
+    TvQrPanel(step == NoteStep.OnPhone, "Open on phone", remember(content) { listOf(noteForPhone(content)) }, close)
     TvPanel(
         visible = step == NoteStep.Delete,
         title = "Delete this note?",

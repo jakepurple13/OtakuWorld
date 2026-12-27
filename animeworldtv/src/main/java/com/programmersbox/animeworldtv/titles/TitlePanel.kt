@@ -8,6 +8,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -23,6 +24,7 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHando
  *
  * @param onAddToList opens [AddToListPanel]. This panel has closed by then.
  * @param handoff of the cover that was held, so that it flies into Details
+ * @param isOnPage a title that is no longer there closes its code. Only for pages that show titles of lists, which can be locked.
  */
 @Composable
 internal fun TitlePanel(
@@ -33,9 +35,13 @@ internal fun TitlePanel(
     extra: List<TvPanelItem>,
     onDismiss: () -> Unit,
     handoff: CoverHandoff? = null,
+    isOnPage: (TitleCard) -> Boolean = { true },
 ) {
     // The card itself, because this panel closes first
     var onPhone by remember { mutableStateOf<TitleCard?>(null) }
+    val shownOnPhone = onPhone?.takeIf(isOnPage)
+    // Otherwise the code would open by itself once the title is back
+    if (onPhone != null && shownOnPhone == null) SideEffect { onPhone = null }
     TvPanel(
         visible = card != null,
         title = card?.title.orEmpty(),
@@ -57,7 +63,7 @@ internal fun TitlePanel(
         ) + extra,
         onDismiss = onDismiss,
     )
-    TitleQrPanel(onPhone, onDismiss = { onPhone = null })
+    TitleQrPanel(shownOnPhone, onDismiss = { onPhone = null })
 }
 
 /** The same menu for a title that a source just gave, on pages that open and save those themselves. */

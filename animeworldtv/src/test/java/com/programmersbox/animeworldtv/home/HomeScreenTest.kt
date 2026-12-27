@@ -399,6 +399,45 @@ class HomeScreenTest {
         assertFocused("New 0")
     }
 
+    // Such as when its list was locked
+    @Test
+    fun a_title_that_is_gone_closes_its_code() {
+        listOf(listOf(row("New")), emptyList()).forEachIndexed { index, others ->
+            val all = (listOf(row("Secret", 1)) + others).toTypedArray()
+            if (index == 0) show(ui.copy(rows = all.toList())) else updateRows(*all)
+            compose.press(Key.DirectionUp)
+            assertFocused("Secret 0")
+            compose.hold(Key.DirectionCenter)
+            control("Open on phone").requestFocus()
+            compose.press(Key.DirectionCenter)
+            assertFocused("Done")
+
+            updateRows(*others.toTypedArray())
+            control("Done").assertDoesNotExist()
+            compose.onNodeWithText("Open on phone").assertDoesNotExist()
+
+            // It doesn't open by itself when the title is back
+            updateRows(*all)
+            control("Done").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun a_menu_slides_away_with_the_last_row() {
+        show(ui.copy(rows = listOf(row("New", 1))))
+        compose.hold(Key.DirectionCenter)
+        val open = bounds(control("Details")).left
+
+        compose.mainClock.autoAdvance = false
+        ui = ui.copy(rows = emptyList())
+        compose.passTime(96)
+        val sliding = bounds(control("Details")).left
+        assertTrue("$sliding, $open", sliding > open)
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        control("Details").assertDoesNotExist()
+    }
+
     @Test
     fun a_menu_stays_closed_after_every_title_was_gone() {
         show(ui.copy(rows = listOf(row("New", 1))))

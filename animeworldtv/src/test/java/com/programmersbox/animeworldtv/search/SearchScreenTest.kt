@@ -98,6 +98,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Search with its real view model, in the shell. */
 @RunWith(RobolectricTestRunner::class)
@@ -136,7 +137,11 @@ class SearchScreenTest {
     private val connected = MutableStateFlow(true)
     private var incognito = emptySet<String>()
 
+    /** What was asked of the databases, in order. */
+    private val daoCalls = CopyOnWriteArrayList<String>()
+
     private val itemDao = proxy<ItemDao> { name, args ->
+        daoCalls += name
         when (name) {
             "getAllFavorites" -> favorites
             "doesIncognitoSourceExistSync" -> args[0] in incognito
@@ -147,6 +152,7 @@ class SearchScreenTest {
     }
 
     private val historyDao = proxy<HistoryDao> { name, args ->
+        daoCalls += name
         when (name) {
             "getAllHistory" -> history
             "insertHistory" -> {
@@ -1059,6 +1065,32 @@ class SearchScreenTest {
         compose.press(Key.DirectionCenter)
 
         assertEquals("Show 1", (navigation.backStack.last() as? Screen.DetailsScreen.Details)?.title)
+    }
+
+    // The daos fail for everything else that would be read or written
+    @Test
+    fun the_code_of_an_incognito_title_writes_nothing() {
+        incognito = setOf("https://hoshi.example/Show 0")
+        kitsune.titles = emptyList()
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        val before = history.value to favorites.value
+        daoCalls.clear()
+
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 3)
+        assertFocused("Open on phone")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Done")
+        compose.press(Key.DirectionCenter)
+
+        assertFocused("Show 0")
+        assertEquals(before, history.value to favorites.value)
+        assertEquals(emptyList<String>(), daoCalls.toList())
+        assertEquals(1, navigation.backStack.count { it is Screen.GlobalSearchScreen })
+        assertTrue(navigation.backStack.none { it is Screen.DetailsScreen.Details })
     }
 
     @Test

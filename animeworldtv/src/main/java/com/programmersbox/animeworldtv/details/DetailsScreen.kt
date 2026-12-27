@@ -72,6 +72,7 @@ import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleQrPanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
+import com.programmersbox.animeworldtv.ui.QrChoice
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCover
@@ -80,10 +81,8 @@ import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvQrPanel
 import com.programmersbox.animeworldtv.ui.TvSizes
-import com.programmersbox.animeworldtv.ui.cutForQr
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
-import com.programmersbox.animeworldtv.ui.textForPhone
 import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -348,7 +347,7 @@ private fun rememberPositions(info: KmpInfoModel?): Map<String, Long> {
     }
 }
 
-private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, NoteOnPhone, More, Description, Moods, OnPhone }
+private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, More, Description, Moods, OnPhone }
 
 private enum class Body { Loading, Episodes, NoEpisodes, Failed }
 
@@ -384,6 +383,8 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             panel = if (ui.note == null) DetailsPanel.WriteNote else DetailsPanel.Note
         }
     }
+    // The code itself, because another device may delete the note while it is open
+    var noteOnPhone by remember { mutableStateOf<QrChoice?>(null) }
     var namingMood by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Int?>(null) }
     var deletingDownload by remember { mutableStateOf<KmpChapterModel?>(null) }
@@ -545,15 +546,15 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             note = ui.note.orEmpty(),
             items = listOf(
                 TvPanelItem("edit", "Edit", icon = Icons.Default.Edit) { panel = DetailsPanel.WriteNote },
-                TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode) { panel = DetailsPanel.NoteOnPhone },
+                TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode) { noteOnPhone = ui.note?.let(::noteForPhone) },
             ),
             onDismiss = closePanel,
         )
         TvQrPanel(
-            visible = panel == DetailsPanel.NoteOnPhone,
+            visible = noteOnPhone != null,
             title = "Open on phone",
-            choices = remember(ui.note) { listOfNotNull(ui.note?.let { textForPhone("Note", it, cutForQr(it)) }) },
-            onDismiss = closePanel,
+            choices = listOfNotNull(noteOnPhone),
+            onDismiss = { noteOnPhone = null },
         )
         WriteNotePanel(panel == DetailsPanel.WriteNote, ui.item.title, ui.note.orEmpty(), actions.saveNote, closePanel)
         MoodPanel(

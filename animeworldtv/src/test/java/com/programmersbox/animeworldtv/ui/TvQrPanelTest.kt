@@ -34,6 +34,8 @@ import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.ReaderException
+import com.google.zxing.Result
+import com.google.zxing.ResultMetadataType
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.programmersbox.anime.shared.link.LinkInvite
@@ -166,6 +168,29 @@ class TvQrPanelTest {
     }
 
     @Test
+    fun what_a_cut_leaves_whole() {
+        // 1,199 characters are left beside the "…"
+        val start = "a".repeat(1_198)
+        assertEquals("$start…", cutForQr(start + "\r\n" + "b".repeat(10)))
+        assertEquals("${start.drop(1)}\r\n…", cutForQr(start.drop(1) + "\r\n" + "b".repeat(10)))
+
+        // Half an emoji, which a source or an old cut can leave behind
+        listOf("\uD83D", "\uDE00").forEach { half ->
+            listOf(start + half + "b".repeat(10), start.dropLast(1) + half + "b".repeat(10), half.repeat(5_000)).forEach { text ->
+                val cut = cutForQr(text)
+                assertTrue(fitsInQr(cut) && cut.endsWith("…"))
+                assertTrue(text.startsWith(cut.dropLast(1)))
+            }
+        }
+    }
+
+    @Test
+    fun half_an_emoji_can_be_in_a_code() {
+        show(plain("a\uD83Db"))
+        assertEquals("a?b", compose.readQrCode())
+    }
+
+    @Test
     fun a_cut_text_says_so() {
         val whole = textForPhone("Note", "Short", cut = "Short")
         assertEquals("Scan with any camera" to "Short", whole.hint to whole.text)
@@ -205,6 +230,22 @@ class TvQrPanelTest {
         assertFocused("Done")
         compose.press(Key.DirectionUp)
         assertFocused("Website")
+    }
+
+    @Test
+    fun nothing_moves_while_a_code_is_made() {
+        show(plain("first"))
+        compose.press(Key.DirectionCenter)
+        compose.mainClock.autoAdvance = false
+        fun done() = control("Done").getBoundsInRoot().let { (it.top + it.bottom) / 2 }
+        fun isShown(text: String) = compose.onAllNodes(hasText(text)).fetchSemanticsNodes().isNotEmpty()
+        compose.runOnUiThread { open = true }
+        repeat(10) { if (!isShown("Done")) compose.mainClock.advanceTimeByFrame() }
+        assertFalse(hasCode())
+        val before = done()
+        compose.mainClock.autoAdvance = true
+        compose.runUntil(::hasCode)
+        assertEquals(before, done())
     }
 
     @Test
@@ -279,8 +320,19 @@ class TvQrPanelTest {
 
     // region The longest texts
 
+    /** The scanner of the phone is ML Kit, which doesn't read codes that name their charset. */
+    @Test
+    fun a_code_does_not_name_its_charset() {
+        show(plain("第三話"))
+        compose.runUntil(::hasCode)
+        val code = compose.onNodeWithContentDescription("QR code").captureToImage().asAndroidBitmap()
+        val result = checkNotNull(code.photographed(scale = 1f, turn = 0f))
+        assertEquals("第三話", result.text)
+        assertEquals("]Q1", result.resultMetadata[ResultMetadataType.SYMBOLOGY_IDENTIFIER])
+    }
+
     /** The code as a camera sees it: in another size, not quite straight, and a little out of focus. Null if it can't be read. */
-    private fun Bitmap.photographed(scale: Float, turn: Float): String? {
+    private fun Bitmap.photographed(scale: Float, turn: Float): Result? {
         val size = (width * scale).toInt()
         val border = size / 5
         val photo = Bitmap.createBitmap(size + border * 2, size + border * 2, Bitmap.Config.ARGB_8888)
@@ -292,7 +344,7 @@ class TvQrPanelTest {
         val pixels = IntArray(photo.width * photo.height).also { photo.getPixels(it, 0, photo.width, 0, 0, photo.width, photo.height) }
         val source = RGBLuminanceSource(photo.width, photo.height, pixels)
         return try {
-            QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true)).text
+            QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), mapOf(DecodeHintType.TRY_HARDER to true))
         } catch (_: ReaderException) {
             null
         }
@@ -304,7 +356,7 @@ class TvQrPanelTest {
         show(plain(cut))
         compose.runUntil(::hasCode)
         val code = compose.onNodeWithContentDescription("QR code").captureToImage().asAndroidBitmap()
-        val photos = listOf(1f, 1.15f, 1.3f, 1.5f, 1.7f).flatMap { scale -> listOf(0f, 1f, 2f, 3f, 5f).map { code.photographed(scale, it) } }
+        val photos = listOf(1f, 1.15f, 1.3f, 1.5f, 1.7f).flatMap { scale -> listOf(0f, 1f, 2f, 3f, 5f).map { code.photographed(scale, it)?.text } }
         assertEquals(setOf(cut), photos.filterNotNull().toSet())
         assertTrue("${photos.count { it == cut }} of ${photos.size}", photos.count { it == cut } * 2 >= photos.size)
         assertTrue(control("Done").getBoundsInRoot().bottom <= 540.dp - TvSizes.SafeY)

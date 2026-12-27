@@ -192,6 +192,7 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
     val places = rememberSaveable { HashMap<String, String>() }
     val focus = remember(memory) { HomeFocus(memory, places) }
     val firstCard = focus.update(rows)
+    val cards = remember(rows) { rows.flatMap { it.cards + listOfNotNull(it.showAll?.card) }.associateBy { it.key } }
     var held by remember { mutableStateOf<HeldCard?>(null) }
     // The card itself, because it may leave the page when it is taken off a list
     var addingToList by remember { mutableStateOf<TitleCard?>(null) }
@@ -208,27 +209,12 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
             Box(Modifier.fillMaxSize()) {
                 when (body) {
                     Body.Rows -> {
-                        val cards = remember(rows) { rows.flatMap { it.cards + listOfNotNull(it.showAll?.card) }.associateBy { it.key } }
                         val spotlight = rememberSpotlight(cards, { memory.lastKey }, fallbackKey = firstCard!!)
                         SpotlightBackground(spotlight)
                         Column {
                             Spotlight(spotlight, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY, end = TvSizes.SafeX))
                             CardRows(rows, ui.favorites, focus, actions, onHold = { held = it })
                         }
-                        val heldCard = held?.let { cards[it.key] }
-                        TitlePanel(
-                            card = heldCard,
-                            favorite = heldCard?.url in ui.favorites,
-                            actions = actions.titles,
-                            onAddToList = { addingToList = heldCard },
-                            extra = if (heldCard?.resume == null) emptyList() else listOf(
-                                TvPanelItem("remove", "Remove from Continue watching", icon = Icons.Default.Close) {
-                                    actions.remove(heldCard)
-                                }
-                            ),
-                            onDismiss = { held = null },
-                            handoff = held?.handoff,
-                        )
                     }
 
                     // Reading what is saved takes no time, so nothing is announced for it
@@ -263,6 +249,21 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                     }
                 }
             }
+            val heldCard = held?.let { cards[it.key] }
+            TitlePanel(
+                card = heldCard,
+                favorite = heldCard?.url in ui.favorites,
+                actions = actions.titles,
+                onAddToList = { addingToList = heldCard },
+                extra = if (heldCard?.resume == null) emptyList() else listOf(
+                    TvPanelItem("remove", "Remove from Continue watching", icon = Icons.Default.Close) {
+                        actions.remove(heldCard)
+                    }
+                ),
+                onDismiss = { held = null },
+                handoff = held?.handoff,
+                isOnPage = { it.key in cards },
+            )
             AddToListPanel(addingToList, onDismiss = { addingToList = null })
             RestoreFocus(
                 memory = memory,

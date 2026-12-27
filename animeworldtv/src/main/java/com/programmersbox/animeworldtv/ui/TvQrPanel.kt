@@ -31,6 +31,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.google.zxing.EncodeHintType
+import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
+import com.google.zxing.qrcode.encoder.Encoder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.text.BreakIterator
@@ -43,10 +46,19 @@ private val CodeBorder = 19.dp
 private const val QR_CHARACTERS = 1_200
 
 /**
- * What the biggest code of [QrModules] holds: [QR_CHARACTERS] letters, or fewer characters of most other scripts. Its modules
- * are 1.8 dp then. Codes go up to 2,953 bytes, but with modules that are hard to read for a camera.
+ * What a code of [LONG_VERSION] holds: [QR_CHARACTERS] letters, or fewer characters of most other scripts. Codes go up to
+ * 2,953 bytes, but with modules that are hard to read for a camera.
  */
 private const val QR_BYTES = 1_465
+
+/**
+ * Has 125 modules in a row, of 1.8 dp each. All texts of more than [SHORT_BYTES] get this one: some of the versions between
+ * have bigger modules, but the reader in the tests, zxing, misses them in most pictures.
+ */
+private const val LONG_VERSION = 27
+
+/** What version 21 holds. */
+private const val SHORT_BYTES = 929
 
 private const val DONE = "done"
 
@@ -155,9 +167,16 @@ private fun rememberQrCode(text: String): QrCode {
 
 /** With one pixel for each module. */
 private fun qrImage(text: String): ImageBitmap {
-    val modules = QrModules.of(text)
+    val bytes = text.encodeToByteArray()
+    val modules = Encoder.encode(
+        // One character for each byte of the UTF-8, which is what zxing writes by default. With UTF-8 as its charset, it
+        // would add an ECI header, and ML Kit, which the scanner of the phone uses, doesn't read codes with one.
+        String(bytes, Charsets.ISO_8859_1),
+        ErrorCorrectionLevel.L,
+        if (bytes.size > SHORT_BYTES) mapOf(EncodeHintType.QR_VERSION to LONG_VERSION) else emptyMap(),
+    ).matrix
     val size = modules.width
-    val pixels = IntArray(size * size) { if (modules[it % size, it / size]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
+    val pixels = IntArray(size * size) { if (modules[it % size, it / size] == 1.toByte()) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
     return Bitmap.createBitmap(pixels, size, size, Bitmap.Config.ARGB_8888).asImageBitmap()
 }
 
