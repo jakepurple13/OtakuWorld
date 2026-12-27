@@ -1,0 +1,120 @@
+package com.programmersbox.anime.shared.link
+
+import com.programmersbox.anime.shared.cast.CastTrack
+import com.programmersbox.kmpmodels.KmpSubtitle
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class LinkMessagesTest {
+
+    private val request = LinkPlayRequest(
+        showTitle = "葬送のフリーレン",
+        episodeName = "第1話「冒険の終わり」",
+        posterUrl = null,
+        url = "https://cdn.example/master.m3u8?sig=a&b=c",
+        mimeType = "application/x-mpegURL",
+        headers = mapOf("Referer" to "https://example.com/", "Cookie" to "session=hidden-cookie"),
+        sourceHeaders = emptyMap(),
+        subtitles = listOf(KmpSubtitle("https://cdn.example/ja.vtt", "日本語", mapOf("Referer" to "https://example.com/"))),
+        selectedSubtitle = 0,
+        startPositionMs = 61_000,
+        itemUrl = "https://example.com/frieren",
+        episodeUrl = "https://example.com/frieren/1",
+        source = "ExampleSource",
+        incognito = true,
+    )
+
+    private val offer = SetupOffer(
+        backupKeys = setOf("favorites.json", "lists.json"),
+        backupBytes = 5_000_000_000,
+        continueWatching = listOf(ContinueRow("item", "source", "葬送のフリーレン", "image", "episode", "第1話", 1, 2, 3)),
+        repos = emptyList(),
+        extensions = listOf(LinkExtension("com.example.extension", "Example")),
+        sync = LinkSync(
+            projectUrl = "https://project.supabase.co",
+            anonKey = "hidden-anon-key",
+            pollIntervalMs = 300_000,
+            maxRetries = 5,
+            initialBackoffMs = 1_000,
+            maxBackoffMs = 30_000,
+            email = "me@example.com",
+            password = "hidden-password",
+        ),
+    )
+
+    private val everyKind = listOf(
+        PairRequest("hidden-code", "Pixel"),
+        Login("hidden-token"),
+        Play(request),
+        Control(LinkAction.TogglePlay),
+        Control(LinkAction.SeekTo, positionMs = 90_000),
+        Control(LinkAction.SelectTrack, trackId = 3),
+        Control(LinkAction.SetVolume, volume = 0.5f),
+        Control(LinkAction.Stop),
+        TypeText(4, "hidden-text", done = true),
+        SetupStart(offer),
+        SetupStart(offer.copy(sync = null)),
+        SetupData(ByteArray(SetupData.MAX_BYTES) { it.toByte() }),
+        SetupEnd,
+        Welcome("Living room"),
+        Welcome("Living room", token = "hidden-token"),
+        PlayerState(null),
+        PlayerState(
+            LinkPlayerState(
+                showTitle = "葬送のフリーレン",
+                positionMs = 5,
+                durationMs = 10,
+                playing = true,
+                tracks = listOf(CastTrack(1, "日本語", null, "source")),
+                activeTrackId = 1,
+                volume = 0.3f,
+                currentCue = "こんにちは",
+                canSetVolume = true,
+            )
+        ),
+        PlayFailed("Couldn't play"),
+        Typing(null),
+        Typing(TypingField(4, "Password", "hidden-text", isPassword = true)),
+        SetupProgress(emptyList()),
+        SetupProgress(SetupKind.entries.zip(SetupStatus.entries).map { (kind, status) -> SetupStep(kind, status, "3 of 5") }),
+    )
+
+    @Test
+    fun every_message_survives_the_trip() {
+        everyKind.forEach { assertEquals(it, decodeLinkMessage(it.encode())) }
+    }
+
+    @Test
+    fun an_unknown_message_is_skipped() {
+        assertNull(decodeLinkMessage("""{"type":"Teleport","where":"kitchen"}""".encodeToByteArray()))
+        assertNull(decodeLinkMessage("""{"type":"Control","action":"Rewind"}""".encodeToByteArray()))
+    }
+
+    @Test
+    fun an_unknown_field_is_ignored() {
+        assertEquals(Login("t"), decodeLinkMessage("""{"type":"Login","token":"t","since":{"a":[1]}}""".encodeToByteArray()))
+    }
+
+    @Test
+    fun what_is_not_a_message_decodes_to_null() {
+        listOf("", "{}", "[", "null", "\u0000", """{"type":"Login"}""", """{"type":"SetupData","bytes":"%%%"}""").forEach {
+            assertNull(decodeLinkMessage(it.encodeToByteArray()), it)
+        }
+        assertNull(decodeLinkMessage(byteArrayOf(-1, -2, -3)))
+    }
+
+    @Test
+    fun a_full_piece_of_a_backup_fits_a_frame() {
+        assertFailsWith<IllegalArgumentException> { SetupData(ByteArray(SetupData.MAX_BYTES + 1)) }
+        assertTrue(SetupData(ByteArray(SetupData.MAX_BYTES) { -1 }).encode().size < 120 * 1024)
+    }
+
+    @Test
+    fun printing_a_message_shows_no_secret() {
+        everyKind.forEach { assertFalse("hidden" in it.toString(), it::class.simpleName) }
+    }
+}

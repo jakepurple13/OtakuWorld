@@ -1,8 +1,11 @@
 package com.programmersbox.anime.shared.cast
 
+import kotlinx.serialization.Serializable
+
 enum class CastConnection { Unavailable, NoDevices, Disconnected, Connecting, Connected }
 
 /** A subtitle track on the receiver. [origin] is `"source"`, `"downloaded"`, or `"stream"` (in-manifest HLS track). */
+@Serializable
 data class CastTrack(val id: Long, val label: String, val language: String?, val origin: String)
 
 data class CastUiState(

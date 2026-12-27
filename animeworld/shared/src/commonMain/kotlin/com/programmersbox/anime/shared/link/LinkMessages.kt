@@ -1,0 +1,189 @@
+package com.programmersbox.anime.shared.link
+
+import com.programmersbox.anime.shared.cast.CastTrack
+import com.programmersbox.kmpmodels.KmpSubtitle
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.SerialName
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
+import kotlinx.serialization.json.Json
+import kotlin.io.encoding.Base64
+
+const val LINK_VERSION = 1
+
+/**
+ * What the phone and the TV say to each other once the link is encrypted. A new kind of message, or a new field with a
+ * default, needs no new [LINK_VERSION]: an older app skips or ignores it. `toString` never shows a secret.
+ */
+@Serializable
+sealed interface LinkMessage
+
+// region Phone to TV
+
+@Serializable
+@SerialName("PairRequest")
+data class PairRequest(val code: String, val phoneName: String) : LinkMessage {
+    override fun toString() = "PairRequest(phoneName=$phoneName)"
+}
+
+@Serializable
+@SerialName("Login")
+data class Login(val token: String) : LinkMessage {
+    override fun toString() = "Login(…)"
+}
+
+@Serializable
+@SerialName("Play")
+data class Play(val request: LinkPlayRequest) : LinkMessage
+
+@Serializable
+@SerialName("Control")
+data class Control(
+    val action: LinkAction,
+    val positionMs: Long? = null,
+    /** For [LinkAction.SelectTrack]; null turns subtitles off. */
+    val trackId: Long? = null,
+    val volume: Float? = null,
+) : LinkMessage
+
+@Serializable
+enum class LinkAction { TogglePlay, SeekTo, SelectTrack, SetVolume, Stop }
+
+@Serializable
+@SerialName("TypeText")
+data class TypeText(val fieldId: Int, val text: String, val done: Boolean) : LinkMessage {
+    override fun toString() = "TypeText(fieldId=$fieldId, done=$done)"
+}
+
+@Serializable
+@SerialName("SetupStart")
+data class SetupStart(val offer: SetupOffer) : LinkMessage
+
+/** The next piece of the backup, at most [MAX_BYTES], in order. */
+@Serializable
+@SerialName("SetupData")
+class SetupData(@Serializable(with = Base64Bytes::class) val bytes: ByteArray) : LinkMessage {
+    init {
+        require(bytes.size <= MAX_BYTES) { "A piece of a backup has at most $MAX_BYTES bytes, not ${bytes.size}" }
+    }
+
+    override fun equals(other: Any?) = other is SetupData && bytes.contentEquals(other.bytes)
+    override fun hashCode() = bytes.contentHashCode()
+    override fun toString() = "SetupData(${bytes.size} bytes)"
+
+    companion object {
+        const val MAX_BYTES = 64 * 1024
+    }
+}
+
+@Serializable
+@SerialName("SetupEnd")
+data object SetupEnd : LinkMessage
+
+// endregion
+
+// region TV to phone
+
+/** The phone is let in. [token] only comes after a [PairRequest]. */
+@Serializable
+@SerialName("Welcome")
+data class Welcome(val tvName: String, val token: String? = null) : LinkMessage {
+    override fun toString() = "Welcome(tvName=$tvName)"
+}
+
+/** Null: nothing plays. */
+@Serializable
+@SerialName("PlayerState")
+data class PlayerState(val state: LinkPlayerState?) : LinkMessage
+
+@Serializable
+@SerialName("PlayFailed")
+data class PlayFailed(val message: String) : LinkMessage
+
+/** Null: no text field is focused. */
+@Serializable
+@SerialName("Typing")
+data class Typing(val field: TypingField?) : LinkMessage
+
+@Serializable
+data class TypingField(val id: Int, val label: String, val text: String, val isPassword: Boolean) {
+    override fun toString() = "TypingField(id=$id, label=$label, isPassword=$isPassword)"
+}
+
+@Serializable
+@SerialName("SetupProgress")
+data class SetupProgress(val steps: List<SetupStep>) : LinkMessage
+
+@Serializable
+data class SetupStep(val kind: SetupKind, val status: SetupStatus, val detail: String? = null)
+
+@Serializable
+enum class SetupKind { Backup, Continue, Extensions, Sync }
+
+@Serializable
+enum class SetupStatus { Waiting, Running, Done, NeedsYou, Failed }
+
+// endregion
+
+/** Why the TV doesn't let a phone in. The order is what is sent: only add at the end. */
+enum class LinkRefusal { PhoneTooOld, TvTooOld, NotPaired, CodeExpired, Busy }
+
+/** What `CastRequest` holds, except its file, and what the TV needs for history and Up next, as far as the phone knows it. */
+@Serializable
+data class LinkPlayRequest(
+    val showTitle: String,
+    val episodeName: String,
+    val posterUrl: String?,
+    val url: String,
+    val mimeType: String?,
+    val headers: Map<String, String>,
+    val sourceHeaders: Map<String, String>,
+    val subtitles: List<KmpSubtitle>,
+    val selectedSubtitle: Int?,
+    val startPositionMs: Long,
+    val subtitleOrigin: String = "source",
+    val itemUrl: String? = null,
+    val episodeUrl: String? = null,
+    val source: String? = null,
+    val incognito: Boolean = false,
+) {
+    // The link and its headers can hold a session.
+    override fun toString() = "LinkPlayRequest(source=$source)"
+}
+
+/** What `CastUiState` holds, except the connection. */
+@Serializable
+data class LinkPlayerState(
+    val showTitle: String? = null,
+    val episodeName: String? = null,
+    val posterUrl: String? = null,
+    val positionMs: Long = 0,
+    val durationMs: Long = 0,
+    val playing: Boolean = false,
+    val tracks: List<CastTrack> = emptyList(),
+    val activeTrackId: Long? = null,
+    val volume: Float = 0f,
+    val currentCue: String? = null,
+    val canSetVolume: Boolean = false,
+)
+
+private val linkJson = Json { ignoreUnknownKeys = true }
+
+internal fun LinkMessage.encode(): ByteArray = linkJson.encodeToString(LinkMessage.serializer(), this).encodeToByteArray()
+
+/** Null for a kind of message that this version doesn't know, and for anything it can't read. */
+internal fun decodeLinkMessage(bytes: ByteArray): LinkMessage? = try {
+    linkJson.decodeFromString(LinkMessage.serializer(), bytes.decodeToString())
+} catch (_: IllegalArgumentException) { // SerializationException is one
+    null
+}
+
+/** Base64 instead of a list of numbers, which would be three times as long. */
+private object Base64Bytes : KSerializer<ByteArray> {
+    override val descriptor = PrimitiveSerialDescriptor("Base64Bytes", PrimitiveKind.STRING)
+    override fun serialize(encoder: Encoder, value: ByteArray) = encoder.encodeString(Base64.encode(value))
+    override fun deserialize(decoder: Decoder): ByteArray = Base64.decode(decoder.decodeString())
+}
