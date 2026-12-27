@@ -1,0 +1,418 @@
+package com.programmersbox.anime.shared.link
+
+import android.content.Context
+import android.os.Build
+import android.provider.Settings
+import android.util.Log
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.engine.cio.endpoint
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocket
+import io.ktor.websocket.CloseReason
+import io.ktor.websocket.Frame
+import io.ktor.websocket.WebSocketSession
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.seconds
+
+private const val TAG = "TvLink"
+
+/** Frames from the TV that wait. Whoever is there may not be the TV, so there has to be a limit. */
+private const val WAITING_FRAMES = 4
+private const val WAITING_MESSAGES = 64
+
+/** Dead connections are noticed after three of them. */
+private val PING_EVERY = 15.seconds
+private val GOODBYE = 1.seconds
+
+/** How long the TV used last may take to show up after another one was found. */
+private val HEAD_START = 2.seconds
+private val SEARCH_AGAIN = 8.seconds
+
+sealed interface LinkStatus {
+    /** Not connected, and nothing to say about it: in the background, without a linked TV, or no TV is open. */
+    data object Off : LinkStatus
+    class Connecting(val tv: LinkedTv) : LinkStatus
+    class Connected(val tv: LinkedTv) : LinkStatus
+
+    /** It comes back by itself when the TV does. */
+    class Lost(val tv: LinkedTv) : LinkStatus
+
+    /** The TV isn't tried again until the app comes back or links it again. Without a [tv], it was about a new one. */
+    class Refused(val tv: LinkedTv?, val why: LinkRefusal) : LinkStatus
+}
+
+private val LinkStatus.tv: LinkedTv?
+    get() = when (this) {
+        LinkStatus.Off -> null
+        is LinkStatus.Connecting -> tv
+        is LinkStatus.Connected -> tv
+        is LinkStatus.Lost -> tv
+        is LinkStatus.Refused -> tv
+    }
+
+/** Why a TV couldn't be linked. The [message] is for the user. */
+class LinkException(override val message: String, val why: LinkRefusal? = null) : Exception(message)
+
+/**
+ * The phone's side of the link. Connects to a linked TV while the app is in the foreground, and again after the connection
+ * was lost. Of several open TVs it takes the one that was linked or used last. Without a linked TV it does nothing.
+ *
+ * @param patience for the connection, the opening and the TV's [Welcome] together
+ * @param retryAfter how long to wait before each new try; the last one counts for all that follow
+ * @param localAddress null for an address that must not be connected to; only tests need another one
+ */
+class TvLink(
+    private val tvs: LinkedTvs,
+    private val finder: TvFinder,
+    scope: CoroutineScope,
+    private val phoneName: String,
+    private val patience: Duration = 10.seconds,
+    private val retryAfter: List<Duration> = listOf(1.seconds, 2.seconds, 4.seconds, 8.seconds),
+    private val localAddress: (String) -> String? = ::localAddress,
+) {
+    /** From coming to the foreground to leaving it, or to linking another TV, which is then connected [first]. */
+    private class Run(val first: OpenTv? = null)
+
+    private val run = MutableStateFlow<Run?>(null)
+    private var inForeground = false
+    private var keepOn = false
+
+    private val found = MutableStateFlow(emptyList<OpenTv>())
+    private val searches = MutableStateFlow(0)
+    private val refused = MutableStateFlow(emptySet<String>())
+
+    @Volatile
+    private var channel: LinkChannel? = null
+
+    private val _openTvs = MutableStateFlow(emptyList<LinkedTv>())
+
+    /** The linked TVs that are open now. While one is connected, others are only looked for if somebody collects this. */
+    val openTvs: StateFlow<List<LinkedTv>> = _openTvs.asStateFlow()
+
+    private val _status = MutableStateFlow<LinkStatus>(LinkStatus.Off)
+    val status: StateFlow<LinkStatus> = _status.asStateFlow()
+
+    private val _messages = MutableSharedFlow<LinkMessage>(extraBufferCapacity = WAITING_MESSAGES)
+
+    /** No replay. A collector that takes long holds up the TV, and after 45 s it ends the connection. */
+    val messages: SharedFlow<LinkMessage> = _messages.asSharedFlow()
+
+    init {
+        scope.launch {
+            run.collectLatest { run ->
+                try {
+                    if (run != null) stayConnected(run.first)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    // Such as a key store that doesn't work. The next run tries again.
+                    Log.w(TAG, "The linked TVs can't be read", e)
+                }
+                _status.value = LinkStatus.Off
+            }
+        }
+    }
+
+    @Synchronized
+    fun setForeground(foreground: Boolean) {
+        inForeground = foreground
+        follow()
+    }
+
+    /** Stays connected in the background, while the TV plays something for this phone. */
+    @Synchronized
+    fun keep(on: Boolean) {
+        keepOn = on
+        follow()
+    }
+
+    private fun follow() {
+        if (!inForeground && !keepOn) run.value = null else if (run.value == null) run.value = Run()
+    }
+
+    @Synchronized
+    private fun connectNow(tv: OpenTv) {
+        if (run.value != null) run.value = Run(tv)
+    }
+
+    /** False if no TV is connected. True only says that the message is on its way. */
+    suspend fun send(message: LinkMessage): Boolean = channel?.send(message) ?: false
+
+    // region Linking
+
+    /** Links the TV that showed [invite]. Fails with a [LinkException]. */
+    suspend fun pair(invite: LinkInvite): Result<LinkedTv> = withContext(Dispatchers.IO) {
+        try {
+            Result.success(link(invite))
+        } catch (e: LinkException) {
+            // While a linked TV is connected or tried, the status stays about that one
+            if (e.why != null) _status.update {
+                if (it is LinkStatus.Off || it is LinkStatus.Refused) LinkStatus.Refused(null, e.why) else it
+            }
+            Result.failure(e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "The TV can't be saved", e)
+            Result.failure(LinkException("Couldn't save the TV on this phone."))
+        }
+    }
+
+    private suspend fun link(invite: LinkInvite): LinkedTv {
+        val address = localAddress(invite.address) ?: throw LinkException("This code isn't from a TV in your network.")
+        return dial(address, invite.port, pairing = true, pairingKey(invite.secret), PairRequest(invite.code, phoneName)) { answer ->
+            val welcome = when (answer) {
+                is Answer.Welcomed -> answer.welcome
+                is Answer.Refused -> throw LinkException(answer.why.explain(), answer.why)
+                Answer.Ended -> null
+                Answer.Unreachable -> throw LinkException("Couldn't reach the TV. Are both on the same Wi-Fi?")
+            }
+            // The TV hangs up without a reason if the code or its secret is an old one
+            val token = welcome?.token?.ifEmpty { null } ?: throw LinkException(OLD_CODE)
+            val tv = LinkedTv(invite.deviceId, welcome.tvName, token, invite.secret)
+            // The TV has let this phone in, so remember it even if nobody waits for the answer anymore
+            withContext(NonCancellable) { tvs.add(tv) }
+            connectNow(OpenTv(tv.deviceId, tv.name, address, invite.port))
+            tv
+        }
+    }
+
+    private fun LinkRefusal.explain() = when (this) {
+        LinkRefusal.PhoneTooOld -> "Update AnimeWorld on this phone first."
+        LinkRefusal.TvTooOld -> "Update AnimeWorld on the TV first."
+        LinkRefusal.Busy -> "The TV is busy. Try again in a moment."
+        LinkRefusal.NotPaired, LinkRefusal.CodeExpired -> OLD_CODE
+    }
+
+    // endregion
+
+    // region Staying connected
+
+    private suspend fun stayConnected(first: OpenTv?) = coroutineScope {
+        refused.value = emptySet()
+        val linked = tvs.tvs.stateIn(this)
+        launch { search(linked) }
+        launch {
+            combine(linked, found, _status) { tvs, found, status ->
+                val connected = (status as? LinkStatus.Connected)?.tv?.deviceId
+                tvs.filter { tv -> tv.deviceId == connected || found.any { it.deviceId == tv.deviceId } }
+            }.collect { _openTvs.value = it }
+        }
+        launch {
+            linked.collect { tvs ->
+                _status.update { status ->
+                    val tv = status.tv
+                    if (tv != null && tvs.none { it.deviceId == tv.deviceId }) LinkStatus.Off else status
+                }
+            }
+        }
+
+        try {
+            var next = first
+            var tries = 0
+            while (true) {
+                val at = next ?: nextTv(linked)
+                next = null
+                val tv = linked.value.find { it.deviceId == at.deviceId } ?: continue
+                if (connect(tv, at, linked)) tries = 0
+                // The TV may have a new address
+                found.value = emptyList()
+                searches.update { it + 1 }
+                if (tv.deviceId !in refused.value) delay(retryAfter[tries++.coerceAtMost(retryAfter.lastIndex)])
+            }
+        } finally {
+            found.value = emptyList()
+            _openTvs.value = emptyList()
+        }
+    }
+
+    private suspend fun search(linked: StateFlow<List<LinkedTv>>) {
+        combine(linked, refused, _status, _openTvs.subscriptionCount, searches) { tvs, refused, status, lookers, search ->
+            val wantsOne = status !is LinkStatus.Connected && tvs.any { it.deviceId !in refused }
+            search.takeIf { tvs.isNotEmpty() && (wantsOne || lookers > 0) }
+        }.distinctUntilChanged().collectLatest { search ->
+            found.value = emptyList()
+            while (search != null) {
+                finder.open.collect { tvs -> found.value = tvs.filter { localAddress(it.address) != null } }
+                // It isn't possible now, for example without the permission
+                found.value = emptyList()
+                delay(SEARCH_AGAIN)
+            }
+        }
+    }
+
+    private suspend fun nextTv(linked: StateFlow<List<LinkedTv>>): OpenTv {
+        // In the order of preference; null for one that isn't open
+        val choices = combine(linked, refused, found) { tvs, refused, found ->
+            tvs.filter { it.deviceId !in refused }.map { tv -> found.findLast { it.deviceId == tv.deviceId } }
+        }
+        choices.first { tvs -> tvs.any { it != null } }
+        withTimeoutOrNull(HEAD_START) { choices.first { it.firstOrNull() != null } }
+        return choices.first { tvs -> tvs.any { it != null } }.firstNotNullOf { it }
+    }
+
+    /** Returns when the connection has ended. False if there never was one. */
+    private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Boolean {
+        _status.value = LinkStatus.Connecting(tv)
+        return dial(at.address, at.port, pairing = false, loginKey(tv.secret, tv.token), Login(tv.token)) { answer ->
+            if (answer is Answer.Refused) {
+                // Nobody can vouch for a refusal, so the TV stays linked
+                refused.update { it + tv.deviceId }
+                _status.value = LinkStatus.Refused(tv, answer.why)
+                return@dial false
+            }
+            if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), answer.channel, linked)
+            _status.value = if (linked.value.any { it.deviceId == tv.deviceId }) LinkStatus.Lost(tv) else LinkStatus.Off
+            answer is Answer.Welcomed
+        }
+    }
+
+    private suspend fun talk(tv: LinkedTv, channel: LinkChannel, linked: StateFlow<List<LinkedTv>>) = coroutineScope {
+        val removed = launch {
+            linked.first { tvs -> tvs.none { it.deviceId == tv.deviceId && it.token == tv.token } }
+            channel.close()
+        }
+        try {
+            this@TvLink.channel = channel
+            _status.value = LinkStatus.Connected(tv)
+            tvs.used(tv, tv.name)
+            channel.incoming.collect { if (it !is Welcome) _messages.emit(it) }
+        } finally {
+            this@TvLink.channel = null
+            removed.cancel()
+        }
+    }
+
+    // endregion
+
+    // region One connection
+
+    private sealed interface Answer {
+        class Welcomed(val channel: LinkChannel, val welcome: Welcome) : Answer
+        class Refused(val why: LinkRefusal) : Answer
+
+        /** Somebody was there, but hung up. */
+        data object Ended : Answer
+        data object Unreachable : Answer
+    }
+
+    /** Connects and says [first]. The connection lasts as long as [talk], which gets the TV's answer. */
+    private suspend fun <T> dial(
+        address: String,
+        port: Int,
+        pairing: Boolean,
+        baseKey: ByteArray,
+        first: LinkMessage,
+        talk: suspend (Answer) -> T,
+    ): T = coroutineScope {
+        val phoneId = tvs.phoneId()
+        val answer = CompletableDeferred<Answer>()
+        val connection = launch {
+            try {
+                // One for each connection, so nothing of it is left afterwards
+                newClient().use { client ->
+                    client.webSocket(host = if (':' in address) "[$address]" else address, port = port, path = LINK_PATH) {
+                        val transport = SocketTransport(this)
+                        try {
+                            answer.complete(introduce(transport, phoneId, pairing, baseKey, first))
+                            awaitCancellation()
+                        } finally {
+                            withContext(NonCancellable) { transport.finish() }
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                ensureActive()
+                Log.d(TAG, "No connection: ${e::class.simpleName}")
+                answer.complete(Answer.Unreachable)
+            }
+        }
+        try {
+            talk(withTimeoutOrNull(patience) { answer.await() } ?: Answer.Unreachable)
+        } finally {
+            connection.cancel()
+        }
+    }
+
+    private suspend fun introduce(
+        transport: LinkTransport,
+        phoneId: String,
+        pairing: Boolean,
+        baseKey: ByteArray,
+        first: LinkMessage,
+    ): Answer = when (val opened = openAsPhone(transport, phoneId, pairing, baseKey)) {
+        null -> Answer.Ended
+        is OpenResult.Refused -> Answer.Refused(opened.why)
+        is OpenResult.Open -> {
+            opened.channel.send(first)
+            (opened.channel.incoming.firstOrNull() as? Welcome)?.let { Answer.Welcomed(opened.channel, it) } ?: Answer.Ended
+        }
+    }
+
+    private fun newClient() = HttpClient(CIO) {
+        engine { endpoint { connectTimeout = patience.inWholeMilliseconds } }
+        install(WebSockets) {
+            pingIntervalMillis = PING_EVERY.inWholeMilliseconds
+            maxFrameSize = LINK_MAX_FRAME.toLong()
+            channels { incoming = bounded(WAITING_FRAMES) }
+        }
+    }
+
+    private class SocketTransport(private val session: WebSocketSession) : LinkTransport {
+        override suspend fun send(frame: ByteArray) {
+            session.send(Frame.Binary(true, frame))
+            // Waits for a slow TV, so that a big backup doesn't pile up in memory
+            session.flush()
+        }
+
+        override suspend fun receive(): ByteArray? = (session.incoming.receiveCatching().getOrNull() as? Frame.Binary)?.data
+
+        override suspend fun close() {
+            session.outgoing.trySend(Frame.Close(CloseReason(CloseReason.Codes.NORMAL, "")))
+            session.incoming.cancel()
+        }
+
+        /** Gives what was sent last a moment to arrive. */
+        suspend fun finish() {
+            close()
+            withTimeoutOrNull(GOODBYE) { session.coroutineContext.job.join() }
+        }
+    }
+
+    // endregion
+
+    private companion object {
+        const val OLD_CODE = "This code doesn't work anymore. Scan the one on the TV now."
+    }
+}
+
+/** What the user called this phone, or its model. */
+fun phoneName(context: Context): String =
+    Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.trim().orEmpty().ifEmpty { Build.MODEL }

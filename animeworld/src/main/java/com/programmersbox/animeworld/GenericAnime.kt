@@ -83,6 +83,10 @@ import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
+import com.programmersbox.anime.shared.link.LinkedTvs
+import com.programmersbox.anime.shared.link.NsdTvFinder
+import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.phoneName
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
@@ -112,6 +116,7 @@ import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.asState
+import com.programmersbox.datastore.encrypted.EncryptedDataStoreHandling
 import com.programmersbox.helpfulutils.requestPermissions
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -188,6 +193,8 @@ val appModule = module {
         CastMediaServer(OkHttpClient(), { wifiIpv4(get<Context>()) }, userAgent = userAgent)
     }
     single { CastController(get<Context>(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
+    single { LinkedTvs { get<EncryptedDataStoreHandling>().dataStore } }
+    single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
     viewModelOf(::SubtitleSettingsViewModel)
     single { VideoLibrarySource(get(), downloadFolder = { get<Context>().folderLocation }) }
     singleOf(::DownloadQueueSource)

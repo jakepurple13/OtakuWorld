@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.link
 
 import com.programmersbox.anime.shared.link.LINK_MAX_FRAME
+import com.programmersbox.anime.shared.link.LINK_PATH
 import com.programmersbox.anime.shared.link.LinkTransport
 import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.awaitClosed
@@ -24,9 +25,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.CoroutineContext
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
-
-/** Where the server's WebSocket is. Everything else is closed without an answer. */
-const val LINK_PATH = "/link"
 
 private const val MAX_LINE = 1024L
 private const val MAX_HEADERS = 40

@@ -215,12 +215,19 @@ class DataStoreHandling {
         /** AnimeWorld TV: how linked phones recognize it. Only in the encrypted settings. */
         const val TV_LINK_ID = "tvLinkId"
 
+        /** AnimeWorld: the TVs that this phone may control, with their secrets. Only in the encrypted settings. */
+        const val LINKED_TVS = "linkedTvs"
+
+        /** AnimeWorld: how linked TVs recognize this phone. Only in the encrypted settings. */
+        const val PHONE_LINK_ID = "phoneLinkId"
+
         /**
-         * Settings about this device: its model files, its drives, the phones linked to it. They mean nothing on another
-         * one, so backups skip them.
+         * Settings about this device: its model files, its drives, the phones and TVs linked to it. They mean nothing
+         * on another one, so backups skip them.
          */
         val deviceOnlyKeys = setOf(
             AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED, TV_DOWNLOAD_DRIVE, TV_LINKED_PHONES, TV_LINK_ID,
+            LINKED_TVS, PHONE_LINK_ID,
         )
     }
 }

@@ -67,6 +67,8 @@ kotlin {
             implementation(androidLibs.nanohttpd)
             implementation(androidLibs.castFramework)
             implementation(androidLibs.mediaRouter)
+            // The connection to a linked TV
+            implementation(commonLibs.ktorCio)
         }
 
         commonTest.dependencies {

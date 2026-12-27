@@ -12,6 +12,9 @@ import kotlinx.coroutines.withContext
 /** The biggest frame either side sends. The transport should refuse bigger ones before it has read them. */
 const val LINK_MAX_FRAME = 128 * 1024
 
+/** Where the TV's WebSocket is. It closes everything else without an answer. */
+const val LINK_PATH = "/link"
+
 /** Nobody has shown a key yet: a hello has less than 100 bytes, a pair request or login a few hundred. */
 private const val MAX_OPENING_FRAME = 256
 private const val MAX_FIRST_MESSAGE = 4 * 1024
