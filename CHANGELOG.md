@@ -7,7 +7,8 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 ### Highlights
 
 - **AnimeWorld is back on Android TV.** Pick up where you stopped from Home, search every source,
-  and watch episodes using only the remote
+  and watch episodes using only the remote. Or link your phone to set the TV up, play episodes on it,
+  and type
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -195,6 +196,19 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   - **Next** and **Previous** change the episode and keep the server you picked
   - In the player, Left and Right jump 10 seconds, and you can change episode, subtitles and their
     style, speed, picture size, audio track, and server
+- **Link your phone with the TV:** in AnimeWorld on your phone, open **Link a TV** in Settings and
+  scan the code on the TV. It works while AnimeWorld is open on both and they're on the same network
+  - **Set up the TV from your phone:** it can send your extensions and repo links, favorites, lists
+    and history, where you stopped in each show, and your sync account. You choose what to send, and
+    the TV asks before it installs an extension. A new TV offers this when it first starts, or you can
+    set it up with the remote
+  - **Play on the TV:** linked TVs that are open show up in the cast list. Your phone becomes the
+    remote, and the TV goes on to the next episode by itself. Downloaded episodes play too
+  - **Type with your phone:** when a text field is open on the TV, your phone offers its keyboard
+- **Open on phone:** the TV shows a code for a title, a note, or the update errors. Scan it to carry on
+  with it on your phone. This doesn't need a linked phone
+- Titles you make incognito later disappear from **Home** and **History** on the TV, and come back when
+  you undo it
 
 ---
 
