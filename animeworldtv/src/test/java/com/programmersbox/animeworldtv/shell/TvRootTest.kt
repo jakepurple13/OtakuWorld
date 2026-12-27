@@ -892,10 +892,11 @@ class TvRootTest {
         waitFor(isFocused() and hasText("a"))
 
         compose.runOnIdle { actions.goToMenuPage(TvDestination.Extensions.key) }
-        compose.runOnIdle { actions.details(item, OpenedFrom.OTHER) }
-        waitFor(isFocused() and hasText("Play episode 1"))
+        compose.runOnIdle { actions.goToDetails(item, OpenedFrom.RECENT) }
+        // The page moved up as it was
+        waitFor(isFocused() and hasContentDescription("Find in other sources"))
         val second = actions.backStack.last()
-        chooseIcon("Find in other sources")
+        compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("a"))
         assertEveryPageIsThereOnce()
 
@@ -962,6 +963,54 @@ class TvRootTest {
         compose.pressBack()
         compose.waitForIdle()
         assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun browse_opens_a_title_that_is_open_further_down() {
+        actions.details(KmpItemModel("Hoshi 1", "", "https://Hoshi.example/1", "", hoshi), OpenedFrom.RECENT)
+        val details = actions.backStack.last()
+        show()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+
+        waitFor(isFocused() and hasText("Play episode 1"))
+        assertEquals(listOf(TvHome, TvDestination.Browse.key, details), actions.backStack.toList())
+    }
+
+    @Test
+    fun another_source_opens_a_title_that_is_open_further_down() {
+        actions.details(KmpItemModel("Hoshi result", "", "https://Hoshi.example/result", "", hoshi), OpenedFrom.DETAILS)
+        val details = actions.backStack.last()
+        currentSource.tryEmit(kitsune)
+        show("Kitsune 0")
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Try again"))
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        waitFor(hasText("Hoshi result"))
+        // Left over from a page that never asked for it
+        startEpisode.put("https://Hoshi.example/result", "https://Hoshi.example/result/2")
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+
+        waitFor(isFocused() and hasText("Play episode 1"))
+        assertEquals(listOf(TvHome, TvDestination.Browse.key, details), actions.backStack.toList())
+    }
+
+    @Test
+    fun browse_and_search_do_not_start_on_an_episode_that_was_meant_for_another_visit() {
+        show()
+        startEpisode.put("https://Hoshi.example/0", "https://Hoshi.example/0/2")
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+
+        startEpisode.put("https://Hoshi.example/result", "https://Hoshi.example/result/2")
+        chooseIcon("Find in other sources")
+        waitFor(hasText("Kitsune result"))
+        waitFor(isFocused() and hasText("a"))
+        compose.press(Key.DirectionRight, times = 6)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
     }
 
     @Test

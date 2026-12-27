@@ -31,6 +31,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
+import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.shell.goToDetails
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
@@ -170,12 +171,14 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     val favoritesRepository = koinInject<FavoritesRepository>()
     val notifier = koinInject<InAppNotifier>()
     val navActions = checkNotNull(LocalNav3Actions.current)
-    val actions = remember(viewModel, shownResults, favoritesRepository, navActions) {
+    val startEpisode = koinInject<StartEpisode>()
+    val actions = remember(viewModel, shownResults, favoritesRepository, navActions, startEpisode) {
         SearchActions(
             searchAgain = { viewModel.submit(it.searchText) },
             removeRecent = viewModel::deleteRecent,
             open = { item ->
                 (shownResults.state.value as? GlobalSearchUiState.Results)?.let { viewModel.addToRecent(it.query) }
+                startEpisode.put(item.url, null)
                 navActions.goToDetails(item, OpenedFrom.SEARCH)
             },
             setFavorite = { item, favorite ->

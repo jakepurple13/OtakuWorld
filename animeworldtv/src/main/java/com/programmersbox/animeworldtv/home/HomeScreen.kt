@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.shell.goToList
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.ResumeState
 import com.programmersbox.animeworldtv.titles.TitleActions
@@ -81,7 +82,7 @@ import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
@@ -139,13 +140,13 @@ class HomeActions(
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = koinViewModel(), recentViewModel: RecentViewModel = koinViewModel()) {
     val titles = rememberTitleActions(viewModel.opener)
-    val navActions = LocalNavActions.current
+    val navActions = checkNotNull(LocalNav3Actions.current)
     val actions = remember(viewModel, recentViewModel, titles, navActions) {
         HomeActions(
             titles = titles,
             remove = viewModel::remove,
             retry = { recentViewModel.feed.reset() },
-            openList = { navActions.navigate(Screen.CustomListScreen.CustomListItem(it)) },
+            openList = navActions::goToList,
         )
     }
     val saved by viewModel.saved.collectAsState()

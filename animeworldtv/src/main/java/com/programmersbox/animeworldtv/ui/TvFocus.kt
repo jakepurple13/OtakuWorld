@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.ui
 
 import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -249,25 +250,56 @@ fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
 internal fun KeepFocusInView(state: LazyListState, memory: TvFocusMemory, keys: List<String>) {
     val place = rememberSaveable(saver = FocusPlace.Saver) { FocusPlace(-1) }
     // While composing, or the list would first follow the item that was at its top
-    remember(keys) { Snapshot.withoutReadObservation { place.update(state, memory, keys) } }
+    remember(keys) {
+        Snapshot.withoutReadObservation {
+            val layout = state.layoutInfo
+            place.update(
+                memory = memory,
+                keys = keys,
+                shown = layout.visibleItemsInfo.firstOrNull { it.key == memory.lastKey }?.let { it.offset to it.size },
+                end = layout.viewportEndOffset - layout.afterContentPadding,
+                scroll = state::requestScrollToItem,
+            )
+        }
+    }
+}
+
+/** As the one for a list. */
+@Composable
+internal fun KeepFocusInView(state: LazyGridState, memory: TvFocusMemory, keys: List<String>) {
+    val place = rememberSaveable(saver = FocusPlace.Saver) { FocusPlace(-1) }
+    remember(keys) {
+        Snapshot.withoutReadObservation {
+            val layout = state.layoutInfo
+            place.update(
+                memory = memory,
+                keys = keys,
+                shown = layout.visibleItemsInfo.firstOrNull { it.key == memory.lastKey }?.let { it.offset.y to it.size.height },
+                end = layout.viewportEndOffset - layout.afterContentPadding,
+                scroll = state::requestScrollToItem,
+            )
+        }
+    }
 }
 
 /** @param restored where the item was when the page was left. The list remembers its own position then. */
 private class FocusPlace(private val restored: Int) {
     private var index: () -> Int = { -1 }
 
-    fun update(state: LazyListState, memory: TvFocusMemory, keys: List<String>) {
+    /**
+     * @param shown the offset and the size of the item, if it is on screen
+     * @param end where the list ends on screen
+     */
+    fun update(memory: TvFocusMemory, keys: List<String>, shown: Pair<Int, Int>?, end: Int, scroll: (index: Int, offset: Int) -> Unit) {
         index = { keys.indexOf(memory.lastKey) }
         val now = index()
         if (now < 0) return
-        val layout = state.layoutInfo
-        val shown = layout.visibleItemsInfo.firstOrNull { it.key == memory.lastKey }
         if (shown != null) {
             // The others move around it
-            val end = layout.viewportEndOffset - layout.afterContentPadding - shown.size
-            state.requestScrollToItem(now, -shown.offset.coerceAtMost(end).coerceAtLeast(0))
+            val (offset, size) = shown
+            scroll(now, -offset.coerceAtMost(end - size).coerceAtLeast(0))
         } else if (now != restored) {
-            state.requestScrollToItem(now)
+            scroll(now, 0)
         }
     }
 

@@ -36,6 +36,7 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
+import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
@@ -219,6 +220,7 @@ class SearchScreenTest {
         val koin = koinApplication { modules(module {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
+            single { StartEpisode() }
             single { PlatformDataStoreHandling() }
             single { favoritesRepository }
             single { lists.repository }

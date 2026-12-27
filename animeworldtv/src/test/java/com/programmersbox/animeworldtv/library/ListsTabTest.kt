@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
@@ -12,8 +13,12 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.kmpuiviews.presentation.Screen
+import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -135,5 +140,65 @@ class ListsTabTest {
         assertEquals(emptyList<String>(), library.lists.urls("Short ones"))
         control("Short ones").assert(hasText("0 titles"))
         assertFocused("New list")
+    }
+
+    @Test
+    fun a_list_that_is_open_further_down() {
+        library.lists.put("Rainy days", "Ember")
+        // From Home
+        library.navigation.navigate(Screen.CustomListScreen.CustomListItem("Rainy days"))
+        show()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        assertEquals(
+            listOf(TvHome, Screen.FavoriteScreen, Screen.CustomListScreen.CustomListItem("Rainy days")),
+            library.navigation.backStack.toList(),
+        )
+    }
+
+    private fun showTwentyAndOpen(list: String) {
+        repeat(20) { library.lists.put("List ${"%02d".format(it)}", "Ember") }
+        show()
+        compose.press(Key.DirectionDown, times = 6)
+        compose.press(Key.DirectionRight)
+        assertFocused(list)
+        compose.press(Key.DirectionCenter)
+        control(list).assertDoesNotExist()
+    }
+
+    @Test
+    fun back_returns_to_a_list_that_is_far_down() {
+        showTwentyAndOpen("List 16")
+        compose.pressBack()
+        assertFocused("List 16")
+        control("List 16").assertIsDisplayed()
+    }
+
+    @Test
+    fun back_returns_to_a_list_that_moved_to_the_front() {
+        showTwentyAndOpen("List 16")
+        // As the database does for one that was renamed
+        library.lists.all.update { lists ->
+            val moved = lists.single { it.item.name == "List 16" }
+            listOf(moved.copy(item = moved.item.copy(name = "Rainy days"))) + (lists - moved)
+        }
+        compose.waitForIdle()
+        compose.pressBack()
+        assertFocused("Rainy days")
+        control("Rainy days").assertIsDisplayed()
+    }
+
+    @Test
+    fun back_returns_to_a_list_that_moved_far_down() {
+        repeat(20) { library.lists.put("List ${"%02d".format(it)}", "Ember") }
+        show()
+        compose.press(Key.DirectionDown)
+        assertFocused("List 00")
+        compose.press(Key.DirectionCenter)
+        library.lists.all.update { lists -> lists.drop(1) + lists.first() }
+        compose.waitForIdle()
+        compose.pressBack()
+        assertFocused("List 00")
+        control("List 00").assertIsDisplayed()
     }
 }

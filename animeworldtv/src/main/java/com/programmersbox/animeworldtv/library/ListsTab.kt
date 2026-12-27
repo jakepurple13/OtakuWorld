@@ -33,10 +33,12 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.shell.goToList
 import com.programmersbox.animeworldtv.titles.ListNamePanel
 import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.FocusSurface
+import com.programmersbox.animeworldtv.ui.KeepFocusInView
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvCover
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
@@ -44,10 +46,9 @@ import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.keepColumn
 import com.programmersbox.favoritesdatabase.CustomList
-import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
 import com.programmersbox.kmpuiviews.repository.ListRepository
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -69,13 +70,14 @@ private fun cardKey(list: CustomList) = "list:${list.item.uuid}"
 @Composable
 internal fun ListsTab(memory: TvFocusMemory, contentModifier: Modifier, viewModel: OtakuListViewModel = koinViewModel()) {
     val repository = koinInject<ListRepository>()
-    val navActions = LocalNavActions.current
+    val navActions = checkNotNull(LocalNav3Actions.current)
     val lists = viewModel.customLists.filterNot { it.item.useBiometric }
     val cards = remember(lists) { lists.map(::cardKey) + NEW_LIST }
     val gridState = rememberLazyGridState()
     var naming by remember { mutableStateOf(false) }
 
     Box(Modifier.fillMaxSize()) {
+        KeepFocusInView(gridState, memory, cards)
         LazyVerticalGrid(
             columns = GridCells.Fixed(COLUMNS),
             state = gridState,
@@ -92,7 +94,7 @@ internal fun ListsTab(memory: TvFocusMemory, contentModifier: Modifier, viewMode
                 Card(
                     name = list.item.name,
                     detail = titles(titles.size),
-                    onClick = { navActions.navigate(Screen.CustomListScreen.CustomListItem(list.item.uuid)) },
+                    onClick = { navActions.goToList(list.item.uuid) },
                     // Gone at once, because it may have been locked
                     modifier = Modifier.animateItem(fadeOutSpec = null).focusMemory(memory, cardKey(list)),
                 ) {

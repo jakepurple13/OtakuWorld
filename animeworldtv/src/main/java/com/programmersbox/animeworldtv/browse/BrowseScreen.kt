@@ -33,7 +33,9 @@ import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.animeworldtv.shell.goToDetails
 import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
@@ -122,13 +124,15 @@ class BrowseActions(
 fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
     val dataStoreHandling = koinInject<DataStoreHandling>()
     val navActions = checkNotNull(LocalNav3Actions.current)
+    val startEpisode = koinInject<StartEpisode>()
     val scope = rememberCoroutineScope()
     val favorites by remember(viewModel) { derivedStateOf { viewModel.favoriteList.mapTo(mutableSetOf()) { it.url } } }
-    val actions = remember(viewModel, navActions, dataStoreHandling) {
+    val actions = remember(viewModel, navActions, dataStoreHandling, startEpisode) {
         BrowseActions(
             open = {
                 val from = if (viewModel.visibleList == BrowseList.Recent) OpenedFrom.RECENT else OpenedFrom.ALL
-                navActions.details(it, from)
+                startEpisode.put(it.url, null)
+                navActions.goToDetails(it, from)
             },
             setFavorite = { item, favorite ->
                 viewModel.favoriteAction(

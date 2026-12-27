@@ -97,6 +97,12 @@ fun Navigation3Actions.goToMenuPage(key: NavKey, open: () -> Unit = { homeScreen
 /** Opens the details of [title] on top. When they are open further down, that page moves up, because it may be there only once. */
 fun Navigation3Actions.goToDetails(title: KmpItemModel, from: String) = openOnce { details(title, from) }
 
+/** As `replaceDetails`, but on top as [goToDetails] does. */
+fun Navigation3Actions.goToOtherDetails(title: KmpItemModel, from: String) = openOnce { replaceDetails(title, from) }
+
+/** Opens the list with this [uuid] on top, as [goToDetails] does. */
+fun Navigation3Actions.goToList(uuid: String) = openOnce { navigate(Screen.CustomListScreen.CustomListItem(uuid)) }
+
 /** Opens the errors of the last check on top, as [goToDetails] does. */
 fun Navigation3Actions.goToUpdateErrors() = openOnce { navigate(Screen.UpdateCheckErrors) }
 

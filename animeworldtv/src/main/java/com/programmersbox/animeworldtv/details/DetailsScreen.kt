@@ -66,6 +66,7 @@ import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.shell.GoBackMessage
+import com.programmersbox.animeworldtv.shell.goToOtherDetails
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.toTitleCard
@@ -90,7 +91,7 @@ import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
@@ -199,7 +200,7 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
         return
     }
     val anime = koinInject<GenericAnimeTv>()
-    val navActions = LocalNavActions.current
+    val navActions = checkNotNull(LocalNav3Actions.current)
     val edits = koinInject<TitleEdits>()
     val startEpisodes = koinInject<StartEpisode>()
     val startEpisode = remember(viewModel) { startEpisodes.take(item.url) }
@@ -210,7 +211,7 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
     val notesDao = koinInject<NotesDao>()
     val savedNote = info?.let { viewModel(key = "note:${it.url}") { SavedNoteText(notesDao, it.url) } }?.state?.collectAsState()?.value
     val translation = rememberDescriptionTranslation(viewModel)
-    val actions = remember(viewModel, anime, navActions, edits, notes, translation) {
+    val actions = remember(viewModel, anime, navActions, edits, notes, translation, startEpisodes) {
         DetailsActions(
             play = { episode ->
                 val info = viewModel.info
@@ -226,7 +227,10 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             markAllWatched = { viewModel.markChaptersAs(it, read = true) },
             refresh = viewModel::refresh,
             searchOtherSources = viewModel::searchOtherSources,
-            open = { navActions.replaceDetails(it, OpenedFrom.DETAILS) },
+            open = {
+                startEpisodes.put(it.url, null)
+                navActions.goToOtherDetails(it, OpenedFrom.DETAILS)
+            },
             findInOtherSources = { navActions.navigate(FindTitle(item.title)) },
             translate = translation::start,
             saveNote = { text -> if (notes != null) edits.saveNote(notes, text) },
