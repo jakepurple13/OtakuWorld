@@ -201,6 +201,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 
     /** The rows of the queue, unless there is a [downloadQueue]. */
     val downloads = MutableStateFlow(emptyList<QueuedDownload>())
+    val notifier = DefaultInAppNotifier(MainScope())
     var downloadQueue: DownloadQueueSource? = null
     val chaptersWatched = MutableStateFlow(emptyList<ChapterWatched>())
 
@@ -401,7 +402,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         )
         val bookmarkRepository = BookmarkRepository(bookmarkDao, signedOut)
         val koin = koinApplication { modules(module {
-            single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
+            single<InAppNotifier> { notifier }
             single { SharedCoverBitmaps() }
             single { lists.repository }
             single { sources }
@@ -427,7 +428,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }
             viewModel { ContinuingViewModel(historyDao) }
-            viewModel { DownloadsViewModel(get(), get(), DataStoreHandling(), repository, historyDao, sources) }
+            viewModel { DownloadsViewModel(get(), get(), DataStoreHandling(), repository, historyDao, sources, get()) }
             viewModel { UpdatesViewModel(itemDao, repository, reportStore, work) }
             viewModel {
                 NotificationScreenViewModel(

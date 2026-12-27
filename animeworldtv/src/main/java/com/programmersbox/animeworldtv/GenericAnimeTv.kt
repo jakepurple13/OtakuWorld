@@ -26,6 +26,7 @@ import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.downloads.SavedEpisode
 import com.programmersbox.animeworldtv.downloads.isLive
+import com.programmersbox.animeworldtv.downloads.sayNotDeleted
 import com.programmersbox.animeworldtv.downloads.toVideoScreen
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
@@ -236,12 +237,21 @@ class GenericAnimeTv(
     }
 
     override suspend fun enqueueResolved(storage: KmpStorage, model: KmpChapterModel, infoModel: KmpInfoModel) {
+        if (storage.isDash) {
+            notifier.error("This source can't be downloaded")
+            return
+        }
         // Again, because choosing a server takes time
         val drive = driveForDownload(model, infoModel) ?: return
         runCatching { koinAnalytics().log(DownloadStarted(koinSourceName(model.source.serviceName), "anime")) }
         enqueueEpisodeDownload(context, episodeDownloadRequest(storage, model, infoModel, "${drive.folder.path}/"))
         notifier.success("Download started")
     }
+
+    /** The downloader can't put the pieces of these together. It would save their playlist as the video. */
+    private val KmpStorage.isDash
+        get() = mimeType.equals("application/dash+xml", ignoreCase = true) ||
+            link.orEmpty().substringBefore('#').substringBefore('?').endsWith(".mpd", ignoreCase = true)
 
     /** By the episode's URL. One without an entry has no download. A negative fraction stands for an unknown length. */
     override fun observeChapterDownloadStates(
@@ -311,7 +321,11 @@ class GenericAnimeTv(
 
     /** Deletes [episode] from every drive that is connected. */
     fun deleteDownload(episode: KmpChapterModel) {
-        scope.launch { episodeFiles.delete(savedFiles(episode)) }
+        scope.launch {
+            val saved = savedFiles(episode)
+            // None when their drive was pulled out a moment ago
+            if (saved.isEmpty() || episodeFiles.delete(saved).isNotEmpty()) notifier.sayNotDeleted(1)
+        }
     }
 
     private suspend fun savedFiles(episode: KmpChapterModel) =

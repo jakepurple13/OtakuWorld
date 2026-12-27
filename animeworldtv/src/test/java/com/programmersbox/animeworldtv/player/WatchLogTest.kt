@@ -155,6 +155,13 @@ class WatchLogTest {
     }
 
     @Test
+    fun a_dash_stream_plays() {
+        play(Source(listOf(stream.copy(link = "https://videos.example/manifest.mpd"))))
+        waitUntil { "upsertHeatMap" in written }
+        assertEquals("https://videos.example/manifest.mpd", (actions.backStack.last() as VideoScreen).showPath)
+    }
+
+    @Test
     fun a_second_ok_while_the_player_opens_is_not_another_start() {
         play(Source(listOf(stream)))
         waitUntil { "upsertHeatMap" in written }

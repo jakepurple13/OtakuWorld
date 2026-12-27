@@ -14,6 +14,8 @@ import com.programmersbox.anime.shared.downloads.QueuedDownloadState
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.downloads.episodeDownloadsDir
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -39,6 +41,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -213,6 +216,56 @@ class StartDownloadTest {
             nextBanner().also { notifier.dismissAll() }.first == "No sources found for Part 1"
         }
         assertEquals(emptyList<Any>(), requests())
+    }
+
+    /** The downloader would save the few lines of its playlist as the video. */
+    @Test
+    fun a_dash_stream_does_not_download() {
+        val dash = listOf(
+            KmpStorage(link = "https://videos.example/1/manifest.mpd"),
+            KmpStorage(link = "https://videos.example/1/Manifest.MPD?token=a.mp4#t=1"),
+            KmpStorage(link = "https://videos.example/1", mimeType = "application/dash+xml"),
+            // Only its name looks like one
+            KmpStorage(link = "https://videos.example/1.mp4?from=manifest.mpd"),
+        )
+        dash.forEachIndexed { index, storage ->
+            streams = CompletableDeferred(listOf(storage))
+            notifier.dismissAll()
+            waitUntil { tv.episodeLoader.state == null }
+            var banner = ""
+            // The loader is free a moment after its state is gone
+            waitUntil {
+                download()
+                banner = nextBanner().also { notifier.dismissAll() }.first
+                banner != "Another download is still starting"
+            }
+            assertEquals(if (index < 3) "This source can't be downloaded" else "Download started", banner)
+            assertEquals(if (index < 3) 0 else 1, requests().size)
+        }
+    }
+
+    @Test
+    fun the_other_servers_of_a_dash_stream_download() {
+        val offered = listOf(
+            KmpStorage(link = "https://videos.example/manifest.mpd", quality = "Server 1"),
+            KmpStorage(link = "https://videos.example/1.mp4", quality = "Server 2"),
+        )
+        streams = CompletableDeferred(offered)
+        fun pick(storage: KmpStorage): String {
+            waitUntil { tv.episodeLoader.state == null }
+            waitUntil {
+                download()
+                runBlocking { withTimeoutOrNull(500) { while (tv.episodeLoader.state?.step !is EpisodeLoadStep.ChooseSource) yield() } } != null
+            }
+            notifier.dismissAll()
+            tv.episodeLoader.decide(EpisodeLoadDecision.Pick(storage))
+            return nextBanner().first.also { notifier.dismissAll() }
+        }
+
+        assertEquals("This source can't be downloaded", pick(offered[0]))
+        assertEquals(emptyList<Any>(), requests())
+        assertEquals("Download started", pick(offered[1]))
+        assertEquals(listOf("https://videos.example/1.mp4"), requests().map { it.url })
     }
 
     @Test
@@ -428,6 +481,33 @@ class StartDownloadTest {
 
         tv.playDownload(episodes[0], actions)
         assertEquals("The download isn't there anymore", nextBanner().first)
+    }
+
+    @Test
+    fun a_download_that_cannot_be_deleted() {
+        fun assertRefused() {
+            tv.deleteDownload(episodes[0])
+            assertEquals("Couldn't delete the episode", nextBanner().first)
+            notifier.dismissAll()
+        }
+
+        // The download of an episode with the same name
+        val file = save(1)
+        val key = "${drives.own}/Episodes/Lantern Road - Part 1"
+        queue.value = listOf(QueuedDownload(key, "Lantern Road - Part 1", QueuedDownloadState.Running))
+        assertRefused()
+
+        queue.value = emptyList()
+        file.parentFile!!.setWritable(false)
+        assertRefused()
+        file.parentFile!!.setWritable(true)
+        assertEquals(true, file.exists())
+
+        // Pulled out while the menu was open
+        file.delete()
+        drives.write("Lantern Road - Part 1.mp4", drives.usb)
+        drives.pullOutUsb()
+        assertRefused()
     }
 
     @Test

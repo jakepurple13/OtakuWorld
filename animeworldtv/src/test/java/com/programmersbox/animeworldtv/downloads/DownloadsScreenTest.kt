@@ -8,6 +8,7 @@ import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.SemanticsMatcher
@@ -22,6 +23,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.work.WorkManager
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.anime.shared.VideoScreen
@@ -56,6 +58,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.io.File
 import java.io.RandomAccessFile
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -173,7 +176,7 @@ class DownloadsScreenTest {
         compose.onNode(used).assertExists()
         compose.onNodeWithText("Deleting the app also deletes these episodes.").assertExists()
         assertTrue(control("Harbor").getBoundsInRoot().right <= control("Ember").getBoundsInRoot().left)
-        control("Ember").assert(hasText("Part 1, 400 MB"))
+        control("Ember").assert(hasText("400 MB, Part 1"))
         assertFocused("Ember")
         assertEquals(emptyList<String>(), library.played)
     }
@@ -307,6 +310,64 @@ class DownloadsScreenTest {
         ok()
         library.waitForFocus("Open Library")
         assertFalse(file.exists())
+    }
+
+    private fun waitForBanner(title: String) {
+        waitUntil { library.notifier.banners.value.any { it.title == title } }
+        library.notifier.dismissAll()
+    }
+
+    @Test
+    fun what_cannot_be_deleted_says_so() {
+        val folder = save("Ember", at = 2).parentFile!!
+        save("Harbor", at = 1)
+        markWatched("Ember", "Harbor")
+        show("Ember")
+        folder.setWritable(false)
+
+        compose.hold(Key.DirectionCenter)
+        goDownTo("Delete")
+        ok()
+        compose.press(Key.DirectionDown)
+        assertFocused("Delete")
+        ok()
+        waitForBanner("Couldn't delete the episode")
+        assertFocused("Ember")
+
+        openFreeUpSpace()
+        assertFocused("Delete 2 episodes, 800 MB")
+        ok()
+        waitForBanner("Couldn't delete 2 episodes")
+        folder.setWritable(true)
+        assertEquals(setOf("Ember", "Harbor"), videos())
+    }
+
+    /** With real widths, or no text is too long. */
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun a_long_episode_name_does_not_hide_the_size() {
+        val name = "Part 1: " + "The lantern keeper who walked home through the rain. ".repeat(6).trim()
+        val file = drives.write("Ember - Part 1.mp4")
+        RandomAccessFile(file, "rw").use { it.setLength(400_000_000) }
+        val url = "https://hoshi.example/Ember"
+        DownloadSidecars.write(DownloadSidecars.videoFile(file), DownloadSidecar(1, "$url/1", name, url, "hoshi"))
+        fun assertSizeIsVisible(rows: Int) {
+            val details = compose.onAllNodes(hasText(name, substring = true), useUnmergedTree = true).fetchSemanticsNodes()
+            assertEquals(rows, details.size)
+            details.forEach { node ->
+                val layouts = mutableListOf<TextLayoutResult>()
+                node.config[SemanticsActions.GetTextLayoutResult].action!!(layouts)
+                val layout = layouts.single()
+                val end = layout.getLineEnd(layout.lineCount - 1, visibleEnd = true)
+                val text = layout.layoutInput.text.text
+                assertTrue("All of it is visible", end < text.length)
+                assertTrue("Visible: ${text.take(end)}", "400 MB" in text.take(end))
+            }
+        }
+        show("Ember")
+        assertSizeIsVisible(rows = 1)
+        openFreeUpSpace()
+        assertSizeIsVisible(rows = 2)
     }
 
     @Test
@@ -490,7 +551,7 @@ class DownloadsScreenTest {
         // Counts as watched, and is the newest
         save("Quarry", at = 9)
         library.downloads.value = listOf(download("Tide"))
-        waitUntil { compose.onAllNodes(hasText("Quarry") and hasText("Part 1, Watched, 400 MB")).fetchSemanticsNodes().isNotEmpty() }
+        waitUntil { compose.onAllNodes(hasText("Quarry") and hasText("400 MB, Watched, Part 1")).fetchSemanticsNodes().isNotEmpty() }
         inPanel("Quarry").assertIsOff()
         assertTrue(inPanel("Orchard").getBoundsInRoot().top < inPanel("Quarry").getBoundsInRoot().top)
         inPanel("Ember").assert(isFocused())

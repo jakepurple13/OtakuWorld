@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -198,6 +199,43 @@ class EpisodeFilesTest {
         delete(gone)
         // The file may still be on it, so nothing was deleted
         assertEquals(setOf(gone.toVideoScreen().showPath), positions.all.keys)
+    }
+
+    @Test
+    fun a_drive_that_is_pulled_out_during_a_delete() {
+        drives.write("Lantern - Episode 2.mp4", drives.usb)
+        val episode = saved().single()
+        episode.setPosition()
+        // Read after the drives and before the files
+        val files = EpisodeFiles(context) {
+            flow {
+                drives.pullOutUsb()
+                emit(emptyList())
+            }
+        }
+
+        val left = runBlocking { files.delete(listOf(episode)) }
+
+        assertEquals(setOf(episode.toVideoScreen().showPath), positions.all.keys)
+        assertEquals(listOf(episode), left)
+    }
+
+    @Test
+    fun it_says_what_was_not_deleted() {
+        val folder = drives.write("Lantern - Episode 1.mp4").parentFile!!
+        val locked = saved().single()
+        locked.setPosition()
+        drives.write("Lantern - Episode 2.mp4", drives.usb)
+        drives.write("Tea - Episode 1.mp4", drives.usb)
+        queue.value = listOf(queued("Tea - Episode 1", QueuedDownloadState.Running, drives.usb))
+        val episodes = saved()
+        folder.setWritable(false)
+
+        val left = runBlocking { files.delete(episodes) }
+        folder.setWritable(true)
+
+        assertEquals(setOf("Lantern - Episode 1.mp4", "Tea - Episode 1.mp4"), left.map { it.file.name }.toSet())
+        assertEquals(setOf(locked.toVideoScreen().showPath), positions.all.keys)
     }
 
     @Test

@@ -402,7 +402,7 @@ class TvRootTest {
         single { DownloadQueueSource(compose.activity) }
         viewModel {
             val history = proxy<HistoryDao> { if (it == "getRecentlyViewed") flowOf(emptyList<Any>()) else error(it) }
-            DownloadsViewModel(get(), get(), DataStoreHandling(), favorites, history, sources)
+            DownloadsViewModel(get(), get(), DataStoreHandling(), favorites, history, sources, get())
         }
         single {
             GenericAnimeTv(

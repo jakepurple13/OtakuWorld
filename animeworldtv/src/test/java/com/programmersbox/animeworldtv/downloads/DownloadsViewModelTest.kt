@@ -15,6 +15,7 @@ import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -55,6 +56,7 @@ class DownloadsViewModelTest {
                 if (method.name == "getRecentlyViewed") flowOf(history) else error(method.name)
             } as HistoryDao,
             sourceRepository = SourceRepository(),
+            notifier = DefaultInAppNotifier(),
         )
     }
 

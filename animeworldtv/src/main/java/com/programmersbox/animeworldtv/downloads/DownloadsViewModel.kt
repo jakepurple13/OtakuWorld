@@ -9,6 +9,7 @@ import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
@@ -52,6 +53,7 @@ class DownloadsViewModel(
     favoritesRepository: FavoritesRepository,
     historyDao: HistoryDao,
     sourceRepository: SourceRepository,
+    private val notifier: InAppNotifier,
 ) : ViewModel() {
     val opener = TitleOpener(sourceRepository, favoritesRepository, viewModelScope)
 
@@ -116,7 +118,12 @@ class DownloadsViewModel(
 
     /** Also when the page is left meanwhile. */
     fun delete(episodes: List<SavedEpisode>) {
-        viewModelScope.launch { withContext(NonCancellable) { files.delete(episodes) } }
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                val left = files.delete(episodes)
+                if (left.isNotEmpty()) notifier.sayNotDeleted(left.size)
+            }
+        }
     }
 
     /** For the downloads that start after this. */

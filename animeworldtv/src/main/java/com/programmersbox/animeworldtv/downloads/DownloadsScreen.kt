@@ -111,8 +111,9 @@ private fun size(bytes: Long) = formatBytes(bytes).replace(".0 ", " ")
 
 private val DownloadDrive.space get() = "${size(freeBytes)} free of ${size(totalBytes)}"
 
+/** The name comes last, because a long one is cut off. */
 private val SavedDownload.detail: String
-    get() = listOfNotNull(episode.sidecar?.chapterName, "Watched".takeIf { watched }, size(episode.sizeBytes)).joinToString()
+    get() = listOfNotNull(size(episode.sizeBytes), "Watched".takeIf { watched }, episode.sidecar?.chapterName).joinToString()
 
 /** The downloads that run beside the episodes that are saved. */
 @Composable

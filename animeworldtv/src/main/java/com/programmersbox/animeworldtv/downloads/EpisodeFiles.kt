@@ -21,6 +21,7 @@ import com.programmersbox.anime.shared.downloads.splitEpisodeTitle
 import com.programmersbox.anime.shared.downloads.videoExtensions
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
@@ -65,6 +66,10 @@ internal fun SavedEpisode.isFrom(key: String): Boolean {
     // The number is there when the name was taken
     return Regex("""$name( \(\d+\))?""").matches(file.nameWithoutExtension)
 }
+
+/** Says that [count] episodes are still there after a delete. */
+internal fun InAppNotifier.sayNotDeleted(count: Int) =
+    error(if (count == 1) "Couldn't delete the episode" else "Couldn't delete $count episodes")
 
 /** Whether it still waits or runs. One that failed is over. */
 internal val QueuedDownload.isLive get() = state != QueuedDownloadState.Failed
@@ -161,23 +166,28 @@ class EpisodeFiles(
      * Deletes [episodes] with their subtitles, sidecars and saved positions. Only videos right in the folder of a connected
      * drive are deleted, whatever the files beside them say. An episode that can't be deleted keeps everything, and so does
      * one that is still downloading: what is written after this would stay behind.
+     *
+     * @return those that were not deleted
      */
-    suspend fun delete(episodes: List<SavedEpisode>) = withContext(Dispatchers.IO) {
+    suspend fun delete(episodes: List<SavedEpisode>): List<SavedEpisode> = withContext(Dispatchers.IO) {
         val folders = drives().map { it.folder }
         val live = queue().first().live()
         val positions = context.getSharedPreferences("videos", Context.MODE_PRIVATE).edit()
-        episodes.filter { episode ->
-            episode.file.parentFile in folders && episode.file.isVideo() && !episode.file.isDirectory && live.none(episode::isFrom)
-        }.forEach { episode ->
-            val files = OfflineSubtitles.filesOf(episode.file)
-            episode.file.delete()
-            if (!episode.file.exists()) {
+        val left = episodes.filterNot { episode ->
+            val file = episode.file
+            if (file.parentFile !in folders || !file.isVideo() || file.isDirectory || live.any(episode::isFrom)) return@filterNot false
+            val files = OfflineSubtitles.filesOf(file)
+            // One that is gone already counts as deleted. With its folder gone too, the drive was pulled out.
+            val isDeleted = file.delete() || (!file.exists() && file.parentFile?.isDirectory == true)
+            if (isDeleted) {
                 files.forEach(File::delete)
                 positions.remove(episode.toVideoScreen().showPath)
             }
+            isDeleted
         }
         positions.apply()
         refresh()
+        left
     }
 
     /**
