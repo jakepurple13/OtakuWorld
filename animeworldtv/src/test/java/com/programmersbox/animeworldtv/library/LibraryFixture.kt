@@ -31,6 +31,7 @@ import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadsScreen
 import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
+import com.programmersbox.animeworldtv.downloads.FilesContext
 import com.programmersbox.animeworldtv.downloads.TvDownloads
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -197,7 +198,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     var summaryEngine: SummaryEngine? = null
 
     /** Where the downloads are. The activity has no drives of its own to test with. */
-    var storage: Context = compose.activity
+    var storage: Context = FilesContext(compose.activity)
 
     /** The rows of the queue, unless there is a [downloadQueue]. */
     val downloads = MutableStateFlow(emptyList<QueuedDownload>())
@@ -487,6 +488,16 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         // Without favorites their message has focus first
         compose.press(Key.DirectionUp)
         compose.press(Key.DirectionRight, times = index)
+        compose.press(Key.DirectionCenter)
+    }
+
+    /**
+     * OK on Cancel of the page that waits for a source. It ignores OK for its first 500 ms. A failing cover can take the
+     * clock past them, but only if it fails in time.
+     */
+    fun pressCancel() {
+        assertFocused("Cancel")
+        compose.mainClock.advanceTimeBy(500)
         compose.press(Key.DirectionCenter)
     }
 

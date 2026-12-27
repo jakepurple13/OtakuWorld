@@ -35,6 +35,7 @@ import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
+import com.programmersbox.animeworldtv.downloads.FilesContext
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
@@ -45,6 +46,7 @@ import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
@@ -398,7 +400,7 @@ class TvRootTest {
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }
-        single { EpisodeFiles(compose.activity) { flowOf(emptyList()) } }
+        single { EpisodeFiles(FilesContext(compose.activity)) { flowOf(emptyList()) } }
         single { DownloadQueueSource(compose.activity) }
         viewModel {
             val history = proxy<HistoryDao> { if (it == "getRecentlyViewed") flowOf(emptyList<Any>()) else error(it) }
@@ -569,7 +571,7 @@ class TvRootTest {
         waitFor(hasText("Hoshi result"))
         compose.press(Key.DirectionRight, times = 6)
         compose.press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { actions.backStack.last() is Screen.DetailsScreen.Details }
+        compose.runUntil { actions.backStack.last() is Screen.DetailsScreen.Details }
         assertEquals(OpenedFrom.SEARCH, (actions.backStack.last() as Screen.DetailsScreen.Details).from)
         compose.pressBack()
         waitFor(hasText("Hoshi result"))
@@ -752,7 +754,7 @@ class TvRootTest {
         waitFor(isFocused() and hasContentDescription("Pause"))
         compose.onNodeWithText("Cancel").assertDoesNotExist()
         compose.onNodeWithText("Hoshi 1").assertExists()
-        compose.waitUntil(5_000) { watched.size == 3 }
+        compose.runUntil { watched.size == 3 }
         assertEquals(listOf("insertRecentlyViewed", "removeOldData", "upsertHeatMap"), watched)
         assertEquals("https://Hoshi.example/1/3", (actions.backStack.last() as VideoScreen).episodeUrl)
 
@@ -777,6 +779,8 @@ class TvRootTest {
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasContentDescription("Pause"))
+        // It ends on its own thread, and the page may be there before
+        compose.runUntil { !anime.episodeLoader.isBusy }
         compose.mainClock.advanceTimeBy(500)
 
         compose.press(Key.MediaNext)
@@ -786,12 +790,15 @@ class TvRootTest {
         }
         assertEquals("https://videos.example/720p.mp4", (actions.backStack.last() as VideoScreen).showPath)
         waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.runUntil { !anime.episodeLoader.isBusy }
         compose.mainClock.advanceTimeBy(500)
 
         val answer = CountDownLatch(1).also { hoshi.gate = it }
         try {
             compose.press(Key.MediaNext)
             waitFor(isFocused() and hasText("Cancel"))
+            // Before that, the load would end at once
+            compose.runUntil { anime.episodeLoader.state?.step is EpisodeLoadStep.Resolving }
             compose.pressBack()
             compose.press(Key.MediaNext)
             waitFor(hasText("The last episode is still stopping"))

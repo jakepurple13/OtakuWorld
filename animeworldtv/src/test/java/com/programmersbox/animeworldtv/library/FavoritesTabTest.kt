@@ -20,6 +20,7 @@ import androidx.compose.ui.test.performTextReplacement
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.favoritesdatabase.DbModel
@@ -127,7 +128,7 @@ class FavoritesTabTest {
         compose.press(Key.DirectionCenter)
         goDownTo("Remove from favorites")
         compose.press(Key.DirectionCenter)
-        compose.waitUntil { library.favorites.value == copies.drop(1) }
+        compose.runUntil { library.favorites.value == copies.drop(1) }
         compose.waitForIdle()
         assertFocused("Lantern")
     }
@@ -327,7 +328,7 @@ class FavoritesTabTest {
         goDownTo("Remove from favorites")
         val before = library.favorites.value
         compose.press(Key.DirectionCenter)
-        compose.waitUntil { library.favorites.value != before }
+        compose.runUntil { library.favorites.value != before }
         compose.waitForIdle()
     }
 
@@ -375,7 +376,7 @@ class FavoritesTabTest {
         assertFocused("Cancel")
         compose.onNodeWithText("Favorites").assertExists()
 
-        compose.press(Key.DirectionCenter)
+        library.pressCancel()
         assertFocused("Show 00")
         assertEquals(emptyList<String>(), library.opened)
 

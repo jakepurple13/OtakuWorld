@@ -80,6 +80,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 /**
  * The real loader over a page of episodes with the side menu beside it, which is where Back and Left would open the menu.
@@ -103,17 +104,33 @@ class LoadingHostTest {
         override val baseUrl = "https://hoshi.example"
         override val serviceName = "hoshi"
         /** Holds the thread of whatever is asked for, as a synchronous HTTP call does. Cancelling doesn't reach it. */
+        @Volatile
         var blocked: CountDownLatch? = null
+
+        /** Complete once [blocked] holds a thread. */
+        @Volatile
+        var holds = CountDownLatch(1)
+
+        fun block() {
+            holds = CountDownLatch(1)
+            blocked = CountDownLatch(1)
+        }
+
+        private fun holdThread() {
+            val latch = blocked ?: return
+            holds.countDown()
+            latch.await()
+        }
 
         override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
             val answer = sources.receive()
-            blocked?.await()
+            holdThread()
             return answer
         }
 
         override suspend fun resolve(storage: KmpStorage): KmpStorage {
             val answer = streams.receive()
-            blocked?.await()
+            holdThread()
             return answer.getOrThrow()
         }
     }
@@ -275,6 +292,9 @@ class LoadingHostTest {
         answer(subbed, subbedSmall, dubbed)
         waitForFocus("1080p")
     }
+
+    /** Until then a cancelled load ends at once, and nothing is blocked. */
+    private fun waitUntilBlocked() = assertTrue(Hoshi.holds.await(5, TimeUnit.SECONDS))
 
     /** The page is back as it was, with nothing over it, and the remote works on it. */
     private fun assertBackOnThePage() {
@@ -570,6 +590,7 @@ class LoadingHostTest {
 
     /** Back while the source holds its thread. The page works at once, and nothing comes of the answer. */
     private fun assertCancelsWhileBlocked() {
+        waitUntilBlocked()
         compose.pressBack()
 
         assertTrue(loader.state != null)
@@ -610,7 +631,7 @@ class LoadingHostTest {
 
     @Test
     fun back_works_at_once_while_a_source_blocks_on_its_streams() {
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         startLoading()
         answer(subbed, dubbed)
         assertCancelsWhileBlocked()
@@ -621,16 +642,17 @@ class LoadingHostTest {
         startLoading()
         answer(subbed)
         waitForStep { it is EpisodeLoadStep.Resolving }
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         resolve(subbed)
         assertCancelsWhileBlocked()
     }
 
     /** Cancels a load that its source holds, lets it end, and gets the next one to a step, all before the UI runs again. */
     private fun replaceBlockedLoad(next: () -> Unit, step: (EpisodeLoadStep?) -> Boolean) {
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         startLoading()
         answer(subbed, dubbed)
+        waitUntilBlocked()
         compose.pressBack()
         assertTrue(loader.state != null)
         assertNothingOverThePage()
@@ -688,9 +710,10 @@ class LoadingHostTest {
         startLoading()
         answer(subbed)
         waitForStep { it is EpisodeLoadStep.Resolving }
-        Hoshi.blocked = CountDownLatch(1)
+        Hoshi.block()
         handOver = CountDownLatch(1)
         resolve(subbed)
+        waitUntilBlocked()
         compose.pressBack()
 
         Hoshi.blocked?.countDown()

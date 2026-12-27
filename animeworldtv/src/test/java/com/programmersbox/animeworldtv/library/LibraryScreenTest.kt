@@ -114,8 +114,7 @@ class LibraryScreenTest {
         compose.press(Key.DirectionDown, times = 2)
         library.assertFocused("Show 00")
         compose.press(Key.DirectionCenter)
-        library.assertFocused("Cancel")
-        compose.press(Key.DirectionCenter)
+        library.pressCancel()
         library.assertFocused("Show 00")
     }
 

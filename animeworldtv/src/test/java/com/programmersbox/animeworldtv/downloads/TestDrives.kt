@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.downloads
 
 import android.app.Application
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.ContextWrapper
 import android.os.Environment
@@ -20,7 +21,7 @@ class TestDrives {
     val own = File(root, "own/files").apply { mkdirs() }
     val usb = File(root, "usb/files").apply { mkdirs() }
 
-    val context: Context = object : ContextWrapper(ApplicationProvider.getApplicationContext<Application>()) {
+    val context: Context = object : FilesContext(ApplicationProvider.getApplicationContext<Application>()) {
         override fun getExternalFilesDirs(type: String?): Array<File?> = arrayOf(own, null, usb)
         override fun getApplicationContext() = this
     }
@@ -60,4 +61,13 @@ class TestDrives {
     companion object {
         const val USB = "ABCD-1234"
     }
+}
+
+/**
+ * A context for `EpisodeFiles`. That watches the drives on another thread, which may let go of its receiver only after the
+ * test. Robolectric is being reset or has forgotten the receiver by then, and the exception would fail whichever test runs
+ * next. So this leaves the receiver to that reset.
+ */
+open class FilesContext(base: Context) : ContextWrapper(base) {
+    override fun unregisterReceiver(receiver: BroadcastReceiver) = Unit
 }

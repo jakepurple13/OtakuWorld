@@ -35,6 +35,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -729,7 +730,7 @@ class DetailsScreenTest {
         compose.press(Key.DirectionCenter)
         assertFocused("Rainy days")
         compose.press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { lists.urls("Rainy days") == listOf(item.url) }
+        compose.runUntil { lists.urls("Rainy days") == listOf(item.url) }
 
         compose.pressBack()
         icon("Add to list").assertIsFocused()

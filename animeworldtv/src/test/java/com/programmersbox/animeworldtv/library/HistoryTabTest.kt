@@ -16,6 +16,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.TvSizes
 import kotlinx.coroutines.flow.update
@@ -180,7 +181,7 @@ class HistoryTabTest {
         control("Harbor").assertDoesNotExist()
         assertFocused("Lantern")
         waitForTitles("Ember", "Lantern")
-        compose.waitUntil(5_000) { library.continuing.value.map { it.title } == listOf("Lantern") }
+        compose.runUntil { library.continuing.value.map { it.title } == listOf("Lantern") }
         compose.waitForIdle()
         assertFocused("Lantern")
     }
@@ -246,7 +247,7 @@ class HistoryTabTest {
         compose.pressBack()
         assertEquals(TvHome, library.navigation.backStack.last())
         waitForTitles("Harbor", "Lantern")
-        compose.waitUntil(5_000) { library.continuing.value.isEmpty() }
+        compose.runUntil { library.continuing.value.isEmpty() }
         // Together with the page, so nothing of it was left to delete the row
         assertEquals(1, library.historyModelsCleared)
     }

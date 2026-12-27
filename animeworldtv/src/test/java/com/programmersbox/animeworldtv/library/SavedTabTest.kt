@@ -19,6 +19,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.ui.TvSizes
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.update
@@ -79,7 +80,7 @@ class SavedTabTest {
 
     /** They are written on another thread. */
     private fun waitForNotes(vararg texts: String) {
-        compose.waitUntil(5_000) { library.notes.value.map { it.content } == texts.toList() }
+        compose.runUntil { library.notes.value.map { it.content } == texts.toList() }
         compose.waitForIdle()
     }
 

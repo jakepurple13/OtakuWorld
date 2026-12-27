@@ -41,6 +41,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
@@ -971,7 +972,7 @@ class SearchScreenTest {
         compose.press(Key.DirectionDown)
         assertFocused("Add to favorites")
         compose.press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { favorites.value.isNotEmpty() }
+        compose.runUntil { favorites.value.isNotEmpty() }
 
         assertEquals(listOf("Show 0" to "hoshi"), favorites.value.map { it.title to it.source })
         assertFocused("Show 0")

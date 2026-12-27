@@ -20,6 +20,7 @@ import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.library.UNDO_MILLIS
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.kmpmodels.KmpItemModel
@@ -109,7 +110,7 @@ class UpdatesScreenTest {
 
         ok()
         ok()
-        compose.waitUntil(5_000) { library.work.checks.isNotEmpty() }
+        compose.runUntil { library.work.checks.isNotEmpty() }
         assertNotSame(compose.activity.mainLooper.thread, library.work.checks.single())
         library.work.manualCheck.value = TestWork.info("RUNNING", 12, 42)
         compose.waitForIdle()
@@ -121,7 +122,7 @@ class UpdatesScreenTest {
         assertFocused("Check now")
         assertEquals(1, library.work.checks.size)
         ok()
-        compose.waitUntil(5_000) { library.work.checks.size == 2 }
+        compose.runUntil { library.work.checks.size == 2 }
     }
 
     @Test

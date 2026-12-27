@@ -38,6 +38,7 @@ import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsReposit
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
@@ -150,7 +151,7 @@ class PlayerPanelsTest {
                 }
             }
         }
-        compose.waitUntil(5_000) { viewModel.session.player != null }
+        compose.runUntil { viewModel.session.player != null }
         // The OK that opened the player doesn't count
         compose.mainClock.advanceTimeBy(500)
         compose.waitForIdle()
@@ -569,7 +570,7 @@ class PlayerPanelsTest {
         assertFocusedRow("Part 1")
 
         compose.press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { loads.isNotEmpty() }
+        compose.runUntil { loads.isNotEmpty() }
 
         assertEquals(listOf("Part 1" to "stop"), loads)
         row("Playing").assertDoesNotExist()
@@ -607,7 +608,7 @@ class PlayerPanelsTest {
         openPicture()
         row("Vidwave 1080p").assertExists()
         choose("Server")
-        compose.waitUntil(5_000) { loads.isNotEmpty() }
+        compose.runUntil { loads.isNotEmpty() }
 
         assertEquals(listOf("Part 2" to "stop"), loads)
         assertNoPanel("Server")
@@ -760,7 +761,7 @@ class PlayerPanelsTest {
         compose.passTime(8_000)
         assertEquals(emptyList<Any>(), loads)
         compose.passTime(2_000)
-        compose.waitUntil(5_000) { loads.isNotEmpty() }
+        compose.runUntil { loads.isNotEmpty() }
         assertEquals(listOf("Part 3" to "stop"), loads)
     }
 
