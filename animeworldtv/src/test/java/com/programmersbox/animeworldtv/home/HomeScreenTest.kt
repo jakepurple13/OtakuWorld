@@ -415,6 +415,7 @@ class HomeScreenTest {
             updateRows(*others.toTypedArray())
             control("Done").assertDoesNotExist()
             compose.onNodeWithText("Open on phone").assertDoesNotExist()
+            assertFocused(if (others.isEmpty()) "Try again" else "New 0")
 
             // It doesn't open by itself when the title is back
             updateRows(*all)
@@ -611,6 +612,22 @@ class HomeScreenTest {
     }
 
     @Test
+    fun a_list_that_is_locked_closes_the_panel_of_its_title() {
+        lists.put("Rainy days", "https://hoshi.example/List 0")
+        show(ui.copy(rows = listOf(row("List", 1), row("New"))))
+        compose.hold(Key.DirectionCenter)
+        control("Add to list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        assertFocused("Rainy days")
+
+        lists.lock("Rainy days")
+        updateRows(row("New"))
+
+        compose.onNodeWithText("List 0").assertDoesNotExist()
+        assertFocused("New 0")
+    }
+
+    @Test
     fun home_rows_lead_to_the_list() {
         val showAll = ShowAll("rainy", card("List", "Rainy days", source = null).copy(description = "25 titles"))
         val list = row("List", 20).copy(showAll = showAll)
@@ -795,6 +812,21 @@ class HomeScreenTest {
         show(home.copy(rows = emptyList(), source = null, sourcesLoaded = false, hasSources = false))
         compose.onNodeWithText("Get extensions").assertDoesNotExist()
         compose.onNodeWithContentDescription("Loading").assertExists()
+    }
+
+    // Such as for the extensions
+    @Test
+    fun a_long_wait_for_what_is_saved_looks_like_one() {
+        compose.mainClock.autoAdvance = false
+        show(home)
+        compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+        compose.mainClock.advanceTimeBy(500)
+        compose.onNodeWithContentDescription("Loading").assertExists()
+
+        compose.mainClock.autoAdvance = true
+        updateRows(row("List"))
+        compose.onNodeWithContentDescription("Loading").assertDoesNotExist()
+        assertFocused("List 0")
     }
 
     @Test

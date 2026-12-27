@@ -288,23 +288,47 @@ class HomeViewModelTest {
     }
 
     @Test
-    fun the_other_rows_do_not_wait_for_what_is_incognito() {
-        incognito.value = null
-        store.clear()
-        setUpViewModel()
-        lists.tryEmit(listOf(list("Rainy days", "a")))
-        scheduler.advanceTimeBy(251)
+    fun the_other_rows_wait_3_seconds_for_what_is_incognito() {
+        // Its source may have another name than the package
+        startWith(mark("package.hoshi", "hoshi-de"))
+        scheduler.advanceTimeBy(3_000)
+        assertNull(viewModel.saved.value)
+        scheduler.advanceTimeBy(1)
 
         assertEquals(emptyList<String>(), shown())
         assertEquals(listOf("harbor"), viewModel.saved.value!!.updates.map { it.notiTitle })
-        // Its source may have another name than the package
-        incognito.value = mark("package.hoshi", "hoshi-de")
-        assertEquals(emptyList<String>(), shown())
         sources.setSources(listOf(installed(Source())))
         assertEquals(emptyList<String>(), shown())
 
         incognito.value = emptyList()
         assertEquals(listOf("lantern", "harbor"), shown())
+    }
+
+    private fun startWith(marked: List<IncognitoSource>) {
+        incognito.value = marked
+        store.clear()
+        setUpViewModel()
+        lists.tryEmit(listOf(list("Rainy days", "a")))
+        scheduler.runCurrent()
+    }
+
+    @Test
+    fun the_wait_ends_with_the_sources() {
+        startWith(mark("package.other", "other"))
+        scheduler.advanceTimeBy(1_000)
+        assertNull(viewModel.saved.value)
+        sources.setSources(listOf(installed(Source()), installed(Source("other"))))
+        assertEquals(listOf("lantern", "harbor"), shown())
+    }
+
+    @Test
+    fun without_a_marked_extension_nothing_waits() {
+        // The sources never load
+        startWith(emptyList())
+        assertEquals(listOf("lantern", "harbor"), shown())
+        startWith(mark(url("lantern"), "lantern"))
+        assertEquals(listOf("harbor"), shown())
+        assertEquals(0, scheduler.currentTime)
     }
 
     // Never above a row that has focus already, if there is no need to

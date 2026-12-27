@@ -5,7 +5,9 @@ import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.kmpmodels.ExampleService
+import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpUntrustedApiService
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.testing.FakeApiService
@@ -234,6 +236,23 @@ class FavoritesRepositoryTest {
         assertTrue(repository.incognitoNames().first().hides("a", "hoshi-de"))
         database.itemDao().updateIncognitoSource("com.hoshi", false)
         assertFalse(repository.incognitoNames().first().hides("a", "hoshi-de"))
+    }
+
+    @Test fun `a marked package that is installed but didn't load counts as not installed`() = runTest {
+        val placeholder = object : KmpUntrustedApiService, KmpApiService by FakeApiService("com.hoshi") {
+            override val reason = "Untrusted"
+            override val canTrust = true
+            override suspend fun trust() = Unit
+        }
+        val sources = SourceRepository().apply {
+            setSources(listOf(KmpSourceInformation(placeholder, "Hoshi (Untrusted)", null, "com.hoshi"), source("kitsune", "com.kitsune")))
+        }
+        mark("com.hoshi", "Hoshi (Untrusted)")
+
+        val names = repository(sourceRepository = sources).incognitoNames().first()
+
+        assertTrue(names.hides("a", "hoshi-de"))
+        assertFalse(names.hides("a", "kitsune"))
     }
 
     @Test fun `incognitoNames hides what it can't know after the sources failed to load`() = runTest {

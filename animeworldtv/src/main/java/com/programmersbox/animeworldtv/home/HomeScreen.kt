@@ -33,6 +33,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -86,6 +87,7 @@ import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
+import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -102,6 +104,9 @@ private val CardGrowth = 12.dp
 
 /** Lets the last row come up to the Spotlight like every other one. */
 private val RoomBelow = 480.dp
+
+/** What is saved is there before that, or it takes long. */
+private const val SAVED_MILLIS = 250L
 
 // Focus keys of the buttons. Those of the cards begin with the key of their row.
 private const val RETRY = "retry"
@@ -217,8 +222,14 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                         }
                     }
 
-                    // Reading what is saved takes no time, so nothing is announced for it
-                    Body.Loading -> if (ui.rows != null) LoadingCards()
+                    Body.Loading -> {
+                        // Reading what is saved takes no time, unless it waits for the extensions
+                        val isLong by produceState(false) {
+                            delay(SAVED_MILLIS)
+                            value = true
+                        }
+                        if (ui.rows != null || isLong) LoadingCards()
+                    }
 
                     Body.NoSources -> TvPageMessage(
                         title = "Nothing to watch yet",

@@ -35,6 +35,9 @@ class TvUseTest {
     private var links = emptyList<String>()
     private val sources = SourceRepository()
 
+    /** How often Firebase was asked for its links. */
+    private var asked = 0
+
     private inline fun <reified T> dao() = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, _ ->
         when {
             method.name != hasRows -> emptyList<Any>()
@@ -52,7 +55,10 @@ class TvUseTest {
             }
         ),
         sources,
-        givenLinks = { listOf("https://given.example") },
+        givenLinks = {
+            asked++
+            listOf("https://given.example")
+        },
     ) { packages.hasAnimeExtension() }
 
     private fun isUsed() = runBlocking { withTimeout(10.seconds) { use.isUsed() } }
@@ -61,6 +67,7 @@ class TvUseTest {
     fun a_new_tv() {
         sources.setSources(emptyList())
         assertEquals(false, isUsed())
+        assertEquals(0, asked)
     }
 
     // Raw rows: what was deleted or watched in incognito tells as much

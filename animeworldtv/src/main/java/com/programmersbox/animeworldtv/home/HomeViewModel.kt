@@ -117,8 +117,11 @@ data class SavedRows(
     val lists: List<CustomList>,
 )
 
-/** How long the other rows wait for what is incognito, so that Continue watching doesn't come in above the focused one. */
-private const val INCOGNITO_MILLIS = 250L
+/**
+ * How long the other rows wait for what is incognito, so that Continue watching doesn't come in above the focused one. Only a
+ * marked extension takes time, because the extensions have to load for it.
+ */
+private const val INCOGNITO_MILLIS = 3_000L
 
 class HomeViewModel(
     private val historyDao: HistoryDao,

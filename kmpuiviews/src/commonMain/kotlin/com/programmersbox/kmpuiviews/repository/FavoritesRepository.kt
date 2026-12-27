@@ -4,6 +4,7 @@ import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpUntrustedApiService
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.supabaseintegration.auth.AuthManager
@@ -46,8 +47,9 @@ class FavoritesRepository(
      * What [isIncognito] says yes to, for hiding what was saved before. It waits for the sources to load if one of them may be
      * marked, because only they tell which names belong to a package.
      *
-     * It hides more than that while a marked package isn't installed: everything whose source isn't installed either, because any
-     * of those may be in the package. An address without a slash looks like a package too, so marking such a title does the same.
+     * It hides more than that while a marked package isn't installed or didn't load: everything whose source isn't there either,
+     * because any of those may be in the package. An address without a slash looks like a package too, so marking such a title
+     * does the same.
      */
     fun incognitoNames(): Flow<IncognitoNames> = combine(
         dao.getAllIncognitoSources(),
@@ -62,9 +64,11 @@ class FavoritesRepository(
     private fun mayBePackage(name: String) = '/' !in name
 
     private fun namesOf(marked: Set<String>, installed: List<KmpSourceInformation>): IncognitoNames {
+        // The others only have a placeholder, which doesn't tell the names of their sources
+        val loaded = installed.filter { it.apiService !is KmpUntrustedApiService }
         // [isIncognito] takes the first source with a name too
-        val packages = installed.distinctBy { it.apiService.serviceName }.associate { it.apiService.serviceName to it.packageName }
-        val titles = marked - packages.keys - installed.map { it.packageName }.toSet()
+        val packages = loaded.distinctBy { it.apiService.serviceName }.associate { it.apiService.serviceName to it.packageName }
+        val titles = marked - packages.keys - loaded.map { it.packageName }.toSet()
         return IncognitoNames(
             titles = titles,
             sources = marked + packages.filterValues { it in marked }.keys,

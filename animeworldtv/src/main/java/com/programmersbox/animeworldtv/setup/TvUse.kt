@@ -60,7 +60,7 @@ class TvUse(
     suspend fun isUsed(): Boolean = hasData() || hasExtensionPackage() || hasSource()
 
     /** Deleted and incognito rows tell as much as the others. */
-    private suspend fun hasData() = (settings.customUrls.first() - givenLinks().toSet()).isNotEmpty() ||
+    private suspend fun hasData() = hasTypedLink() ||
         items.getAllFavoritesSync().isNotEmpty() ||
         items.getAllChaptersSync().isNotEmpty() ||
         history.getAllRecentlyViewedSync().isNotEmpty() ||
@@ -68,6 +68,11 @@ class TvUse(
         history.getNewestContinueWatching(1).isNotEmpty() ||
         lists.getAllCustomListItemsSync().any { !it.isMadeByApp } ||
         lists.getAllCustomListInfoSync().isNotEmpty()
+
+    private suspend fun hasTypedLink(): Boolean {
+        val links = settings.customUrls.first()
+        return links.isNotEmpty() && (links - givenLinks().toSet()).isNotEmpty()
+    }
 
     private suspend fun hasSource() = combine(sources.sources, sources.hasLoaded) { installed, hasLoaded ->
         // The list is set before it counts as loaded
