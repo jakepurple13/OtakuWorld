@@ -49,6 +49,7 @@ import com.programmersbox.animeworldtv.titles.TitleHost
 import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
+import com.programmersbox.animeworldtv.titles.updateText
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.KeepFocusInView
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
@@ -392,7 +393,7 @@ private fun Rows(
             items(items, key = ::rowKey) { item ->
                 RemovableRow(
                     title = item.notiTitle,
-                    detail = item.summaryText,
+                    detail = updateText(item.notiTitle, item.summaryText),
                     imageUrl = item.imageUrl.orEmpty(),
                     removed = removals.isWaiting(Update(item)),
                     onClick = { onClick(item) },

@@ -155,7 +155,7 @@ class UpdatesScreenTest {
         library.updated("Orchard", daysAgo(40))
         show()
 
-        control("Ember").assert(hasText("Ember · 1 new episode: Part 4"))
+        control("Ember").assert(hasText("1 new episode: Part 4"))
         val density = compose.density.density
         val isCover = SemanticsMatcher("is a cover") {
             it.layoutInfo.width == (30 * density).toInt() && it.layoutInfo.height == (42 * density).toInt()

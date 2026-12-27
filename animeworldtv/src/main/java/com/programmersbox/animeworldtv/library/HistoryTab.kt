@@ -192,11 +192,15 @@ internal fun HistoryTab(
                             onClick = { panel = HistoryPanel.Clear },
                             modifier = Modifier.focusMemory(memory, CLEAR),
                         )
-                        Text(
-                            titles(rows.count { !removals.isWaiting(it) }),
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
+                        val count = rows.count { !removals.isWaiting(it) }
+                        // None while the last one can still come back
+                        if (count > 0) {
+                            Text(
+                                titles(count),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
                     }
                     Rows(
                         groups = groups,

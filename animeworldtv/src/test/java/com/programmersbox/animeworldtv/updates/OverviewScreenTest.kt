@@ -228,7 +228,7 @@ class OverviewScreenTest {
 
         compose.press(Key.DirectionRight)
         library.control("Ember").assertIsDisplayed()
-        compose.onNode(hasText("Ember · 1 new episode: Part 4")).assertIsDisplayed()
+        compose.onNode(hasText("1 new episode: Part 4")).assertIsDisplayed()
         assertFocused("Ember")
         ok()
         assertEquals(listOf("Ember from Hoshi Stream"), library.opened)

@@ -6,6 +6,7 @@ import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleOpener
 import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.animeworldtv.titles.toTitleCard
+import com.programmersbox.animeworldtv.titles.updateText
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.HistoryDao
@@ -89,7 +90,7 @@ fun homeRows(
             homeRow("updates", "New episodes in your favorites", newestUpdates, { it.url }) { update, key ->
                 TitleCard(
                     key, update.notiTitle, "", update.url, update.imageUrl.orEmpty(), update.source, source(update.source),
-                    news = update.summaryText, openedFrom = OpenedFrom.NOTIFICATION,
+                    news = updateText(update.notiTitle, update.summaryText), openedFrom = OpenedFrom.NOTIFICATION,
                 )
             }
         )

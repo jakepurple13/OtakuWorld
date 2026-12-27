@@ -61,6 +61,9 @@ internal val TitleCard.detail: String?
 internal val TitleCard.progress: Float?
     get() = resume?.takeIf { it.durationMs > 0 }?.let { (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) }
 
+/** The text of an update without the "<title> · " it begins with, for where the [title] is right above it. */
+internal fun updateText(title: String, summary: String) = summary.removePrefix("$title · ")
+
 internal fun titles(count: Int) = if (count == 1) "1 title" else "$count titles"
 
 /** The titles of a list. It can have one twice, and keys must be unique. */

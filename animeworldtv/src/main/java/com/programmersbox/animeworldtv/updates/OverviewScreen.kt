@@ -51,6 +51,7 @@ import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleHost
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
+import com.programmersbox.animeworldtv.titles.updateText
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -306,7 +307,7 @@ private fun Updates(updates: List<UpdateItem>, onClick: (UpdateItem) -> Unit, ro
             items(updates, key = ::rowKey) { update ->
                 SavedRow(
                     title = update.title,
-                    detail = update.summary,
+                    detail = updateText(update.title, update.summary),
                     imageUrl = update.imageUrl.orEmpty(),
                     onClick = { onClick(update) },
                     onHold = null,

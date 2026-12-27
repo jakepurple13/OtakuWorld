@@ -236,6 +236,8 @@ class HomeViewModelTest {
         lists.tryEmit(emptyList())
         val card = rows(updates = listOf(update("a"))).single().cards.single()
         assertEquals("Part 4", card.news)
+        val long = update("a").copy(summaryText = "a · 12 new episodes: Part 4 - Part 15")
+        assertEquals("12 new episodes: Part 4 - Part 15", rows(updates = listOf(long)).single().cards.single().news)
 
         viewModel.opener.setFavorite(card, true)
         scheduler.runCurrent()
