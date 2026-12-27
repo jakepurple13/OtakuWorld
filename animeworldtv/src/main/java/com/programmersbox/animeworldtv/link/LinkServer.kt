@@ -124,7 +124,7 @@ class LinkServer(
     /** The ID that phones know this TV by. Null while stopped. */
     val tvId: String? get() = run?.tvId
 
-    /** Whether a phone can still use the last [invite], as long as it isn't older than [CODE_LIFETIME]. */
+    /** Whether a phone can still use the last [invite]. One that ran out only counts as gone once a phone tried it. */
     val hasInvite: StateFlow<Boolean> = _hasInvite.asStateFlow()
 
     private val _connected = MutableStateFlow(emptySet<String>())
@@ -263,7 +263,7 @@ class LinkServer(
         var known: LinkedPhone? = null
         val opened = openAsTv(link) { phoneId, pairing ->
             if (pairing) {
-                invited = synchronized(lock) { invite?.takeIf { clock.now() < it.until } }
+                invited = synchronized(lock) { usableInvite() }
                 invited?.let { TvAnswer.Accept(pairingKey(it.secret)) } ?: TvAnswer.Refuse(LinkRefusal.CodeExpired)
             } else {
                 known = phones.find(phoneId)
@@ -296,10 +296,16 @@ class LinkServer(
         return phone.takeIf { isWelcome }
     }
 
+    /** Drops one that has run out, so that [hasInvite] tells. Needs the [lock]. */
+    private fun usableInvite(): Invite? {
+        if (invite?.let { clock.now() >= it.until } == true) invite = null
+        return invite
+    }
+
     private fun useUp(invite: Invite, code: String): Boolean = synchronized(lock) {
         when {
             // Replaced, or used by a phone that was faster
-            this.invite !== invite || clock.now() >= invite.until -> false
+            usableInvite() !== invite -> false
             isSame(code, invite.code) -> true.also { this.invite = null }
             else -> false.also { if (++invite.wrongCodes >= MAX_WRONG_CODES) this.invite = null }
         }

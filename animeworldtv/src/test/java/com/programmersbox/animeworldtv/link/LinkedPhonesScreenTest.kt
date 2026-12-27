@@ -5,6 +5,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -93,6 +94,13 @@ class LinkedPhonesScreenTest {
         compose.pressBack()
         waitForFocus("Pixel 9")
         assertEquals(listOf("Pixel 9"), linked())
+    }
+
+    @Test
+    fun opens_at_the_first_of_many_phones() {
+        show(*Array(10) { "Phone $it" })
+        waitForFocus("Phone 0")
+        control("Phone 0").assertIsDisplayed()
     }
 
     @Test

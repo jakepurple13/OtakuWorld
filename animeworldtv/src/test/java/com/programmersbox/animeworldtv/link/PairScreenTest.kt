@@ -114,6 +114,12 @@ class PairScreenTest {
     private fun has(text: String) = compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
     private fun hasCode() = compose.onAllNodesWithContentDescription("QR code").fetchSemanticsNodes().isNotEmpty()
 
+    /** Pairing alone may take the phone 10 seconds. */
+    private fun waitForLink(condition: () -> Boolean) = compose.waitUntil(30_000) {
+        compose.waitForIdle()
+        condition()
+    }
+
     /** What a phone's camera reads from the screen. */
     private fun read(): LinkInvite {
         compose.runUntil(::hasCode)
@@ -145,14 +151,15 @@ class PairScreenTest {
         server.start("127.0.0.1")
         show()
         val first = read()
-        pass(4.minutes)
+        pass(4.minutes + 40.seconds)
         assertEquals(first, read())
-        pass(1.minutes + 1.seconds)
+        // Before it runs out, or a phone could scan one that is about to
+        pass(6.seconds)
         val second = read()
         assertNotEquals(first.code to first.secret, second.code to second.secret)
         assertFocused("Use remote instead")
         val linked = pair(second)
-        compose.runUntil { linked.isCompleted }
+        waitForLink { linked.isCompleted }
         assertTrue(linked.getCompleted().isSuccess)
     }
 
@@ -163,9 +170,19 @@ class PairScreenTest {
         pass(3.5.seconds)
         compose.onNodeWithText("Connect the TV to your network first.").assertIsDisplayed()
         assertTrue(!hasCode())
+        // It moves only when the user does
+        assertFocused("Use remote instead")
+        compose.press(Key.DirectionLeft)
         assertFocused("Network settings")
         compose.press(Key.DirectionCenter)
         assertEquals(Settings.ACTION_WIFI_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
+
+        // Back from there, still without a network
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        compose.onNodeWithText("Connect the TV to your network first.").assertIsDisplayed()
+        assertFocused("Network settings")
 
         server.start("127.0.0.1")
         assertEquals(server.port, read().port)
@@ -202,7 +219,7 @@ class PairScreenTest {
         server.start("127.0.0.1")
         show()
         pair(read())
-        compose.runUntil { has("Linked with Pixel 9") }
+        waitForLink { has("Linked with Pixel 9") }
         assertTrue(!hasCode())
         assertFocused("Continue")
         assertEquals(emptyList<String>(), calls)
@@ -216,12 +233,12 @@ class PairScreenTest {
     fun a_phone_that_was_linked_before_changes_nothing() {
         server.start("127.0.0.1")
         val linked = pair(server.invite()!!)
-        compose.runUntil { linked.isCompleted }
+        waitForLink { linked.isCompleted }
         show()
         val invite = read()
         found.value = listOf(OpenTv(server.tvId!!, "Living room", "127.0.0.1", server.port!!))
         link.setForeground(true)
-        compose.runUntil { server.connected.value.isNotEmpty() }
+        waitForLink { server.connected.value.isNotEmpty() }
         assertEquals(invite, read())
         assertEquals(emptyList<String>(), calls)
     }
@@ -234,15 +251,15 @@ class PairScreenTest {
         val first = read()
         isFull = true
         val failed = pair(first)
-        compose.runUntil { failed.isCompleted }
+        waitForLink { failed.isCompleted }
         assertTrue(failed.getCompleted().isFailure)
         isFull = false
-        compose.runUntil { !server.hasInvite.value }
+        waitForLink { !server.hasInvite.value }
         pass(5.5.seconds)
         val second = read()
         assertNotEquals(first.secret, second.secret)
         pair(second)
-        compose.runUntil { has("Linked with Pixel 9") }
+        waitForLink { has("Linked with Pixel 9") }
     }
 
     @Test
@@ -253,15 +270,28 @@ class PairScreenTest {
         assertTrue(!hasCode())
         assertFocused("Allow")
         compose.press(Key.DirectionCenter)
+        // Refused for good, or closed with Back: Android doesn't say which
         answer(isAllowed = false)
-        // Android can't ask anymore
+        assertNull(shadowOf(compose.activity).nextStartedActivity)
+        assertFocused("Allow")
+        compose.press(Key.DirectionCenter)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
         assertFocused("Allow")
 
-        compose.press(Key.DirectionCenter)
         shadowOf(compose.activity.application).grantPermissions(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.STARTED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        assertEquals(server.port, read().port)
+        assertFocused("Use remote instead")
+    }
+
+    @Test
+    @Config(sdk = [37])
+    fun shows_the_code_once_it_is_allowed() {
+        server.start("127.0.0.1")
+        show()
+        compose.press(Key.DirectionCenter)
         answer(isAllowed = true)
-        assertNull(shadowOf(compose.activity).nextStartedActivity)
         assertEquals(server.port, read().port)
         assertFocused("Use remote instead")
     }

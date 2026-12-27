@@ -227,7 +227,7 @@ val appModule = module {
 
     navigation<CastRemoteRoute> { CastRemoteScreen() }
 
-    navigation<LinkTv> { LinkTvScreen(it.invite) }
+    navigation<LinkTv> { LinkTvScreen() }
 
     navigation<SubtitleSettingsRoute> { SubtitleSettingsScreen() }
 
@@ -479,7 +479,7 @@ class GenericAnime(
                         settingTitle = { Text(stringResource(R.string.link_tv)) },
                         summaryValue = { Text(stringResource(R.string.link_tv_description)) },
                         settingIcon = { Icon(Icons.Default.Tv, null, modifier = Modifier.fillMaxSize()) },
-                        onClick = { navController.navigate(LinkTv()) },
+                        onClick = { navController.navigate(LinkTv) },
                     )
                 }
 

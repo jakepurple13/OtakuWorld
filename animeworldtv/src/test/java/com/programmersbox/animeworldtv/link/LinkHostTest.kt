@@ -6,6 +6,8 @@ import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
 import android.provider.Settings
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
@@ -13,11 +15,14 @@ import com.programmersbox.animeworldtv.player.TestPreferences
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -27,9 +32,11 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.shadows.ShadowNetwork
+import java.io.IOException
 import java.net.InetAddress
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
@@ -37,7 +44,17 @@ import kotlin.time.Duration.Companion.seconds
 class LinkHostTest {
 
     private val context: Context = RuntimeEnvironment.getApplication()
-    private val phones = LinkedPhones(TestPreferences().let { store -> { store } })
+    private val preferences = TestPreferences()
+
+    /** The server can't start then. */
+    @Volatile
+    private var isBroken = false
+    private val store = object : DataStore<Preferences> {
+        override val data = preferences.data
+        override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+            if (isBroken) throw IOException("Broken") else preferences.updateData(transform)
+    }
+    private val phones = LinkedPhones { store }
     private val server = LinkServer(phones, "Living room")
 
     @Volatile
@@ -159,6 +176,96 @@ class LinkHostTest {
         }
         until("127.0.0.1")
         assertFalse(before in announced)
+    }
+
+    private val time = TestCoroutineScheduler()
+
+    /** Runs only while [time] does. */
+    private fun followSlowly(announcer: LinkAnnouncer) = LinkHost(
+        context, server, { isAllowed }, { it.interfaceName }, StandardTestDispatcher(time), announcer,
+    ).also {
+        it.follow(owner.lifecycle)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        networkChanged("127.0.0.1")
+        time.runCurrent()
+    }
+
+    private fun pass(duration: Duration) {
+        time.advanceTimeBy(duration)
+        time.runCurrent()
+    }
+
+    // The QR code works without it
+    @Test
+    fun a_failed_announcement_leaves_the_server_on() {
+        var isFailing = true
+        var tries = 0
+        var isAnnounced = false
+        val host = followSlowly { _, _, _, _ ->
+            tries++
+            if (isFailing) throw SecurityException("No")
+            isAnnounced = true
+            AutoCloseable { isAnnounced = false }
+        }
+        val port = server.port
+        assertNotNull(port)
+        assertEquals("127.0.0.1", host.address.value)
+        assertEquals(1, tries)
+        pass(60.seconds)
+        assertTrue("$tries tries", tries in 2..10)
+        assertEquals(port, server.port)
+
+        isFailing = false
+        pass(60.seconds)
+        assertTrue(isAnnounced)
+        assertEquals(port, server.port)
+        val enough = tries
+        pass(600.seconds)
+        assertEquals(enough, tries)
+
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        time.runCurrent()
+        assertNull(server.port)
+        assertFalse(isAnnounced)
+    }
+
+    @Test
+    fun a_failed_start_is_tried_again() {
+        isBroken = true
+        val host = followSlowly { _, _, _, _ -> AutoCloseable {} }
+        assertNull(server.port)
+        assertNull(host.address.value)
+        isBroken = false
+        pass(1.seconds)
+        assertNotNull(server.port)
+        assertEquals("127.0.0.1", host.address.value)
+    }
+
+    @Test
+    fun nothing_starts_after_the_app_has_left() {
+        isBroken = true
+        var tries = 0
+        followSlowly { _, _, _, _ ->
+            tries++
+            throw SecurityException("No")
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        isBroken = false
+        pass(60.seconds)
+        assertNull(server.port)
+
+        // Also while only the announcement is missing
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        networkChanged("127.0.0.1")
+        time.runCurrent()
+        assertNotNull(server.port)
+        assertEquals(1, tries)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        time.runCurrent()
+        assertNull(server.port)
+        pass(60.seconds)
+        assertNull(server.port)
+        assertEquals(1, tries)
     }
 
     // The permission's dialog only pauses the app

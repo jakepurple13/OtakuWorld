@@ -240,6 +240,17 @@ class LinkServerTest {
         assertEquals(LinkRefusal.CodeExpired, refusal("old", pairingKey(invite.secret), pairing = true))
     }
 
+    // The page then shows a new one
+    @Test
+    fun an_expired_code_is_dropped_when_somebody_tries_it() = test {
+        startServer()
+        val invite = server.invite()!!
+        assertTrue(server.hasInvite.value)
+        now += 5.minutes
+        assertEquals(LinkRefusal.CodeExpired, refusal("late", pairingKey(invite.secret), pairing = true))
+        assertFalse(server.hasInvite.value)
+    }
+
     @Test
     fun a_new_code_replaces_the_old() = test {
         startServer()

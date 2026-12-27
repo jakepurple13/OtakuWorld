@@ -15,6 +15,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
@@ -38,17 +39,16 @@ fun rememberLocalNetworkAccess(): LocalNetworkAccess {
         onPauseOrDispose {}
     }
 
-    // True after a first refusal, false before it and after the last one
-    fun wasRefusedOnce() = activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_LOCAL_NETWORK) == true
-    var wasRefusedOnce by remember { mutableStateOf(false) }
+    // Android may not ask anymore. It says the same when its first question was closed with Back, so the settings wait for
+    // the next press.
+    var askInSettings by rememberSaveable { mutableStateOf(false) }
     val question = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { allowed ->
         isAllowed = allowed
-        // Android didn't ask. After the refusal that was the last one, the settings wait for the next press.
-        if (!allowed && !wasRefusedOnce && !wasRefusedOnce()) context.openAppSettings()
+        askInSettings = !allowed &&
+            activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_LOCAL_NETWORK) == false
     }
     return LocalNetworkAccess(isAllowed) {
-        wasRefusedOnce = wasRefusedOnce()
-        question.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
+        if (askInSettings) context.openAppSettings() else question.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 }
 

@@ -2,9 +2,13 @@ package com.programmersbox.animeworldtv.link
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasAnyAncestor
@@ -24,6 +28,7 @@ import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.TvPairing
+import com.programmersbox.anime.shared.link.TvQrCode
 import com.programmersbox.anime.shared.link.newLinkSecret
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.runUntil
@@ -41,6 +46,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotSame
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -58,9 +64,10 @@ class LinkTvScreenTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     private val link = TvLink(tvs, object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) }, scope, "Pixel 9")
+    private val pairingScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val answer = CompletableDeferred<Result<LinkedTv>>()
     private var tries = 0
-    private val pairing = TvPairing(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+    private val pairing = TvPairing(pairingScope) {
         tries++
         answer.await()
     }
@@ -76,11 +83,14 @@ class LinkTvScreenTest {
     ).encode()
 
     @After
-    fun tearDown() = scope.cancel()
+    fun tearDown() {
+        scope.cancel()
+        pairingScope.cancel()
+    }
 
-    private fun show(invite: String? = null) = restoration.setContent {
+    private fun show() = restoration.setContent {
         CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
-            MaterialTheme { LinkTvScreen(invite, pairing, link, tvs) }
+            MaterialTheme { LinkTvScreen(pairing, link, tvs) }
         }
     }
 
@@ -98,7 +108,8 @@ class LinkTvScreenTest {
 
     @Test
     fun links_the_scanned_tv_once() {
-        show(invite)
+        pairing.offer(invite)
+        show()
         waitFor("Linking with Living room…")
         compose.onNodeWithText("Scan the code on your TV").assertIsNotEnabled()
         answer.complete(Result.success(LinkedTv("living-room", "Living room", "token", "secret")))
@@ -108,16 +119,60 @@ class LinkTvScreenTest {
         assertEquals(1, tries)
     }
 
+    // The process and the back stack live on when the app is swiped away, but not what the page saved
+    @Test
+    fun a_page_that_comes_back_does_not_use_the_code_again() {
+        TvQrCode(pairing).open(invite, navigation)
+        var isOpen by mutableStateOf(true)
+        compose.setContent {
+            CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
+                MaterialTheme { if (isOpen) LinkTvScreen(pairing, link, tvs) }
+            }
+        }
+        answer.complete(Result.success(LinkedTv("living-room", "Living room", "token", "secret")))
+        waitFor("Linked with Living room")
+        isOpen = false
+        compose.waitForIdle()
+        isOpen = true
+        waitFor("Scan the code on your TV")
+        compose.onNodeWithText("Linked with Living room").assertDoesNotExist()
+        assertEquals(1, tries)
+    }
+
+    @Test
+    fun a_rotation_does_not_stop_linking() {
+        fun setPage() = compose.runOnUiThread {
+            compose.activity.setContent {
+                CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
+                    MaterialTheme { LinkTvScreen(pairing, link, tvs) }
+                }
+            }
+        }
+        pairing.offer(invite)
+        setPage()
+        waitFor("Linking with Living room…")
+        val before = compose.activity
+        compose.activityRule.scenario.recreate()
+        assertNotSame(before, compose.activity)
+        setPage()
+        waitFor("Linking with Living room…")
+        answer.complete(Result.success(LinkedTv("living-room", "Living room", "token", "secret")))
+        waitFor("Linked with Living room")
+        assertEquals(1, tries)
+    }
+
     @Test
     fun says_why_it_failed() {
-        show(invite)
+        pairing.offer(invite)
+        show()
         answer.complete(Result.failure(LinkException("The TV is busy. Try again in a moment.")))
         waitFor("The TV is busy. Try again in a moment.")
     }
 
     @Test
     fun linking_can_be_cancelled() {
-        show(invite)
+        pairing.offer(invite)
+        show()
         waitFor("Linking with")
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Linking with Living room…").assertDoesNotExist()

@@ -88,7 +88,8 @@ fun LinkedPhonesScreen(linkedPhones: LinkedPhones = koinInject(), server: LinkSe
         }
     }
 
-    val keys = remember(loaded) { phones.map(::rowKey) + LINK }
+    // Nothing until then, or the list would open at the bottom, where "Link a phone" is
+    val keys = remember(loaded) { if (loaded == null) emptyList() else phones.map(::rowKey) + LINK }
     val listState = rememberLazyListState()
 
     Box(Modifier.fillMaxSize()) {
@@ -105,36 +106,38 @@ fun LinkedPhonesScreen(linkedPhones: LinkedPhones = koinInject(), server: LinkSe
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
-            KeepFocusInView(listState, memory, keys)
-            LazyColumn(
-                state = listState,
-                // The top leaves room for a focused row to grow
-                contentPadding = PaddingValues(
-                    start = TvSizes.ContentStart,
-                    end = TvSizes.SafeX,
-                    top = 4.dp,
-                    bottom = TvSizes.SafeY,
-                ),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-                modifier = Modifier.fillMaxSize(),
-            ) {
-                items(phones, key = ::rowKey) { phone ->
-                    TvRow(
-                        title = phone.name,
-                        detail = if (phone.id in connected) "Connected" else "Not connected",
-                        leading = Icons.Default.Smartphone,
-                        onClick = { opened = phone },
-                        modifier = Modifier.animateItem().focusMemory(memory, rowKey(phone)),
-                    )
-                }
-                item(key = LINK) {
-                    TvRow(
-                        title = "Link a phone",
-                        detail = "Shows a code to scan",
-                        leading = Icons.Default.Add,
-                        onClick = { navActions.navigate(PairPhone) },
-                        modifier = Modifier.animateItem().focusMemory(memory, LINK),
-                    )
+            if (loaded != null) {
+                KeepFocusInView(listState, memory, keys)
+                LazyColumn(
+                    state = listState,
+                    // The top leaves room for a focused row to grow
+                    contentPadding = PaddingValues(
+                        start = TvSizes.ContentStart,
+                        end = TvSizes.SafeX,
+                        top = 4.dp,
+                        bottom = TvSizes.SafeY,
+                    ),
+                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.fillMaxSize(),
+                ) {
+                    items(phones, key = ::rowKey) { phone ->
+                        TvRow(
+                            title = phone.name,
+                            detail = if (phone.id in connected) "Connected" else "Not connected",
+                            leading = Icons.Default.Smartphone,
+                            onClick = { opened = phone },
+                            modifier = Modifier.animateItem().focusMemory(memory, rowKey(phone)),
+                        )
+                    }
+                    item(key = LINK) {
+                        TvRow(
+                            title = "Link a phone",
+                            detail = "Shows a code to scan",
+                            leading = Icons.Default.Add,
+                            onClick = { navActions.navigate(PairPhone) },
+                            modifier = Modifier.animateItem().focusMemory(memory, LINK),
+                        )
+                    }
                 }
             }
         }
@@ -162,7 +165,7 @@ fun LinkedPhonesScreen(linkedPhones: LinkedPhones = koinInject(), server: LinkSe
             newKeys = keys,
             // Unobserved, or every focus move would run this page again
             last = Snapshot.withoutReadObservation { memory.lastKey },
-            start = keys.first(),
+            start = keys.firstOrNull() ?: LINK,
         ),
     )
 }

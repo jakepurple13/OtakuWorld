@@ -16,9 +16,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.programmersbox.anime.shared.cast.ipv4
 import com.programmersbox.anime.shared.link.mayUseLocalNetwork
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
@@ -34,8 +35,9 @@ private const val SERVICE_TYPE = "_animeworld._tcp"
 /** The longest name that DNS allows. */
 private const val MAX_SERVICE_NAME = 63
 
-/** After the server has ended by itself. */
-private val START_AGAIN = 1.seconds
+/** After the server has ended by itself, or something couldn't start. Each failure that follows doubles it. */
+private val TRY_AGAIN = 1.seconds
+private const val MAX_DOUBLINGS = 5
 
 /** Tells the local network that a TV is open. Closing the result ends that. */
 fun interface LinkAnnouncer {
@@ -48,13 +50,19 @@ class LinkHost(
     private val server: LinkServer,
     private val isAllowed: () -> Boolean = { mayUseLocalNetwork(context) },
     private val addressIn: (LinkProperties) -> String? = LinkProperties::ipv4,
+    dispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val announcer: LinkAnnouncer = NsdAnnouncer(context),
 ) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + dispatcher)
 
     // One after the other, and only the last one counts
     private val checks = Channel<Unit>(Channel.CONFLATED)
+
+    // What the checks know, and only they use
+    private var wanted: String? = null
+    private var failures = 0
+    private var pause: Job? = null
 
     // On the main thread. Two for a moment, when a new activity starts before the old one has stopped
     private var activitiesInFront = 0
@@ -124,34 +132,52 @@ class LinkHost(
         checks.trySend(Unit)
     }
 
-    private suspend fun check() {
+    private fun check() {
+        val now = if (isAllowed()) networks?.address() else null
+        if (now != wanted) {
+            wanted = now
+            failures = 0
+            pause?.cancel()
+        }
         try {
-            val now = if (isAllowed()) networks?.address() else null
             val hasEnded = _address.value != null && server.port == null
-            if (now == _address.value && !hasEnded) return
-            announcement?.close()
-            announcement = null
-            _address.value = null
-            server.stop()
-            if (hasEnded) {
-                // Whatever ended it may need a moment to pass
-                delay(START_AGAIN)
-                return checkAgain()
+            if (now != _address.value || hasEnded) close()
+            // Whatever ended it may need a moment to pass
+            if (hasEnded) tryAgainLater()
+            if (now == null || pause?.isActive == true) return
+            if (_address.value == null) {
+                server.start(now)
+                _address.value = now
             }
-            if (now == null) return
-            server.start(now)
-            val tvId = server.tvId
-            val port = server.port
-            if (tvId != null && port != null) announcement = announcer.announce(tvName, tvId, now, port)
-            _address.value = now
-            // It can have ended again already, too soon for openPort to tell
-            if (server.port == null) checkAgain()
-        } catch (e: CancellationException) {
-            throw e
+            if (announcement == null) announce(now)
+            failures = 0
         } catch (e: Exception) {
-            // The next change of the network, or coming back to the app, tries again
-            Log.w(TAG, "Phones can't connect", e)
-            server.stop()
+            Log.w(TAG, if (server.port == null) "Phones can't connect" else "Phones can't find this TV", e)
+            tryAgainLater()
+        }
+    }
+
+    private fun announce(address: String) {
+        val tvId = server.tvId
+        val port = server.port
+        // It can have ended again already, too soon for openPort to tell
+        if (tvId == null || port == null) tryAgainLater()
+        else announcement = announcer.announce(tvName, tvId, address, port)
+    }
+
+    private fun close() {
+        announcement?.also { announcement = null }?.close()
+        _address.value = null
+        server.stop()
+    }
+
+    /** Until then only another address starts anything: stopping the server tells openPort, which asks for a check at once. */
+    private fun tryAgainLater() {
+        val wait = TRY_AGAIN * (1 shl failures.coerceAtMost(MAX_DOUBLINGS))
+        failures++
+        pause?.cancel()
+        pause = scope.launch { delay(wait) }.also {
+            it.invokeOnCompletion { cancelled -> if (cancelled == null) checkAgain() }
         }
     }
 }
@@ -182,8 +208,14 @@ private class NsdAnnouncer(private val context: Context) : LinkAnnouncer {
                 Log.w(TAG, "Phones can't find this TV: error $error")
             }
         }
-        nsd.registerService(linkServiceInfo(name, deviceId, address, port), NsdManager.PROTOCOL_DNS_SD, listener)
+        // First, or its failure would leave the registration behind
         lock?.acquire()
+        try {
+            nsd.registerService(linkServiceInfo(name, deviceId, address, port), NsdManager.PROTOCOL_DNS_SD, listener)
+        } catch (e: Exception) {
+            lock?.release()
+            throw e
+        }
         return AutoCloseable {
             try {
                 nsd.unregisterService(listener)

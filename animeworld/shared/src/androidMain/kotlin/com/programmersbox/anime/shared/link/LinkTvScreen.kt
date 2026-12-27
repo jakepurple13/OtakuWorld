@@ -29,7 +29,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -54,16 +53,12 @@ import org.koin.compose.koinInject
 private const val TAG = "LinkTvScreen"
 private const val NOT_REACHABLE = "Not on this Wi-Fi, or the app isn't open"
 
-/** The linked TVs. With the text of a TV's code as [invite], that TV is linked first. */
+/** The page with the linked TVs. A code that was scanned is in [TvPairing], because it holds a secret and works once. */
 @Serializable
-data class LinkTv(val invite: String? = null) : NavKey {
-    // The navigation saves the state of a page under this, and the code holds a secret
-    override fun toString() = "LinkTv"
-}
+data object LinkTv : NavKey
 
 @Composable
 fun LinkTvScreen(
-    invite: String?,
     pairing: TvPairing = koinInject(),
     link: TvLink = koinInject(),
     linkedTvs: LinkedTvs = koinInject(),
@@ -85,12 +80,6 @@ fun LinkTvScreen(
     val openTvs by link.openTvs.collectAsStateWithLifecycle()
     var removing by remember { mutableStateOf<LinkedTv?>(null) }
 
-    // Once: the page can be made anew after the code was used
-    var isOffered by rememberSaveable { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        if (!isOffered && invite != null) pairing.offer(invite)
-        isOffered = true
-    }
     LaunchedEffect(pairingState, access.isAllowed) {
         if (access.isAllowed) pairing.start()
     }

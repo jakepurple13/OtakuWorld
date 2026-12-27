@@ -22,6 +22,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -35,6 +36,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.link.rememberLocalNetworkAccess
+import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -65,6 +67,9 @@ private val UNTIL_NO_NETWORK = 3.seconds
 
 /** From the use of a code until the phone is let in. */
 private val UNTIL_LINKED = 5.seconds
+
+/** Every code on screen can still be used for so long. */
+private val TO_USE_IT = 15.seconds
 private val SHOW_LINKED = 3.seconds
 
 // Focus keys
@@ -102,7 +107,10 @@ fun PairScreen(
     LaunchedEffect(server, phones, lifecycle, access.isAllowed) {
         // Each start of the app starts the server anew, which forgets the code
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (access.isAllowed && step !is PairStep.Linked) server.linkPhone(phones) { step = it }
+            if (access.isAllowed && step !is PairStep.Linked) server.linkPhone(phones) {
+                // Coming back without a network, there is nothing new to say until there is one
+                if (it !is PairStep.Starting || step !is PairStep.NoNetwork) step = it
+            }
         }
     }
 
@@ -150,13 +158,23 @@ fun PairScreen(
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
                 val keys = pairKeys(access.isAllowed, shown)
+                val fallback = remember { FocusFallback(whileEmpty = "") }
                 if (ALLOW in keys) TvButton("Allow", access.ask, Modifier.focusMemory(memory, ALLOW), primary = true)
                 if (NETWORK in keys) {
                     TvButton("Network settings", context::openNetworkSettings, Modifier.focusMemory(memory, NETWORK), primary = true)
                 }
                 if (REMOTE in keys) TvButton("Use remote instead", onUseRemote, Modifier.focusMemory(memory, REMOTE))
                 if (CONTINUE in keys) TvButton("Continue", ::leave, Modifier.focusMemory(memory, CONTINUE), primary = true)
-                RestoreFocus(memory, keys, keys.first())
+                RestoreFocus(
+                    memory = memory,
+                    keys = keys,
+                    // Another button only when the one with focus is gone
+                    first = fallback.update(
+                        newKeys = keys,
+                        last = Snapshot.withoutReadObservation { memory.lastKey },
+                        start = keys.first(),
+                    ),
+                )
             }
         }
     }
@@ -179,17 +197,21 @@ private suspend fun LinkServer.linkPhone(phones: LinkedPhones, show: (PairStep) 
         .onSubscription {
             codes = launch {
                 openPort.collectLatest { port ->
-                    show(PairStep.Starting)
                     if (port == null) {
+                        show(PairStep.Starting)
                         delay(UNTIL_NO_NETWORK)
                         show(PairStep.NoNetwork)
                     }
                     while (port != null) {
-                        // Null if it has stopped just now, and then the port changes too
-                        val invite = invite() ?: break
+                        val invite = invite()
+                        if (invite == null) {
+                            // It has stopped just now, and then the port changes too
+                            show(PairStep.Starting)
+                            break
+                        }
                         secrets += invite.secret
                         show(PairStep.Code(invite.encode()))
-                        withTimeoutOrNull(CODE_LIFETIME) {
+                        withTimeoutOrNull(CODE_LIFETIME - TO_USE_IT) {
                             hasInvite.first { !it }
                             delay(UNTIL_LINKED)
                         }

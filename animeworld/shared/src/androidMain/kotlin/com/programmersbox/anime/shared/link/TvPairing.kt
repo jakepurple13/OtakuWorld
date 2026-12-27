@@ -71,14 +71,11 @@ class TvQrCode(private val pairing: TvPairing) : ExtraQrCode {
 
     override fun open(text: String, navController: NavigationActions) {
         val pages = (navController as? Navigation3Actions)?.backStack.orEmpty()
-        if (pages.lastOrNull() is LinkTv) {
-            pairing.offer(text)
-        } else {
+        pairing.offer(text)
+        if (pages.lastOrNull() != LinkTv) {
             // It may be there only once
-            pages.filterIsInstance<LinkTv>().forEach(navController::remove)
-            // Here too, for a page that was only moved and has taken its code already
-            pairing.offer(text)
-            navController.navigate(LinkTv(text))
+            navController.remove(LinkTv)
+            navController.navigate(LinkTv)
         }
     }
 }

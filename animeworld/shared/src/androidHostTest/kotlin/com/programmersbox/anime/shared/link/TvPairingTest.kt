@@ -101,21 +101,16 @@ class TvPairingTest {
         assertTrue(codes.accepts(livingRoom.encode()))
 
         val navigation = Navigation3Actions(Screen.RecentScreen)
-        navigation.navigate(LinkTv())
+        navigation.navigate(LinkTv)
         codes.open(livingRoom.encode(), navigation)
         // The page that is open takes it
-        assertEquals(listOf(Screen.RecentScreen, LinkTv()), navigation.backStack.toList())
+        assertEquals(listOf(Screen.RecentScreen, LinkTv), navigation.backStack.toList())
         assertIs<PairingState.Scanned>(pairing.state.value)
 
         navigation.navigate(Screen.SettingsScreen)
         codes.open(bedroom.encode(), navigation)
-        assertEquals(listOf(Screen.RecentScreen, Screen.SettingsScreen, LinkTv(bedroom.encode())), navigation.backStack.toList())
-    }
-
-    // The name of a page ends up in saved state and in logs
-    @Test
-    fun the_name_of_the_page_keeps_the_secret() {
-        assertEquals("LinkTv", LinkTv(livingRoom.encode()).toString())
+        assertEquals(listOf(Screen.RecentScreen, Screen.SettingsScreen, LinkTv), navigation.backStack.toList())
+        assertEquals("Bedroom", assertIs<PairingState.Scanned>(pairing.state.value).tvName)
     }
 
     @Test
