@@ -53,9 +53,9 @@ import com.programmersbox.animeworldtv.ui.ColorVisionBox
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.animeworldtv.ui.OkKeys
+import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
-import com.programmersbox.animeworldtv.ui.rememberTvAppearance
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -148,7 +148,7 @@ fun TvRoot() {
             LocalWindowSizeClass provides remember(window) { WindowSizeClass.calculateFromSize(window) },
         ) {
             val entryProvider = koinEntryProvider<NavKey>()
-            val appearance = rememberTvAppearance()
+            val appearance = koinInject<TvAppearance>()
             TvTheme(appearance.colors, appearance.cardSize, appearance.colorVision) {
                 if (!isReady || !appearance.isKnown) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))

@@ -22,8 +22,8 @@ class TvCoverTest {
     @Test
     fun a_bright_cover_still_gives_a_background_that_white_text_reads_on() = runBlocking {
         val colors = cover(0xFFFFD24A.toInt()).asImageBitmap().coverColors()!!
-        // 1.05 / (0.1 + 0.05) is a contrast of 7:1
-        assertTrue("${colors.wash.luminance()}", colors.wash.luminance() <= .1f)
+        // 1.05 / (0.05 + 0.05) is a contrast of 10:1
+        assertTrue("${colors.wash.luminance()}", colors.wash.luminance() <= .0501f)
         assertTrue(colors.wash.red > colors.wash.blue)
     }
 
@@ -40,7 +40,11 @@ class TvCoverTest {
             val behind = glow.copy(alpha = GLOW_ALPHA).compositeOver(wash)
             for ((name, colors) in looks) {
                 val row = Color.White.copy(alpha = .07f).compositeOver(behind)
+                val button = Color.White.copy(alpha = .14f).compositeOver(behind)
+                val chip = Color.White.copy(alpha = .1f).compositeOver(behind)
                 val texts = listOf(
+                    colors.onSurface to button,
+                    colors.onSurface to chip,
                     colors.onBackground to behind,
                     colors.onSurfaceVariant to behind,
                     colors.onSurface to row,

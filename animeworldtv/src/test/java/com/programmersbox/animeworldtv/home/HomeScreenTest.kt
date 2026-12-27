@@ -536,6 +536,22 @@ class HomeScreenTest {
     }
 
     @Test
+    fun larger_cards_keep_the_last_title_of_a_row() {
+        cardSize = TvCardSize.Small
+        show()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 11)
+        assertFocused("New 11")
+        compose.press(Key.DirectionCenter)
+        cardSize = TvCardSize.Large
+        compose.waitForIdle()
+        compose.pressBack()
+        assertFocused("New 11")
+        val card = bounds(control("New 11"))
+        assertTrue("$card", card.left >= TvSizes.ContentStart && card.right <= 960.dp - TvSizes.SafeX)
+    }
+
+    @Test
     fun a_row_that_arrives_late_moves_nothing() {
         // Above the row with focus, right below the first one, and below
         listOf(0, 1, 2).forEach { position ->

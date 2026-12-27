@@ -9,9 +9,23 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+
+/** How long after a read that failed. */
+private const val AGAIN_MILLIS = 2_000L
+
+/** Reads again after an error, which would end the changes. [onError] runs at each. */
+internal fun <T> Flow<T>.readAgain(onError: suspend () -> Unit = {}): Flow<T> = retryWhen { cause, _ ->
+    if (cause !is Exception) return@retryWhen false
+    Log.w("Settings", "Not read: ${cause::class.simpleName}")
+    onError()
+    delay(AGAIN_MILLIS)
+    true
+}
 
 /**
  * The stored value, and every change to it. Null until it is read. `setting.stored { asFlow() }` works for each of the
@@ -19,7 +33,7 @@ import kotlinx.coroutines.withContext
  */
 @Composable
 internal fun <H : Any, T : Any> H.stored(flow: H.() -> Flow<T>): T? {
-    val value by remember(this) { flow() }.collectAsStateWithLifecycle(null)
+    val value by remember(this) { flow().readAgain() }.collectAsStateWithLifecycle(null)
     return value
 }
 

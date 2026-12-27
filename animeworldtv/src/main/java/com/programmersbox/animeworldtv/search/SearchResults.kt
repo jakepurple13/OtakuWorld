@@ -49,6 +49,7 @@ import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.NoCover
+import com.programmersbox.animeworldtv.ui.OnCardSizeChange
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCover
 import com.programmersbox.animeworldtv.ui.TvCoverCard
@@ -359,9 +360,15 @@ private fun CoverRow(
     onHold: (HeldCover) -> Unit,
     modifier: Modifier,
 ) {
+    val listState = rememberLazyListState()
+    OnCardSizeChange {
+        val index = row.focusKeys.indexOf(memory.lastKey)
+        if (index >= 0) listState.requestScrollToItem(index)
+    }
     Column(modifier) {
         Heading(row.source, Modifier.padding(start = CardGrowth))
         LazyRow(
+            state = listState,
             contentPadding = PaddingValues(start = CardGrowth, end = TvSizes.SafeX),
             horizontalArrangement = Arrangement.spacedBy(CardGap),
         ) {

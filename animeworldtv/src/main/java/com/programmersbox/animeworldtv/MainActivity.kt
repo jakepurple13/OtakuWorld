@@ -12,6 +12,7 @@ import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.TvRoot
+import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
 import com.programmersbox.jsextensionloader.JSExtensionLoader
@@ -50,6 +51,7 @@ class MainActivity : FragmentActivity() {
         get<TvFront>().follow(lifecycle)
         get<SetupReceiver>()
         get<SetupPages>()
+        get<TvAppearance>()
         get<LinkHost>().follow(lifecycle)
 
         // Its first use reads the key store

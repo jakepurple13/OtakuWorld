@@ -1,6 +1,5 @@
 package com.programmersbox.animeworldtv.browse
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -8,7 +7,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
 import androidx.compose.foundation.lazy.grid.LazyGridState
@@ -44,14 +42,13 @@ import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.animeworldtv.ui.CoverColumnGap
 import com.programmersbox.animeworldtv.ui.CoverRowGap
-import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.LocalCardSize
-import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvChip
 import com.programmersbox.animeworldtv.ui.TvCoverCard
 import com.programmersbox.animeworldtv.ui.TvCoverGrid
+import com.programmersbox.animeworldtv.ui.TvCoverPlace
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvMessage
 import com.programmersbox.animeworldtv.ui.TvPageMessage
@@ -371,7 +368,6 @@ private fun CoverGrid(
 /** Where the covers will be. It stands still, because a slow TV is busy loading. */
 @Composable
 private fun LoadingCovers() {
-    val size = LocalCardSize.current
     Column(
         verticalArrangement = Arrangement.spacedBy(CoverRowGap),
         modifier = Modifier
@@ -384,12 +380,7 @@ private fun LoadingCovers() {
     ) {
         repeat(3) {
             Row(horizontalArrangement = Arrangement.spacedBy(CoverColumnGap)) {
-                repeat(size.columns) {
-                    // As tall as a cover with its title
-                    Box(Modifier.size(size.cover.width, size.cover.height + 23.dp)) {
-                        Box(Modifier.size(size.cover).background(NoCover, CoverShape))
-                    }
-                }
+                repeat(LocalCardSize.current.columns) { TvCoverPlace() }
             }
         }
     }

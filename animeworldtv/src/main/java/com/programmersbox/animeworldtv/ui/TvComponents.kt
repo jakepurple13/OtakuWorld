@@ -113,7 +113,7 @@ fun TvCoverCard(
     val scale = focusScale(focused, 1.08f)
     val size = LocalCardSize.current
     Column(
-        verticalArrangement = Arrangement.spacedBy(9.dp),
+        verticalArrangement = Arrangement.spacedBy(CaptionGap),
         modifier = modifier
             .width(size.cover.width)
             .remoteClickable(interactions, onClick, onHold)
@@ -146,11 +146,27 @@ fun TvCoverCard(
         }
         Text(
             title,
-            style = if (size == TvCardSize.Large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
+            style = captionStyle(size),
             color = if (focused) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
+    }
+}
+
+private val CaptionGap = 9.dp
+
+@Composable
+private fun captionStyle(size: TvCardSize) =
+    if (size == TvCardSize.Large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall
+
+/** Where a [TvCoverCard] will be, and just as tall. */
+@Composable
+internal fun TvCoverPlace() {
+    val size = LocalCardSize.current
+    Column(verticalArrangement = Arrangement.spacedBy(CaptionGap)) {
+        Box(Modifier.size(size.cover).background(NoCover, CoverShape))
+        Text("", style = captionStyle(size))
     }
 }
 

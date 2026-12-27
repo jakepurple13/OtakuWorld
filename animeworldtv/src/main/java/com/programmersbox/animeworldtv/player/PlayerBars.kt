@@ -68,7 +68,8 @@ import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.formatPlayerTime
 import com.programmersbox.animeworldtv.player.styles.CinematicBars
 import com.programmersbox.animeworldtv.player.styles.ClassicBars
-import com.programmersbox.animeworldtv.player.styles.FloatingBars
+import com.programmersbox.animeworldtv.player.styles.floatingBar
+import com.programmersbox.animeworldtv.player.styles.floatingBars
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.focusMemory
@@ -107,9 +108,9 @@ internal class BarsLook(private val slide: Float, val title: Modifier, val contr
 }
 
 private val PlayerStyle.look
-    get() = when (this) {
+    @Composable get() = when (this) {
         PlayerStyle.Classic -> ClassicBars
-        PlayerStyle.Floating -> FloatingBars
+        PlayerStyle.Floating -> floatingBars(MaterialTheme.colorScheme.floatingBar)
         PlayerStyle.Theater -> CinematicBars
     }
 

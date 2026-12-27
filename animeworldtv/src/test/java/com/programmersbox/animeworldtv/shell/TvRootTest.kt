@@ -2,25 +2,38 @@ package com.programmersbox.animeworldtv.shell
 
 import android.app.Application
 import android.content.pm.PackageInfo
+import android.graphics.Bitmap
 import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
@@ -92,7 +105,16 @@ import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.isFinished
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.ui.TvAppearance
+import com.programmersbox.animeworldtv.ui.TvCardSize
+import com.programmersbox.animeworldtv.ui.TvColors
+import com.programmersbox.animeworldtv.ui.TvThemeColor
+import com.programmersbox.animeworldtv.ui.tvCardSize
+import com.programmersbox.animeworldtv.ui.tvColors
+import com.programmersbox.animeworldtv.ui.tvThemeColor
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
+import com.programmersbox.datastore.ColorBlindnessType
+import com.programmersbox.datastore.ColorVisionMode
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
@@ -167,6 +189,7 @@ import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
@@ -178,6 +201,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -233,9 +257,10 @@ class TvRootTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val actions = Navigation3Actions(TvHome)
+    private var storedSettings: Flow<Settings> = flowOf(Settings())
     private val settings = NewSettingsHandling(
         object : DataStore<Settings> {
-            override val data = flowOf(Settings())
+            override val data get() = storedSettings
             override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
         }
     )
@@ -442,6 +467,7 @@ class TvRootTest {
     ) { emptyList() }
 
     private var favoriteCount = 0
+    private val covers = SharedCoverBitmaps()
 
     /** Of a TV without extensions that don't load. */
     private fun use() = TvUse(itemDao, proxy { emptyList<Any>() }, proxy { emptyList<Any>() }, settings, sources, { emptyList() }) { false }
@@ -466,6 +492,7 @@ class TvRootTest {
         single { SetupPages(actions, get<SetupReceiver>().state, get(), get(), get(), use()) }
         single<InAppNotifier> { DefaultInAppNotifier() }
         single { settings }
+        single { TvAppearance(get()) }
         single { currentSource }
         single { sources }
         single { DateTimeFormatHandler(compose.activity) }
@@ -509,7 +536,7 @@ class TvRootTest {
                 moodRepository = MoodRepository(itemDao, noAi),
             )
         }
-        single { SharedCoverBitmaps() }
+        single { covers }
         single { StorageHolder() }
         single { startEpisode }
         single { TitleEdits(bookmarks, MoodRepository(itemDao, noAi), favorites) }
@@ -1445,19 +1472,78 @@ class TvRootTest {
         waitForFocus("Set up with phone")
     }
 
+    private fun picture() = compose.onNode(isRoot()).captureToImage().toPixelMap()
+    private fun PixelMap.has(color: Color) = (0 until width).any { x -> (0 until height).any { y -> this[x, y] == color } }
+
     @Test
-    fun nothing_is_shown_before_the_stored_look_is_known() {
-        val saved = otakuDataStore
-        val disk = CompletableDeferred<Unit>()
-        otakuDataStore = object : DataStore<Preferences> by saved {
-            override val data = saved.data.onStart { disk.await() }
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_stored_look_reaches_the_app() {
+        runBlocking {
+            tvThemeColor.set(TvThemeColor.Green)
+            tvCardSize.set(TvCardSize.Large)
         }
+        val shared = MutableStateFlow(Settings(amoledMode = true))
+        val disk = CompletableDeferred<Unit>()
+        // Setup doesn't need these
+        storedSettings = shared.onStart { disk.await() }
         val koin = koinApplication { modules(surroundings, tvNavGraph()) }
         compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
+        compose.runUntil { koin.koin.get<SetupPages>().isReady.value }
         compose.waitForIdle()
         compose.onAllNodes(hasClickAction()).assertCountEquals(0)
+
         disk.complete(Unit)
+        compose.waitUntil(5_000) {
+            compose.mainClock.advanceTimeByFrame()
+            compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().isNotEmpty()
+        }
+        // The current page in the menu
+        val green = tvColors(TvThemeColor.Green, Color.Black, amoled = true).secondary
+        picture().let {
+            assertTrue(it.has(green))
+            assertFalse(it.has(tvColors(TvThemeColor.Crimson, Color.Black, amoled = true).secondary))
+            assertEquals(Color.Black, it[5, it.height - 5])
+        }
         waitForFocus("Hoshi 0")
+        assertEquals(TvCardSize.Large.cover.width, compose.onNode(isFocused()).getBoundsInRoot().width)
+
+        shared.value = shared.value.copy(
+            colorBlindnessType = ColorBlindnessType.Protanopia, colorVisionMode = ColorVisionMode.Simulate, colorVisionStrength = 1f,
+        )
+        compose.runUntil { !picture().has(green) }
+    }
+
+    @Test
+    fun a_new_activity_does_not_wait_for_the_stored_look_again() {
+        var activity by mutableStateOf(0)
+        val koin = koinApplication { modules(surroundings, tvNavGraph()) }
+        setupReceiver = { koin.koin.get() }
+        compose.setContent { KoinIsolatedContext(koin) { key(activity) { TvRoot() } } }
+        waitForFocus("Hoshi 0")
+        storedSettings = flow { awaitCancellation() }
+        activity++
+        compose.waitForIdle()
+        compose.onNode(isFocused()).assertExists()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun details_take_their_colors_from_the_cover_if_the_user_wants_that() {
+        val shared = MutableStateFlow(Settings(usePalette = false))
+        storedSettings = shared
+        show()
+        val cover = Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(0xFF1040C0.toInt()) }.asImageBitmap()
+        covers.offer(SharedItemKey("https://Hoshi.example/0", "Hoshi"), cover)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        fun top() = picture().let { it[it.width * 11 / 20, 5] }
+        // Until the page has come in
+        compose.runUntil { top() == TvColors.background }
+        shared.value = shared.value.copy(usePalette = true)
+        // They are found on another thread
+        compose.runUntil { top().let { it.blue > it.red * 2 } }
+        shared.value = shared.value.copy(usePalette = false)
+        compose.runUntil { top() == TvColors.background }
     }
 
     // Many extensions can take long, and their owner has seen this TV before

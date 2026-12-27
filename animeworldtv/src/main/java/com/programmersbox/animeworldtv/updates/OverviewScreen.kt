@@ -253,7 +253,7 @@ internal fun HourGraph(readsByHour: List<Int>, modifier: Modifier = Modifier) {
         grown = true
     }
 
-    val accent = MaterialTheme.colorScheme.primary
+    val accent = MaterialTheme.colorScheme.tertiary
     val plain = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = .45f)
     val description = hours.filter { readsByHour[it] > 0 }.joinToString { "${episodes(readsByHour[it])} at ${name(it)}" }
     // Room for eight names

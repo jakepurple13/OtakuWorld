@@ -2,6 +2,8 @@ package com.programmersbox.animeworldtv.updates
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -9,6 +11,7 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsNodeInteraction
@@ -22,6 +25,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.MaterialTheme
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.LibraryFixture
 import com.programmersbox.animeworldtv.passTime
@@ -29,7 +33,10 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToDailyOverview
+import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.contrast
+import com.programmersbox.animeworldtv.ui.everyLook
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
@@ -142,7 +149,7 @@ class OverviewScreenTest {
         listOf("6 PM", "7 PM", "8 PM", "9 PM", "10 PM", "11 PM").forEach {
             compose.onNodeWithText(it, useUnmergedTree = true).assertIsDisplayed()
         }
-        val accent = Color(0xFFE12D4B)
+        val accent = Color(0xFFFF6D80)
         assertEquals(accent, colorBelow(compose.onNodeWithText("2", useUnmergedTree = true)))
         val others = compose.onAllNodes(hasText("1"), useUnmergedTree = true)
         assertEquals(2, others.fetchSemanticsNodes().size)
@@ -332,6 +339,26 @@ class OverviewScreenTest {
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_busiest_hour_stands_out_in_every_theme() {
+        var colors by mutableStateOf(TvColors)
+        compose.setContent {
+            TvTheme(colors) {
+                Box(Modifier.background(MaterialTheme.colorScheme.background)) {
+                    HourGraph(List(24) { mapOf(20 to 2, 21 to 1)[it] ?: 0 }, Modifier.size(400.dp, 200.dp))
+                }
+            }
+        }
+        everyLook().forEach { (name, look) ->
+            colors = look
+            compose.waitForIdle()
+            val (busiest, other) = listOf("2", "1").map { colorBelow(compose.onNodeWithText(it, useUnmergedTree = true)) }
+            val contrast = contrast(busiest, other)
+            assertTrue("$name: $contrast", busiest.luminance() > other.luminance() && contrast >= 2f)
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun the_bars_grow_once() {
         var shown by mutableStateOf(true)
         compose.mainClock.autoAdvance = false
@@ -344,7 +371,7 @@ class OverviewScreenTest {
                 }
             }
         }
-        val accent = Color(0xFFE12D4B)
+        val accent = Color(0xFFFF6D80)
         fun top() = colorBelow(compose.onNodeWithText("1", useUnmergedTree = true))
         compose.passTime(80)
         assertNotEquals(accent, top())

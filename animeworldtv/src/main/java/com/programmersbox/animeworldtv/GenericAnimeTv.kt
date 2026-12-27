@@ -68,6 +68,7 @@ import com.programmersbox.animeworldtv.setup.hasAnimeExtension
 import com.programmersbox.animeworldtv.setup.installQueue
 import com.programmersbox.animeworldtv.setup.linksFromFirebase
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
@@ -194,6 +195,7 @@ val tvAppModule = module {
             hasExtensionPackage = { withContext(Dispatchers.IO) { packages.hasAnimeExtension() } },
         )
     }
+    single { TvAppearance(get()) }
     single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get()) }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }

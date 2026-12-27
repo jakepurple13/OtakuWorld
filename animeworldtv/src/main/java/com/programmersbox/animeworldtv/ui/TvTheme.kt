@@ -6,6 +6,7 @@ import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.remember
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.ColorScheme
@@ -118,7 +119,8 @@ private fun colorsFrom(seed: Color): ColorScheme {
         inverseSurface = made.inverseSurface,
         inverseOnSurface = made.background,
         // The strong one of the two. The other is so light that a main button would look like one that has focus.
-        primary = made.inversePrimary,
+        // As light as white text allows, or it would be hard to see on the colors of a cover.
+        primary = generateSequence(0f) { it + .02f }.map { lerp(made.inversePrimary, made.primary, it) }.takeWhile { it.luminance() <= .18f }.last(),
         onPrimary = Color.White,
         // A little darker, for the dimmed text in a row with the current choice
         primaryContainer = lerp(made.primaryContainer, made.background, .2f),

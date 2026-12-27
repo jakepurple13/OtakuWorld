@@ -4,11 +4,14 @@ import android.app.Application
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertCountEquals
@@ -19,6 +22,7 @@ import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
 import androidx.compose.ui.test.assertTopPositionInRootIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -29,12 +33,15 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.ui.CoverColumnGap
+import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -55,6 +62,7 @@ import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -88,6 +96,7 @@ class BrowseScreenTest {
     )
 
     private var cardSize by mutableStateOf(TvCardSize.Normal)
+    private var fontScale by mutableStateOf(1f)
     private var isOpen by mutableStateOf(true)
 
     /** Every action, in order. */
@@ -114,7 +123,12 @@ class BrowseScreenTest {
         }) }
         compose.setContent {
             val pages = rememberSaveableStateHolder()
-            KoinIsolatedContext(koin) { TvTheme(cardSize = cardSize) { if (isOpen) pages.SaveableStateProvider("browse") { BrowseContent(ui, actions) } } } }
+            KoinIsolatedContext(koin) {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                    TvTheme(cardSize = cardSize) { if (isOpen) pages.SaveableStateProvider("browse") { BrowseContent(ui, actions) } }
+                }
+            }
+        }
     }
 
     private fun update(state: BrowseUi) {
@@ -166,6 +180,32 @@ class BrowseScreenTest {
             isOpen = true
             compose.waitForIdle()
             check(size, columns)
+        }
+    }
+
+    /** Where covers start, in a column of the page that has none with focus. */
+    private fun coverTops(): List<Int> {
+        val picture = compose.onRoot().captureToImage().toPixelMap()
+        val x = compose.density.run { (TvSizes.ContentStart + (cardSize.cover.width + CoverColumnGap) * 2 + cardSize.cover.width / 2).roundToPx() }
+        val covers = (0 until picture.height).filter { picture[x, it] == NoCover }
+        return covers.filter { it - 1 !in covers }
+    }
+
+    // Big letters make the titles below the covers taller too
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun covers_come_to_where_their_places_were() {
+        show(ui.copy(items = emptyList(), loading = true))
+        TvCardSize.entries.forEach { size ->
+            listOf(1f, 1.3f).forEach { scale ->
+                cardSize = size
+                fontScale = scale
+                update(ui.copy(items = emptyList(), loading = true))
+                val places = coverTops()
+                assertTrue("$places", places.size >= 3)
+                update(ui.copy(items = covers(28), loading = false))
+                assertEquals("$size, $scale", places, coverTops())
+            }
         }
     }
 

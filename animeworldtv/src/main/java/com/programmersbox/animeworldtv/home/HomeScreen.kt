@@ -70,6 +70,7 @@ import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.NoCover
+import com.programmersbox.animeworldtv.ui.OnCardSizeChange
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCoverCard
@@ -372,6 +373,8 @@ private fun CardRow(
             focusedIndex.intValue = index
         }
     }
+    // Every row, because each has a card that focus comes back to
+    OnCardSizeChange { if (focusedIndex.intValue >= 0) listState.requestScrollToItem(focusedIndex.intValue) }
     Column(modifier) {
         Text(
             row.title,

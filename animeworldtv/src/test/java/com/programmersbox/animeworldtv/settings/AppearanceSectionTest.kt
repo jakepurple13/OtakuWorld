@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv.settings
 
 import android.app.Application
 import android.graphics.Bitmap
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -31,7 +32,6 @@ import androidx.tv.material3.MaterialTheme
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
-import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.runUntil
@@ -46,7 +46,6 @@ import com.programmersbox.animeworldtv.ui.TvColorVision
 import com.programmersbox.animeworldtv.ui.TvCustomColor
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.animeworldtv.ui.TvThemeColor
-import com.programmersbox.animeworldtv.ui.rememberTvAppearance
 import com.programmersbox.animeworldtv.ui.tvCardSize
 import com.programmersbox.animeworldtv.ui.tvColors
 import com.programmersbox.animeworldtv.ui.tvCustomColor
@@ -64,11 +63,13 @@ import com.programmersbox.kmpuiviews.theme.colorvision.ColorVisionMatrix
 import com.programmersbox.kmpuiviews.utils.backupproccesor.BackupSettingsProcessor
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import java.io.IOException
+import java.time.Duration
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import okio.Buffer
 import org.junit.Assert.assertEquals
@@ -81,9 +82,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.compose.KoinIsolatedContext
+import org.koin.compose.koinInject
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
@@ -100,12 +103,14 @@ class AppearanceSectionTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val stored = MutableStateFlow(SettingsSerializer().defaultValue)
-    private val settings = NewSettingsHandling(
+    private val sharedStore = Shaky(
         object : DataStore<Settings> {
             override val data = stored
             override suspend fun updateData(transform: suspend (Settings) -> Settings) = transform(stored.value).also { stored.value = it }
-        }
+        },
+        isBroken = false,
     )
+    private val settings = NewSettingsHandling(sharedStore)
 
     private lateinit var appearance: TvAppearance
     private lateinit var colors: ColorScheme
@@ -120,12 +125,13 @@ class AppearanceSectionTest {
         val koin = koinApplication {
             modules(module {
                 single { settings }
+                single { TvAppearance(get()) }
                 single { DataStoreHandling() }
             })
         }
         compose.setContent {
             KoinIsolatedContext(koin) {
-                appearance = rememberTvAppearance()
+                appearance = koinInject()
                 TvTheme(appearance.colors, appearance.cardSize, appearance.colorVision) {
                     val nowColors = MaterialTheme.colorScheme
                     val nowSize = LocalCardSize.current
@@ -198,8 +204,11 @@ class AppearanceSectionTest {
 
     private fun startWith(preferences: DataStore<Preferences>) {
         otakuDataStore = preferences
-        val koin = koinApplication { modules(module { single { settings } }) }
-        compose.setContent { KoinIsolatedContext(koin) { appearance = rememberTvAppearance() } }
+        val koin = koinApplication { modules(module {
+            single { settings }
+            single { TvAppearance(get()) }
+        }) }
+        compose.setContent { KoinIsolatedContext(koin) { appearance = koinInject() } }
     }
 
     @Test
@@ -227,8 +236,8 @@ class AppearanceSectionTest {
         })
         compose.waitForIdle()
         assertFalse(appearance.isKnown)
-        compose.passTime(3_100)
-        assertTrue(appearance.isKnown)
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        compose.runUntil { appearance.isKnown }
     }
 
     @Test
@@ -238,6 +247,61 @@ class AppearanceSectionTest {
         })
         compose.runUntil { appearance.isKnown }
         assertEquals(tvColors(TvThemeColor.Crimson, Color.Black, amoled = false).primary, appearance.colors.primary)
+    }
+
+    /** Fails while [isBroken]. */
+    private class Shaky<T>(private val store: DataStore<T>, var isBroken: Boolean) : DataStore<T> by store {
+        override val data = store.data.map { if (isBroken) throw IOException("broken") else it }
+    }
+
+    @Test
+    fun a_read_that_fails_does_not_end_the_changes() {
+        val store = Shaky(otakuDataStore, isBroken = false)
+        startWith(store)
+        compose.runUntil { appearance.isKnown }
+        store.isBroken = true
+        runBlocking { tvThemeColor.set(TvThemeColor.Blue) }
+        compose.waitForIdle()
+        store.isBroken = false
+        runBlocking { tvThemeColor.set(TvThemeColor.Green) }
+        val green = tvColors(TvThemeColor.Green, Color.Black, amoled = false).primary
+        waitForReads { appearance.colors.primary == green }
+    }
+
+    @Test
+    fun settings_that_cannot_be_read_leave_the_theme_alone() {
+        runBlocking {
+            tvThemeColor.set(TvThemeColor.Blue)
+            tvCardSize.set(TvCardSize.Large)
+        }
+        sharedStore.isBroken = true
+        startWith(otakuDataStore)
+        compose.runUntil { appearance.isKnown }
+        assertEquals(TvCardSize.Large, appearance.cardSize)
+        assertEquals(tvColors(TvThemeColor.Blue, Color.Black, amoled = false).primary, appearance.colors.primary)
+
+        stored.value = stored.value.copy(amoledMode = true)
+        sharedStore.isBroken = false
+        waitForReads { appearance.colors.background == Color.Black }
+    }
+
+    /** Failed reads are tried again after a while. */
+    private fun waitForReads(condition: () -> Boolean) = compose.waitUntil(5_000) {
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        condition()
+    }
+
+    @Test
+    fun a_stored_value_shows_once_it_can_be_read() {
+        val store = Shaky(otakuDataStore, isBroken = true)
+        var shown: Preferences? = null
+        compose.setContent { shown = store.stored { data } }
+        compose.waitForIdle()
+        assertNull(shown)
+        store.isBroken = false
+        waitForReads { shown != null }
     }
 
     @Test

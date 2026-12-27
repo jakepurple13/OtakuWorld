@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.MotionDurationScale
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
@@ -60,9 +61,12 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvColorVision
+import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.TvThemeColor
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.ui.tvColors
 import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.ColorVisionMode
 import kotlinx.coroutines.MainScope
@@ -112,12 +116,13 @@ class PlayerStylesTest {
     private var upNext by mutableStateOf<String?>(null)
     private var stays = 0
     private val colorVision = TvColorVision()
+    private var colors by mutableStateOf(TvColors)
     private val player = TestPlayer().also { it.positionMs = 270_000 }
 
     private fun show(episode: String = "Part 1", show: String = "Lantern Road") {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                TvTheme(colorVision = colorVision) {
+                TvTheme(colors, colorVision = colorVision) {
                     PlayerContent(
                         player = player,
                         pendingJump = remember { PendingJump() },
@@ -309,6 +314,22 @@ class PlayerStylesTest {
             }
         }.maxBy { it.luminance() }
         return contrast(behind, lightest)
+    }
+
+    @Test
+    fun the_floating_bars_have_the_color_of_the_panels() {
+        style = PlayerStyle.Floating
+        for (theme in listOf(TvThemeColor.Crimson, TvThemeColor.Green)) {
+            colors = tvColors(theme, Color.Black, amoled = false)
+            if (theme == TvThemeColor.Crimson) show() else compose.waitForIdle()
+            val title = compose.onNodeWithText("Part 1").getBoundsInRoot()
+            val expected = colors.surface.copy(alpha = .9f).compositeOver(Color.Black)
+            val shown = compose.onRoot().captureToImage().toPixelMap().at(title.left - 10.dp, title.bottom)
+            // Rounding of the picture
+            listOf(expected.red - shown.red, expected.green - shown.green, expected.blue - shown.blue).forEach {
+                assertEquals("$theme: $shown", 0f, it, .01f)
+            }
+        }
     }
 
     @Test

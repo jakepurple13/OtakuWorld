@@ -1,12 +1,16 @@
 package com.programmersbox.animeworldtv.details
 
 import android.app.Application
+import android.graphics.Bitmap
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -21,6 +25,7 @@ import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.assertLeftPositionInRootIsEqualTo
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
@@ -29,6 +34,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
@@ -38,8 +44,11 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.contrast
+import com.programmersbox.animeworldtv.ui.everyLook
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -134,6 +143,7 @@ class DetailsScreenTest {
         deleteDownload = { calls += "delete file ${it.name}" },
     )
 
+    private var colors by mutableStateOf(TvColors)
     private val lists by lazy { TestLists(compose.activity) }
 
     private fun start(state: DetailsUi) {
@@ -142,7 +152,7 @@ class DetailsScreenTest {
         compose.setContent {
             KoinIsolatedContext(koin) {
                 val pages = rememberSaveableStateHolder()
-                TvTheme { if (onScreen) pages.SaveableStateProvider("details") { DetailsContent(ui, actions) } }
+                TvTheme(colors) { if (onScreen) pages.SaveableStateProvider("details") { DetailsContent(ui, actions) } }
             }
         }
     }
@@ -772,6 +782,35 @@ class DetailsScreenTest {
         goDownTo("Edit")
         compose.press(Key.DirectionUp)
         compose.onNode(isFocused() and hasText(longText)).assertExists()
+    }
+
+    /** The text of a button is always readable, but the main one has to stand out too. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_main_button_stands_out_on_every_cover() {
+        start(DetailsUi(item, show(3)))
+        compose.press(Key.DirectionRight)
+        // The two that leave the brightest page, and none
+        listOf(0xFFFFFF00, 0xFF8888FF, null).forEach { cover ->
+            val image = cover?.let { Bitmap.createBitmap(32, 48, Bitmap.Config.ARGB_8888).apply { eraseColor(it.toInt()) }.asImageBitmap() }
+            everyLook().filterKeys { "amoled=false" in it }.forEach { (name, look) ->
+                colors = look
+                update(ui.copy(cover = image, coverColors = image != null))
+                val button = control("Play episode 1").getBoundsInRoot()
+                val y = (button.top + button.bottom) / 2
+                fun around(): Pair<Color, Color> {
+                    val picture = compose.onRoot().captureToImage().toPixelMap()
+                    return compose.density.run {
+                        picture[(button.left - 4.dp).roundToPx(), y.roundToPx()] to picture[(button.left + 6.dp).roundToPx(), y.roundToPx()]
+                    }
+                }
+                // The colors are found on another thread
+                compose.runUntil { (around().first == look.background) == (image == null) }
+                val (page, shape) = around()
+                assertEquals(name, look.primary, shape)
+                assertTrue("$cover, $name: ${contrast(shape, page)}", contrast(shape, page) >= 3f)
+            }
+        }
     }
 
     @Test

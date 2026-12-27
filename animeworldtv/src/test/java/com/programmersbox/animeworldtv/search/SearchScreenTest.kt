@@ -944,6 +944,25 @@ class SearchScreenTest {
     }
 
     @Test
+    fun larger_cards_keep_the_last_title_of_a_row() {
+        cardSize = TvCardSize.Small
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 11)
+        val title = compose.onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        assertTrue(title, "11" in title)
+        compose.press(Key.DirectionCenter)
+        cardSize = TvCardSize.Large
+        compose.waitForIdle()
+        compose.pressBack()
+        val card = compose.onNode(isFocused() and hasText(title)).getBoundsInRoot()
+        assertTrue("$card", card.left >= 390.dp && card.right <= 960.dp - TvSizes.SafeX)
+    }
+
+    @Test
     fun right_and_left() {
         show()
         search("na", shows = "Show 0")

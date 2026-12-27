@@ -40,12 +40,8 @@ internal fun TvCoverGrid(
     content: LazyGridScope.() -> Unit,
 ) {
     val size = LocalCardSize.current
-    // With another size, also one that was chosen on another page, what had focus last can be off screen, and focus would go
-    // to something else
-    val shownSize = rememberSaveable { arrayOf(size) }
-    if (shownSize[0] != size) {
-        shownSize[0] = size
-        val index = (keys ?: rows.flatten()).indexOf(Snapshot.withoutReadObservation { memory.lastKey })
+    OnCardSizeChange {
+        val index = (keys ?: rows.flatten()).indexOf(memory.lastKey)
         if (index >= 0) state.requestScrollToItem(index)
     }
     LazyVerticalGrid(
@@ -61,6 +57,19 @@ internal fun TvCoverGrid(
             .keepColumn(state, memory, rows),
         content = content,
     )
+}
+
+/**
+ * Runs [scroll] when the cards got another size, also while the page was away. What had focus last can be off screen then,
+ * and focus would go to something else. Put it before the list.
+ */
+@Composable
+internal fun OnCardSizeChange(scroll: () -> Unit) {
+    val size = LocalCardSize.current
+    val shown = rememberSaveable { arrayOf(size) }
+    if (shown[0] == size) return
+    shown[0] = size
+    Snapshot.withoutReadObservation(scroll)
 }
 
 /**

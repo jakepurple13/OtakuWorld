@@ -1,29 +1,29 @@
 package com.programmersbox.animeworldtv.ui
 
-import android.util.Log
-import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.programmersbox.animeworldtv.settings.readAgain
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.DataStoreHandlerObject
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.NewSettingsHandling.Companion.COLOR_VISION_STRENGTH_DEFAULT
+import com.programmersbox.datastore.SettingsSerializer
 import com.programmersbox.kmpuiviews.theme.colorvision.colorVisionSupported
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import org.koin.compose.koinInject
 
 /** How long the start may wait for the stored values. */
 private const val PATIENCE_MILLIS = 3_000L
@@ -51,9 +51,11 @@ val tvCardSize = DataStoreHandlerObject(
     mapToKey = { it.name },
 )
 
-/** What [TvTheme] needs, as it is stored. */
+/** What [TvTheme] needs, as it is stored. Outside of the activity, so that a new one doesn't wait for it again. */
 @Stable
-class TvAppearance internal constructor(private val settings: NewSettingsHandling) {
+class TvAppearance(settings: NewSettingsHandling) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
+
     /** False until the stored values are read. Whatever is drawn before could be in the wrong colors. */
     var isKnown by mutableStateOf(false)
         private set
@@ -63,35 +65,47 @@ class TvAppearance internal constructor(private val settings: NewSettingsHandlin
         private set
     val colorVision = TvColorVision()
 
-    internal suspend fun follow() = coroutineScope {
-        launch {
-            delay(PATIENCE_MILLIS)
-            isKnown = true
-        }
-        val shared = settings.preferences.data
-        val newColors = combine(tvThemeColor.asFlow(), tvCustomColor.asFlow(), shared.map { it.amoledMode }, ::Triple)
+    init {
+        val shared = settings.preferences.data.orDefault(SettingsSerializer().defaultValue)
+        val newColors = combine(
+            tvThemeColor.asFlow().orDefault(TvThemeColor.Crimson),
+            tvCustomColor.asFlow().orDefault(TvCustomColor.Orange),
+            shared.map { it.amoledMode },
+            ::Triple,
+        )
             .distinctUntilChanged()
             .map { (theme, custom, amoled) -> tvColors(theme, custom.color, amoled) }
             .flowOn(Dispatchers.Default)
         val newVision = shared
             .map { Triple(it.colorBlindnessType, it.colorVisionMode, it.colorVisionStrength ?: COLOR_VISION_STRENGTH_DEFAULT) }
             .distinctUntilChanged()
-        combine(newColors, tvCardSize.asFlow().distinctUntilChanged(), newVision, ::Triple)
-            .catch { Log.w("TvAppearance", "Not read: ${it::class.simpleName}") }
-            .collect { (colors, cardSize, vision) ->
-                this@TvAppearance.colors = colors
-                this@TvAppearance.cardSize = cardSize
-                if (colorVisionSupported()) colorVision.update(vision.first, vision.second, vision.third)
-                isKnown = true
-            }
-        isKnown = true
+        scope.launch {
+            combine(newColors, tvCardSize.asFlow().orDefault(TvCardSize.Normal), newVision, ::Triple)
+                .collect { (colors, cardSize, vision) ->
+                    this@TvAppearance.colors = colors
+                    this@TvAppearance.cardSize = cardSize
+                    if (colorVisionSupported()) colorVision.update(vision.first, vision.second, vision.third)
+                    isKnown = true
+                }
+        }
     }
 }
 
-@Composable
-fun rememberTvAppearance(): TvAppearance {
-    val settings = koinInject<NewSettingsHandling>()
-    val appearance = remember(settings) { TvAppearance(settings) }
-    LaunchedEffect(appearance) { appearance.follow() }
-    return appearance
+/** [default] stands in for a store that fails or takes too long, until it can be read. */
+private fun <T> Flow<T>.orDefault(default: T): Flow<T> = channelFlow {
+    val waiting = launch {
+        delay(PATIENCE_MILLIS)
+        send(default)
+    }
+    readAgain(
+        onError = {
+            if (waiting.isActive) {
+                waiting.cancelAndJoin()
+                send(default)
+            }
+        }
+    ).collect {
+        waiting.cancelAndJoin()
+        send(it)
+    }
 }

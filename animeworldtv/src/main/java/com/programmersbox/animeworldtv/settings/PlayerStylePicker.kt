@@ -34,7 +34,7 @@ import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.player.BarEasing
 import com.programmersbox.animeworldtv.player.styles.ClassicColor
-import com.programmersbox.animeworldtv.player.styles.FloatingColor
+import com.programmersbox.animeworldtv.player.styles.floatingBar
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
@@ -157,9 +157,10 @@ private fun Preview(style: PlayerStyle, focused: Boolean, modifier: Modifier) {
         shown.animateTo(1f, tween(500, delayMillis = if (focused) 150 else 0, easing = BarEasing))
     }
     val progress = MaterialTheme.colorScheme.tertiary
+    val floating = MaterialTheme.colorScheme.floatingBar
     Canvas(modifier) {
         drawPicture()
-        drawBars(style, shown.value, progress)
+        drawBars(style, shown.value, progress, floating)
     }
 }
 
@@ -171,7 +172,7 @@ private fun DrawScope.drawPicture() {
     drawOval(Color(0xFF452F52), Offset(size.width * .35f, size.height * .68f), Size(size.width, size.height * .8f))
 }
 
-private fun DrawScope.drawBars(style: PlayerStyle, shown: Float, progress: Color) {
+private fun DrawScope.drawBars(style: PlayerStyle, shown: Float, progress: Color, floating: Color) {
     val hidden = 1 - shown
     fun box(color: Color, x: Float, y: Float, width: Float, height: Float, corner: Float) = drawRoundRect(
         color = color.copy(alpha = color.alpha * shown),
@@ -194,8 +195,8 @@ private fun DrawScope.drawBars(style: PlayerStyle, shown: Float, progress: Color
         }
 
         PlayerStyle.Floating -> {
-            box(FloatingColor, margin, 9.dp.toPx() - away, 92.dp.toPx(), 20.dp.toPx(), corner = 8.dp.toPx())
-            box(FloatingColor, margin, size.height - 38.dp.toPx() + away, size.width - margin * 2, 28.dp.toPx(), corner = 10.dp.toPx())
+            box(floating, margin, 9.dp.toPx() - away, 92.dp.toPx(), 20.dp.toPx(), corner = 8.dp.toPx())
+            box(floating, margin, size.height - 38.dp.toPx() + away, size.width - margin * 2, 28.dp.toPx(), corner = 10.dp.toPx())
         }
 
         PlayerStyle.Theater -> {
