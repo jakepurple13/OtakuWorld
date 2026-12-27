@@ -265,7 +265,7 @@ class SyncSignIn(
     }
 
     /** Only on this TV, where all data stays. Works without the project too. */
-    suspend fun signOut() {
+    suspend fun signOut(): Unit = oneAtATime.withLock {
         val auth = clients.clientState.value?.auth ?: return
         trying {
             withTimeout(SIGN_OUT_TIME) { auth.signOut(SignOutScope.LOCAL) }

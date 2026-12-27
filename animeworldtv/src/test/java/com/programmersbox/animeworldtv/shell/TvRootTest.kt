@@ -62,17 +62,19 @@ import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsReposit
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
-import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.account.TestSync
+import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.downloads.FilesContext
-import com.programmersbox.animeworldtv.extensions.remoteItem
-import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.extensions.ReposViewModel
+import com.programmersbox.animeworldtv.extensions.remoteItem
+import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.LinkServer
@@ -81,6 +83,7 @@ import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.readInvite
+import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
@@ -88,8 +91,6 @@ import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.player.testUpscaling
-import com.programmersbox.animeworldtv.passTime
-import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -124,6 +125,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ActivityDao
 import com.programmersbox.favoritesdatabase.BlurHashDao
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HeatMapDao
@@ -199,6 +201,7 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCove
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.supabaseintegration.repository.ActivityRepository
 import com.programmersbox.telemetry.Analytics
 import com.programmersbox.telemetry.CrashReporter
 import com.programmersbox.telemetry.NoOpAnalytics
@@ -243,6 +246,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import com.programmersbox.animeworldtv.account.proxy as testProxy
 import java.io.File
 import java.io.IOException
 import java.lang.reflect.Proxy
@@ -487,12 +491,24 @@ class TvRootTest {
     private lateinit var setupReceiver: () -> SetupReceiver
     private lateinit var setupPages: () -> SetupPages
 
+    /** Seconds that were watched. */
+    private val secondsWatched = CopyOnWriteArrayList<Long>()
+    private val activity = testProxy<ActivityDao> { method, args ->
+        when (method) {
+            "incrementSeconds" -> secondsWatched.add(args[0] as Long)
+            "markDirtyNow" -> Unit
+            else -> error(method)
+        }.let { }
+    }
+
     private val surroundings = module {
         single { actions }
         single { server }
         single { LinkTyping(server) }
         single { linkedPhones }
         single { testSignIn() }
+        single<ActivityDao> { activity }
+        single { ActivityRepository(activity, get(), TestSync().manager) }
         single { ExtensionSetup(installer) }
         single {
             ExtensionInstalls(object : ExtensionInstaller by installer {
@@ -2119,6 +2135,20 @@ class TvRootTest {
         // Another one, over any page
         sendSetup("b")
         waitForFocus("b")
+    }
+
+    @Test
+    fun watching_counts_the_time() {
+        continuing.value = listOf(watching("0"))
+        showHome("0")
+        ok()
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.mainClock.advanceTimeBy(5_000)
+        assertEquals(emptyList<Long>(), secondsWatched.toList())
+        // The first one can close the controls
+        repeat(2) { if (actions.backStack.last() is VideoScreen) compose.pressBack() }
+        waitForFocus("0")
+        compose.runUntil { secondsWatched.sum() >= 5 }
     }
 
     @Test

@@ -5,7 +5,11 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -15,12 +19,15 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.TvThemeColor
+import com.programmersbox.animeworldtv.ui.tvColors
 import com.programmersbox.favoritesdatabase.ActivityDao
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HeatMapItem
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoCount
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
+import com.programmersbox.kmpuiviews.utils.KmpHeat
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.auth.AuthState
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +41,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 import java.time.LocalDate
 import java.util.Locale
 
@@ -95,7 +103,7 @@ class StatisticsScreenTest {
         assertFalse(shows("hapter"))
         assertTrue(shows("Most on one day: 9 episodes"))
         // Nothing measured it
-        assertFalse(shows("Time on"))
+        assertFalse(shows("Time watched"))
 
         val map = compose.onNode(hasContentDescription("Episodes for each day", substring = true)).getUnclippedBoundsInRoot()
         assertTrue("$map", map.right <= 912.dp && map.left >= 88.dp)
@@ -123,6 +131,22 @@ class StatisticsScreenTest {
         compose.waitForIdle()
         assertTrue(shows("Favorite"))
         assertTrue(shows("3h 25m"))
+        assertTrue(shows("Time watched"))
+    }
+
+    // Black on black there
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun days_without_episodes_can_be_seen() {
+        val today = LocalDate.now()
+        val info = AccountInfoCount.Empty.copy(heatMaps = listOf(KmpHeat(today.toKotlinLocalDate(), 1.0, 1)))
+        compose.setContent { TvTheme(colors = tvColors(TvThemeColor.entries.first(), Color.Red, amoled = true)) { StatisticsContent(info) {} } }
+        compose.waitForIdle()
+        val picture = compose.onNode(hasContentDescription("Episodes for each day", substring = true)).captureToImage().toPixelMap()
+        val empty = List(31) { week -> List(7) { day -> picture[48 + week * 24 + 10, 22 + day * 24 + 10] } }.flatten()
+        assertTrue("${empty.distinct()}", empty.none { it == Color.Black || it.alpha == 0f })
+        // Faint, or they would look like days with episodes
+        assertTrue("${empty.distinct()}", empty.all { it.luminance() < .1f })
     }
 
     @Test

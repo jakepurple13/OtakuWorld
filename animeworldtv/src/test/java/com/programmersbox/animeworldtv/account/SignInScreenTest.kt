@@ -2,10 +2,14 @@ package com.programmersbox.animeworldtv.account
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
@@ -16,14 +20,22 @@ import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.setup.SyncProblem
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.supabaseintegration.credentials.SupabaseCredentials
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -44,6 +56,9 @@ class SignInScreenTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val restoration = StateRestorationTester(compose)
+    @Before
+    fun setUp() = startSupabase()
+
     private val calls = mutableListOf<List<String>>()
     private var state by mutableStateOf(AccountWorkState())
     private var saved by mutableStateOf<SavedProject?>(SavedProject())
@@ -168,6 +183,56 @@ class SignInScreenTest {
         compose.runUntil { shows("me@example.com") }
         assertTrue(shows("name.supabase.co"))
         row("Password").assert(hasText("Not typed yet"))
+    }
+
+    /** The page itself, with the app's own parts. */
+    @Test
+    fun the_page_closes_once_somebody_is_signed_in() {
+        val sync = TestSync(TestCredentials(SupabaseCredentials("https://project.example", "saved-key")))
+        val navigation = Navigation3Actions(TvHome).apply {
+            navigate(AccountKey)
+            navigate(SignInKey)
+        }
+        sync.hasNoSession()
+        // From the last time
+        sync.work.signIn("https://project.example", "saved-key", "me@example.com", "wrong")
+        runBlocking { withTimeout(10_000) { sync.work.state.first { it.problem == SyncProblem.WrongPassword } } }
+        compose.setContent {
+            CompositionLocalProvider(LocalNavActions provides navigation) { TvTheme { SignInScreen(sync.signIn, sync.work) } }
+        }
+        waitForFocus("Project address")
+        row("Project address").assert(hasText("https://project.example"))
+        row("Project key").assert(hasText("saved-key"))
+        compose.runUntil { !shows(SyncProblem.WrongPassword.text) }
+
+        type("Email address", "me@example.com")
+        type("Password", "wrong")
+        goTo("Sign in")
+        ok()
+        compose.runUntil { shows(SyncProblem.WrongPassword.text) }
+        assertEquals(SignInKey, navigation.backStack.last())
+        type("Password", "right")
+        goTo("Sign in")
+        ok()
+        compose.runUntil { navigation.backStack.last() == AccountKey }
+    }
+
+    private fun announces(title: String) = row(title).fetchSemanticsNode().config.getOrNull(SemanticsProperties.LiveRegion) == LiveRegionMode.Polite
+
+    @Test
+    fun answers_are_announced() {
+        show()
+        typeAll()
+        assertFalse(announces("Sign in"))
+        state = AccountWorkState(running = AccountTask.SignIn)
+        compose.waitForIdle()
+        assertTrue(announces("Sign in"))
+        state = AccountWorkState(last = AccountTask.SignIn, problem = SyncProblem.WrongPassword)
+        compose.waitForIdle()
+        assertTrue(announces("Sign in"))
+        assertFalse(announces("Test connection"))
+        goTo("Create account")
+        assertFalse(announces("Create account"))
     }
 
     @Test

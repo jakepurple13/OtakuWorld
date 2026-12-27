@@ -152,6 +152,7 @@ internal fun SignInContent(saved: SavedProject?, state: AccountWorkState, action
                 icon = Icons.Default.NetworkCheck,
                 enabled = hasProject,
                 busy = state.running == AccountTask.Check,
+                announces = state.concerns(AccountTask.Check),
             ) { actions.check(url, key) },
             field(SignInField.Email),
             field(SignInField.Password, shown = if (password.isEmpty()) "" else "••••••••"),
@@ -162,6 +163,7 @@ internal fun SignInContent(saved: SavedProject?, state: AccountWorkState, action
                 icon = Icons.AutoMirrored.Filled.Login,
                 enabled = hasAll,
                 busy = state.running == AccountTask.SignIn,
+                announces = state.concerns(AccountTask.SignIn),
             ) { actions.signIn(url, key, email, password) },
             OpenRow(
                 key = "create",
@@ -170,6 +172,7 @@ internal fun SignInContent(saved: SavedProject?, state: AccountWorkState, action
                 icon = Icons.Default.PersonAdd,
                 enabled = hasAll,
                 busy = state.running == AccountTask.CreateAccount,
+                announces = state.concerns(AccountTask.CreateAccount),
             ) { actions.createAccount(url, key, email, password) },
         ),
     ) {
@@ -187,6 +190,8 @@ internal fun SignInContent(saved: SavedProject?, state: AccountWorkState, action
         )
     }
 }
+
+private fun AccountWorkState.concerns(task: AccountTask) = running == task || last == task
 
 /** Enough to tell two keys apart. All new ones begin the same. */
 private fun shortKey(key: String) = if (key.length <= 16) key else "${key.take(4)}…${key.takeLast(6)}"

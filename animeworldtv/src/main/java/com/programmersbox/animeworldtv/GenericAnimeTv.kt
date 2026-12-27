@@ -227,10 +227,10 @@ val tvSyncModule = module {
     single {
         // Doesn't log the rows, which are titles
         val engine = SyncEngineImpl(get(), get(), get(), get(), get(), getAll(), logChanges = false)
-        PullFirstEngine(engine, get(), get(), getAll(), get())
+        PullFirstEngine(engine, get(), get(), getAll(), get(), get<Context>().getSharedPreferences("sync", Context.MODE_PRIVATE))
     } bind SyncEngine::class
     singleOf(::SyncSignIn)
-    singleOf(::AccountWork)
+    single { AccountWork(get(), get(), get(), get<TvConnectivity>().restored) }
     singleOf(::TvConnectivity) bind ConnectivityMonitor::class
 }
 

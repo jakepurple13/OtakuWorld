@@ -5,13 +5,17 @@ import io.github.jan.supabase.auth.exception.AuthRestException
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.serialization.SerializationException
 import java.io.IOException
 
 /** What a project answers when it was set up before the app had this table. */
 internal val MISSING_TABLE = setOf("PGRST205", "42P01")
 
 /** A column is missing: when reading, and when sending. */
-internal val MISSING_COLUMN = setOf("42703", "PGRST204")
+private val MISSING_COLUMN = setOf("42703", "PGRST204")
+
+/** The column that tells the rows of the apps apart. All tables got it at the same time. */
+private val APP_COLUMN = Regex("""\bapp\b""")
 
 /**
  * Why signing in or the sync doesn't work. Only these are shown and logged, never what a project answered, which can be anything.
@@ -44,6 +48,11 @@ enum class SyncProblem(val text: String) {
         "Your sync database needs an update. Open jakepurple13.github.io/OtakuWorld/sync on another device and look for " +
             "“Upgrading from an older version”."
     ),
+    OldTables(
+        "The tables of your sync project are older than the app. Open jakepurple13.github.io/OtakuWorld/sync on another device and " +
+            "look for “Upgrading from an older version”."
+    ),
+    Unreadable("The TV can't use some of what is in your sync project. An update of the app may help."),
     NoTables("Your sync project has no tables for the app yet. Open jakepurple13.github.io/OtakuWorld/sync on another device to set them up."),
     TablesRefused("Your sync project didn't let the TV use its tables. Open jakepurple13.github.io/OtakuWorld/sync on another device and check them."),
     Unknown("Something went wrong. Try again."),
@@ -51,7 +60,6 @@ enum class SyncProblem(val text: String) {
 
 internal fun problemOf(e: Exception): SyncProblem = when (e) {
     is SchemaOutdatedException -> SyncProblem.Outdated
-    is NoTablesException -> SyncProblem.NoTables
     is AuthRestException -> when (e.error) {
         "invalid_credentials", "invalid_grant" -> SyncProblem.WrongPassword
         "email_not_confirmed" -> SyncProblem.NotConfirmed
@@ -64,12 +72,14 @@ internal fun problemOf(e: Exception): SyncProblem = when (e) {
     }
 
     is PostgrestRestException -> when {
-        e.code in MISSING_COLUMN -> SyncProblem.Outdated
+        // Only the first one says that the whole project is from before the app knew it
+        e.code in MISSING_COLUMN -> if (APP_COLUMN in e.error) SyncProblem.Outdated else SyncProblem.OldTables
         e.code in MISSING_TABLE -> SyncProblem.NoTables
         else -> e.byStatus() ?: if (e.statusCode == 401) SyncProblem.NotAccepted else SyncProblem.TablesRefused
     }
 
     is RestException -> e.byStatus() ?: SyncProblem.NotAccepted
+    is SerializationException -> SyncProblem.Unreadable
     is IOException, is TimeoutCancellationException -> SyncProblem.NoAnswer
     else -> SyncProblem.Unknown
 }

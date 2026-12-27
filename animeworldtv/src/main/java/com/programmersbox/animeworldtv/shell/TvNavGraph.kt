@@ -70,6 +70,7 @@ import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
 import com.programmersbox.animeworldtv.updates.UpdatesScreen
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.RecordTimeSpentDoing
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -110,7 +111,7 @@ fun tvNavGraph(): Module = module {
     }
     navigation<AccountKey> { AccountScreen() }
     navigation<SignInKey> { SignInScreen() }
-    navigation<SyncTablesKey> { SyncTablesScreen(koinViewModel(), koinInject<AccountWork>()::syncNow) }
+    navigation<SyncTablesKey> { SyncTablesScreen(koinViewModel(), koinInject<AccountWork>()::syncChanges) }
     navigation<SyncAdvancedKey> { SyncAdvancedScreen() }
     navigation<StatisticsKey> { StatisticsScreen() }
     navigation<WelcomeKey>(metadata = FullScreenMetadata) {
@@ -135,6 +136,8 @@ fun tvNavGraph(): Module = module {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }
     navigation<VideoScreen>(metadata = FullScreenMetadata) {
+        // As in the phone's player
+        RecordTimeSpentDoing()
         val anime = koinInject<GenericAnimeTv>()
         val navActions = LocalNavActions.current
         PlayerScreen(

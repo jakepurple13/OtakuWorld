@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -76,8 +77,7 @@ internal fun StatisticsContent(info: AccountInfoCount, onBack: () -> Unit) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 Tile("${info.localFavorites}", if (info.localFavorites == 1) "Favorite" else "Favorites")
                 Tile("${info.chapters}", if (info.chapters == 1) "Episode watched" else "Episodes watched")
-                // Only the other devices measure it
-                if (info.timeSpentDoing != "0s") Tile(info.timeSpentDoing, "Time on your other devices")
+                if (info.timeSpentDoing != "0s") Tile(info.timeSpentDoing, "Time watched")
                 if (info.dailyAverage > 0) Tile("${info.dailyAverage}", "On a usual day")
             }
             if (info.heatMaps.isEmpty()) {
@@ -150,7 +150,8 @@ private fun HeatMap(counts: Map<LocalDate, Int>) {
     val locale = Locale.getDefault()
     val grid = remember(counts, locale) { heatGrid(counts, WEEKS, locale) }
     val measurer = rememberTextMeasurer()
-    val none = MaterialTheme.colorScheme.surfaceVariant
+    // The surfaces can be as black as the page
+    val none = MaterialTheme.colorScheme.onSurface.copy(alpha = .12f).compositeOver(MaterialTheme.colorScheme.background)
     val most = MaterialTheme.colorScheme.primary
     val style = MaterialTheme.typography.bodySmall.copy(color = MaterialTheme.colorScheme.onSurfaceVariant)
     val names = remember(grid, measurer, style) {

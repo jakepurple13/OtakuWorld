@@ -37,7 +37,9 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.toggleableState
 import androidx.compose.ui.state.ToggleableState
@@ -92,6 +94,7 @@ sealed interface SettingsRow {
  *
  * @param value what is set now
  * @param busy while what it started is running. OK does nothing then.
+ * @param announces whether a screen reader says it when [detail] changes, for an answer that comes later
  */
 class OpenRow(
     override val key: String,
@@ -101,6 +104,7 @@ class OpenRow(
     val value: String? = null,
     override val enabled: Boolean = true,
     val busy: Boolean = false,
+    val announces: Boolean = false,
     val onClick: () -> Unit,
 ) : SettingsRow
 
@@ -237,7 +241,7 @@ private fun <T> ChoicePanel(row: ChoiceRow<T>?, onDismiss: () -> Unit) = TvPanel
 @Composable
 private fun SettingsLine(row: SettingsRow, onPress: () -> Unit, onChoose: () -> Unit, modifier: Modifier) {
     when (row) {
-        is OpenRow -> Line(row, onPress, { if (!row.busy) row.onClick() }, modifier, row.value) { color ->
+        is OpenRow -> Line(row, onPress, { if (!row.busy) row.onClick() }, modifier, row.value, row.announces) { color ->
             if (row.busy) {
                 ProgressRing(20.dp, width = 2.dp, color = color, track = color.copy(alpha = .19f))
             } else {
@@ -291,6 +295,7 @@ private fun Line(
     onClick: () -> Unit,
     modifier: Modifier,
     value: String? = null,
+    announces: Boolean = false,
     end: (@Composable (Color) -> Unit)? = null,
 ) {
     FocusSurface(
@@ -322,6 +327,7 @@ private fun Line(
                     color = LocalContentColor.current.copy(alpha = .75f),
                     maxLines = 4,
                     overflow = TextOverflow.Ellipsis,
+                    modifier = if (announces) Modifier.semantics { liveRegion = LiveRegionMode.Polite } else Modifier,
                 )
             }
         }

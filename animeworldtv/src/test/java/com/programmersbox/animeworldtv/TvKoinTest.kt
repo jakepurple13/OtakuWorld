@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.graphics.drawable.Drawable
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.datastore.core.DataStore
@@ -40,6 +41,7 @@ import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ActivityDao
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.IncognitoSource
@@ -63,6 +65,7 @@ import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.supabaseintegration.credentials.CredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.repository.ActivityRepository
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
 import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
 import com.programmersbox.supabaseintegration.sync.SyncEngine
@@ -158,6 +161,7 @@ class TvKoinTest {
                 Drawable::class,
                 ExitReasons::class,
                 File::class,
+                SharedPreferences::class,
                 Flow::class,
                 Function0::class,
                 Function1::class,
@@ -292,6 +296,9 @@ class TvKoinTest {
         assertNotNull(koin.get<SyncConfigRepository>())
         assertNotNull(koin.get<BackupPreferencesViewModel>())
         assertNotNull(koin.get<AccountInfoViewModel>())
+        // The player counts the time with them
+        assertNotNull(koin.get<ActivityRepository>())
+        assertNotNull(koin.get<ActivityDao>())
     }
 
     /** Everything that shows what was watched, as the app makes it. */

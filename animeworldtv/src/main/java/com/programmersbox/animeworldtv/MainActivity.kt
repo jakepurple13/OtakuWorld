@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.PhonePlayback
+import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.TvFront
@@ -55,7 +56,11 @@ class MainActivity : FragmentActivity() {
         get<LinkHost>().follow(lifecycle)
 
         // Its first use reads the key store
-        lifecycleScope.launch(Dispatchers.Default) { get<SyncManager>().start() }
+        lifecycleScope.launch(Dispatchers.Default) {
+            get<SyncManager>().start()
+            // Syncs when the internet comes back
+            get<AccountWork>()
+        }
 
         if (BuildConfig.SHOW_EXAMPLES) {
             lifecycleScope.launch(Dispatchers.Default) {

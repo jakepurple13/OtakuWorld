@@ -1,5 +1,9 @@
 package com.programmersbox.animeworldtv.account
 
+import android.content.Context
+import androidx.startup.Initializer
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.animeworldtv.setup.NoKeyStore
 import com.programmersbox.animeworldtv.setup.PullFirstEngine
 import com.programmersbox.animeworldtv.setup.SyncSignIn
@@ -10,20 +14,38 @@ import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.auth.AuthState
 import com.programmersbox.supabaseintegration.client.SupabaseClientEngine
 import com.programmersbox.supabaseintegration.client.SupabaseClientProvider
+import com.programmersbox.supabaseintegration.credentials.CredentialManager
+import com.programmersbox.supabaseintegration.credentials.SupabaseCredentials
 import com.programmersbox.supabaseintegration.migration.MigrationPrefs
 import com.programmersbox.supabaseintegration.sync.BackupPreferenceRepository
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
+import com.programmersbox.supabaseintegration.sync.FullSyncHandler
 import com.programmersbox.supabaseintegration.sync.SupabaseAppId
 import com.programmersbox.supabaseintegration.sync.SyncConfigDataStore
 import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
 import com.programmersbox.supabaseintegration.sync.SyncEngine
+import com.programmersbox.supabaseintegration.sync.SyncManager
 import com.programmersbox.supabaseintegration.sync.syncprocessor.ChaptersWatchedSyncProcessor
 import com.programmersbox.supabaseintegration.sync.syncprocessor.FavoritesSyncer
 import com.programmersbox.supabaseintegration.sync.syncprocessor.NotesSyncProcessor
 import com.programmersbox.supabaseintegration.ui.viewmodel.BackupPreferencesViewModel
 import dev.jordond.connectivity.Connectivity
+import io.github.jan.supabase.annotations.SupabaseInternal
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import java.lang.reflect.Proxy
 
 internal inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any? = { method, _ -> error(method) }) =
@@ -31,16 +53,71 @@ internal inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) 
         answer(method.name, arrayOf(*args.orEmpty()))
     } as T
 
-/** A TV that nobody has signed in. */
-internal fun testSignIn(): SyncSignIn {
-    val clients = SupabaseClientProvider(NoKeyStore, SupabaseClientEngine(null))
-    val config = SyncConfigDataStore(emptyFlow(), emptyFlow(), emptyFlow(), emptyFlow(), {}, {}, {}, {})
-    val online = object : ConnectivityMonitor {
+/** The app's manifest starts them, but tests have another application. */
+internal fun startSupabase() {
+    WorkManagerTestInitHelper.initializeTestWorkManager(ApplicationProvider.getApplicationContext())
+    for (name in listOf("com.russhwolf.settings.SettingsInitializer", "io.github.jan.supabase.auth.SupabaseInitializer")) {
+        val initializer = Class.forName(name).getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+        (initializer as Initializer<*>).create(ApplicationProvider.getApplicationContext())
+    }
+}
+
+/** The sync of a TV without tables. Its project signs in everybody whose password is "right". */
+internal class TestSync(credentials: CredentialManager = NoKeyStore) {
+    private val context = ApplicationProvider.getApplicationContext<Context>()
+    private val project = SupabaseClientEngine(MockEngine { request ->
+        val body = request.body.toByteArray().decodeToString()
+        val answer = if ("\"right\"" in body) {
+            """{"access_token":"a","refresh_token":"b","expires_in":3600,"token_type":"bearer",
+                "user":{"id":"me","aud":"authenticated","email":"me@example.com"}}"""
+        } else """{"code":400,"error_code":"invalid_credentials","msg":"no"}"""
+        val status = if ("\"right\"" in body) HttpStatusCode.OK else HttpStatusCode.BadRequest
+        respond(answer, status, headersOf(HttpHeaders.ContentType, "application/json"))
+    })
+    private val clients = SupabaseClientProvider(credentials, project)
+    private val stored = MutableStateFlow(60_000L)
+    val config = SyncConfigRepository(SyncConfigDataStore(stored, flowOf(5), stored, stored, {}, {}, {}, {}))
+    private val online = object : ConnectivityMonitor {
         override val isOnline = MutableStateFlow(Connectivity.Status.Disconnected)
     }
-    val engine = PullFirstEngine(proxy<SyncEngine>(), clients, SupabaseAppId("animeworld"), emptyList(), proxy<MigrationPrefs>())
-    return SyncSignIn(NoKeyStore, clients, SyncConfigRepository(config), engine, online, SupabaseClientEngine(null))
+    val engine = PullFirstEngine(
+        proxy<SyncEngine>(), clients, SupabaseAppId("animeworld"), emptyList(),
+        object : MigrationPrefs {
+            override fun isMigrationComplete() = true
+            override fun markMigrationComplete() = Unit
+        },
+        context.getSharedPreferences("sync", Context.MODE_PRIVATE),
+    )
+    val signIn = SyncSignIn(credentials, clients, config, engine, online, project)
+    val manager = SyncManager(
+        engine,
+        proxy<AuthManager> { method, _ -> if (method == "getAuthState") MutableStateFlow(AuthState.Unauthenticated) else error(method) },
+        online, FullSyncHandler(context),
+    )
+    val work = AccountWork(signIn, manager, online, emptyFlow())
+
+    /** The library only says this once the app is in front, which it never is here. */
+    @OptIn(SupabaseInternal::class)
+    fun hasNoSession() = runBlocking {
+        withTimeout(10_000) { clients.clientState.first { it != null } }!!.auth.setSessionStatus(SessionStatus.NotAuthenticated())
+    }
 }
+
+internal class TestCredentials(first: SupabaseCredentials? = null) : CredentialManager {
+    val saved = MutableStateFlow(first)
+    override fun hasCredentials() = saved.map { it != null }
+    override suspend fun getCredentials() = saved.value
+    override suspend fun saveCredentials(credentials: SupabaseCredentials) {
+        saved.value = credentials
+    }
+
+    override suspend fun clearCredentials() {
+        saved.value = null
+    }
+}
+
+/** A TV that nobody has signed in. */
+internal fun testSignIn() = TestSync().signIn
 
 /** Three of the tables. */
 internal fun testBackupPreferences(dao: BackupPreferenceDao): BackupPreferencesViewModel {

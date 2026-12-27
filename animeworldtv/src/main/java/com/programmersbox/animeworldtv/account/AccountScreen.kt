@@ -66,9 +66,9 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
 import com.programmersbox.supabaseintegration.sync.SyncConnectedStatus
 import com.programmersbox.supabaseintegration.sync.SyncManager
-import com.programmersbox.supabaseintegration.ui.viewmodel.BackupPreferenceItem
 import com.programmersbox.supabaseintegration.ui.viewmodel.BackupPreferencesViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -109,6 +109,8 @@ internal data class AccountUi(
     val running: AccountTask? = null,
     val pollMillis: Long? = null,
     val phone: String? = null,
+    /** Why the last sign in with the remote didn't work. */
+    val failure: SyncProblem? = null,
 )
 
 internal class AccountActions(
@@ -129,8 +131,8 @@ fun AccountScreen(
     manager: SyncManager = koinInject(),
     config: SyncConfigRepository = koinInject(),
     linkedPhones: LinkedPhones = koinInject(),
-    server: LinkServer = koinInject(),
-    pages: SetupPages = koinInject(),
+    connected: StateFlow<Set<String>> = koinInject<LinkServer>().connected,
+    showCode: () -> Unit = koinInject<SetupPages>()::showCode,
 ) {
     val navActions = LocalNavActions.current
     val account = signIn.rememberAccount()
@@ -138,7 +140,7 @@ fun AccountScreen(
     val outcome by engine.outcome.collectAsStateWithLifecycle()
     val isSyncing by remember(work) { work.isSyncing }.collectAsStateWithLifecycle(false)
     val state by work.state.collectAsStateWithLifecycle()
-    val connected by server.connected.collectAsStateWithLifecycle()
+    val connectedPhones by connected.collectAsStateWithLifecycle()
     AccountContent(
         ui = AccountUi(
             account = account,
@@ -146,11 +148,12 @@ fun AccountScreen(
             outcome = outcome,
             isSyncing = isSyncing,
             running = state.running,
+            failure = state.problem.takeIf { state.last == AccountTask.SignIn || state.last == AccountTask.CreateAccount },
             pollMillis = config.stored { listenForChanges() }?.pollIntervalMs,
-            phone = linkedPhones.collectPhones()?.find { it.id in connected }?.name,
+            phone = linkedPhones.collectPhones()?.find { it.id in connectedPhones }?.name,
         ),
         actions = AccountActions(
-            showCode = { pages.showCode() },
+            showCode = showCode,
             type = { navActions.navigate(SignInKey) },
             syncNow = work::syncNow,
             openTables = { navActions.navigate(SyncTablesKey) },
@@ -189,10 +192,10 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
             }
             question = Question(
                 title = "Sign out?",
-                text = "Everything stays on this TV, but it doesn't sync anymore." + when (unsent) {
+                text = "Everything on this TV stays, and is added to the account that signs in next." + when (unsent) {
                     0 -> ""
-                    1 -> " One change wasn't sent yet. It is sent when you sign in again."
-                    else -> " $unsent changes weren't sent yet. They are sent when you sign in again."
+                    1 -> " One change wasn't sent yet."
+                    else -> " $unsent changes weren't sent yet."
                 },
                 yes = "Sign out",
                 icon = Icons.AutoMirrored.Filled.Logout,
@@ -214,9 +217,13 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
             OpenRow(
                 key = "type",
                 title = "Type it with the remote",
-                detail = "Project address, key, email and password. A linked phone can type them too.",
+                detail = ui.failure?.text ?: "Project address, key, email and password. A linked phone can type them too.",
                 icon = Icons.Default.Keyboard,
-                value = "Signing in…".takeIf { ui.running == AccountTask.SignIn || ui.running == AccountTask.CreateAccount },
+                value = when {
+                    ui.running == AccountTask.SignIn || ui.running == AccountTask.CreateAccount -> "Signing in…"
+                    else -> "It didn't work".takeIf { ui.failure != null && ui.failure != SyncProblem.ConfirmFirst }
+                },
+                announces = true,
                 onClick = actions.type,
             ),
         )
@@ -225,7 +232,8 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
             OpenRow(
                 key = "again",
                 title = "Sign in again",
-                detail = "The sync stopped, because the TV couldn't renew its sign in. It tries again when it has a connection.",
+                detail = ui.failure?.text
+                    ?: "The sync stopped, because the TV couldn't renew its sign in. It tries again when it has a connection.",
                 icon = Icons.AutoMirrored.Filled.Login,
                 value = account.email,
                 onClick = actions.type,
@@ -237,15 +245,20 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
             OpenRow(
                 key = "sync",
                 title = "Sync now",
-                detail = "Not without a network".takeIf { ui.status == SyncConnectedStatus.Offline },
+                detail = when {
+                    ui.status == SyncConnectedStatus.Offline -> "Not without a network"
+                    // The next row says why
+                    else -> "Not everything was synced".takeIf { ui.outcome.problem != null && !ui.isSyncing }
+                },
                 icon = Icons.Default.Sync,
                 value = if (ui.isSyncing) "Syncing…" else ui.outcome.lastSync?.let(context::lastSyncText) ?: "Not synced since the app started",
                 enabled = ui.status != SyncConnectedStatus.Offline,
                 busy = ui.isSyncing,
+                announces = true,
                 onClick = actions.syncNow,
             ),
             // Offline says it already
-            ui.outcome.problem?.takeIf { ui.status != SyncConnectedStatus.Offline }?.let { problemRow(it) { showsHelp = true } },
+            problemRow(ui.outcome) { showsHelp = true }.takeIf { ui.status != SyncConnectedStatus.Offline },
             statusRow(ui),
             OpenRow(
                 key = "tables",
@@ -310,17 +323,31 @@ private fun signOutRow(ui: AccountUi, onClick: () -> Unit) = OpenRow(
     onClick = onClick,
 )
 
-private fun problemRow(problem: SyncProblem, onHelp: () -> Unit): SettingsRow =
-    if (problem == SyncProblem.Outdated) OpenRow(
-        key = "problem",
-        title = "Your sync database needs an update",
-        detail = "Shows how. Until then nothing syncs, and everything stays on this TV.",
-        icon = Icons.Default.ErrorOutline,
-        onClick = onHelp,
-    ) else InfoRow("problem", "The last sync didn't work", problem.text, Icons.Default.ErrorOutline)
+private fun problemRow(outcome: SyncOutcome, onHelp: () -> Unit): SettingsRow? {
+    val problem = outcome.problem ?: return null
+    val title = when (problem) {
+        SyncProblem.Outdated -> "Your sync database needs an update"
+        else -> outcome.table?.let { "“${tableName(it) ?: it.replaceFirstChar(Char::uppercase)}” didn't sync" } ?: "The last sync didn't work"
+    }
+    return when (problem) {
+        SyncProblem.Outdated -> OpenRow(
+            "problem", title, "Shows how. Until then nothing syncs, and everything stays on this TV.", Icons.Default.ErrorOutline, onClick = onHelp,
+        )
+
+        SyncProblem.OldTables -> OpenRow(
+            "problem", title, "The tables of your sync project are older than the app. Shows how to update them.", Icons.Default.ErrorOutline, onClick = onHelp,
+        )
+
+        else -> InfoRow("problem", title, problem.text, Icons.Default.ErrorOutline)
+    }
+}
 
 private fun statusRow(ui: AccountUi): SettingsRow = when (ui.status) {
-    SyncConnectedStatus.Realtime -> InfoRow("status", "Realtime", "Changes come and go at once", Icons.Default.CloudQueue)
+    SyncConnectedStatus.Realtime -> InfoRow(
+        "status", "Realtime",
+        if (ui.outcome.problem == null) "Changes come and go at once" else "The TV is connected, but not everything syncs",
+        Icons.Default.CloudQueue,
+    )
     SyncConnectedStatus.Polling -> InfoRow(
         key = "status",
         title = "Polling",
@@ -355,17 +382,18 @@ internal fun AccountPage(title: String, text: String, rows: List<SettingsRow>, p
 
 // region What syncs
 
-/** The app's names of the tables are from a reader, or short. */
-private val BackupPreferenceItem.tvName
-    get() = when (tableName) {
-        "chapters_watched" -> "Watched episodes"
-        "history" -> "Searches"
-        "custom_list_items" -> "Lists"
-        "custom_list_info" -> "Titles in lists"
-        "heatmap_items" -> "Episodes per day"
-        "activity_timer" -> "Watching time"
-        else -> displayName
-    }
+/** The app's names of the tables are from a reader, or short. Null for those that are fine. */
+private fun tableName(table: String): String? = when (table) {
+    "favorite_items" -> "Favorites"
+    "chapters_watched" -> "Watched episodes"
+    "bookmarked_chapters" -> "Bookmarks"
+    "history" -> "Searches"
+    "custom_list_items" -> "Lists"
+    "custom_list_info" -> "Titles in lists"
+    "heatmap_items" -> "Episodes per day"
+    "activity_timer" -> "Watching time"
+    else -> null
+}
 
 @Composable
 fun SyncTablesScreen(viewModel: BackupPreferencesViewModel, onTurnedOn: () -> Unit) {
@@ -373,8 +401,10 @@ fun SyncTablesScreen(viewModel: BackupPreferencesViewModel, onTurnedOn: () -> Un
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val on = state.items.filter { it.enabled }.map { it.tableName }.toSet()
     var before by remember { mutableStateOf<Set<String>?>(null) }
-    LaunchedEffect(on) {
-        if (state.items.isEmpty()) return@LaunchedEffect
+    val isLoaded = state.items.isNotEmpty()
+    // Both, because nothing is on before it is loaded either
+    LaunchedEffect(on, isLoaded) {
+        if (!isLoaded) return@LaunchedEffect
         // What was turned on just now has changes to get
         if (before?.containsAll(on) == false) onTurnedOn()
         before = on
@@ -383,7 +413,7 @@ fun SyncTablesScreen(viewModel: BackupPreferencesViewModel, onTurnedOn: () -> Un
         title = "What syncs",
         text = "Only for this TV. What is off stays on this TV, and doesn't change with your other devices.",
         rows = if (state.items.isEmpty()) emptyList() else state.items.map { table ->
-            SwitchRow(table.tableName, table.tvName, on = table.enabled) { viewModel.setBackupEnabled(table.tableName, it) }
+            SwitchRow(table.tableName, tableName(table.tableName) ?: table.displayName, on = table.enabled) { viewModel.setBackupEnabled(table.tableName, it) }
         } + OpenRow(
             key = "advanced",
             title = "Advanced",
