@@ -19,6 +19,7 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.favoritesdatabase.IncognitoSource
 import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -417,5 +418,21 @@ class HistoryTabTest {
         library.hide("Ember")
         compose.waitForIdle()
         undoRow("Ember").assertDoesNotExist()
+    }
+
+    @Test
+    fun another_language_of_a_marked_package_that_is_not_installed() {
+        library.watched("Ember", daysAgo(0, hour = 3))
+        library.watched("Lantern", daysAgo(0, hour = 1), library.kitsune)
+        library.incognito.value = listOf(IncognitoSource("com.kitsune", "kitsune-de", isIncognito = true))
+        library.install(library.hoshi)
+        library.show()
+        library.openHistory()
+        control("Ember").assertExists()
+        control("Lantern").assertDoesNotExist()
+
+        library.incognito.value = emptyList()
+        compose.waitForIdle()
+        control("Lantern").assertExists()
     }
 }

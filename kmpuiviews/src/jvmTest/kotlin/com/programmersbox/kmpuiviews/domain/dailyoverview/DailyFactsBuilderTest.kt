@@ -244,4 +244,33 @@ class DailyFactsBuilderTest {
         assertEquals(1, other.readCount)
         assertFalse(other.hidesTitles)
     }
+
+    @Test
+    fun `a hidden update is told, and the count stays`() = runTest {
+        heatMap.heatMapDao().insertHeatMap(HeatMapItem(yesterday, 5))
+        items.itemDao().insertNotification(
+            NotificationItem(1, "a", "sum", "A", null, "Src", "A", createdAt = at(12))
+        )
+
+        val facts = hiding(IncognitoNames(titles = setOf("a"))).yesterday()
+
+        assertTrue(facts.updates.isEmpty())
+        assertTrue(facts.hidesTitles)
+        assertEquals(5, facts.readCount)
+        assertFalse(hiding(IncognitoNames(titles = setOf("b"))).yesterday().hidesTitles)
+    }
+
+    @Test
+    fun `without given names nothing is told as hidden`() = runTest {
+        items.itemDao().insertIncognitoSource(IncognitoSource("a", "A", true))
+        watch("a1", "A", "a", at(9))
+        items.itemDao().insertNotification(
+            NotificationItem(1, "a", "sum", "A", null, "Src", "A", createdAt = at(12))
+        )
+
+        val facts = builder().yesterday()
+
+        assertTrue(facts.titles.isEmpty() && facts.updates.isEmpty())
+        assertFalse(facts.hidesTitles)
+    }
 }

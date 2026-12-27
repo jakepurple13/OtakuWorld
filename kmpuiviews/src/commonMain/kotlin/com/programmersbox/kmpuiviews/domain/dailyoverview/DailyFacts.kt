@@ -37,7 +37,7 @@ data class DailyFacts(
     val readsByHour: List<Int>,
     val updates: List<UpdateItem>,
     val failedSources: List<String>,
-    /** Something of that day became incognito since then. A summary from before may name it. */
+    /** Something was left out because it is incognito now. A summary from before may name it. Never set on the phone. */
     val hidesTitles: Boolean = false,
 ) {
     // titles too: the heat-map count can be 0 while watched-chapter rows exist.

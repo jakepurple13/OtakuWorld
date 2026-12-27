@@ -214,10 +214,41 @@ class FavoritesRepositoryTest {
         assertFalse(names.hides("com.hoshi", "kitsune"))
     }
 
-    @Test fun `incognitoNames still has a source that was uninstalled`() = runTest {
+    @Test fun `without a marked package no source that isn't installed is shown`() = runTest {
+        val sources = SourceRepository().apply { setSources(listOf(source("kitsune", "com.kitsune"))) }
+        val repository = repository(sourceRepository = sources)
         mark("com.hoshi", "hoshi")
 
-        assertTrue(repository(sourceRepository = SourceRepository().apply { markLoaded() }).incognitoNames().first().hides("a", "hoshi"))
+        val missing = repository.incognitoNames().first()
+        assertTrue(missing.hides("a", "hoshi"))
+        // Any of them may be one of its other languages
+        assertTrue(missing.hides("a", "hoshi-de"))
+        assertFalse(missing.hides("a", "kitsune"))
+
+        sources.setSources(listOf(source("hoshi", "com.hoshi"), source("hoshi-de", "com.hoshi")))
+        val installed = repository.incognitoNames().first()
+        assertTrue(installed.hides("a", "hoshi-de"))
+        assertFalse(installed.hides("a", "kitsune"))
+
+        sources.setSources(emptyList())
+        assertTrue(repository.incognitoNames().first().hides("a", "hoshi-de"))
+        database.itemDao().updateIncognitoSource("com.hoshi", false)
+        assertFalse(repository.incognitoNames().first().hides("a", "hoshi-de"))
+    }
+
+    @Test fun `incognitoNames hides what it can't know after the sources failed to load`() = runTest {
+        mark("com.hoshi", "hoshi")
+        val repository = repository(sourceRepository = SourceRepository().apply { markLoaded() })
+
+        assertTrue(repository.incognitoNames().first().hides("a", "hoshi-de"))
+        // Writing is decided as before
+        assertFalse(repository.isIncognito("hoshi-de"))
+    }
+
+    @Test fun `a marked title hides no source that isn't installed`() = runTest {
+        mark("https://example.com/1", "Title")
+
+        assertFalse(repository(sourceRepository = SourceRepository().apply { markLoaded() }).incognitoNames().first().hides("a", "hoshi"))
     }
 
     @Test fun `incognitoNames waits for the sources only if one may be marked`() = runTest {

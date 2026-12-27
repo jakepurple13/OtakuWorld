@@ -59,7 +59,7 @@ class DailyFactsBuilder(
         fun sourceOf(favoriteUrl: String) = favorites[favoriteUrl]?.source ?: recents[favoriteUrl]?.source.orEmpty()
 
         val watched = rows.filterNot { names.hides(it.favoriteUrl, sourceOf(it.favoriteUrl)) }
-        val hidesTitles = given != null && (watched.size < rows.size || historyDao.getAllRecentlyViewedSync().any {
+        val hidesWatched = given != null && (watched.size < rows.size || historyDao.getAllRecentlyViewedSync().any {
             it.timestamp in start until end && given.hides(it.url, it.source)
         })
 
@@ -86,7 +86,8 @@ class DailyFactsBuilder(
             )
         }.sortedByDescending { it.count }
 
-        val updates = itemDao.getNotificationsCreatedBetween(start, maxOf(now, start))
+        val notifications = itemDao.getNotificationsCreatedBetween(start, maxOf(now, start))
+        val updates = notifications
             .filterNot { names.hides(it.url, it.source) }
             .map { UpdateItem(it.notiTitle, it.url, it.imageUrl, it.source, it.summaryText) }
 
@@ -94,12 +95,12 @@ class DailyFactsBuilder(
             date = date,
             unit = genericInfo.updateUnit,
             // The heat map doesn't say which titles it counted
-            readCount = if (hidesTitles) watched.size else heatMapDao.getHeatMapByDate(date)?.count ?: 0,
+            readCount = if (hidesWatched) watched.size else heatMapDao.getHeatMapByDate(date)?.count ?: 0,
             titles = titles,
             readsByHour = readsByHour.toList(),
             updates = updates,
             failedSources = reportStore.current()?.sourceFailures.orEmpty().map { it.source }.distinct(),
-            hidesTitles = hidesTitles,
+            hidesTitles = hidesWatched || (given != null && updates.size < notifications.size),
         )
     }
 

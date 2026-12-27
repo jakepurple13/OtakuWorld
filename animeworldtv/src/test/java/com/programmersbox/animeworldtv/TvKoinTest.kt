@@ -16,6 +16,8 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.programmersbox.anime.shared.ContinueWatchingLog
+import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.cast.CastMediaServer
@@ -39,6 +41,9 @@ import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.RecentModel
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.aimodel.ExitReasons
@@ -70,6 +75,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.flowOf
@@ -80,6 +86,7 @@ import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -100,6 +107,7 @@ import org.koin.dsl.navigation3.navigation
 import org.koin.test.verify.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.util.ReflectionHelpers
 import java.io.File
 import java.lang.reflect.Proxy
 
@@ -216,6 +224,14 @@ class TvKoinTest {
         assertEquals(PullFirstEngine::class, koin.instanceRegistry.instances.getValue(key).beanDefinition.primaryType)
     }
 
+    private var koin: Koin? = null
+
+    // The modules are objects that keep their singles, also for the next test
+    @After
+    fun close() {
+        koin?.close()
+    }
+
     /** The definitions of the app, on a device without a key store. */
     private fun realKoin(vararg replaced: Module): Koin {
         val context = ApplicationProvider.getApplicationContext<Application>()
@@ -224,7 +240,13 @@ class TvKoinTest {
         val online = object : ConnectivityMonitor {
             override val isOnline = MutableStateFlow(Connectivity.Status.Disconnected)
         }
-        val app = module { includes(module { includes(tvAppModule) }, kmpModule, appModules, androidViewModels, tvNavGraph(), tvSyncModule, tvHistoryModule) }
+        // Its own lists of modules, in the order of KmpOtakuApp
+        val tv = AnimeWorldTV()
+        val navigationGraph = ReflectionHelpers.callInstanceMethod<Module>(tv, "getNavigationGraph")
+        val app = module {
+            includes(tv.buildModules, kmpModule, navigationGraph)
+            includes(appModules, androidViewModels)
+        }
         return koinApplication(createEagerInstances = false) {
             androidContext(context)
             modules(
@@ -236,7 +258,7 @@ class TvKoinTest {
                 },
                 *replaced,
             )
-        }.koin
+        }.koin.also { koin = it }
     }
 
     @Test
@@ -256,7 +278,6 @@ class TvKoinTest {
         val yesterday = System.currentTimeMillis() - 24 * 60 * 60 * 1_000L
         val urls = listOf("/shown", "/hidden")
         val recent = urls.map { RecentModel(it, "", it, "", "hoshi") }
-        // The files of the app would still be there for other tests
         val history = proxy<HistoryDao> { method, args ->
             when (method) {
                 "getRecentlyViewed" -> flowOf(recent)
@@ -295,6 +316,27 @@ class TvKoinTest {
             Dispatchers.resetMain()
             dispatcher.close()
         }
+    }
+
+    @Test
+    fun continue_watching_keeps_fifty_shows() {
+        val saved = Channel<List<Any?>>(Channel.UNLIMITED)
+        val history = proxy<HistoryDao> { method, args -> saved.trySend(listOf(method, args[1])).let { } }
+        val items = proxy<ItemDao> { method, _ -> if (method == "getIncognitoSourceSync") null else error(method) }
+        val koin = realKoin(module {
+            single<HistoryDao> { history }
+            single<ItemDao> { items }
+        })
+        val source = object : KmpApiService {
+            override val baseUrl = "https://hoshi.example"
+            override val serviceName = "hoshi"
+        }
+        val episode = KmpChapterModel("Part 1", "/lantern/1", "", "/lantern", source)
+        val show = KmpInfoModel("Lantern Road", "", "/lantern", "", listOf(episode), emptyList(), emptyList(), source)
+
+        koin.get<ContinueWatchingLog>().save(NowPlaying(show, episode), 500, 1_000)
+
+        assertEquals(listOf("saveNewestContinueWatching", 50), runBlocking { withTimeout(10_000) { saved.receive() } })
     }
 
     @Test

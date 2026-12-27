@@ -2,7 +2,6 @@ package com.programmersbox.kmpuiviews.repository
 
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.DbModel
-import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
@@ -46,25 +45,30 @@ class FavoritesRepository(
     /**
      * What [isIncognito] says yes to, for hiding what was saved before. It waits for the sources to load if one of them may be
      * marked, because only they tell which names belong to a package.
+     *
+     * It hides more than that while a marked package isn't installed: everything whose source isn't installed either, because any
+     * of those may be in the package. An address without a slash looks like a package too, so marking such a title does the same.
      */
     fun incognitoNames(): Flow<IncognitoNames> = combine(
         dao.getAllIncognitoSources(),
         sourceRepository.sources,
         sourceRepository.hasLoaded,
     ) { rows, _, hasLoaded ->
-        val marked = rows.filter { it.isIncognito }
-        // The list is set before it counts as loaded, so it is read after that. An address has a slash, a package name doesn't.
-        if (hasLoaded || marked.all { '/' in it.source }) namesOf(marked, sourceRepository.list) else null
+        val marked = rows.filter { it.isIncognito }.mapTo(mutableSetOf()) { it.source }
+        // The list is set before it counts as loaded, so it is read after that
+        if (hasLoaded || marked.none(::mayBePackage)) namesOf(marked, sourceRepository.list) else null
     }.filterNotNull().distinctUntilChanged()
 
-    private fun namesOf(marked: List<IncognitoSource>, installed: List<KmpSourceInformation>): IncognitoNames {
+    private fun mayBePackage(name: String) = '/' !in name
+
+    private fun namesOf(marked: Set<String>, installed: List<KmpSourceInformation>): IncognitoNames {
+        // [isIncognito] takes the first source with a name too
         val packages = installed.distinctBy { it.apiService.serviceName }.associate { it.apiService.serviceName to it.packageName }
-        val keys = marked.mapTo(mutableSetOf()) { it.source }
-        // The row of a package that isn't installed still has the name of its first source
-        val uninstalled = marked.filter { '/' !in it.source && it.source !in packages.values }.map { it.name } - packages.keys
+        val titles = marked - packages.keys - installed.map { it.packageName }.toSet()
         return IncognitoNames(
-            titles = keys - packages.keys - packages.values.toSet(),
-            sources = keys + packages.filterValues { it in keys }.keys + uninstalled,
+            titles = titles,
+            sources = marked + packages.filterValues { it in marked }.keys,
+            onlySources = packages.keys.takeIf { titles.any(::mayBePackage) },
         )
     }
 

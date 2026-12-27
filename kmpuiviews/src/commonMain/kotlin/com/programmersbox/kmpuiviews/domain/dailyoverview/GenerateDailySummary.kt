@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.fold
 
 /** The cached summary, only when it is for the same date as [facts]. Any other date is stale. */
 suspend fun DailyOverviewSettings.cachedFor(facts: DailyFacts): DailySummary? {
+    if (facts.hidesTitles) return null
     val cached = cached()?.takeIf { it.date == facts.date } ?: return null
     // AI was turned off after this was written: an AI summary must not be shown anymore
     val aiOff = !prefs.first().aiOn

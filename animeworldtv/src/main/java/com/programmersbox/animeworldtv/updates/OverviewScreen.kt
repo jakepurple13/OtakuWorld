@@ -176,7 +176,7 @@ fun OverviewScreen(
                     if (facts.watchedCount == 0) {
                         TvMessage("Nothing watched yesterday", text = null, Modifier.weight(1f), goBack)
                     } else {
-                        Watched(facts, state.summary.written.takeUnless { facts.hidesTitles } ?: facts.watchedTitles, Modifier.weight(1f)) {
+                        Watched(facts, state.summary.written ?: facts.watchedTitles, Modifier.weight(1f)) {
                             if (last == null) goBack() else TvButton(
                                 text = "Keep going with ${last.title}",
                                 icon = Icons.Default.PlayArrow,

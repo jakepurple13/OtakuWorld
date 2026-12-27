@@ -80,8 +80,10 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
@@ -125,7 +127,9 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
+import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.LocalDateTime
 import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
@@ -201,6 +205,9 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 
     /** Writes the summary of the day before. Without one that is up to the template. */
     var summaryEngine: SummaryEngine? = null
+
+    /** What a model wrote about the day before, earlier. */
+    var savedSummary: String? = null
 
     /** Where the downloads are. The activity has no drives of its own to test with. */
     var storage: Context = FilesContext(compose.activity)
@@ -456,13 +463,18 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             }
             viewModel {
                 val template = TemplateEngine()
+                val overviewSettings = DailyOverviewSettings(DataStoreHandling())
+                savedSummary?.let {
+                    val yesterday = java.time.LocalDate.now().minusDays(1).toKotlinLocalDate()
+                    runBlocking { overviewSettings.cache(DailySummary(yesterday, SummaryEngineId.Local, it)) }
+                }
                 DailyOverviewViewModel(
                     factsBuilder = DailyFactsBuilder(
                         itemDao, heatMapDao, historyDao, reportStore, get<GenericAnimeTv>(),
                         incognito = { repository.incognitoNames().first() },
                     ),
                     resolver = EngineResolver(listOfNotNull(template, summaryEngine)),
-                    settings = DailyOverviewSettings(DataStoreHandling()),
+                    settings = overviewSettings,
                     template = template,
                 )
             }
