@@ -73,6 +73,10 @@ import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.UpscalingProbe
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.clear
+import com.programmersbox.animeworldtv.screensaver.PrivateTitles
+import com.programmersbox.animeworldtv.screensaver.ScreensaverHistory
+import com.programmersbox.animeworldtv.screensaver.ScreensaverItems
+import com.programmersbox.animeworldtv.screensaver.ScreensaverLists
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
@@ -138,6 +142,9 @@ import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScre
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.screensaver.CoverCarouselViewModel
+import com.programmersbox.kmpuiviews.screensaver.HistoryFeedViewModel
+import com.programmersbox.kmpuiviews.screensaver.StatsDashboardViewModel
 import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -318,6 +325,11 @@ val tvHistoryModule = module {
             incognito = { get<FavoritesRepository>().incognitoNames().first() },
         )
     }
+    // For the screensaver
+    factory { PrivateTitles(get(), get()) }
+    viewModel { CoverCarouselViewModel(ScreensaverItems(get(), get())) }
+    viewModel { HistoryFeedViewModel(ScreensaverHistory(get(), get())) }
+    viewModel { StatsDashboardViewModel(ScreensaverItems(get(), get()), get(), ScreensaverHistory(get(), get()), ScreensaverLists(get())) }
 }
 
 /** The updates of the app itself. In place of the phone's too, so it has to come after the shared modules. */

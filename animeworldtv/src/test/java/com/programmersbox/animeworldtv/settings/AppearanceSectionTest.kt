@@ -55,6 +55,7 @@ import com.programmersbox.datastore.ColorBlindnessType
 import com.programmersbox.datastore.ColorVisionMode
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.ScreensaverType
 import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.SettingsSerializer
 import com.programmersbox.datastore.otakuDataStore
@@ -315,6 +316,42 @@ class AppearanceSectionTest {
         row("Color details from cover").assertIsOn()
         compose.press(Key.DirectionCenter)
         compose.runUntil { !stored.value.usePalette }
+    }
+
+    @Test
+    fun the_kind_of_screensaver_is_stored() {
+        // Of the phone, and not on the TV
+        stored.value = stored.value.copy(screensaverType = ScreensaverType.Dashboard)
+        show()
+        goTo("Screensaver")
+        assertTrue(exists("Covers"))
+        choose("Screensaver", "History")
+        compose.runUntil { stored.value.screensaverType == ScreensaverType.HistoryFeed }
+        choose("Screensaver", "Statistics")
+        compose.runUntil { stored.value.screensaverType == ScreensaverType.StatsDashboard }
+        choose("Screensaver", "Covers")
+        compose.runUntil { stored.value.screensaverType == ScreensaverType.CoverCarousel }
+    }
+
+    @Test
+    fun the_screensaver_is_set_on_a_page_of_the_tv() {
+        show()
+        goTo("Set as this TV's screensaver")
+        compose.press(Key.DirectionCenter)
+        assertEquals(android.provider.Settings.ACTION_DREAM_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
+        assertFalse(exists("System"))
+        row("Set as this TV's screensaver").assertIsFocused()
+    }
+
+    @Test
+    fun a_tv_without_that_page_says_where_to_look() {
+        show()
+        goTo("Set as this TV's screensaver")
+        // Throws for what no app can open
+        shadowOf(compose.activity.application).checkActivities(true)
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { compose.onAllNodes(hasText("Ambient mode", substring = true)).fetchSemanticsNodes().isNotEmpty() }
+        row("Set as this TV's screensaver").assertIsFocused()
     }
 
     @Test

@@ -1,14 +1,29 @@
 package com.programmersbox.animeworldtv.settings.sections
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Colorize
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.ZoomIn
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.stringResource
+import com.programmersbox.animeworldtv.R
+import com.programmersbox.animeworldtv.screensaver.TvScreensaverKind
+import com.programmersbox.animeworldtv.screensaver.tvScreensaver
 import com.programmersbox.animeworldtv.settings.ChoiceRow
+import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SectionContent
 import com.programmersbox.animeworldtv.settings.SettingsRow
 import com.programmersbox.animeworldtv.settings.SettingsRows
@@ -44,6 +59,9 @@ internal object AppearanceSection : SectionContent {
         val cardSize = tvCardSize.stored { asFlow() }
         // The phone's settings
         val shared = preferences.stored { data }
+        val context = LocalContext.current
+        val appName = stringResource(R.string.app_name)
+        var hasNoPage by remember { mutableStateOf(false) }
         fun change(update: Settings.() -> Settings) = save { preferences.updateData { it.update() } }
 
         SettingsRows(
@@ -87,10 +105,42 @@ internal object AppearanceSection : SectionContent {
                     label = { it.name },
                     optionDetail = { "${it.columns} covers in a row" },
                 ) { save { tvCardSize.set(it) } },
+                ChoiceRow(
+                    key = "screensaver",
+                    title = "Screensaver",
+                    detail = "With a clock. Never shows what is incognito or in a locked list.",
+                    icon = Icons.Default.Bedtime,
+                    options = TvScreensaverKind.entries,
+                    selected = shared.tvScreensaver,
+                    label = { it.label },
+                    optionDetail = { it.detail },
+                ) { change { copy(screensaverType = it.stored) } },
+                OpenRow(
+                    key = "setScreensaver",
+                    title = "Set as this TV's screensaver",
+                    detail = if (hasNoPage) {
+                        "This app can't open that page here. In the TV's settings, look for “Screensaver” or “Ambient mode”, often below " +
+                                "System or Display, and choose $appName. If it isn't there, this TV only allows its own."
+                    } else {
+                        "Opens the TV's settings. Choose $appName there. Some TVs only allow their own."
+                    },
+                    icon = Icons.Default.Tv,
+                    announces = true,
+                ) { hasNoPage = !context.openScreensaverSettings() },
             ) + if (colorVisionSupported()) colorVisionRows(shared, ::change) else emptyList(),
             modifier,
         )
     }
+}
+
+/** False if the TV has no such page, or keeps it to itself. */
+private fun Context.openScreensaverSettings(): Boolean = try {
+    startActivity(Intent(android.provider.Settings.ACTION_DREAM_SETTINGS))
+    true
+} catch (_: ActivityNotFoundException) {
+    false
+} catch (_: SecurityException) {
+    false
 }
 
 private fun colorVisionRows(shared: Settings, change: (Settings.() -> Settings) -> Unit): List<SettingsRow> = listOfNotNull(

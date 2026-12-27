@@ -21,6 +21,10 @@ import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.animeworldtv.about.TvInstaller
 import com.programmersbox.animeworldtv.about.WantedUpdate
 import com.programmersbox.animeworldtv.about.release
+import com.programmersbox.animeworldtv.link.LinkHost
+import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.ui.TvAppearance
+import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.AboutLibraryBuilder
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
@@ -111,6 +115,9 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
+import com.programmersbox.kmpuiviews.screensaver.CoverCarouselViewModel
+import com.programmersbox.kmpuiviews.screensaver.HistoryFeedViewModel
+import com.programmersbox.kmpuiviews.screensaver.StatsDashboardViewModel
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -483,6 +490,29 @@ class TvKoinTest {
         Snapshot.sendApplyNotifications()
         assertTrue(runBlocking { withTimeout(10_000) { prompt.await() } })
         scope.cancel()
+    }
+
+    /** Android can start it in a process where the app was never opened. */
+    @Test
+    fun the_screensaver_starts_nothing_of_the_app() {
+        val koin = realKoin(module {
+            single<HistoryDao> { proxy<HistoryDao> { _, _ -> flowOf(emptyList<Any>()) } }
+            single<ItemDao> { proxy<ItemDao> { _, _ -> flowOf(emptyList<Any>()) } }
+            single<ListDao> { proxy<ListDao> { _, _ -> flowOf(emptyList<Any>()) } }
+            single<ActivityDao> { proxy<ActivityDao> { _, _ -> flowOf(null) } }
+        })
+        Dispatchers.setMain(Dispatchers.Unconfined)
+        try {
+            listOf(koin.get<CoverCarouselViewModel>(), koin.get<StatsDashboardViewModel>(), koin.get<HistoryFeedViewModel>())
+                .forEach { it.viewModelScope.cancel() }
+        } finally {
+            Dispatchers.resetMain()
+        }
+        assertNotNull(koin.get<NewSettingsHandling>())
+        listOf(
+            LinkHost::class, LinkServer::class, SetupReceiver::class, AccountWork::class, SyncManager::class, Navigation3Actions::class,
+            TvAppearance::class,
+        ).forEach { assertFalse("$it", koin.isCreated(it)) }
     }
 
     private fun setMemory(bytes: Long) {
