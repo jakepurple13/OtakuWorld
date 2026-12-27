@@ -124,9 +124,45 @@ internal fun RemovableRow(
     onUndo: () -> Unit,
     modifier: Modifier = Modifier,
     end: @Composable RowScope.() -> Unit,
-) = FocusSurface(
+) = LineSurface(
     onClick = if (removed) onUndo else onClick,
     onHold = onHold.takeUnless { removed },
+    modifier = modifier,
+) {
+    if (removed) {
+        // As wide as the cover, so that the text stays in line
+        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(width = 30.dp, height = 20.dp))
+        Texts("Removed. Press OK to undo", title)
+    } else {
+        SmallCover(imageUrl)
+        Texts(title, detail)
+        end()
+    }
+}
+
+/** The same line for what isn't removed that way. */
+@Composable
+internal fun SavedRow(
+    title: String,
+    detail: String?,
+    imageUrl: String,
+    onClick: () -> Unit,
+    onHold: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+) = LineSurface(onClick, onHold, modifier) {
+    SmallCover(imageUrl)
+    Texts(title, detail)
+}
+
+@Composable
+private fun LineSurface(
+    onClick: () -> Unit,
+    onHold: (() -> Unit)?,
+    modifier: Modifier,
+    content: @Composable RowScope.() -> Unit,
+) = FocusSurface(
+    onClick = onClick,
+    onHold = onHold,
     shape = RoundedCornerShape(12.dp),
     color = Color.White.copy(alpha = .07f),
     contentColor = MaterialTheme.colorScheme.onSurface,
@@ -135,17 +171,12 @@ internal fun RemovableRow(
     padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
     spacing = 14.dp,
     modifier = modifier.fillMaxWidth(),
-) {
-    if (removed) {
-        // As wide as the cover, so that the text stays in line
-        Icon(Icons.AutoMirrored.Filled.Undo, contentDescription = null, modifier = Modifier.size(width = 30.dp, height = 20.dp))
-        Texts("Removed. Press OK to undo", title)
-    } else {
-        TvCover(imageUrl, emptyMap(), Modifier.size(width = 30.dp, height = 42.dp).clip(RoundedCornerShape(5.dp)))
-        Texts(title, detail)
-        end()
-    }
-}
+    content = content,
+)
+
+@Composable
+private fun SmallCover(imageUrl: String) =
+    TvCover(imageUrl, emptyMap(), Modifier.size(width = 30.dp, height = 42.dp).clip(RoundedCornerShape(5.dp)))
 
 @Composable
 private fun RowScope.Texts(title: String, detail: String?) = Column(Modifier.weight(1f)) {

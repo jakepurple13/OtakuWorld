@@ -7,6 +7,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.snapshotFlow
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.player.LOADING_FADE_MILLIS
 import com.programmersbox.animeworldtv.player.LoadingButton
 import com.programmersbox.animeworldtv.player.LoadingLayout
@@ -43,9 +44,15 @@ fun rememberTitleActions(opener: TitleOpener): TitleActions {
     val anime = koinInject<GenericAnimeTv>()
     val notifier = koinInject<InAppNotifier>()
     val navActions = LocalNavActions.current
-    return remember(opener, anime, notifier, navActions) {
+    val startEpisode = koinInject<StartEpisode>()
+    return remember(opener, anime, notifier, navActions, startEpisode) {
         TitleActions(
-            open = { card -> opener.open(card) { navActions.details(it, card.openedFrom) } },
+            open = { card ->
+                opener.open(card) {
+                    startEpisode.put(it.url, card.episodeUrl)
+                    navActions.details(it, card.openedFrom)
+                }
+            },
             resume = { card ->
                 opener.resume(card) { episode, show ->
                     anime.playUnderLoadingScreen(opener.scope, episode, show, navActions, notifier)

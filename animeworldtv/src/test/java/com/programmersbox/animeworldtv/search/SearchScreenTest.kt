@@ -33,9 +33,9 @@ import androidx.lifecycle.ViewModelStore
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
-import com.programmersbox.animeworldtv.details.DetailsActions
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
+import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
@@ -65,7 +65,7 @@ import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchUiSta
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -166,7 +166,7 @@ class SearchScreenTest {
         entry<Screen.ExtensionListScreen> { }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
             val item = KmpItemModel(it.title, "", "https://hoshi.example/${it.title}", "", hoshi)
-            DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
+            DetailsContent(DetailsUi(item), IdleDetailsActions)
         }
     }
 
@@ -225,7 +225,7 @@ class SearchScreenTest {
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
-                CompositionLocalProvider(LocalNavActions provides navigation) {
+                CompositionLocalProvider(LocalNav3Actions provides navigation) {
                     TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }

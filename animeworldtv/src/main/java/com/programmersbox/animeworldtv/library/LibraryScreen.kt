@@ -35,13 +35,10 @@ enum class LibraryTab(val label: String) {
     Saved("Bookmarks and notes"),
 }
 
-/** The tabs that are built, in their order. */
-private val ShownTabs = listOf(LibraryTab.Favorites, LibraryTab.Lists, LibraryTab.History)
-
 internal val LibraryTab.focusKey get() = "tab:$name"
 
 /** The focus keys of the row of tabs. Every tab puts them before its own. */
-internal val LibraryTabKeys = ShownTabs.map { it.focusKey }
+internal val LibraryTabKeys = LibraryTab.entries.map { it.focusKey }
 
 /** Where a tab's own content starts, below the row of tabs. */
 private val TabTop = TvSizes.SafeY + 50.dp
@@ -70,7 +67,7 @@ fun LibraryScreen(titlesViewModel: TitlesViewModel = koinViewModel()) {
                 horizontalArrangement = Arrangement.spacedBy(10.dp),
                 modifier = Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY),
             ) {
-                ShownTabs.forEach { tab ->
+                LibraryTab.entries.forEach { tab ->
                     TvChip(
                         text = tab.label,
                         selected = tab == current,
@@ -90,8 +87,7 @@ fun LibraryScreen(titlesViewModel: TitlesViewModel = koinViewModel()) {
                 LibraryTab.Favorites -> FavoritesTab(memory, opener, actions, content)
                 LibraryTab.Lists -> ListsTab(memory, content)
                 LibraryTab.History -> HistoryTab(memory, opener, actions, content)
-                // Not in ShownTabs yet
-                LibraryTab.Saved -> Unit
+                LibraryTab.Saved -> SavedTab(memory, actions, content)
             }
         }
         TitleHost(opener.state, actions)

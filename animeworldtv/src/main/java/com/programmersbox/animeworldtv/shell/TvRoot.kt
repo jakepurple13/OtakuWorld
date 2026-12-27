@@ -47,6 +47,7 @@ import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
@@ -90,6 +91,16 @@ fun tvBackAction(stackSize: Int, atHome: Boolean, menuOpen: Boolean): TvBackActi
 fun Navigation3Actions.goToMenuPage(key: NavKey, open: () -> Unit = { homeScreenNavigate(key) }) {
     // Never adds it again, because a page may be on the stack only once
     if (key in backStack) popBackStack(key, inclusive = false) else open()
+}
+
+/** Opens the details of [title], or goes back to them when they started the search that found it. */
+fun Navigation3Actions.goToDetails(title: KmpItemModel, from: String) {
+    details(title, from)
+    val key = backStack.last()
+    if (backStack.indexOf(key) != backStack.lastIndex) {
+        popBackStack()
+        popBackStack(key, inclusive = false)
+    }
 }
 
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, KoinExperimentalAPI::class)

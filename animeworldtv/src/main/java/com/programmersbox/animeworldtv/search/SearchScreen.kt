@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.programmersbox.animeworldtv.shell.goToDetails
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitlePanel
@@ -51,7 +52,7 @@ import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewM
 import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceOutcome
 import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceSearch
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.delay
@@ -156,14 +157,14 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     val shownResults = viewModel { ShownResults(session.state) }
     val favoritesRepository = koinInject<FavoritesRepository>()
     val notifier = koinInject<InAppNotifier>()
-    val navActions = LocalNavActions.current
+    val navActions = checkNotNull(LocalNav3Actions.current)
     val actions = remember(viewModel, shownResults, favoritesRepository, navActions) {
         SearchActions(
             searchAgain = { viewModel.submit(it.searchText) },
             removeRecent = viewModel::deleteRecent,
             open = { item ->
                 (shownResults.state.value as? GlobalSearchUiState.Results)?.let { viewModel.addToRecent(it.query) }
-                navActions.details(item, OpenedFrom.SEARCH)
+                navActions.goToDetails(item, OpenedFrom.SEARCH)
             },
             setFavorite = { item, favorite ->
                 viewModel.viewModelScope.launch {

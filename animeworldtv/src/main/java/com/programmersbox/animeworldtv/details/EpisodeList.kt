@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
@@ -43,6 +44,7 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -106,6 +108,7 @@ private class ListStart(
  * @param resume null while there are no episodes
  * @param ranges in the order they are shown
  * @param rows the episodes of [range] in the order they are shown
+ * @param openedKey the focus key of the episode that the page was opened for. Null when it isn't in [rows].
  */
 internal class EpisodeListState(
     val episodes: List<KmpChapterModel>,
@@ -115,6 +118,7 @@ internal class EpisodeListState(
     val rows: List<Int>,
     val newestFirst: Boolean,
     val focusKeys: List<String>,
+    val openedKey: String?,
     val scroll: LazyListState,
     val memory: TvFocusMemory,
     private val firstEpisode: Int,
@@ -152,10 +156,14 @@ internal fun rememberEpisodeListState(ui: DetailsUi, memory: TvFocusMemory): Epi
     val oldestFirstRanges = remember(episodes.size) { episodeRanges(episodes.size) }
     fun rangeOf(episode: Int) = oldestFirstRanges.find { episode + 1 in it } ?: IntRange.EMPTY
 
-    fun startIn(range: IntRange, newestFirst: Boolean, resume: Int): ListStart {
-        val hasResume = resume + 1 in range
+    // Null as well when the show no longer has it
+    val opened = remember(episodes, ui.startEpisode) {
+        episodes.indexOfFirst { it.url == ui.startEpisode }.takeIf { it >= 0 }
+    }
+
+    fun startIn(range: IntRange, newestFirst: Boolean, resume: Int, preferred: Int = resume): ListStart {
         val top = if (newestFirst) range.last else range.first
-        val episode = if (hasResume) resume else top - 1
+        val episode = if (preferred + 1 in range) preferred else top - 1
         // One row above it stays in sight. That is the one just played when the oldest is first.
         val position = (abs(top - 1 - episode) - 1).coerceAtLeast(0)
         return ListStart(resume, episode, newestFirst, LazyListState(position))
@@ -166,6 +174,9 @@ internal fun rememberEpisodeListState(ui: DetailsUi, memory: TvFocusMemory): Epi
     val old = saved
     val start = when {
         resume == null || old?.resume == resume.index -> old
+        // What was watched is often known only after the episodes, and must not move the list away from this one
+        opened != null && old == null -> startIn(rangeOf(opened), newestFirst = true, resume.index, opened)
+        opened != null && old?.episode == opened -> ListStart(resume.index, opened, old.newestFirst, old.scroll)
         // The user is in this list, so it stays where it is
         old != null && !arriving[0] && rangeOf(old.episode) == rangeOf(resume.index) &&
             Snapshot.withoutReadObservation { memory.lastKey }?.startsWith(EPISODE) == true ->
@@ -198,6 +209,7 @@ internal fun rememberEpisodeListState(ui: DetailsUi, memory: TvFocusMemory): Epi
         rows = rows,
         newestFirst = newestFirst,
         focusKeys = focusKeys,
+        openedKey = opened?.takeIf { it in rows }?.let(episodeKeys::get),
         scroll = start?.scroll ?: noScroll,
         memory = memory,
         firstEpisode = firstEpisode,
@@ -241,6 +253,7 @@ internal fun EpisodeList(
             ) {
                 items(state.rows, key = { state.keyOf(it) }) { index ->
                     val episode = state.episodes[index]
+                    val bookmarked = episode.url in ui.bookmarks
                     TvRow(
                         title = episode.name,
                         detail = episode.status(ui),
@@ -249,10 +262,12 @@ internal fun EpisodeList(
                             index == state.resume?.index || episode.url in ui.positions -> Icons.Default.PlayCircle
                             else -> Icons.Default.RadioButtonUnchecked
                         },
+                        trailing = Icons.Default.Bookmark.takeIf { bookmarked },
                         onClick = { onPlay(episode) },
                         onHold = { onHold(index) },
                         modifier = Modifier
                             .animateItem()
+                            .semantics { if (bookmarked) stateDescription = "Bookmarked" }
                             .focusMemory(memory, state.keyOf(index)),
                     )
                 }

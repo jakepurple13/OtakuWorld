@@ -31,9 +31,9 @@ import androidx.compose.ui.unit.width
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
-import com.programmersbox.animeworldtv.details.DetailsActions
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
+import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
@@ -136,7 +136,7 @@ class HomeScreenTest {
         entry<Screen.CustomListScreen.CustomListItem> { TvButton("List page", onClick = {}) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
             val item = KmpItemModel(it.title, "", "https://hoshi.example/${it.title}", "", Hoshi)
-            DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
+            DetailsContent(DetailsUi(item), IdleDetailsActions)
         }
     }
 

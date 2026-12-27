@@ -61,13 +61,14 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun only_finished_tabs_are_there() {
+    fun every_tab_opens() {
         library.show()
-        LibraryTab.entries.drop(3).forEach { library.control(it.label).assertDoesNotExist() }
-        assertEquals(
-            listOf("Favorites", "Lists", "History", "Bookmarks and notes"),
-            LibraryTab.entries.map { it.label },
-        )
+        compose.press(Key.DirectionUp)
+        listOf("Favorites", "Lists", "History", "Bookmarks and notes").forEach {
+            compose.press(Key.DirectionCenter)
+            library.control(it).assertIsFocused().assertIsSelected()
+            compose.press(Key.DirectionRight)
+        }
     }
 
     @Test

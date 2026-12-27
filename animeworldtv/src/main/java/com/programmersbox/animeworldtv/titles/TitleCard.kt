@@ -18,6 +18,7 @@ import com.programmersbox.telemetry.events.OpenedFrom
  * @param resume the episode to go on with. Only in Continue watching.
  * @param news what is new about it. Only in the row of updates.
  * @param openedFrom one of [OpenedFrom], for when its details open
+ * @param episodeUrl the episode that has focus when its details open. Null for the usual first focus.
  */
 data class TitleCard(
     val key: String,
@@ -31,6 +32,7 @@ data class TitleCard(
     val resume: ContinueWatching? = null,
     val news: String = "",
     val openedFrom: String = OpenedFrom.OTHER,
+    val episodeUrl: String? = null,
 )
 
 /** The card of a title that a source just gave. */

@@ -3,6 +3,8 @@ package com.programmersbox.animeworldtv.library
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
@@ -20,9 +22,11 @@ import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
-import com.programmersbox.animeworldtv.details.DetailsActions
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
+import com.programmersbox.animeworldtv.details.IdleDetailsActions
+import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.press
@@ -35,6 +39,8 @@ import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.BookmarkDao
+import com.programmersbox.favoritesdatabase.BookmarkedChapter
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.FavoriteFtsHit
@@ -43,6 +49,7 @@ import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.favoritesdatabase.MoodTagRow
+import com.programmersbox.favoritesdatabase.NoteItem
 import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpApiService
@@ -61,8 +68,10 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
+import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -71,8 +80,10 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.supabaseintegration.auth.AuthManager
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -80,6 +91,7 @@ import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
@@ -126,6 +138,14 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     @Volatile
     var historyIsLate = false
 
+    val bookmarks = MutableStateFlow(emptyList<BookmarkedChapter>())
+    val notes = MutableStateFlow(emptyList<NoteItem>())
+
+    /** While set, a note is written only once this is complete. */
+    var noteGate: CompletableDeferred<Unit>? = null
+
+    private val startEpisode = StartEpisode()
+
     /** How many view models of the History tab ended with their page. */
     var historyModelsCleared = 0
 
@@ -146,6 +166,16 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     /** Puts [title] in the history. */
     fun watched(title: String, at: Long, source: Source = hoshi) = history.update {
         it + RecentModel(title, "About $title", "${source.baseUrl}/$title", "", source.serviceName, timestamp = at)
+    }
+
+    /** Bookmarks an episode of [title], which has three. */
+    fun bookmarked(title: String, episode: Int, at: Long = 0, source: Source = hoshi) = bookmarks.update {
+        val url = "${source.baseUrl}/$title"
+        it + BookmarkedChapter("$url/$episode", "Part $episode", url, title, "", source.serviceName, timestamp = at)
+    }
+
+    fun noted(title: String, text: String, at: Long = 0, source: Source = hoshi) = notes.update {
+        it + NoteItem("${source.baseUrl}/$title", title, text, timestamp = at)
     }
 
     /** Puts part 3 of [title] in Continue watching, with 14 minutes left. */
@@ -192,6 +222,27 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         }
     }
 
+    private val bookmarkDao = proxy<BookmarkDao> { method, args ->
+        when (method) {
+            "getAllBookmarks" -> bookmarks.map { rows -> rows.sortedByDescending { it.timestamp } }
+            "deleteBookmarkByUrl" -> bookmarks.update { rows -> rows.filterNot { it.chapterUrl == args[0] } }
+            else -> error(method)
+        }
+    }
+
+    private val notesDao = proxy<NotesDao> { method, args ->
+        when (method) {
+            "searchNoteHits" -> flowOf(emptyList<Any>())
+            "getAllNotes" -> notes.map { rows -> rows.sortedByDescending { it.timestamp } }
+            "getNote" -> notes.map { rows -> rows.find { it.itemUrl == args[0] } }.onStart { noteGate?.await() }
+            "upsertNote" -> (args[0] as NoteItem).let { note ->
+                notes.update { rows -> rows.filterNot { it.itemUrl == note.itemUrl } + note }
+            }
+            "removeNote" -> notes.update { rows -> rows.filterNot { it.itemUrl == args[0] } }
+            else -> error(method)
+        }
+    }
+
     /** As the real index: every word has to begin a word of the title or of the description. */
     private fun DbModel.hit(match: String): FavoriteFtsHit? {
         val words = Regex("\"([^\"]*)\"").findAll(match).map { it.groupValues[1].lowercase() }.toList()
@@ -224,7 +275,10 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             val source = listOf(hoshi, kitsune).first { it.serviceName == key.source }
             remember { opened += "${key.title} from ${source.displayName}" }
             val item = KmpItemModel(key.title, "", "${source.baseUrl}/${key.title}", "", source)
-            DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
+            val start = remember { startEpisode.take(item.url) }
+            // Loads only for an episode. The other tests need nothing of it.
+            val info by produceState<KmpInfoModel?>(null) { if (start != null) value = source.itemInfo(item) }
+            DetailsContent(DetailsUi(item, info, startEpisode = start), IdleDetailsActions)
         }
     }
 
@@ -239,12 +293,14 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             override val data = flowOf(emptyPreferences())
             override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
         }
+        val signedOut = proxy<AuthManager> { method, _ -> if (method == "isLoggedIn") false else error(method) }
         val repository = FavoritesRepository(
             dao = itemDao,
             systemAlerter = SystemAlerter(itemDao, compose.activity, "tv"),
-            authManager = proxy { method, _ -> if (method == "isLoggedIn") false else error(method) },
+            authManager = signedOut,
             sourceRepository = sources,
         )
+        val bookmarkRepository = BookmarkRepository(bookmarkDao, signedOut)
         val koin = koinApplication { modules(module {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
@@ -260,6 +316,10 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                 )
             }
             single { moodsOfLists }
+            single { startEpisode }
+            single { TitleEdits(bookmarkRepository, moodRepository, repository) }
+            viewModel { SavedViewModel(bookmarkRepository, notesDao, repository, historyDao, lists.repository) }
+            viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }
             viewModel { ContinuingViewModel(historyDao) }
             viewModel { HistoryViewModel(historyDao).apply { addCloseable { historyModelsCleared++ } } }
@@ -269,10 +329,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                 FavoriteViewModel(
                     sourceRepository = sources,
                     favoritesRepository = repository,
-                    searchRepository = FavoritesSearchRepository(
-                        itemDao,
-                        proxy<NotesDao> { method, _ -> if (method == "searchNoteHits") flowOf(emptyList<Any>()) else error(method) },
-                    ),
+                    searchRepository = FavoritesSearchRepository(itemDao, notesDao),
                     aiText = noAi,
                     moodRepository = moodRepository,
                 )
@@ -294,6 +351,9 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 
     /** Opens the History tab, right after [show]. */
     fun openHistory() = openTab(2)
+
+    /** Opens Bookmarks and notes, right after [show]. */
+    fun openSaved() = openTab(3)
 
     private fun openTab(index: Int) {
         // Without favorites their message has focus first

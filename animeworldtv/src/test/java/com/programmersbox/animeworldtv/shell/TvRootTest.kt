@@ -28,6 +28,8 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPlayer
@@ -65,6 +67,8 @@ import com.programmersbox.kmpuiviews.DateTimeFormatHandler
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.TranslationHandler
+import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -73,6 +77,7 @@ import com.programmersbox.kmpuiviews.presentation.details.TldrCache
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
@@ -171,8 +176,10 @@ class TvRootTest {
         override suspend fun itemInfo(model: KmpItemModel): KmpInfoModel {
             check(serviceName == "Hoshi") { "down" }
             val episodes = listOf(3, 2, 1).map { KmpChapterModel("Part $it", "${model.url}/$it", "", "", this) }
-            return KmpInfoModel(model.title, "", model.url, "", episodes, emptyList(), emptyList(), this)
+            return KmpInfoModel(model.title, description, model.url, "", episodes, emptyList(), emptyList(), this)
         }
+
+        var description = ""
 
         /** The streams of every episode. */
         var qualities: List<String?> = listOf(null)
@@ -274,6 +281,16 @@ class TvRootTest {
 
     private val noAi: AiText by lazy { proxy { if (it.startsWith("availab")) flowOf(null) else null } }
 
+    private val bookmarks = BookmarkRepository(
+        dao = proxy { if (it == "getBookmarksForDetail") flowOf(emptyList<Any>()) else error(it) },
+        authManager = unused(),
+    )
+    private val startEpisode = StartEpisode()
+
+    /** What the translator answers. Null fails, as while offline. */
+    private var translation: String? = null
+    private var canTranslate = false
+
     private lateinit var anime: GenericAnimeTv
 
     private val surroundings = module {
@@ -319,6 +336,13 @@ class TvRootTest {
         }
         single { SharedCoverBitmaps() }
         single { StorageHolder() }
+        single { startEpisode }
+        single { TitleEdits(bookmarks, MoodRepository(itemDao, noAi), favorites) }
+        viewModel { DetailsNotesViewModel(it.get(0), it.get(1), proxy { flowOf(null) }, noAi, unused()) }
+        single<TranslationModelHandler> { proxy { if (it == "isAvailable") canTranslate else error(it) } }
+        single<TranslationHandler> {
+            proxy { if (it == "translate") translation ?: throw IllegalStateException("offline") else Unit }
+        }
         viewModel {
             TvPlayerViewModel(
                 videoScreen = it.get(),
@@ -349,10 +373,7 @@ class TvRootTest {
                 translationHandler = proxy { if (it != "clear") error(it) },
                 exceptionDao = proxy { },
                 imageModifier = ImageModifier(compose.activity),
-                bookmarkRepository = BookmarkRepository(
-                    dao = proxy { if (it == "getBookmarksForDetail") flowOf(emptyList<Any>()) else error(it) },
-                    authManager = unused(),
-                ),
+                bookmarkRepository = bookmarks,
                 sharedCoverBitmaps = get(),
                 aiText = noAi,
                 tldrCache = TldrCache(),
@@ -657,7 +678,7 @@ class TvRootTest {
         compose.press(Key.DirectionRight)
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Resume episode 2"))
-        compose.press(Key.DirectionRight, times = 3)
+        compose.press(Key.DirectionRight, times = 2)
         compose.press(Key.DirectionUp)
         compose.onNode(isFocused() and hasText("Part 3")).assertExists()
 
@@ -730,6 +751,101 @@ class TvRootTest {
         waitFor(isFocused() and hasText("Play episode 1"))
         compose.pressBack()
         compose.onNodeWithText("Kitsune 0").assertIsFocused()
+    }
+
+    /** From Play, to the round button below it. */
+    private fun chooseIcon(description: String) {
+        compose.press(Key.DirectionDown)
+        repeat(5) {
+            if (compose.onAllNodes(isFocused() and hasContentDescription(description)).fetchSemanticsNodes().isEmpty()) {
+                compose.press(Key.DirectionRight)
+            }
+        }
+        compose.onNode(isFocused() and hasContentDescription(description)).assertExists()
+        compose.press(Key.DirectionCenter)
+    }
+
+    @Test
+    fun find_in_other_sources() {
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        chooseIcon("Find in other sources")
+        assertEquals(Screen.GlobalSearchScreen("Hoshi 0"), actions.backStack.last())
+        waitFor(hasText("Kitsune result"))
+
+        compose.pressBack()
+        waitFor(isFocused() and hasContentDescription("Find in other sources"))
+    }
+
+    @Test
+    fun finding_a_title_that_came_from_that_search() {
+        show()
+        // As if a search found it
+        val found = KmpItemModel("Hoshi result", "", "https://Hoshi.example/result", "", hoshi)
+        compose.runOnIdle { actions.details(found, OpenedFrom.SEARCH) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        val first = actions.backStack.last()
+
+        // Its own search has the same title again
+        chooseIcon("Find in other sources")
+        assertEquals(Screen.GlobalSearchScreen("Hoshi result"), actions.backStack.last())
+        waitFor(hasText("Kitsune result"))
+        waitFor(isFocused() and hasText("a"))
+        compose.press(Key.DirectionRight, times = 6)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasContentDescription("Find in other sources"))
+        assertEquals(first, actions.backStack.last())
+        assertEquals(1, actions.backStack.count { it == first })
+    }
+
+    @Test
+    fun details_open_on_an_episode_only_once() {
+        show()
+        val url = "https://Hoshi.example/1"
+        compose.runOnIdle {
+            startEpisode.put(url, "$url/2")
+            actions.details(KmpItemModel("Hoshi 1", "", url, "", hoshi))
+        }
+        waitFor(isFocused() and hasText("Part 2"))
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.pressBack()
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Part 1"))
+        compose.pressBack()
+
+        compose.runOnIdle { actions.details(KmpItemModel("Hoshi 1", "", url, "", hoshi)) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+    }
+
+    @Test
+    fun a_description_is_translated() {
+        hoshi.description = "Una calle con faroles"
+        canTranslate = true
+        show()
+        // Its own title, because the app remembers what it loaded for the other tests
+        compose.runOnIdle { actions.details(KmpItemModel("Farol", "", "https://Hoshi.example/farol", "", hoshi)) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        chooseIcon("Translate")
+        waitFor(hasText("Couldn't translate the description"))
+        compose.onNodeWithText("Una calle con faroles").assertExists()
+
+        translation = "A street with lanterns"
+        compose.press(Key.DirectionCenter)
+        waitFor(hasText("A street with lanterns"))
+        compose.onNode(isFocused() and hasContentDescription("Translate")).assertExists()
+    }
+
+    @Test
+    fun without_a_description_there_is_nothing_to_translate() {
+        canTranslate = true
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        compose.onNode(hasContentDescription("Notes")).assertExists()
+        compose.onNode(hasContentDescription("Translate")).assertDoesNotExist()
     }
 
     @Test

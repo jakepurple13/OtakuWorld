@@ -34,6 +34,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.details.MoodPanel
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.titles.AddToListPanel
@@ -63,9 +64,7 @@ import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
-import com.programmersbox.kmpuiviews.domain.moodtags.Moods
 import com.programmersbox.kmpuiviews.presentation.Screen
-import com.programmersbox.kmpuiviews.presentation.components.moodLabel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.ListSort
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListState
@@ -282,10 +281,10 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                 },
                 onDismiss = closePanel,
             )
-            MoodsPanel(
+            MoodPanel(
                 visible = panel == ListPanel.Moods,
                 subtitle = list.item.name,
-                pinned = pinnedMoods,
+                chosen = pinnedMoods,
                 custom = viewModel.customMoods.collectAsState().value,
                 onToggle = { scope.launch { editor.toggleMood(it) } },
                 onDismiss = closePanel,
@@ -333,34 +332,4 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
         }
         TitleHost(opener.state, actions)
     }
-}
-
-/** Stays open, because a list can have several. */
-@Composable
-private fun MoodsPanel(
-    visible: Boolean,
-    subtitle: String,
-    pinned: List<String>,
-    custom: List<String>,
-    onToggle: (String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    // A mood of the user's own that only this list has would leave the panel when it is switched off
-    val before = remember(visible) { pinned }
-    TvPanel(
-        visible = visible,
-        title = "Moods",
-        subtitle = subtitle,
-        items = (Moods.builtIn + (custom + before + pinned).distinctBy { it.lowercase() }.sortedBy { it.lowercase() })
-            .distinctBy { it.lowercase() }
-            .map { mood ->
-                TvPanelItem(
-                    key = mood.lowercase(),
-                    title = moodLabel(mood),
-                    checked = pinned.any { it.equals(mood, ignoreCase = true) },
-                    closes = false,
-                ) { onToggle(mood) }
-            },
-        onDismiss = onDismiss,
-    )
 }
