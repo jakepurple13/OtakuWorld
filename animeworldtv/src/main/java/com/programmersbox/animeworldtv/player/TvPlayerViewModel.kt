@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.player
 
+import android.app.ActivityManager
 import android.content.Context
 import androidx.annotation.OptIn
 import androidx.compose.runtime.getValue
@@ -170,12 +171,14 @@ class TvPlayerViewModel(
     /** The effects failed, and the episode goes on without them. */
     val upscalingFailures: Flow<Unit> = _upscalingFailures.receiveAsFlow()
 
-    /** What plays. Null until it does. */
-    private var source: MediaSource? = null
+    /** The setting when this began to play. Null until then. */
+    private var ignoreSsl: Boolean? = null
+    private var isClosed = false
 
     // What the last player knew about the video. The one that takes its place doesn't at first.
     private var lastDurationMs = C.TIME_UNSET
     private var wasLive = false
+    private var wasSeekable = false
 
     /** Whether the position to start at is known to be before the end. */
     private var isInside = start?.positionMs == null
@@ -215,7 +218,7 @@ class TvPlayerViewModel(
             // Doesn't come again for the same mode, so one that failed stays off
             videoPlayerUpscaling.asFlow().distinctUntilChanged().collectLatest { stored ->
                 val mode = stored.playable()
-                if (source == null) start(ignoreSsl, mode) else show(mode)
+                if (this@TvPlayerViewModel.ignoreSsl == null) start(ignoreSsl, mode) else show(mode)
             }
         }
         while (true) {
@@ -247,8 +250,7 @@ class TvPlayerViewModel(
     }
 
     private fun start(ignoreSsl: Boolean, mode: Upscaling) {
-        if (ignoreSsl) CertificateChecks.keep() else CertificateChecks.restore()
-        source = session.mediaSource(ignoreSsl)
+        this.ignoreSsl = ignoreSsl
         val player = newPlayer(mode)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .apply {
@@ -277,7 +279,7 @@ class TvPlayerViewModel(
 
     @OptIn(UnstableApi::class)
     private fun load(player: ExoPlayer, positionMs: Long, playWhenReady: Boolean, prepare: Boolean) {
-        player.setMediaSource(source ?: return)
+        player.setMediaSource(newSource())
         // Without a position a live stream starts at what is on now
         if (positionMs > 0) player.seekTo(positionMs)
         stayInside(player)
@@ -287,9 +289,23 @@ class TvPlayerViewModel(
         if (prepare) player.prepare()
     }
 
-    /** That of the display. A 4K TV often draws its UI at 1080p, so a view would say less. */
+    /** One for each player. The thread of a player that is slow to release may still have the last one. */
+    private fun newSource(): MediaSource {
+        val ignoreSsl = ignoreSsl == true
+        if (ignoreSsl) CertificateChecks.keep() else CertificateChecks.restore()
+        return session.mediaSource(ignoreSsl)
+    }
+
+    /**
+     * That of the display. A 4K TV often draws its UI at 1080p, so a view would say less. The pictures of 4K need more
+     * memory than a TV with little of it can spare.
+     */
     @OptIn(UnstableApi::class)
-    private fun screenSize(): IntSize = Util.getCurrentDisplayModeSize(context).let { IntSize(it.x, it.y) }
+    private fun screenSize(): IntSize {
+        val size = Util.getCurrentDisplayModeSize(context)
+        val hasLittleMemory = context.getSystemService(ActivityManager::class.java).isLowRamDevice
+        return if (hasLittleMemory) IntSize(size.x.coerceAtMost(1920), size.y.coerceAtMost(1080)) else IntSize(size.x, size.y)
+    }
 
     /** This mode, or what the TV can do instead. Off doesn't wait for the answer. */
     private suspend fun Upscaling.playable() = if (this == Upscaling.Off) this else effective(findUpscalingSupport())
@@ -307,6 +323,8 @@ class TvPlayerViewModel(
     private fun show(mode: Upscaling) {
         val player = session.player ?: return
         if (mode == upscaling) return
+        // The phone keeps the effects until the next episode. A TV has less power to spare for nothing.
+        if (mode == Upscaling.Off && hasEffects) return replacePlayer(mode)
         when (upscalingSwitch(hasEffects, mode, upscalingSupport ?: UpscalingSupport.None, isHdr)) {
             UpscalingSwitch.Live -> effects?.apply(player, mode, screenSize(), hdr = false)
             UpscalingSwitch.Rebuild -> replacePlayer(mode)
@@ -321,22 +339,30 @@ class TvPlayerViewModel(
         pendingJump.finish(old)
         lastDurationMs = old.knownDuration()
         wasLive = old.isLive()
+        wasSeekable = old.canSeek()
         val position = old.currentPosition
         val playWhenReady = old.playWhenReady
         val wasLoaded = old.playbackState != Player.STATE_IDLE || old.playerError != null
         val tracks = old.trackSelectionParameters
         val speed = old.playbackParameters
+        // As a pause would. The page can close before the next player is there.
+        savePosition(old)
         old.removeListener(listener)
-        // First, because a TV may have only one decoder
+        // First, because it tells its listeners when it is too slow to release. That is no error of this episode anymore.
+        session.player = null
+        // Before the next one is built, because a TV may have only one decoder
         old.release()
+        if (isClosed) return
         val player = newPlayer(mode)
         player.trackSelectionParameters = tracks
         player.playbackParameters = speed
         load(player, position, playWhenReady, prepare = wasLoaded)
     }
 
-    private fun Player.knownDuration() = duration.takeIf { it > 0 } ?: lastDurationMs
-    private fun Player.isLive() = isCurrentMediaItemLive || (duration <= 0 && wasLive)
+    /** The length, also while a new player goes on with the video and doesn't know it yet. 0 or less means unknown. */
+    internal fun Player.knownDuration() = duration.takeIf { it > 0 } ?: lastDurationMs
+    internal fun Player.isLive() = isCurrentMediaItemLive || (duration <= 0 && wasLive)
+    internal fun Player.canSeek() = isCurrentMediaItemSeekable || (duration <= 0 && wasSeekable)
 
     /** A phone can ask for any position. Past the end the page would close at once. */
     private fun stayInside(player: Player) {
@@ -393,6 +419,7 @@ class TvPlayerViewModel(
     }
 
     private fun release() {
+        isClosed = true
         playing.cancel()
         remote.detach(this)
         val player = session.player ?: return
@@ -434,6 +461,8 @@ internal fun StorageHolder.clear() {
     start = null
 }
 
+private const val RELEASE_MILLIS = 1_500L
+
 /** The phone's player. It has the [renderers] only for video effects. */
 @OptIn(UnstableApi::class)
 internal fun buildExoPlayer(context: Context, renderers: RenderersFactory?): ExoPlayer = ExoPlayer.Builder(context)
@@ -446,6 +475,9 @@ internal fun buildExoPlayer(context: Context, renderers: RenderersFactory?): Exo
             .build(),
         /* handleAudioFocus = */ true,
     )
+    // Upscaling can need more than the usual 500 ms, and its decoder should be free before the next player wants one. The
+    // main thread waits for it, but far less than Android allows.
+    .setReleaseTimeoutMs(RELEASE_MILLIS)
     .build()
 
 /**

@@ -97,7 +97,13 @@ internal class PlayerUiState(
         }
         player?.addListener(listener)
         update()
-        return { player?.removeListener(listener) }
+        // Of the player that this one took the place of
+        if (player != null && pending.targetMs != null) settle(player)
+        return {
+            player?.removeListener(listener)
+            // Its jump would take the target of the next player. One that still waits is left to that.
+            settling?.cancel()
+        }
     }
 
     private fun update() {
@@ -156,6 +162,10 @@ internal class PlayerUiState(
         val isEnd = player.duration > 0 && targetMs >= player.duration - END_MARGIN_MS
         if (settling?.isActive == true || isEnd) pending.targetMs = targetMs else player.seekTo(targetMs)
         positionMs = targetMs
+        settle(player)
+    }
+
+    private fun settle(player: Player) {
         settling?.cancel()
         settling = scope.launch {
             delay(SETTLE_MILLIS)

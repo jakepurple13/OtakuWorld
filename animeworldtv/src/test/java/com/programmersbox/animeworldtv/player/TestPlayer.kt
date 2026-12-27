@@ -63,6 +63,9 @@ class TestPlayer(
     val seeks = mutableListOf<Long>()
     var onRelease: () -> Unit = {}
 
+    /** Its playback thread hangs, so releasing it ends in an error, as in a real player. */
+    var isSlowToRelease = false
+
     /** What it was given to play. */
     var source: MediaSource? = null
 
@@ -220,6 +223,10 @@ class TestPlayer(
                 "setMediaSource" -> {
                     source = args[0] as MediaSource
                     calls.add("source").let { }
+                }
+                "release" -> {
+                    if (isSlowToRelease) fail(PlaybackException("Player release timed out.", null, PlaybackException.ERROR_CODE_TIMEOUT))
+                    release()
                 }
                 "setVideoEffects" -> {
                     if (args[0] === VideoFrameProcessor.REDRAW) {

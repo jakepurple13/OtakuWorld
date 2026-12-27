@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.player
 
+import android.app.ActivityManager
 import android.app.Application
 import android.app.UiModeManager
 import android.content.res.Configuration
@@ -8,17 +9,27 @@ import android.view.SurfaceHolder
 import android.view.SurfaceView
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.KeyInjectionScope
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performKeyInput
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
@@ -26,6 +37,7 @@ import androidx.media3.common.Effect
 import androidx.media3.common.Format
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
+import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.common.VideoFrameProcessingException
 import androidx.media3.common.VideoSize
@@ -35,6 +47,8 @@ import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.hold
+import com.programmersbox.anime.shared.link.Control
+import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
@@ -61,11 +75,14 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -118,6 +135,7 @@ class UpscalingTest {
     private val renderers = mutableListOf<RenderersFactory?>()
     private val rows = CopyOnWriteArrayList<ContinueWatching>()
     private lateinit var viewModel: TvPlayerViewModel
+    private val remote by lazy { PlayerRemote(compose.activity.applicationContext) }
 
     private val sdr = video(null)
     private val subtitles = listOf("English", "Signs").map {
@@ -152,7 +170,7 @@ class UpscalingTest {
                         viewModel = viewModel {
                             TvPlayerViewModel(
                                 screen, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context),
-                                testFavorites(context), testContinueWatchingLog(context, rows::add), PlayerRemote(context), probe,
+                                testFavorites(context), testContinueWatchingLog(context, rows::add), remote, probe,
                             ) {
                                 renderers += it
                                 build(players.size).also(players::add).asExoPlayer()
@@ -348,7 +366,7 @@ class UpscalingTest {
         assertEquals("release", first.calls.last())
         val second = players[1]
         assertNotNull(renderers[1])
-        assertSame(first.source, second.source)
+        assertSameStream(first, second)
         assertEquals(90_000L, second.positionMs)
         assertEquals(false, second.playWhenReady)
         assertEquals(1.5f, second.playbackParameters.speed)
@@ -358,20 +376,166 @@ class UpscalingTest {
         option("FSR").assertIsSelected()
         assertEquals(Upscaling.Fsr, stored())
 
-        // From here on nothing is built again
-        val effects = shownEffects()
-        val seeks = second.seeks.toList()
+        // Between two modes nothing is built again
         choose("Anime4K")
         compose.runUntil { viewModel.upscaling == Upscaling.Anime4k }
         assertEquals("redraw", second.calls.last())
+        assertEquals(2, players.size)
+
+        // Off is a normal player again
+        second.positionMs = 95_000
         compose.press(Key.DirectionUp, times = 2)
         choose("Off")
-        compose.runUntil { stored() == Upscaling.Off && viewModel.upscaling == Upscaling.Off }
-        assertSame(effects, shownEffects())
-        assertEquals(seeks, second.seeks)
-        assertEquals(2, players.size)
+        compose.runUntil { players.size == 3 }
+        val third = players[2]
+        assertNull(renderers[2])
+        assertNull(third.effects)
+        assertEquals("release", second.calls.last())
+        assertSameStream(second, third)
+        assertEquals(95_000L, third.positionMs)
+        assertEquals(false, third.playWhenReady)
+        assertEquals(1.5f, third.playbackParameters.speed)
+        assertEquals(listOf("Signs"), viewModel.session.textTracks.filter { it.selected }.map { it.label })
+        assertEquals(Upscaling.Off to Upscaling.Off, stored() to viewModel.upscaling)
         compose.pressBack()
         assertFocused("Upscaling")
+    }
+
+    /** Not the same source: the thread of the old player may still have it. */
+    private fun assertSameStream(old: TestPlayer, new: TestPlayer) {
+        assertNotSame(old.source, new.source)
+        assertEquals(old.source!!.mediaItem.localConfiguration!!.uri, new.source!!.mediaItem.localConfiguration!!.uri)
+    }
+
+    // ExoPlayer tells its listeners about that before release() returns
+    @Test
+    fun an_old_player_that_is_slow_to_release_doesnt_end_the_episode() {
+        answer.complete(UpscalingSupport.Full)
+        play()
+        awaitPlayer()
+        players[0].positionMs = 90_000
+        players[0].isSlowToRelease = true
+        store(Upscaling.Fsr)
+        compose.runUntil { players.size == 2 }
+        compose.waitForIdle()
+
+        assertEquals(2, actions.backStack.size)
+        assertEquals(emptyList<String>(), banners())
+        assertEquals(90_000L to true, players[1].positionMs to players[1].isPlaying)
+        assertEquals(2, players.size)
+    }
+
+    @Test
+    fun effects_that_fail_and_are_slow_to_release() {
+        answer.complete(UpscalingSupport.Full)
+        store(Upscaling.Fsr)
+        play()
+        awaitPlayer()
+        players[0].isSlowToRelease = true
+        compose.runOnIdle { players[0].fail(gpuError()) }
+        compose.runUntil { players.size == 2 }
+        compose.waitForIdle()
+        assertEquals(2, actions.backStack.size)
+        assertEquals(listOf("Upscaling is off for this episode"), banners())
+        assertEquals(true, players[1].isPlaying)
+    }
+
+    @Test
+    fun a_page_that_closes_meanwhile_gets_no_new_player() {
+        answer.complete(UpscalingSupport.Full)
+        play()
+        awaitPlayer()
+        players[0].positionMs = 90_000
+        players[0].onRelease = { viewModel.close() }
+        store(Upscaling.Fsr)
+        compose.runUntil { "release" in players[0].calls }
+        compose.waitForIdle()
+        assertEquals(1, players.size)
+        assertNull(viewModel.session.player)
+        assertEquals(90_000L, compose.activity.streamPositions().getLong("https://hoshi.example/lantern/1", -1))
+    }
+
+    @Test
+    fun a_change_while_another_episode_is_on_its_way() {
+        answer.complete(UpscalingSupport.Full)
+        // As a real one, which is idle until it is prepared
+        play { TestPlayer(groups = listOf(sdr)).apply { if (it == 1) changeTo(Player.STATE_IDLE) } }
+        awaitPlayer()
+        players[0].positionMs = 90_000
+        compose.runOnUiThread { viewModel.prepareToSwitch() }
+        store(Upscaling.Fsr)
+        compose.runUntil { players.size == 2 }
+        compose.waitForIdle()
+        // It takes no decoder from the next one
+        assertEquals(false, "prepare" in players[1].calls)
+        assertEquals(false, players[1].playWhenReady)
+
+        // The next one doesn't come
+        compose.runOnUiThread { viewModel.stay() }
+        compose.press(Key.MediaPlay)
+        assertEquals(1, players[1].calls.count { it == "prepare" })
+        assertEquals(90_000L to true, players[1].positionMs to players[1].isPlaying)
+    }
+
+    @Test
+    fun jumps_of_a_held_key_go_on_in_the_new_player() {
+        answer.complete(UpscalingSupport.Full)
+        play()
+        awaitPlayer()
+        players[0].positionMs = 90_000
+        fun input(block: KeyInjectionScope.() -> Unit) = compose.onNode(isRoot()).performKeyInput(block)
+        input {
+            keyDown(Key.MediaFastForward)
+            advanceEventTime(1_000)
+        }
+        store(Upscaling.Fsr)
+        compose.runUntil { players.size == 2 }
+        val before = players[1].positionMs
+        input { advanceEventTime(600) }
+        val target = viewModel.pendingJump.targetMs!!
+        assertTrue("$before $target", target > before)
+        input { keyUp(Key.MediaFastForward) }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertNull(viewModel.pendingJump.targetMs)
+        assertEquals(target, players[1].positionMs)
+    }
+
+    // A jump of the time between the change and the next frame, when the page still has the old player
+    @Test
+    fun a_jump_that_waits_goes_to_the_next_player() {
+        val pending = PendingJump().apply { targetMs = 120_000 }
+        val old = TestPlayer()
+        val new = TestPlayer()
+        compose.setContent {
+            val scope = rememberCoroutineScope()
+            var player by remember { mutableStateOf(old) }
+            val state = remember(player) { PlayerUiState(player, pending, HeldKey(), scope) }
+            DisposableEffect(state) { onDispose(state.observe()) }
+            LaunchedEffect(Unit) { player = new }
+        }
+        compose.mainClock.advanceTimeBy(1_000)
+        compose.waitForIdle()
+        assertNull(pending.targetMs)
+        assertEquals(120_000L, new.positionMs)
+    }
+
+    @Test
+    fun a_phone_still_knows_the_length_and_can_seek() {
+        answer.complete(UpscalingSupport.Full)
+        play {
+            if (it == 0) TestPlayer(durationMs = 600_000, groups = listOf(sdr))
+            else TestPlayer(durationMs = C.TIME_UNSET, seekable = false, groups = listOf(sdr))
+        }
+        awaitPlayer()
+        store(Upscaling.Fsr)
+        compose.runUntil { players.size == 2 }
+        val state = compose.runOnUiThread { runBlocking { remote.state.first() } }!!
+        assertEquals(600_000L, state.durationMs)
+        compose.runOnUiThread { remote.control(Control(LinkAction.SeekTo, 700_000, null, null)) }
+        assertEquals(600_000L, players[1].positionMs)
+        compose.runOnUiThread { remote.control(Control(LinkAction.SeekTo, 120_000, null, null)) }
+        assertEquals(120_000L, players[1].positionMs)
     }
 
     @Test
@@ -422,7 +586,7 @@ class UpscalingTest {
         assertEquals(2, players.size)
         assertNull(renderers[1])
         assertNull(shownEffects())
-        assertSame(players[0].source, players[1].source)
+        assertSameStream(players[0], players[1])
         assertEquals(emptyList<String>(), banners())
 
         openPicture()
@@ -431,6 +595,11 @@ class UpscalingTest {
         compose.runUntil { viewModel.upscaling == Upscaling.Anime4k }
         assertEquals(2, players.size)
     }
+
+    private fun gpuError() = ExoPlaybackException.createForRenderer(
+        VideoFrameProcessingException("gl"), "MediaCodecVideoRenderer", 0, null, C.FORMAT_HANDLED, null, false,
+        PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
+    )
 
     private fun breaks(error: PlaybackException) {
         answer.complete(UpscalingSupport.Full)
@@ -453,12 +622,7 @@ class UpscalingTest {
 
     @Test
     fun a_gpu_that_says_yes_and_then_fails() {
-        breaks(
-            ExoPlaybackException.createForRenderer(
-                VideoFrameProcessingException("gl"), "MediaCodecVideoRenderer", 0, null, C.FORMAT_HANDLED, null, false,
-                PlaybackException.ERROR_CODE_VIDEO_FRAME_PROCESSING_FAILED,
-            )
-        )
+        breaks(gpuError())
 
         // The same mode can be tried again
         openPicture()
@@ -495,9 +659,8 @@ class UpscalingTest {
 
     // region Its size
 
-    // Android draws the UI of many 4K TVs at 1080p
-    @Test
-    fun the_size_is_that_of_the_screen_and_not_of_the_ui() {
+    /** The size that the effects are made for on a 4K TV. */
+    private fun targetOn4k(): Pair<Int, Int> {
         shadowOf(compose.activity.getSystemService(UiModeManager::class.java)).setCurrentModeType(Configuration.UI_MODE_TYPE_TELEVISION)
         ShadowSystemProperties.override("vendor.display-size", "3840x2160")
         answer.complete(UpscalingSupport.Full)
@@ -505,10 +668,17 @@ class UpscalingTest {
         play()
         awaitPlayer()
         val effect = shownEffects()!!.single()
-        assertEquals(
-            3840 to 2160,
-            ReflectionHelpers.getField<Int>(effect, "screenW") to ReflectionHelpers.getField<Int>(effect, "screenH"),
-        )
+        return ReflectionHelpers.getField<Int>(effect, "screenW") to ReflectionHelpers.getField<Int>(effect, "screenH")
+    }
+
+    // Android draws the UI of many 4K TVs at 1080p
+    @Test
+    fun the_size_is_that_of_the_screen_and_not_of_the_ui() = assertEquals(3840 to 2160, targetOn4k())
+
+    @Test
+    fun a_tv_with_little_memory_makes_no_4k() {
+        shadowOf(compose.activity.getSystemService(ActivityManager::class.java)).setIsLowRamDevice(true)
+        assertEquals(1920 to 1080, targetOn4k())
     }
 
     // Media3 would shrink it to the surface, or put bars around it when the picture is stretched

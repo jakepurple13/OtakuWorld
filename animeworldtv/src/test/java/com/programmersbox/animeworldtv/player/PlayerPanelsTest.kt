@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.player
 
 import android.app.Application
+import android.view.KeyEvent
 import android.view.SurfaceView
 import android.view.View
 import android.view.ViewGroup
@@ -413,6 +414,79 @@ class PlayerPanelsTest {
         assertEquals(false, player.playWhenReady)
         compose.pressBack()
         assertEquals(true, player.isPlaying)
+    }
+
+    private fun assertStylesClosed() {
+        compose.onNodeWithContentDescription("Preview").assertDoesNotExist()
+        assertFocusedRow("Font, color and edge")
+    }
+
+    // It would be heard behind the page
+    @Test
+    fun a_phone_that_plays_closes_the_page_of_the_styles() {
+        start(text("English"))
+        openStyles()
+        compose.runOnUiThread { viewModel.session.player!!.play() }
+        compose.waitForIdle()
+        assertStylesClosed()
+        assertEquals(true, player.isPlaying)
+
+        // Back closes the panel then, and the last command counts
+        compose.runOnUiThread { viewModel.session.player!!.pause() }
+        compose.pressBack()
+        button("Subtitles").assertIsFocused()
+        assertEquals(false, player.isPlaying)
+    }
+
+    @Test
+    fun media_keys_that_play_close_the_page_of_the_styles() {
+        start(text("English"))
+        openSubtitles()
+        choose("Font, color and edge")
+        listOf(Key.MediaPlay, Key.MediaPlayPause).forEach { key ->
+            assertFocusedRow("Size", "100%")
+            // Also from a panel of that page
+            compose.press(Key.DirectionDown)
+            compose.press(Key.DirectionCenter)
+            compose.press(key)
+            assertStylesClosed()
+            assertEquals(true, player.isPlaying)
+            compose.press(Key.DirectionCenter)
+        }
+    }
+
+    @Test
+    fun the_pause_key_on_the_page_of_the_styles_counts() {
+        start(text("English"))
+        openStyles()
+        compose.press(Key.MediaPause)
+        assertFocusedRow("Size", "100%")
+        compose.pressBack()
+        assertStylesClosed()
+        assertEquals(false, player.playWhenReady)
+    }
+
+    // Android gives a key that nobody took to the last app that played something
+    @Test
+    fun no_media_key_leaves_the_page_of_the_styles() {
+        start(text("English"))
+        openStyles()
+        listOf(
+            KeyEvent.KEYCODE_MEDIA_NEXT, KeyEvent.KEYCODE_MEDIA_PREVIOUS, KeyEvent.KEYCODE_MEDIA_REWIND,
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD, KeyEvent.KEYCODE_MEDIA_PAUSE,
+        ).forEach { code ->
+            listOf(KeyEvent.ACTION_DOWN, KeyEvent.ACTION_UP).forEach { action ->
+                assertEquals("$code $action", true, compose.runOnUiThread { compose.activity.dispatchKeyEvent(KeyEvent(action, code)) })
+            }
+        }
+        compose.waitForIdle()
+        assertFocusedRow("Size", "100%")
+        assertEquals(emptyList<Long>(), player.seeks)
+        assertEquals(0, loads.size)
+
+        val pages = actions.backStack.size
+        compose.press(Key.MediaStop)
+        assertEquals(pages - 1, actions.backStack.size)
     }
 
     @Test

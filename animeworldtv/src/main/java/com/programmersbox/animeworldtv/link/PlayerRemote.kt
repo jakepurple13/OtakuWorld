@@ -110,7 +110,7 @@ class PlayerRemote(context: Context) {
         val player = viewModel.session.player
         when (message.action) {
             LinkAction.TogglePlay -> Util.handlePlayPauseButtonAction(player)
-            LinkAction.SeekTo -> if (player != null) seek(viewModel, player, message.positionMs ?: return)
+            LinkAction.SeekTo -> if (player != null) viewModel.seek(player, message.positionMs ?: return)
             LinkAction.SelectTrack -> {
                 val id = message.trackId
                 val option = id?.let { viewModel.session.textTracks.getOrNull(it.toIntOrNull() ?: return) ?: return }
@@ -124,12 +124,12 @@ class PlayerRemote(context: Context) {
 
     private fun Long.toIntOrNull() = takeIf { it in 0..Int.MAX_VALUE }?.toInt()
 
-    private fun seek(viewModel: TvPlayerViewModel, player: Player, positionMs: Long) {
+    private fun TvPlayerViewModel.seek(player: Player, positionMs: Long) {
         // Without a length there is no telling whether it is inside the video
-        if (!player.isCurrentMediaItemSeekable || player.duration <= 0) return
+        if (!player.canSeek() || player.knownDuration() <= 0) return
         // A jump of the remote that still waits would undo this one
-        viewModel.pendingJump.targetMs = null
-        player.seekTo(positionMs.coerceIn(0, player.duration))
+        pendingJump.targetMs = null
+        player.seekTo(positionMs.coerceIn(0, player.knownDuration()))
     }
 
     private fun setVolume(volume: Float) {
@@ -173,7 +173,7 @@ class PlayerRemote(context: Context) {
             episodeName = episodeName.takeUnless { isPrivate },
             posterUrl = posterUrl.takeUnless { isPrivate },
             positionMs = player?.currentPosition?.coerceAtLeast(0) ?: 0,
-            durationMs = player?.takeUnless { it.isCurrentMediaItemLive }?.duration?.coerceAtLeast(0) ?: 0,
+            durationMs = player?.takeUnless { it.isLive() }?.knownDuration()?.coerceAtLeast(0) ?: 0,
             playing = player?.isPlaying == true,
             tracks = tracks.mapIndexedNotNull { index, option ->
                 val format = option.group.getTrackFormat(0)

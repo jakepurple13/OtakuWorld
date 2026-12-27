@@ -56,6 +56,7 @@ import androidx.lifecycle.viewModelScope
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.ui.compose.ContentFrame
 import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.tv.material3.Icon
@@ -214,6 +215,39 @@ fun PlayerScreen(
         onDispose { player?.removeListener(listener) }
     }
 
+    if (stylesOpen) DisposableEffect(player) {
+        // Whatever makes it play, such as a phone: it would be heard behind the page
+        val listener = object : Player.Listener {
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (playWhenReady) stylesOpen = false
+            }
+        }
+        player?.addListener(listener)
+        if (player?.playWhenReady == true) stylesOpen = false
+        onDispose { player?.removeListener(listener) }
+    }
+
+    /** The media keys while the styles are open. All of them, because Android gives one that nobody took to another app. */
+    fun onKeyOverStyles(event: KeyEvent): Boolean {
+        val action = playerAction(event.key, barsVisible = true)
+        if (action == null || event.key == Key.Back) return false
+        if (event.type == KeyEventType.KeyUp) heldKey.release(event.key)
+        if (event.type != KeyEventType.KeyDown || event.nativeKeyEvent.repeatCount > 0) return true
+        when (action) {
+            PlayerAction.Play, PlayerAction.TogglePause -> {
+                // The page is closed before the key is up, which then arrives in the player
+                heldKey.press(event.key, action, repeated = false)
+                Util.handlePlayButtonAction(viewModel.session.player)
+            }
+
+            PlayerAction.Pause -> playsAfterStyles = false
+            PlayerAction.Leave -> leave()
+            // Nobody sees where a jump goes
+            else -> Unit
+        }
+        return true
+    }
+
     PlayerContent(
         player = player,
         pendingJump = viewModel.pendingJump,
@@ -260,7 +294,9 @@ fun PlayerScreen(
             stylesOpen = false
             if (playsAfterStyles) viewModel.session.player?.play()
         },
-    ) { SubtitleStylePage(viewModel.session.subtitleSettings) }
+    ) {
+        Box(Modifier.onPreviewKeyEvent(::onKeyOverStyles)) { SubtitleStylePage(viewModel.session.subtitleSettings) }
+    }
 }
 
 /** Until this the [loader] waits for the player, and ignores every other episode. */
