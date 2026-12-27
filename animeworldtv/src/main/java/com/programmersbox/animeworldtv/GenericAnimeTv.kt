@@ -57,6 +57,8 @@ import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.setup.SyncSignIn
 import com.programmersbox.animeworldtv.setup.ViewModelInstaller
+import com.programmersbox.animeworldtv.setup.credentialManager
+import com.programmersbox.animeworldtv.setup.installQueue
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
@@ -88,6 +90,7 @@ import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
+import com.programmersbox.supabaseintegration.credentials.AndroidCredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
 import com.programmersbox.supabaseintegration.sync.SyncEngine
 import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
@@ -157,6 +160,7 @@ val tvAppModule = module {
         ViewModelInstaller(
             newViewModel = { get<ExtensionListViewModel>() },
             downloads = get(),
+            queue = installQueue(get()),
             reload = { withContext(Dispatchers.IO) { get<SourceLoader>().blockingLoad() } },
             isPackage = { runCatching { packages.getPackageInfo(it, 0) }.isSuccess },
             canInstall = packages::canRequestPackageInstalls,
@@ -164,7 +168,10 @@ val tvAppModule = module {
         )
     }
     single { ExtensionSetup(get()) }
-    single { SetupReceiver(get(), get(), get(), get<SyncSignIn>()::signIn, File(get<Context>().cacheDir, "setup")) }
+    single {
+        val sync = get<SyncSignIn>()
+        SetupReceiver(get(), get(), get(), sync::signIn, sync::withoutSending, sync::catchUp, File(get<Context>().cacheDir, "setup"))
+    }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
@@ -178,6 +185,7 @@ val tvAppModule = module {
 /** In place of what the phone uses, so this has to come after the shared modules. */
 val tvSyncModule = module {
     single<CredentialSignIn> { NoCredentialSignIn }
+    single { credentialManager { AndroidCredentialManager(get()) } }
     single {
         // Doesn't log the rows, which are titles
         val engine = SyncEngineImpl(get(), get(), get(), get(), get(), getAll(), logChanges = false)

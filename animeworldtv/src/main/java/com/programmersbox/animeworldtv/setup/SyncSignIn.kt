@@ -17,11 +17,13 @@ import io.github.jan.supabase.auth.providers.builtin.Email
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserSession
 import io.github.jan.supabase.exceptions.RestException
+import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -31,16 +33,39 @@ import kotlin.time.Duration.Companion.seconds
 private const val TAG = "SyncSignIn"
 
 internal const val WRONG_PASSWORD = "Wrong email or password"
-private const val OTHER_ACCOUNT = "This TV is signed in to another sync account. Nothing was changed."
+private const val OTHER_ACCOUNT = "This TV is signed in to another sync account and keeps it."
 private const val NO_CONNECTION = "Couldn't reach your sync project. Check the TV's internet and try again."
+private const val NOT_KEPT = "This TV can't keep a sign in safely, so it can't sync."
 private const val NOT_USABLE = "The address or key of your sync project can't be used on the TV."
 private const val NOT_ACCEPTED = "Your sync project didn't accept the TV. Check its address and key on the phone."
 private const val TOO_OFTEN = "Your sync project had too many tries. Wait a while and try again."
-private const val NOT_SYNCED = "The TV is signed in, but couldn't sync yet. It tries again by itself."
+private const val NOT_CONFIRMED = "The email address of this account isn't confirmed yet. Look for the message from your sync project."
+private const val CAPTCHA = "Your sync project asks for a captcha, which a TV can't show."
+private const val NOT_SYNCED = "The TV is signed in, but couldn't sync yet. It tries again, at the latest when the app starts again."
+private const val WRONG_TABLES = "The TV is signed in, but can't use the tables of your sync project. Check them on the phone."
 
 private const val MAX_TEXT = 2_000
 private val SIGN_IN_TIME = 30.seconds
 private val SYNC_TIME = 5.minutes
+
+/**
+ * [NoKeyStore] if the real one can't be made, because the key store of this TV can't be read. Nearly everything in the app
+ * needs one, and must work without the sync too.
+ */
+internal fun credentialManager(create: () -> CredentialManager): CredentialManager = try {
+    create()
+} catch (e: Exception) {
+    Log.e(TAG, "No key store: ${e::class.simpleName}")
+    NoKeyStore
+}
+
+/** Nobody is signed in, and nobody can be. */
+internal object NoKeyStore : CredentialManager {
+    override fun hasCredentials() = flowOf(false)
+    override suspend fun getCredentials() = null
+    override suspend fun saveCredentials(credentials: SupabaseCredentials) = error("No key store")
+    override suspend fun clearCredentials() = Unit
+}
 
 /** Nothing but a host, and a path for those who host it themselves. */
 private val PROJECT_URL = Regex("https://[A-Za-z0-9.-]*[A-Za-z0-9](:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*")
@@ -68,14 +93,30 @@ class SyncSignIn(
         } catch (e: Exception) {
             problemOf(e)
         }
-        if (problem != null) return problem
-        return try {
-            withTimeout(SYNC_TIME) { engine.firstSync() }
-            null
-        } catch (e: Exception) {
-            problemOf(e)
-            NOT_SYNCED
+        if (problem != null) {
+            // What was restored has to get along with the account that the TV keeps
+            catchUp()
+            return problem
         }
+        return sync { engine.firstSync() }
+    }
+
+    /** See [PullFirstEngine.withoutSending]. */
+    suspend fun withoutSending(restore: suspend () -> Unit) = engine.withoutSending(restore)
+
+    /** After a restore without a sign in. Does nothing if nobody is signed in. */
+    suspend fun catchUp() {
+        sync { engine.catchUp() }
+    }
+
+    private suspend fun sync(action: suspend () -> Unit): String? = try {
+        withTimeout(SYNC_TIME) { action() }
+        null
+    } catch (e: Exception) {
+        problemOf(e)
+        // It will say the same the next time
+        val isRefused = e is PostgrestRestException && e.statusCode in 400..499 && e.statusCode !in listOf(401, 408, 429)
+        if (isRefused) WRONG_TABLES else NOT_SYNCED
     }
 
     /** Returns what went wrong. Without its message, which can hold what the project answered. */
@@ -86,6 +127,8 @@ class SyncSignIn(
         Log.w(TAG, "Failed: ${e::class.simpleName}")
         return when {
             e is AuthRestException && e.error in listOf("invalid_credentials", "invalid_grant") -> WRONG_PASSWORD
+            e is AuthRestException && e.error == "email_not_confirmed" -> NOT_CONFIRMED
+            e is AuthRestException && e.error == "captcha_failed" -> CAPTCHA
             e is RestException && e.statusCode == 429 -> TOO_OFTEN
             e is RestException && e.statusCode >= 500 -> NO_CONNECTION
             e is IOException || e is TimeoutCancellationException -> NO_CONNECTION
@@ -95,6 +138,7 @@ class SyncSignIn(
 
     private suspend fun open(sync: LinkSync): String? {
         val project = sync.project() ?: return NOT_USABLE
+        if (credentials == NoKeyStore) return NOT_KEPT
         val before = credentials.getCredentials()
         // The saved ones have no client yet if the app has just started
         val old = before?.let { withTimeout(SIGN_IN_TIME) { clients.clientState.first { it != null } } }

@@ -24,9 +24,12 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -90,6 +93,8 @@ class SetupState(
  * the connection once the phone has sent everything. Listens from the start.
  *
  * @param signIn null, or what went wrong. [WRONG_PASSWORD] asks the phone for another one.
+ * @param withoutSending runs what writes older rows, and keeps the sync from sending them before it has read the account
+ * @param catchUp syncs what was restored if the TV is signed in, for a setup that doesn't get to [signIn]
  * @param folder its own, for the backup until it is restored
  * @param patience how long the phone may send nothing
  * @param settle how long its last messages may take from the server to here after it has left
@@ -101,6 +106,8 @@ class SetupReceiver(
     private val restore: SetupRestore,
     private val extensions: ExtensionSetup,
     private val signIn: suspend (LinkSync) -> String?,
+    private val withoutSending: suspend (suspend () -> Unit) -> Unit,
+    private val catchUp: suspend () -> Unit,
     private val folder: File,
     private val freeBytes: () -> Long = { folder.usableSpace },
     private val patience: Duration = 60.seconds,
@@ -129,6 +136,9 @@ class SetupReceiver(
     /** While the phone is asked for another password. Null in it: the user skips that. */
     @Volatile
     private var password: CompletableDeferred<String?>? = null
+
+    @Volatile
+    private var isSyncSkipped = false
 
     private val _state = MutableStateFlow<SetupState?>(null)
 
@@ -195,6 +205,7 @@ class SetupReceiver(
         // It starts over
         drop()
         extensions.forget()
+        isSyncSkipped = false
         val offer = sent.copy(extensions = sent.extensions.usable(), sync = null)
         _state.value = SetupState(phoneId, offer.id, stepsOf(offer, sent.sync), offer.extensions)
         when {
@@ -293,7 +304,8 @@ class SetupReceiver(
 
     private suspend fun restore(offer: SetupOffer, sync: LinkSync?) {
         step(SetupKind.Backup) {
-            val failed = restore.backup(file, offer.backupKeys)
+            var failed = emptyList<String>()
+            withoutSending { failed = restore.backup(file, offer.backupKeys) }
             it.copy(
                 status = if (failed.isEmpty()) SetupStatus.Done else SetupStatus.Failed,
                 detail = if (failed.isEmpty()) null else "Couldn't restore: ${failed.joinToString()}",
@@ -309,7 +321,7 @@ class SetupReceiver(
             val isAsked = CompletableDeferred<Unit>()
             launch {
                 try {
-                    if (sync != null) step(SetupKind.Sync) { signInStep(it, sync, isAsked) }
+                    if (sync != null) step(SetupKind.Sync) { signInStep(it, sync, isAsked) } else catchUp()
                 } finally {
                     isAsked.complete(Unit)
                 }
@@ -321,11 +333,17 @@ class SetupReceiver(
     /** @param isAsked complete when it waits for the user */
     private suspend fun signInStep(step: SetupStep, sent: LinkSync, isAsked: CompletableDeferred<Unit>): SetupStep {
         var sync = sent
+        if (isSyncSkipped) {
+            catchUp()
+            return step.copy(detail = SKIPPED)
+        }
         for (attempt in 1..MAX_SIGN_INS) {
             val problem = signIn(sync) ?: return step.copy(status = SetupStatus.Done)
             if (problem != WRONG_PASSWORD || attempt == MAX_SIGN_INS) return step.copy(status = SetupStatus.Failed, detail = problem)
             val next = CompletableDeferred<String?>()
             password = next
+            // While it was signing in, which goes on until its end
+            if (isSyncSkipped) return step.copy(detail = SKIPPED)
             show(step.copy(status = SetupStatus.NeedsYou, detail = problem))
             isAsked.complete(Unit)
             val typed = try {
@@ -341,7 +359,7 @@ class SetupReceiver(
 
     /** @param isSignedIn as far as that goes without the user. An install page ends the connection to the phone. */
     private suspend fun extensionStep(step: SetupStep, offer: SetupOffer, isSignedIn: CompletableDeferred<Unit>): SetupStep = coroutineScope {
-        val failedRepos = restore.repos(offer.repos)
+        val failedRepos = unlessSkipped { restore.repos(offer.repos) }.orEmpty()
         _state.update { state -> state?.with(failedRepos = failedRepos) }
         val following = launch {
             extensions.asks.collect { show(step.copy(status = if (it) SetupStatus.NeedsYou else SetupStatus.Running)) }
@@ -352,25 +370,48 @@ class SetupReceiver(
         val rows = extensions.rows.value
         val failed = rows.count { it.status == InstallStatus.Failed || it.status == InstallStatus.Missing }
         val skipped = rows.count { it.status == InstallStatus.Skipped }
+        val isAllSkipped = rows.isEmpty() && extensions.isSkipped.value
         step.copy(
             status = when {
                 failedRepos.isNotEmpty() || failed > 0 -> SetupStatus.Failed
-                skipped > 0 -> SetupStatus.Waiting
+                skipped > 0 || isAllSkipped -> SetupStatus.Waiting
                 else -> SetupStatus.Done
             },
             detail = listOfNotNull(
                 "Couldn't add ${failedRepos.size} of ${offer.repos.size} repos".takeIf { failedRepos.isNotEmpty() },
                 "Couldn't install $failed of ${rows.size} extensions".takeIf { failed > 0 },
                 "Skipped $skipped of ${rows.size} extensions".takeIf { skipped > 0 },
+                SKIPPED.takeIf { isAllSkipped },
             ).joinToString(". ").ifEmpty { null },
         )
     }
 
-    /** The user doesn't want to do what this step waits for. */
+    /** Null if the user doesn't want the extensions. */
+    private suspend fun <T : Any> unlessSkipped(action: suspend () -> T): T? = coroutineScope {
+        val running = async { action() }
+        val skipping = launch {
+            extensions.isSkipped.first { it }
+            running.cancel()
+        }
+        try {
+            running.await()
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            null
+        } finally {
+            skipping.cancel()
+        }
+    }
+
+    /** The user doesn't want this step. At any time, but a sign in that has begun goes on: only no password is asked for. */
     fun skip(kind: SetupKind) {
         when (kind) {
             SetupKind.Extensions -> extensions.skip()
-            SetupKind.Sync -> password?.complete(null)
+            SetupKind.Sync -> {
+                isSyncSkipped = true
+                password?.complete(null)
+            }
+
             SetupKind.Backup, SetupKind.Continue -> Unit
         }
     }

@@ -32,6 +32,7 @@ import com.programmersbox.supabaseintegration.sync.FullSyncHandler
 import com.programmersbox.supabaseintegration.sync.SupabaseAppId
 import com.programmersbox.supabaseintegration.sync.SyncConfigDataStore
 import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
+import com.programmersbox.supabaseintegration.sync.SyncConnectedStatus
 import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
 import com.programmersbox.supabaseintegration.sync.SyncManager
 import com.programmersbox.supabaseintegration.sync.syncprocessor.CustomListInfoSyncProcessor
@@ -43,6 +44,7 @@ import dev.jordond.connectivity.Connectivity
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.annotations.SupabaseInternal
 import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.RefreshFailureCause
 import io.github.jan.supabase.auth.status.SessionStatus
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.MockRequestHandleScope
@@ -56,15 +58,19 @@ import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.boolean
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -94,8 +100,10 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val PROJECT = "https://project.example"
 private const val PASSWORD = "hidden-password"
-private const val OTHER_ACCOUNT = "This TV is signed in to another sync account. Nothing was changed."
+private const val OTHER_ACCOUNT = "This TV is signed in to another sync account and keeps it."
 private const val NO_CONNECTION = "Couldn't reach your sync project. Check the TV's internet and try again."
+private const val NOT_SYNCED =
+    "The TV is signed in, but couldn't sync yet. It tries again, at the latest when the app starts again."
 private const val NOT_USABLE = "The address or key of your sync project can't be used on the TV."
 private const val NOT_ACCEPTED = "Your sync project didn't accept the TV. Check its address and key on the phone."
 
@@ -116,6 +124,10 @@ class SyncSignInTest {
         /** Before a request is answered. */
         var before: suspend (String) -> Unit = {}
         var missing = emptySet<String>()
+        var isOutdated = false
+
+        /** Why it signs in nobody. */
+        var refusal: String? = null
 
         val engine = MockEngine { request ->
             // The app's own sync looks at one row before it does anything
@@ -142,6 +154,7 @@ class SyncSignInTest {
                 val echo = Json.encodeToString(body.toString())
                 return json("""{"code":400,"error_code":"invalid_credentials","msg":$echo}""", HttpStatusCode.BadRequest)
             }
+            refusal?.let { return json("""{"code":400,"error_code":"$it","msg":"no"}""", HttpStatusCode.BadRequest) }
             val email = body.getValue("email").jsonPrimitive.content
             return json(
                 """{"access_token":"access-of-$email","refresh_token":"refresh","expires_in":3600,"token_type":"bearer",
@@ -151,6 +164,7 @@ class SyncSignInTest {
 
         private suspend fun MockRequestHandleScope.table(request: HttpRequestData, table: String): HttpResponseData {
             if (table in missing) return json("""{"code":"PGRST205","message":"no table"}""", HttpStatusCode.NotFound)
+            if (isOutdated) return json("""{"code":"42703","message":"no column"}""", HttpStatusCode.BadRequest)
             val account = request.headers[HttpHeaders.Authorization].orEmpty().substringAfter("access-of-", "")
             fun JsonObject.isMine() = getValue("user_id").jsonPrimitive.content == account
             if (request.method == HttpMethod.Get) {
@@ -170,10 +184,12 @@ class SyncSignInTest {
         fun favorites() = rows["favorite_items"].orEmpty()
             .associate { it.getValue("url").jsonPrimitive.content to it.getValue("num_chapters").jsonPrimitive.long.toInt() }
 
-        fun add(url: String, chapters: Int, updatedAt: Long, account: String = "me@example.com", app: String = "animeworld") {
+        fun add(
+            url: String, chapters: Int, updatedAt: Long, account: String = "me@example.com", app: String = "animeworld", isDeleted: Boolean = false,
+        ) {
             val row = Json.parseToJsonElement(
                 """{"user_id":"$account","app":"$app","url":"$url","title":"Hidden title","description":"","image_url":"","source":"source",
-                    "num_chapters":$chapters,"should_check_for_update":true,"updated_at":$updatedAt}"""
+                    "num_chapters":$chapters,"should_check_for_update":true,"updated_at":$updatedAt,"is_deleted":$isDeleted}"""
             ).jsonObject
             rows.compute("favorite_items") { _, before -> before.orEmpty() + row }
         }
@@ -374,7 +390,7 @@ class SyncSignInTest {
         items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true))
         project.before = { if (it == "GET custom_list_items") throw IOException("offline") }
         val app = App()
-        assertEquals("The TV is signed in, but couldn't sync yet. It tries again by itself.", app.signIn.signIn(sync()))
+        assertEquals(NOT_SYNCED, app.signIn.signIn(sync()))
         assertEquals(-1, firstOf("POST favorite_items"))
         project.before = {}
 
@@ -397,14 +413,142 @@ class SyncSignInTest {
         project.before = {
             if (it == "GET favorite_items") app.clients.clientState.value!!.auth.setSessionStatus(SessionStatus.Initializing)
         }
-        assertEquals("The TV is signed in, but couldn't sync yet. It tries again by itself.", app.signIn.signIn(sync()))
+        assertEquals(NOT_SYNCED, app.signIn.signIn(sync()))
         assertEquals(mapOf("both" to 12), project.favorites())
         assertEquals(-1, firstOf("POST favorite_items"))
     }
 
     // endregion
 
+    // region After the first sync
+
+    /** Another device has watched more since the TV read the account, and deleted something. */
+    private suspend fun App.syncedThenChangedElsewhere() {
+        project.add("both", chapters = 1, updatedAt = 10)
+        project.add("gone", chapters = 1, updatedAt = 10)
+        assertNull(signIn.signIn(sync()))
+        project.rows.clear()
+        project.add("both", chapters = 12, updatedAt = 100)
+        project.add("gone", chapters = 1, updatedAt = 100, isDeleted = true)
+    }
+
+    private suspend fun assertChangesSurvived() {
+        assertEquals(mapOf("both" to 12, "gone" to 1), project.favorites())
+        assertTrue(project.rows.getValue("favorite_items").single { it["url"]!!.jsonPrimitive.content == "gone" }.getValue("is_deleted").jsonPrimitive.boolean)
+        assertEquals(mapOf("both" to 12), favoritesHere())
+    }
+
+    @Test
+    fun older_restored_rows_do_not_replace_newer_ones() = test {
+        val app = App()
+        app.syncedThenChangedElsewhere()
+        app.manager.start()
+        app.manager.syncConnectedStatus.first { it == SyncConnectedStatus.Realtime }
+        val before = project.requests.count { it.startsWith("POST") }
+        app.engine.withoutSending {
+            items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true))
+            items.insertFavorite(favorite("gone", 5, updatedAt = 50, isDirty = true))
+            // The app sends what is new after a second
+            val sent = withTimeoutOrNull(1_500.milliseconds) { while (project.requests.count { it.startsWith("POST") } == before) delay(20.milliseconds) }
+            assertNull(sent)
+        }
+        app.signIn.catchUp()
+        // What the app does by itself a moment later
+        app.engine.pushLocalChanges()
+        assertChangesSurvived()
+    }
+
+    @Test
+    fun an_older_row_that_is_not_marked_is_repaired() = test {
+        val app = App()
+        app.syncedThenChangedElsewhere()
+        app.engine.withoutSending { items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = false)) }
+        app.signIn.catchUp()
+        assertChangesSurvived()
+    }
+
+    @Test
+    fun a_phone_with_another_account_brought_an_older_row() = test {
+        val app = App()
+        app.syncedThenChangedElsewhere()
+        app.engine.withoutSending { items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true)) }
+        assertEquals("This TV is signed in to another sync account and keeps it.", app.signIn.signIn(sync().copy(email = "other@example.com")))
+        assertChangesSurvived()
+    }
+
+    @Test
+    fun nothing_is_sent_during_a_restore() = test {
+        val app = App()
+        app.syncedThenChangedElsewhere()
+        val before = project.requests.count { it.startsWith("POST") }
+        val pushing = app.engine.withoutSending {
+            items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true))
+            val pushing = async { app.engine.pushLocalChanges() }
+            assertNull(withTimeoutOrNull(300.milliseconds) { pushing.join() })
+            assertEquals(before, project.requests.count { it.startsWith("POST") })
+            pushing
+        }
+        pushing.await()
+        assertChangesSurvived()
+    }
+
+    @Test
+    fun a_restore_that_goes_wrong_does_not_stop_the_sync() = test {
+        val app = App()
+        app.syncedThenChangedElsewhere()
+        assertTrue(runCatching { app.engine.withoutSending { throw IOException() } }.isFailure)
+        withTimeoutOrNull(50.milliseconds) { app.engine.withoutSending { awaitCancellation() } }
+        withTimeout(10.seconds) { app.engine.pushLocalChanges() }
+        assertChangesSurvived()
+    }
+
+    @Test
+    fun signed_out_and_in_again() = test {
+        val app = App()
+        app.syncedThenChangedElsewhere()
+        // The account was signed out everywhere
+        app.clients.clientState.value!!.auth.clearSession()
+        assertNull(app.signIn.signIn(sync()))
+        assertChangesSurvived()
+    }
+
+    @OptIn(SupabaseInternal::class)
+    @Test
+    fun a_session_that_could_not_be_renewed() = test {
+        val app = App()
+        app.syncedThenChangedElsewhere()
+        val failure = SessionStatus.RefreshFailure(RefreshFailureCause.NetworkError(IOException("offline")))
+        app.clients.clientState.value!!.auth.setSessionStatus(failure)
+        assertNull(app.signIn.signIn(sync()))
+        assertChangesSurvived()
+    }
+
+    // endregion
+
     // region It doesn't work
+
+    @Test
+    fun an_account_that_cannot_sign_in_yet() = test {
+        for ((code, text) in listOf(
+            "email_not_confirmed" to "The email address of this account isn't confirmed yet. Look for the message from your sync project.",
+            "captcha_failed" to "Your sync project asks for a captcha, which a TV can't show.",
+        )) {
+            project.refusal = code
+            val app = App()
+            if (credentials.saved.value != null) app.hasNoSession()
+            assertEquals(text, app.signIn.signIn(sync()))
+        }
+    }
+
+    // Trying again wouldn't help
+    @Test
+    fun a_project_with_old_tables() = test {
+        project.isOutdated = true
+        assertEquals(
+            "The TV is signed in, but can't use the tables of your sync project. Check them on the phone.",
+            App().signIn.signIn(sync()),
+        )
+    }
 
     @Test
     fun a_wrong_password() = test {

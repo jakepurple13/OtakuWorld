@@ -7,17 +7,25 @@ import androidx.datastore.core.DataStore
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
+import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastMediaServer
+import com.programmersbox.anime.shared.link.LinkSync
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
+import com.programmersbox.animeworldtv.setup.NoKeyStore
 import com.programmersbox.animeworldtv.setup.PullFirstEngine
+import com.programmersbox.animeworldtv.setup.SetupReceiver
+import com.programmersbox.animeworldtv.setup.SyncSignIn
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
+import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.aimodel.ExitReasons
@@ -26,21 +34,32 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
+import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.sharedcomponents.Navigator
+import com.programmersbox.supabaseintegration.credentials.CredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
 import com.programmersbox.supabaseintegration.sync.SyncEngine
+import com.programmersbox.supabaseintegration.sync.SyncManager
+import com.programmersbox.telemetry.Analytics
+import com.programmersbox.telemetry.NoOpAnalytics
 import com.programmersbox.telemetry.android.androidTelemetryModule
 import com.programmersbox.uiviews.di.androidViewModels
 import com.programmersbox.uiviews.di.appModules
 import com.programmersbox.uiviews.di.kmpInterop
+import dev.jordond.connectivity.Connectivity
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.koin.android.ext.koin.androidContext
 import org.koin.compose.navigation3.EntryProviderInstaller
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.annotation.KoinInternalApi
@@ -50,8 +69,12 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
 import org.koin.test.verify.verify
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.io.File
 
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
 class TvKoinTest {
 
     @Test
@@ -158,6 +181,34 @@ class TvKoinTest {
         assertSame(NoCredentialSignIn, koin.get<CredentialSignIn>())
         val key = indexKey(SyncEngine::class, null, koin.scopeRegistry.rootScope.scopeQualifier)
         assertEquals(PullFirstEngine::class, koin.instanceRegistry.instances.getValue(key).beanDefinition.primaryType)
+    }
+
+    @Test
+    fun a_key_store_that_cannot_be_read_does_not_end_the_app() {
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        otakuDataStore = TestPreferences()
+        val online = object : ConnectivityMonitor {
+            override val isOnline = MutableStateFlow(Connectivity.Status.Disconnected)
+        }
+        val app = module { includes(module { includes(tvAppModule) }, kmpModule, appModules, androidViewModels, tvNavGraph(), tvSyncModule) }
+        val koin = koinApplication(createEagerInstances = false) {
+            androidContext(context)
+            modules(
+                app,
+                module {
+                    single<ConnectivityMonitor> { online }
+                    single<Analytics> { NoOpAnalytics }
+                    single { AppConfig("AnimeWorldTV", BuildType.NoFirebase, isDebug = true) }
+                },
+            )
+        }.koin
+        // There is none here. The activity gets both of these when it starts.
+        assertSame(NoKeyStore, koin.get<CredentialManager>())
+        assertNotNull(koin.get<SetupReceiver>())
+        assertNotNull(koin.get<SyncManager>())
+        val sync = LinkSync("https://project.example", "key", 1, 2, 3, 4, "me@example.com", "password")
+        assertEquals("This TV can't keep a sign in safely, so it can't sync.", runBlocking { koin.get<SyncSignIn>().signIn(sync) })
     }
 
     private fun isPhoneOnly(key: String) = "VideoViewerRoute" in key || "anime.shared.cast." in key

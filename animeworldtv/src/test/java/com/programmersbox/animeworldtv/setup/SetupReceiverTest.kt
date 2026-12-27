@@ -351,6 +351,10 @@ class SetupReceiverTest {
         }
     }
 
+    /** The favorites that came while nothing was sent. */
+    private var restoredUnsent = 0
+    private var caughtUp = 0
+
     /** What signing in answers. */
     private var signIn: suspend (LinkSync) -> String? = { null }
 
@@ -370,6 +374,12 @@ class SetupReceiverTest {
         ) { listOf(catalog) },
         extensions = ExtensionSetup(installer, waiting = waiting),
         signIn = { signIn(it) },
+        withoutSending = {
+            val before = tv.items.getAllFavoritesSync().size
+            it()
+            restoredUnsent = tv.items.getAllFavoritesSync().size - before
+        },
+        catchUp = { caughtUp++ },
         folder = folder,
         freeBytes = { freeBytes },
         patience = patience,
@@ -457,6 +467,7 @@ class SetupReceiverTest {
             assertEquals(table, sent.getValue(table).map(::plain).toSet(), rows.map(::plain).toSet())
             assertTrue(table, rows.isNotEmpty())
         }
+        assertEquals(3 to 1, restoredUnsent to caughtUp)
         assertFalse(receiver.fromPhone.value)
         assertTrue(receiver.state.value!!.isOver)
         assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
@@ -817,6 +828,69 @@ class SetupReceiverTest {
         receiver.state.first { state -> state!!.steps.any { it.kind == SetupKind.Extensions && it.status == SetupStatus.NeedsYou } }
         receiver.skip(SetupKind.Extensions)
         assertEquals(listOf(SetupStatus.Waiting, SetupStatus.Waiting), connected.over().map { it.status })
+    }
+
+    @Test
+    fun repos_are_skipped_too() = test {
+        val receiver = receiver()
+        val connected = Phone().connect()
+        connected.link.send(SetupStart(offer(keys = emptySet(), repos = listOf("https://repo.example/index.min.json"))))
+        receiver.state.first { it != null }
+        receiver.skip(SetupKind.Extensions)
+        connected.link.send(SetupEnd)
+        assertEquals(listOf(SetupStep(SetupKind.Extensions, SetupStatus.Waiting, "Skipped")), connected.over())
+        assertEquals(emptyList<String>(), tv.settings.customUrls.first())
+    }
+
+    @Test
+    fun skipped_before_it_is_their_turn() = test {
+        offered = listOf("a")
+        answer = { null }
+        var signIns = 0
+        signIn = {
+            signIns++
+            null
+        }
+        val receiver = receiver()
+        val connected = Phone().connect()
+        val offer = offer(keys = emptySet(), rows = listOf(row(1)), extensions = listOf(extension("a")), sync = sync())
+        connected.link.send(SetupStart(offer))
+        receiver.state.first { it != null }
+        receiver.skip(SetupKind.Sync)
+        receiver.skip(SetupKind.Extensions)
+        connected.link.send(SetupEnd)
+        assertEquals(
+            listOf(
+                SetupStep(SetupKind.Continue, SetupStatus.Done),
+                SetupStep(SetupKind.Extensions, SetupStatus.Waiting, "Skipped 1 of 1 extensions"),
+                SetupStep(SetupKind.Sync, SetupStatus.Waiting, "Skipped"),
+            ),
+            connected.over(),
+        )
+        assertEquals(0 to 1, signIns to caughtUp)
+        // The next setup isn't skipped
+        answer = { DownloadAndInstallStatus.Installed }
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf(extension("a")), sync = sync()))
+        assertEquals(listOf(SetupStatus.Done, SetupStatus.Done), connected.over().map { it.status })
+    }
+
+    @Test
+    fun skipped_while_it_signs_in() = test {
+        val isSigningIn = CompletableDeferred<Unit>()
+        val answers = CompletableDeferred<String?>()
+        signIn = {
+            isSigningIn.complete(Unit)
+            answers.await()
+        }
+        val receiver = receiver()
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), sync = sync()))
+        isSigningIn.await()
+        receiver.skip(SetupKind.Sync)
+        answers.complete("Wrong email or password")
+        // Without waiting for another one
+        val steps = withTimeout(10.seconds) { connected.over() }
+        assertEquals(listOf(SetupStep(SetupKind.Sync, SetupStatus.Waiting, "Skipped")), steps)
     }
 
     @Test

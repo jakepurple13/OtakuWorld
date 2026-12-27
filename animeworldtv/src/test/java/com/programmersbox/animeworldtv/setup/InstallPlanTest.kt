@@ -25,6 +25,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
@@ -246,6 +247,54 @@ class InstallPlanTest {
         running.join()
         assertEquals(mapOf("a" to InstallStatus.Skipped, "b" to InstallStatus.Skipped), setup.states())
         assertEquals(listOf("a"), installer.cancelled.toList())
+    }
+
+    @Test
+    fun skipped_while_the_repos_load() = test {
+        val installer = FakeInstaller("Aniyomi" to CatalogUi.Loading)
+        val setup = setup(installer)
+        val running = launch { setup.setUp(wanted("a")) }
+        installer.catalogs.subscriptionCount.first { it > 0 }
+        setup.skip()
+        withTimeout(10.seconds) { running.join() }
+        assertEquals(mapOf("a" to InstallStatus.Skipped), setup.states())
+
+        installer.catalogs.value = mapOf("Aniyomi" to loaded(remote("a")))
+        setup.tryAgain("package.a")
+        installer.next("a").send(installed)
+        setup.until("a", InstallStatus.Installed)
+    }
+
+    @Test
+    fun skipped_while_a_plugin_is_installed() = test {
+        val installer = FakeInstaller("Aniyomi" to loaded(remote("a")), "CloudStream" to loaded(plugin("p")))
+        val setup = setup(installer)
+        val running = launch { setup.setUp(wanted("p", "a")) }
+        installer.next("p")
+        setup.skip()
+        withTimeout(10.seconds) { running.join() }
+        assertEquals(mapOf("p" to InstallStatus.Skipped, "a" to InstallStatus.Skipped), setup.states())
+        assertTrue(installer.started.tryReceive().isFailure)
+    }
+
+    @Test
+    fun trying_again_after_the_repos_could_not_be_read() = test {
+        val installer = FakeInstaller("Aniyomi" to loaded(remote("a")))
+        var isBroken = true
+        val setup = setup(object : ExtensionInstaller by installer {
+            override suspend fun refresh() = if (isBroken) throw IOException("broken") else Unit
+        })
+        assertTrue(runCatching { setup.setUp(wanted("a", "nowhere")) }.isFailure)
+        assertEquals(mapOf("a" to InstallStatus.Skipped, "nowhere" to InstallStatus.Skipped), setup.states())
+
+        // Still broken
+        setup.tryAgain("package.a")
+        setup.until("a", InstallStatus.Skipped)
+        isBroken = false
+        setup.tryAgain("package.a")
+        installer.next("a").send(installed)
+        setup.until("a", InstallStatus.Installed)
+        assertEquals(InstallStatus.Missing, setup.states()["nowhere"])
     }
 
     @Test

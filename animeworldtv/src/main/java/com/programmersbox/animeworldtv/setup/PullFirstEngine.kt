@@ -16,8 +16,9 @@ import kotlinx.coroutines.sync.withLock
 private val MISSING_TABLE = setOf("PGRST205", "42P01")
 
 /**
- * Sends nothing before it has read everything, once for each start of the app. The app's own sync sends first, and the
- * project takes what is sent without comparing the times. A setup puts rows here that can be older than those of the account.
+ * Sends nothing before it has read everything, once for each start of the app, each sign in and each restore. The app's own
+ * sync sends first, and the project takes what is sent without comparing the times. A setup puts rows here that can be older
+ * than those of the account.
  */
 class PullFirstEngine(
     private val engine: SyncEngine,
@@ -26,24 +27,36 @@ class PullFirstEngine(
     private val tables: List<SyncProcessor<*, *>>,
     private val migration: MigrationPrefs,
 ) : SyncEngine by engine {
+    /** Held for as long as something is sent. */
     private val oneAtATime = Mutex()
     private var doneFor: Pair<SupabaseClient, String>? = null
 
     private val session get() = clients.clientState.value?.auth?.sessionStatus?.value as? SessionStatus.Authenticated
 
     /** Before signing in, so that the account gets every row that it doesn't have. */
-    suspend fun markEverything() {
+    suspend fun markEverything() = withoutSending {
         tables.forEach { it.markAllDirty() }
         // It would do the same later
         migration.markMigrationComplete()
     }
 
+    /** For all that writes older rows. Nothing is sent meanwhile, and everything is read again before the next time. */
+    suspend fun <T> withoutSending(block: suspend () -> T): T = oneAtATime.withLock {
+        doneFor = null
+        block()
+    }
+
     /** Throws if anything goes wrong. */
-    suspend fun firstSync() = oneAtATime.withLock {
+    suspend fun firstSync() = oneAtATime.withLock { readAndSend() }
+
+    /** The same, if somebody is signed in. */
+    suspend fun catchUp() = oneAtATime.withLock { if (session != null) readAndSend() }
+
+    private suspend fun readAndSend() {
         val client = checkNotNull(clients.clientState.value)
         val before = checkNotNull(session)
         val user = checkNotNull(before.session.user).id
-        if (doneFor == client to user) return@withLock
+        if (doneFor == client to user) return
         eachTable { it.pull(client, user, appId.value, since = 0) }
         // While the app is in the background there is no session. The project then answers as if it had no rows.
         check(session === before) { "Signed out" }
@@ -59,10 +72,10 @@ class PullFirstEngine(
         }
     }
 
-    override suspend fun pushLocalChanges() {
+    override suspend fun pushLocalChanges() = oneAtATime.withLock {
         // It sends nothing then either
-        if (session == null) return
-        firstSync()
+        if (session == null) return@withLock
+        readAndSend()
         engine.pushLocalChanges()
     }
 

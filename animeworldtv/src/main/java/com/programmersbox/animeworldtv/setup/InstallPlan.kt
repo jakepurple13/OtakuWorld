@@ -10,10 +10,13 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.delay
@@ -28,6 +31,7 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
 import kotlin.time.Duration
@@ -94,8 +98,9 @@ class ExtensionSetup(
     private val prompts = CoroutineScope(SupervisorJob() + Dispatchers.Default + quietly)
     private val oneAtATime = Mutex()
 
-    @Volatile
-    private var remotes = emptyMap<String, KmpRemoteSources>()
+    /** What the repos offer of [rows]. Null until they have been asked. */
+    private var remotes: Map<String, KmpRemoteSources>? = null
+    private val asking = Mutex()
 
     private val _rows = MutableStateFlow(emptyList<ExtensionInstall>())
 
@@ -115,64 +120,91 @@ class ExtensionSetup(
     /** It waits until the user has allowed this app to install others. */
     val needsPermission: StateFlow<Boolean> = _needsPermission.asStateFlow()
 
+    private val _isSkipped = MutableStateFlow(false)
+
+    /** The user doesn't want this setup's extensions. It can be so before [setUp]. */
+    val isSkipped: StateFlow<Boolean> = _isSkipped.asStateFlow()
+
     /**
-     * Returns when nothing is left to do or to ask.
+     * Returns when nothing is left to do or to ask, or after [skip].
      *
      * @param beforePrompts Android's pages end the link to the phone, so what needs it can come first
      */
     suspend fun setUp(wanted: List<LinkExtension>, beforePrompts: suspend () -> Unit = {}) {
-        forget()
+        stop()
         _rows.value = wanted.map { ExtensionInstall(it.packageName, it.name) }
+        // Lazy: a skip that doesn't find it yet is seen here
+        val installing = prompts.async(start = CoroutineStart.LAZY) { installAll(beforePrompts) }
+        if (_isSkipped.value) installing.cancel()
         try {
-            installAll(wanted, beforePrompts)
+            installing.await()
+            // Those that the user tries again meanwhile
+            while (true) (prompts.coroutineContext.job.children.firstOrNull() ?: break).join()
+        } catch (_: CancellationException) {
+            // It was skipped, if this one goes on
+            coroutineContext.ensureActive()
         } finally {
+            withContext(NonCancellable) { installing.cancelAndJoin() }
             _asks.value = false
             skipOpen()
         }
     }
 
-    private suspend fun installAll(wanted: List<LinkExtension>, beforePrompts: suspend () -> Unit) {
+    private suspend fun installAll(beforePrompts: suspend () -> Unit) {
+        val plan = asking.withLock { plan() }
+        // If one hangs, so will the next
+        for (remote in plan.automatic) if (!install(remote)) break
+        beforePrompts()
+        _asks.value = plan.confirm.isNotEmpty()
+        // If nobody has answered one, nobody will answer the next
+        for (remote in plan.confirm) if (!confirm(remote)) break
+    }
+
+    /** Asks the repos, and shows what there is nothing to do for. */
+    private suspend fun plan(): InstallPlan {
         installer.refresh()
         val catalogs = withTimeoutOrNull(repoTime) { installer.catalogs.first { it.values.none { catalog -> catalog is CatalogUi.Loading } } }
             ?: installer.catalogs.first()
-        val plan = installPlan(wanted, catalogs.values, installer.installed())
+        val plan = installPlan(_rows.value.map { LinkExtension(it.packageName, it.name) }, catalogs.values, installer.installed())
         remotes = (plan.automatic + plan.confirm).associateBy { it.packageName }
         val silent = catalogs.filterValues { it !is CatalogUi.Loaded }.keys
         plan.installed.forEach { show(it.packageName, InstallStatus.Installed) }
         plan.missing.forEach {
             show(it.packageName, InstallStatus.Missing, if (silent.isEmpty()) "In none of the TV's repos" else "Couldn't load ${silent.joinToString()}")
         }
-
-        // If one hangs, so will the next
-        for (remote in plan.automatic) if (!install(remote)) break
-        prompts.launch {
-            beforePrompts()
-            _asks.value = plan.confirm.isNotEmpty()
-            // If nobody has answered one, nobody will answer the next
-            for (remote in plan.confirm) if (!confirm(remote)) break
-        }
-        // With those that the user tries again meanwhile
-        while (true) (prompts.coroutineContext.job.children.firstOrNull() ?: break).join()
+        return plan
     }
 
-    /** Stops asking. What isn't installed yet can still be tried again. */
-    fun skip() = prompts.coroutineContext.cancelChildren()
+    /** Stops at any time, also before it has started. What isn't installed yet can still be tried again. */
+    fun skip() {
+        _isSkipped.value = true
+        prompts.coroutineContext.cancelChildren()
+    }
 
     /** Before the next setup. */
     suspend fun forget() {
-        prompts.coroutineContext.job.children.toList().forEach { it.cancelAndJoin() }
-        remotes = emptyMap()
+        stop()
+        _isSkipped.value = false
         _rows.value = emptyList()
     }
 
+    private suspend fun stop() {
+        prompts.coroutineContext.job.children.toList().forEach { it.cancelAndJoin() }
+        remotes = null
+    }
+
     fun tryAgain(packageName: String) {
-        val remote = remotes[packageName] ?: return
         // Not if it was pressed before
         val before = _rows.value
         if (before.none { it.packageName == packageName && it.canTryAgain }) return
         show(packageName, InstallStatus.Waiting)
         prompts.launch {
             try {
+                val remote = asking.withLock {
+                    // It was skipped before the repos had answered, or they couldn't be asked
+                    if (remotes == null) plan()
+                    remotes?.get(packageName)
+                } ?: return@launch
                 if (remote.isApk) confirm(remote) else install(remote)
             } finally {
                 skipOpen(packageName)
