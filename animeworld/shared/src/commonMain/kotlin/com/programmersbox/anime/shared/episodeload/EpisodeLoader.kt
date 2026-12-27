@@ -19,7 +19,9 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.withTimeoutOrNull
@@ -150,9 +152,9 @@ class EpisodeLoader(
                 job.join()
             }
         } finally {
-            activeJob = null
-            // After a hand-off, [holdHandoff] owns the state, the lock and [handoff].
+            // After a hand-off, [holdHandoff] owns all of these. It may have freed the loader by now, for a load with its own job.
             if (!handedOff) {
+                activeJob = null
                 handoff = null
                 // Together, because a load that comes once the state is gone must not be refused
                 state = null
@@ -166,6 +168,7 @@ class EpisodeLoader(
         // Runs within finishHandoff, so the loader is free as soon as that returns
         wait.invokeOnCompletion {
             if (state?.step == EpisodeLoadStep.OpeningPlayer) state = null
+            activeJob = null
             handoff = null
             busy.unlock()
         }
@@ -286,7 +289,8 @@ class EpisodeLoader(
             val wait = CompletableDeferred<Unit>().also { handoff = it }
             show(EpisodeLoadStep.OpeningPlayer)
             // Before the hand-over, because opening the player can cancel this: the page that started it may be the one replaced
-            playedStream = key
+            // Not for a load that was cancelled while its source blocked the thread: that one opens nothing.
+            if (currentCoroutineContext().isActive) playedStream = key
             onResolved(resolved)
             // No suspension from here on: the hand-off takes over the state and the lock.
             holdHandoff(wait)

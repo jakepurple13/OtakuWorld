@@ -134,6 +134,8 @@ class EpisodeLoaderTest {
         fun runUntil(condition: () -> Boolean) {
             while (!condition()) steps.removeFirst().run()
         }
+
+        fun runAll() = runUntil { steps.isEmpty() }
     }
 
     // The player stops for the next episode when there is no state, so that one must not be refused then
@@ -168,6 +170,44 @@ class EpisodeLoaderTest {
 
         assertEquals("720p", h.loader.playedStream?.quality)
         assertFalse(h.loader.isBusy)
+    }
+
+    @Test
+    fun aLoadThatIsCancelledWhileItsSourceBlocksKeepsTheLastStream() = runTest {
+        val h = harness(FakeSource(listOf(storage("720p"))))
+        h.load(EpisodeAction.Play)
+        h.loader.finishHandoff()
+
+        h.source.storages = listOf(storage("480p"))
+        // The source doesn't notice it, and answers
+        h.source.onResolve = { h.loader.decide(EpisodeLoadDecision.Cancel) }
+        h.loader.load(EpisodeAction.Play, h.chapter(), h.info(), onResolved = { yield() })
+
+        assertNull(h.loader.state)
+        assertEquals("720p", h.loader.playedStream?.quality)
+    }
+
+    @Test
+    fun theEndOfALoadLeavesTheNextOneCancellable() {
+        val steps = Steps()
+        val scope = CoroutineScope(steps)
+        val h = Harness(FakeSource(listOf(storage("720p"))), scope)
+        // The player is up before the load has returned, so the loader is free while the load still has steps to run
+        scope.launch {
+            h.loader.load(EpisodeAction.Play, h.chapter(), h.info(), onResolved = { h.loader.finishHandoff() })
+        }
+        steps.runUntil { h.loader.loadNumber == 1 && !h.loader.isBusy }
+
+        h.source.storages = listOf(storage("720p"), storage("1080p"))
+        scope.launch(Dispatchers.Unconfined) { h.load(EpisodeAction.Play) }
+        assertIs<EpisodeLoadStep.ChooseSource>(h.step())
+        steps.runAll()
+        h.loader.decide(EpisodeLoadDecision.Cancel)
+        steps.runAll()
+
+        assertNull(h.loader.state)
+        assertFalse(h.loader.isBusy)
+        scope.cancel()
     }
 
     @Test
