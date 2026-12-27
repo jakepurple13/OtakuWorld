@@ -81,6 +81,9 @@ sealed interface SettingsRow {
     val title: String
     val detail: String?
     val icon: ImageVector?
+
+    /** Instead of [icon], for one with colors of its own. */
+    val image: (@Composable () -> Unit)? get() = null
     val enabled: Boolean get() = true
 }
 
@@ -113,6 +116,7 @@ class SwitchRow(
     override val icon: ImageVector? = null,
     val on: Boolean,
     override val enabled: Boolean = true,
+    override val image: (@Composable () -> Unit)? = null,
     val onChange: (Boolean) -> Unit,
 ) : SettingsRow
 
@@ -306,7 +310,7 @@ private fun Line(
             .then(if (row.enabled) Modifier else Modifier.semantics { disabled() }),
     ) {
         val color = LocalContentColor.current.let { if (row.enabled) it else it.copy(alpha = .5f) }
-        row.icon?.let { EndIcon(it, color) }
+        row.image?.invoke() ?: row.icon?.let { EndIcon(it, color) }
         Column(Modifier.weight(1f)) {
             Text(row.title, style = MaterialTheme.typography.bodyMedium, color = color)
             // Each has its own lines, so none of them pushes another out

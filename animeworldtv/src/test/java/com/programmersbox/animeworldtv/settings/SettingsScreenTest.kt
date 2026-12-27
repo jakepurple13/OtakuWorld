@@ -122,6 +122,7 @@ class SettingsScreenTest {
                     }
                     single { phones }
                     single { itemDao }
+                    single { testFavorites(itemDao, get(), compose.activity) }
                 }
             )
         }

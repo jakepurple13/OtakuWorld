@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.datastore.core.DataStore
+import com.programmersbox.animeworldtv.extensions.FakeSource
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.player.testUpscaling
@@ -35,6 +36,8 @@ import com.programmersbox.favoritesdatabase.HistoryItem
 import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.RecentModel
+import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
@@ -47,6 +50,7 @@ import com.programmersbox.telemetry.NoOpAnalytics
 import com.programmersbox.telemetry.NoOpCrashReporter
 import com.programmersbox.telemetry.events.HistoryCleared
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -85,6 +89,7 @@ class PrivacySectionTest {
         override val data = MutableStateFlow(SettingsSerializer().defaultValue)
         override suspend fun updateData(transform: suspend (Settings) -> Settings) = transform(data.value).also { data.value = it }
     })
+    private val sources = SourceRepository().apply { setSources(emptyList()) }
     private val incognito = MutableStateFlow(emptyList<IncognitoSource>())
     private val itemDao = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ItemDao::class.java)) { self, method, args ->
         when (method.name) {
@@ -110,6 +115,8 @@ class PrivacySectionTest {
                 single { DataStoreHandling() }
                 single { settings }
                 single { itemDao }
+                single { sources }
+                single { testFavorites(itemDao, sources, compose.activity) }
                 single { history }
                 single { testUpscaling() }
                 single<InAppNotifier> { notifier }
@@ -171,6 +178,15 @@ class PrivacySectionTest {
         )
         waitForValue("Privacy", "2 incognito")
         waitForValue("Incognito", "2 incognito")
+
+        // Two that share a switch, which is off while only the second is marked
+        fun source(name: String) = KmpSourceInformation(FakeSource("ame"), name, null, "package.$name")
+        sources.setSources(listOf(source("ame"), source("other")))
+        incognito.value = listOf(IncognitoSource("package.other", "Ame", isIncognito = true))
+        waitForValue("Privacy", "Nothing is incognito")
+        incognito.update { it + IncognitoSource("package.ame", "Ame", isIncognito = true) }
+        waitForValue("Privacy", "1 incognito")
+        waitForValue("Incognito", "1 incognito")
         ok()
         assertEquals(Screen.IncognitoScreen, navigation.backStack.last())
     }
@@ -193,6 +209,14 @@ class PrivacySectionTest {
         waitForValue("Keep in History", "No limit")
         compose.press(Key.DirectionLeft)
         waitForValue("Keep in History", "100 titles")
+
+        row("Keep in History").assert(hasText("Older titles go the next time you watch something"))
+        compose.press(Key.DirectionRight)
+        waitForValue("Keep in History", "No limit")
+        row("Keep in History").assert(hasText("Older titles stay"))
+        compose.press(Key.DirectionLeft, times = 11)
+        waitForValue("Keep in History", "Nothing")
+        row("Keep in History").assert(hasText("All of them go the next time you watch something. Continue watching stays."))
 
         // From a phone, whose steps are smaller
         runBlocking { DataStoreHandling().historySave.set(37) }

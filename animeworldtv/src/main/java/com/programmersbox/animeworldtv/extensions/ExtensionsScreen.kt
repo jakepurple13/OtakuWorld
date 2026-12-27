@@ -444,7 +444,7 @@ private fun ExtensionLine(row: ExtensionRow, icons: AppIcons, onClick: () -> Uni
         is ExtensionRow.Installed -> TvRow(
             title = row.item.info.name,
             detail = row.item.detail(),
-            image = { InstalledIcon(row.item, row.iconUrl, icons) },
+            image = { InstalledIcon(AppId(row.item.info.packageName, row.item.version), row.iconUrl, icons) },
             trailing = when {
                 row.item.untrusted != null -> Icons.Default.Warning
                 row.item.update == null -> Icons.Default.Check

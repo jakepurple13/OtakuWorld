@@ -23,11 +23,11 @@ import com.programmersbox.animeworldtv.settings.SectionContent
 import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.settings.StepRow
 import com.programmersbox.animeworldtv.settings.SwitchRow
+import com.programmersbox.animeworldtv.settings.incognitoCount
 import com.programmersbox.animeworldtv.settings.rememberSave
 import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.favoritesdatabase.HistoryDao
-import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.Analytics
@@ -54,14 +54,15 @@ private fun limitText(limit: Int) = when (limit) {
     else -> "$limit titles"
 }
 
+private fun limitDetail(limit: Int) = when (limit) {
+    NO_LIMIT -> "Older titles stay"
+    0 -> "All of them go the next time you watch something. Continue watching stays."
+    else -> "Older titles go the next time you watch something"
+}
+
 internal object PrivacySection : SectionContent {
     @Composable
-    override fun state(): String? = koinInject<ItemDao>().stored { getAllIncognitoSources() }?.let { rows ->
-        when (val count = rows.count { it.isIncognito }) {
-            0 -> "Nothing is incognito"
-            else -> "$count incognito"
-        }
-    }
+    override fun state(): String? = incognitoCount()?.let { if (it == 0) "Nothing is incognito" else "$it incognito" }
 
     @Composable
     override fun Content(modifier: Modifier) {
@@ -92,7 +93,7 @@ internal object PrivacySection : SectionContent {
                 StepRow(
                     key = "limit",
                     title = "Keep in History",
-                    detail = "Older titles go the next time you watch something",
+                    detail = limitDetail(limit),
                     icon = Icons.Default.History,
                     value = limitText(limit),
                 ) { up -> save { settings.historySave.update { stepHistoryLimit(it, up) } } }

@@ -49,6 +49,7 @@ class TitleEditsTest {
         when (method) {
             // Watched as soon as the repository is there
             "favoriteMoodRows", "listMoodsFlow" -> emptyFlow<Any>()
+            "updateIncognitoSource" -> writes.put(method to (args[0] to args[1]))
             else -> writes.put(method to args[0])
         }
     }
@@ -92,7 +93,7 @@ class TitleEditsTest {
         assertEquals("insertIncognitoSource", method)
         assertEquals(IncognitoSource(show.url, "Lantern", isIncognito = true), row)
         // For one that has a row already, which adding leaves as it is
-        assertEquals("updateIncognitoSource" to show.url, nextWrite())
+        assertEquals("updateIncognitoSource" to (show.url to true), nextWrite())
 
         edits.setIncognito(show.url, "Lantern", on = false)
         assertEquals("deleteIncognitoSource" to show.url, nextWrite())

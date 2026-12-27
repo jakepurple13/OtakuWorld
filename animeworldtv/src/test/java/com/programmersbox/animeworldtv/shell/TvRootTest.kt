@@ -93,6 +93,7 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.PlayerStyleKey
+import com.programmersbox.animeworldtv.settings.SettingsSection
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
@@ -197,6 +198,10 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCove
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.telemetry.Analytics
+import com.programmersbox.telemetry.CrashReporter
+import com.programmersbox.telemetry.NoOpAnalytics
+import com.programmersbox.telemetry.NoOpCrashReporter
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -213,6 +218,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -514,6 +520,8 @@ class TvRootTest {
         single { DataStoreHandling() }
         single { DailyOverviewSettings(get()) }
         single { testUpscaling() }
+        single<Analytics> { NoOpAnalytics }
+        single<CrashReporter> { NoOpCrashReporter }
         viewModel {
             RecentViewModel(
                 dao = itemDao,
@@ -647,30 +655,34 @@ class TvRootTest {
 
     private inline fun <reified T> unused() = proxy<T> { error(it) }
 
-    private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) =
+    private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) = proxyWithArguments<T> { method, _ -> answer(method) }
+
+    private inline fun <reified T> proxyWithArguments(crossinline answer: (String, Array<Any?>) -> Any?) =
         Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { self, method, args ->
             // Compose compares what it remembers
-            if (method.name == "equals") self === args[0] else answer(method.name)
+            if (method.name == "equals") self === args[0] else answer(method.name, args ?: emptyArray())
         } as T
 
     private val incognito = MutableStateFlow(emptyList<IncognitoSource>())
-    private val itemDao = proxy<ItemDao> {
-        when (it) {
+    private val itemDao = proxyWithArguments<ItemDao> { method, args ->
+        when (method) {
             "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow" -> flowOf(emptyList<Any>())
             "getAllNotificationCount" -> flowOf(0)
             "getAllFavoritesSync" -> List(favoriteCount) { it }
             "getAllChaptersSync" -> emptyList<Any>()
             "getAllIncognitoSources" -> incognito
-            "insertIncognitoSource" -> incognito.value = listOf(IncognitoSource("https://Hoshi.example/0", "Hoshi 0", isIncognito = true))
-            "updateIncognitoSource" -> Unit
-            "deleteIncognitoSource" -> incognito.value = emptyList()
+            "insertIncognitoSource" -> incognito.update { it + args[0] as IncognitoSource }
+            "updateIncognitoSource" -> incognito.update { rows ->
+                rows.map { if (it.source == args[0]) it.copy(isIncognito = args[1] as Boolean) else it }
+            }
+            "deleteIncognitoSource" -> incognito.update { rows -> rows.filterNot { it.source == args[0] } }
             "getIncognitoSourceByName" -> emptyFlow<Any>()
             "getIncognitoSourceSync" -> null
             "doesIncognitoSourceExistSync" -> false
             "containsItem" -> flowOf(false)
             "getAllChapters", "favoriteMoodRows", "listMoodsFlow", "getSkippedUpdateSources" -> flowOf(emptyList<Any>())
             "getDbModel", "moodsFlow" -> flowOf(null)
-            else -> error(it)
+            else -> error(method)
         }
     }
 
@@ -763,6 +775,26 @@ class TvRootTest {
         assertEquals(listOf(TvHome, Screen.Settings, Screen.ExtensionListScreen), actions.backStack.toList())
         compose.pressBack()
         waitForFocus("Install, update, remove")
+    }
+
+    @Test
+    fun settings_opens_the_incognito_page() {
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        repeat(SettingsSection.entries.size) {
+            if (compose.onAllNodes(isFocused() and hasText("Privacy")).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+        }
+        waitForFocus("Nothing is incognito")
+        compose.press(Key.DirectionRight)
+        waitForFocus("Incognito")
+        ok()
+        waitForFocus("Hoshi")
+        assertEquals(listOf(TvHome, Screen.Settings, Screen.IncognitoScreen), actions.backStack.toList())
+        ok()
+        compose.runUntil { incognito.value.isNotEmpty() }
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Incognito") and hasText("1 incognito"))
+        assertEquals(listOf(TvHome, Screen.Settings), actions.backStack.toList())
     }
 
     @Test
@@ -1340,7 +1372,6 @@ class TvRootTest {
     fun a_title_becomes_incognito_and_back() {
         val says = hasText("Incognito", substring = true) and !hasClickAction()
         fun choose(text: String) {
-            chooseIcon("More")
             waitFor(isFocused() and hasText("Read description"))
             repeat(8) {
                 if (compose.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
@@ -1351,8 +1382,16 @@ class TvRootTest {
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Play episode 1"))
         compose.onNode(says).assertDoesNotExist()
+        chooseIcon("More")
         choose("Make incognito")
         compose.runUntil { compose.onAllNodes(says).fetchSemanticsNodes().isNotEmpty() }
+        assertEquals(listOf(IncognitoSource("https://Hoshi.example/0", "Hoshi 0", isIncognito = true)), incognito.value)
+        waitFor(isFocused() and hasContentDescription("More"))
+        compose.press(Key.DirectionCenter)
+        choose("Turn off incognito")
+        compose.runUntil { compose.onAllNodes(says).fetchSemanticsNodes().isEmpty() }
+        assertEquals(emptyList<IncognitoSource>(), incognito.value)
+
         incognito.value = listOf(IncognitoSource("Hoshi", "Hoshi", isIncognito = true))
         waitFor(hasText("Incognito source", substring = true))
         incognito.value = listOf(IncognitoSource("https://Hoshi.example/1", "Hoshi 1", isIncognito = true))

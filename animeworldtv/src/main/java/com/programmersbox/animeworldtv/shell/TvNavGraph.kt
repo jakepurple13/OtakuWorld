@@ -87,7 +87,7 @@ fun tvNavGraph(): Module = module {
     navigation<ReposKey> { ReposScreen() }
     navigation<SourceOrderKey> { SourceOrderPage(koinInject(), koinInject()) }
     navigation<SkippedSourcesKey> { SkippedSourcesPage() }
-    navigation<Screen.IncognitoScreen> { IncognitoPage(koinInject(), koinInject(), koinInject(), koinInject()) }
+    navigation<Screen.IncognitoScreen> { IncognitoPage(koinInject(), koinInject(), koinInject(), koinInject(), koinInject()) }
     navigation<OverviewOptionsKey> { OverviewOptionsPage() }
     navigation<Screen.SourcePreferences> { SourcePreferencesScreen(it.serviceName) }
     navigation<LinkedPhonesKey> { LinkedPhonesScreen() }

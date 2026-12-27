@@ -18,7 +18,6 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.tv.material3.Icon
-import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledItem
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -52,9 +51,8 @@ internal class AppIcons(private val context: Context) {
 
 /** @param iconUrl for an extension that isn't an app with an icon */
 @Composable
-internal fun InstalledIcon(item: InstalledItem, iconUrl: String, icons: AppIcons) {
+internal fun InstalledIcon(id: AppId, iconUrl: String, icons: AppIcons) {
     val pixels = with(LocalDensity.current) { IconSize.roundToPx() }
-    val id = AppId(item.info.packageName, item.version)
     val icon by produceState(icons[id], icons, id, pixels) { value = icons.load(id, pixels) }
     val image = icon?.image
     when {
