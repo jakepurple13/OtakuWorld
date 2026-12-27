@@ -84,6 +84,8 @@ class LinkMessagesTest {
         Typing(TypingField(4, "Password", "hidden-text", isPassword = true)),
         SetupProgress(emptyList()),
         SetupProgress(SetupKind.entries.zip(SetupStatus.entries).map { (kind, status) -> SetupStep(kind, status, "3 of 5") }),
+        SetupProgress(emptyList(), isOver = true),
+        SetupRefused(LinkRefusal.Busy),
     )
 
     @Test
@@ -95,6 +97,26 @@ class LinkMessagesTest {
     fun an_unknown_message_is_skipped() {
         assertNull(decodeLinkMessage("""{"type":"Teleport","where":"kitchen"}""".encodeToByteArray()))
         assertNull(decodeLinkMessage("""{"type":"Control","action":"Rewind"}""".encodeToByteArray()))
+    }
+
+    // What the TV restores, whatever a phone sends
+    @Test
+    fun the_parts_of_a_setup() {
+        val incognito = "incognito_sources.json"
+        assertEquals(
+            setOf("source_order.json", "skipped_update_sources.json", incognito),
+            setupKeys(setOf(SetupPart.Extensions)),
+        )
+        assertEquals(
+            setOf("favorites.json", "lists.json", "notes.json", "bookmarks.json", "notifications.json", incognito),
+            setupKeys(setOf(SetupPart.Library)),
+        )
+        assertEquals(
+            setOf("chapters_watched.json", "recently_viewed.json", "history.json", "heat_map.json", incognito),
+            setupKeys(setOf(SetupPart.History)),
+        )
+        assertEquals(emptySet(), setupKeys(setOf(SetupPart.Sync)))
+        assertEquals(12, setupKeys(SetupPart.entries.toSet()).size)
     }
 
     @Test

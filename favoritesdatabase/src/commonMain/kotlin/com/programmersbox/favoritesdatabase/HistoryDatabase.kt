@@ -156,6 +156,12 @@ interface HistoryDao {
     @Query("SELECT * FROM ContinueWatching ORDER BY time DESC")
     fun getContinueWatching(): Flow<List<ContinueWatching>>
 
+    @Query("SELECT * FROM ContinueWatching ORDER BY time DESC LIMIT :limit")
+    suspend fun getNewestContinueWatching(limit: Int): List<ContinueWatching>
+
+    @Query("SELECT time FROM ContinueWatching WHERE itemUrl = :itemUrl")
+    suspend fun getContinueWatchingTime(itemUrl: String): Long?
+
     // REPLACE on the show's url, so a later episode takes over the row.
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveContinueWatching(row: ContinueWatching)

@@ -145,4 +145,17 @@ class HistoryDaoTest {
 
         assertEquals(listOf(3L, 2L, 1L), dao.getContinueWatching().first().map { it.time })
     }
+
+    @Test fun `getNewestContinueWatching returns the newest rows first`() = runTest {
+        (1L..4L).forEach { dao.saveContinueWatching(watching("show$it", time = it)) }
+
+        assertEquals(listOf("show4", "show3"), dao.getNewestContinueWatching(2).map { it.itemUrl })
+    }
+
+    @Test fun `getContinueWatchingTime is null for a title without a row`() = runTest {
+        dao.saveContinueWatching(watching("show", time = 7L))
+
+        assertEquals(7L, dao.getContinueWatchingTime("show"))
+        assertEquals(null, dao.getContinueWatchingTime("other"))
+    }
 }

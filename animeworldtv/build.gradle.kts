@@ -72,4 +72,11 @@ dependencies {
     // Reads the QR codes
     testImplementation(desktopLibs.core)
     testImplementation(projects.telemetry.android)
+    testImplementation(commonLibs.roomRuntime)
+    // The databases. Android's library only runs on Android.
+    testRuntimeOnly("androidx.sqlite:sqlite-bundled-jvm:${commonLibs.versions.sqlite.get()}")
+}
+
+configurations.matching { it.name.endsWith("UnitTestRuntimeClasspath") }.configureEach {
+    exclude("androidx.sqlite", "sqlite-bundled-android")
 }

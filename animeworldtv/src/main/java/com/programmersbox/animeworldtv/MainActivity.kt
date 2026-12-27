@@ -7,6 +7,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.PhonePlayback
+import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.shell.TvRoot
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
@@ -39,8 +40,9 @@ class MainActivity : FragmentActivity() {
         // Nothing else asks for it, and creating it starts showing JS extensions as sources
         get<JsExtensionSourceBridge>()
 
-        // First, because it has to listen before a phone can connect
+        // First, because they have to listen before a phone can connect
         get<PhonePlayback>().follow(lifecycle)
+        get<SetupReceiver>()
         get<LinkHost>().follow(lifecycle)
 
         if (BuildConfig.SHOW_EXAMPLES) {

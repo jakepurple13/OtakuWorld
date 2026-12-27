@@ -63,7 +63,7 @@ data class TypeText(val fieldId: Int, val text: String, val done: Boolean) : Lin
 @SerialName("SetupStart")
 data class SetupStart(val offer: SetupOffer) : LinkMessage
 
-/** The next piece of the backup, at most [MAX_BYTES], in order. */
+/** The next piece of the backup, once the TV has answered [SetupStart] with a [SetupProgress]. At most [MAX_BYTES], in order. */
 @Serializable
 @SerialName("SetupData")
 class SetupData(@Serializable(with = Base64Bytes::class) val bytes: ByteArray) : LinkMessage {
@@ -123,7 +123,18 @@ data class TypingField(val id: Int, val label: String, val text: String, val isP
 
 @Serializable
 @SerialName("SetupProgress")
-data class SetupProgress(val steps: List<SetupStep>) : LinkMessage
+data class SetupProgress(
+    val steps: List<SetupStep>,
+    /** The TV does nothing more for this setup by itself, whatever state the [steps] are in. */
+    val isOver: Boolean = false,
+    /** The [SetupOffer.id]. The TV also tells how the last setup ended, for example to a phone that comes back. */
+    val id: Long = 0,
+) : LinkMessage
+
+/** The answer to a [SetupStart] that the TV doesn't take. */
+@Serializable
+@SerialName("SetupRefused")
+data class SetupRefused(val why: LinkRefusal) : LinkMessage
 
 @Serializable
 data class SetupStep(val kind: SetupKind, val status: SetupStatus, val detail: String? = null)

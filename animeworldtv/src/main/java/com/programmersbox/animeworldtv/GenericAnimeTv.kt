@@ -47,15 +47,20 @@ import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.clear
+import com.programmersbox.animeworldtv.setup.SetupReceiver
+import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpmodels.NativeCatalogs
+import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.di.navigationModule
@@ -92,6 +97,7 @@ import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.binds
 import org.koin.dsl.module
+import java.io.File
 
 /** With less than this, a download doesn't start: a TV with full storage misbehaves. */
 private const val MIN_FREE_BYTES = 500_000_000L
@@ -126,6 +132,13 @@ val tvAppModule = module {
     single { PlayerRemote(get<Context>()) }
     single { PlayFromPhone(get(), get(), get()) }
     single { PhonePlayback(get(), get(), get(), get()) }
+    single {
+        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get()) {
+            val installed = get<SourceRepository>().list.mapNotNull { it.catalog as? KmpExternalCustomApiServicesCatalog }
+            (get<NativeCatalogs>().catalogs + installed).filter { it.hasRemoteSources }.distinctBy { it.name }
+        }
+    }
+    single { SetupReceiver(get(), get(), File(get<Context>().cacheDir, "setup")) }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }

@@ -29,6 +29,7 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,6 +64,7 @@ fun LinkTvScreen(
     pairing: TvPairing = koinInject(),
     link: TvLink = koinInject(),
     linkedTvs: LinkedTvs = koinInject(),
+    sender: SetupSender = koinInject(),
 ) {
     val navActions = LocalNavActions.current
     val activity = LocalActivity.current
@@ -80,6 +82,9 @@ fun LinkTvScreen(
     val status by remember(link) { link.status.calm() }.collectAsStateWithLifecycle(link.status.value)
     val openTvs by link.openTvs.collectAsStateWithLifecycle()
     var removing by remember { mutableStateOf<LinkedTv?>(null) }
+    val setup by sender.state.collectAsStateWithLifecycle()
+    // The ID of the TV
+    var settingUp by rememberSaveable { mutableStateOf<String?>(null) }
 
     LaunchedEffect(pairingState, access.isAllowed) {
         if (access.isAllowed) pairing.start()
@@ -142,12 +147,19 @@ fun LinkTvScreen(
                         name = tv.name,
                         state = stateText(tv, status, openTvs),
                         needsNewCode = isUnknownTo(tv, status),
+                        // The TV can go on without the connection
+                        canSetUp = isConnectedTo(tv, status) || setup?.tv?.deviceId == tv.deviceId,
+                        onSetUp = { settingUp = tv.deviceId },
                         onScan = navActions::scanQrCode,
                         onRemove = { removing = tv },
                     )
                 }
             }
         }
+    }
+
+    tvs?.find { it.deviceId == settingUp }?.let { tv ->
+        SetupSheet(tv, sender, onDismiss = { settingUp = null })
     }
 
     removing?.let { tv ->
@@ -196,7 +208,15 @@ private fun PairingLine(state: PairingState, onCancel: () -> Unit) {
 }
 
 @Composable
-private fun TvCard(name: String, state: String, needsNewCode: Boolean, onScan: () -> Unit, onRemove: () -> Unit) {
+private fun TvCard(
+    name: String,
+    state: String,
+    needsNewCode: Boolean,
+    canSetUp: Boolean,
+    onSetUp: () -> Unit,
+    onScan: () -> Unit,
+    onRemove: () -> Unit,
+) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(start = 16.dp, top = 16.dp, end = 8.dp, bottom = 8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -210,17 +230,20 @@ private fun TvCard(name: String, state: String, needsNewCode: Boolean, onScan: (
                     )
                 }
             }
-            // "Set up this TV" goes first in this row
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                if (canSetUp) FilledTonalButton(onClick = onSetUp) { Text("Set up this TV") }
                 if (needsNewCode) FilledTonalButton(onClick = onScan) { Text("Scan again") }
                 TextButton(onClick = onRemove) { Text("Remove") }
             }
         }
     }
 }
+
+private fun isConnectedTo(tv: LinkedTv, status: LinkStatus): Boolean =
+    status is LinkStatus.Connected && status.tv.deviceId == tv.deviceId
 
 /** Whether [tv] refused this phone because it doesn't know it anymore. */
 internal fun isUnknownTo(tv: LinkedTv, status: LinkStatus): Boolean =

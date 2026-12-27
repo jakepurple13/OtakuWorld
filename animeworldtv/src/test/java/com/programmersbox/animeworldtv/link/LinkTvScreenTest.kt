@@ -26,6 +26,8 @@ import com.programmersbox.anime.shared.link.LinkTvScreen
 import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.OpenTv
+import com.programmersbox.anime.shared.link.PhoneContents
+import com.programmersbox.anime.shared.link.SetupSender
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.TvPairing
@@ -54,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 
 /** The phone's page. It is tested here because this module has the libraries for it. */
 @RunWith(RobolectricTestRunner::class)
@@ -66,6 +69,11 @@ class LinkTvScreenTest {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
     private val link = TvLink(tvs, object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) }, scope, "Pixel 9")
+    private val phone = object : PhoneContents {
+        override suspend fun read() = error("unused")
+        override suspend fun backup(file: File, keys: Set<String>) = error("unused")
+    }
+    private val sender = SetupSender(link, phone, File("build/tmp/link-tv-screen"), scope)
     private val pairingScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val answer = CompletableDeferred<Result<LinkedTv>>()
     private var tries = 0
@@ -92,7 +100,7 @@ class LinkTvScreenTest {
 
     private fun show() = restoration.setContent {
         CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
-            MaterialTheme { LinkTvScreen(pairing, link, tvs) }
+            MaterialTheme { LinkTvScreen(pairing, link, tvs, sender) }
         }
     }
 
@@ -128,7 +136,7 @@ class LinkTvScreenTest {
         var isOpen by mutableStateOf(true)
         compose.setContent {
             CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
-                MaterialTheme { if (isOpen) LinkTvScreen(pairing, link, tvs) }
+                MaterialTheme { if (isOpen) LinkTvScreen(pairing, link, tvs, sender) }
             }
         }
         answer.complete(Result.success(LinkedTv("living-room", "Living room", "token", "secret")))
@@ -146,7 +154,7 @@ class LinkTvScreenTest {
         fun setPage() = compose.runOnUiThread {
             compose.activity.setContent {
                 CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
-                    MaterialTheme { LinkTvScreen(pairing, link, tvs) }
+                    MaterialTheme { LinkTvScreen(pairing, link, tvs, sender) }
                 }
             }
         }

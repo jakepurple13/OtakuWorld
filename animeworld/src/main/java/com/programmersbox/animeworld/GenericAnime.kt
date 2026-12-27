@@ -88,6 +88,9 @@ import com.programmersbox.anime.shared.link.LinkTv
 import com.programmersbox.anime.shared.link.LinkTvScreen
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.NsdTvFinder
+import com.programmersbox.anime.shared.link.PhoneContents
+import com.programmersbox.anime.shared.link.PhoneData
+import com.programmersbox.anime.shared.link.SetupSender
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.TvPairing
 import com.programmersbox.anime.shared.link.TvQrCode
@@ -166,6 +169,7 @@ import org.koin.core.module.dsl.viewModelOf
 import org.koin.dsl.bind
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -194,6 +198,8 @@ val appModule = module {
     single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
     single { TvPairing(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), get<TvLink>()::pair) }
     singleOf(::TvQrCode) bind ExtraQrCode::class
+    single<PhoneContents> { PhoneData(get(), get(), get(), get(), get(), get(), get(), get()) { syncAccount(get(), get(), get()) } }
+    single { SetupSender(get(), get(), File(get<Context>().cacheDir, "setup"), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
     viewModelOf(::SubtitleSettingsViewModel)
     single { VideoLibrarySource(get(), downloadFolder = { get<Context>().folderLocation }) }
     singleOf(::DownloadQueueSource)
