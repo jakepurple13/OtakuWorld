@@ -54,7 +54,8 @@ internal fun Boolean.toByte(): Byte = if (this) 1 else 0
 
 /** HKDF-SHA256, RFC 5869. */
 internal fun hkdf(ikm: ByteArray, salt: ByteArray, info: ByteArray, size: Int): ByteArray {
-    val key = hmac(salt, ikm)
+    // Without a salt it is zeros, says the RFC. An empty key would throw.
+    val key = hmac(if (salt.isEmpty()) ByteArray(KEY_BYTES) else salt, ikm)
     var block = ByteArray(0)
     var output = ByteArray(0)
     var count = 0

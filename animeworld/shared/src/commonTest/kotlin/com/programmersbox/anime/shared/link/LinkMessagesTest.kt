@@ -76,7 +76,7 @@ class LinkMessagesTest {
                 canSetVolume = true,
             )
         ),
-        PlayFailed("Couldn't play"),
+        PlayFailed("Couldn't play https://cdn.example/master.m3u8"),
         Typing(null),
         Typing(TypingField(4, "Password", "hidden-text", isPassword = true)),
         SetupProgress(emptyList()),
@@ -114,7 +114,11 @@ class LinkMessagesTest {
     }
 
     @Test
-    fun printing_a_message_shows_no_secret() {
-        everyKind.forEach { assertFalse("hidden" in it.toString(), it::class.simpleName) }
+    fun printing_a_message_shows_no_secret_title_link_or_cue() {
+        val private = listOf("hidden", "フリーレン", "第1話", "こんにちは", "https://", "episode")
+        everyKind.forEach { message -> private.forEach { assertFalse(it in message.toString(), "$it in ${message::class.simpleName}") } }
+        // What a message holds can be printed by itself too
+        listOf(offer.continueWatching.first(), offer, LinkPlayerState(showTitle = "フリーレン", currentCue = "こんにちは", posterUrl = "https://"))
+            .forEach { part -> private.forEach { assertFalse(it in part.toString(), "$it in ${part::class.simpleName}") } }
     }
 }

@@ -29,7 +29,10 @@ interface LinkTransport {
     /** Null when the connection has ended. */
     suspend fun receive(): ByteArray?
 
-    /** Makes a [send] or [receive] that still waits end too, and doesn't wait for the other side. */
+    /**
+     * Frames that [send] has accepted still go out first. Makes a [send] or [receive] that still waits end too, and
+     * doesn't wait for the other side. May be called several times.
+     */
     suspend fun close()
 }
 
@@ -50,9 +53,12 @@ sealed interface OpenResult {
  * or the other side doesn't speak this language. [transport] is closed unless the result is [OpenResult.Open].
  *
  * An open channel doesn't prove anything yet: whoever is there has shown the right key only when
- * [LinkChannel.incoming] gives its first message. There is no timeout here.
+ * [LinkChannel.incoming] gives its first message. There is no timeout here, but it can be cancelled.
  */
-suspend fun openAsTv(transport: LinkTransport, answer: suspend (phoneId: String, pairing: Boolean) -> TvAnswer): OpenResult? {
+suspend fun openAsTv(transport: LinkTransport, answer: suspend (phoneId: String, pairing: Boolean) -> TvAnswer): OpenResult? =
+    transport.closeIfItThrows { welcomePhone(transport, answer) }
+
+private suspend fun welcomePhone(transport: LinkTransport, answer: suspend (phoneId: String, pairing: Boolean) -> TvAnswer): OpenResult? {
     suspend fun refuse(why: LinkRefusal): OpenResult {
         transport.trySend(byteArrayOf((why.ordinal + 1).toByte()))
         transport.end()
@@ -91,7 +97,10 @@ suspend fun openAsTv(transport: LinkTransport, answer: suspend (phoneId: String,
  *
  * Nobody can vouch for a refusal, because there is no key yet: don't delete anything because of one.
  */
-suspend fun openAsPhone(transport: LinkTransport, phoneId: String, pairing: Boolean, baseKey: ByteArray): OpenResult? {
+suspend fun openAsPhone(transport: LinkTransport, phoneId: String, pairing: Boolean, baseKey: ByteArray): OpenResult? =
+    transport.closeIfItThrows { greetTv(transport, phoneId, pairing, baseKey) }
+
+private suspend fun greetTv(transport: LinkTransport, phoneId: String, pairing: Boolean, baseKey: ByteArray): OpenResult? {
     require(phoneIds.matches(phoneId)) { "A phone ID has 1 to 64 letters, digits, - and _" }
 
     val hello = transport.receiveOpening() ?: return transport.end()
@@ -135,9 +144,11 @@ class LinkChannel internal constructor(
 
     /**
      * False if the link has ended, or on the TV if the phone hasn't said its first message. Any number of callers may send
-     * at once. True only says that the message is on its way.
+     * at once. True only says that the message is on its way. Cancelling doesn't end a send that waits for the
+     * connection, only [close] does.
      *
-     * @throws IllegalArgumentException if [message] doesn't fit into [LINK_MAX_FRAME]; the link stays open
+     * @throws IllegalArgumentException if [message] doesn't fit into [LINK_MAX_FRAME], or holds a number that JSON
+     * doesn't know (NaN, infinite); the link stays open
      */
     suspend fun send(message: LinkMessage): Boolean = sendBytes(message.encode())
 
@@ -154,8 +165,9 @@ class LinkChannel internal constructor(
     }
 
     /**
-     * Completes when the link has ended, for whatever reason. One collector at a time: another one goes on where the one
-     * before stopped. Messages this version doesn't know are left out.
+     * Completes when the link has ended, for whatever reason. Collect it once, for the life of the link, after taking the
+     * first message if need be: a collector that is cancelled may take a message with it. Messages this version doesn't
+     * know are left out.
      */
     val incoming: Flow<LinkMessage> = flow {
         while (!ended) {
@@ -197,6 +209,13 @@ private suspend fun LinkTransport.tryReceive(): ByteArray? = try {
 } catch (_: Exception) {
     currentCoroutineContext().ensureActive()
     null
+}
+
+private suspend fun LinkTransport.closeIfItThrows(opening: suspend () -> OpenResult?): OpenResult? = try {
+    opening()
+} catch (e: Throwable) {
+    end()
+    throw e
 }
 
 /** Closes it, also in a cancelled coroutine. Returns null as the result of an opening. */

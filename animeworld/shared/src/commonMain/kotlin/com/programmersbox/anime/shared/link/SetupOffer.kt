@@ -11,7 +11,10 @@ data class SetupOffer(
     val repos: List<String>,
     val extensions: List<LinkExtension>,
     val sync: LinkSync?,
-)
+) {
+    override fun toString() = "SetupOffer(backupKeys=$backupKeys, backupBytes=$backupBytes, " +
+        "${continueWatching.size} rows, ${repos.size} repos, ${extensions.size} extensions)"
+}
 
 /** A `ContinueWatching` row without its database types. */
 @Serializable
@@ -25,7 +28,9 @@ data class ContinueRow(
     val positionMs: Long,
     val durationMs: Long,
     val time: Long,
-)
+) {
+    override fun toString() = "ContinueRow(source=$source)"
+}
 
 @Serializable
 data class LinkExtension(val packageName: String, val name: String)

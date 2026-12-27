@@ -13,6 +13,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import java.io.IOException
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.random.Random
@@ -180,6 +181,52 @@ class LinkChannelTest {
         assertTrue(phone.send(SetupEnd))
         phone.close()
         assertEquals(listOf(Login(token), TypeText(1, "first", done = false), SetupEnd), tv.incoming.toList())
+    }
+
+    @Test
+    fun closing_frees_a_stuck_send_and_the_one_behind_it() = runTest {
+        val pair = Connection()
+        val sending = CompletableDeferred<Unit>()
+        val closed = CompletableDeferred<Unit>()
+        val stuckTransport = object : LinkTransport by pair.phone {
+            var stuck = false
+            override suspend fun send(frame: ByteArray) {
+                if (!stuck) return pair.phone.send(frame)
+                sending.complete(Unit)
+                closed.await()
+                throw IOException("closed")
+            }
+
+            override suspend fun close() {
+                closed.complete(Unit)
+                pair.phone.close()
+            }
+        }
+        val tvSide = async { openAsTv(pair.tv, accept) }
+        val phone = assertIs<OpenResult.Open>(openAsPhone(stuckTransport, "phone-1", false, loginKey(secret, token))).channel
+        tvSide.await()
+        stuckTransport.stuck = true
+        val first = async(start = CoroutineStart.UNDISPATCHED) { phone.send(Login(token)) }
+        sending.await()
+        val second = async(start = CoroutineStart.UNDISPATCHED) { phone.send(SetupEnd) }
+        phone.close()
+        assertFalse(first.await())
+        assertFalse(second.await())
+    }
+
+    @Test
+    fun a_slow_collector_gets_everything_in_order() = runTest {
+        val pair = Connection()
+        val (phone, tv) = channels(pair)
+        phone.send(Login(token))
+        repeat(200) { phone.send(TypeText(1, "$it", done = false)) }
+        phone.close()
+        val texts = mutableListOf<String>()
+        tv.incoming.collect {
+            yield()
+            if (it is TypeText) texts += it.text
+        }
+        assertEquals(List(200, Int::toString), texts)
     }
 
     @Test
@@ -440,6 +487,25 @@ class LinkChannelTest {
             asPhone.tv.send(answer)
             assertNull(openAsPhone(asPhone.phone, "phone-1", false, pairingKey(secret)))
         }
+    }
+
+    @Test
+    fun an_opening_that_is_cancelled_or_fails_closes_the_connection() = runTest {
+        val silent = Connection()
+        val tv = launch(start = CoroutineStart.UNDISPATCHED) { openAsTv(silent.tv, accept) }
+        tv.cancelAndJoin()
+        silent.phone.receive()
+        assertNull(silent.phone.receive())
+
+        val other = Connection()
+        val phone = launch(start = CoroutineStart.UNDISPATCHED) { openAsPhone(other.phone, "phone-1", false, pairingKey(secret)) }
+        phone.cancelAndJoin()
+        assertNull(other.tv.receive())
+
+        val failing = Connection()
+        launch { openAsPhone(failing.phone, "phone-1", false, pairingKey(secret)) }
+        assertFailsWith<IllegalStateException> { openAsTv(failing.tv) { _, _ -> error("No storage") } }
+        assertNull(failing.tv.receive())
     }
 
     @Test

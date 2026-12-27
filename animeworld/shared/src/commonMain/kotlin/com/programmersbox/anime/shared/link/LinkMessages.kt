@@ -16,7 +16,8 @@ const val LINK_VERSION = 1
 
 /**
  * What the phone and the TV say to each other once the link is encrypted. A new kind of message, or a new field with a
- * default, needs no new [LINK_VERSION]: an older app skips or ignores it. `toString` never shows a secret.
+ * default, needs no new [LINK_VERSION]: an older app skips or ignores it. `toString` never shows a secret, nor
+ * what somebody watches.
  */
 @Serializable
 sealed interface LinkMessage
@@ -101,7 +102,10 @@ data class PlayerState(val state: LinkPlayerState?) : LinkMessage
 
 @Serializable
 @SerialName("PlayFailed")
-data class PlayFailed(val message: String) : LinkMessage
+data class PlayFailed(val message: String) : LinkMessage {
+    // It can hold the link.
+    override fun toString() = "PlayFailed(…)"
+}
 
 /** Null: no text field is focused. */
 @Serializable
@@ -168,7 +172,9 @@ data class LinkPlayerState(
     val volume: Float = 0f,
     val currentCue: String? = null,
     val canSetVolume: Boolean = false,
-)
+) {
+    override fun toString() = "LinkPlayerState(positionMs=$positionMs, durationMs=$durationMs, playing=$playing)"
+}
 
 private val linkJson = Json { ignoreUnknownKeys = true }
 

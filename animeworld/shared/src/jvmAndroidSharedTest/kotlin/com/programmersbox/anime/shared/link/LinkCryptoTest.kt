@@ -21,6 +21,14 @@ class LinkCryptoTest {
         assertEquals("3cb25f25faacd57a90434f64d0362f2a2d2d0a90cf1a5a4c5db02d56ecc4c5bf34007208d5b887185865", okm.toHexString())
     }
 
+    /** RFC 5869, appendix A.3: neither salt nor info. */
+    @Test
+    fun known_answer_without_a_salt() {
+        val okm = hkdf(ikm = ByteArray(22) { 0x0b }, salt = ByteArray(0), info = ByteArray(0), size = 42)
+        assertEquals("8da4e775a563c18f715f802a063c5a31b8a11f5c5ee1879ec3454e5f3c738d2d9d201395faa4b61a96c8", okm.toHexString())
+        assertEquals(32, loginKey("secret", "").size)
+    }
+
     @Test
     fun a_sealed_message_opens_only_with_its_key_and_place() {
         val key = ByteArray(32) { 1 }
