@@ -27,6 +27,9 @@ import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
+import com.programmersbox.animeworldtv.about.TvInstaller
+import com.programmersbox.animeworldtv.about.WantedUpdate
+import com.programmersbox.animeworldtv.about.forThisTv
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.TvConnectivity
 import com.programmersbox.animeworldtv.ai.NoAiText
@@ -100,11 +103,14 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.currentAppVersion
 import com.programmersbox.kmpuiviews.dailyoverview.LiteRtRuntime
 import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.domain.aimodel.DefaultModelPickerActions
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
@@ -136,6 +142,7 @@ import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
 import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.sharedcomponents.Navigator
@@ -313,6 +320,17 @@ val tvHistoryModule = module {
     }
 }
 
+/** The updates of the app itself. In place of the phone's too, so it has to come after the shared modules. */
+val tvUpdateModule = module {
+    single {
+        val client = HttpClient()
+        val file = get<GenericAnimeTv>().apkString
+        AppUpdateRepository(get(), get(), fetch = { AppUpdate.getUpdate()?.forThisTv(currentAppVersion(), file, client) })
+    }
+    single<DownloadAndInstaller> { TvInstaller(get(), get(), get(), mayUpdate = get<TvFront>()::isFree) }
+    single { WantedUpdate(get()) }
+}
+
 /** The engines of the AI features. Without AI only the one that fills in a text, so that the others aren't even made. */
 private fun Scope.tvEngines(): List<SummaryEngine> {
     if (!get<TvAi>().fits) return listOf(get<TemplateEngine>())
@@ -409,8 +427,14 @@ class GenericAnimeTv(
 
     override val updateUnit: UpdateUnit get() = UpdateUnit.Episodes
 
-    // No TV APK is published yet, and the shared answer is the phone's
-    override val apkString: AppUpdate.AppUpdates.() -> String? get() = { null }
+    // The shared answer is the phone's
+    override val apkString: AppUpdate.AppUpdates.() -> String?
+        get() = {
+            when (appConfig.buildType) {
+                BuildType.NoFirebase -> animetvNoFirebaseFile
+                BuildType.Full -> animetvFile
+            }
+        }
 
     /** Plays [episode] from the same server as the one before it, if it is offered. */
     suspend fun playFromSameServer(episode: KmpChapterModel, show: KmpInfoModel, navController: NavigationActions) =

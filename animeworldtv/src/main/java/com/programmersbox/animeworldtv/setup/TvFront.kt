@@ -43,6 +43,9 @@ class TvFront(
     /** No page may open by itself now. */
     val isBusy: Boolean get() = isWatching || textPanels > 0
 
+    /** A page of Android may open now: this app is in front, and the user isn't busy. */
+    val isFree: Boolean get() = isResumed.value && !isBusy
+
     fun follow(lifecycle: Lifecycle) = lifecycle.addObserver(
         LifecycleEventObserver { _, event ->
             when (event) {

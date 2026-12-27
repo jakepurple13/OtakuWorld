@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.programmersbox.animeworldtv.about.WantedUpdate
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.PhonePlayback
@@ -14,6 +15,7 @@ import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.TvRoot
+import com.programmersbox.animeworldtv.shell.goToAppUpdate
 import com.programmersbox.animeworldtv.shell.goToDailyOverview
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.datastore.DataStoreHandling
@@ -83,6 +85,9 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        // Android ends the app when it is allowed to install others, and the update goes on from its page
+        if (get<WantedUpdate>().isWanted) openUpdate()
+
         // The intent of a restored activity was followed before
         if (savedInstanceState == null) follow(intent)
 
@@ -96,10 +101,21 @@ class MainActivity : FragmentActivity() {
         follow(intent)
     }
 
-    /** From the notification of the daily overview. */
+    /** From the notifications of the daily overview and of an update. */
     private fun follow(intent: Intent) {
-        if (intent.data == genericInfo.deepLinkDailyOverviewUri()) {
-            get<SetupPages>().openOnTop { get<Navigation3Actions>().goToDailyOverview() }
+        when (intent.data ?: return) {
+            genericInfo.deepLinkDailyOverviewUri() ->
+                get<SetupPages>().openOnTop { get<Navigation3Actions>().goToDailyOverview() }
+
+            genericInfo.deepLinkAppUpdateUri(startDownload = false) -> openUpdate()
+
+            // The page starts it, or asks for what is missing
+            genericInfo.deepLinkAppUpdateUri(startDownload = true) -> {
+                get<WantedUpdate>().isWanted = true
+                openUpdate()
+            }
         }
     }
+
+    private fun openUpdate() = get<SetupPages>().openOnTop { get<Navigation3Actions>().goToAppUpdate() }
 }

@@ -8,6 +8,13 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.about.AppUpdateScreen
+import com.programmersbox.animeworldtv.about.ErrorsScreen
+import com.programmersbox.animeworldtv.about.LicensesKey
+import com.programmersbox.animeworldtv.about.LicensesScreen
+import com.programmersbox.animeworldtv.about.ReleaseNotesDetailScreen
+import com.programmersbox.animeworldtv.about.ReleaseNotesScreen
+import com.programmersbox.animeworldtv.about.TasksScreen
 import com.programmersbox.animeworldtv.account.AccountKey
 import com.programmersbox.animeworldtv.account.AccountScreen
 import com.programmersbox.animeworldtv.account.AccountWork
@@ -126,6 +133,12 @@ fun tvNavGraph(): Module = module {
     navigation<RestoreKey> { RestoreScreen() }
     navigation<RestoreContentsKey> { RestoreContentsScreen(it.path) }
     navigation<StorageKey> { StorageScreen() }
+    navigation<Screen.AppUpdate> { AppUpdateScreen() }
+    navigation<Screen.ReleaseNotesScreen> { ReleaseNotesScreen() }
+    navigation<Screen.ReleaseNotesDetail> { ReleaseNotesDetailScreen(it.version) }
+    navigation<Screen.WorkerInfoScreen> { TasksScreen() }
+    navigation<Screen.ExceptionScreen> { ErrorsScreen() }
+    navigation<LicensesKey> { LicensesScreen() }
     navigation<WelcomeKey>(metadata = FullScreenMetadata) {
         val pages = koinInject<SetupPages>()
         val navActions = LocalNavActions.current

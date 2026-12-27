@@ -88,6 +88,19 @@ class TvFrontTest {
     }
 
     @Test
+    fun it_is_free_only_in_front_and_without_a_video() {
+        val front = front()
+        assertFalse(front.isFree)
+        activity.lifecycle.currentState = Lifecycle.State.RESUMED
+        assertTrue(front.isFree)
+        change { navigation.navigate(video) }
+        assertFalse(front.isFree)
+        change { navigation.popBackStack() }
+        activity.lifecycle.currentState = Lifecycle.State.STARTED
+        assertFalse(front.isFree)
+    }
+
+    @Test
     fun a_video_in_front_can_take_as_long_as_it_wants() {
         val front = front(patience = 1.milliseconds)
         activity.lifecycle.currentState = Lifecycle.State.RESUMED

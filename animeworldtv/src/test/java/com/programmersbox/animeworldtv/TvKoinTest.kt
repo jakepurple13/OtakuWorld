@@ -18,6 +18,15 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.programmersbox.animeworldtv.about.TvInstaller
+import com.programmersbox.animeworldtv.about.WantedUpdate
+import com.programmersbox.animeworldtv.about.release
+import com.programmersbox.kmpuiviews.AboutLibraryBuilder
+import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
+import com.programmersbox.kmpuiviews.presentation.settings.exceptions.ExceptionViewModel
+import com.programmersbox.kmpuiviews.presentation.settings.workerinfo.WorkerInfoViewModel
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.VideoScreen
@@ -102,6 +111,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
@@ -196,6 +206,7 @@ class TvKoinTest {
                 tvSyncModule,
                 tvHistoryModule,
                 tvAiModule,
+                tvUpdateModule,
             )
         }.verify(
             extraTypes = listOf(
@@ -359,6 +370,21 @@ class TvKoinTest {
         // The player counts the time with them
         assertNotNull(koin.get<ActivityRepository>())
         assertNotNull(koin.get<ActivityDao>())
+    }
+
+    // The phone's would offer the phone's update, and install it over an episode
+    @Test
+    fun the_about_pages_find_what_they_need() {
+        val koin = realKoin()
+        assertEquals(TvInstaller::class, koin.get<DownloadAndInstaller>()::class)
+        assertFalse(koin.get<WantedUpdate>().isWanted)
+        assertNotNull(koin.get<AppUpdateRepository>())
+        assertNotNull(koin.get<ReleaseNotesRepository>())
+        assertNotNull(koin.get<ExceptionViewModel>())
+        assertNotNull(koin.get<WorkerInfoViewModel>())
+        assertNotNull(koin.get<AboutLibraryBuilder>())
+        val file = koin.get<KmpGenericInfo>().apkString
+        assertEquals("animetv-noFirebase.apk", file(release()))
     }
 
     @Test

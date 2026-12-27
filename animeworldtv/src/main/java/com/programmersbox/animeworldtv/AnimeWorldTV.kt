@@ -11,7 +11,7 @@ class AnimeWorldTV : OtakuApp() {
     override val buildModules: Module = module { includes(tvAppModule) }
 
     // The last of the modules, so what is in here wins
-    override val navigationGraph: Module get() = module { includes(tvNavGraph(), tvSyncModule, tvHistoryModule, tvAiModule) }
+    override val navigationGraph: Module get() = module { includes(tvNavGraph(), tvSyncModule, tvHistoryModule, tvAiModule, tvUpdateModule) }
 
     override val startsAi: Boolean get() = get<TvAi>().fits
 

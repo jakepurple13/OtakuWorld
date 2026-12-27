@@ -140,6 +140,7 @@ class HomeScreenTest {
             calls += "list $it"
             navigation.navigate(Screen.CustomListScreen.CustomListItem(it))
         },
+        openUpdate = { calls += "update" },
     )
 
     private val pages = entryProvider<NavKey> {
@@ -203,6 +204,38 @@ class HomeScreenTest {
 
         assertFocused("Watching 0")
         spotlight("Watching 0").assertIsDisplayed()
+    }
+
+    @Test
+    fun an_update_is_the_last_of_what_asks_for_attention() {
+        fun keys(vararg rows: String) = rows.map { row(it, 1) }.withUpdate("34.1.0").map { it.key }
+        assertEquals(listOf("continue", "updates", UPDATE_ROW, "recent", "list"), keys("continue", "updates", "recent", "list"))
+        assertEquals(listOf("updates", UPDATE_ROW, "recent"), keys("updates", "recent"))
+        // Never the first, which gets focus
+        assertEquals(listOf("recent", UPDATE_ROW, "list"), keys("recent", "list"))
+        assertEquals(emptyList<String>(), keys())
+    }
+
+    @Test
+    fun an_update_that_comes_and_goes_does_not_move_focus() {
+        val rows = listOf(watchingRow(), row("New"))
+        show(home.copy(rows = rows))
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight)
+        assertFocused("New 1")
+        updateRows(*rows.withUpdate("34.1.0").toTypedArray())
+        assertFocused("New 1")
+        compose.press(Key.DirectionUp)
+        assertFocused("Update")
+        spotlight("AnimeWorldTV 34.1.0").assertIsDisplayed()
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("update"), calls)
+        // It has no title to do something with
+        compose.hold(Key.DirectionCenter)
+        assertFocused("Update")
+
+        updateRows(*rows.toTypedArray())
+        assertFocused("New 1")
     }
 
     @Test

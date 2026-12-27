@@ -1,5 +1,8 @@
 plugins {
     `otaku-application`
+    // The list of libraries and their licenses
+    id("com.mikepenz.aboutlibraries.plugin")
+    id("com.mikepenz.aboutlibraries.plugin.android")
     id("kotlinx-serialization")
 }
 
@@ -68,6 +71,7 @@ dependencies {
     implementation(commonLibs.ktorNetwork)
     implementation(commonLibs.ktorWebsockets)
 
+    implementation(commonLibs.aboutLibrariesCore)
     implementation(commonLibs.qrose)
     // zxing, for QR codes with a lot of text: qrose makes them too dense for a camera
     implementation(desktopLibs.core)

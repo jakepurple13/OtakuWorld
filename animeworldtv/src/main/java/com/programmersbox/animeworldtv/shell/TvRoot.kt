@@ -118,6 +118,9 @@ fun Navigation3Actions.goToUpdateErrors() = openOnce { navigate(Screen.UpdateChe
 /** Opens the overview of the day before on top, as [goToDetails] does. Always the same key, so it is found again. */
 fun Navigation3Actions.goToDailyOverview() = openOnce { navigate(Screen.DailyOverview()) }
 
+/** Opens the update of the app on top, as [goToDetails] does. */
+fun Navigation3Actions.goToAppUpdate() = openOnce { navigate(Screen.AppUpdate(startDownload = false)) }
+
 /** Opens Extensions on top, as [goToDetails] does. */
 fun Navigation3Actions.goToExtensions() = openOnce { extensionList() }
 

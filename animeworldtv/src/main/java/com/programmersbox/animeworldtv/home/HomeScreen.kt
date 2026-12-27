@@ -25,6 +25,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.SystemUpdate
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
@@ -56,6 +57,7 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.shell.goToAppUpdate
 import com.programmersbox.animeworldtv.shell.goToList
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.ResumeState
@@ -83,6 +85,8 @@ import com.programmersbox.animeworldtv.ui.TvWideCard
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
@@ -91,6 +95,7 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItem
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
 import kotlinx.coroutines.delay
 import kotlinx.serialization.Serializable
+import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /** The page the app starts on. */
@@ -141,6 +146,7 @@ class HomeActions(
     val remove: (TitleCard) -> Unit,
     val retry: () -> Unit,
     val openList: (uuid: String) -> Unit,
+    val openUpdate: () -> Unit,
 )
 
 /** What to go on with, what is new, and the lists. */
@@ -154,6 +160,7 @@ fun HomeScreen(viewModel: HomeViewModel = koinViewModel(), recentViewModel: Rece
             remove = viewModel::remove,
             retry = { recentViewModel.feed.reset() },
             openList = navActions::goToList,
+            openUpdate = navActions::goToAppUpdate,
         )
     }
     val saved by viewModel.saved.collectAsState()
@@ -162,8 +169,13 @@ fun HomeScreen(viewModel: HomeViewModel = koinViewModel(), recentViewModel: Rece
     val source = recentViewModel.currentSource
     val feed = recentViewModel.feed
     val recentItems = feed.items
-    val rows = remember(saved, sources, source, recentItems) {
+    val updates = koinInject<AppUpdateRepository>()
+    // Not one that was skipped or put off
+    val update by updates.promptedUpdate.collectAsState(null)
+    val newVersion = update?.updateRealVersion?.let(AppUpdate::displayVersion)
+    val rows = remember(saved, sources, source, recentItems, newVersion) {
         saved?.let { homeRows(it.continuing, it.updates, source?.let { recentRow(source, recentItems) }, it.lists, sources) }
+            ?.let { if (newVersion == null) it else it.withUpdate(newVersion) }
     }
     HomeContent(
         ui = HomeUi(
@@ -394,7 +406,9 @@ private fun CardRow(
                     .animateItem()
                     .focusMemory(focus.memory, card.key)
                     .onFocusChanged { if (it.hasFocus) focusedIndex.intValue = index }
-                if (card.resume != null) {
+                if (row.key == UPDATE_ROW) {
+                    TvMoreCard(text = "Update", icon = Icons.Default.SystemUpdate, onClick = actions.openUpdate, modifier = cardModifier)
+                } else if (card.resume != null) {
                     TvWideCard(
                         title = card.title,
                         detail = card.detail.orEmpty(),

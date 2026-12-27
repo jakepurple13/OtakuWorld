@@ -26,6 +26,7 @@ import androidx.lifecycle.Lifecycle
 import com.google.zxing.BinaryBitmap
 import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
+import com.google.zxing.ReaderException
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
 import com.programmersbox.anime.shared.link.LinkInvite
@@ -75,7 +76,12 @@ internal fun ComposeTestRule.readQrCode(): String {
     // Looking for the code in a picture, zxing misses a few in a thousand
     val hints = mapOf(DecodeHintType.PURE_BARCODE to true)
     val source = RGBLuminanceSource(image.width, image.height, pixels)
-    return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
+    return try {
+        QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
+    } catch (_: ReaderException) {
+        // With the hint, it miscounts the modules of some sizes
+        QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text
+    }
 }
 
 /** With a real server on 127.0.0.1, and the phone's real side of the link. */

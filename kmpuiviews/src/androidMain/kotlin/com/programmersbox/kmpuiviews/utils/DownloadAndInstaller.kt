@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.IOException
 
-actual class DownloadAndInstaller(
+actual open class DownloadAndInstaller(
     private val context: Context,
     private val packageInstallEngine: PackageInstallEngine,
     private val installStatusRepository: InstallStatusRepository,
@@ -136,6 +136,11 @@ actual class DownloadAndInstaller(
 
             val localFile = withContext(Dispatchers.IO) { resolveLocalFile(file) }
 
+            if (!withContext(Dispatchers.IO) { mayInstall(localFile) }) {
+                emit(DownloadAndInstallStatus.Cancelled)
+                return@flow
+            }
+
             sessionId = withContext(Dispatchers.IO) {
                 runCatching { packageInstallEngine.commit(localFile) }
             }
@@ -169,6 +174,9 @@ actual class DownloadAndInstaller(
             }
         }
     }
+
+    /** Whether [file] may be installed now. If not, the install counts as cancelled, and the file stays. */
+    protected open fun mayInstall(file: File): Boolean = true
 
     private fun resolveLocalFile(file: PlatformFile): File =
         when (val androidFile = file.androidFile) {

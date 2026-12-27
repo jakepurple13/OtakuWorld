@@ -40,6 +40,7 @@ import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.animeworldtv.about.testUpdates
 import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.home.TvHome
@@ -118,6 +119,7 @@ class SettingsScreenTest {
                     single { testUpscaling() }
                     single { TvAi(DeviceSpecs(0, runsLocalModels = false)) {} }
                     single { SourceRepository() }
+                    single { testUpdates { null } }
                     single {
                         NewSettingsHandling(object : DataStore<Settings> {
                             override val data = flowOf(SettingsSerializer().defaultValue)

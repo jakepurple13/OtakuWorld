@@ -63,7 +63,12 @@ import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.about.TestDownloads
+import com.programmersbox.animeworldtv.about.WantedUpdate
+import com.programmersbox.animeworldtv.about.release
+import com.programmersbox.animeworldtv.about.testNotes
 import com.programmersbox.animeworldtv.account.TestSync
+import com.programmersbox.animeworldtv.about.testUpdates
 import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.ai.NoAiText
 import com.programmersbox.animeworldtv.ai.TestAi
@@ -155,6 +160,9 @@ import com.programmersbox.kmpuiviews.DateTimeFormatHandler
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.OtakuWorldCatalog
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
+import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
@@ -176,12 +184,15 @@ import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
+import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
+import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
 import com.programmersbox.kmpuiviews.repository.IncognitoRepository
@@ -278,6 +289,8 @@ class TvRootTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val actions = Navigation3Actions(TvHome)
+    private var release: AppUpdate.AppUpdates? = null
+    private lateinit var updates: AppUpdateRepository
     private var storedSettings: Flow<Settings> = flowOf(Settings())
     private val settings = NewSettingsHandling(
         object : DataStore<Settings> {
@@ -527,6 +540,14 @@ class TvRootTest {
         single { SetupPages(actions, get<SetupReceiver>().state, get(), get(), get(), use()) }
         single<InAppNotifier> { DefaultInAppNotifier() }
         single { settings }
+        single { testUpdates { release }.also { updates = it } }
+        single<DownloadStateInterface> { TestDownloads() }
+        single { AppUpdateStatusStore() }
+        single { WantedUpdate(compose.activity) }
+        viewModel {
+            val build = ReleaseNotesBuildInfo("AnimeWorldTV", "34.0.0", isPrerelease = false)
+            AppUpdateViewModel(it.get(), get(), testNotes(), get(), get(), get(), build)
+        }
         single { TvAppearance(get()) }
         single { currentSource }
         single { sources }
@@ -766,6 +787,31 @@ class TvRootTest {
 
         compose.pressBack()
         waitFor(isFocused() and hasText("Hoshi 0"))
+        assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun an_update_is_on_home_until_it_is_put_off() {
+        release = release()
+        // Another test may have allowed it
+        shadowOf(compose.activity.packageManager).setCanRequestPackageInstalls(false)
+        showHome("Hoshi 0")
+        runBlocking { updates.check() }
+        waitFor(hasText("App update"))
+        waitForFocus("Hoshi 0")
+        compose.press(Key.DirectionDown)
+        waitForFocus("Update")
+        ok()
+        waitForFocus("Allow installs")
+        assertEquals(listOf(TvHome, Screen.AppUpdate(startDownload = false)), actions.backStack.toList())
+
+        compose.press(Key.DirectionDown)
+        waitForFocus("Remind me later")
+        ok()
+        // Its row is gone, and focus is on what was above it
+        waitForFocus("Hoshi 0")
+        compose.runUntil { compose.onAllNodes(hasText("App update")).fetchSemanticsNodes().isEmpty() }
+        waitForFocus("Hoshi 0")
         assertEquals(listOf(TvHome), actions.backStack.toList())
     }
 

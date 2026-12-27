@@ -110,6 +110,19 @@ fun homeRows(
     }.filterNotNull()
 }
 
+internal const val UPDATE_ROW = "appUpdate"
+
+/**
+ * These rows with one for the app's own update to [version], as the last of what asks for attention. Never the first one: it
+ * would get the first focus.
+ */
+internal fun List<HomeRow>.withUpdate(version: String): List<HomeRow> {
+    if (isEmpty()) return this
+    val card = TitleCard("$UPDATE_ROW:card", "AnimeWorldTV $version", "A new version is ready. Your data stays as it is.", "", "", "", source = null)
+    val place = indexOfLast { it.key == "continue" || it.key == "updates" }.coerceAtLeast(0) + 1
+    return take(place) + HomeRow(UPDATE_ROW, "App update", listOf(card)) + drop(place)
+}
+
 /** What the databases hold for Home. */
 data class SavedRows(
     val continuing: List<ContinueWatching>,
