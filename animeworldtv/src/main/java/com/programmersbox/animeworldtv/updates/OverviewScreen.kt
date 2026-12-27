@@ -82,8 +82,8 @@ private fun rowKey(update: UpdateItem) = "update:${update.url}"
 
 private fun episodes(count: Int) = if (count == 1) "1 episode" else "$count episodes"
 
-/** The count stays on the device where the episodes were started, but those that were watched to the end are synced. */
-private val DailyFacts.watchedCount get() = if (readCount > 0) readCount else readsByHour.sum()
+/** The episodes in the graph. [DailyFacts.readCount] goes up each time the player opens, so it is only for a day without any. */
+private val DailyFacts.watchedCount get() = readsByHour.sum().takeIf { it > 0 } ?: readCount
 
 /** False once it was removed from the history, unless it is a favorite. Then its title is only the address of the site. */
 private val TitleRead.isKnown get() = source.isNotEmpty()

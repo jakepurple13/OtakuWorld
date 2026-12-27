@@ -255,7 +255,29 @@ class OverviewScreenTest {
         compose.onNode(hasContentDescription("episode", substring = true)).assertDoesNotExist()
     }
 
-    // The count stays on the device where it was watched, and the episodes are synced
+    // Every opening of the player counts as a start
+    @Test
+    fun one_episode_that_was_started_three_times() {
+        library.startedYesterday = 3
+        library.watched("Ember", yesterdayAt(20))
+        library.finished("Ember", 1, yesterdayAt(20))
+        show("Keep going with Ember")
+        compose.onNodeWithText("Yesterday you watched 1 episode").assertIsDisplayed()
+        compose.onNodeWithContentDescription("1 episode at 8 PM").assertIsDisplayed()
+    }
+
+    @Test
+    fun more_episodes_finished_than_started() {
+        library.startedYesterday = 1
+        library.watched("Ember", yesterdayAt(20))
+        library.finished("Ember", 1, yesterdayAt(20))
+        library.finished("Ember", 2, yesterdayAt(20))
+        show("Keep going with Ember")
+        compose.onNodeWithText("Yesterday you watched 2 episodes").assertIsDisplayed()
+        compose.onNodeWithContentDescription("2 episodes at 8 PM").assertIsDisplayed()
+    }
+
+    // The two are stored and synced apart, so there can be episodes without a count
     @Test
     fun episodes_that_were_watched_elsewhere() {
         watchedFour()
