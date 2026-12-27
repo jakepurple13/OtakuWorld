@@ -24,6 +24,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
@@ -50,6 +51,8 @@ import kotlinx.serialization.Serializable
 /** The page behind "Player style" in Settings. */
 @Serializable
 data object PlayerStyleKey : NavKey
+
+internal const val PREVIEW_TAG = "preview"
 
 // Focus keys. A card's is the name of its style.
 private const val START = "start"
@@ -118,7 +121,7 @@ private val PlayerStyle.text
 private fun StyleCard(style: PlayerStyle, isSelected: Boolean, onClick: () -> Unit, modifier: Modifier) {
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
-    val scale = focusScale(focused, 1.03f)
+    val scale = focusScale(focused, 1.08f)
     Column(modifier.remoteClickable(interactions, onClick, onHold = null)) {
         Preview(
             style = style,
@@ -130,6 +133,7 @@ private fun StyleCard(style: PlayerStyle, isSelected: Boolean, onClick: () -> Un
                     scaleX = scale.value
                     scaleY = scale.value
                 }
+                .testTag(PREVIEW_TAG)
                 .cardBorder(focused, WideCardShape)
                 .clip(WideCardShape),
         )

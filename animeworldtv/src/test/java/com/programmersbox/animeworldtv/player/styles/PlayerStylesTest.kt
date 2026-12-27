@@ -6,7 +6,10 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.CompositionTracer
+import androidx.compose.runtime.InternalComposeTracingApi
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -212,6 +215,49 @@ class PlayerStylesTest {
         assertEquals(1, stays)
         compose.onNodeWithTag(UP_NEXT_TAG).assertDoesNotExist()
         button("Video").assertIsFocused()
+    }
+
+    /** The functions of the bars that are composed while [action] runs. */
+    @OptIn(InternalComposeTracingApi::class)
+    private fun composedDuring(action: () -> Unit): Set<String> {
+        val composed = mutableSetOf<String>()
+        Composer.setTracer(object : CompositionTracer {
+            override fun isTraceInProgress() = true
+            override fun traceEventEnd() = Unit
+            override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) {
+                if ("(PlayerBars.kt" in info) composed += info.substringBefore(" (").substringAfterLast(".")
+            }
+        })
+        try {
+            action()
+        } finally {
+            // Nothing else can take it away again
+            Composer.setTracer(object : CompositionTracer {
+                override fun isTraceInProgress() = false
+                override fun traceEventEnd() = Unit
+                override fun traceEventStart(key: Int, dirty1: Int, dirty2: Int, info: String) = Unit
+            })
+        }
+        return composed
+    }
+
+    @Test
+    fun a_tick_of_the_time_composes_only_the_time() {
+        show()
+        fun playTo(positionMs: Long) {
+            player.positionMs = positionMs
+            compose.mainClock.advanceTimeBy(600)
+            compose.waitForIdle()
+        }
+        PlayerStyle.entries.forEachIndexed { index, style ->
+            // This also shows that the functions are found by their names
+            assertTrue(index == 0 || "PlayerBars" in composedDuring { change(style) })
+            val start = 280_000L + index * 10_000
+            playTo(start)
+            assertEquals("$style", emptySet<String>(), composedDuring { playTo(start + 400) })
+            assertEquals("$style", setOf("TimeText"), composedDuring { playTo(start + 1_200) })
+            compose.press(Key.DirectionRight)
+        }
     }
 
     private fun DpRect.assertInSafeArea(what: String) {

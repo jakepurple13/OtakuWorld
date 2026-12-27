@@ -35,6 +35,8 @@ import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
@@ -195,6 +197,21 @@ class PlayerPanelsTest {
 
     private fun selected(type: Int) = player.currentTracks.groups.filter { it.type == type && it.isSelected }
         .map { it.getTrackFormat(0).label ?: it.mediaTrackGroup.id }
+
+    @Test
+    fun another_style_leaves_the_focus_in_an_open_panel() {
+        start()
+        openPicture()
+        compose.press(Key.DirectionDown)
+        val row = compose.onNode(isFocused()).fetchSemanticsNode().id
+        val left = button("Episodes").getBoundsInRoot().left
+        runBlocking { videoPlayerStyle.set(PlayerStyle.Floating) }
+        compose.runUntil { button("Episodes").getBoundsInRoot().left > left }
+        assertEquals(row, compose.onNode(isFocused()).fetchSemanticsNode().id)
+
+        compose.pressBack()
+        button("Picture and speed").assertIsFocused()
+    }
 
     // Subtitles
 

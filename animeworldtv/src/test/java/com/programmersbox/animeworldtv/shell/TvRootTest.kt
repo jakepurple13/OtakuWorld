@@ -1593,6 +1593,90 @@ class TvRootTest {
         waitForStyles()
     }
 
+    // It may still have to store what the phone sent
+    @Test
+    fun a_disk_that_is_very_slow_still_stores_the_end_of_the_first_run() {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(4))
+        waitForFocus("Classic (selected)")
+        assertFalse(isSetUp())
+        disk.complete(Unit)
+        compose.runUntil { isSetUp() }
+        assertEquals(TvHome, nextStart())
+    }
+
+    /** What the user does, or gets to see, before the end of the first run is stored. */
+    private fun whileItIsStored(meanwhile: () -> Unit): List<NavKey> {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        meanwhile()
+        compose.waitForIdle()
+        val pages = actions.backStack.toList()
+        disk.complete(Unit)
+        compose.runUntil { isSetUp() }
+        compose.waitForIdle()
+        assertEquals(pages, actions.backStack.toList())
+        return pages
+    }
+
+    @Test
+    fun the_styles_never_close_a_video_that_the_phone_started() {
+        val video = VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")
+        val pages = whileItIsStored { compose.runOnIdle { actions.navigate(video) } }
+        assertEquals(listOf(WelcomeKey, SetupExtensionsKey, video), pages)
+        compose.pressBack()
+        compose.pressBack()
+        waitForFocus("Next")
+        ok()
+        waitForStyles()
+    }
+
+    @Test
+    fun the_styles_do_not_follow_a_user_who_went_back() {
+        assertEquals(listOf(WelcomeKey), whileItIsStored { compose.pressBack() })
+        waitForFocus("Set up with remote")
+    }
+
+    @Test
+    fun the_styles_do_not_close_the_steps_of_a_new_setup() {
+        server.start("127.0.0.1")
+        val pages = whileItIsStored {
+            pair()
+            sendSetup("a")
+            waitForFocus("a")
+        }
+        assertEquals(listOf(WelcomeKey, SetupExtensionsKey, SetupStepsKey), pages)
+        compose.onNode(isFocused() and hasText("a")).assertExists()
+    }
+
+    // The page is the same one then, but what it shows isn't what "Done" was about
+    @Test
+    fun a_new_setup_right_after_done_goes_on() {
+        newTv()
+        val disk = CompletableDeferred<Unit>()
+        slowDisk(disk)
+        server.start("127.0.0.1")
+        showHome("Set up with phone")
+        pair()
+        sendSetup("gone")
+        waitForFocus("Done")
+        compose.passTime(500)
+        ok()
+        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
+        // Nor does the page lose its result before that
+        compose.onNodeWithText("This TV is set up").assertExists()
+        sendSetup("b")
+        waitForFocus("b")
+        disk.complete(Unit)
+        compose.runUntil { isSetUp() }
+        compose.waitForIdle()
+        assertEquals(listOf(WelcomeKey, SetupStepsKey), actions.backStack.toList())
+        compose.onNode(isFocused() and hasText("b")).assertExists()
+    }
+
     @Test
     fun a_disk_that_fails_does_not_hold_up_the_end_of_the_first_run() {
         toTheLastStep(CompletableDeferred<Unit>().apply { completeExceptionally(IOException("full")) })

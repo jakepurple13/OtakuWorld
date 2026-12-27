@@ -201,18 +201,18 @@ class SetupPages(
             navigation.remove(SetupStepsKey)
             return
         }
+        val page = navigation.backStack.last()
+        val setup = setups.value?.key
+        // On its own, so that a slow one goes on when nobody waits for it anymore
+        val saving = scope.launch { saveAsSetUp() }
         scope.launch {
-            try {
-                // First, so that nothing that happens on the next page can bring the first run back
-                withTimeoutOrNull(patience) { saveAsSetUp() }
-            } finally {
-                onEnd()
-                // A second press can have come before the page changed
-                if (WelcomeKey in navigation.backStack) {
-                    navigation.homeScreenNavigate(TvHome)
-                    navigation.navigate(SetupStyleKey)
-                }
-            }
+            // First, so that nothing that happens on the next page can bring the first run back
+            withTimeoutOrNull(patience) { saving.join() }
+            // The user has gone on, a phone plays something, or the steps show another setup. The way ends there again.
+            if (navigation.backStack.last() != page || setups.value?.key != setup) return@launch
+            onEnd()
+            navigation.homeScreenNavigate(TvHome)
+            navigation.navigate(SetupStyleKey)
         }
     }
 

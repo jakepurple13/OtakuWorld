@@ -15,6 +15,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -92,6 +93,22 @@ class PlayerStylePickerTest {
         assertMarked("Classic")
         card("Floating").assertIsFocused()
         card("Classic").assertIsNotFocused()
+    }
+
+    @Test
+    fun a_focused_card_grows_as_every_card_and_stays_on_the_screen() {
+        show()
+        val pictures = compose.onAllNodesWithTag(PREVIEW_TAG, useUnmergedTree = true)
+        fun width(index: Int) = pictures[index].getBoundsInRoot().run { right - left }
+        val usual = width(0)
+        compose.press(Key.DirectionLeft)
+        assertEquals(usual.value * 1.08f, width(0).value, .5f)
+        assertTrue(pictures[0].getBoundsInRoot().left > TvSizes.RailClosed)
+        assertTrue(pictures[0].getBoundsInRoot().right < pictures[1].getBoundsInRoot().left)
+        compose.press(Key.DirectionRight, times = 2)
+        assertEquals(usual.value * 1.08f, width(2).value, .5f)
+        assertTrue(pictures[2].getBoundsInRoot().right < 940.dp)
+        assertTrue(pictures[2].getBoundsInRoot().left > pictures[1].getBoundsInRoot().right)
     }
 
     @Test

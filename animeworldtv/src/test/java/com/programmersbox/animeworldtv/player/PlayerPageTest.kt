@@ -22,6 +22,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.unit.dp
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.Player
@@ -50,6 +53,7 @@ import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
@@ -67,6 +71,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
@@ -158,6 +164,9 @@ class PlayerPageTest {
             }
         }, preferredStream = preferredStream)
 
+    /** Runs right before the page of the player is composed for the first time. */
+    private var beforePage = {}
+
     private val pages = entryProvider<NavKey> {
         entry<TvHome> {
             val memory = rememberTvFocusMemory()
@@ -167,6 +176,7 @@ class PlayerPageTest {
         entry<VideoScreen>(metadata = FullScreenMetadata) { key ->
             val context = compose.activity.applicationContext
             val viewModel = viewModel {
+                beforePage()
                 TvPlayerViewModel(
                     key, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context), testFavorites(context),
                     testContinueWatchingLog(context), PlayerRemote(context),
@@ -226,6 +236,33 @@ class PlayerPageTest {
 
         assertNull(loader.state)
         compose.onNodeWithText("Lantern Road").assertExists()
+    }
+
+    @Test
+    fun there_are_no_bars_until_the_style_is_known() {
+        runBlocking { videoPlayerStyle.set(PlayerStyle.Floating) }
+        val stored = otakuDataStore
+        val read = CompletableDeferred<Unit>()
+        // Not before, because the loader reads settings too
+        beforePage = {
+            otakuDataStore = object : DataStore<Preferences> by stored {
+                override val data = flow {
+                    read.await()
+                    emitAll(stored.data)
+                }
+            }
+        }
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(hasContentDescription("Video"))
+        compose.runUntil { loader.state == null }
+        compose.onNodeWithContentDescription("Episodes").assertDoesNotExist()
+        compose.onNodeWithText("Lantern Road").assertDoesNotExist()
+
+        read.complete(Unit)
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        // In a dock
+        assertEquals(TvSizes.SafeX + 24.dp, compose.onNodeWithContentDescription("Episodes").getBoundsInRoot().left)
     }
 
     @Test
