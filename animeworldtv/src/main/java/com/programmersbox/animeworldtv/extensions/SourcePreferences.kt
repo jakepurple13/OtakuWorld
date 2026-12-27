@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.extensions
 
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
@@ -45,12 +46,12 @@ import com.programmersbox.cloudstream.preferences.CloudstreamSettingsActivity
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
-import kotlinx.coroutines.delay
 import org.koin.compose.koinInject
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 
 private const val OPEN = "open"
+private const val LOADING = "loading"
 
 /**
  * What a source itself lets the user set.
@@ -99,22 +100,27 @@ private fun PluginWindow(serviceName: String, name: String) {
 @Composable
 private fun AniyomiPreferences(name: String, source: ConfigurableAnimeSource, patience: Duration) {
     val context = LocalContext.current
-    val preferences = remember(source) { ExtensionPreferences(context, source) }
+    val preferences = remember(source) { ExtensionPreferences(context, source, patience) }
     DisposableEffect(preferences) { onDispose { preferences.close() } }
     LaunchedEffect(preferences) { preferences.load() }
-    var isSlow by remember(preferences) { mutableStateOf(false) }
-    LaunchedEffect(preferences) {
-        delay(patience)
-        isSlow = true
-    }
     val loaded by preferences.entries.collectAsState()
+    val stuck by preferences.stuck.collectAsState()
     val entries = loaded?.getOrNull()
     when {
-        entries != null && entries.isNotEmpty() -> PreferenceRows(name, entries, preferences)
-        entries != null -> GoBackMessage("$name has no preferences")
-        loaded != null -> GoBackMessage("The preferences of $name can't be shown")
-        isSlow -> GoBackMessage("$name doesn't answer")
+        loaded?.isFailure == true -> GoBackMessage("The preferences of $name can't be shown")
+        stuck > 0 -> GoBackMessage("$name doesn't answer")
+        entries == null -> LoadingMessage("Loading the preferences of $name…")
+        entries.isEmpty() -> GoBackMessage("$name has no preferences")
+        else -> PreferenceRows(name, entries, preferences)
     }
+}
+
+/** Has focus itself, because a second OK would press a button that comes up so soon. */
+@Composable
+private fun LoadingMessage(title: String) {
+    val memory = rememberTvFocusMemory()
+    Box(Modifier.focusMemory(memory, LOADING).focusable()) { TvPageMessage(title, text = null) {} }
+    RestoreFocus(memory, listOf(LOADING), LOADING)
 }
 
 @Composable

@@ -57,6 +57,20 @@ class ExtensionRowsTest {
         )
     }
 
+    @Test
+    fun an_installed_extension_has_the_icon_of_its_catalog() {
+        val a = installedItem("A")
+        val offered = remote("A").copy(iconUrl = "https://repo.example/a.png")
+        val rows = extensionRows(
+            listOf(a, installedItem("B")),
+            mapOf("Broken" to CatalogUi.Error("no"), "Aniyomi" to loaded(remoteItem("A", RemoteItemState.Installed(a.info), remote = offered))),
+        )
+        assertEquals(
+            listOf("https://repo.example/a.png", ""),
+            rows.getValue(ExtensionTab.Installed).map { (it as ExtensionRow.Installed).iconUrl },
+        )
+    }
+
     // The shared list puts what is being installed first, which would move the row the user just pressed
     @Test
     fun available_extensions_are_in_order_of_name_whatever_their_state() = assertEquals(

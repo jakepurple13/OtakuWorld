@@ -184,6 +184,19 @@ class InstallPlanTest {
         )
     }
 
+    // A catalog can be of another time than this app
+    @Test
+    fun an_error_ends_one_install_and_not_the_setup() = test {
+        val installer = FakeInstaller("Aniyomi" to loaded(remote("a"), remote("b")))
+        val setup = setup(installer)
+        launch {
+            installer.next("a").close(NoSuchMethodError("extension of another time"))
+            installer.next("b").send(installed)
+        }
+        setup.setUp(wanted("a", "b"))
+        assertEquals(mapOf("a" to InstallStatus.Failed, "b" to InstallStatus.Installed), setup.states())
+    }
+
     // Android's prompt is another app. It has nothing to show itself over while the TV shows something else.
     @Test
     fun goes_on_after_a_prompt() = test {

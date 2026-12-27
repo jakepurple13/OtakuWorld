@@ -116,8 +116,8 @@ class SourcePreferencesTest {
         }
     }
 
-    private fun show(setUp: (PreferenceScreen) -> Unit) {
-        show(source(setUp))
+    private fun show(patience: Duration = 10.seconds, setUp: (PreferenceScreen) -> Unit) {
+        show(source(setUp), patience)
         compose.runUntil { compose.onAllNodes(isFocused() and hasClickAction()).fetchSemanticsNodes().isNotEmpty() }
     }
 
@@ -390,7 +390,9 @@ class SourcePreferencesTest {
             }
             ok()
             assertTrue(hasRun.await(5, TimeUnit.SECONDS))
-            compose.pressBack()
+            // Nothing of it answers anymore
+            waitFor("can't be shown")
+            control("Go back").assertIsFocused()
             assertNull(failure)
         } finally {
             Thread.setDefaultUncaughtExceptionHandler(before)
@@ -406,6 +408,77 @@ class SourcePreferencesTest {
         // It answers after all
         hanging.countDown()
         waitFor("has no preferences")
+    }
+
+    @Test
+    fun it_says_that_it_loads() {
+        show(source { hanging.await() })
+        waitFor("Loading the preferences of Hoshi")
+        // Not on something that a second OK would press
+        compose.onNode(isFocused()).assertExists()
+        ok()
+        assertEquals(2, navigation.backStack.size)
+        compose.pressBack()
+        assertTrue(compose.activity.isFinishing)
+    }
+
+    @Test
+    fun a_listener_that_hangs_leaves_a_way_out() {
+        show(patience = 1.seconds) { screen ->
+            screen.switch("subs", "Subtitles") {
+                setOnPreferenceChangeListener { _, _ ->
+                    hanging.await()
+                    true
+                }
+            }
+        }
+        ok()
+        waitFor("doesn't answer")
+        control("Go back").assertIsFocused()
+        // It answers after all
+        hanging.countDown()
+        waitFor("Subtitles")
+        compose.runUntil { stored.getBoolean("subs", false) }
+    }
+
+    @Test
+    fun a_text_that_is_never_accepted_nor_refused() {
+        show(patience = 1.seconds) { screen ->
+            screen.text("domain", "Domain") {
+                setOnPreferenceChangeListener { _, _ ->
+                    hanging.await()
+                    true
+                }
+            }
+        }
+        ok()
+        compose.onNode(hasSetTextAction()).performTextInput("new")
+        compose.onNode(hasSetTextAction()).performImeAction()
+        waitFor("doesn't answer")
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+        control("Go back").assertIsFocused()
+    }
+
+    @Test
+    fun focus_stays_when_one_above_goes() {
+        show { screen ->
+            val above = screen.switch("above", "Above")
+            screen.switch("same", "First of two")
+            screen.switch("same", "Second of two") {
+                setOnPreferenceChangeListener { _, value ->
+                    above.isVisible = value == false
+                    true
+                }
+            }
+            screen.switch("below", "Below")
+        }
+        down(2)
+        ok()
+        compose.runUntil { compose.onAllNodes(hasText("Above")).fetchSemanticsNodes().isEmpty() }
+        control("Second of two").assertIsFocused()
+        ok()
+        waitFor("Above")
+        control("Second of two").assertIsFocused()
     }
 
     @Test

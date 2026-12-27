@@ -14,7 +14,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -26,7 +25,6 @@ import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.CloudOff
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.HourglassEmpty
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.Warning
@@ -45,13 +43,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.focusProperties
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.settings.rememberSave
@@ -79,7 +74,6 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
-import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
@@ -209,6 +203,8 @@ internal fun ExtensionsContent(
     onContinueSetup: (() -> Unit)? = null,
 ) {
     val memory = rememberTvFocusMemory()
+    val context = LocalContext.current
+    val icons = remember(context) { AppIcons(context.applicationContext) }
     // Null until there is something to choose from
     var chosenTab by rememberSaveable { mutableStateOf<ExtensionTab?>(null) }
     val tab = chosenTab ?: if (rows[ExtensionTab.Installed].isNullOrEmpty()) ExtensionTab.Catalog else ExtensionTab.Installed
@@ -239,7 +235,12 @@ internal fun ExtensionsContent(
         when (row) {
             is ExtensionRow.Installed -> {
                 val update = row.item.startableUpdate
-                if (update == null || row.item.untrusted != null) opened = row else install(listOf(update))
+                when {
+                    // The user may have pressed OK once too often
+                    !row.item.installing.canStartAgain -> Unit
+                    update == null || row.item.untrusted != null -> opened = row
+                    else -> install(listOf(update))
+                }
             }
 
             is ExtensionRow.Available -> if (row.item.canInstall) install(listOf(row.item.remote))
@@ -327,7 +328,7 @@ internal fun ExtensionsContent(
                 )
             } else {
                 // Each has its own place in its list
-                key(tab) { ExtensionGrid(shown, memory, onClick = ::choose, onHold = { opened = it }) }
+                key(tab) { ExtensionGrid(shown, memory, icons, onClick = ::choose, onHold = { opened = it }) }
             }
         }
 
@@ -363,6 +364,8 @@ internal fun ExtensionsContent(
             // Unobserved, or every focus move would run this screen again
             last = Snapshot.withoutReadObservation { memory.lastKey },
             start = shown.firstOrNull { it is ExtensionRow.Installed || it is ExtensionRow.Available }?.key ?: REPOS,
+            // Pressing it makes it go, and a second OK mustn't do something to the first extension
+            instead = { gone, next -> if (gone == UPDATE_ALL) REPOS else next },
         ),
     )
 }
@@ -372,6 +375,7 @@ internal fun ExtensionsContent(
 private fun ExtensionGrid(
     rows: List<ExtensionRow>,
     memory: TvFocusMemory,
+    icons: AppIcons,
     onClick: (ExtensionRow) -> Unit,
     onHold: (ExtensionRow) -> Unit,
 ) {
@@ -409,6 +413,7 @@ private fun ExtensionGrid(
             } else {
                 ExtensionLine(
                     row = row,
+                    icons = icons,
                     onClick = { onClick(row) },
                     onHold = { onHold(row) },
                     modifier = Modifier.animateItem().focusMemory(memory, row.key),
@@ -433,18 +438,18 @@ private fun HeaderLine(row: ExtensionRow.Header, modifier: Modifier) {
 }
 
 @Composable
-private fun ExtensionLine(row: ExtensionRow, onClick: () -> Unit, onHold: () -> Unit, modifier: Modifier) {
+private fun ExtensionLine(row: ExtensionRow, icons: AppIcons, onClick: () -> Unit, onHold: () -> Unit, modifier: Modifier) {
     when (row) {
         is ExtensionRow.Header -> Unit
         is ExtensionRow.Installed -> TvRow(
             title = row.item.info.name,
             detail = row.item.detail(),
-            leading = when {
+            image = { InstalledIcon(row.item, row.iconUrl, icons) },
+            trailing = when {
                 row.item.untrusted != null -> Icons.Default.Warning
-                row.item.update != null -> Icons.Default.Update
-                else -> Icons.Default.Extension
+                row.item.update == null -> Icons.Default.Check
+                else -> null
             },
-            trailing = Icons.Default.Check.takeIf { row.item.update == null && row.item.untrusted == null },
             end = row.item.action?.takeIf { row.item.untrusted == null }?.let { { ActionText(it) } },
             onClick = onClick,
             onHold = onHold,
@@ -478,18 +483,6 @@ private fun ExtensionLine(row: ExtensionRow, onClick: () -> Unit, onHold: () -> 
 /** What OK does. */
 @Composable
 private fun ActionText(text: String) = Text(text, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-
-/** Has a size of its own, because the image is loaded no larger than it is drawn. */
-@Composable
-private fun ExtensionIcon(url: String) {
-    val placeHolder = rememberVectorPainter(Icons.Default.Extension)
-    val size = Modifier.size(24.dp)
-    if (url.isBlank()) {
-        Icon(Icons.Default.Extension, contentDescription = null, modifier = size)
-    } else {
-        ImageLoaderChoice(url, name = "", placeHolder = { placeHolder }, contentScale = ContentScale.Fit, modifier = size)
-    }
-}
 
 /** CloudStream plugins are files that the app loads itself. Everything else goes to Android's installer. */
 internal val KmpRemoteSources.isApk

@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -29,7 +28,6 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.MaterialTheme
@@ -78,22 +76,27 @@ fun SourceOrderPage(sourceRepository: SourceRepository, itemDao: ItemDao) {
     var pickedUp by remember { mutableStateOf<String?>(null) }
     /** The order to show in place of the stored one: while a source is moved, and until its new place is stored. */
     var moved by remember { mutableStateOf<List<String>?>(null) }
+    val storedOrder = remember(stored, packages) {
+        val places = stored?.associate { it.source to it.order } ?: return@remember emptyList()
+        // One without a place is among the first, as in Browse
+        packages.keys.sortedBy { places[it] ?: 0 }
+    }
     // The rows are stored one after the other, and each says so
-    LaunchedEffect(stored, pickedUp) {
-        val isStored = stored?.sortedBy { it.order }?.map { it.source }?.filter { it in packages } == moved
-        if (pickedUp == null && isStored) moved = null
-    }
-
-    val order = remember(stored, packages, moved) {
-        if (stored == null) return@remember emptyList()
-        val places = (moved ?: stored.sortedBy { it.order }.map { it.source }).withIndex().associate { it.value to it.index }
-        // One without a place yet comes last, wherever Browse has it until then
-        packages.keys.sortedBy { places[it] ?: Int.MAX_VALUE }
-    }
+    LaunchedEffect(storedOrder, pickedUp) { if (pickedUp == null && storedOrder == moved) moved = null }
+    val order = remember(storedOrder, packages, moved) { moved?.filter { it in packages } ?: storedOrder }
 
     fun cancel() {
         pickedUp = null
         moved = null
+    }
+
+    // Extensions come and go while one is moved
+    LaunchedEffect(packages) {
+        if (pickedUp in packages.keys) {
+            moved = moved?.let { order -> order.filter { it in packages } + (packages.keys - order.toSet()) }
+        } else {
+            cancel()
+        }
     }
 
     fun putDown() {
@@ -167,7 +170,8 @@ fun SourceOrderPage(sourceRepository: SourceRepository, itemDao: ItemDao) {
                         },
                         modifier = Modifier
                             .animateItem()
-                            .offset { IntOffset(shift.roundToPx(), 0) }
+                            // Only its left side moves. The right one is at the edge of what every TV shows.
+                            .padding(start = shift)
                             .focusMemory(memory, source),
                     )
                 }

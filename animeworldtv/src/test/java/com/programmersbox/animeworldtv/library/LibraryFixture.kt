@@ -557,7 +557,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 }
 
 /** Checks that run only when a test says so. */
-class TestWork : WorkRepository {
+open class TestWork : WorkRepository {
     override val manualCheck = MutableStateFlow(emptyList<WorkInfoKmp>())
     override val allWorkCheck = MutableStateFlow(emptyList<WorkInfoKmp>())
 
@@ -565,7 +565,7 @@ class TestWork : WorkRepository {
     val checks = CopyOnWriteArrayList<Thread>()
     val retries = AtomicInteger()
 
-    override fun pruneWork() = error("unused")
+    override fun pruneWork(): Unit = error("unused")
 
     override fun checkManually() {
         checks += Thread.currentThread()

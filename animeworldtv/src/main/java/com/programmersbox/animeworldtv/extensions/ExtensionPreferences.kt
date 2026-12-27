@@ -18,11 +18,18 @@ import androidx.preference.PreferenceManager
 import androidx.preference.TwoStatePreference
 import eu.kanade.tachiyomi.animesource.ConfigurableAnimeSource
 import eu.kanade.tachiyomi.animesource.preferenceKey
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.android.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.time.Duration
 
 private const val TAG = "ExtensionPreferences"
 
@@ -82,24 +89,33 @@ internal sealed interface PreferenceEntry {
  *
  * All of the extension's code runs on a thread of its own, because it can be slow or never end. It has a looper, which that
  * code can count on.
+ *
+ * @param patience how long the extension may take for one thing until it is [stuck]
  */
 @SuppressLint("RestrictedApi")
-internal class ExtensionPreferences(context: Context, private val source: ConfigurableAnimeSource) : AutoCloseable {
+internal class ExtensionPreferences(context: Context, private val source: ConfigurableAnimeSource, private val patience: Duration) : AutoCloseable {
+    private val _entries = MutableStateFlow<Result<List<PreferenceEntry>>?>(null)
     private val context = ContextThemeWrapper(context.applicationContext, androidx.preference.R.style.PreferenceThemeOverlay)
     private val thread = HandlerThread(TAG).apply {
-        // What an extension runs later, outside of the calls below, would end the app
-        setUncaughtExceptionHandler { _, e -> Log.w(TAG, "An extension failed: ${e::class.simpleName}") }
+        // What an extension runs later, outside of the calls below, would end the app. It still ends this thread.
+        setUncaughtExceptionHandler { _, e ->
+            Log.w(TAG, "An extension failed: ${e::class.simpleName}")
+            _entries.value = Result.failure(e)
+        }
         start()
     }
-    private val dispatcher = Handler(thread.looper).asCoroutineDispatcher()
+    private val scope = CoroutineScope(SupervisorJob() + Handler(thread.looper).asCoroutineDispatcher())
     private var screen: PreferenceGroup? = null
-
-    private val _entries = MutableStateFlow<Result<List<PreferenceEntry>>?>(null)
 
     /** Null until the extension has built them. Failed if it can't. */
     val entries: StateFlow<Result<List<PreferenceEntry>>?> = _entries.asStateFlow()
 
-    suspend fun load() = withContext(dispatcher) {
+    private val _stuck = MutableStateFlow(0)
+
+    /** How many things the extension has taken too long for. It can still be done with them later. */
+    val stuck: StateFlow<Int> = _stuck.asStateFlow()
+
+    suspend fun load() = run {
         _entries.value = attempt {
             val manager = PreferenceManager(context)
             manager.sharedPreferencesName = source.preferenceKey()
@@ -136,10 +152,22 @@ internal class ExtensionPreferences(context: Context, private val source: Config
     }
 
     /** False if the extension refuses the change. It can change others at that. */
-    private suspend fun change(block: () -> Boolean): Boolean = withContext(dispatcher) {
+    private suspend fun change(block: () -> Boolean): Boolean = run {
         val isAccepted = attempt(block).getOrDefault(false)
         screen?.let { screen -> _entries.value = attempt { screen.read() } }
         isAccepted
+    } ?: false
+
+    /** Null if it takes too long. */
+    private suspend fun <T> run(block: () -> T): T? {
+        // Not a child of the caller, which would have to wait for its end
+        val work = scope.async { block() }
+        val result = withContext(Dispatchers.Default) { withTimeoutOrNull(patience) { work.await() } }
+        if (result == null) {
+            _stuck.update { it + 1 }
+            work.invokeOnCompletion { _stuck.update { it - 1 } }
+        }
+        return result
     }
 
     /** What an extension throws can be an error too, such as for something that this app doesn't have. */
@@ -153,11 +181,17 @@ internal class ExtensionPreferences(context: Context, private val source: Config
         thread.quitSafely()
     }
 
-    private fun PreferenceGroup.read(): List<PreferenceEntry> = shown().mapIndexed { index, preference ->
-        // Not the extension's, which can be missing or there twice. The place stays the same unless something is shown or hidden.
-        val key = "${preference.key ?: preference.title}:$index"
-        attempt { preference.read(key) }
-            .getOrElse { PreferenceEntry.Note(key, preference.title?.toString().orEmpty(), ON_PHONE) }
+    private fun PreferenceGroup.read(): List<PreferenceEntry> {
+        // The extension's key can be there twice. Without the place in the list, which changes with what is shown above.
+        val counts = HashMap<String, Int>()
+        return shown().map { preference ->
+            val name = preference.key ?: preference.title.toString()
+            val count = counts.getOrDefault(name, 0)
+            counts[name] = count + 1
+            val key = "$name:$count"
+            attempt { preference.read(key) }
+                .getOrElse { PreferenceEntry.Note(key, preference.title?.toString().orEmpty(), ON_PHONE) }
+        }
     }
 
     private fun PreferenceGroup.shown(): List<Preference> = (0 until preferenceCount).map(::getPreference)

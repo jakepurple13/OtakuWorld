@@ -172,14 +172,58 @@ class SourceOrderPageTest {
         install(listOf(Source("Ame"), Source("Beni"), Source("Yuki", "en"), Source("Yuki", "ja")))
         waitForFocus("Ame")
         compose.runUntil { compose.onAllNodes(hasText("Yuki")).fetchSemanticsNodes().size == 1 }
-        compose.press(Key.DirectionDown, times = 2)
+        // As in Browse, one without a place is among the first
+        assertEquals(listOf("Ame", "Yukien", "Yukija", "Beni"), order())
+        assertEquals(listOf("Ame", "Yuki", "Beni"), rows("Ame", "Beni", "Yuki"))
+        compose.press(Key.DirectionDown)
         waitForFocus("Yuki")
         ok()
-        compose.press(Key.DirectionUp, times = 2)
+        compose.press(Key.DirectionUp)
         ok()
         compose.runUntil { order() == listOf("Yukien", "Yukija", "Ame", "Beni") }
         // What isn't installed now has its place when it comes back
         assertEquals(setOf("package.Ame", "package.Beni", "package.Yuki", "package.Cha", "package.Dango"), stored.value.map { it.source }.toSet())
+    }
+
+    @Test
+    fun a_source_that_arrives_during_a_move() {
+        show()
+        ok()
+        compose.press(Key.DirectionDown)
+        install(listOf("Ame", "Beni", "Cha", "Dango", "Egao").map { Source(it) })
+        compose.runUntil { compose.onAllNodes(hasText("Egao")).fetchSemanticsNodes().isNotEmpty() }
+        waitForFocus("Ame")
+        compose.press(Key.DirectionDown, times = 3)
+        assertEquals(listOf("Beni", "Cha", "Dango", "Egao", "Ame"), rows("Ame", "Beni", "Cha", "Dango", "Egao"))
+        ok()
+        compose.runUntil { order() == listOf("Beni", "Cha", "Dango", "Egao", "Ame") }
+        assertEquals(5, stored.value.size)
+    }
+
+    @Test
+    fun a_source_that_goes_while_it_is_picked_up() {
+        show()
+        ok()
+        compose.press(Key.DirectionDown)
+        install(listOf("Beni", "Cha", "Dango").map { Source(it) })
+        compose.runUntil { compose.onAllNodes(hasText("Ame")).fetchSemanticsNodes().isEmpty() }
+        compose.onNode(isSelected()).assertDoesNotExist()
+        compose.runUntil { compose.onAllNodes(isFocused()).fetchSemanticsNodes().isNotEmpty() }
+        compose.press(Key.DirectionUp, times = 3)
+        waitForFocus("Beni")
+        compose.press(Key.DirectionDown)
+        waitForFocus("Cha")
+        assertEquals(listOf("Beni", "Cha", "Dango"), order())
+    }
+
+    @Test
+    fun a_picked_up_source_stays_inside_the_safe_area() {
+        show()
+        val before = compose.onNode(isFocused()).getBoundsInRoot()
+        ok()
+        val after = compose.onNode(isFocused()).getBoundsInRoot()
+        assertEquals(before.right.value, after.right.value, .5f)
+        assert(after.left > before.left) { "$before $after" }
     }
 
     @Test

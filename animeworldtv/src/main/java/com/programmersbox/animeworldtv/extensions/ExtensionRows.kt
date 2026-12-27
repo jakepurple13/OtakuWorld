@@ -1,11 +1,13 @@
 package com.programmersbox.animeworldtv.extensions
 
+import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItemState
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.findInstalled
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.findRemote
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 
 /** The chips of the Extensions page. */
@@ -21,7 +23,8 @@ sealed interface ExtensionRow {
     /** The only kind that can't have focus. */
     data class Header(override val key: String, val title: String, val note: String? = null) : ExtensionRow
 
-    data class Installed(val item: InstalledItem) : ExtensionRow {
+    /** @param iconUrl what its catalog has for it, or blank */
+    data class Installed(val item: InstalledItem, val iconUrl: String = "") : ExtensionRow {
         // The same rule that keeps the installed list free of repeats
         override val key = "installed:${item.info.packageName.ifBlank { item.info.name }}"
     }
@@ -58,15 +61,19 @@ fun extensionRows(
 ): Map<ExtensionTab, List<ExtensionRow>> {
     val (plugins, others) = catalogs.entries.partition { it.key == CLOUDSTREAM }
     val infos = installed.map { it.info }
+    val offered = catalogs.mapNotNull { (name, catalog) -> (catalog as? CatalogUi.Loaded)?.let { name to it.items.map(RemoteItem::remote) } }
     return mapOf(
         ExtensionTab.Installed to installed.sortedBy { it.update == null }.map {
             val status = installs[it.update?.downloadLink]
-            ExtensionRow.Installed(if (status == null) it else it.copy(installing = status))
+            ExtensionRow.Installed(if (status == null) it else it.copy(installing = status), iconUrl = it.info.iconUrl(offered))
         },
         ExtensionTab.Catalog to others.flatMap { (name, catalog) -> catalogRows(name, catalog, infos, installs) },
         ExtensionTab.CloudStream to plugins.flatMap { (name, catalog) -> catalogRows(name, catalog, infos, installs) },
     )
 }
+
+private fun KmpSourceInformation.iconUrl(offered: List<Pair<String, List<KmpRemoteSources>>>): String =
+    offered.firstNotNullOfOrNull { (catalog, remotes) -> findRemote(remotes, catalog)?.iconUrl?.ifBlank { null } }.orEmpty()
 
 private fun catalogRows(
     name: String,

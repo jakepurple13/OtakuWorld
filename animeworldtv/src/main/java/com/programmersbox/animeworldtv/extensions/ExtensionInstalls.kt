@@ -79,7 +79,7 @@ class ExtensionInstalls(private val installer: ExtensionInstaller, private val w
             return false
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) { // Errors too: a catalog can be made for another version of this app
             // Without its message, which can have a link in it
             Log.w(TAG, "An install failed: ${e::class.simpleName}")
             show(remote, DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "Couldn't be installed"))

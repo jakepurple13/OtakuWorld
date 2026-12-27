@@ -183,7 +183,7 @@ val tvAppModule = module {
             queue = installQueue(get()),
             ownInstallers = { get<NativeCatalogs>().catalogs },
             reload = { withContext(Dispatchers.IO) { get<SourceLoader>().blockingLoad() } },
-            isPackage = { runCatching { packages.getPackageInfo(it, 0) }.isSuccess },
+            installedVersion = { runCatching { packages.getPackageInfo(it, 0).versionName.orEmpty() }.getOrNull() },
             canInstall = packages::canRequestPackageInstalls,
             isInFront = get<TvFront>()::awaitPrompt,
         )

@@ -11,6 +11,12 @@ import androidx.compose.material.icons.filled.Update
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
 import com.programmersbox.animeworldtv.settings.ChoiceRow
 import com.programmersbox.animeworldtv.settings.OpenRow
@@ -28,6 +34,9 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.updatesources.UpdateSourcesViewModel
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -59,6 +68,12 @@ internal object UpdatesSection : SectionContent {
         val checks = viewModel.mediaCheckerSettings.stored { asFlow() }
         val failed = viewModel.state.collectAsState().value?.failedSources ?: 0
         val sources by koinViewModel<UpdateSourcesViewModel>().rows.collectAsState()
+        // A reset turns the checks off and on again. The rows stay meanwhile, or focus would leave the one that was pressed.
+        var isResetting by remember { mutableStateOf(false) }
+        val isOn = checks?.shouldRun == true || isResetting
+        val isOnNow by rememberUpdatedState(checks?.shouldRun == true)
+        val scope = rememberCoroutineScope()
+        val notifier = koinInject<InAppNotifier>()
         val skipped = sources?.count { it.skipped }
         SettingsRows(
             if (checks == null) emptyList() else listOfNotNull(
@@ -67,8 +82,11 @@ internal object UpdatesSection : SectionContent {
                     title = "Check for new episodes",
                     detail = "Looks for new episodes of your favorites, also while the app is closed",
                     icon = Icons.Default.Update,
-                    on = checks.shouldRun,
-                    onChange = viewModel::updateShouldCheck,
+                    on = isOn,
+                    onChange = {
+                        isResetting = false
+                        viewModel.updateShouldCheck(it)
+                    },
                 ),
                 StepRow(
                     key = "interval",
@@ -76,7 +94,7 @@ internal object UpdatesSection : SectionContent {
                     icon = Icons.Default.Schedule,
                     value = hours(checks.interval),
                     onStep = { up -> viewModel.stepInterval(up) },
-                ).takeIf { checks.shouldRun },
+                ).takeIf { isOn },
                 ChoiceRow(
                     key = "network",
                     title = "Network",
@@ -85,7 +103,7 @@ internal object UpdatesSection : SectionContent {
                     options = MediaCheckerNetworkType.entries.filter { it != MediaCheckerNetworkType.Metered || it == checks.networkType },
                     selected = checks.networkType,
                     label = { it.label },
-                ) { type -> save { viewModel.mediaCheckerSettings.run { set(get().copy(networkType = type)) } } }.takeIf { checks.shouldRun },
+                ) { type -> save { viewModel.mediaCheckerSettings.run { set(get().copy(networkType = type)) } } }.takeIf { isOn },
                 OpenRow(
                     key = "skipped",
                     title = "Skipped sources",
@@ -119,9 +137,19 @@ internal object UpdatesSection : SectionContent {
                     detail = "Cancels a check that is stuck and plans the next one anew",
                     icon = Icons.Default.RestartAlt,
                 ) {
-                    viewModel.pruneWork()
-                    viewModel.restartUpdateChecks()
-                }.takeIf { checks.shouldRun },
+                    if (isResetting) return@OpenRow
+                    isResetting = true
+                    scope.launch {
+                        try {
+                            viewModel.pruneWork()
+                            viewModel.restartUpdateChecks().join()
+                            notifier.success("Update checks were reset")
+                            snapshotFlow { isOnNow }.first { it }
+                        } finally {
+                            isResetting = false
+                        }
+                    }
+                }.takeIf { isOn },
             ),
             modifier,
         )

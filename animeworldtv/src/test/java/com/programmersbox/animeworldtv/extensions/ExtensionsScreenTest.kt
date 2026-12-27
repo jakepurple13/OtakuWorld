@@ -2,14 +2,23 @@ package com.programmersbox.animeworldtv.extensions
 
 import android.app.Application
 import android.content.Intent
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.ColorDrawable
+import android.os.Looper
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
@@ -18,6 +27,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.cloudstream.UntrustedCloudstreamApiService
 import com.programmersbox.kmpmodels.KmpApiService
@@ -33,6 +43,7 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +51,11 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.ByteArrayOutputStream
+import java.net.InetAddress
+import java.net.ServerSocket
+import kotlin.concurrent.thread
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -505,7 +521,8 @@ class ExtensionsScreenTest {
 
         update(listOf(a.copy(installing = DownloadAndInstallStatus.Installing), b))
         compose.onNodeWithText("Update all", substring = true).assertDoesNotExist()
-        assertFocused("A")
+        // Not on an extension, where a second OK would do something to it
+        assertFocused("Repos")
     }
 
     @Test
@@ -553,9 +570,90 @@ class ExtensionsScreenTest {
     }
 
     @Test
+    fun ok_does_nothing_while_an_update_is_being_installed() {
+        val a = installedItem("A", update = remote("A", "2"))
+        show(listOf(a))
+        ok()
+        update(listOf(a.copy(installing = WaitingToInstall)))
+        ok()
+        ok()
+        assertEquals(listOf("install A"), calls)
+        control("Skip in update checks").assertDoesNotExist()
+        assertFocused("A")
+        hold()
+        assertFocused("Skip in update checks")
+    }
+
+    /** As Android has it. Says on which thread it was drawn. */
+    private class AppIcon : ColorDrawable(android.graphics.Color.RED) {
+        @Volatile
+        var thread: Thread? = null
+        override fun draw(canvas: Canvas) {
+            thread = Thread.currentThread()
+            super.draw(canvas)
+        }
+    }
+
+    private fun installApp(packageName: String, icon: AppIcon?) = shadowOf(compose.activity.packageManager).run {
+        installPackage(PackageInfo().apply {
+            this.packageName = packageName
+            applicationInfo = ApplicationInfo().apply {
+                this.packageName = packageName
+                this.icon = if (icon == null) 0 else 1
+            }
+        })
+        if (icon != null) setApplicationIcon(packageName, icon)
+    }
+
+    /** Answers everything with a red picture. */
+    private fun iconServer() = ServerSocket(0, 0, InetAddress.getLoopbackAddress()).also { server ->
+        val picture = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(200, 200, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.RED) }
+                .compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        thread {
+            // Until it is closed
+            runCatching {
+                while (true) server.accept().use {
+                    val request = it.getInputStream().bufferedReader()
+                    while (!request.readLine().isNullOrEmpty()) Unit
+                    it.getOutputStream().run {
+                        write("HTTP/1.1 200 OK\r\nContent-Type: image/png\r\nContent-Length: ${picture.size}\r\nConnection: close\r\n\r\n".toByteArray())
+                        write(picture)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hasRed(row: String): Boolean {
+        val picture = control(row).captureToImage().toPixelMap()
+        return (0 until picture.width).any { x -> picture[x, picture.height / 2] == Color.Red }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun an_installed_extension_has_its_own_icon() = iconServer().use { catalog ->
+        val icon = AppIcon()
+        installApp("package.A", icon)
+        installApp("package.B", null)
+        val b = installedItem("B")
+        val offered = remote("B").copy(iconUrl = "http://127.0.0.1:${catalog.localPort}/icon.png")
+        show(
+            listOf(installedItem("A", update = remote("A", "2")), b, installedItem("C")),
+            aniyomi(remoteItem("B", RemoteItemState.Installed(b.info), remote = offered)),
+        )
+        compose.runUntil { hasRed("A") }
+        assertNotEquals(Looper.getMainLooper().thread, icon.thread)
+        // The app has none, but its catalog has
+        compose.runUntil { hasRed("B") }
+        assertFalse(hasRed("C"))
+    }
+
+    @Test
     fun the_panel_has_no_update_while_it_is_being_installed() {
         show(listOf(installedItem("A", update = remote("A", "2"), installing = DownloadAndInstallStatus.Installing)))
-        ok()
+        hold()
         assertFocused("Skip in update checks")
         control("Update to 2").assertDoesNotExist()
     }

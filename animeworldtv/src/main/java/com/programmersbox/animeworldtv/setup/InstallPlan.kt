@@ -268,7 +268,7 @@ class ExtensionSetup(
             return false
         } catch (e: CancellationException) {
             throw e
-        } catch (e: Exception) {
+        } catch (e: Throwable) { // Errors too: a catalog can be made for another version of this app
             Log.w(TAG, "An install failed: ${e::class.simpleName}")
             show(id, InstallStatus.Failed, "Couldn't be installed")
         }

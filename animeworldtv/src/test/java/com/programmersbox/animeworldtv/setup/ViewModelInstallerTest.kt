@@ -15,6 +15,8 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
 import androidx.work.testing.WorkManagerTestInitHelper.ExecutorsMode
 import androidx.work.workDataOf
+import com.programmersbox.anime.shared.link.LinkExtension
+import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
 import com.programmersbox.animeworldtv.extensions.remote
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.datastore.NewSettingsHandling
@@ -54,11 +56,13 @@ import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -72,8 +76,10 @@ import java.net.InetSocketAddress
 import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import java.net.Proxy as NetworkProxy
 
@@ -105,6 +111,8 @@ class ViewModelInstallerTest {
     private val repo = CompletableDeferred<List<KmpRemoteSources>>()
     private var installPlugin: suspend () -> Unit = {}
     private var reloads = 0
+    private val versions = ConcurrentHashMap(mapOf("package.app" to "1"))
+    private var isInFront: suspend () -> Boolean = { true }
 
     private val catalog = object : KmpExternalCustomApiServicesCatalog {
         override val name = "CloudStream"
@@ -150,9 +158,9 @@ class ViewModelInstallerTest {
         queue = queue,
         ownInstallers = { listOf(catalog) },
         reload = { reloads++ },
-        isPackage = { it == "package.app" },
+        installedVersion = versions::get,
         canInstall = { true },
-        isInFront = { true },
+        isInFront = { isInFront() },
     )
 
     @Before
@@ -181,6 +189,9 @@ class ViewModelInstallerTest {
 
     private fun download(id: String, status: DownloadAndInstallStatus, url: String = "https://repo.example/a.apk") =
         DownloadAndInstallState(url, "a", id, status)
+
+    /** A test that fails would wait for its own coroutines, and giving up on an install waits for a clock that stands still here. */
+    private val detached = CoroutineScope(Dispatchers.Default)
 
     private suspend fun requested() {
         while (downloads.requested.isEmpty()) yield()
@@ -281,6 +292,77 @@ class ViewModelInstallerTest {
         downloads.queue.update { it + ("user" to WorkInfo.State.BLOCKED) }
         installing.cancelAndJoin()
         assertEquals(emptyList<String>(), downloads.cancelled.toList())
+    }
+
+    /** Its work [ends] a while later, as the real one. */
+    private fun succeed(name: String, id: String) {
+        versions["package.$name"] = "1"
+        downloads.queue.update { it + (id to WorkInfo.State.RUNNING) }
+        downloads.downloadList.update { it + download(id, DownloadAndInstallStatus.Installed, url = remote(name).downloadLink) }
+    }
+
+    private fun ends(id: String) = downloads.queue.update { it + (id to WorkInfo.State.SUCCEEDED) }
+
+    private suspend fun requested(count: Int) {
+        while (downloads.requested.size < count) yield()
+    }
+
+    @Test
+    fun a_phones_setup_and_the_page_install_one_after_the_other_and_nothing_twice() = test {
+        repo.complete(listOf(remote("a"), remote("b")))
+        val page = ExtensionInstalls(installer)
+        withContext(Dispatchers.Main) { page.start(listOf(remote("a"), remote("b"))) }
+        requested(1)
+        val setup = ExtensionSetup(installer)
+        val running = detached.launch { setup.setUp(listOf(LinkExtension("package.a", "a"), LinkExtension("package.b", "b"))) }
+        // It has begun with one that the page isn't done with
+        setup.rows.first { rows -> rows.any { it.status == InstallStatus.Installing } }
+        assertNull(withTimeoutOrNull(300.milliseconds) { requested(2) })
+
+        succeed("a", "1")
+        page.states.first { remote("a").downloadLink !in it }
+        ends("1")
+        requested(2)
+        assertEquals(listOf(remote("a").downloadLink, remote("b").downloadLink), downloads.requested.toList())
+        succeed("b", "2")
+        running.join()
+        page.states.first { it.isEmpty() }
+        assertEquals(List(2) { InstallStatus.Installed }, setup.rows.value.map { it.status })
+        assertEquals(2, downloads.requested.size)
+    }
+
+    @Test
+    fun one_that_waited_asks_whether_android_may_ask_now() = test {
+        installer.refresh()
+        val first = detached.launch { installer.install(remote("a")).collect {} }
+        requested(1)
+        val isAllowed = CompletableDeferred<Boolean>()
+        val isAsked = CompletableDeferred<Unit>()
+        isInFront = {
+            isAsked.complete(Unit)
+            isAllowed.await()
+        }
+        val second = detached.async { installer.install(remote("b")).toList() }
+        succeed("a", "1")
+        first.join()
+        ends("1")
+        // A video, for example
+        isAsked.await()
+        assertEquals(1, downloads.requested.size)
+        isAllowed.complete(false)
+        assertEquals(DownloadAndInstallStatus.Cancelled, second.await().last())
+        assertEquals(1, downloads.requested.size)
+    }
+
+    // The same version isn't an update
+    @Test
+    fun an_update_of_what_is_installed_is_not_left_out() = test {
+        installer.refresh()
+        versions["package.a"] = "1"
+        val statuses = async { installer.install(remote("a", version = "2")).toList() }
+        requested(1)
+        succeed("a", "1")
+        assertEquals(DownloadAndInstallStatus.Installed, statuses.await().last())
     }
 
     /** Fails or installs, as the real one does: it reports how it went and ends later. */

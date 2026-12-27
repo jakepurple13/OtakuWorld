@@ -3,6 +3,7 @@ package com.programmersbox.animeworldtv.settings
 import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
+import android.content.pm.PackageManager
 import android.provider.Settings.System
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -50,7 +51,10 @@ import com.programmersbox.kmpuiviews.presentation.settings.updatesources.UpdateS
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import java.lang.reflect.Proxy
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -58,6 +62,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotSame
+import org.junit.Assert.assertNull
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -89,11 +95,18 @@ class UpdatesSectionTest {
     private val stored = MutableStateFlow(SettingsSerializer().defaultValue)
     private val settings = NewSettingsHandling(object : DataStore<Settings> {
         override val data = stored
-        override suspend fun updateData(transform: suspend (Settings) -> Settings) = transform(stored.value).also { stored.value = it }
+        override suspend fun updateData(transform: suspend (Settings) -> Settings) = transform(stored.value).also {
+            if (it.mediaCheckerSettings?.shouldRun == true) onChecksOn.await()
+            stored.value = it
+        }
     })
+    /** Until then the store takes its time to turn the checks on. */
+    private var onChecksOn = CompletableDeferred(Unit)
     private val sources = SourceRepository()
     private val skipped = MutableStateFlow(emptySet<String>())
     private val navigation = Navigation3Actions(TvHome)
+    private var prunes = 0
+    private val notifier = DefaultInAppNotifier()
     private val overview by lazy { DailyOverviewSettings(DataStoreHandling()) }
 
     private val reports = object : UpdateCheckReportStore {
@@ -119,6 +132,12 @@ class UpdatesSectionTest {
         sources.setSources(listOf("Ame", "Beni", "Cha").map { KmpSourceInformation(Source(it), it, null, "package.$it") })
     }
 
+    private val work = object : TestWork() {
+        override fun pruneWork() {
+            prunes++
+        }
+    }
+
     private fun show(key: NavKey? = null) {
         val koin = koinApplication {
             modules(module {
@@ -126,8 +145,9 @@ class UpdatesSectionTest {
                 single { itemDao }
                 single { sources }
                 single { overview }
+                single<InAppNotifier> { notifier }
                 viewModel {
-                    NotificationSettingsViewModel(DataStoreHandling(), settings, DateTimeFormatHandler(compose.activity), TestWork(), reports)
+                    NotificationSettingsViewModel(DataStoreHandling(), settings, DateTimeFormatHandler(compose.activity), work, reports)
                 }
                 viewModel { UpdateSourcesViewModel(itemDao, sources, reports) }
                 viewModel { DailyOverviewSettingsViewModel(overview) }
@@ -162,6 +182,7 @@ class UpdatesSectionTest {
         compose.onAllNodes(hasText(title) and hasText(value) and hasClickAction()).fetchSemanticsNodes().isNotEmpty()
     }
 
+    private fun messages() = notifier.banners.value.map { it.title }
     private fun checks(): MediaCheckerSettings = runBlocking { settings.mediaCheckerSettings.get() }
     private fun ok() = compose.press(Key.DirectionCenter)
     private fun down(times: Int = 1) = compose.press(Key.DirectionDown, times)
@@ -227,6 +248,28 @@ class UpdatesSectionTest {
     }
 
     @Test
+    fun a_reset_says_that_it_is_done() {
+        runBlocking { settings.mediaCheckerSettings.set(checks().copy(shouldRun = true)) }
+        show()
+        down(6)
+        waitForFocus("Reset update checks")
+        onChecksOn = CompletableDeferred()
+        ok()
+        compose.runUntil { !checks().shouldRun }
+        compose.waitForIdle()
+        // Its row doesn't go while the checks are off for a moment. A second OK does nothing.
+        compose.onNode(isFocused() and hasText("Reset update checks")).assertExists()
+        ok()
+        assertEquals(emptyList<String>(), messages())
+        onChecksOn.complete(Unit)
+        compose.runUntil { messages().isNotEmpty() }
+        assertEquals(listOf("Update checks were reset"), messages())
+        assertEquals(1, prunes)
+        assertEquals(true, checks().shouldRun)
+        waitForFocus("Reset update checks")
+    }
+
+    @Test
     fun skipped_sources() {
         skipped.value = setOf("package.Beni")
         show(SkippedSourcesKey)
@@ -289,6 +332,74 @@ class UpdatesSectionTest {
         ok()
         compose.runUntil { !prefs().enabled && !exists("Send a morning summary") }
         waitForFocus("Use daily overview")
+    }
+
+    private fun allowNotifications(isAllowed: Boolean) =
+        shadowOf(compose.activity.getSystemService(NotificationManager::class.java)).setNotificationsEnabled(isAllowed)
+
+    /** Turns the summary on while Android doesn't allow notifications. */
+    private fun askForSummary() {
+        runBlocking {
+            overview.setEnabled(true)
+            overview.setNotify(false)
+        }
+        allowNotifications(false)
+        show(OverviewOptionsKey)
+        waitForFocus("Use daily overview")
+        down()
+        ok()
+        compose.runUntil { prefs().notify && exists("Time") }
+    }
+
+    /** What the activity gets from Android. For one that was refused for good it comes without a question to the user. */
+    private fun answerPermission(isAllowed: Boolean) {
+        val request = shadowOf(compose.activity).lastRequestedPermission
+        allowNotifications(isAllowed)
+        val result = if (isAllowed) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+        compose.runOnUiThread {
+            compose.activity.onRequestPermissionsResult(request.requestCode, request.requestedPermissions, intArrayOf(result))
+        }
+        compose.waitForIdle()
+    }
+
+    private val notAllowed = "Android doesn't let AnimeWorld show notifications"
+
+    @Test
+    fun notifications_are_allowed() {
+        askForSummary()
+        assertEquals(true, exists(notAllowed))
+        answerPermission(isAllowed = true)
+        assertFalse(exists(notAllowed))
+        row("Send a morning summary").assertIsOn()
+        waitForFocus("Send a morning summary")
+    }
+
+    @Test
+    fun notifications_are_refused_and_then_for_good() {
+        askForSummary()
+        val first = shadowOf(compose.activity).lastRequestedPermission
+        answerPermission(isAllowed = false)
+        assertEquals(true, exists(notAllowed))
+        row("Send a morning summary").assertIsOn()
+
+        // Off and on asks again, and now Android says no by itself
+        ok()
+        compose.runUntil { !prefs().notify }
+        assertFalse(exists(notAllowed))
+        ok()
+        compose.runUntil { prefs().notify && exists(notAllowed) }
+        assertNotSame(first, shadowOf(compose.activity).lastRequestedPermission)
+        answerPermission(isAllowed = false)
+        assertEquals(true, exists(notAllowed))
+        waitForFocus("Send a morning summary")
+    }
+
+    @Test
+    @Config(sdk = [31])
+    fun android_12_has_no_question() {
+        askForSummary()
+        assertNull(shadowOf(compose.activity).lastRequestedPermission)
+        assertEquals(true, exists(notAllowed))
     }
 
     @Test

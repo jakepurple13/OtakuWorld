@@ -33,14 +33,19 @@ class ExtensionInstallsTest {
     /** What was started, and the way to answer it. */
     private val started = Channel<Pair<String, Channel<DownloadAndInstallStatus>>>(Channel.UNLIMITED)
     private var front = CompletableDeferred(true)
+    private val isWaitingForFront = CompletableDeferred<Unit>()
 
     private val installer = object : ExtensionInstaller {
         override suspend fun refresh() = error("Would ask every repo again")
         override val catalogs = flowOf(emptyMap<String, CatalogUi>())
         override suspend fun installed() = emptySet<String>()
         override fun canInstallApks() = true
-        override suspend fun awaitFront() = front.await()
+        override suspend fun awaitFront(): Boolean {
+            isWaitingForFront.complete(Unit)
+            return front.await()
+        }
         override fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus> = flow {
+            if (remote.name == "old") throw NoSuchMethodError("extension of another time")
             if (remote.name == "broken") throw IOException("https://user:secret@repo.example")
             emit(DownloadAndInstallStatus.Installing)
             val answers = Channel<DownloadAndInstallStatus>()
@@ -108,8 +113,9 @@ class ExtensionInstallsTest {
         front = CompletableDeferred()
         val installs = installs()
         installs.start(listOf(remote("a")))
-        installs.await("a", WaitingToInstall)
+        withTimeout(10.seconds) { isWaitingForFront.await() }
         assertNull(started.tryReceive().getOrNull())
+        assertEquals(WaitingToInstall, installs.states.value[remote("a").downloadLink])
         front.complete(true)
         assertEquals("a", next().first)
     }
@@ -122,6 +128,16 @@ class ExtensionInstallsTest {
         installs.await("b", DownloadAndInstallStatus.Cancelled)
         installs.await("silent", DownloadAndInstallStatus.Cancelled)
         assertNull(started.tryReceive().getOrNull())
+    }
+
+    // A catalog can be of another time than this app
+    @Test
+    fun an_error_ends_one_install_and_not_the_app() = runBlocking {
+        val installs = installs()
+        installs.start(listOf(remote("old"), remote("b")))
+        assertEquals("b", next().first)
+        installs.await("old", DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "Couldn't be installed"))
+        Unit
     }
 
     // Its message can have a link with a password
