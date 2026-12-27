@@ -37,6 +37,7 @@ import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
@@ -47,7 +48,6 @@ import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
-import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -79,7 +79,6 @@ import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
-import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
@@ -295,11 +294,12 @@ class TvRootTest {
                 crashReporter = unused(),
             )
         }
+        single { TestLists(compose.activity).repository }
         viewModel {
             HomeViewModel(
                 historyDao = proxy { if (it == "getContinueWatching") continuing else error(it) },
                 itemDao = itemDao,
-                listRepository = ListRepository(proxy<ListDao> { flowOf(emptyList<Any>()) }, SystemAlerter(itemDao, compose.activity, "tv"), unused()),
+                listRepository = get(),
                 favoritesRepository = favorites,
                 sourceRepository = sources,
             )

@@ -43,6 +43,7 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
+import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.NewSettingsHandling
@@ -154,6 +155,7 @@ class SearchScreenTest {
         FavoritesRepository(itemDao, SystemAlerter(itemDao, compose.activity, "tv"), proxy { name, _ -> error(name) }, sources)
     }
 
+    private val lists by lazy { TestLists(compose.activity) }
     private val viewModelStore = ViewModelStore()
     private lateinit var viewModel: GlobalSearchViewModel
     private val navigation = Navigation3Actions(TvHome)
@@ -219,6 +221,7 @@ class SearchScreenTest {
             single { SharedCoverBitmaps() }
             single { PlatformDataStoreHandling() }
             single { favoritesRepository }
+            single { lists.repository }
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
@@ -969,6 +972,26 @@ class SearchScreenTest {
         compose.waitUntil(5_000) { favorites.value.isNotEmpty() }
 
         assertEquals(listOf("Show 0" to "hoshi"), favorites.value.map { it.title to it.source })
+        assertFocused("Show 0")
+    }
+
+    @Test
+    fun every_cover_has_add_to_list() {
+        lists.put("Rainy days")
+        kitsune.titles = emptyList()
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Add to list")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Rainy days")
+        compose.press(Key.DirectionCenter)
+        compose.pressBack()
+
+        assertEquals(listOf("https://hoshi.example/Show 0"), lists.urls("Rainy days"))
         assertFocused("Show 0")
     }
 

@@ -27,6 +27,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -53,6 +55,8 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -79,6 +83,8 @@ internal val OkKeys = setOf(Key.DirectionCenter, Key.Enter, Key.NumPadEnter, Key
  * One row of a [TvPanel].
  *
  * @param header a heading above this row, for the first row of a group
+ * @param checked for a row that is on or off, next to others that can be on too. Unlike [selected] it doesn't decide
+ * where focus starts.
  * @param closes whether choosing this row closes the panel. It closes before [onClick] runs, so [onClick] may open
  * the next one.
  * @param onLeftRight gets -1 for Left and 1 for Right, for a row with a value to change
@@ -90,6 +96,7 @@ data class TvPanelItem(
     val icon: ImageVector? = null,
     val header: String? = null,
     val selected: Boolean = false,
+    val checked: Boolean? = null,
     val closes: Boolean = true,
     val trailing: ImageVector? = null,
     val onLeftRight: ((direction: Int) -> Unit)? = null,
@@ -134,13 +141,13 @@ fun TvPanel(
                         title = item.title,
                         detail = item.detail,
                         leading = item.icon,
-                        trailing = item.trailing,
+                        trailing = item.trailing ?: Icons.Default.Check.takeIf { item.checked == true },
                         selected = item.selected,
                         onClick = {
                             if (item.closes) onDismiss()
                             item.onClick()
                         },
-                        modifier = Modifier.leftRight(item.onLeftRight).focusMemory(memory, item.key),
+                        modifier = Modifier.leftRight(item.onLeftRight).checked(item.checked).focusMemory(memory, item.key),
                     )
                 }
             }
@@ -148,6 +155,9 @@ fun TvPanel(
         RestoreFocus(memory, remember(items) { items.map { it.key } }, items.getOrNull(selected)?.key)
     }
 }
+
+private fun Modifier.checked(checked: Boolean?) =
+    if (checked == null) this else semantics { toggleableState = ToggleableState(checked) }
 
 private fun Modifier.leftRight(onPress: ((direction: Int) -> Unit)?) = if (onPress == null) this else onKeyEvent {
     val direction = when (it.key) {

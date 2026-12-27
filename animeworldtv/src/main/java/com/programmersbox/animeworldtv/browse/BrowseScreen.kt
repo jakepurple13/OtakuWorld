@@ -21,8 +21,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.derivedStateOf
@@ -41,6 +39,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToMenuPage
+import com.programmersbox.animeworldtv.titles.AddToListPanel
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.TitlePanel
+import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -191,6 +193,7 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
     val memory = rememberTvFocusMemory()
     var sourcesOpen by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<HeldCover?>(null) }
+    var addingToList by remember { mutableStateOf<TitleCard?>(null) }
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY)) {
@@ -269,7 +272,17 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
         }
 
         SourcePanel(sourcesOpen, ui, actions, onDismiss = { sourcesOpen = false })
-        CoverPanel(held, ui, actions, onDismiss = { held = null })
+        val heldItem = held?.item
+        TitlePanel(
+            item = heldItem,
+            favorite = heldItem?.url in ui.favorites,
+            open = actions.open,
+            setFavorite = actions.setFavorite,
+            onAddToList = { addingToList = heldItem?.toTitleCard() },
+            onDismiss = { held = null },
+            handoff = held?.handoff,
+        )
+        AddToListPanel(addingToList, onDismiss = { addingToList = null })
     }
 
     RestoreFocus(
@@ -411,30 +424,6 @@ private fun SourcePanel(visible: Boolean, ui: BrowseUi, actions: BrowseActions, 
             title = "Get more extensions",
             icon = Icons.Default.Add,
             onClick = actions.getExtensions,
-        ),
-        onDismiss = onDismiss,
-    )
-}
-
-/** What holding OK on a cover offers. Open while [cover] isn't null. */
-@Composable
-private fun CoverPanel(cover: HeldCover?, ui: BrowseUi, actions: BrowseActions, onDismiss: () -> Unit) {
-    val item = cover?.item
-    val isFavorite = item?.url in ui.favorites
-    TvPanel(
-        visible = item != null,
-        title = item?.title.orEmpty(),
-        subtitle = ui.source?.displayName,
-        items = if (item == null) emptyList() else listOf(
-            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
-                cover.handoff.handOff()
-                actions.open(item)
-            },
-            TvPanelItem(
-                key = "favorite",
-                title = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                icon = if (isFavorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-            ) { actions.setFavorite(item, !isFavorite) },
         ),
         onDismiss = onDismiss,
     )

@@ -15,6 +15,7 @@ import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
+import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -55,6 +56,7 @@ val tvAppModule = module {
     singleOf(::ContinueWatchingLog)
     viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
+    viewModelOf(::TitlesViewModel)
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
     singleOf(::Backup)

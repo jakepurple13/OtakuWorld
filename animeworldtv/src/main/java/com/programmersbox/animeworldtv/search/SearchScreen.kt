@@ -12,9 +12,6 @@ import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Extension
-import androidx.compose.material.icons.filled.Favorite
-import androidx.compose.material.icons.filled.FavoriteBorder
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -33,6 +30,10 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.programmersbox.animeworldtv.titles.AddToListPanel
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.TitlePanel
+import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -245,6 +246,7 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
         if (noSources) listOf(EXTENSIONS) else keyboardKeys(hasVoice = onVoice != null)
     }
     var heldCover by remember { mutableStateOf<HeldCover?>(null) }
+    var addingToList by remember { mutableStateOf<TitleCard?>(null) }
     var heldRecent by remember { mutableStateOf<HistoryItem?>(null) }
 
     Box(Modifier.fillMaxSize()) {
@@ -286,7 +288,17 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
                 }
             }
         }
-        CoverPanel(heldCover, ui.favorites, actions, onDismiss = { heldCover = null })
+        val heldItem = heldCover?.result?.item
+        TitlePanel(
+            item = heldItem,
+            favorite = heldItem?.url in ui.favorites,
+            open = actions.open,
+            setFavorite = actions.setFavorite,
+            onAddToList = { addingToList = heldItem?.toTitleCard() },
+            onDismiss = { heldCover = null },
+            handoff = heldCover?.handoff,
+        )
+        AddToListPanel(addingToList, onDismiss = { addingToList = null })
         RecentPanel(heldRecent, actions, onDismiss = { heldRecent = null })
     }
 
@@ -320,30 +332,6 @@ private fun ResultsSide(
 private fun Modifier.side(cameFrom: FocusDirection, onEnter: () -> Unit) = this
     .focusProperties { this.onEnter = { if (requestedFocusDirection == cameFrom) onEnter() } }
     .focusGroup()
-
-/** What holding OK on a cover offers. Open while [cover] isn't null. */
-@Composable
-private fun CoverPanel(cover: HeldCover?, favorites: Set<String>, actions: SearchActions, onDismiss: () -> Unit) {
-    val item = cover?.result?.item
-    val isFavorite = item?.url in favorites
-    TvPanel(
-        visible = item != null,
-        title = item?.title.orEmpty(),
-        subtitle = cover?.result?.source,
-        items = if (item == null) emptyList() else listOf(
-            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
-                cover.handoff.handOff()
-                actions.open(item)
-            },
-            TvPanelItem(
-                key = "favorite",
-                title = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                icon = if (isFavorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-            ) { actions.setFavorite(item, !isFavorite) },
-        ),
-        onDismiss = onDismiss,
-    )
-}
 
 /** What holding OK on a recent search offers. Open while [recent] isn't null. */
 @Composable

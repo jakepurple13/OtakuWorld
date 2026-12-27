@@ -37,13 +37,9 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalSoftwareKeyboardController
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
-import androidx.core.view.ViewCompat
-import androidx.core.view.WindowInsetsCompat
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -79,7 +75,6 @@ private const val UPDATE_ALL = "update-all"
 /**
  * @param addRepo checks and adds a repo link. Returns what is wrong with it, or null once it is added.
  * @param openInstallPage opens Android's "Install unknown apps" page. False if this TV has none.
- * @param closeKeyboard closes the on-screen keyboard. False if it wasn't open.
  */
 class ExtensionsActions(
     val install: (KmpRemoteSources) -> Unit,
@@ -90,7 +85,6 @@ class ExtensionsActions(
     val addRepo: suspend (String) -> String?,
     val canInstallApks: () -> Boolean,
     val openInstallPage: () -> Boolean,
-    val closeKeyboard: () -> Boolean,
 )
 
 /** What is installed and what the catalogs offer, in one list. */
@@ -98,9 +92,7 @@ class ExtensionsActions(
 fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
     val settings = koinInject<NewSettingsHandling>()
     val context = LocalContext.current
-    val view = LocalView.current
-    val keyboard = LocalSoftwareKeyboardController.current
-    val actions = remember(viewModel, settings, context, view, keyboard) {
+    val actions = remember(viewModel, settings, context) {
         ExtensionsActions(
             install = {
                 // Asked here too, because the rows follow a moment later and a second OK can come before them
@@ -121,11 +113,6 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
             },
             canInstallApks = context.packageManager::canRequestPackageInstalls,
             openInstallPage = context::openInstallPage,
-            closeKeyboard = {
-                val open = ViewCompat.getRootWindowInsets(view)?.isVisible(WindowInsetsCompat.Type.ime()) == true
-                if (open) keyboard?.hide()
-                open
-            },
         )
     }
     val rows by remember(viewModel) {
@@ -294,7 +281,7 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
             items = listOf(TvPanelItem("close", "Close", icon = Icons.Default.Close) {}),
             onDismiss = { missingInstallPage = false },
         )
-        RepoLinkPanel(addingLink, actions.addRepo, actions.closeKeyboard, onDismiss = { addingLink = false })
+        RepoLinkPanel(addingLink, actions.addRepo, onDismiss = { addingLink = false })
     }
 
     val keys = remember(rows, hasUpdateAll) {

@@ -24,6 +24,7 @@ import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -103,6 +104,7 @@ class SharedCoverTest {
         val koin = koinApplication { modules(module {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
+            single { TestLists(compose.activity).repository }
         }) }
         compose.setContent { KoinIsolatedContext(koin) { TvTheme { TvShell(actions, EpisodeLoader(), pages) } } }
     }
