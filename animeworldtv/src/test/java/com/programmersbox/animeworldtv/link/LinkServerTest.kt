@@ -167,6 +167,26 @@ class LinkServerTest {
 
     // region Pairing
 
+    // An older phone wouldn't know what to do with one
+    @Test
+    fun only_a_phone_that_says_so_takes_backups() = test {
+        startServer()
+        val invite = server.invite()!!
+        val token = enter("new", pairingKey(invite.secret), PairRequest(invite.code, "New", takesBackups = true))!!.welcome.token!!
+        pair("old")
+        untilConnected("new", "old")
+        assertEquals(setOf("new"), server.takeBackups.value)
+
+        // It went back to an older version
+        val back = login("new", token)!!
+        server.takeBackups.first { it.isEmpty() }
+        back.session.close()
+        enter("new", loginKey(phones.find("new")!!.secret, token), Login(token, takesBackups = true))!!
+        server.takeBackups.first { it == setOf("new") }
+        server.stop()
+        assertEquals(emptySet<String>(), server.takeBackups.value)
+    }
+
     @Test
     fun pairing_gives_a_token_that_works() = test {
         startServer()

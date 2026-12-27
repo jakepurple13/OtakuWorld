@@ -28,9 +28,9 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.TvConnectivity
-import com.programmersbox.animeworldtv.data.BackupException
 import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.data.BackupWork
+import com.programmersbox.animeworldtv.data.PhoneBackups
 import com.programmersbox.animeworldtv.data.TvSettingsBackup
 import com.programmersbox.animeworldtv.data.TvStorage
 import com.programmersbox.animeworldtv.details.StartEpisode
@@ -130,7 +130,6 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -220,14 +219,15 @@ val tvAppModule = module {
     single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get()) }
     singleOf(::Backup)
     backupProcessor("tvSettings", ::TvSettingsBackup)
+    single { PhoneBackups(get(), get()) }
     single {
         BackupPlaces(
             files = get(),
             backup = get(),
             work = File(get<Context>().cacheDir, "backups"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
-            phones = flowOf(emptyList()),
-            sendToPhone = { _, _, _ -> throw BackupException("The phone isn't connected") },
+            phones = get<PhoneBackups>().phones,
+            sendToPhone = get<PhoneBackups>()::send,
         )
     }
     single {

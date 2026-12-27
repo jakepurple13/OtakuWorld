@@ -233,7 +233,7 @@ class TvLink(
 
     private suspend fun link(invite: LinkInvite): LinkedTv {
         val address = localAddress(invite.address) ?: throw LinkException("This code isn't from a TV in your network.")
-        return dial(address, invite.port, pairing = true, pairingKey(invite.secret), PairRequest(invite.code, phoneName)) { answer ->
+        return dial(address, invite.port, pairing = true, pairingKey(invite.secret), PairRequest(invite.code, phoneName, takesBackups = true)) { answer ->
             val welcome = when (answer) {
                 is Answer.Welcomed -> answer.welcome
                 is Answer.Refused -> throw LinkException(answer.why.explain(), answer.why)
@@ -383,7 +383,7 @@ class TvLink(
     /** Returns when the connection has ended, or with the reason why there was none. */
     private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Answer {
         show(LinkStatus.Connecting(tv), linked)
-        return dial(at.address, at.port, pairing = false, loginKey(tv.secret, tv.token), Login(tv.token)) { answer ->
+        return dial(at.address, at.port, pairing = false, loginKey(tv.secret, tv.token), Login(tv.token, takesBackups = true)) { answer ->
             if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), answer.channel, linked)
             answer
         }

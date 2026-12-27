@@ -15,6 +15,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -79,7 +80,8 @@ class BackupPlaces(
 
     /** The TV's own storage first. Empty until it is known. */
     val places: StateFlow<List<BackupPlace>> =
-        combine(files.observeDrives(), phones) { drives, phones -> drives.map(BackupPlace::Drive) + phones }
+        // Reading the linked phones can take long or fail, and the drives don't need them
+        combine(files.observeDrives(), phones.onStart { emit(emptyList()) }) { drives, phones -> drives.map(BackupPlace::Drive) + phones }
             .stateIn(scope, SharingStarted.WhileSubscribed(), emptyList())
 
     /** Those that are connected now. */

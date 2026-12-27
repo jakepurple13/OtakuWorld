@@ -93,9 +93,9 @@ class LinkServer(
         val address = runCatching { (socket.remoteAddress as InetSocketAddress).resolveAddress()?.toList() }.getOrNull()
     }
 
-    private class Guest(val phone: LinkedPhone, val channel: LinkChannel)
+    private class Guest(val phone: LinkedPhone, val channel: LinkChannel, val takesBackups: Boolean)
 
-    private class Connection(val phone: LinkedPhone, val job: Job) {
+    private class Connection(val phone: LinkedPhone, val takesBackups: Boolean, val job: Job) {
         val waiting = Channel<LinkMessage>(MAX_WAITING_MESSAGES)
     }
 
@@ -131,6 +131,11 @@ class LinkServer(
 
     /** The IDs of the phones that are let in. */
     val connected: StateFlow<Set<String>> = _connected.asStateFlow()
+
+    private val _takeBackups = MutableStateFlow(emptySet<String>())
+
+    /** Those of [connected] that know what to do with a backup. */
+    val takeBackups: StateFlow<Set<String>> = _takeBackups.asStateFlow()
 
     private val _joined = MutableSharedFlow<String>(extraBufferCapacity = MAX_WAITING_MESSAGES)
 
@@ -189,7 +194,7 @@ class LinkServer(
             run = null
             invite = null
             connections.clear()
-            _connected.value = emptySet()
+            showConnected()
             _openPort.value = null
         }
         stopped.socket.close()
@@ -284,7 +289,7 @@ class LinkServer(
 
             first is Login -> known?.takeIf { isSame(first.token, it.token) && opened.channel.send(Welcome(tvName)) }
             else -> null
-        }?.let { Guest(it, opened.channel) }
+        }?.let { Guest(it, opened.channel, takesBackups = (first as? Login)?.takesBackups ?: (first as PairRequest).takesBackups) }
     }
 
     /** Null if the phone didn't get its token. Then it isn't linked either. */
@@ -325,11 +330,11 @@ class LinkServer(
     // region Phones that are let in
 
     private suspend fun talk(run: Run, stranger: Stranger, link: LinkSocket, guest: Guest) {
-        val connection = Connection(guest.phone, currentCoroutineContext().job)
+        val connection = Connection(guest.phone, guest.takesBackups, currentCoroutineContext().job)
         val older = synchronized(lock) {
             if (this.run !== run) return
             strangers -= stranger
-            connections.put(guest.phone.id, connection).also { _connected.value = connections.keys.toSet() }
+            connections.put(guest.phone.id, connection).also { showConnected() }
         }
         older?.job?.cancel()
         // Not children of this one: a send that is stuck only ends when the connection does
@@ -376,7 +381,13 @@ class LinkServer(
 
     private fun forget(connection: Connection) = synchronized(lock) {
         // A newer connection of the same phone stays
-        if (connections.remove(connection.phone.id, connection)) _connected.value = connections.keys.toSet()
+        if (connections.remove(connection.phone.id, connection)) showConnected()
+    }
+
+    /** Needs the [lock]. */
+    private fun showConnected() {
+        _connected.value = connections.keys.toSet()
+        _takeBackups.value = connections.values.filter { it.takesBackups }.mapTo(mutableSetOf()) { it.phone.id }
     }
 
     // endregion

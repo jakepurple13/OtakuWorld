@@ -83,6 +83,8 @@ import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
+import com.programmersbox.anime.shared.link.BackupFromTv
+import com.programmersbox.anime.shared.link.BackupFromTvDialog
 import com.programmersbox.anime.shared.link.LinkStore
 import com.programmersbox.anime.shared.link.LinkTv
 import com.programmersbox.anime.shared.link.LinkTvScreen
@@ -211,6 +213,7 @@ val appModule = module {
     }
     single<PhoneContents> { PhoneData(get(), get(), get(), get(), get(), get(), get(), get()) { syncAccount(get(), get(), get()) } }
     single { SetupSender(get(), get(), File(get<Context>().cacheDir, "setup"), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
+    single { BackupFromTv(get(), File(get<Context>().cacheDir, "tvBackup"), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
     viewModelOf(::SubtitleSettingsViewModel)
     single { VideoLibrarySource(get(), downloadFolder = { get<Context>().folderLocation }) }
     singleOf(::DownloadQueueSource)
@@ -659,6 +662,7 @@ class GenericAnime(
         }
         EpisodeLoadHost(episodeLoader)
         TypeOnTvSheet(koinInject())
+        BackupFromTvDialog(koinInject(), koinInject())
     }
 
     override fun deepLinkDetails(context: Context, itemModel: KmpItemModel?): PendingIntent? {

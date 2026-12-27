@@ -7,7 +7,11 @@ import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.DbModel
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -46,7 +50,7 @@ class BackupPlacesTest {
     fun backup_to_a_place() = runBlocking {
         val phone = BackupPlace.Phone("pixel", "Pixel 9")
         test.phones.value = listOf(phone)
-        assertEquals(listOf("This TV", "SanDisk USB drive", "Pixel 9"), places.places.first { it.isNotEmpty() }.map { it.name })
+        assertEquals(listOf("This TV", "SanDisk USB drive", "Pixel 9"), places.places.first { it.size == 3 }.map { it.name })
 
         test.tv.items.insertFavorite(DbModel("Title", "", "show", "", "source"))
         val saved = save().getOrThrow()
@@ -66,6 +70,14 @@ class BackupPlacesTest {
         assertEquals(3, backups().size)
         // Nothing is left of what was made on the way
         assertEquals(emptyList<String>(), File(test.cache, "places").list().orEmpty().toList())
+    }
+
+    @Test
+    fun the_drives_do_not_wait_for_the_phones() = runBlocking {
+        val places = BackupPlaces(
+            test.files, test.tv.backup, test.cache, CoroutineScope(Dispatchers.Default), flow { awaitCancellation() }, { _, _, _ -> },
+        )
+        assertEquals(2, places.places.first { it.isNotEmpty() }.size)
     }
 
     @Test
