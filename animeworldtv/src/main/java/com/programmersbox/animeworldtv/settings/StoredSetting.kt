@@ -6,17 +6,20 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.programmersbox.datastore.InternalDataStoreHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-/** The stored value, and every change to it. Null until it is read. */
+/**
+ * The stored value, and every change to it. Null until it is read. `setting.stored { asFlow() }` works for each of the
+ * app's kinds of stores, which have no type in common.
+ */
 @Composable
-internal fun <T : Any> InternalDataStoreHandler<T>.stored(): T? {
-    val value by remember(this) { asFlow() }.collectAsStateWithLifecycle(null)
+internal fun <H : Any, T : Any> H.stored(flow: H.() -> Flow<T>): T? {
+    val value by remember(this) { flow() }.collectAsStateWithLifecycle(null)
     return value
 }
 

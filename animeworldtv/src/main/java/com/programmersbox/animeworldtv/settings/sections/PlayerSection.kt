@@ -17,15 +17,15 @@ import org.koin.compose.koinInject
 
 internal object PlayerSection : SectionContent {
     @Composable
-    override fun state(): String? = koinInject<DataStoreHandling>().autoplayNextEpisode.stored()?.let { if (it) "Autoplay on" else "Autoplay off" }
+    override fun state(): String? = koinInject<DataStoreHandling>().autoplayNextEpisode.stored { asFlow() }?.let { if (it) "Autoplay on" else "Autoplay off" }
 
     @Composable
     override fun Content(modifier: Modifier) {
         val autoplay = koinInject<DataStoreHandling>().autoplayNextEpisode
         val ignoreSsl = remember { ignoreSslSetting() }
         val save = rememberSave()
-        val autoplays = autoplay.stored()
-        val ignoresSsl = ignoreSsl.stored()
+        val autoplays = autoplay.stored { asFlow() }
+        val ignoresSsl = ignoreSsl.stored { asFlow() }
         SettingsRows(
             if (autoplays == null || ignoresSsl == null) emptyList() else listOf(
                 SwitchRow(
@@ -38,7 +38,7 @@ internal object PlayerSection : SectionContent {
                 SwitchRow(
                     key = "ignoreSsl",
                     title = "Ignore SSL errors",
-                    detail = "Plays from servers with a broken security certificate too. After turning it off, restart the app.",
+                    detail = "Streams from servers with a broken security certificate too. Downloads always need a valid one.",
                     icon = Icons.Default.LockOpen,
                     on = ignoresSsl,
                 ) { save { ignoreSsl.set(it) } },

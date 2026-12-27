@@ -12,6 +12,9 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
@@ -28,15 +31,30 @@ import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.datastore.DataStoreHandler
+import com.programmersbox.datastore.DataStoreHandlerObject
+import com.programmersbox.datastore.ProtoStoreHandler
+import com.programmersbox.datastore.otakuDataStore
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -174,6 +192,55 @@ class SettingsRowsTest {
         assertEquals(listOf(true, false, true), writes)
     }
 
+    @Test
+    fun three_fast_presses_while_the_first_shows_for_a_moment() {
+        showSwitch()
+        compose.press(Key.DirectionCenter, times = 2)
+        stored = true
+        compose.waitForIdle()
+        ok()
+        assertEquals(listOf(true, false, true), writes)
+        stored = false
+        compose.waitForIdle()
+        stored = true
+        compose.waitForIdle()
+        ok()
+        assertEquals(listOf(true, false, true, false), writes)
+    }
+
+    @Test
+    fun a_press_long_after_the_last_one_was_stored_counts_from_what_is_shown() {
+        showSwitch()
+        compose.press(Key.DirectionCenter, times = 2)
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+        stored = true
+        compose.waitForIdle()
+        ok()
+        assertEquals(listOf(true, false, false), writes)
+    }
+
+    // The three kinds of stores that settings are in
+    @Test
+    fun every_kind_of_store_can_be_followed() = runBlocking {
+        otakuDataStore = TestPreferences()
+        val plain = DataStoreHandler(stringPreferencesKey("plain"), "a")
+        val mapped = DataStoreHandlerObject(stringPreferencesKey("mapped"), 1, { it.toInt() }, { "$it" })
+        val messages = object : DataStore<Boolean> {
+            override val data = MutableStateFlow(false)
+            override suspend fun updateData(transform: suspend (Boolean) -> Boolean) = transform(data.value).also { data.value = it }
+        }
+        val proto = ProtoStoreHandler<Boolean, DataStore<Boolean>, Boolean>(messages, { it }, { it }, false)
+        compose.setContent {
+            val values = listOf(plain.stored { asFlow() }, mapped.stored { asFlow() }, proto.stored { asFlow() })
+            TvTheme { Text(values.joinToString()) }
+        }
+        compose.runUntil { compose.onAllNodes(hasText("a, 1, false")).fetchSemanticsNodes().isNotEmpty() }
+        plain.set("b")
+        mapped.set(2)
+        proto.set(true)
+        compose.runUntil { compose.onAllNodes(hasText("b, 2, true")).fetchSemanticsNodes().isNotEmpty() }
+    }
+
     // endregion
 
     // region Choices
@@ -264,6 +331,55 @@ class SettingsRowsTest {
         compose.press(Key.DirectionRight)
         assertEquals(5, step)
         row("Check every").assertIsFocused()
+    }
+
+    // endregion
+
+    // region What is drawn
+
+    /** The pixels of the row, from [start] to [end]. */
+    private fun colors(text: String, start: Dp, end: Dp): List<Color> {
+        compose.mainClock.advanceTimeBy(1_000)
+        val pixels = row(text).captureToImage().toPixelMap()
+        val columns = with(compose.density) { start.roundToPx()..<end.roundToPx() }
+        return columns.flatMap { x -> (0 until pixels.height).map { y -> pixels[x, y] } }
+    }
+
+    private fun contrast(a: Color, b: Color): Float {
+        val (dark, light) = listOf(a.luminance(), b.luminance()).sorted()
+        return (light + .05f) / (dark + .05f)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun a_step_row_shows_an_arrow_on_both_sides_of_its_value() {
+        showStep()
+        // Its colors don't let the window show through while it has focus
+        compose.press(Key.DirectionDown)
+        val bounds = row("Check every").getBoundsInRoot()
+        val value = compose.onNode(hasText("5 hours"), useUnmergedTree = true).getBoundsInRoot()
+        val left = value.left - bounds.left
+        val right = value.right - bounds.left
+        listOf(left - 24.dp to left, right to right + 24.dp).forEach { (start, end) ->
+            val shown = colors("Check every", start, end)
+            assertTrue("$start to $end", shown.any { contrast(it, shown.first()) > 4.5f })
+        }
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun the_ring_of_a_busy_row_can_be_seen_while_it_has_focus() {
+        show(open("Sync now", busy = true))
+        row("Sync now").assertIsFocused()
+        val width = row("Sync now").getBoundsInRoot().width
+        val shown = colors("Sync now", width - 40.dp, width - 16.dp)
+        assertTrue("${shown.maxOf { contrast(it, shown.first()) }}", shown.any { contrast(it, shown.first()) > 4.5f })
+    }
+
+    @Test
+    fun only_the_rows_on_screen_are_made() {
+        show(*Array(100) { open("Row $it") })
+        assertTrue(compose.onAllNodes(hasClickAction()).fetchSemanticsNodes().size < 30)
     }
 
     // endregion

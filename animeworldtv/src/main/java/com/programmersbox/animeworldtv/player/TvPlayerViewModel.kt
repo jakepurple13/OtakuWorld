@@ -43,6 +43,9 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLSocketFactory
 
 private const val PROGRESS_MILLIS = 500L
 
@@ -179,6 +182,7 @@ class TvPlayerViewModel(
 
     @OptIn(UnstableApi::class)
     private fun start(ignoreSsl: Boolean): ExoPlayer {
+        if (ignoreSsl) CertificateChecks.keep() else CertificateChecks.restore()
         val source = session.mediaSource(ignoreSsl)
         val player = buildPlayer(context)
         player.addListener(listener)
@@ -309,3 +313,23 @@ internal fun buildExoPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(con
         /* handleAudioFocus = */ true,
     )
     .build()
+
+/**
+ * How the process checks certificates. [PlaybackSession.mediaSource] turns that off for everything in the process, and
+ * never on again.
+ */
+private object CertificateChecks {
+    private var kept: Pair<SSLSocketFactory, HostnameVerifier>? = null
+
+    /** Call it before they are turned off. */
+    fun keep() {
+        if (kept == null) kept = HttpsURLConnection.getDefaultSSLSocketFactory() to HttpsURLConnection.getDefaultHostnameVerifier()
+    }
+
+    fun restore() {
+        val (factory, verifier) = kept ?: return
+        HttpsURLConnection.setDefaultSSLSocketFactory(factory)
+        HttpsURLConnection.setDefaultHostnameVerifier(verifier)
+        kept = null
+    }
+}

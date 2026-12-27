@@ -12,10 +12,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -23,7 +28,10 @@ import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.performKeyInput
+import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -102,6 +110,10 @@ class SettingsScreenTest {
         SettingsSection.Player to listOf("Style"),
         SettingsSection.Data to listOf("Back up", "Restore"),
     )
+    private var size by mutableStateOf("Large")
+
+    /** Opens the panel of the Data section, as work that ends does. */
+    private var askLater by mutableStateOf(false)
     private var status by mutableStateOf("fine")
 
     /** Every section whose rows were made. */
@@ -122,6 +134,9 @@ class SettingsScreenTest {
             }
             SettingsRows(
                 names.getValue(section).map { name ->
+                    if (name == "Size") {
+                        return@map ChoiceRow(name, name, options = listOf("Small", "Normal", "Large"), selected = size, label = { it }) { size = it }
+                    }
                     OpenRow(name, name) {
                         calls += name
                         if (name == "Restore") asked = name
@@ -130,6 +145,15 @@ class SettingsScreenTest {
                 },
                 modifier,
             )
+            if (section == SettingsSection.Data) {
+                TvPanel(
+                    visible = askLater,
+                    title = "Done",
+                    subtitle = null,
+                    items = listOf(TvPanelItem("keep", "Keep") {}, TvPanelItem("replace", "Replace", selected = true) {}),
+                    onDismiss = { askLater = false },
+                )
+            }
             TvPanel(
                 visible = asked != null,
                 title = "Restore?",
@@ -152,6 +176,45 @@ class SettingsScreenTest {
         val memory = rememberTvFocusMemory()
         TvButton(name, onClick = {}, modifier = Modifier.focusMemory(memory, name))
         RestoreFocus(memory, listOf(name), name)
+    }
+
+    // Without the menu, which would take focus when nothing else has it
+    @Test
+    fun android_does_not_move_focus_to_the_left_when_the_rows_go() {
+        val sections = testSections()
+        compose.setContent { KoinIsolatedContext(koin) { TvTheme { SettingsScreen(sections) } } }
+        compose.press(Key.DirectionDown, times = 3)
+        compose.press(Key.DirectionRight)
+        row("Back up").assertIsFocused()
+        names[SettingsSection.Data] = emptyList()
+        settle()
+        section(SettingsSection.Data).assertIsSelected()
+        SettingsSection.entries.filter { it in sections }.forEach { section(it).assertIsNotFocused() }
+
+        // Nor when something asks for it
+        section(SettingsSection.Account).performSemanticsAction(SemanticsActions.RequestFocus)
+        settle()
+        section(SettingsSection.Data).assertIsSelected()
+        names[SettingsSection.Data] = listOf("Restore")
+        settle()
+        row("Restore").assertIsFocused()
+    }
+
+    @Test
+    fun a_section_that_is_no_longer_there() {
+        var sections by mutableStateOf(testSections())
+        restoration.setContent { KoinIsolatedContext(koin) { TvTheme { SettingsScreen(sections) } } }
+        compose.press(Key.DirectionDown, times = 3)
+        compose.press(Key.DirectionRight)
+        row("Back up").assertIsFocused()
+        sections = sections - SettingsSection.Data
+        settle()
+        row("Sync").assertIsFocused()
+        restoration.emulateSavedInstanceStateRestore()
+        settle()
+        row("Sync").assertIsFocused()
+        compose.press(Key.DirectionLeft)
+        section(SettingsSection.Account).assertIsFocused()
     }
 
     private fun show(sections: Map<SettingsSection, SectionContent> = testSections()) {
@@ -318,6 +381,53 @@ class SettingsScreenTest {
         compose.pressBack()
         section(SettingsSection.Player).assertIsFocused()
     }
+
+    // region Panels while focus is on the left
+
+    private fun assertFocused(text: String) = compose.onNode(isFocused()).assertTextEquals(text)
+
+    @Test
+    fun a_choice_pressed_by_a_screen_reader() = pressWithoutFocus { performSemanticsAction(SemanticsActions.OnClick) }
+
+    @Test
+    fun a_choice_pressed_by_an_air_mouse() = pressWithoutFocus { performMouseInput { click() } }
+
+    private fun pressWithoutFocus(press: SemanticsNodeInteraction.() -> Unit) {
+        names[SettingsSection.Account] = listOf("Sync", "Size")
+        show()
+        section(SettingsSection.Account).assertIsFocused()
+        row("Size").press()
+        compose.waitForIdle()
+        assertFocused("Large")
+        compose.press(Key.DirectionLeft)
+        assertFocused("Large")
+        compose.press(Key.DirectionUp)
+        assertFocused("Normal")
+        compose.pressBack()
+        row("Size").assertIsFocused()
+        assertEquals("Large", size)
+        compose.press(Key.DirectionLeft)
+        section(SettingsSection.Account).assertIsFocused()
+    }
+
+    @Test
+    fun a_panel_that_opens_after_the_user_went_left() {
+        show()
+        compose.press(Key.DirectionDown, times = 3)
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionLeft)
+        section(SettingsSection.Data).assertIsFocused()
+        askLater = true
+        compose.waitForIdle()
+        assertFocused("Replace")
+        compose.press(Key.DirectionLeft)
+        assertFocused("Replace")
+        compose.pressBack()
+        section(SettingsSection.Data).assertIsFocused()
+        assertEquals(listOf(TvHome, Screen.Settings), actions.backStack.toList())
+    }
+
+    // endregion
 
     // region Work
 

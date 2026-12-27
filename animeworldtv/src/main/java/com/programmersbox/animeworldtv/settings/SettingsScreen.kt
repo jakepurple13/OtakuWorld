@@ -65,13 +65,16 @@ internal fun SettingsScreen(sections: Map<SettingsSection, SectionContent> = Set
     val listed = remember(sections) { SettingsSection.entries.filter { it in sections } }
     var selected by rememberSaveable { mutableStateOf(listed.first()) }
     var shown by rememberSaveable { mutableStateOf(selected) }
+    // A saved one may no longer be listed
+    if (selected !in sections) selected = listed.first()
+    if (shown !in sections) shown = selected
     // Which pane has focus, or gets it once it has something to focus. Android can move focus to the other one by itself.
     var inRows by rememberSaveable { mutableStateOf(false) }
 
     val isTopPage = LocalIsTopPage.current
-    // The other pane's focus waits as if it were on another page
+    // While the rows have focus, that of the sections waits as if they were on another page
     val sectionsCanFocus = remember(isTopPage) { { isTopPage() && !inRows } }
-    val rowsCanFocus = remember(isTopPage) { { isTopPage() && inRows } }
+    val rowsPane = remember { RowsPane(canFocus = { inRows }, enter = { inRows = true }) }
 
     fun openRows() {
         shown = selected
@@ -128,7 +131,7 @@ internal fun SettingsScreen(sections: Map<SettingsSection, SectionContent> = Set
                     .focusGroup(),
             )
         }
-        CompositionLocalProvider(LocalIsTopPage provides rowsCanFocus) {
+        CompositionLocalProvider(LocalRowsPane provides rowsPane) {
             // Each section keeps which row had focus
             rememberSaveableStateHolder().SaveableStateProvider(shown.name) {
                 val enter = remember { Animatable(0f) }

@@ -18,11 +18,15 @@ import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
@@ -49,6 +53,7 @@ import com.programmersbox.animeworldtv.player.ProgressRing
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.FocusSurface
 import com.programmersbox.animeworldtv.ui.KeepFocusInView
+import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
@@ -96,7 +101,11 @@ class OpenRow(
     val onClick: () -> Unit,
 ) : SettingsRow
 
-/** @param on the stored value. The row never shows another one. */
+/**
+ * For what [onChange] can store at once. What asks first, or can take long, is an [OpenRow].
+ *
+ * @param on the stored value. The row never shows another one.
+ */
 class SwitchRow(
     override val key: String,
     override val title: String,
@@ -143,6 +152,13 @@ class InfoRow(
     override val icon: ImageVector? = null,
 ) : SettingsRow
 
+/** The pane that [SettingsRows] are in, when they share the page with something else that has focus. */
+@Stable
+internal class RowsPane(val canFocus: () -> Boolean, val enter: () -> Unit)
+
+/** Only for the rows. Their panels are above the whole page, and take focus wherever it is. */
+internal val LocalRowsPane = staticCompositionLocalOf { RowsPane(canFocus = { true }, enter = {}) }
+
 /**
  * A list of settings, with its own focus. Put it in a box that fills the screen, because its panels cover that.
  *
@@ -155,6 +171,7 @@ internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier
     val listState = rememberLazyListState()
     var choosing by remember { mutableStateOf<String?>(null) }
     val keys = rows.map { it.key }.let { remember(it) { it } }
+    val pane = LocalRowsPane.current
 
     // An empty list would forget how far it was scrolled
     if (rows.isNotEmpty()) {
@@ -168,6 +185,15 @@ internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier
             items(rows, key = { it.key }) { row ->
                 SettingsLine(
                     row = row,
+                    // An air mouse can press one that has no focus. Before its panel opens, which gives focus back to it.
+                    onPress = {
+                        if (!pane.canFocus()) {
+                            pane.enter()
+                            // Or the pane would begin on another row
+                            memory.goTo(row.key)
+                        }
+                        memory.moveTo(row.key)
+                    },
                     onChoose = { choosing = row.key },
                     modifier = Modifier.animateItem().focusMemory(memory, row.key),
                 )
@@ -180,7 +206,11 @@ internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier
     val fallback = remember { FocusFallback(whileEmpty = "") }
     // Unobserved, or every focus move would run this again
     val last = Snapshot.withoutReadObservation { memory.lastKey }
-    RestoreFocus(memory, keys, keys.firstOrNull()?.let { fallback.update(keys, last, start = it) })
+    val isTopPage = LocalIsTopPage.current
+    // The focus of the rows waits for their pane as if that were a page
+    CompositionLocalProvider(LocalIsTopPage provides remember(isTopPage, pane) { { isTopPage() && pane.canFocus() } }) {
+        RestoreFocus(memory, keys, keys.firstOrNull()?.let { fallback.update(keys, last, start = it) })
+    }
 }
 
 /** Open while [row] isn't null. */
@@ -196,18 +226,24 @@ private fun <T> ChoicePanel(row: ChoiceRow<T>?, onDismiss: () -> Unit) = TvPanel
 )
 
 @Composable
-private fun SettingsLine(row: SettingsRow, onChoose: () -> Unit, modifier: Modifier) {
+private fun SettingsLine(row: SettingsRow, onPress: () -> Unit, onChoose: () -> Unit, modifier: Modifier) {
     when (row) {
-        is OpenRow -> Line(row, { if (!row.busy) row.onClick() }, modifier, row.value) { color ->
-            if (row.busy) ProgressRing(20.dp, width = 2.dp) else EndIcon(Icons.Default.ChevronRight, color)
+        is OpenRow -> Line(row, onPress, { if (!row.busy) row.onClick() }, modifier, row.value) { color ->
+            if (row.busy) {
+                ProgressRing(20.dp, width = 2.dp, color = color, track = color.copy(alpha = .19f))
+            } else {
+                EndIcon(Icons.Default.ChevronRight, color)
+            }
         }
 
-        is ChoiceRow<*> -> Line(row, onChoose, modifier, row.selectedLabel()) { EndIcon(Icons.Default.ChevronRight, it) }
+        is ChoiceRow<*> -> Line(row, onPress, onChoose, modifier, row.selectedLabel()) { EndIcon(Icons.Default.ChevronRight, it) }
 
         is SwitchRow -> {
             val presses = remember { SwitchPresses() }
+            LaunchedEffect(row.on) { presses.onStored(row.on) }
             Line(
                 row = row,
+                onPress = onPress,
                 onClick = { row.onChange(presses.next(row.on, SystemClock.uptimeMillis())) },
                 modifier = modifier.semantics { toggleableState = ToggleableState(row.on) },
             ) {
@@ -215,7 +251,7 @@ private fun SettingsLine(row: SettingsRow, onChoose: () -> Unit, modifier: Modif
             }
         }
 
-        is StepRow -> Line(row, {}, modifier.steps(row.onStep.takeIf { row.enabled })) { color ->
+        is StepRow -> Line(row, onPress, {}, modifier.steps(row.onStep.takeIf { row.enabled })) { color ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                 EndIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, color)
                 Text(
@@ -229,23 +265,30 @@ private fun SettingsLine(row: SettingsRow, onChoose: () -> Unit, modifier: Modif
             }
         }
 
-        is InfoRow -> Line(row, {}, modifier)
+        is InfoRow -> Line(row, onPress, {}, modifier)
     }
 }
 
 private fun <T> ChoiceRow<T>.selectedLabel() = label(selected)
 
-/** @param end gets the color of what can't be used while the row isn't enabled */
+/**
+ * @param onPress also while the row can't be used
+ * @param end gets the color of what can't be used while the row isn't enabled
+ */
 @Composable
 private fun Line(
     row: SettingsRow,
+    onPress: () -> Unit,
     onClick: () -> Unit,
     modifier: Modifier,
     value: String? = null,
     end: (@Composable (Color) -> Unit)? = null,
 ) {
     FocusSurface(
-        onClick = { if (row.enabled) onClick() },
+        onClick = {
+            onPress()
+            if (row.enabled) onClick()
+        },
         shape = RoundedCornerShape(12.dp),
         color = Color.White.copy(alpha = .07f),
         contentColor = MaterialTheme.colorScheme.onSurface,
@@ -283,17 +326,19 @@ private fun EndIcon(icon: ImageVector, color: Color) =
 
 /** Decides what a press on a switch asks for. */
 private class SwitchPresses {
-    private var time = Long.MIN_VALUE / 2
-    private var shown = false
-    private var asked = false
+    /** What the last press asked for. Null once that is what is stored. */
+    private var asked: Boolean? = null
+    private var time = 0L
 
-    /** @param on what is shown. After a quick second press it can be older than what the first one asked for. */
+    /** @param on what is stored, which can still be older than what the last presses asked for */
     fun next(on: Boolean, now: Long): Boolean {
-        val isUnanswered = on == shown && now - time < QUICK_PRESS_MILLIS
-        asked = if (isUnanswered) !asked else !on
-        shown = on
+        val last = asked.takeIf { now - time < QUICK_PRESS_MILLIS } ?: on
         time = now
-        return asked
+        return (!last).also { asked = it }
+    }
+
+    fun onStored(on: Boolean) {
+        if (on == asked) asked = null
     }
 }
 

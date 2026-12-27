@@ -334,8 +334,12 @@ private fun LoadingButtons(buttons: List<LoadingButton>) {
 }
 
 @Composable
-internal fun ProgressRing(diameter: Dp = 54.dp, width: Dp = 5.dp) {
-    val color = MaterialTheme.colorScheme.tertiary
+internal fun ProgressRing(
+    diameter: Dp = 54.dp,
+    width: Dp = 5.dp,
+    color: Color = MaterialTheme.colorScheme.tertiary,
+    track: Color = Color.White.copy(alpha = .19f),
+) {
     val turn = rememberInfiniteTransition(label = "ring").animateFloat(
         initialValue = 0f,
         targetValue = 360f,
@@ -351,7 +355,7 @@ internal fun ProgressRing(diameter: Dp = 54.dp, width: Dp = 5.dp) {
         val stroke = Stroke(width.toPx())
         val topLeft = Offset(stroke.width / 2, stroke.width / 2)
         val arc = Size(size.width - stroke.width, size.height - stroke.width)
-        drawArc(Color.White.copy(alpha = .19f), 0f, 360f, useCenter = false, topLeft, arc, style = stroke)
+        drawArc(track, 0f, 360f, useCenter = false, topLeft, arc, style = stroke)
         drawArc(color, -135f, 90f, useCenter = false, topLeft, arc, style = stroke)
     }
 }

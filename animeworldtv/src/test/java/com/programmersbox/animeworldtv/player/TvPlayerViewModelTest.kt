@@ -5,7 +5,9 @@ import android.content.Context
 import android.os.Looper
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.emptyPreferences
+import androidx.datastore.preferences.core.preferencesOf
 import androidx.lifecycle.ViewModelStore
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.C
@@ -36,6 +38,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -49,6 +52,9 @@ import java.time.Duration
 import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
+import javax.net.ssl.HostnameVerifier
+import javax.net.ssl.HttpsURLConnection
+import javax.net.ssl.SSLContext
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @androidx.annotation.OptIn(androidx.media3.common.util.UnstableApi::class)
@@ -116,6 +122,37 @@ class TvPlayerViewModelTest {
 
     private fun saveBefore(positionMs: Long) =
         context.streamPositions().edit().putLong(episodes[0].url, positionMs).commit()
+
+    private fun ignoreSsl(ignore: Boolean) = preferences.tryEmit(preferencesOf(booleanPreferencesKey("ignore_ssl") to ignore))
+
+    // Shared code turns the checks off for the whole process
+    @Test
+    fun ignoring_ssl_errors_ends_with_the_next_stream() {
+        val factory = HttpsURLConnection.getDefaultSSLSocketFactory()
+        val verifier = HttpsURLConnection.getDefaultHostnameVerifier()
+        try {
+            // Forgets what another test left behind
+            ignoreSsl(false)
+            Opened()
+            val ownFactory = SSLContext.getInstance("TLS").apply { init(null, null, null) }.socketFactory
+            val ownVerifier = HostnameVerifier { _, _ -> false }
+            HttpsURLConnection.setDefaultSSLSocketFactory(ownFactory)
+            HttpsURLConnection.setDefaultHostnameVerifier(ownVerifier)
+
+            ignoreSsl(true)
+            repeat(2) { Opened() }
+            assertNotSame(ownFactory, HttpsURLConnection.getDefaultSSLSocketFactory())
+            assertNotSame(ownVerifier, HttpsURLConnection.getDefaultHostnameVerifier())
+
+            ignoreSsl(false)
+            Opened()
+            assertSame(ownFactory, HttpsURLConnection.getDefaultSSLSocketFactory())
+            assertSame(ownVerifier, HttpsURLConnection.getDefaultHostnameVerifier())
+        } finally {
+            HttpsURLConnection.setDefaultSSLSocketFactory(factory)
+            HttpsURLConnection.setDefaultHostnameVerifier(verifier)
+        }
+    }
 
     @Test
     fun closing_the_old_player_keeps_the_new_episode() {
