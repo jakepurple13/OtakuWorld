@@ -156,6 +156,7 @@ fun PairScreen(
             if (text != null) {
                 Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            access.hint?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
                 val keys = pairKeys(access.isAllowed, shown)
                 val fallback = remember { FocusFallback(whileEmpty = "") }

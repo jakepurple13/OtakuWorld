@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.link
 
 import android.app.Application
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.PaddingValues
@@ -51,6 +52,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 /** The phone's page. It is tested here because this module has the libraries for it. */
@@ -176,6 +178,19 @@ class LinkTvScreenTest {
         waitFor("Linking with")
         compose.onNodeWithText("Cancel").performClick()
         compose.onNodeWithText("Linking with Living room…").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(sdk = [37])
+    fun says_what_to_do_when_android_does_not_ask() {
+        show()
+        val hint = "Android didn't allow it. Press again to open the settings."
+        compose.onNodeWithText(hint).assertDoesNotExist()
+        compose.onNodeWithText("Allow local network").performClick()
+        compose.answer(isAllowed = false)
+        compose.onNodeWithText(hint).assertIsDisplayed()
+        compose.onNodeWithText("Allow local network").performClick()
+        assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
     }
 
     @Test

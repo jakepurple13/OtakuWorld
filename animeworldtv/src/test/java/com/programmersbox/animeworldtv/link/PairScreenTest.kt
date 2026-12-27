@@ -13,15 +13,17 @@ import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.onRoot
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import com.google.zxing.BinaryBitmap
+import com.google.zxing.DecodeHintType
 import com.google.zxing.RGBLuminanceSource
 import com.google.zxing.common.HybridBinarizer
 import com.google.zxing.qrcode.QRCodeReader
@@ -120,13 +122,15 @@ class PairScreenTest {
         condition()
     }
 
-    /** What a phone's camera reads from the screen. */
+    /** What the code on screen says. */
     private fun read(): LinkInvite {
         compose.runUntil(::hasCode)
-        val image = compose.onRoot().captureToImage().asAndroidBitmap()
+        val image = compose.onNodeWithContentDescription("QR code").captureToImage().asAndroidBitmap()
         val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
+        // Looking for the code in a picture, zxing misses a few in a thousand
+        val hints = mapOf(DecodeHintType.PURE_BARCODE to true)
         val source = RGBLuminanceSource(image.width, image.height, pixels)
-        return LinkInvite.decode(QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source))).text)!!
+        return LinkInvite.decode(QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text)!!
     }
 
     private fun pair(invite: LinkInvite): Deferred<Result<LinkedTv>> = scope.async { link.pair(invite) }
@@ -268,11 +272,13 @@ class PairScreenTest {
         server.start("127.0.0.1")
         show()
         assertTrue(!hasCode())
+        assertTrue(!has("Android didn't allow it. Press again to open the settings."))
         assertFocused("Allow")
         compose.press(Key.DirectionCenter)
         // Refused for good, or closed with Back: Android doesn't say which
-        answer(isAllowed = false)
+        compose.answer(isAllowed = false)
         assertNull(shadowOf(compose.activity).nextStartedActivity)
+        compose.onNodeWithText("Android didn't allow it. Press again to open the settings.").assertIsDisplayed()
         assertFocused("Allow")
         compose.press(Key.DirectionCenter)
         assertEquals(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
@@ -291,23 +297,23 @@ class PairScreenTest {
         server.start("127.0.0.1")
         show()
         compose.press(Key.DirectionCenter)
-        answer(isAllowed = true)
+        compose.answer(isAllowed = true)
         assertEquals(server.port, read().port)
         assertFocused("Use remote instead")
     }
+}
 
-    /** Answers the question that is on screen. */
-    private fun answer(isAllowed: Boolean) {
-        val question = shadowOf(compose.activity).lastRequestedPermission
-        assertEquals(listOf(Manifest.permission.ACCESS_LOCAL_NETWORK), question.requestedPermissions.toList())
-        // Android asks on a page of its own
-        while (shadowOf(compose.activity).peekNextStartedActivity() != null) shadowOf(compose.activity).nextStartedActivity
-        val result = if (isAllowed) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
-        compose.runOnUiThread {
-            // Android does this too. It refuses a second question while the first is open.
-            ReflectionHelpers.setField(Activity::class.java, compose.activity, "mHasCurrentPermissionsRequest", false)
-            compose.activity.onRequestPermissionsResult(question.requestCode, question.requestedPermissions, intArrayOf(result))
-        }
-        compose.waitForIdle()
+/** Answers the question for the local network that is on screen. */
+internal fun AndroidComposeTestRule<*, out ComponentActivity>.answer(isAllowed: Boolean) {
+    val question = shadowOf(activity).lastRequestedPermission
+    assertEquals(listOf(Manifest.permission.ACCESS_LOCAL_NETWORK), question.requestedPermissions.toList())
+    // Android asks on a page of its own
+    while (shadowOf(activity).peekNextStartedActivity() != null) shadowOf(activity).nextStartedActivity
+    val result = if (isAllowed) PackageManager.PERMISSION_GRANTED else PackageManager.PERMISSION_DENIED
+    runOnUiThread {
+        // Android does this too. It refuses a second question while the first is open.
+        ReflectionHelpers.setField(Activity::class.java, activity, "mHasCurrentPermissionsRequest", false)
+        activity.onRequestPermissionsResult(question.requestCode, question.requestedPermissions, intArrayOf(result))
     }
+    waitForIdle()
 }

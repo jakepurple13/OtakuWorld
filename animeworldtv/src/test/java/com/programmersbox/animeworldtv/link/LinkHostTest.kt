@@ -37,6 +37,7 @@ import java.net.InetAddress
 import java.net.Socket
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 @RunWith(RobolectricTestRunner::class)
@@ -61,7 +62,7 @@ class LinkHostTest {
     private var isAllowed = true
 
     private val announced = CopyOnWriteArrayList<Triple<String, String, Int>>()
-    private val host = LinkHost(context, server, { isAllowed }, { it.interfaceName }) { name, id, _, port ->
+    private val host = LinkHost(context, server, { isAllowed }, { it.interfaceName }) { name, id, _, port, _ ->
         val entry = Triple(name, id, port)
         announced += entry
         AutoCloseable { announced -= entry }
@@ -80,6 +81,11 @@ class LinkHostTest {
 
     private fun until(address: String?) = runBlocking(Dispatchers.Default) {
         withTimeout(30.seconds) { host.address.first { it == address } }
+    }
+
+    /** The address is there first. */
+    private fun untilAnnounced(port: Int) = runBlocking(Dispatchers.Default) {
+        withTimeout(30.seconds) { while (announced.none { it.third == port }) yield() }
     }
 
     private fun callbacks() = shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
@@ -101,13 +107,15 @@ class LinkHostTest {
         until("127.0.0.1")
         val port = server.port!!
         assertEquals("127.0.0.1", server.invite()!!.address)
+        untilAnnounced(port)
         assertEquals(listOf(Triple("Living room", runBlocking { phones.tvId() }, port)), announced.toList())
 
         // Another network
         networkChanged("localhost")
         until("localhost")
         assertEquals("localhost", server.invite()!!.address)
-        assertEquals(listOf(server.port!!), announced.map { it.third })
+        untilAnnounced(server.port!!)
+        assertEquals(1, announced.size)
         assertTrue(port == server.port || runCatching { Socket(InetAddress.getByName("127.0.0.1"), port).close() }.isFailure)
 
         networkChanged(null)
@@ -165,6 +173,7 @@ class LinkHostTest {
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         networkChanged("127.0.0.1")
         until("127.0.0.1")
+        untilAnnounced(server.port!!)
         val before = announced.single()
         // Nothing else tells the host
         server.stop()
@@ -201,10 +210,11 @@ class LinkHostTest {
         var isFailing = true
         var tries = 0
         var isAnnounced = false
-        val host = followSlowly { _, _, _, _ ->
+        val host = followSlowly { _, _, _, _, onResult ->
             tries++
             if (isFailing) throw SecurityException("No")
             isAnnounced = true
+            onResult(true)
             AutoCloseable { isAnnounced = false }
         }
         val port = server.port
@@ -229,10 +239,64 @@ class LinkHostTest {
         assertFalse(isAnnounced)
     }
 
+    // Android's usual way to say it
+    @Test
+    fun a_late_failure_of_the_announcement_is_tried_again() {
+        val results = mutableListOf<(Boolean) -> Unit>()
+        val open = mutableSetOf<Int>()
+        followSlowly { _, _, _, _, onResult ->
+            val number = results.size
+            results += onResult
+            open += number
+            AutoCloseable { open -= number }
+        }
+        val port = server.port
+        assertNotNull(port)
+        // Each wait is twice as long as the one before
+        for ((number, wait) in listOf(1, 2, 4).withIndex()) {
+            results[number](false)
+            time.runCurrent()
+            assertEquals(emptySet<Int>(), open)
+            pass(wait.seconds - 1.milliseconds)
+            assertEquals(number + 1, results.size)
+            pass(1.milliseconds)
+            assertEquals(setOf(number + 1), open)
+        }
+        assertEquals(port, server.port)
+
+        // An older one has no say anymore
+        results[3](true)
+        time.runCurrent()
+        results[0](false)
+        pass(60.seconds)
+        assertEquals(setOf(3), open)
+        assertEquals(4, results.size)
+
+        // It had worked, so the waits begin anew
+        results[3](false)
+        pass(1.seconds)
+        assertEquals(setOf(4), open)
+    }
+
+    @Test
+    fun a_late_failure_after_the_app_has_left_starts_nothing() {
+        val results = mutableListOf<(Boolean) -> Unit>()
+        followSlowly { _, _, _, _, onResult ->
+            results += onResult
+            AutoCloseable {}
+        }
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        time.runCurrent()
+        results.single()(false)
+        pass(60.seconds)
+        assertEquals(1, results.size)
+        assertNull(server.port)
+    }
+
     @Test
     fun a_failed_start_is_tried_again() {
         isBroken = true
-        val host = followSlowly { _, _, _, _ -> AutoCloseable {} }
+        val host = followSlowly { _, _, _, _, _ -> AutoCloseable {} }
         assertNull(server.port)
         assertNull(host.address.value)
         isBroken = false
@@ -245,7 +309,7 @@ class LinkHostTest {
     fun nothing_starts_after_the_app_has_left() {
         isBroken = true
         var tries = 0
-        followSlowly { _, _, _, _ ->
+        followSlowly { _, _, _, _, _ ->
             tries++
             throw SecurityException("No")
         }

@@ -41,7 +41,8 @@ private const val MAX_DOUBLINGS = 5
 
 /** Tells the local network that a TV is open. Closing the result ends that. */
 fun interface LinkAnnouncer {
-    fun announce(name: String, deviceId: String, address: String, port: Int): AutoCloseable
+    /** @param onResult whether phones can find the TV, on any thread. Android only knows after a while. */
+    fun announce(name: String, deviceId: String, address: String, port: Int, onResult: (Boolean) -> Unit): AutoCloseable
 }
 
 /** Runs the [server] and its announcement while the app is in the foreground and has a network address. */
@@ -70,7 +71,14 @@ class LinkHost(
     /** Null in the background. */
     @Volatile
     private var networks: Networks? = null
-    private var announcement: AutoCloseable? = null
+    private var announcement: Announcement? = null
+
+    private class Announcement {
+        /** Null until Android knows. */
+        @Volatile
+        var isPublic: Boolean? = null
+        var registration: AutoCloseable? = null
+    }
 
     private val _address = MutableStateFlow<String?>(null)
 
@@ -140,17 +148,22 @@ class LinkHost(
             pause?.cancel()
         }
         try {
+            if (announcement?.isPublic == true) failures = 0
             val hasEnded = _address.value != null && server.port == null
             if (now != _address.value || hasEnded) close()
             // Whatever ended it may need a moment to pass
             if (hasEnded) tryAgainLater()
+            // The server stays on, because the QR code works without the announcement
+            if (announcement?.isPublic == false) {
+                closeAnnouncement()
+                tryAgainLater()
+            }
             if (now == null || pause?.isActive == true) return
             if (_address.value == null) {
                 server.start(now)
                 _address.value = now
             }
             if (announcement == null) announce(now)
-            failures = 0
         } catch (e: Exception) {
             Log.w(TAG, if (server.port == null) "Phones can't connect" else "Phones can't find this TV", e)
             tryAgainLater()
@@ -161,12 +174,21 @@ class LinkHost(
         val tvId = server.tvId
         val port = server.port
         // It can have ended again already, too soon for openPort to tell
-        if (tvId == null || port == null) tryAgainLater()
-        else announcement = announcer.announce(tvName, tvId, address, port)
+        if (tvId == null || port == null) return tryAgainLater()
+        val new = Announcement()
+        new.registration = announcer.announce(tvName, tvId, address, port) {
+            new.isPublic = it
+            checkAgain()
+        }
+        announcement = new
+    }
+
+    private fun closeAnnouncement() {
+        announcement?.also { announcement = null }?.registration?.close()
     }
 
     private fun close() {
-        announcement?.also { announcement = null }?.close()
+        closeAnnouncement()
         _address.value = null
         server.stop()
     }
@@ -196,16 +218,17 @@ internal fun linkServiceInfo(name: String, deviceId: String, address: String, po
 }
 
 private class NsdAnnouncer(private val context: Context) : LinkAnnouncer {
-    override fun announce(name: String, deviceId: String, address: String, port: Int): AutoCloseable {
+    override fun announce(name: String, deviceId: String, address: String, port: Int, onResult: (Boolean) -> Unit): AutoCloseable {
         val nsd = context.getSystemService(NsdManager::class.java)
         // Some TVs drop the questions of phones without it
         val lock = context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock(TAG)
         val listener = object : NsdManager.RegistrationListener {
-            override fun onServiceRegistered(info: NsdServiceInfo) = Unit
+            override fun onServiceRegistered(info: NsdServiceInfo) = onResult(true)
             override fun onServiceUnregistered(info: NsdServiceInfo) = Unit
             override fun onUnregistrationFailed(info: NsdServiceInfo, error: Int) = Unit
             override fun onRegistrationFailed(info: NsdServiceInfo, error: Int) {
                 Log.w(TAG, "Phones can't find this TV: error $error")
+                onResult(false)
             }
         }
         // First, or its failure would leave the registration behind

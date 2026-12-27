@@ -105,6 +105,7 @@ fun LinkTvScreen(
                             "Your TV is on your local network. Android needs your permission before AnimeWorld can connect to it.",
                             style = MaterialTheme.typography.bodyMedium,
                         )
+                        access.hint?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
                         Button(onClick = access.ask) { Text("Allow local network") }
                     }
                 }

@@ -25,8 +25,11 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 fun mayUseLocalNetwork(context: Context): Boolean = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
     context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
-/** @param ask shows Android's question, or the app's settings once that isn't possible anymore */
-class LocalNetworkAccess internal constructor(val isAllowed: Boolean, val ask: () -> Unit)
+/**
+ * @param hint says what the next [ask] does, for when Android may not have shown its question
+ * @param ask shows Android's question, or the app's settings once that isn't possible anymore
+ */
+class LocalNetworkAccess internal constructor(val isAllowed: Boolean, val hint: String?, val ask: () -> Unit)
 
 /** Looks again on every resume. */
 @Composable
@@ -47,7 +50,8 @@ fun rememberLocalNetworkAccess(): LocalNetworkAccess {
         askInSettings = !allowed &&
             activity?.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_LOCAL_NETWORK) == false
     }
-    return LocalNetworkAccess(isAllowed) {
+    val hint = "Android didn't allow it. Press again to open the settings.".takeIf { askInSettings && !isAllowed }
+    return LocalNetworkAccess(isAllowed, hint) {
         if (askInSettings) context.openAppSettings() else question.launch(Manifest.permission.ACCESS_LOCAL_NETWORK)
     }
 }
