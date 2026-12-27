@@ -23,13 +23,16 @@ import com.programmersbox.kmpmodels.KmpSubtitle
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Runnable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
@@ -52,6 +55,7 @@ import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -193,7 +197,6 @@ class TvLinkPlayerTest {
                 url = stream.url,
                 mimeType = stream.mimeType,
                 headers = stream.headers,
-                sourceHeaders = stream.sourceHeaders,
                 subtitles = stream.subtitles,
                 selectedSubtitle = 1,
                 startPositionMs = 30_000,
@@ -729,6 +732,55 @@ class TvLinkPlayerTest {
         // The one before goes on
         assertEquals("Lantern Road", player.until { it.playing }.showTitle)
         assertEquals(listOf("Couldn't play on TV: The TV can't open this link"), errors.toList())
+        assertLetGo()
+    }
+
+    /** Casts [stream] to a TV that has said its [answer] before the cast knows that it was sent. */
+    private suspend fun castThatIsAnsweredFirst(answer: suspend (LinkPlayRequest) -> Unit): CastResult {
+        val rest = Channel<Runnable>(Channel.UNLIMITED)
+        val held = object : CoroutineDispatcher() {
+            // The state changes right before it is sent
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                if (player.state.value.showTitle == stream.showTitle) rest.trySend(block) else main.dispatch(context, block)
+            }
+        }
+        val result = scope.async(held) { player.cast(stream) }
+        answer(received())
+        untilError()
+        player.onMain { }
+        scope.launch(main) { for (block in rest) block.run() }
+        return result.await()
+    }
+
+    @Test
+    fun an_episode_that_is_refused_before_it_counts_as_sent() = test {
+        val phone = connect()
+        val old = playing.copy(showTitle = "Lantern Road")
+        // What the TV plays before, and what it says about it in the meantime
+        val cases = listOf<Pair<LinkPlayerState?, List<LinkMessage>>>(
+            null to emptyList(),
+            null to listOf(PlayerState(null)),
+            old to listOf(PlayerState(null)),
+        )
+        for ((before, meanwhile) in cases) {
+            errors.clear()
+            if (before != null) {
+                phone.send(PlayerState(before))
+                player.until { it.showTitle == before.showTitle }
+            }
+            val result = castThatIsAnsweredFirst { sent ->
+                meanwhile.forEach { phone.send(it) }
+                phone.send(PlayFailed("The TV can't open this link", sent.id))
+            }
+            // As if it was refused later
+            assertEquals(CastResult.Started, result)
+            assertEquals(CastConnection.Disconnected, player.state.value.connection)
+            assertEquals(listOf("Couldn't play on TV: The TV can't open this link"), errors.toList())
+            assertNull(shadowOf(app).nextStartedService)
+            assertNull(server.baseUrl)
+            player.onMain { choose(tv.id) }
+            player.until { it.connection == CastConnection.Connected }
+        }
         assertLetGo()
     }
 

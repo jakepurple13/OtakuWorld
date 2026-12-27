@@ -36,7 +36,7 @@ internal class TestPreferences : DataStore<Preferences> {
 class LinkedTvsTest {
 
     private val store = TestPreferences()
-    private val tvs = LinkedTvs { store }
+    private val tvs = LinkedTvs({ store })
     private val livingRoom = LinkedTv("living-room", "Living room", "the-token", "the-secret")
     private val bedroom = LinkedTv("bedroom", "Bedroom", "other-token", "other-secret")
 
@@ -46,7 +46,7 @@ class LinkedTvsTest {
         tvs.add(livingRoom)
         tvs.add(bedroom)
         // As after a restart
-        val later = LinkedTvs { store }
+        val later = LinkedTvs({ store })
         assertEquals(listOf(bedroom, livingRoom), later.tvs.first())
         later.remove("bedroom")
         assertEquals(listOf(livingRoom), tvs.tvs.first())
@@ -83,8 +83,8 @@ class LinkedTvsTest {
     fun the_phone_keeps_its_id() = runBlocking {
         val id = tvs.phoneId()
         assertTrue(id.length > 20)
-        assertEquals(id, LinkedTvs { store }.phoneId())
-        assertNotEquals(id, LinkedTvs { TestPreferences() }.phoneId())
+        assertEquals(id, LinkedTvs({ store }).phoneId())
+        assertNotEquals(id, LinkedTvs({ TestPreferences() }).phoneId())
     }
 
     @Test

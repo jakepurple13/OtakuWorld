@@ -3,12 +3,15 @@ package com.programmersbox.anime.shared.link
 import android.app.Application
 import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -131,7 +134,7 @@ class LinkStoreTest {
     private fun restart(): LinkedTvs = runBlocking {
         scope.coroutineContext.job.cancelAndJoin()
         scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        LinkStore(context, scope).let { store -> LinkedTvs { store.dataStore } }
+        LinkStore(context, scope).let { store -> LinkedTvs({ store.dataStore }, store::hasFile) }
     }
 
     @Test
@@ -141,6 +144,25 @@ class LinkStoreTest {
         assertTrue(file.exists())
         assertFalse("the-secret" in file.readBytes().decodeToString())
         assertFalse("living" in file.readBytes().decodeToString())
+        assertEquals(listOf(livingRoom), restart().tvs.first())
+    }
+
+    // Most phones never link a TV
+    @Test
+    fun without_a_tv_there_is_no_key() = runBlocking {
+        val tvs = restart()
+        assertEquals(emptyList(), tvs.tvs.first())
+        val isAsked = CompletableDeferred<Unit>()
+        val linked = async(Dispatchers.IO) { tvs.tvs.onEach { isAsked.complete(Unit) }.first { it.isNotEmpty() } }
+        isAsked.await()
+        assertEquals(emptySet(), FakeKeyStore.keys.keys.toSet())
+        assertFalse(file.exists())
+        assertEquals(emptyMap(), context.getSharedPreferences("link_keyset", Context.MODE_PRIVATE).all.toMap())
+
+        // Who waits hears of the first one
+        tvs.add(livingRoom)
+        assertEquals(listOf(livingRoom), linked.await())
+        assertEquals(listOf(livingRoom), tvs.tvs.first())
         assertEquals(listOf(livingRoom), restart().tvs.first())
     }
 

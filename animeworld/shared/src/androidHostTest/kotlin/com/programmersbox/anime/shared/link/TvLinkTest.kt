@@ -42,7 +42,7 @@ import kotlin.time.Duration.Companion.seconds
 class TvLinkTest {
 
     private val store = TestPreferences()
-    private val tvs = LinkedTvs { store }
+    private val tvs = LinkedTvs({ store })
     private val finder = FakeFinder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val servers = CopyOnWriteArrayList<TestTv>()
@@ -95,6 +95,22 @@ class TvLinkTest {
         assertTrue(link.pair(tv.invite()).isSuccess)
         assertEquals("living-room", until<LinkStatus.Connected>().tv.deviceId)
         assertIs<Login>(tv.firsts.last())
+    }
+
+    @Test
+    fun the_first_tv_ever_is_connected_at_once() = test {
+        val tvs = LinkedTvs(TestPreferences().let { store -> { store } }, hasFile = { false })
+        val link = TvLink(tvs, finder, scope, "Pixel 9", localAddress = { it })
+        val tv = TestTv().start()
+        link.setForeground(true)
+        assertTrue(link.pair(tv.invite()).isSuccess)
+        assertEquals("living-room", until<LinkStatus.Connected>(link).tv.deviceId)
+        // And found again later in this run
+        link.setForeground(false)
+        until<LinkStatus.Off>(link)
+        finder.tvs.value = listOf(tv.open)
+        link.setForeground(true)
+        until<LinkStatus.Connected>(link)
     }
 
     @Test

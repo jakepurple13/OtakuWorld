@@ -36,6 +36,9 @@ class LinkStore(
     private val context: Context,
     private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
 ) {
+    /** Whether something was saved. Asking makes no key. */
+    val hasFile get() = context.dataStoreFile(FILE).exists()
+
     /** Fails if the key store doesn't work. The next use tries again. */
     val dataStore: DataStore<Preferences> by lazy(::open)
 

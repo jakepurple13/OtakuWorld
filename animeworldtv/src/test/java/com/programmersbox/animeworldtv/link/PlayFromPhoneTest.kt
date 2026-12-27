@@ -333,7 +333,6 @@ class PlayFromPhoneTest {
         url = "https://phone.example/$episode.mp4",
         mimeType = "video/mp4",
         headers = mapOf("X-Key" to "7"),
-        sourceHeaders = emptyMap(),
         subtitles = emptyList(),
         selectedSubtitle = null,
         startPositionMs = 90_000,

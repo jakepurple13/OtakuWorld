@@ -158,12 +158,14 @@ data class TypingField(
 const val MAX_TYPED = 4_000
 
 private val LineBreak = Regex("\r\n|[\r\u2028\u2029]")
-private val LineBreaks = Regex("\n+")
+
+/** With the spaces around them. It starts at the first space only, so that a long row of them takes no time. */
+private val LineBreaks = Regex("(?<! ) *\n[ \n]*")
 
 /** What may go into a text field: no control characters, spaces for line breaks if there is only one line, and not too much. */
 fun cleanTyped(text: CharSequence, isSingleLine: Boolean): String {
     val lines = text.replace(LineBreak, "\n").filterNot { it != '\n' && it.isISOControl() }
-    val clean = if (isSingleLine) lines.trim('\n').replace(LineBreaks, " ") else lines
+    val clean = if (isSingleLine) lines.replace(LineBreaks, "\n").trim('\n').replace('\n', ' ') else lines
     val end = if (clean.length > MAX_TYPED && clean[MAX_TYPED - 1].isHighSurrogate()) MAX_TYPED - 1 else MAX_TYPED
     return clean.take(end)
 }
@@ -197,7 +199,10 @@ enum class SetupStatus { Waiting, Running, Done, NeedsYou, Failed }
 /** Why the TV doesn't let a phone in. The order is what is sent: only add at the end. */
 enum class LinkRefusal { PhoneTooOld, TvTooOld, NotPaired, CodeExpired, Busy }
 
-/** What `CastRequest` holds, except its file, and what the TV needs for history and Up next, as far as the phone knows it. */
+/**
+ * What `CastRequest` holds, except its file and what is only for Chromecast, and what the TV needs for history and Up next, as
+ * far as the phone knows it.
+ */
 @Serializable
 data class LinkPlayRequest(
     val showTitle: String,
@@ -206,7 +211,6 @@ data class LinkPlayRequest(
     val url: String,
     val mimeType: String?,
     val headers: Map<String, String>,
-    val sourceHeaders: Map<String, String>,
     val subtitles: List<KmpSubtitle>,
     val selectedSubtitle: Int?,
     val startPositionMs: Long,

@@ -18,7 +18,6 @@ class LinkMessagesTest {
         url = "https://cdn.example/master.m3u8?sig=a&b=c",
         mimeType = "application/x-mpegURL",
         headers = mapOf("Referer" to "https://example.com/", "Cookie" to "session=hidden-cookie"),
-        sourceHeaders = emptyMap(),
         subtitles = listOf(KmpSubtitle("https://cdn.example/ja.vtt", "日本語", mapOf("Referer" to "https://example.com/"))),
         selectedSubtitle = 0,
         startPositionMs = 61_000,
@@ -127,6 +126,14 @@ class LinkMessagesTest {
     }
 
     @Test
+    fun a_request_with_an_unknown_field() {
+        val text = Play(request).encode().decodeToString()
+        val more = text.replace("\"headers\":", "\"sourceHeaders\":{\"Cookie\":\"a\"},\"headers\":")
+        assertTrue(more != text)
+        assertEquals(Play(request), decodeLinkMessage(more.encodeToByteArray()))
+    }
+
+    @Test
     fun a_password_from_another_version() {
         fun read(fields: String) = decodeLinkMessage("""{"type":"SetupPassword"$fields}""".encodeToByteArray())
         assertEquals(SetupPassword("p", id = 3), read(""","password":"p","id":3,"hint":["new"]"""))
@@ -160,6 +167,10 @@ class LinkMessagesTest {
     @Test
     fun typed_text_is_cleaned() {
         assertEquals("student council x", cleanTyped("\nstudent\r\n\u0000\ncouncil\u2028x\u007f\r\n", isSingleLine = true))
+        // A line break and the spaces beside it are one space
+        assertEquals("student council x", cleanTyped(" \n student \n council\r\n \n  x \n", isSingleLine = true))
+        assertEquals("  a  b ", cleanTyped("  a  b ", isSingleLine = true))
+        assertEquals("a \n b", cleanTyped("a \n b", isSingleLine = false))
         assertEquals("a\nb\n\nc", cleanTyped("a\r\nb\t\r\u2028c", isSingleLine = false))
         assertEquals("日本語 👩‍👩‍👧", cleanTyped("日本語 👩‍👩‍👧", isSingleLine = true))
         assertEquals("x".repeat(MAX_TYPED), cleanTyped("x".repeat(MAX_TYPED + 1), isSingleLine = true))

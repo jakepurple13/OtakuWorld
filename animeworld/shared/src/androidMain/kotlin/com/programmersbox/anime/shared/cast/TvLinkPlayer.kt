@@ -258,6 +258,9 @@ class TvLinkPlayer(
         }
     }
 
+    /** What the TV plays, as far as it has said. */
+    private fun stateOf(session: Session) = told?.takeIf { it.connection === session.connection }?.state
+
     private fun showWhatIsTold(session: Session) {
         told?.let { if (it.connection === session.connection) show(session, it.state) }
     }
@@ -346,7 +349,6 @@ class TvLinkPlayer(
             url = request.localFile?.let(server::registerFile) ?: request.url,
             mimeType = request.mimeType,
             headers = request.headers,
-            sourceHeaders = request.sourceHeaders,
             subtitles = subtitles.mapNotNull { it.value },
             selectedSubtitle = subtitles.indexOfFirst { it.index == request.selectedSubtitle }.takeIf { it >= 0 },
             startPositionMs = request.startPositionMs,
@@ -381,7 +383,9 @@ class TvLinkPlayer(
         } catch (_: IllegalArgumentException) {
             "The link is too long"
         }
-        if (this.session !== session) return notSent(session)
+        // The TV can have answered by now, and that can have ended the session
+        val isAnswered = problem == null && !sent.isOpening
+        if (this.session !== session) return if (isAnswered && !session.isLeft) CastResult.Started else notSent(session)
         // While it was sent, something newer can have taken its place
         if (session.sent !== sent) return if (problem == null) CastResult.Started else CastResult.Failed(problem)
         if (problem != null) {
@@ -391,6 +395,11 @@ class TvLinkPlayer(
             _state.update { shownBefore.copy(isLost = it.isLost) }
             showWhatIsTold(session)
             return CastResult.Failed(problem)
+        }
+        if (isAnswered && stateOf(session) == null) {
+            // It was refused, which the user knows, and nothing else plays there
+            end()
+            return CastResult.Started
         }
         before?.limit?.cancel()
         session.hasPlayed = true
@@ -402,7 +411,7 @@ class TvLinkPlayer(
             if (session.sent !== sent) return@launch
             // Otherwise it says what it plays when it is back
             if (!isConnected) return@launch
-            val tv = told?.takeIf { it.connection === session.connection }?.state
+            val tv = stateOf(session)
             if (tv == null) end(NOT_PLAYED) else show(session, tv)
         }
         return CastResult.Started
