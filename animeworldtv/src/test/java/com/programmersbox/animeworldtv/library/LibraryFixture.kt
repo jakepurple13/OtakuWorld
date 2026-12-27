@@ -35,6 +35,7 @@ import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.FavoriteFtsHit
 import com.programmersbox.favoritesdatabase.HeatMapDao
@@ -43,9 +44,13 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.favoritesdatabase.MoodTagRow
 import com.programmersbox.favoritesdatabase.NotesDao
+import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.SystemAlerter
@@ -54,6 +59,7 @@ import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
+import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
@@ -66,8 +72,11 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCove
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -83,8 +92,20 @@ import org.robolectric.Shadows.shadowOf
 /** Library in the real shell over databases in memory, with Details as the page a title opens. */
 class LibraryFixture(private val compose: AndroidComposeTestRule<*, out ComponentActivity>) {
 
-    class Source(override val serviceName: String, override val displayName: String) : KmpApiService {
+    /** Every show has three parts, whose links never arrive. */
+    inner class Source(override val serviceName: String, override val displayName: String) : KmpApiService {
         override val baseUrl = "https://$serviceName.example"
+
+        override suspend fun itemInfo(model: KmpItemModel) = KmpInfoModel(
+            title = model.title, description = "", url = model.url, imageUrl = "",
+            chapters = (1..3).map { KmpChapterModel("Part $it", "${model.url}/$it", "", "", this) },
+            genres = emptyList(), alternativeNames = emptyList(), source = this,
+        )
+
+        override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
+            played += chapterModel.url
+            awaitCancellation()
+        }
     }
 
     val hoshi = Source("hoshi", "Hoshi Stream")
@@ -98,6 +119,19 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     val navigation = Navigation3Actions(TvHome)
     val lists by lazy { TestLists(compose.activity) }
 
+    val history = MutableStateFlow(emptyList<RecentModel>())
+    val continuing = MutableStateFlow(emptyList<ContinueWatching>())
+
+    /** The page doesn't hear about changes of [history] while this is true. */
+    @Volatile
+    var historyIsLate = false
+
+    /** How many view models of the History tab ended with their page. */
+    var historyModelsCleared = 0
+
+    /** The URLs of the episodes that began to load. */
+    val played = CopyOnWriteArrayList<String>()
+
     /** The titles whose details were opened, as "title from source". */
     val opened = mutableListOf<String>()
 
@@ -108,6 +142,17 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         title = title, description = "About $title", url = "${source.baseUrl}/$title", imageUrl = "", source = source.serviceName,
         numChapters = episodes, createdAt = added,
     )
+
+    /** Puts [title] in the history. */
+    fun watched(title: String, at: Long, source: Source = hoshi) = history.update {
+        it + RecentModel(title, "About $title", "${source.baseUrl}/$title", "", source.serviceName, timestamp = at)
+    }
+
+    /** Puts part 3 of [title] in Continue watching, with 14 minutes left. */
+    fun started(title: String, source: Source = hoshi) = continuing.update {
+        val url = "${source.baseUrl}/$title"
+        it + ContinueWatching(url, source.serviceName, title, "", "$url/3", "Part 3", 600_000, 1_440_000, 0)
+    }
 
     /** Titles that sort in this order. */
     fun shows(count: Int) = List(count) { favorite("Show ${"%02d".format(it)}") }
@@ -131,6 +176,18 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             "getIncognitoSourceSync" -> null
             "insertFavorite" -> favorites.update { it.orEmpty() + args[0] as DbModel }
             "deleteFavorite" -> favorites.update { rows -> rows?.filterNot { it.url == (args[0] as DbModel).url } }
+            else -> error(method)
+        }
+    }
+
+    private val historyDao = proxy<HistoryDao> { method, args ->
+        when (method) {
+            "getRecentlyViewed" -> history.filter { !historyIsLate }
+            "getContinueWatching" -> continuing
+            "deleteRecent" -> history.update { rows -> rows.filterNot { it.url == (args[0] as RecentModel).url } }
+            "deleteContinueWatching" -> continuing.update { rows -> rows.filterNot { it.itemUrl == args[0] } }
+            "deleteAllRecentHistory" -> history.value.size.also { history.value = emptyList() }
+            "deleteAllContinueWatching" -> continuing.value = emptyList()
             else -> error(method)
         }
     }
@@ -204,6 +261,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             }
             single { moodsOfLists }
             viewModel { TitlesViewModel(sources, repository) }
+            viewModel { ContinuingViewModel(historyDao) }
+            viewModel { HistoryViewModel(historyDao).apply { addCloseable { historyModelsCleared++ } } }
             viewModel { OtakuListViewModel(lists.dao, get()) }
             viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, noAi, get(), moodRepository) }
             viewModel {
@@ -231,10 +290,15 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     }
 
     /** Opens the Lists tab, right after [show]. */
-    fun openLists() {
+    fun openLists() = openTab(1)
+
+    /** Opens the History tab, right after [show]. */
+    fun openHistory() = openTab(2)
+
+    private fun openTab(index: Int) {
         // Without favorites their message has focus first
         compose.press(Key.DirectionUp)
-        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionRight, times = index)
         compose.press(Key.DirectionCenter)
     }
 

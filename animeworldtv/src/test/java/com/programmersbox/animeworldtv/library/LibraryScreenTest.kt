@@ -63,7 +63,7 @@ class LibraryScreenTest {
     @Test
     fun only_finished_tabs_are_there() {
         library.show()
-        LibraryTab.entries.drop(2).forEach { library.control(it.label).assertDoesNotExist() }
+        LibraryTab.entries.drop(3).forEach { library.control(it.label).assertDoesNotExist() }
         assertEquals(
             listOf("Favorites", "Lists", "History", "Bookmarks and notes"),
             LibraryTab.entries.map { it.label },

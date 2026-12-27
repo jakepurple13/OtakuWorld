@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.ui
 
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -233,6 +234,43 @@ fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
         snapshotFlow(isTopPage).drop(1).filter { it }.collect { memory.restoreAgain() }
     }
     DisposableEffect(memory) { onDispose { memory.leave(owner) } }
+}
+
+/**
+ * Keeps the item that has focus, or had it last, on screen when the items of a list change, also while the page was away.
+ * Put it before the list, and only while the list has its items.
+ *
+ * @param keys the key of every item in the list, in order. Those that can have focus use it for [focusMemory] too.
+ */
+@Composable
+internal fun KeepFocusInView(state: LazyListState, memory: TvFocusMemory, keys: List<String>) {
+    val place = rememberSaveable(saver = FocusPlace.Saver) { FocusPlace(-1) }
+    // While composing, or the list would first follow the item that was at its top
+    remember(keys) { Snapshot.withoutReadObservation { place.update(state, memory, keys) } }
+}
+
+/** @param restored where the item was when the page was left. The list remembers its own position then. */
+private class FocusPlace(private val restored: Int) {
+    private var index: () -> Int = { -1 }
+
+    fun update(state: LazyListState, memory: TvFocusMemory, keys: List<String>) {
+        index = { keys.indexOf(memory.lastKey) }
+        val now = index()
+        if (now < 0) return
+        val layout = state.layoutInfo
+        val shown = layout.visibleItemsInfo.firstOrNull { it.key == memory.lastKey }
+        if (shown != null) {
+            // The others move around it
+            val end = layout.viewportEndOffset - layout.afterContentPadding - shown.size
+            state.requestScrollToItem(now, -shown.offset.coerceAtMost(end).coerceAtLeast(0))
+        } else if (now != restored) {
+            state.requestScrollToItem(now)
+        }
+    }
+
+    companion object {
+        val Saver = Saver<FocusPlace, Int>(save = { it.index() }, restore = ::FocusPlace)
+    }
 }
 
 /**

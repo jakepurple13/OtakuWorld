@@ -13,6 +13,7 @@ import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsReposi
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.library.ContinuingViewModel
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
@@ -57,6 +58,7 @@ val tvAppModule = module {
     viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
     viewModelOf(::TitlesViewModel)
+    viewModelOf(::ContinuingViewModel)
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
     singleOf(::Backup)
