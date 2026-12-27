@@ -99,6 +99,7 @@ class EncryptedBackupSettingsProcessor(
 
     override suspend fun currentSummary(): BackupDataSummary {
         val map = encryptedDataStoreHandling.dataStore.data.firstOrNull()?.asMap().orEmpty()
+            .filterKeys { it.name !in DataStoreHandling.deviceOnlyKeys }
         return BackupDataSummary(details = listOf("Preferences" to "${map.size} entries"))
     }
 

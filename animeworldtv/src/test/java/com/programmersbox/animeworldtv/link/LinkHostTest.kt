@@ -14,6 +14,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -39,18 +40,22 @@ class LinkHostTest {
     private val server = LinkServer(phones, "Living room")
 
     @Volatile
-    private var network: String? = null
+    private var isAllowed = true
 
     private val announced = CopyOnWriteArrayList<Triple<String, String, Int>>()
-    private val host = LinkHost(context, server, { network }) { name, id, port ->
+    private val host = LinkHost(context, server, { isAllowed }, { it.interfaceName }) { name, id, port ->
         val entry = Triple(name, id, port)
         announced += entry
         AutoCloseable { announced -= entry }
     }
 
-    private val owner = object : LifecycleOwner {
+    private class Owner : LifecycleOwner {
         override val lifecycle = LifecycleRegistry.createUnsafe(this)
     }
+
+    private val owner = Owner()
+    private val wifi: Network = ShadowNetwork.newInstance(7)
+    private val ethernet: Network = ShadowNetwork.newInstance(8)
 
     @After
     fun tearDown() = server.stop()
@@ -59,21 +64,22 @@ class LinkHostTest {
         withTimeout(30.seconds) { host.address.first { it == address } }
     }
 
-    private fun networkChanged(to: String?) {
-        network = to
-        val some: Network = ShadowNetwork.newInstance(7)
-        val callbacks = shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
-        assertEquals(1, callbacks.size)
-        callbacks.forEach { if (to == null) it.onLost(some) else it.onLinkPropertiesChanged(some, LinkProperties()) }
+    private fun callbacks() = shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks
+
+    /** The address stands in the interface's name, because Android's own way leaves out 127.0.0.1. */
+    private fun networkChanged(to: String?, network: Network = wifi) {
+        val callback = callbacks().single()
+        if (to == null) callback.onLost(network)
+        else callback.onLinkPropertiesChanged(network, LinkProperties().apply { interfaceName = to })
     }
 
     @Test
     fun follows_the_app() {
-        network = "127.0.0.1"
         host.follow(owner.lifecycle)
         assertNull(host.address.value)
 
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        networkChanged("127.0.0.1")
         until("127.0.0.1")
         val port = server.port!!
         assertEquals("127.0.0.1", server.invite()!!.address)
@@ -95,29 +101,76 @@ class LinkHostTest {
         until(null)
         assertNull(server.port)
         assertEquals(emptyList<Any>(), announced.toList())
-        assertEquals(0, shadowOf(context.getSystemService(ConnectivityManager::class.java)).networkCallbacks.size)
+        assertEquals(0, callbacks().size)
 
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        networkChanged("127.0.0.1")
         until("127.0.0.1")
+    }
+
+    // Back finishes the activity, and a new one can be in front before the old one has stopped
+    @Test
+    fun the_old_activity_stops_after_the_new_one_has_started() {
+        val new = Owner()
+        host.follow(owner.lifecycle)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        networkChanged("127.0.0.1")
+        until("127.0.0.1")
+        host.follow(new.lifecycle)
+        new.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        new.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+
+        networkChanged("localhost")
+        until("localhost")
+        new.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+        until(null)
+        assertEquals(0, callbacks().size)
+    }
+
+    @Test
+    fun a_lost_network_leaves_the_other_one() {
+        host.follow(owner.lifecycle)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        networkChanged("127.0.0.1", wifi)
+        until("127.0.0.1")
+        networkChanged("localhost", ethernet)
+        networkChanged(null, wifi)
+        until("localhost")
+        networkChanged(null, ethernet)
+        until(null)
+    }
+
+    @Test
+    fun a_server_that_ended_by_itself_starts_again() {
+        host.follow(owner.lifecycle)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        networkChanged("127.0.0.1")
+        until("127.0.0.1")
+        server.stop()
+        networkChanged("127.0.0.1")
+        runBlocking { withTimeout(30.seconds) { while (server.port == null || announced.singleOrNull()?.third != server.port) yield() } }
     }
 
     // The permission's dialog only pauses the app
     @Test
     fun looks_again_when_the_app_is_back_in_front() {
+        isAllowed = false
         host.follow(owner.lifecycle)
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        networkChanged("127.0.0.1")
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_PAUSE)
         assertNull(host.address.value)
-        network = "127.0.0.1"
+        isAllowed = true
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         until("127.0.0.1")
     }
 
     @Test
     fun an_address_that_cannot_be_used_is_no_crash() {
-        network = "192.0.2.1"
         host.follow(owner.lifecycle)
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+        networkChanged("192.0.2.1")
         networkChanged("127.0.0.1")
         until("127.0.0.1")
     }

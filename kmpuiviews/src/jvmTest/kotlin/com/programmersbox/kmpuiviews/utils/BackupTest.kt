@@ -108,6 +108,7 @@ class BackupTest {
 
         val backup = Buffer().also { processor.backup(it) }.readUtf8()
         assertFalse("phones" in backup.lowercase())
+        assertEquals(listOf("Preferences" to "1 entries"), processor.currentSummary().details)
 
         // Nor does a backup that has them anyway replace them
         encrypted.dataStore.edit { it.remove(other) }

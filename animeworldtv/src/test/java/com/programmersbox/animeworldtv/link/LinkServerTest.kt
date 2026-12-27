@@ -1,5 +1,7 @@
 package com.programmersbox.animeworldtv.link
 
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
 import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LinkChannel
@@ -21,6 +23,7 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.cio.CIO
 import io.ktor.client.plugins.websocket.WebSockets
 import io.ktor.client.plugins.websocket.webSocketSession
+import io.ktor.network.sockets.ServerSocket
 import io.ktor.websocket.Frame
 import io.ktor.websocket.WebSocketSession
 import io.ktor.websocket.close
@@ -31,6 +34,7 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
@@ -270,6 +274,40 @@ class LinkServerTest {
         assertEquals(40, name.length)
     }
 
+    @Test
+    fun a_phone_that_got_no_token_is_not_linked() = test {
+        val inner = TestPreferences()
+        var isStuck = false
+        val saved = object : DataStore<Preferences> by inner {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                val new = inner.updateData(transform)
+                // Saved, but the time is over before anybody hears of it
+                if (isStuck) {
+                    isStuck = false
+                    awaitCancellation()
+                }
+                return new
+            }
+        }
+        val list = LinkedPhones { saved }
+        val impatient = LinkServer(list, "Living room", clock, patience = 2.seconds)
+        impatient.start("127.0.0.1")
+        try {
+            isStuck = true
+            assertNull(pair("pixel", impatient.invite()!!, impatient))
+            list.phones.first { it.isEmpty() }
+
+            // One that was linked before still is
+            val before = LinkedPhone("pixel", "Pixel", "token", "secret", 1)
+            list.add(before)
+            isStuck = true
+            assertNull(pair("pixel", impatient.invite()!!, impatient))
+            list.phones.first { it == listOf(before) }
+        } finally {
+            impatient.stop()
+        }
+    }
+
     // endregion
 
     // region Strangers
@@ -370,6 +408,28 @@ class LinkServerTest {
         untilConnected("good", "late")
         server.send(SetupEnd)
         assertEquals(SetupEnd, good.channel.incoming.first())
+    }
+
+    @Test
+    fun whoever_holds_the_most_places_loses_one() {
+        val places = listOf("phone" to 1, "flood" to 2, "tablet" to 3, "flood" to 4, "flood" to 5)
+        assertEquals("flood" to 2, places.firstOfMost { it.first })
+        // Nobody holds more than another: the oldest
+        assertEquals("phone" to 1, places.take(3).firstOfMost { it.first })
+    }
+
+    @Test
+    fun a_server_that_cannot_accept_anymore_stops() = test {
+        startServer()
+        val phone = pair("pixel")!!
+        untilConnected("pixel")
+        // What the system does when it takes the socket away
+        fun Any.field(name: String): Any = javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)!!
+        (server.field("run").field("socket") as ServerSocket).close()
+        while (server.port != null) yield()
+        assertEquals(emptyList<LinkMessage>(), phone.channel.incoming.toList())
+        startServer()
+        assertNotNull(login("pixel", phone.welcome.token!!))
     }
 
     // endregion

@@ -16,7 +16,7 @@ import android.provider.Settings
 import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.programmersbox.anime.shared.cast.wifiIpv4
+import com.programmersbox.anime.shared.cast.ipv4
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -41,7 +41,8 @@ fun interface LinkAnnouncer {
 class LinkHost(
     context: Context,
     private val server: LinkServer,
-    private val networkAddress: () -> String? = { localAddress(context) },
+    private val isAllowed: () -> Boolean = { mayUseLocalNetwork(context) },
+    private val addressIn: (LinkProperties) -> String? = LinkProperties::ipv4,
     private val announcer: LinkAnnouncer = NsdAnnouncer(context),
 ) {
     private val connectivity = context.getSystemService(ConnectivityManager::class.java)
@@ -50,8 +51,12 @@ class LinkHost(
     // One after the other, and only the last one counts
     private val checks = Channel<Unit>(Channel.CONFLATED)
 
+    // On the main thread. Two for a moment, when a new activity starts before the old one has stopped
+    private var activitiesInFront = 0
+
+    /** Null in the background. */
     @Volatile
-    private var isInFront = false
+    private var networks: Networks? = null
     private var announcement: AutoCloseable? = null
 
     private val _address = MutableStateFlow<String?>(null)
@@ -61,9 +66,22 @@ class LinkHost(
 
     val tvName: String get() = server.tvName
 
-    private val networkCallback = object : ConnectivityManager.NetworkCallback() {
-        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) = checkAgain()
-        override fun onLost(network: Network) = checkAgain()
+    /** Wi-Fi and Ethernet, without VPNs. Only what Android reports: when asked, it can still name a network that is lost. */
+    private inner class Networks : ConnectivityManager.NetworkCallback() {
+        @Volatile
+        private var known = emptyMap<Network, LinkProperties>()
+
+        fun address(): String? = known.values.firstNotNullOfOrNull(addressIn)
+
+        override fun onLinkPropertiesChanged(network: Network, linkProperties: LinkProperties) {
+            known += network to linkProperties
+            checkAgain()
+        }
+
+        override fun onLost(network: Network) {
+            known -= network
+            checkAgain()
+        }
     }
 
     init {
@@ -74,20 +92,17 @@ class LinkHost(
         lifecycle.addObserver(
             LifecycleEventObserver { _, event ->
                 when (event) {
-                    Lifecycle.Event.ON_START -> {
-                        isInFront = true
-                        connectivity.registerNetworkCallback(
-                            NetworkRequest.Builder()
-                                .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
-                                .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
-                                .build(),
-                            networkCallback,
-                        )
+                    Lifecycle.Event.ON_START -> if (activitiesInFront++ == 0) {
+                        val request = NetworkRequest.Builder()
+                            .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
+                            .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)
+                            .build()
+                        networks = Networks().also { connectivity.registerNetworkCallback(request, it) }
                     }
 
-                    Lifecycle.Event.ON_STOP -> {
-                        isInFront = false
-                        connectivity.unregisterNetworkCallback(networkCallback)
+                    Lifecycle.Event.ON_STOP -> if (--activitiesInFront == 0) {
+                        networks?.let(connectivity::unregisterNetworkCallback)
+                        networks = null
                     }
                     // After the dialog for the permission, which only pauses the app
                     Lifecycle.Event.ON_RESUME -> Unit
@@ -104,8 +119,9 @@ class LinkHost(
 
     private fun check() {
         try {
-            val now = if (isInFront) networkAddress() else null
-            if (now == _address.value) return
+            val now = if (isAllowed()) networks?.address() else null
+            // The server can also have ended by itself
+            if (now == _address.value && (now == null || server.port != null)) return
             announcement?.close()
             announcement = null
             _address.value = null
@@ -127,11 +143,8 @@ fun tvName(context: Context): String =
     Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.trim().orEmpty().ifEmpty { Build.MODEL }
 
 /** Android 17 keeps apps off the local network until the user allows it. */
-private fun localAddress(context: Context): String? {
-    val isAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
-        context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
-    return if (isAllowed) wifiIpv4(context) else null
-}
+private fun mayUseLocalNetwork(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
+    context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
 internal fun linkServiceInfo(name: String, deviceId: String, port: Int) = NsdServiceInfo().apply {
     serviceName = generateSequence(name) { it.dropLast(1) }.first { it.toByteArray().size <= MAX_SERVICE_NAME }

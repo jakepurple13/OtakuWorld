@@ -37,6 +37,11 @@ class LinkedPhones(store: () -> DataStore<Preferences>) {
 
     suspend fun remove(id: String) = change { phones -> phones.filter { it.id != id } }
 
+    /** Takes back an [add], and restores the phone that it replaced, if there was one. */
+    suspend fun undo(added: LinkedPhone, before: LinkedPhone?) = change { phones ->
+        if (added in phones) phones - added + listOfNotNull(before) else phones
+    }
+
     suspend fun find(id: String): LinkedPhone? = phones.first().find { it.id == id }
 
     /** How phones recognize this TV, whatever its name and address. */

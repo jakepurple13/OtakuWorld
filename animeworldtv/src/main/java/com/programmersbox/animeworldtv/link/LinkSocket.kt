@@ -50,7 +50,7 @@ internal class LinkSocket private constructor(
     override suspend fun send(frame: ByteArray) {
         withTimeoutOrNull(STALLED) {
             webSocket.send(Frame.Binary(true, frame))
-            // Only comes back when the connection has taken the frame
+            // Waits until Ktor's channel has taken the frame. Up to 1 MiB can wait in there for the phone.
             webSocket.flush()
         } ?: throw IOException("The phone doesn't read")
     }

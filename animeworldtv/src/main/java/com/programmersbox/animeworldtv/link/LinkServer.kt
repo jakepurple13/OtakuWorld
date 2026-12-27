@@ -55,7 +55,7 @@ import kotlin.time.Instant
 
 private const val TAG = "LinkServer"
 
-/** Connections that haven't logged in. For one more, the oldest has to go: a phone needs its place only for a moment. */
+/** Connections that haven't logged in. For one more, the oldest of the device with the most has to go. */
 private const val MAX_STRANGERS = 8
 private const val MAX_WRONG_CODES = 10
 private const val MAX_NAME = 40
@@ -88,6 +88,11 @@ class LinkServer(
         var wrongCodes = 0
     }
 
+    private class Stranger(val socket: Socket) {
+        // Null if it is gone already
+        val address = runCatching { (socket.remoteAddress as InetSocketAddress).resolveAddress()?.toList() }.getOrNull()
+    }
+
     private class Guest(val phone: LinkedPhone, val channel: LinkChannel)
 
     private class Connection(val phone: LinkedPhone, val job: Job) {
@@ -96,7 +101,7 @@ class LinkServer(
 
     // Guards everything that changes, except in start and stop themselves
     private val lock = Any()
-    private val strangers = ArrayDeque<Socket>()
+    private val strangers = mutableListOf<Stranger>()
     private val connections = mutableMapOf<String, Connection>()
     private var invite: Invite? = null
 
@@ -148,13 +153,24 @@ class LinkServer(
             Run(address, (socket.localAddress as InetSocketAddress).port, tvId, socket, scope)
         }
         run = started
-        started.scope.launch { acceptAll(started) }
+        started.scope.launch {
+            try {
+                acceptAll(started)
+            } finally {
+                // Nobody can connect anymore, whatever the reason. The next start makes a new one.
+                stop(started)
+            }
+        }
         started.scope.launch { phones.phones.collect { dropRemoved() } }
     }
 
-    @Synchronized
     fun stop() {
-        val stopped = run ?: return
+        run?.let(::stop)
+    }
+
+    @Synchronized
+    private fun stop(stopped: Run) {
+        if (run !== stopped) return
         synchronized(lock) {
             run = null
             invite = null
@@ -186,36 +202,36 @@ class LinkServer(
 
     private suspend fun acceptAll(run: Run) {
         while (true) {
-            val socket = try {
-                run.socket.accept()
+            val stranger = try {
+                Stranger(run.socket.accept())
             } catch (_: IOException) {
                 if (run.socket.isClosed) return
                 // Such as too many open files
                 delay(100.milliseconds)
                 continue
             }
-            val oldest = synchronized(lock) {
-                strangers.addLast(socket)
-                if (strangers.size > MAX_STRANGERS) strangers.removeFirst() else null
+            val tooMany = synchronized(lock) {
+                strangers += stranger
+                if (strangers.size > MAX_STRANGERS) strangers.firstOfMost { it.address }.also { strangers -= it } else null
             }
-            oldest?.cut()
-            run.scope.launch { serve(run, socket) }.invokeOnCompletion {
-                synchronized(lock) { strangers.remove(socket) }
-                socket.cut()
+            tooMany?.socket?.cut()
+            run.scope.launch { serve(run, stranger) }.invokeOnCompletion {
+                synchronized(lock) { strangers -= stranger }
+                stranger.socket.cut()
             }
         }
     }
 
-    private suspend fun serve(run: Run, socket: Socket) {
+    private suspend fun serve(run: Run, stranger: Stranger) {
         var link: LinkSocket? = null
         try {
             val guest = withTimeoutOrNull(patience) {
-                LinkSocket.accept(socket, Dispatchers.IO + quietly, silence = pingEvery * 3)?.let {
+                LinkSocket.accept(stranger.socket, Dispatchers.IO + quietly, silence = pingEvery * 3)?.let {
                     link = it
                     letIn(it)
                 }
             }
-            if (guest != null) talk(run, socket, link!!, guest)
+            if (guest != null) talk(run, stranger, link!!, guest)
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -243,16 +259,26 @@ class LinkServer(
         // Only somebody with the key gets this far
         val first = opened.channel.incoming.firstOrNull()
         val invite = invited
-        val phone = when {
+        return when {
             first is PairRequest && invite != null && useUp(invite, first.code) ->
-                LinkedPhone(opened.phoneId, cleanName(first.phoneName), newLinkSecret(), invite.secret, clock.now().toEpochMilliseconds())
-                    .also { phones.add(it) }
+                link(LinkedPhone(opened.phoneId, cleanName(first.phoneName), newLinkSecret(), invite.secret, clock.now().toEpochMilliseconds()), opened.channel)
 
-            first is Login -> known?.takeIf { isSame(first.token, it.token) }
+            first is Login -> known?.takeIf { isSame(first.token, it.token) && opened.channel.send(Welcome(tvName)) }
             else -> null
-        } ?: return null
-        val isLetIn = opened.channel.send(Welcome(tvName, phone.token.takeIf { first is PairRequest }))
-        return if (isLetIn) Guest(phone, opened.channel) else null
+        }?.let { Guest(it, opened.channel) }
+    }
+
+    /** Null if the phone didn't get its token. Then it isn't linked either. */
+    private suspend fun link(phone: LinkedPhone, channel: LinkChannel): LinkedPhone? {
+        val before = phones.find(phone.id)
+        var isWelcome = false
+        try {
+            phones.add(phone)
+            isWelcome = channel.send(Welcome(tvName, phone.token))
+        } finally {
+            if (!isWelcome) withContext(NonCancellable) { phones.undo(phone, before) }
+        }
+        return phone.takeIf { isWelcome }
     }
 
     private fun useUp(invite: Invite, code: String): Boolean = synchronized(lock) {
@@ -273,11 +299,11 @@ class LinkServer(
 
     // region Phones that are let in
 
-    private suspend fun talk(run: Run, socket: Socket, link: LinkSocket, guest: Guest) {
+    private suspend fun talk(run: Run, stranger: Stranger, link: LinkSocket, guest: Guest) {
         val connection = Connection(guest.phone, currentCoroutineContext().job)
         val older = synchronized(lock) {
             if (this.run !== run) return
-            strangers.remove(socket)
+            strangers -= stranger
             connections.put(guest.phone.id, connection).also { _connected.value = connections.keys.toSet() }
         }
         older?.job?.cancel()
@@ -335,3 +361,6 @@ class LinkServer(
         val quietly = CoroutineExceptionHandler { _, e -> Log.w(TAG, "Connection failed: ${e::class.simpleName}") }
     }
 }
+
+/** The first of those that share a [key] with the most others. */
+internal fun <T, K> List<T>.firstOfMost(key: (T) -> K): T = groupBy(key).values.maxBy { it.size }.first()
