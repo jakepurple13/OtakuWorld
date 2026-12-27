@@ -33,12 +33,17 @@ import androidx.lifecycle.ViewModelStore
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.link.TypeText
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkTyping
+import com.programmersbox.animeworldtv.link.LinkedPhones
+import com.programmersbox.animeworldtv.link.LocalLinkTyping
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -160,6 +165,7 @@ class SearchScreenTest {
     private val lists by lazy { TestLists(compose.activity) }
     private val viewModelStore = ViewModelStore()
     private lateinit var viewModel: GlobalSearchViewModel
+    private val typing by lazy { LinkTyping(LinkServer(LinkedPhones { error("unused") }, "Living room")) }
     private val navigation = Navigation3Actions(TvHome)
 
     private val pages = entryProvider<NavKey> {
@@ -228,11 +234,16 @@ class SearchScreenTest {
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
-                CompositionLocalProvider(LocalNav3Actions provides navigation) {
+                CompositionLocalProvider(LocalNav3Actions provides navigation, LocalLinkTyping provides typing) {
                     TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
         }
+        compose.waitForIdle()
+    }
+
+    private fun typeOnPhone(id: Int, text: String, isDone: Boolean = false) {
+        compose.runOnUiThread { typing.type(TypeText(id, text, isDone)) }
         compose.waitForIdle()
     }
 
@@ -304,6 +315,42 @@ class SearchScreenTest {
         assertEquals("ab9", typed)
         compose.press(Key.DirectionCenter)
         assertEquals("ab", typed)
+    }
+
+    @Test
+    fun a_phone_types() {
+        hoshi.titles = List(4) { "Show $it" }
+        show()
+        val field = checkNotNull(typing.field.value)
+        assertEquals("Search", field.label)
+        type("n")
+        assertEquals("n", typing.field.value?.text)
+
+        typeOnPhone(field.id, "na")
+        assertEquals("na", typed)
+        assertFocused("a")
+        // As with the remote, the search waits for the next letter
+        assertNull(query)
+        pause(600)
+        assertEquals("na", query)
+
+        // Done doesn't wait
+        typeOnPhone(field.id, " nar ", isDone = true)
+        assertEquals("nar", query)
+        val before = searches
+        typeOnPhone(field.id, " nar ", isDone = true)
+        assertEquals(before, searches)
+        assertFocused("a")
+        // Only a result that is opened is remembered
+        assertEquals(emptyList<HistoryItem>(), history.value)
+
+        waitForText("Show 0")
+        compose.waitForIdle()
+        goToResults()
+        assertNull(typing.field.value)
+        typeOnPhone(field.id, "late", isDone = true)
+        assertEquals("nar", query)
+        assertEquals(" nar ", typed)
     }
 
     @Test

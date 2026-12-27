@@ -13,6 +13,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.programmersbox.anime.shared.cast.CastMiniBar
 import com.programmersbox.anime.shared.cast.CastRemoteRoute
 import com.programmersbox.anime.shared.cast.RemotePlayer
+import com.programmersbox.anime.shared.link.TypeOnTv
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.helpfulutils.requestPermissions
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
@@ -24,6 +25,7 @@ import com.programmersbox.uiviews.datastore.updatePref
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.launch
+import org.koin.android.ext.android.get
 import org.koin.android.ext.android.inject
 
 class MainActivity : BaseMainActivity() {
@@ -43,6 +45,9 @@ class MainActivity : BaseMainActivity() {
     }
 
     override fun onCreate() {
+        // The app connects to a TV once it is in front, and by then this has to listen
+        get<TypeOnTv>()
+
         // Android 17+ hides LAN devices (Chromecast/Google TV) from cast discovery without this
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.CINNAMON_BUN &&
             checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) != PackageManager.PERMISSION_GRANTED

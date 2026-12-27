@@ -94,12 +94,15 @@ import com.programmersbox.anime.shared.link.SetupSender
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.TvPairing
 import com.programmersbox.anime.shared.link.TvQrCode
+import com.programmersbox.anime.shared.link.TypeOnTv
+import com.programmersbox.anime.shared.link.TypeOnTvSheet
 import com.programmersbox.anime.shared.link.phoneName
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
+import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
@@ -142,6 +145,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.ShowWhen
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
 import com.programmersbox.kmpuiviews.presentation.navactions.ExtraQrCode
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.general.blur.BlurGroupHeader
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -198,6 +202,14 @@ val appModule = module {
     single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
     single { TvPairing(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), get<TvLink>()::pair) }
     singleOf(::TvQrCode) bind ExtraQrCode::class
+    single {
+        val navigation = get<Navigation3Actions>()
+        val loader = get<GenericAnime>().episodeLoader
+        TypeOnTv(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+            navigation.backStack.lastOrNull() is VideoScreen ||
+                loader.state?.action == EpisodeAction.Play && loader.loadNumber != loader.cancelledLoad
+        }
+    }
     single<PhoneContents> { PhoneData(get(), get(), get(), get(), get(), get(), get(), get()) { syncAccount(get(), get(), get()) } }
     single { SetupSender(get(), get(), File(get<Context>().cacheDir, "setup"), CoroutineScope(SupervisorJob() + Dispatchers.IO)) }
     viewModelOf(::SubtitleSettingsViewModel)
@@ -647,6 +659,7 @@ class GenericAnime(
             )
         }
         EpisodeLoadHost(episodeLoader)
+        TypeOnTvSheet(koinInject())
     }
 
     override fun deepLinkDetails(context: Context, itemModel: KmpItemModel?): PendingIntent? {

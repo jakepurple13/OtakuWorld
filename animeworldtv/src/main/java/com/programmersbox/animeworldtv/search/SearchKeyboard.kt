@@ -8,6 +8,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -48,6 +49,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.anime.shared.link.replaceText
+import com.programmersbox.animeworldtv.link.typedFromPhone
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvKey
@@ -128,6 +131,12 @@ internal fun SearchKeyboard(
         if (progress != null) Progress(progress, Modifier.padding(top = 14.dp))
     }
 }
+
+/** Lets a phone type while the focus is in [keyboard]. On its own, so that a letter doesn't recompose that. */
+@Composable
+internal fun TypedFromPhone(text: TextFieldState, onDone: () -> Unit, keyboard: @Composable () -> Unit) = Box(
+    Modifier.typedFromPhone(label = "Search", text = text.text.toString(), onText = text::replaceText, onDone = onDone)
+) { keyboard() }
 
 /** On its own, so that a letter recomposes nothing else. */
 @Composable

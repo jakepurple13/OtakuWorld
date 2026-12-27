@@ -39,6 +39,7 @@ import com.programmersbox.animeworldtv.library.ContinuingViewModel
 import com.programmersbox.animeworldtv.library.SavedViewModel
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.PhonePlayback
 import com.programmersbox.animeworldtv.link.PlayFromPhone
@@ -149,6 +150,7 @@ val tvAppModule = module {
     single { LinkedPhones { get<LinkStore>().dataStore } }
     single { LinkServer(get(), tvName(get())) }
     single { LinkHost(get(), get()) }
+    single { LinkTyping(get()) }
     single { PlayerRemote(get<Context>()) }
     single { PlayFromPhone(get(), get(), get()) }
     single { PhonePlayback(get(), get(), get(), get()) }

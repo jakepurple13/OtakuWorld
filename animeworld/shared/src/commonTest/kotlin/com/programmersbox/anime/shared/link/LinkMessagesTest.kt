@@ -56,7 +56,7 @@ class LinkMessagesTest {
         Control(LinkAction.SelectTrack, trackId = 3),
         Control(LinkAction.SetVolume, volume = 0.5f),
         Control(LinkAction.Stop),
-        TypeText(4, "hidden-text", done = true),
+        TypeText(4, "hidden-text", done = true, change = 3),
         SetupStart(offer),
         SetupStart(offer.copy(sync = null)),
         SetupData(ByteArray(SetupData.MAX_BYTES) { it.toByte() }),
@@ -154,5 +154,15 @@ class LinkMessagesTest {
         // What a message holds can be printed by itself too
         listOf(offer.continueWatching.first(), offer, LinkPlayerState(showTitle = "フリーレン", currentCue = "こんにちは", posterUrl = "https://"))
             .forEach { part -> private.forEach { assertFalse(it in part.toString(), "$it in ${part::class.simpleName}") } }
+    }
+
+    @Test
+    fun typed_text_is_cleaned() {
+        assertEquals("ab c", cleanTyped("a\r\nb\u0000\u2028 c\u007f", isSingleLine = true))
+        assertEquals("a\nb", cleanTyped("a\r\nb\t", isSingleLine = false))
+        assertEquals("日本語 👩‍👩‍👧", cleanTyped("日本語 👩‍👩‍👧", isSingleLine = true))
+        assertEquals("x".repeat(MAX_TYPED), cleanTyped("x".repeat(MAX_TYPED + 1), isSingleLine = true))
+        // Not half of an emoji
+        assertEquals("x".repeat(MAX_TYPED - 1), cleanTyped("x".repeat(MAX_TYPED - 1) + "👧", isSingleLine = true))
     }
 }

@@ -58,6 +58,7 @@ import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.readInvite
@@ -443,6 +444,7 @@ class TvRootTest {
     private val surroundings = module {
         single { actions }
         single { server }
+        single { LinkTyping(server) }
         single { linkedPhones }
         single { ExtensionSetup(installer) }
         single {

@@ -43,6 +43,8 @@ import androidx.navigation3.ui.NavDisplay
 import androidx.tv.material3.MaterialTheme
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.link.LinkTyping
+import com.programmersbox.animeworldtv.link.LocalLinkTyping
 import com.programmersbox.animeworldtv.player.LoadingHost
 import com.programmersbox.animeworldtv.player.rememberLoadingHostState
 import com.programmersbox.animeworldtv.setup.SetupPages
@@ -135,6 +137,7 @@ fun TvRoot() {
     KmpLocalCompositionSetup(actions) {
         CompositionLocalProvider(
             LocalNav3Actions provides actions,
+            LocalLinkTyping provides koinInject<LinkTyping>(),
             // Shared code adds the space its app's navigation bar takes. The TV has none.
             LocalNavHostPadding provides PaddingValues(),
             LocalWindowSizeClass provides remember(window) { WindowSizeClass.calculateFromSize(window) },

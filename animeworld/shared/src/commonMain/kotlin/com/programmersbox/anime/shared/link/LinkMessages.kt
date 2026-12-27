@@ -55,7 +55,15 @@ enum class LinkAction { TogglePlay, SeekTo, SelectTrack, SetVolume, Stop }
 
 @Serializable
 @SerialName("TypeText")
-data class TypeText(val fieldId: Int, val text: String, val done: Boolean) : LinkMessage {
+data class TypeText(
+    /** [TypingField.id] of the field it is for. */
+    val fieldId: Int,
+    /** All of the field's text from now on. */
+    val text: String,
+    val done: Boolean,
+    /** Counts the messages of this phone about this field, from 1. */
+    val change: Int = 0,
+) : LinkMessage {
     override fun toString() = "TypeText(fieldId=$fieldId, done=$done)"
 }
 
@@ -125,11 +133,33 @@ data class PlayFailed(
 /** Null: no text field is focused. */
 @Serializable
 @SerialName("Typing")
-data class Typing(val field: TypingField?) : LinkMessage
+data class Typing(
+    val field: TypingField?,
+    /** The last [TypeText.change] that the TV had from this phone. Later ones replace what this says. */
+    val seen: Int = 0,
+) : LinkMessage
 
 @Serializable
-data class TypingField(val id: Int, val label: String, val text: String, val isPassword: Boolean) {
+data class TypingField(
+    /** Another one each time a field gets the focus. */
+    val id: Int,
+    val label: String,
+    /** Empty if it [isPassword]. */
+    val text: String,
+    val isPassword: Boolean,
+    val isSingleLine: Boolean = true,
+) {
     override fun toString() = "TypingField(id=$id, label=$label, isPassword=$isPassword)"
+}
+
+/** The longest text that a phone types. */
+const val MAX_TYPED = 4_000
+
+/** What may go into a text field: no control characters, line breaks only if there is room for them, and not too much. */
+fun cleanTyped(text: CharSequence, isSingleLine: Boolean): String {
+    val clean = text.filterNot { if (it == '\n') isSingleLine else it.isISOControl() || it in "\u2028\u2029" }.toString()
+    val end = if (clean.length > MAX_TYPED && clean[MAX_TYPED - 1].isHighSurrogate()) MAX_TYPED - 1 else MAX_TYPED
+    return clean.take(end)
 }
 
 @Serializable

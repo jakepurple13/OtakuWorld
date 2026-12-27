@@ -101,6 +101,8 @@ class SearchActions(
     val retry: (SourceSearch) -> Unit,
     val retryAll: () -> Unit,
     val searchNow: () -> Unit,
+    /** Searches what is typed without waiting for more. */
+    val searchTyped: () -> Unit,
     val getExtensions: () -> Unit,
 )
 
@@ -204,6 +206,10 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
                 viewModel.stopEditing()
                 session.searchNow()
             },
+            searchTyped = {
+                val query = viewModel.searchText.text.trim().toString()
+                if (query.isNotEmpty() && query != session.lastQuery) session.search(query)
+            },
             getExtensions = navActions::extensionList,
         )
     }
@@ -281,15 +287,17 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
             }
         } else {
             Row(Modifier.padding(start = TvSizes.ContentStart).typeInto(text, LocalIsTopPage.current)) {
-                SearchKeyboard(
-                    text = text,
-                    memory = memory,
-                    progress = ui.progress,
-                    onVoice = onVoice,
-                    modifier = Modifier
-                        .side(cameFrom = FocusDirection.Left, onEnter = focus::enterKeyboard)
-                        .padding(top = TvSizes.SafeY),
-                )
+                TypedFromPhone(text, onDone = actions.searchTyped) {
+                    SearchKeyboard(
+                        text = text,
+                        memory = memory,
+                        progress = ui.progress,
+                        onVoice = onVoice,
+                        modifier = Modifier
+                            .side(cameFrom = FocusDirection.Left, onEnter = focus::enterKeyboard)
+                            .padding(top = TvSizes.SafeY),
+                    )
+                }
                 Spacer(Modifier.width(32.dp - CardGrowth))
                 ResultsSide(ui.results, actions, focus) {
                     SearchResults(

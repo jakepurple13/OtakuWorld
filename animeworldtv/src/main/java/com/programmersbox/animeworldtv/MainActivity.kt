@@ -6,6 +6,7 @@ import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.programmersbox.animeworldtv.link.LinkHost
+import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.PhonePlayback
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
@@ -45,6 +46,7 @@ class MainActivity : FragmentActivity() {
 
         // First, because they have to listen before a phone can connect
         get<PhonePlayback>().follow(lifecycle)
+        get<LinkTyping>()
         get<TvFront>().follow(lifecycle)
         get<SetupReceiver>()
         get<SetupPages>()
