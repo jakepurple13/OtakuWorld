@@ -1,18 +1,30 @@
 package com.programmersbox.animeworldtv.settings.sections
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.ViewCarousel
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.allowedUpscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.effective
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.anime.shared.videoplayer.videoPlayerUpscaling
+import com.programmersbox.animeworldtv.player.UpscalingProbe
 import com.programmersbox.animeworldtv.player.ignoreSslSetting
+import com.programmersbox.animeworldtv.player.tvDetail
+import com.programmersbox.animeworldtv.settings.ChoiceRow
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.PlayerStyleKey
 import com.programmersbox.animeworldtv.settings.SectionContent
 import com.programmersbox.animeworldtv.settings.SettingsRows
+import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
 import com.programmersbox.animeworldtv.settings.SwitchRow
 import com.programmersbox.animeworldtv.settings.rememberSave
 import com.programmersbox.animeworldtv.settings.stored
@@ -33,9 +45,23 @@ internal object PlayerSection : SectionContent {
         val style = videoPlayerStyle.stored { asFlow() }
         val autoplays = autoplay.stored { asFlow() }
         val ignoresSsl = ignoreSsl.stored { asFlow() }
+        val upscaling = videoPlayerUpscaling.stored { asFlow() }
+        val probe = koinInject<UpscalingProbe>()
+        val upscalingSupport by produceState(UpscalingSupport.None, probe) { value = probe.support() }
         SettingsRows(
-            if (style == null || autoplays == null || ignoresSsl == null) emptyList() else listOf(
+            if (style == null || autoplays == null || ignoresSsl == null || upscaling == null) emptyList() else listOfNotNull(
                 OpenRow("style", "Player style", icon = Icons.Default.ViewCarousel, value = style.label) { navActions.navigate(PlayerStyleKey) },
+                OpenRow("subtitles", "Subtitles", "Size, color, edge and language", Icons.Default.Subtitles) { navActions.navigate(SubtitleStyleKey) },
+                ChoiceRow(
+                    key = "upscaling",
+                    title = "Upscaling",
+                    detail = "Makes video of a low resolution look sharper",
+                    icon = Icons.Default.Hd,
+                    options = allowedUpscaling(upscalingSupport),
+                    selected = upscaling.effective(upscalingSupport),
+                    label = { it.label },
+                    optionDetail = { it.tvDetail },
+                ) { save { videoPlayerUpscaling.set(it) } }.takeIf { upscalingSupport != UpscalingSupport.None },
                 SwitchRow(
                     key = "autoplay",
                     title = "Autoplay next episode",

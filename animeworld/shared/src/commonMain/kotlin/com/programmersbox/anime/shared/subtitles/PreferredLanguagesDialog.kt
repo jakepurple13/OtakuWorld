@@ -28,7 +28,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 
 /** Language code to display name, in the order the dialog lists them. */
-internal val subtitleLanguages: List<Pair<String, String>> = listOf(
+val subtitleLanguages: List<Pair<String, String>> = listOf(
     "en" to "English",
     "ja" to "Japanese",
     "es" to "Spanish",
@@ -42,11 +42,11 @@ internal val subtitleLanguages: List<Pair<String, String>> = listOf(
     "zh" to "Chinese",
 )
 
-internal fun languageName(code: String): String =
+fun languageName(code: String): String =
     subtitleLanguages.firstOrNull { it.first == code }?.second ?: code
 
 /** "English, then Japanese", or "Device language" when nothing is chosen. */
-internal fun preferredLanguagesSummary(codes: List<String>): String =
+fun preferredLanguagesSummary(codes: List<String>): String =
     if (codes.isEmpty()) "Device language" else codes.joinToString(", then ") { languageName(it) }
 
 /** Checkable list of languages; checked ones can be reordered and are returned in priority order. */

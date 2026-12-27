@@ -25,6 +25,7 @@ import com.programmersbox.anime.shared.link.LinkStore
 import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadDrive
@@ -48,6 +49,7 @@ import com.programmersbox.animeworldtv.link.PlayFromPhone
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
+import com.programmersbox.animeworldtv.player.UpscalingProbe
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.clear
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
@@ -138,7 +140,8 @@ val tvAppModule = module {
     single { StorageHolder() }
     singleOf(::WatchLog)
     single { ContinueWatchingLog(get(), get(), MAX_CONTINUE_ROWS) }
-    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get(), get()) }
+    single { UpscalingProbe { AndroidUpscalingSupport.get(get<Context>()) } }
+    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
     viewModelOf(::TitlesViewModel)
     viewModelOf(::ContinuingViewModel)

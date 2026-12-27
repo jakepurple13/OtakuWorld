@@ -13,6 +13,7 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.Player
 import androidx.media3.common.TrackGroup
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
 import androidx.test.core.app.ApplicationProvider
 import com.programmersbox.anime.shared.PlaybackStart
 import com.programmersbox.anime.shared.StorageHolder
@@ -31,6 +32,7 @@ import com.programmersbox.animeworldtv.player.buildExoPlayer
 import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.player.testFavorites
+import com.programmersbox.animeworldtv.player.testUpscaling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.kmpmodels.KmpApiService
@@ -107,7 +109,7 @@ class PlayerRemoteTest {
         player: TestPlayer = TestPlayer(),
         start: PlaybackStart? = null,
         storage: KmpStorage = KmpStorage(link = "https://cdn.example/1.mp4"),
-        buildPlayer: (Context) -> ExoPlayer = { player.asExoPlayer() },
+        buildPlayer: (RenderersFactory?) -> ExoPlayer = { player.asExoPlayer() },
     ): TvPlayerViewModel {
         holder.hold(storage, episodes[0], show)
         holder.start = start
@@ -120,6 +122,7 @@ class PlayerRemoteTest {
             favoritesRepository = testFavorites(context),
             continueWatching = testContinueWatchingLog(context, rows::add),
             remote = remote,
+            upscalingProbe = testUpscaling(),
             buildPlayer = buildPlayer,
         )
         stores += ViewModelStore().also { it.put("player", viewModel) }
@@ -366,7 +369,7 @@ class PlayerRemoteTest {
         try {
             val storage = KmpStorage(link = "http://127.0.0.1:${phone.localPort}/f/token")
             storage.headers["X-Key"] = "7"
-            val viewModel = open(start = PlaybackStart(0), storage = storage, buildPlayer = ::buildExoPlayer)
+            val viewModel = open(start = PlaybackStart(0), storage = storage, buildPlayer = { buildExoPlayer(context, it) })
             waitUntil { requests.isNotEmpty() }
 
             val request = requests.first()

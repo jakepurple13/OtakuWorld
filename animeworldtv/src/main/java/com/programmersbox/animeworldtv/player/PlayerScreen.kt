@@ -69,9 +69,11 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.SubtitleOverlay
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.animeworldtv.settings.SubtitleStylePage
 import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvPageOver
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.ignoreHeldOk
@@ -135,12 +137,15 @@ fun PlayerScreen(
     val heldKey = remember { HeldKey() }
     var autoplay by koinInject<DataStoreHandling>().autoplayNextEpisode.asState()
     var panel by remember { mutableStateOf<PlayerPanel?>(null) }
+    var stylesOpen by remember { mutableStateOf(false) }
+    var playsAfterStyles by remember { mutableStateOf(false) }
 
     FinishHandoff(episodeLoader)
 
     fun leave() {
         // An open panel would keep focus from the page below
         panel = null
+        stylesOpen = false
         viewModel.changesServer = false
         viewModel.close()
         // Not popBackStack: a second call would close the page below
@@ -152,6 +157,9 @@ fun PlayerScreen(
             if (switching?.isActive == true) episodeLoader.decide(EpisodeLoadDecision.Cancel)
             leave()
         }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.upscalingFailures.collect { notifier.info("Upscaling is off for this episode", "This TV can't show it that way") }
     }
 
     fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean) {
@@ -193,6 +201,8 @@ fun PlayerScreen(
     DisposableEffect(player) {
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                // Another one already took its place
+                if (viewModel.session.player !== player) return
                 notifier.error("Playback failed", error.message)
                 viewModel.onError(error.message)
                 leave()
@@ -213,6 +223,7 @@ fun PlayerScreen(
         show = viewModel.showTitle,
         subtitleSettings = viewModel.session.subtitleSettings,
         pictureSize = viewModel.pictureSize,
+        hasEffects = viewModel.hasEffects,
         panelOpen = panel != null,
         onOpenPanel = { panel = it },
         onLeave = ::leave,
@@ -233,8 +244,23 @@ fun PlayerScreen(
             autoplay = autoplay,
             onAutoplay = { autoplay = it },
             onSwitch = { switchTo(it, fromSameServer = false) },
+            onOpenStyles = {
+                playsAfterStyles = player?.playWhenReady == true
+                viewModel.pause()
+                heldKey.forgetPress()
+                stylesOpen = true
+            },
         )
     }
+    // Not another page: this one would lose its panel, and what a phone asks of the player would wait until the user is back
+    TvPageOver(
+        visible = stylesOpen,
+        title = "Subtitles",
+        onDismiss = {
+            stylesOpen = false
+            if (playsAfterStyles) viewModel.session.player?.play()
+        },
+    ) { SubtitleStylePage(viewModel.session.subtitleSettings) }
 }
 
 /** Until this the [loader] waits for the player, and ignores every other episode. */
@@ -262,6 +288,7 @@ private fun FinishHandoff(loader: EpisodeLoader) {
  *
  * @param player null while it is being set up, and after it was released
  * @param style null until it is known. There are no bars then, or they would change right after they appeared.
+ * @param hasEffects whether [player] draws its video through effects
  * @param panelOpen whether one of the [panels] is open. It gets the arrows and OK then, and the bars stay as they are.
  * @param onPrevious null when there is no such episode. [onNext] too.
  * @param upNext the episode to offer near the end. With null the page closes at the end.
@@ -278,6 +305,7 @@ internal fun PlayerContent(
     show: String?,
     subtitleSettings: SubtitleSettingsRepository,
     pictureSize: TvPictureSize,
+    hasEffects: Boolean = false,
     panelOpen: Boolean,
     onOpenPanel: (PlayerPanel) -> Unit,
     onLeave: () -> Unit,
@@ -407,7 +435,7 @@ internal fun PlayerContent(
         ) {
             // Keeps the last picture while another episode loads
             ContentFrame(
-                player = player,
+                player = remember(player, hasEffects) { if (player != null && hasEffects) UpscaledSurface(player) else player },
                 surfaceType = SURFACE_TYPE_SURFACE_VIEW,
                 contentScale = pictureSize.contentScale,
                 keepContentOnReset = true,

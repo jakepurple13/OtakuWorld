@@ -46,6 +46,7 @@ import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.player.ignoreSslSetting
+import com.programmersbox.animeworldtv.player.testUpscaling
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -98,6 +99,7 @@ class SettingsScreenTest {
                 module {
                     single<InAppNotifier> { DefaultInAppNotifier() }
                     single { DataStoreHandling() }
+                    single { testUpscaling() }
                     single { SourceRepository() }
                     single { phones }
                 }
@@ -225,6 +227,7 @@ class SettingsScreenTest {
             entry<TvHome> { Page("Home page") }
             entry<Screen.Settings> { SettingsScreen(sections) }
             entry<LinkedPhonesKey> { Page("Phones page") }
+            entry<SubtitleStyleKey> { Page("Subtitles page") }
         }
         restoration.setContent {
             KoinIsolatedContext(koin) {
@@ -587,7 +590,7 @@ class SettingsScreenTest {
         waitForFocus("Player")
         compose.press(Key.DirectionRight)
         waitForFocus("Player style")
-        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionDown, times = 2)
         waitForFocus("Autoplay next episode")
     }
 
@@ -603,6 +606,18 @@ class SettingsScreenTest {
         }
         compose.runUntil { compose.onAllNodes(hasText("Cinematic")).fetchSemanticsNodes().size == 2 }
         row("Autoplay next episode").assertIsOff().assertIsFocused()
+    }
+
+    @Test
+    fun subtitles_open_their_page() {
+        showPlayer()
+        compose.press(Key.DirectionUp)
+        row("Subtitles").assertIsFocused()
+        compose.press(Key.DirectionCenter)
+        assertEquals(SubtitleStyleKey, actions.backStack.last())
+        row("Subtitles page").assertIsFocused()
+        compose.pressBack()
+        row("Subtitles").assertIsFocused()
     }
 
     @Test

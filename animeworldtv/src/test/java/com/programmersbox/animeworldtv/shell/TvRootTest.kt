@@ -71,6 +71,7 @@ import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
+import com.programmersbox.animeworldtv.player.testUpscaling
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
@@ -469,6 +470,7 @@ class TvRootTest {
         single { DateTimeFormatHandler(compose.activity) }
         single<ItemDao> { itemDao }
         single { DataStoreHandling() }
+        single { testUpscaling() }
         viewModel {
             RecentViewModel(
                 dao = itemDao,
@@ -526,6 +528,7 @@ class TvRootTest {
                 favoritesRepository = favorites,
                 continueWatching = testContinueWatchingLog(compose.activity),
                 remote = PlayerRemote(compose.activity),
+                upscalingProbe = testUpscaling(),
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }

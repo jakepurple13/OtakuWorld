@@ -116,7 +116,11 @@ class SwitchRow(
     val onChange: (Boolean) -> Unit,
 ) : SettingsRow
 
-/** Opens a panel with one row for each of [options]. */
+/**
+ * Opens a panel with one row for each of [options].
+ *
+ * @param optionDetail what the panel says about an option
+ */
 class ChoiceRow<T>(
     override val key: String,
     override val title: String,
@@ -125,6 +129,7 @@ class ChoiceRow<T>(
     val options: List<T>,
     val selected: T,
     val label: (T) -> String,
+    val optionDetail: (T) -> String? = { null },
     override val enabled: Boolean = true,
     val onSelect: (T) -> Unit,
 ) : SettingsRow
@@ -220,7 +225,7 @@ private fun <T> ChoicePanel(row: ChoiceRow<T>?, onDismiss: () -> Unit) = TvPanel
     title = row?.title.orEmpty(),
     subtitle = row?.detail,
     items = row?.options.orEmpty().mapIndexed { index, option ->
-        TvPanelItem("$index", row!!.label(option), selected = option == row.selected) { row.onSelect(option) }
+        TvPanelItem("$index", row!!.label(option), row.optionDetail(option), selected = option == row.selected) { row.onSelect(option) }
     },
     onDismiss = onDismiss,
 )

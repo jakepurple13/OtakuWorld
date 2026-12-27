@@ -6,6 +6,7 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.common.C
+import androidx.media3.common.Effect
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.PlaybackParameters
@@ -15,6 +16,7 @@ import androidx.media3.common.TrackGroup
 import androidx.media3.common.TrackSelectionOverride
 import androidx.media3.common.TrackSelectionParameters
 import androidx.media3.common.Tracks
+import androidx.media3.common.VideoFrameProcessor
 import androidx.media3.common.VideoSize
 import androidx.media3.common.text.Cue
 import androidx.media3.common.text.CueGroup
@@ -23,6 +25,7 @@ import androidx.media3.exoplayer.source.MediaSource
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 import com.programmersbox.anime.shared.ContinueWatchingLog
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.favoritesdatabase.ChapterWatched
@@ -62,6 +65,9 @@ class TestPlayer(
 
     /** What it was given to play. */
     var source: MediaSource? = null
+
+    /** Its video effects. Null for a player that was never given any, not even none. */
+    var effects: List<Effect>? = null
 
     /** The subtitle on screen. */
     var cue: String? = null
@@ -130,8 +136,10 @@ class TestPlayer(
         invalidateState()
     }
 
-    fun fail(message: String) {
-        error = PlaybackException(message, null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED)
+    fun fail(message: String) = fail(PlaybackException(message, null, PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED))
+
+    fun fail(error: PlaybackException) {
+        this.error = error
         changeTo(Player.STATE_IDLE)
     }
 
@@ -213,6 +221,15 @@ class TestPlayer(
                     source = args[0] as MediaSource
                     calls.add("source").let { }
                 }
+                "setVideoEffects" -> {
+                    if (args[0] === VideoFrameProcessor.REDRAW) {
+                        calls += "redraw"
+                    } else {
+                        @Suppress("UNCHECKED_CAST")
+                        effects = args[0] as List<Effect>
+                        calls += "effects"
+                    }
+                }
                 "equals" -> self === args[0]
                 "hashCode" -> System.identityHashCode(self)
                 "toString" -> "TestPlayer"
@@ -224,6 +241,9 @@ class TestPlayer(
             }
         } as ExoPlayer
 }
+
+/** A TV that can't upscale, or what [support] says. */
+fun testUpscaling(support: UpscalingSupport = UpscalingSupport.None) = UpscalingProbe { support }
 
 /** Settings that last as long as the test. */
 class TestPreferences : DataStore<Preferences> {

@@ -110,6 +110,7 @@ class TvPlayerViewModelTest {
                 favoritesRepository = testFavorites(context),
                 continueWatching = testContinueWatchingLog(context, onSave = rows::add),
                 remote = PlayerRemote(context),
+                upscalingProbe = testUpscaling(),
                 buildPlayer = { player.asExoPlayer() },
             )
             store.put("player", viewModel)
@@ -486,7 +487,7 @@ class TvPlayerViewModelTest {
 
     @Test
     fun the_real_player_is_set_up_for_video() {
-        val player = buildExoPlayer(context)
+        val player = buildExoPlayer(context, null)
 
         assertEquals(C.AUDIO_CONTENT_TYPE_MOVIE, player.audioAttributes.contentType)
         assertEquals(C.USAGE_MEDIA, player.audioAttributes.usage)
@@ -502,7 +503,7 @@ class TvPlayerViewModelTest {
         holder.clear()
         val viewModel = TvPlayerViewModel(
             screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context), testContinueWatchingLog(context),
-            PlayerRemote(context),
+            PlayerRemote(context), testUpscaling(),
             buildPlayer = { TestPlayer().asExoPlayer() },
         ).also { stores += ViewModelStore().apply { put("player", it) } }
 

@@ -179,7 +179,7 @@ class PlayerPageTest {
                 beforePage()
                 TvPlayerViewModel(
                     key, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context), testFavorites(context),
-                    testContinueWatchingLog(context), PlayerRemote(context),
+                    testContinueWatchingLog(context), PlayerRemote(context), testUpscaling(),
                 ) {
                     TestPlayer(live = live).also { it.failure = failure }.also { players += it }.asExoPlayer()
                 }.also { viewModels += it }

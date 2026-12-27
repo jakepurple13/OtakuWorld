@@ -22,6 +22,7 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -146,7 +147,7 @@ class PlayerPanelsTest {
                         viewModel = viewModel {
                             TvPlayerViewModel(
                                 screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context, watched),
-                                testContinueWatchingLog(context), PlayerRemote(context),
+                                testContinueWatchingLog(context), PlayerRemote(context), testUpscaling(),
                             ) { player.asExoPlayer() }
                         }
                         PlayerScreen(screen, viewModel, loader, loadEpisode = { it, _, _ -> loads += it.name to player.calls.last() })
@@ -354,6 +355,75 @@ class PlayerPanelsTest {
         compose.waitForIdle()
         row("Off").assertIsSelected()
         assertEquals(emptyList<String>(), selected(C.TRACK_TYPE_TEXT))
+    }
+
+    /** Opens the page with every subtitle option from the panel. */
+    private fun openStyles() {
+        openSubtitles()
+        choose("Font, color and edge")
+        assertFocusedRow("Size", "100%")
+        compose.onNodeWithContentDescription("Preview").assertExists()
+    }
+
+    @Test
+    fun opens_from_the_player() {
+        start(text("English"))
+        player.positionMs = 90_000
+        openStyles()
+        assertEquals(false, player.playWhenReady)
+        compose.press(Key.DirectionRight)
+        // A panel of that page
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        choose("Bold")
+        assertFocusedRow("Font", "Bold")
+
+        compose.pressBack()
+
+        compose.onNodeWithContentDescription("Preview").assertDoesNotExist()
+        assertFocusedRow("Font, color and edge")
+        row("Size").assert(hasText("110%", substring = true))
+        assertEquals(true, player.isPlaying)
+        assertEquals(90_000L, player.positionMs)
+        assertEquals(1, player.calls.count { it == "prepare" })
+        assertEquals(0, player.calls.count { it == "release" || it == "stop" })
+        assertEquals(110, runBlocking { subtitles.style.first() }.sizePercent)
+        compose.pressBack()
+        button("Subtitles").assertIsFocused()
+    }
+
+    @Test
+    fun a_paused_episode_stays_paused_after_the_styles() {
+        start(text("English"))
+        compose.press(Key.DirectionCenter)
+        openStyles()
+        compose.pressBack()
+        assertFocusedRow("Font, color and edge")
+        assertEquals(false, player.playWhenReady)
+    }
+
+    @Test
+    fun home_on_the_page_of_the_styles_and_back() {
+        start(text("English"))
+        openStyles()
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+        assertFocusedRow("Size", "100%")
+        assertEquals(false, player.playWhenReady)
+        compose.pressBack()
+        assertEquals(true, player.isPlaying)
+    }
+
+    @Test
+    fun a_phone_can_stop_the_episode_from_the_page_of_the_styles() {
+        start(text("English"))
+        openStyles()
+        val pages = actions.backStack.size
+        compose.runOnUiThread { viewModel.requestLeave() }
+        compose.waitForIdle()
+        assertEquals(pages - 1, actions.backStack.size)
+        assertEquals("release", player.calls.last())
     }
 
     // Audio

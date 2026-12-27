@@ -6,16 +6,21 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.unit.IntSize
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
+import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.common.util.Util
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.source.MediaSource
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.PlaybackStart
@@ -24,6 +29,16 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.anime.shared.videoplayer.PlaybackSession
+import com.programmersbox.anime.shared.videoplayer.UpscalingApplier
+import com.programmersbox.anime.shared.videoplayer.hasHdrVideo
+import com.programmersbox.anime.shared.videoplayer.upscaling.RedrawableRenderersFactory
+import com.programmersbox.anime.shared.videoplayer.upscaling.Upscaling
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSupport
+import com.programmersbox.anime.shared.videoplayer.upscaling.UpscalingSwitch
+import com.programmersbox.anime.shared.videoplayer.upscaling.effective
+import com.programmersbox.anime.shared.videoplayer.upscaling.needsPipeline
+import com.programmersbox.anime.shared.videoplayer.upscaling.upscalingSwitch
+import com.programmersbox.anime.shared.videoplayer.videoPlayerUpscaling
 import com.programmersbox.anime.shared.videoplayer.watchTarget
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.datastore.DataStoreHandler
@@ -35,6 +50,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
@@ -56,6 +73,7 @@ internal fun ignoreSslSetting() = DataStoreHandler(key = booleanPreferencesKey("
  * Plays one episode and remembers where it was left.
  *
  * @param context the application's, because this outlives the activity
+ * @param buildPlayer gets the renderers for a player with video effects, or null for a normal one
  */
 class TvPlayerViewModel(
     val videoScreen: VideoScreen,
@@ -66,7 +84,8 @@ class TvPlayerViewModel(
     private val favoritesRepository: FavoritesRepository,
     continueWatching: ContinueWatchingLog,
     private val remote: PlayerRemote,
-    private val buildPlayer: (Context) -> ExoPlayer = ::buildExoPlayer,
+    private val upscalingProbe: UpscalingProbe,
+    private val buildPlayer: (RenderersFactory?) -> ExoPlayer = { buildExoPlayer(context, it) },
 ) : ViewModel() {
 
     // By the time this closes, the holder may already have the next episode, or this one from another server
@@ -130,11 +149,52 @@ class TvPlayerViewModel(
     /** Whether the player loads by itself when it is ready. If not, playing makes it load. */
     private var autoLoad = true
 
+    /** The mode that this episode plays with. Off when the stored one failed. */
+    var upscaling by mutableStateOf(Upscaling.Off)
+        private set
+
+    /** Null until something needed to know. */
+    var upscalingSupport by mutableStateOf<UpscalingSupport?>(null)
+        private set
+
+    /** An HDR video plays without effects, whatever [upscaling] is: they would cut its colors. */
+    var isHdr by mutableStateOf(false)
+        private set
+
+    /** Sets the effects of the player. Null for a normal player, which can't have any: Media3 only takes them before it loads. */
+    private var effects by mutableStateOf<UpscalingApplier?>(null)
+    val hasEffects get() = effects != null
+
+    private val _upscalingFailures = Channel<Unit>(Channel.CONFLATED)
+
+    /** The effects failed, and the episode goes on without them. */
+    val upscalingFailures: Flow<Unit> = _upscalingFailures.receiveAsFlow()
+
+    /** What plays. Null until it does. */
+    private var source: MediaSource? = null
+
+    // What the last player knew about the video. The one that takes its place doesn't at first.
+    private var lastDurationMs = C.TIME_UNSET
+    private var wasLive = false
+
     /** Whether the position to start at is known to be before the end. */
     private var isInside = start?.positionMs == null
 
     private val listener = object : Player.Listener {
-        override fun onTracksChanged(tracks: Tracks) = session.updateTextTracks(tracks)
+        override fun onTracksChanged(tracks: Tracks) {
+            session.updateTextTracks(tracks)
+            // Those of a stopped player say nothing about the video
+            if (tracks.isEmpty) return
+            isHdr = tracks.hasHdrVideo()
+            // Only known now, but before the first picture
+            if (isHdr && hasEffects) replacePlayer(upscaling)
+        }
+
+        override fun onPlayerError(error: PlaybackException) {
+            if (!hasEffects || !error.isFromVideo()) return
+            replacePlayer(Upscaling.Off)
+            _upscalingFailures.trySend(Unit)
+        }
 
         // Also when another app takes the sound
         override fun onIsPlayingChanged(isPlaying: Boolean) {
@@ -151,10 +211,16 @@ class TvPlayerViewModel(
         val ignoreSsl = ignoreSslSetting().get()
         // The source needs the default subtitle, which comes with it
         snapshotFlow { session.initialSubtitleStyle }.filterNotNull().first()
-        val player = start(ignoreSsl)
+        launch {
+            // Doesn't come again for the same mode, so one that failed stays off
+            videoPlayerUpscaling.asFlow().distinctUntilChanged().collectLatest { stored ->
+                val mode = stored.playable()
+                if (source == null) start(ignoreSsl, mode) else show(mode)
+            }
+        }
         while (true) {
             delay(PROGRESS_MILLIS)
-            reportProgress(player)
+            session.player?.let(::reportProgress)
         }
     }
 
@@ -180,12 +246,10 @@ class TvPlayerViewModel(
         start?.onError(message)
     }
 
-    @OptIn(UnstableApi::class)
-    private fun start(ignoreSsl: Boolean): ExoPlayer {
+    private fun start(ignoreSsl: Boolean, mode: Upscaling) {
         if (ignoreSsl) CertificateChecks.keep() else CertificateChecks.restore()
-        val source = session.mediaSource(ignoreSsl)
-        val player = buildPlayer(context)
-        player.addListener(listener)
+        source = session.mediaSource(ignoreSsl)
+        val player = newPlayer(mode)
         player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
             .apply {
                 session.defaultSubtitle?.let { setPreferredTextLanguage(session.subtitles[it].lang) }
@@ -196,15 +260,83 @@ class TvPlayerViewModel(
                 if (!hasSubtitle) setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
             }
             .build()
-        player.setMediaSource(source)
-        // Without a position a live stream starts at what is on now
-        (start?.positionMs ?: session.loadPosition()).takeIf { it > 0 }?.let(player::seekTo)
-        stayInside(player)
-        player.playWhenReady = autoPlay
-        if (autoLoad) player.prepare()
-        session.player = player
+        load(player, start?.positionMs ?: session.loadPosition(), autoPlay, autoLoad)
+    }
+
+    /** With the effects for [mode], if it needs any. */
+    @OptIn(UnstableApi::class)
+    private fun newPlayer(mode: Upscaling): ExoPlayer {
+        val needsEffects = needsPipeline(mode, upscalingSupport ?: UpscalingSupport.None, isHdr)
+        val player = buildPlayer(if (needsEffects) RedrawableRenderersFactory(context) else null)
+        player.addListener(listener)
+        effects = if (needsEffects) UpscalingApplier() else null
+        effects?.apply(player, mode, screenSize(), hdr = false, redrawIfPaused = false)
+        upscaling = mode
         return player
     }
+
+    @OptIn(UnstableApi::class)
+    private fun load(player: ExoPlayer, positionMs: Long, playWhenReady: Boolean, prepare: Boolean) {
+        player.setMediaSource(source ?: return)
+        // Without a position a live stream starts at what is on now
+        if (positionMs > 0) player.seekTo(positionMs)
+        stayInside(player)
+        player.playWhenReady = playWhenReady
+        session.player = player
+        // The last one, because what it finds can already replace the player
+        if (prepare) player.prepare()
+    }
+
+    /** That of the display. A 4K TV often draws its UI at 1080p, so a view would say less. */
+    @OptIn(UnstableApi::class)
+    private fun screenSize(): IntSize = Util.getCurrentDisplayModeSize(context).let { IntSize(it.x, it.y) }
+
+    /** This mode, or what the TV can do instead. Off doesn't wait for the answer. */
+    private suspend fun Upscaling.playable() = if (this == Upscaling.Off) this else effective(findUpscalingSupport())
+
+    suspend fun findUpscalingSupport(): UpscalingSupport = upscalingProbe.support().also { upscalingSupport = it }
+
+    fun changeUpscaling(mode: Upscaling) {
+        viewModelScope.launch {
+            videoPlayerUpscaling.set(mode)
+            // It may be the stored one, and only off because it failed
+            show(mode.playable())
+        }
+    }
+
+    private fun show(mode: Upscaling) {
+        val player = session.player ?: return
+        if (mode == upscaling) return
+        when (upscalingSwitch(hasEffects, mode, upscalingSupport ?: UpscalingSupport.None, isHdr)) {
+            UpscalingSwitch.Live -> effects?.apply(player, mode, screenSize(), hdr = false)
+            UpscalingSwitch.Rebuild -> replacePlayer(mode)
+            UpscalingSwitch.Snap -> Unit
+        }
+        upscaling = mode
+    }
+
+    /** Goes on with the same stream in another player, which has effects if [mode] needs them. */
+    private fun replacePlayer(mode: Upscaling) {
+        val old = session.player ?: return
+        pendingJump.finish(old)
+        lastDurationMs = old.knownDuration()
+        wasLive = old.isLive()
+        val position = old.currentPosition
+        val playWhenReady = old.playWhenReady
+        val wasLoaded = old.playbackState != Player.STATE_IDLE || old.playerError != null
+        val tracks = old.trackSelectionParameters
+        val speed = old.playbackParameters
+        old.removeListener(listener)
+        // First, because a TV may have only one decoder
+        old.release()
+        val player = newPlayer(mode)
+        player.trackSelectionParameters = tracks
+        player.playbackParameters = speed
+        load(player, position, playWhenReady, prepare = wasLoaded)
+    }
+
+    private fun Player.knownDuration() = duration.takeIf { it > 0 } ?: lastDurationMs
+    private fun Player.isLive() = isCurrentMediaItemLive || (duration <= 0 && wasLive)
 
     /** A phone can ask for any position. Past the end the page would close at once. */
     private fun stayInside(player: Player) {
@@ -278,14 +410,14 @@ class TvPlayerViewModel(
 
     // A live stream is always near the end of what it has so far, which would count as watched
     private fun reportProgress(player: Player) {
-        if (!player.isCurrentMediaItemLive && start?.incognito != true) session.onPlaybackProgress(player.currentPosition, player.duration)
+        if (!player.isLive() && start?.incognito != true) session.onPlaybackProgress(player.currentPosition, player.knownDuration())
     }
 
     /** What is live or near its end starts from the beginning next time. There, the next episode would soon take its place. */
     private fun savePosition(player: Player) {
         val position = player.currentPosition
-        val isAtEnd = player.playbackState == Player.STATE_ENDED || isUpNext(position, player.duration)
-        val toSave = if (player.isCurrentMediaItemLive || (isAtEnd && !changesServer)) 0 else position
+        val isAtEnd = player.playbackState == Player.STATE_ENDED || isUpNext(position, player.knownDuration())
+        val toSave = if (player.isLive() || (isAtEnd && !changesServer)) 0 else position
         start?.positionMs = toSave
         // The link of an episode without its own URL is another one each time
         if (start == null || (!start.incognito && videoScreen.episodeUrl != null)) session.savePosition(toSave)
@@ -302,8 +434,10 @@ internal fun StorageHolder.clear() {
     start = null
 }
 
-/** The phone's player without its upscaling. */
-internal fun buildExoPlayer(context: Context): ExoPlayer = ExoPlayer.Builder(context)
+/** The phone's player. It has the [renderers] only for video effects. */
+@OptIn(UnstableApi::class)
+internal fun buildExoPlayer(context: Context, renderers: RenderersFactory?): ExoPlayer = ExoPlayer.Builder(context)
+    .apply { if (renderers != null) setRenderersFactory(renderers) }
     .setHandleAudioBecomingNoisy(true)
     .setAudioAttributes(
         AudioAttributes.Builder()

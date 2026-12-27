@@ -200,19 +200,9 @@ fun TvPanelFrame(
     dim: Float = 1f - BEHIND_PANEL_BRIGHTNESS,
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val tracker = LocalTvFocusTracker.current
     // The caller's data is often gone once the panel closes, but it still has to slide away
     val shown = rememberWhile(visible, PanelContent(title, subtitle, content))
-    // Read here because the panel is about to take focus
-    val opener = remember(visible) { if (visible) tracker.opener() else null }
-    val isTopPage = LocalIsTopPage.current
-    val currentOpener by rememberUpdatedState(opener)
-    fun isOnTop() = currentOpener?.let(tracker::isTop) == true
-
-    DisposableEffect(opener) {
-        if (opener != null) tracker.onOpen(opener)
-        onDispose { if (opener != null) tracker.onClose(opener) }
-    }
+    val holdFocus = holdFocus(visible)
     BackHandler(enabled = visible, onBack = onDismiss)
 
     Box(Modifier.fillMaxSize()) {
@@ -255,11 +245,7 @@ fun TvPanelFrame(
                         .ignoreHeldOk(visible, ignoreOkMillis)
                         .focusRequester(panel)
                         .onFocusChanged { hasFocus = it.hasFocus }
-                        .focusProperties {
-                            // Another page can open by itself, and needs focus then
-                            onExit = { if (isOnTop() && isTopPage()) cancelFocusChange() }
-                            onEnter = { if (!isOnTop()) cancelFocusChange() }
-                        }
+                        .then(holdFocus)
                         .focusGroup()
                         .padding(start = PanelStart, end = PanelEnd, top = 30.dp)
                 ) {
@@ -287,6 +273,48 @@ fun TvPanelFrame(
                 }
             }
         }
+    }
+}
+
+/**
+ * A page of its own over a page that has to stay as it is. Put it after that page's content. Focus and Back do the same as
+ * in a [TvPanelFrame]. The [content] decides where focus begins, with `RestoreFocus`.
+ */
+@Composable
+fun TvPageOver(visible: Boolean, title: String, onDismiss: () -> Unit, content: @Composable () -> Unit) {
+    val holdFocus = holdFocus(visible)
+    BackHandler(enabled = visible, onBack = onDismiss)
+    AnimatedVisibility(visible, enter = fadeIn(tween(PANEL_FADE_MILLIS)), exit = fadeOut(tween(PANEL_FADE_MILLIS))) {
+        Box(
+            Modifier
+                .fillMaxSize()
+                .background(MaterialTheme.colorScheme.background)
+                .semantics { paneTitle = title }
+                .ignoreHeldOk(visible, quietMillis = 0)
+                .then(holdFocus)
+                .focusGroup()
+        ) { content() }
+    }
+}
+
+/** Keeps focus inside while this is the top one of what is open, and gives it back to what opened this. */
+@Composable
+private fun holdFocus(visible: Boolean): Modifier {
+    val tracker = LocalTvFocusTracker.current
+    // Read here because the panel is about to take focus
+    val opener = remember(visible) { if (visible) tracker.opener() else null }
+    val isTopPage = LocalIsTopPage.current
+    val currentOpener by rememberUpdatedState(opener)
+    fun isOnTop() = currentOpener?.let(tracker::isTop) == true
+
+    DisposableEffect(opener) {
+        if (opener != null) tracker.onOpen(opener)
+        onDispose { if (opener != null) tracker.onClose(opener) }
+    }
+    return Modifier.focusProperties {
+        // Another page can open by itself, and needs focus then
+        onExit = { if (isOnTop() && isTopPage()) cancelFocusChange() }
+        onEnter = { if (!isOnTop()) cancelFocusChange() }
     }
 }
 
