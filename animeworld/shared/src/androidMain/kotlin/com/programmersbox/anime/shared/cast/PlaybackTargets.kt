@@ -83,8 +83,13 @@ class PlaybackTargets(
         tv.choose(deviceId)
     }
 
-    /** Before a Chromecast is picked, which would otherwise play beside the TV. */
-    fun leaveTv() {
+    /** [select] picks it. Ends the session of a TV first, which would otherwise play beside it. */
+    fun chooseChromecast(select: () -> Unit) {
+        leaveTv()
+        select()
+    }
+
+    private fun leaveTv() {
         if (chosenTv.value == null) return
         _chosenTv.value = null
         tv.stop()

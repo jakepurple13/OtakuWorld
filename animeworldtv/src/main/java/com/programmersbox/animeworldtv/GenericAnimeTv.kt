@@ -208,6 +208,8 @@ class GenericAnimeTv(
             positionMs = before.positionMs.takeIf { isReload && before.incognito },
             incognito = before.incognito,
             onError = before.onError,
+            requestId = before.requestId,
+            isNext = before.isNext || !isReload,
         )
         openPlayer(screen, navController)
         // The same episode from another server was counted already

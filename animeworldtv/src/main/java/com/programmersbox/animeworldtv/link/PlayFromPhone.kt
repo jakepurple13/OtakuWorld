@@ -11,11 +11,9 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LinkPlayRequest
-import com.programmersbox.anime.shared.link.MAX_LINK_TITLE
 import com.programmersbox.anime.shared.link.Play
 import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
-import com.programmersbox.anime.shared.link.asLinkTitle
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.titles.awaitSource
 import com.programmersbox.animeworldtv.titles.loadShow
@@ -42,6 +40,8 @@ import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.days
 import kotlin.time.Duration.Companion.seconds
+
+private const val MAX_TITLE = 200
 
 /** Longer than any real link or source name. One that was cut off would be another one. */
 private const val MAX_KEY = 8_192
@@ -93,6 +93,7 @@ class PlayFromPhone(
             subtitleOrigin = asked.subtitleOrigin,
             incognito = asked.incognito,
             onError = onError,
+            requestId = asked.id,
         )
         withContext(Dispatchers.Main) {
             remote.prepareToSwitch()
@@ -115,12 +116,12 @@ private fun LinkPlayRequest.checked(): LinkPlayRequest? {
     if (!url.isWebLink()) return null
     val usable = subtitles.withIndex().filter { (_, subtitle) -> subtitle.url.isWebLink() }
     return copy(
-        showTitle = showTitle.asLinkTitle(),
-        episodeName = episodeName.asLinkTitle(),
+        showTitle = showTitle.asTitle(),
+        episodeName = episodeName.asTitle(),
         posterUrl = posterUrl?.takeIf { it.isWebLink() },
         headers = headers.wellFormed(),
         subtitles = usable.map { (_, subtitle) ->
-            subtitle.copy(lang = subtitle.lang.asLinkTitle(), headers = subtitle.headers.wellFormed())
+            subtitle.copy(lang = subtitle.lang.asTitle(), headers = subtitle.headers.wellFormed())
         },
         selectedSubtitle = usable.indexOfFirst { it.index == selectedSubtitle }.takeIf { it >= 0 },
         // The player checks it against the length, once it knows that
@@ -129,6 +130,7 @@ private fun LinkPlayRequest.checked(): LinkPlayRequest? {
         itemUrl = itemUrl?.asKey(),
         episodeUrl = episodeUrl?.asKey(),
         source = source?.asKey(),
+        id = id?.asId(),
     )
 }
 
@@ -138,6 +140,9 @@ private fun String.isWebLink(): Boolean {
     return uri.scheme?.lowercase() in setOf("http", "https") && !uri.host.isNullOrEmpty()
 }
 
+private fun String.asTitle() = filterNot(Char::isISOControl).trim().take(MAX_TITLE)
+/** It is part of every state. */
+private fun String.asId() = takeIf { it.length <= 64 }
 private fun String.asKey() = takeIf { it.isNotBlank() && it.length <= MAX_KEY }
 
 /** Android's HTTP client throws for anything else, and a line break would start another header. */
@@ -206,7 +211,7 @@ class PhonePlayback(
         opening = scope.launch {
             playFromPhone.play(request, navController) { reason ->
                 // Only to the phone that sent it. The others may not know about it.
-                scope.launch { server.send(PlayFailed(reason?.take(MAX_LINK_TITLE) ?: "Playback failed"), phoneId) }
+                scope.launch { server.send(PlayFailed(reason?.take(MAX_TITLE) ?: "Playback failed", request.id?.asId()), phoneId) }
             }
         }
     }

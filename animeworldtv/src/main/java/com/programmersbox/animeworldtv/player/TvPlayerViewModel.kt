@@ -73,7 +73,7 @@ class TvPlayerViewModel(
     val nowPlaying: NowPlaying? = storageHolder.nowPlaying
 
     /** Set when a phone sent this episode, or one before it that this one follows. */
-    private val start: PlaybackStart? = storageHolder.start
+    val start: PlaybackStart? = storageHolder.start
     val showTitle: String? = storageHolder.showTitle
     val posterUrl: String? = storageHolder.posterUrl
     val episodeName: String = videoScreen.showName

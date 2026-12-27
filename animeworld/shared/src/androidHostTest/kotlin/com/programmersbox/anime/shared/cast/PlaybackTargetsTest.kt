@@ -224,15 +224,15 @@ class PlaybackTargetsTest {
 
     @Test
     fun picking_a_chromecast_ends_the_tv() {
-        targets.leaveTv()
-        assertEquals(emptyList(), calls)
+        targets.chooseChromecast { calls += "select" }
+        assertEquals(listOf("select"), calls)
         for (state in listOf(CastUiState(CastConnection.Connecting, "Living room"), onTv)) {
             targets.chooseTv("living-room")
             assertEquals("living-room", targets.chosenTv.value)
             tv.states.value = state
             calls.clear()
-            targets.leaveTv()
-            assertEquals(listOf("tv stop"), calls)
+            targets.chooseChromecast { calls += "select" }
+            assertEquals(listOf("tv stop", "select"), calls)
             assertEquals(null, targets.chosenTv.value)
             chromecast.states.value = onChromecast
             assertSame(onChromecast, targets.state.value)

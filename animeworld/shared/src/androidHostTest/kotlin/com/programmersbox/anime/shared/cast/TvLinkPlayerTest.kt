@@ -18,12 +18,17 @@ import com.programmersbox.anime.shared.link.PlayerState
 import com.programmersbox.anime.shared.link.TestPreferences
 import com.programmersbox.anime.shared.link.TestTv
 import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.videos.SharedVideoContent
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -155,6 +160,9 @@ class TvLinkPlayerTest {
         currentCue = "Hallo",
         canSetVolume = true,
     )
+    private fun LinkPlayerState.of(request: LinkPlayRequest) = copy(requestId = request.id)
+
+    /** An incognito title, or one that the TV doesn't know enough about yet. */
     private val untitled = playing.copy(showTitle = null, episodeName = null, posterUrl = null, currentCue = null)
 
     private suspend fun receive(tv: TestTv = this.tv): LinkMessage = tv.received.receive()
@@ -162,6 +170,8 @@ class TvLinkPlayerTest {
 
     private suspend fun cast(request: CastRequest, player: TvLinkPlayer = this.player): LinkPlayRequest {
         assertEquals(CastResult.Started, player.onMain { cast(request) })
+        // As if Android had delivered the start. Before that, nothing may stop the service.
+        CastSessionService.starting = 0
         return received()
     }
 
@@ -191,10 +201,12 @@ class TvLinkPlayerTest {
                 episodeUrl = stream.episodeUrl,
                 source = stream.source,
                 incognito = false,
+                id = assertNotNull(sent.id),
             ),
             sent,
         )
         assertNull(server.baseUrl)
+        assertTrue(cast(stream).id != sent.id)
     }
 
     @Test
@@ -224,7 +236,7 @@ class TvLinkPlayerTest {
         assertEquals("downloaded", sent.subtitleOrigin)
 
         // Nothing of it is there afterwards
-        phone.send(PlayerState(playing.copy(showTitle = null)))
+        phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing }
         phone.send(PlayerState(null))
         player.untilEnded()
@@ -354,8 +366,8 @@ class TvLinkPlayerTest {
     @Test
     fun a_lost_tv() = test {
         val phone = connect()
-        cast(stream)
-        phone.send(PlayerState(playing))
+        val sent = cast(stream)
+        phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing }
 
         tv.stop()
@@ -376,7 +388,7 @@ class TvLinkPlayerTest {
         tv.start()
         finder.tvs.value = listOf(tv.open)
         player.until { !it.isLost }
-        tv.phones.first { it.isNotEmpty() }.single().send(PlayerState(playing.copy(positionMs = 700_000, playing = false)))
+        tv.phones.first { it.isNotEmpty() }.single().send(PlayerState(playing.of(sent).copy(positionMs = 700_000, playing = false)))
         assertEquals("Hoshi", player.until { it.positionMs == 700_000L }.showTitle)
         assertEquals(listOf("Disconnected from TV"), errors.toList())
 
@@ -391,14 +403,14 @@ class TvLinkPlayerTest {
         val phone = connect()
         // Nothing plays there yet
         phone.send(PlayerState(null))
-        cast(stream)
-        phone.send(PlayerState(playing))
+        val sent = cast(stream)
+        phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing }
         phone.send(PlayerState(null))
         player.untilEnded()
         // It never comes back by itself
         phone.send(PlayerState(playing))
-        phone.send(PlayFailed("later"))
+        phone.send(PlayFailed("later", sent.id))
         untilError()
         assertEquals(CastConnection.Disconnected, player.state.value.connection)
         player.onMain { choose(tv.id) }
@@ -428,13 +440,11 @@ class TvLinkPlayerTest {
         val old = playing.copy(showTitle = "Lantern Road", episodeName = "Episode 9", positionMs = 500_000)
         phone.send(PlayerState(old))
         player.until { it.showTitle == "Lantern Road" }
-        cast(stream)
+        val sent = cast(stream)
         assertPrepares()
         // The old one plays on, and then is gone
         phone.send(PlayerState(old.copy(positionMs = 501_000)))
         phone.send(PlayerState(null))
-        // Its player is there, but the TV doesn't know yet whether it may say what it is
-        phone.send(PlayerState(LinkPlayerState(volume = 0.4f)))
         player.onMain {
             togglePlay()
             seekBy(15_000)
@@ -443,7 +453,11 @@ class TvLinkPlayerTest {
         }
         assertEquals(Control(LinkAction.SetVolume, volume = 0.3f), receive())
         assertPrepares()
-        phone.send(PlayerState(playing))
+        // The TV doesn't know yet whether it may say what it is
+        phone.send(PlayerState(LinkPlayerState(durationMs = 1_400_000, volume = 0.4f).of(sent)))
+        player.until { it.durationMs > 0 }
+        assertEquals("Hoshi" to "Episode 1", player.state.value.run { showTitle to episodeName })
+        phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing && it.showTitle == "Hoshi" }
         player.onMain { togglePlay() }
         assertEquals(Control(LinkAction.TogglePlay), receive())
@@ -489,7 +503,7 @@ class TvLinkPlayerTest {
             val phone = connect()
             val video = folder.newFile().apply { writeText("the video") }
             val sent = cast(request.copy(url = video.path, localFile = video))
-            phone.send(PlayerState(if (request === stream) playing else untitled))
+            phone.send(PlayerState((if (request === stream) playing else untitled).of(sent)))
             player.until { it.playing && it.showTitle == request.showTitle }
             assertNotNull(server.baseUrl)
             phone.send(PlayerState(playing.copy(episodeName = "Episode 2")))
@@ -506,18 +520,21 @@ class TvLinkPlayerTest {
     @Test
     fun incognito() = test {
         val phone = connect()
-        assertTrue(cast(secret).incognito)
-        phone.send(PlayerState(untitled))
+        val sent = cast(secret)
+        assertTrue(sent.incognito)
+        phone.send(PlayerState(untitled.of(sent)))
         val shown = player.until { it.playing }
         assertEquals("Secret show", shown.showTitle)
         assertEquals("Episode 1", shown.episodeName)
         assertEquals(secret.posterUrl, shown.posterUrl)
-        // Another one that has no title either, but another length
-        phone.send(PlayerState(untitled.copy(durationMs = 0, playing = false)))
-        player.until { !it.playing }
-        assertEquals("Secret show", player.state.value.showTitle)
-        phone.send(PlayerState(untitled.copy(durationMs = 1_500_000)))
-        assertNull(player.until { it.playing }.showTitle)
+        // The next one is of the same show, but the TV doesn't say which one
+        phone.send(PlayerState(untitled.of(sent).copy(isNext = true, volume = 0.6f)))
+        val next = player.until { it.volume == 0.6f }
+        assertEquals(listOf("Secret show", null, secret.posterUrl), listOf(next.showTitle, next.episodeName, next.posterUrl))
+        assertKept(phone, sent)
+        // Another one that has no title either, but wasn't sent from here
+        phone.send(PlayerState(untitled.copy(volume = 0.7f)))
+        assertNull(player.until { it.volume == 0.7f }.showTitle)
         assertLetGo()
 
         assertTrue(cast(stream.copy(source = "Secret source")).incognito)
@@ -528,32 +545,157 @@ class TvLinkPlayerTest {
     }
 
     @Test
+    fun a_download_of_an_incognito_source() = test {
+        connect()
+        val video = folder.newFile("Episode 1.mp4").apply { writeText("the video") }
+        val sidecar = DownloadSidecar(chapterUrl = "episode-url", chapterName = "Episode 1", itemUrl = "item-url", source = "Secret source")
+        DownloadSidecars.write(DownloadSidecars.videoFile(video), sidecar)
+        val request = downloadCastRequest(app, SharedVideoContent("Episode 1", video.path, 0, 0)) { null }
+        assertEquals(video, request.localFile)
+        val sent = cast(request)
+        assertEquals(listOf("item-url", "episode-url", "Secret source"), listOf(sent.itemUrl, sent.episodeUrl, sent.source))
+        assertTrue(sent.incognito)
+    }
+
+    @Test
     fun incognito_after_incognito() = test {
         val phone = connect()
         phone.send(PlayerState(untitled))
         player.until { it.playing }
-        cast(secret)
+        val sent = cast(secret)
         // Still the one before
-        phone.send(PlayerState(untitled.copy(positionMs = 33_000, volume = 0.1f)))
-        player.onMain { setVolume(0.2f) }
-        receive()
+        phone.send(PlayerState(untitled.copy(volume = 0.1f)))
+        player.until { it.volume == 0.1f }
         assertFalse(player.state.value.playing)
-        phone.send(PlayerState(untitled.copy(durationMs = 0, playing = false)))
-        phone.send(PlayerState(untitled.copy(durationMs = 1_300_000)))
+        phone.send(PlayerState(untitled.of(sent)))
         assertEquals("Secret show", player.until { it.playing }.showTitle)
     }
 
-    // The TV's own list says incognito. The video must go on.
+    // The TV's own list says incognito
     @Test
     fun a_tv_that_does_not_say_what_it_plays() = test {
-        val player = player(openingTime = 300.milliseconds)
-        val phone = connect(player)
+        val phone = connect()
         val video = folder.newFile("Episode 1.mp4").apply { writeText("the video") }
-        val sent = cast(stream.copy(url = video.path, localFile = video), player)
-        phone.send(PlayerState(untitled))
-        assertNull(player.until { it.playing }.showTitle)
+        val sent = cast(stream.copy(url = video.path, localFile = video))
+        phone.send(PlayerState(untitled.of(sent)))
+        assertEquals("Hoshi", player.until { it.playing }.showTitle)
         assertEquals("the video", get(sent.url))
-        assertKept(phone, player)
+        assertKept(phone, sent)
+    }
+
+    @Test
+    fun the_tv_goes_on_to_the_next_episode() = test {
+        val phone = connect()
+        val sent = cast(stream)
+        phone.send(PlayerState(playing.of(sent)))
+        player.until { it.playing }
+        phone.send(PlayerState(playing.of(sent).copy(episodeName = "Episode 2", durationMs = 900_000, isNext = true)))
+        assertEquals("Hoshi", player.until { it.episodeName == "Episode 2" }.showTitle)
+        assertKept(phone, sent)
+        assertNull(shadowOf(app).nextStoppedService)
+        // From a page of the TV, with the same names
+        phone.send(PlayerState(playing.copy(volume = 0.9f)))
+        player.until { it.volume == 0.9f }
+        assertLetGo()
+        assertNotNull(shadowOf(app).nextStoppedService)
+    }
+
+    /** Casts a new file, and waits until the TV plays it. */
+    private suspend fun playDownload(phone: LinkChannel): LinkPlayRequest {
+        val video = folder.newFile().apply { writeText("the video") }
+        val sent = cast(stream.copy(url = video.path, localFile = video))
+        phone.send(PlayerState(playing.of(sent)))
+        player.until { it.playing }
+        return sent
+    }
+
+    @Test
+    fun a_late_failure_of_the_episode_before() = test {
+        val phone = connect()
+        val first = playDownload(phone)
+        val video = folder.newFile().apply { writeText("the second video") }
+        val second = cast(stream.copy(episodeName = "Episode 2", url = video.path, localFile = video))
+        phone.send(PlayFailed("Source error", first.id))
+        phone.send(PlayFailed("from an older TV"))
+        phone.send(PlayerState(playing.of(second).copy(episodeName = "Episode 2")))
+        player.until { it.playing && it.episodeName == "Episode 2" }
+        assertEquals("the second video", get(second.url))
+        assertKept(phone, second)
+        assertEquals(emptyList(), errors.toList())
+    }
+
+    @Test
+    fun the_episode_before_goes_on_if_the_new_one_can_not_be_sent() = test {
+        val phone = connect()
+        val first = playDownload(phone)
+        assertIs<CastResult.Failed>(player.onMain { cast(stream.copy(url = "https://hoshi.example/" + "a".repeat(200_000))) })
+        assertEquals("the video", get(first.url))
+        assertKept(phone, first)
+        // Its failures are heard again
+        phone.send(PlayFailed("Source error", first.id))
+        untilError()
+    }
+
+    @Test
+    fun the_episode_before_goes_on_if_the_tv_refuses_the_new_one() = test {
+        val phone = connect()
+        val first = playDownload(phone)
+        val second = cast(stream.copy(episodeName = "Episode 2"))
+        phone.send(PlayFailed("The TV can't open this link", second.id))
+        assertEquals("Episode 1", player.until { it.playing }.episodeName)
+        assertEquals("the video", get(first.url))
+        assertKept(phone, first)
+        assertNull(shadowOf(app).nextStoppedService)
+    }
+
+    /** Lets a cast of a file wait, until this is called. */
+    private suspend fun castThatWaits(meanwhile: suspend () -> Unit): CastResult {
+        val isAsked = CompletableDeferred<Unit>()
+        val answer = CompletableDeferred<Boolean>()
+        isIncognito = {
+            isAsked.complete(Unit)
+            answer.await()
+        }
+        val video = folder.newFile()
+        val result = scope.async { player.onMain { cast(stream.copy(url = video.path, localFile = video)) } }
+        isAsked.await()
+        assertNotNull(server.baseUrl)
+        meanwhile()
+        answer.complete(false)
+        return result.await()
+    }
+
+    @Test
+    fun a_tv_that_is_lost_while_a_cast_is_prepared() = test {
+        connect()
+        val result = castThatWaits {
+            disconnect()
+            player.until { it.isLost }
+        }
+        assertIs<CastResult.Failed>(result)
+        assertNull(server.baseUrl)
+    }
+
+    @Test
+    fun stopped_while_a_cast_is_prepared() = test {
+        connect()
+        val result = castThatWaits { player.onMain { stop() } }
+        assertNull(result.errorMessage())
+        assertTrue(result != CastResult.Started)
+        assertNull(server.baseUrl)
+    }
+
+    @Test
+    fun the_volume_is_the_tvs_own() = test {
+        val phone = connect()
+        assertFalse(player.state.value.canSetVolume)
+        // Nothing plays there, so it still doesn't say
+        phone.send(PlayerState(null))
+        cast(stream)
+        assertFalse(player.state.value.canSetVolume)
+        phone.send(PlayerState(playing.copy(showTitle = "Lantern Road", volume = 0.4f)))
+        player.until { it.volume == 0.4f && it.canSetVolume }
+        assertPrepares()
     }
 
     @Test
@@ -562,13 +704,13 @@ class TvLinkPlayerTest {
         // The end of the page can come before the reason or after it
         for (isFirst in listOf(true, false)) {
             val phone = connect()
-            cast(stream)
-            phone.send(PlayerState(playing.copy(playing = false)))
+            val sent = cast(stream)
+            phone.send(PlayerState(playing.of(sent).copy(playing = false)))
             player.until { it.durationMs > 0 }
             errors.clear()
-            if (isFirst) phone.send(PlayFailed("Source error"))
+            if (isFirst) phone.send(PlayFailed("Source error", sent.id))
             phone.send(PlayerState(null))
-            if (!isFirst) phone.send(PlayFailed("Source error"))
+            if (!isFirst) phone.send(PlayFailed("Source error", sent.id))
             player.untilEnded()
             untilError()
             assertEquals(listOf(failed), errors.toList())
@@ -581,9 +723,9 @@ class TvLinkPlayerTest {
         val phone = connect()
         phone.send(PlayerState(playing.copy(showTitle = "Lantern Road")))
         player.until { it.playing }
-        cast(stream)
+        val sent = cast(stream)
         assertPrepares()
-        phone.send(PlayFailed("The TV can't open this link"))
+        phone.send(PlayFailed("The TV can't open this link", sent.id))
         // The one before goes on
         assertEquals("Lantern Road", player.until { it.playing }.showTitle)
         assertEquals(listOf("Couldn't play on TV: The TV can't open this link"), errors.toList())
@@ -595,11 +737,11 @@ class TvLinkPlayerTest {
     // region The session
 
     /** The connection stays without the app. */
-    private suspend fun assertKept(phone: LinkChannel, player: TvLinkPlayer = this.player) {
+    private suspend fun assertKept(phone: LinkChannel, sent: LinkPlayRequest, player: TvLinkPlayer = this.player) {
         val attempts = tv.attempts.value
         link.setForeground(false)
         repeat(5) { round ->
-            phone.send(PlayerState(untitled.copy(volume = round / 10f)))
+            phone.send(PlayerState(untitled.of(sent).copy(volume = round / 10f)))
             player.until { it.volume == round / 10f }
         }
         link.setForeground(true)
@@ -626,12 +768,12 @@ class TvLinkPlayerTest {
     fun it_is_kept_while_it_plays_for_this_phone() = test {
         val phone = connect()
         assertNull(shadowOf(app).nextStartedService)
-        cast(stream)
+        val sent = cast(stream)
         assertEquals("Living room", shadowOf(app).nextStartedService.getStringExtra("device"))
-        phone.send(PlayerState(playing))
+        phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing }
         link.setForeground(false)
-        phone.send(PlayerState(playing.copy(positionMs = 800_000)))
+        phone.send(PlayerState(playing.of(sent).copy(positionMs = 800_000)))
         player.until { it.positionMs >= 800_000 }
         phone.send(PlayerState(null))
         player.untilEnded()
@@ -657,8 +799,8 @@ class TvLinkPlayerTest {
     fun a_tv_that_is_gone_for_long() = test {
         val player = player(goneFor = 300.milliseconds)
         val phone = connect(player)
-        cast(stream, player)
-        phone.send(PlayerState(playing))
+        val sent = cast(stream, player)
+        phone.send(PlayerState(playing.of(sent)))
         player.until { it.playing }
         tv.stop()
         player.until { it.isLost }

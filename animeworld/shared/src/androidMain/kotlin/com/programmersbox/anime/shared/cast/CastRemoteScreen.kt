@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
@@ -202,8 +203,9 @@ fun CastRemoteScreen() {
                 .padding(horizontal = 16.dp)
                 .padding(bottom = 12.dp + navBottom),
         ) {
-            // A phone on its side has no room for all of it below the picture
-            if (maxHeight < SHORT_HEIGHT && maxWidth > maxHeight) {
+            val pictureHeight = maxWidth * 9 / 16
+            val spareHeight = (maxHeight - CONTROLS_HEIGHT).coerceAtLeast(0.dp)
+            if (pictureHeight > spareHeight && maxWidth >= TWO_COLUMNS_WIDTH) {
                 Row(horizontalArrangement = Arrangement.spacedBy(24.dp)) {
                     Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         NowPlayingArt(
@@ -223,8 +225,9 @@ fun CastRemoteScreen() {
                     NowPlayingArt(
                         state,
                         Modifier
-                            .fillMaxWidth()
-                            .aspectRatio(16f / 9f)
+                            .align(Alignment.CenterHorizontally)
+                            .height(minOf(pictureHeight, spareHeight))
+                            .aspectRatio(16f / 9f, matchHeightConstraintsFirst = true)
                             .graphicsLayer { alpha = fade },
                     )
                     titles()
@@ -519,8 +522,11 @@ private fun CastSubtitleStyleSheet(onDismiss: () -> Unit) {
     }
 }
 
-/** The least height for the remote in one column. */
-private val SHORT_HEIGHT = 480.dp
+/** What the remote needs below its picture. */
+private val CONTROLS_HEIGHT = 340.dp
+
+/** Of a window that is 640 dp wide, without the margins. */
+private val TWO_COLUMNS_WIDTH = 608.dp
 private const val CONNECT_GRACE_MS = 5_000L
 private const val SEEK_SETTLE_TIMEOUT_MS = 2_000L
 private const val SEEK_SETTLE_TOLERANCE_MS = 1_500L

@@ -10,7 +10,6 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.programmersbox.anime.shared.cast.CastConnection
 import com.programmersbox.anime.shared.cast.CastMiniBar
 import com.programmersbox.anime.shared.cast.CastRemoteRoute
 import com.programmersbox.anime.shared.cast.RemotePlayer
@@ -97,8 +96,7 @@ class MainActivity : BaseMainActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val isVolumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
         val state = castController.state.value
-        val canSetVolume = state.connection == CastConnection.Connected && state.canSetVolume && !state.isLost
-        if (!isVolumeKey || !canSetVolume) return super.dispatchKeyEvent(event)
+        if (!isVolumeKey || !state.takesVolumeKeys) return super.dispatchKeyEvent(event)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 val step = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) VOLUME_STEP else -VOLUME_STEP

@@ -13,7 +13,6 @@ import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.UNKNOWN_PHONE
-import com.programmersbox.anime.shared.link.asLinkTitle
 import com.programmersbox.anime.shared.link.explain
 import com.programmersbox.anime.shared.link.tv
 import com.programmersbox.kmpmodels.KmpSubtitle
@@ -37,7 +36,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlin.math.abs
+import java.util.UUID
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
@@ -46,8 +45,6 @@ import kotlin.time.TimeSource
 
 private val MOVE_EVERY = 500.milliseconds
 
-/** The length of one video can still change a little while it loads. */
-private const val SAME_LENGTH_MS = 2_000L
 internal const val DISCONNECTED_FROM_TV = "Disconnected from TV"
 private const val NOT_CONNECTED = "The TV isn't connected"
 private const val NOT_PLAYED = "Couldn't play on TV"
@@ -72,11 +69,14 @@ class TvLinkPlayer(
     private val goneFor: Duration = 10.minutes,
 ) : TvTarget {
 
-    /** An episode from this phone. [before] is what the TV played until then. */
-    private class Sent(val request: CastRequest, val incognito: Boolean, val before: LinkPlayerState?) {
+    /** An episode from this phone. [before] is the one that goes on if the TV doesn't open this one. */
+    private class Sent(val request: CastRequest, var before: Sent?) {
+        /** The TV repeats it for as long as it plays this, or what follows it. */
+        val id = UUID.randomUUID().toString()
+
         /** Until the TV shows it, or had its time to. */
         var isOpening = true
-        var durationMs = 0L
+        var limit: Job? = null
     }
 
     /** From choosing a TV until it stops or the user leaves it. It goes on while the TV can't be reached. */
@@ -89,8 +89,11 @@ class TvLinkPlayer(
         var hasPlayed = false
         var sent: Sent? = null
 
-        /** Ends the wait for the TV, or for the episode. */
+        /** Ends the wait for the TV. */
         var limit: Job? = null
+
+        /** The user is done with it. */
+        var isLeft = false
     }
 
     /** What the TV said last over [connection]. */
@@ -98,6 +101,9 @@ class TvLinkPlayer(
 
     private var session: Session? = null
     private var told: Told? = null
+
+    /** Only its failures count. It can fail after the session: the end of the page can come first. */
+    private var lastSent: Sent? = null
 
     private val _state = MutableStateFlow(CastUiState(CastConnection.Disconnected))
     override val state: StateFlow<CastUiState> = _state.asStateFlow()
@@ -149,11 +155,13 @@ class TvLinkPlayer(
     // region The session
 
     override fun choose(deviceId: String) {
+        session?.isLeft = true
         session?.let(::release)
         val name = link.knownTvs.value.find { it.deviceId == deviceId }?.name ?: "the TV"
         val chosen = Session(deviceId)
         session = chosen
-        _state.value = CastUiState(CastConnection.Connecting, name)
+        // Until the TV has said something, the volume isn't known
+        _state.value = CastUiState(CastConnection.Connecting, name, canSetVolume = false, canStyleSubtitles = false)
         chosen.limit = scope.launch {
             delay(patience)
             end("Couldn't connect to $name")
@@ -197,6 +205,7 @@ class TvLinkPlayer(
 
     override fun stop() {
         control(LinkAction.Stop, evenWhileOpening = true)
+        session?.isLeft = true
         end()
     }
 
@@ -209,14 +218,15 @@ class TvLinkPlayer(
     /** The TV may play on, but not for this phone. */
     private fun release(ended: Session) {
         session = null
+        ended.limit?.cancel()
         letGo(ended)
         link.choose(null)
     }
 
     /** Nothing on the TV is from this phone anymore. */
     private fun letGo(session: Session) {
+        session.sent?.limit?.cancel()
         session.sent = null
-        session.limit?.cancel()
         server.stop()
         CastSessionService.stop(context, this)
         link.keep(false)
@@ -236,12 +246,11 @@ class TvLinkPlayer(
                 if (session.connection !== connection) follow(connection) else show(session, message.state)
             }
 
-            // Also when the session is over: the end of the page can come first
             is PlayFailed -> {
+                val failed = lastSent?.takeIf { it.id == message.requestId } ?: return
                 _playbackErrors.tryEmit("$NOT_PLAYED: ${message.message}")
-                val session = session ?: return
-                if (session.sent?.isOpening != true) return
-                letGo(session)
+                val session = session?.takeIf { it.sent === failed && failed.isOpening } ?: return
+                failed.isOpening = false
                 showWhatIsTold(session)
             }
 
@@ -260,23 +269,27 @@ class TvLinkPlayer(
             return
         }
         if (sent != null) {
-            if (sent.isOpening) {
-                if (!sent.isShownBy(tv)) return
+            if (sent.id == tv.requestId) {
                 sent.isOpening = false
-                session.limit?.cancel()
-            } else if (sent.isReplacedBy(tv)) letGo(session)
-            if (tv.durationMs > 0) sent.durationMs = tv.durationMs
+                sent.limit?.cancel()
+                sent.before = null
+            } else if (sent.isOpening) {
+                // It is still the one before
+                _state.update { it.copy(volume = tv.volume, canSetVolume = tv.canSetVolume) }
+                return
+            } else goBack(session, sent.before?.takeIf { it.id == tv.requestId })
         }
         session.hasPlayed = true
-        // The TV keeps the names of an incognito title to itself
-        val own = session.sent?.takeIf { it.incognito }?.request
+        // The TV keeps the names of an incognito title to itself, also from the phone that sent it. What it goes on to is of
+        // the same show, but which episode it is stays unknown.
+        val own = session.sent?.request
         startPosition(tv.positionMs)
         _state.value = CastUiState(
             connection = CastConnection.Connected,
             deviceName = state.value.deviceName,
-            showTitle = if (own != null) own.showTitle.ifBlank { null } else tv.showTitle,
-            episodeName = if (own != null) own.episodeName else tv.episodeName,
-            posterUrl = if (own != null) own.posterUrl else tv.posterUrl,
+            showTitle = tv.showTitle ?: own?.showTitle?.ifBlank { null },
+            episodeName = tv.episodeName ?: own?.episodeName?.takeUnless { tv.isNext },
+            posterUrl = tv.posterUrl ?: own?.posterUrl,
             positionMs = tv.positionMs,
             durationMs = tv.durationMs,
             playing = tv.playing,
@@ -289,22 +302,14 @@ class TvLinkPlayer(
         )
     }
 
-    private val LinkPlayerState.hasNames get() = showTitle != null || episodeName != null
-
-    private fun Sent.hasNamesOf(tv: LinkPlayerState) =
-        request.showTitle.asLinkTitle() == tv.showTitle.orEmpty() && request.episodeName.asLinkTitle() == tv.episodeName.orEmpty()
-
-    /** Whether the TV has opened it. Before that it goes on with [Sent.before]. */
-    private fun Sent.isShownBy(tv: LinkPlayerState) = when {
-        !incognito -> hasNamesOf(tv)
-        tv.hasNames -> false
-        else -> before == null || before.hasNames || before.durationMs != tv.durationMs
+    /** From the episode sent last to the one before it, if that is there. */
+    private fun goBack(session: Session, before: Sent?) {
+        if (before == null) return letGo(session)
+        session.sent?.limit?.cancel()
+        session.sent = before
+        before.isOpening = false
+        lastSent = before
     }
-
-    /** Only if it is certain: a download would stop on the TV. */
-    private fun Sent.isReplacedBy(tv: LinkPlayerState) =
-        if (tv.hasNames) incognito || !hasNamesOf(tv)
-        else durationMs > 0 && (tv.playing || tv.durationMs > 0) && abs(tv.durationMs - durationMs) > SAME_LENGTH_MS
 
     // endregion
 
@@ -325,8 +330,15 @@ class TvLinkPlayer(
             }.awaitAll()
         }.withIndex().filter { it.value != null }
         val isSecret = isSecret(request)
-        if (this.session !== session || !isConnected) return CastResult.Failed(NOT_CONNECTED)
+        if (this.session !== session || !isConnected) {
+            // Nothing else needs it
+            if (this.session === session && session.sent == null) server.stop()
+            return notSent(session)
+        }
 
+        val before = session.sent
+        // One that is still opening gives way at once, and what plays is the one before it
+        val sent = Sent(request, if (before?.isOpening == true) before.before else before)
         val play = LinkPlayRequest(
             showTitle = request.showTitle,
             episodeName = request.episodeName,
@@ -343,11 +355,12 @@ class TvLinkPlayer(
             episodeUrl = request.episodeUrl,
             source = request.source,
             incognito = isSecret,
+            id = sent.id,
         )
         val shownBefore = state.value
-        val sent = Sent(request, isSecret, told?.takeIf { it.connection === session.connection }?.state)
-        session.limit?.cancel()
         session.sent = sent
+        val lastSentBefore = lastSent
+        lastSent = sent
         startPosition(request.startPositionMs)
         _state.update {
             CastUiState(
@@ -368,19 +381,25 @@ class TvLinkPlayer(
         } catch (_: IllegalArgumentException) {
             "The link is too long"
         }
-        if (this.session !== session) return CastResult.Failed(NOT_CONNECTED)
+        if (this.session !== session) return notSent(session)
+        // While it was sent, something newer can have taken its place
+        if (session.sent !== sent) return if (problem == null) CastResult.Started else CastResult.Failed(problem)
         if (problem != null) {
-            letGo(session)
+            lastSent = lastSentBefore
+            session.sent = before
+            if (before == null) letGo(session)
             _state.update { shownBefore.copy(isLost = it.isLost) }
             showWhatIsTold(session)
             return CastResult.Failed(problem)
         }
+        before?.limit?.cancel()
         session.hasPlayed = true
         CastSessionService.start(context, state.value.deviceName.orEmpty(), this)
         // The TV may have answered already
-        if (session.sent === sent && sent.isOpening) session.limit = scope.launch {
+        if (sent.isOpening) sent.limit = scope.launch {
             delay(openingTime)
             sent.isOpening = false
+            if (session.sent !== sent) return@launch
             // Otherwise it says what it plays when it is back
             if (!isConnected) return@launch
             val tv = told?.takeIf { it.connection === session.connection }?.state
@@ -388,6 +407,9 @@ class TvLinkPlayer(
         }
         return CastResult.Started
     }
+
+    /** For a cast whose [session] is gone, or lost. */
+    private fun notSent(session: Session) = if (session.isLeft) CastResult.Cancelled else CastResult.Failed(NOT_CONNECTED)
 
     private fun KmpSubtitle.isOnline() = url.startsWith("http://", ignoreCase = true) || url.startsWith("https://", ignoreCase = true)
 

@@ -36,6 +36,10 @@ class PlaybackStart(
     val incognito: Boolean = false,
     /** Gets the reason when it can't be played. */
     val onError: (String?) -> Unit = {},
+    /** What the other device calls its request. */
+    val requestId: String? = null,
+    /** Another episode than the one that was sent, which the player went on to. */
+    val isNext: Boolean = false,
 ) {
     companion object {
         const val NO_SUBTITLE = -1

@@ -612,6 +612,57 @@ class PlayFromPhoneTest {
     }
 
     @Test
+    fun what_follows_still_belongs_to_the_request() {
+        start()
+        play(request = request().copy(id = "from-pixel"))
+        compose.runUntil { galaxy.states.last()?.episodeName == "Part 1" }
+        compose.press(Key.MediaNext)
+        waitForPlayer("https://cdn.example/Part 2.mp4")
+        compose.runUntil { pixel.states.last()?.episodeName == "Part 2" }
+
+        // Never a moment without a player, which would end the phone's session
+        val told = pixel.states.dropWhile { it == null }
+        assertEquals(setOf("from-pixel"), told.map { it?.requestId }.toSet())
+        told.filter { it?.episodeName != null }.forEach { assertEquals(it!!.episodeName == "Part 2", it.isNext) }
+        compose.runOnUiThread { players.last().fail("no route to host") }
+        compose.runUntil { pixel.received.any { it is PlayFailed } }
+        assertEquals("from-pixel", pixel.received.filterIsInstance<PlayFailed>().single().requestId)
+    }
+
+    @Test
+    fun another_server_is_the_same_episode() {
+        start()
+        play(request = request().copy(id = "from-pixel"))
+        val show = showOf("Lantern Road")
+        scope.launch(Dispatchers.IO) { tv.chapterOnClick(show.chapters.last(), show.chapters, show, actions, null) }
+        waitForPlayer("https://cdn.example/Part 1.mp4")
+        compose.runUntil { pixel.states.last()?.let { it.episodeName == "Part 1" && it.requestId == "from-pixel" && !it.isNext } == true }
+        assertEquals(2, viewModels.size)
+    }
+
+    @Test
+    fun an_episode_from_a_page_belongs_to_nobody() {
+        start()
+        play(request = request().copy(id = "from-pixel"))
+        leavePlayer()
+        compose.runUntil { pixel.states.last() == null }
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        waitForPlayer("https://cdn.example/Part 1.mp4")
+        compose.runUntil { pixel.states.last()?.episodeName == "Part 1" }
+        assertNull(pixel.states.last()!!.requestId)
+    }
+
+    // It is sent back in every state
+    @Test
+    fun an_endless_id_is_dropped() {
+        start()
+        play(request = request().copy(id = "a".repeat(100_000)))
+        compose.runUntil { pixel.states.last()?.episodeName == "Part 1" }
+        assertNull(pixel.states.last()!!.requestId)
+    }
+
+    @Test
     fun every_control_works() {
         start()
         compose.runUntil { pixel.states.isNotEmpty() && galaxy.states.isNotEmpty() }

@@ -9,6 +9,7 @@ import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -26,6 +27,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @RunWith(RobolectricTestRunner::class)
@@ -130,6 +132,57 @@ class CastRemoteScreenTest {
         compose.onNodeWithContentDescription("Pause").assertIsDisplayed().performClick()
         compose.onNodeWithText("Stop casting").assertIsDisplayed().performClick()
         assertTrue(rule.tv.calls.containsAll(listOf("togglePlay", "stop")))
+    }
+
+    private fun assertAllUsable() {
+        val transport = listOf("Pause", "Back 15 seconds", "Back 10 seconds", "Skip 85 seconds", "Forward 15 seconds")
+        transport.forEach {
+            val bounds = compose.onNodeWithContentDescription(it).assertIsDisplayed().getUnclippedBoundsInRoot()
+            assertTrue(bounds.right - bounds.left >= 40.dp && bounds.bottom - bounds.top >= 40.dp, "$it: $bounds")
+        }
+        // They don't lie over each other
+        val bounds = transport.map { compose.onNodeWithContentDescription(it).getUnclippedBoundsInRoot() }.sortedBy { it.left }
+        bounds.zipWithNext { one, next -> assertTrue(one.right <= next.left, "$bounds") }
+        compose.onNodeWithText("Stop casting").assertIsDisplayed()
+        assertEquals(2, usableSliders())
+        compose.onAllNodes(sliders).let { all -> repeat(2) { all[it].assertIsDisplayed() } }
+    }
+
+    private fun isBesideThePicture() = with(compose) {
+        onNodeWithContentDescription("Pause").getUnclippedBoundsInRoot().left > onNodeWithText("Stop casting").getUnclippedBoundsInRoot().right
+    }
+
+    @Test
+    @Config(qualifiers = "w1280dp-h800dp-land")
+    fun a_tablet_in_landscape() {
+        show()
+        assertAllUsable()
+        assertTrue(isBesideThePicture())
+    }
+
+    @Test
+    @Config(qualifiers = "w800dp-h1280dp-port")
+    fun a_tablet_in_portrait() {
+        show()
+        assertAllUsable()
+        assertFalse(isBesideThePicture())
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-land")
+    fun a_small_phone_in_landscape() {
+        show()
+        assertAllUsable()
+        assertTrue(isBesideThePicture())
+    }
+
+    // Two columns would be too narrow for the buttons
+    @Test
+    @Config(qualifiers = "w500dp-h470dp")
+    fun a_window_that_is_nearly_square() {
+        show()
+        assertAllUsable()
+        assertFalse(isBesideThePicture())
     }
 
     @Test

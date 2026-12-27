@@ -26,6 +26,7 @@ class LinkMessagesTest {
         episodeUrl = "https://example.com/frieren/1",
         source = "ExampleSource",
         incognito = true,
+        id = "request-1",
     )
 
     private val offer = SetupOffer(
@@ -74,9 +75,11 @@ class LinkMessagesTest {
                 volume = 0.3f,
                 currentCue = "こんにちは",
                 canSetVolume = true,
+                requestId = "request-1",
+                isNext = true,
             )
         ),
-        PlayFailed("Couldn't play https://cdn.example/master.m3u8"),
+        PlayFailed("Couldn't play https://cdn.example/master.m3u8", "request-1"),
         Typing(null),
         Typing(TypingField(4, "Password", "hidden-text", isPassword = true)),
         SetupProgress(emptyList()),

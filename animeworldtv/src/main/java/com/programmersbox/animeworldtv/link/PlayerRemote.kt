@@ -191,6 +191,8 @@ class PlayerRemote(context: Context) {
             currentCue = player?.takeUnless { isPrivate }?.currentCues?.cues?.mapNotNull { it.text }
                 ?.joinToString("\n")?.take(MAX_CUE)?.ifBlank { null },
             canSetVolume = !audio.isVolumeFixed,
+            requestId = start?.requestId,
+            isNext = start?.isNext == true,
         )
     }
 }

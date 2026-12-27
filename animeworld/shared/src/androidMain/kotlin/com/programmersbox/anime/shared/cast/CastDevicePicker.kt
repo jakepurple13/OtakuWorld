@@ -140,10 +140,7 @@ fun CastDevicePickerSheet(onDismiss: () -> Unit, onConnected: () -> Unit) {
                             connectingTv = chosenTv.takeIf { isConnecting },
                             connectingRoute = state.deviceName.takeIf { isConnecting && chosenTv == null },
                             onTv = { controller.chooseTv(it.deviceId) },
-                            onRoute = { route ->
-                                controller.leaveTv()
-                                router.selectRoute(route)
-                            },
+                            onRoute = { route -> controller.chooseChromecast { router.selectRoute(route) } },
                         )
                         AnimatedVisibility(routes.isEmpty() && tvs.isEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {

@@ -69,12 +69,14 @@ sealed interface CastResult {
     data object Started : CastResult
     data object Unsupported : CastResult
     data object NoWifi : CastResult
+    /** The user stopped it, and needs no message. */
+    data object Cancelled : CastResult
     data class Failed(val message: String) : CastResult
 }
 
-/** Toast text for a result that did not start casting; null for [CastResult.Started]. */
+/** Toast text for a result that did not start casting; null for one that did, or that the user stopped. */
 fun CastResult.errorMessage(): String? = when (this) {
-    CastResult.Started -> null
+    CastResult.Started, CastResult.Cancelled -> null
     CastResult.Unsupported -> "This episode can't be cast"
     CastResult.NoWifi -> "Connect to the same Wi-Fi as your TV"
     is CastResult.Failed -> "Couldn't cast: $message"

@@ -89,6 +89,8 @@ kotlin {
                 implementation(androidLibs.workTesting)
                 implementation(project.dependencies.platform(androidLibs.composePlatform))
                 implementation(androidLibs.uiTestJunit4)
+                // For a FavoritesRepository
+                implementation(projects.favoritesdatabase.supabaseIntegration)
             }
         }
 
