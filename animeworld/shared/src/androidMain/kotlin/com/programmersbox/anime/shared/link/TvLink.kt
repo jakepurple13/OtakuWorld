@@ -105,6 +105,9 @@ class TvLink(
     private var keepOn = false
 
     private val found = MutableStateFlow(emptyList<OpenTv>())
+
+    /** What the search before this one found, until this one had time to find it too. */
+    private val foundBefore = MutableStateFlow(emptyList<OpenTv>())
     private val searches = MutableStateFlow(0)
     private val refused = MutableStateFlow(emptySet<String>())
 
@@ -134,8 +137,10 @@ class TvLink(
                 } catch (e: Exception) {
                     // Such as a key store that doesn't work. The next run tries again.
                     Log.w(TAG, "The linked TVs can't be read", e)
+                } finally {
+                    // Also if the next run follows at once: it has to start from here
+                    _status.value = LinkStatus.Off
                 }
-                _status.value = LinkStatus.Off
             }
         }
     }
@@ -220,9 +225,9 @@ class TvLink(
         val linked = tvs.tvs.stateIn(this)
         launch { search(linked) }
         launch {
-            combine(linked, found, _status) { tvs, found, status ->
+            combine(linked, found, foundBefore, _status) { tvs, found, before, status ->
                 val connected = (status as? LinkStatus.Connected)?.tv?.deviceId
-                tvs.filter { tv -> tv.deviceId == connected || found.any { it.deviceId == tv.deviceId } }
+                tvs.filter { tv -> tv.deviceId == connected || (found + before).any { it.deviceId == tv.deviceId } }
             }.collect { _openTvs.value = it }
         }
         launch {
@@ -237,18 +242,33 @@ class TvLink(
         try {
             var next = first
             var tries = 0
+            // The entries of one TV that didn't lead to it, with what they answered
+            val failed = mutableMapOf<OpenTv, LinkRefusal?>()
             while (true) {
-                val at = next ?: nextTv(linked)
+                val at = next ?: nextTv(linked).also { failed.clear() }
                 next = null
                 val tv = linked.value.find { it.deviceId == at.deviceId } ?: continue
-                if (connect(tv, at, linked)) tries = 0
+                val answer = connect(tv, at, linked)
+                var refusal: LinkRefusal? = null
+                if (answer is Answer.Welcomed) tries = 0 else {
+                    failed[at] = (answer as? Answer.Refused)?.why
+                    // Beside the TV there can be an old entry of it, or one of somebody else
+                    next = found.value.findLast { it.deviceId == tv.deviceId && it !in failed }
+                    if (next != null) continue
+                    if (null !in failed.values) refusal = failed[at]
+                }
+                if (refusal != null) {
+                    // Nobody can vouch for a refusal, so the TV stays linked
+                    refused.update { it + tv.deviceId }
+                    show(LinkStatus.Refused(tv, refusal), linked)
+                } else show(LinkStatus.Lost(tv), linked)
                 // The TV may have a new address
-                found.value = emptyList()
                 searches.update { it + 1 }
-                if (tv.deviceId !in refused.value) delay(retryAfter[tries++.coerceAtMost(retryAfter.lastIndex)])
+                if (refusal == null) delay(retryAfter[tries++.coerceAtMost(retryAfter.lastIndex)])
             }
         } finally {
             found.value = emptyList()
+            foundBefore.value = emptyList()
             _openTvs.value = emptyList()
         }
     }
@@ -258,12 +278,19 @@ class TvLink(
             val wantsOne = status !is LinkStatus.Connected && tvs.any { it.deviceId !in refused }
             search.takeIf { tvs.isNotEmpty() && (wantsOne || lookers > 0) }
         }.distinctUntilChanged().collectLatest { search ->
+            foundBefore.update { before -> if (search == null) emptyList() else (before + found.value).distinct() }
             found.value = emptyList()
-            while (search != null) {
-                finder.open.collect { tvs -> found.value = tvs.filter { localAddress(it.address) != null } }
-                // It isn't possible now, for example without the permission
-                found.value = emptyList()
-                delay(SEARCH_AGAIN)
+            if (search != null) coroutineScope {
+                launch {
+                    delay(HEAD_START)
+                    foundBefore.value = emptyList()
+                }
+                while (true) {
+                    finder.open.collect { tvs -> found.value = tvs.filter { localAddress(it.address) != null } }
+                    // It isn't possible now, for example without the permission
+                    found.value = emptyList()
+                    delay(SEARCH_AGAIN)
+                }
             }
         }
     }
@@ -278,19 +305,20 @@ class TvLink(
         return choices.first { tvs -> tvs.any { it != null } }.firstNotNullOf { it }
     }
 
-    /** Returns when the connection has ended. False if there never was one. */
-    private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Boolean {
-        _status.value = LinkStatus.Connecting(tv)
+    /** Says [status] of a TV, unless that was removed in the meantime. */
+    private fun show(status: LinkStatus, linked: StateFlow<List<LinkedTv>>) {
+        fun isLinked() = linked.value.any { it.deviceId == status.tv?.deviceId }
+        if (isLinked()) _status.value = status
+        // Again, because it can be removed right now
+        if (!isLinked()) _status.value = LinkStatus.Off
+    }
+
+    /** Returns when the connection has ended, or with the reason why there was none. */
+    private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Answer {
+        show(LinkStatus.Connecting(tv), linked)
         return dial(at.address, at.port, pairing = false, loginKey(tv.secret, tv.token), Login(tv.token)) { answer ->
-            if (answer is Answer.Refused) {
-                // Nobody can vouch for a refusal, so the TV stays linked
-                refused.update { it + tv.deviceId }
-                _status.value = LinkStatus.Refused(tv, answer.why)
-                return@dial false
-            }
             if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), answer.channel, linked)
-            _status.value = if (linked.value.any { it.deviceId == tv.deviceId }) LinkStatus.Lost(tv) else LinkStatus.Off
-            answer is Answer.Welcomed
+            answer
         }
     }
 
@@ -302,7 +330,14 @@ class TvLink(
         try {
             this@TvLink.channel = channel
             _status.value = LinkStatus.Connected(tv)
-            tvs.used(tv, tv.name)
+            try {
+                tvs.used(tv, tv.name)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Only the order and the name are lost
+                Log.w(TAG, "The TV can't be saved", e)
+            }
             channel.incoming.collect { if (it !is Welcome) _messages.emit(it) }
         } finally {
             this@TvLink.channel = null
@@ -377,6 +412,8 @@ class TvLink(
     }
 
     private fun newClient() = HttpClient(CIO) {
+        // A redirect could lead out of the local network
+        followRedirects = false
         engine { endpoint { connectTimeout = patience.inWholeMilliseconds } }
         install(WebSockets) {
             pingIntervalMillis = PING_EVERY.inWholeMilliseconds

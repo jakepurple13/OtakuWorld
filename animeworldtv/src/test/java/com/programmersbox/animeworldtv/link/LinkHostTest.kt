@@ -43,7 +43,7 @@ class LinkHostTest {
     private var isAllowed = true
 
     private val announced = CopyOnWriteArrayList<Triple<String, String, Int>>()
-    private val host = LinkHost(context, server, { isAllowed }, { it.interfaceName }) { name, id, port ->
+    private val host = LinkHost(context, server, { isAllowed }, { it.interfaceName }) { name, id, _, port ->
         val entry = Triple(name, id, port)
         announced += entry
         AutoCloseable { announced -= entry }
@@ -184,13 +184,13 @@ class LinkHostTest {
     }
 
     @Test
-    fun the_announcement_says_the_name_and_the_id() {
-        val info = linkServiceInfo("Living room", "the-id", 4711)
+    fun the_announcement_says_the_name_the_id_and_the_address() {
+        val info = linkServiceInfo("Living room", "the-id", "192.168.1.20", 4711)
         assertEquals("Living room", info.serviceName)
         assertEquals("_animeworld._tcp", info.serviceType)
         assertEquals(4711, info.port)
-        assertEquals(mapOf("id" to "the-id"), info.attributes.mapValues { it.value.decodeToString() })
+        assertEquals(mapOf("id" to "the-id", "ip" to "192.168.1.20"), info.attributes.mapValues { it.value.decodeToString() })
         // DNS allows 63 bytes
-        assertEquals("é".repeat(31), linkServiceInfo("é".repeat(50), "the-id", 4711).serviceName)
+        assertEquals("é".repeat(31), linkServiceInfo("é".repeat(50), "the-id", "192.168.1.20", 4711).serviceName)
     }
 }

@@ -34,7 +34,7 @@ private const val MAX_SERVICE_NAME = 63
 
 /** Tells the local network that a TV is open. Closing the result ends that. */
 fun interface LinkAnnouncer {
-    fun announce(name: String, deviceId: String, port: Int): AutoCloseable
+    fun announce(name: String, deviceId: String, address: String, port: Int): AutoCloseable
 }
 
 /** Runs the [server] and its announcement while the app is in the foreground and has a network address. */
@@ -128,7 +128,7 @@ class LinkHost(
             server.stop()
             if (now == null) return
             server.start(now)
-            announcement = announcer.announce(tvName, server.tvId!!, server.port!!)
+            announcement = announcer.announce(tvName, server.tvId!!, now, server.port!!)
             _address.value = now
         } catch (e: Exception) {
             // The next change of the network, or coming back to the app, tries again
@@ -146,15 +146,17 @@ fun tvName(context: Context): String =
 private fun mayUseLocalNetwork(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
     context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
-internal fun linkServiceInfo(name: String, deviceId: String, port: Int) = NsdServiceInfo().apply {
+internal fun linkServiceInfo(name: String, deviceId: String, address: String, port: Int) = NsdServiceInfo().apply {
     serviceName = generateSequence(name) { it.dropLast(1) }.first { it.toByteArray().size <= MAX_SERVICE_NAME }
     serviceType = SERVICE_TYPE
     setPort(port)
     setAttribute("id", deviceId)
+    // Before Android 14 phones may only get to know the IPv6 address, where the server doesn't listen
+    setAttribute("ip", address)
 }
 
 private class NsdAnnouncer(private val context: Context) : LinkAnnouncer {
-    override fun announce(name: String, deviceId: String, port: Int): AutoCloseable {
+    override fun announce(name: String, deviceId: String, address: String, port: Int): AutoCloseable {
         val nsd = context.getSystemService(NsdManager::class.java)
         // Some TVs drop the questions of phones without it
         val lock = context.applicationContext.getSystemService(WifiManager::class.java)?.createMulticastLock(TAG)
@@ -166,7 +168,7 @@ private class NsdAnnouncer(private val context: Context) : LinkAnnouncer {
                 Log.w(TAG, "Phones can't find this TV: error $error")
             }
         }
-        nsd.registerService(linkServiceInfo(name, deviceId, port), NsdManager.PROTOCOL_DNS_SD, listener)
+        nsd.registerService(linkServiceInfo(name, deviceId, address, port), NsdManager.PROTOCOL_DNS_SD, listener)
         lock?.acquire()
         return AutoCloseable {
             try {

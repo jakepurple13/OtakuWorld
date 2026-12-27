@@ -1,6 +1,7 @@
 package com.programmersbox.anime.shared.link
 
 import android.app.Application
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
@@ -52,7 +53,8 @@ import kotlin.time.Duration.Companion.seconds
 @Config(application = Application::class, sdk = [34])
 class TvLinkTest {
 
-    private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
+    private val store = TestPreferences()
+    private val tvs = LinkedTvs { store }
     private val finder = FakeFinder()
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val servers = CopyOnWriteArrayList<TestTv>()
@@ -88,6 +90,9 @@ class TvLinkTest {
         var token: String? = "the-token-of-$id"
         var refusal: LinkRefusal? = null
         var version = LINK_VERSION
+
+        /** Before the TV says whether it knows the phone. */
+        var opening: suspend () -> Unit = {}
 
         /** What the TV does with the code; true lets the phone in. */
         var welcome: suspend (PairRequest) -> Welcome? = { if (it.code == "123456") Welcome(name, token) else null }
@@ -129,6 +134,7 @@ class TvLinkTest {
         private suspend fun serve(transport: OkTransport) {
             if (version != LINK_VERSION) return transport.send(byteArrayOf(version.toByte()) + ByteArray(32))
             val opened = openAsTv(transport) { _, pairing ->
+                opening()
                 refusal?.let(TvAnswer::Refuse) ?: TvAnswer.Accept(if (pairing) pairingKey(secret) else loginKey(secret, token!!))
             }
             val channel = (opened as? OpenResult.Open)?.channel ?: return
@@ -184,6 +190,10 @@ class TvLinkTest {
     }
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
+
+    /** An address where nobody listens. */
+    private fun dead(tv: TestTv) =
+        OpenTv(tv.id, tv.name, "127.0.0.1", ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort })
 
     private suspend inline fun <reified T : LinkStatus> until(link: TvLink = this.link): T = link.status.first { it is T } as T
 
@@ -274,6 +284,24 @@ class TvLinkTest {
         assertEquals(0, tv.attempts.value)
     }
 
+    // Otherwise whoever answers there could send the phone to any address
+    @Test
+    fun a_redirect_is_not_followed() = test {
+        val elsewhere = TestTv().start()
+        val fake = MockWebServer().apply {
+            dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest) =
+                    MockResponse.Builder().code(302).addHeader("Location", "http://127.0.0.1:${elsewhere.open.port}$LINK_PATH").build()
+            }
+            start(InetAddress.getByName("127.0.0.1"), 0)
+        }
+        fake.use {
+            assertTrue(link.pair(elsewhere.invite().copy(port = fake.port)).isFailure)
+            assertEquals(1, fake.requestCount)
+        }
+        assertEquals(0, elsewhere.attempts.value)
+    }
+
     // endregion
 
     // region Staying connected
@@ -328,6 +356,40 @@ class TvLinkTest {
     }
 
     @Test
+    fun leaving_and_coming_back_at_once_connects_again() = test {
+        val tv = TestTv().start()
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open)
+        link.setForeground(true)
+        until<LinkStatus.Connected>()
+        repeat(10) { round ->
+            link.setForeground(false)
+            if (round % 2 == 0) link.setForeground(true) else link.keep(true)
+            tv.attempts.first { it == round + 2 }
+            until<LinkStatus.Connected>()
+            // For the next round. The connection stays, because one of both is always on.
+            link.setForeground(true)
+            link.keep(false)
+        }
+    }
+
+    @Test
+    fun a_connection_does_not_need_the_store() = test {
+        val tv = TestTv().start()
+        tvs.add(tv.linked.copy(name = "Its old name"))
+        tvs.phoneId()
+        store.isFull = true
+        finder.tvs.value = listOf(tv.open)
+        link.setForeground(true)
+        val phone = tv.phones.first { it.isNotEmpty() }.single()
+        until<LinkStatus.Connected>()
+        val message = async(start = CoroutineStart.UNDISPATCHED) { link.messages.first() }
+        phone.send(PlayFailed("no"))
+        assertEquals(PlayFailed("no"), message.await())
+        assertEquals(1, tv.attempts.value)
+    }
+
+    @Test
     fun messages_arrive() = test {
         val tv = TestTv().start()
         tvs.add(tv.linked)
@@ -362,9 +424,8 @@ class TvLinkTest {
     @Test
     fun keeps_trying_an_address_that_is_dead() = test {
         val tv = TestTv().start()
-        val dead = ServerSocket(0, 1, InetAddress.getByName("127.0.0.1")).use { it.localPort }
         tvs.add(tv.linked)
-        finder.tvs.value = listOf(OpenTv(tv.id, tv.name, "127.0.0.1", dead))
+        finder.tvs.value = listOf(dead(tv))
         link.setForeground(true)
         until<LinkStatus.Lost>()
         // Each try is with a new search
@@ -399,6 +460,75 @@ class TvLinkTest {
         tv.refusal = null
         assertTrue(link.pair(tv.invite()).isSuccess)
         until<LinkStatus.Connected>()
+    }
+
+    // An old announcement, and somebody who claims to be the TV
+    @Test
+    fun other_entries_do_not_hide_the_real_tv() = test {
+        val tv = TestTv().start()
+        val fake = TestTv().start()
+        fake.refusal = LinkRefusal.NotPaired
+        tvs.add(tv.linked)
+        listOf(
+            listOf(tv.open, dead(tv), fake.open),
+            listOf(tv.open, fake.open, dead(tv)),
+            listOf(fake.open, tv.open, fake.open),
+        ).forEach { entries ->
+            finder.tvs.value = entries
+            link.setForeground(true)
+            until<LinkStatus.Connected>()
+            link.setForeground(false)
+            until<LinkStatus.Off>()
+        }
+        assertEquals(3, tv.attempts.value)
+    }
+
+    @Test
+    fun a_refusal_does_not_end_the_search_while_an_entry_is_silent() = test {
+        val tv = TestTv().start()
+        val fake = TestTv().start()
+        fake.refusal = LinkRefusal.NotPaired
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(fake.open, dead(tv))
+        link.setForeground(true)
+        fake.attempts.first { it >= 2 }
+        finder.tvs.value = listOf(fake.open, tv.open)
+        until<LinkStatus.Connected>()
+        link.setForeground(false)
+        until<LinkStatus.Off>()
+        // Now all of them refuse
+        tv.refusal = LinkRefusal.NotPaired
+        link.setForeground(true)
+        until<LinkStatus.Refused>()
+        finder.searches.first { it == 0 }
+    }
+
+    @Test
+    fun a_tv_that_is_removed_while_it_refuses() = test {
+        val tv = TestTv().start()
+        val bedroom = TestTv("bedroom", "Bedroom").start()
+        val asked = CompletableDeferred<Unit>()
+        val removed = CompletableDeferred<Unit>()
+        tv.refusal = LinkRefusal.NotPaired
+        tv.opening = {
+            asked.complete(Unit)
+            removed.await()
+        }
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open)
+        link.setForeground(true)
+        asked.await()
+        tvs.remove(tv.id)
+        until<LinkStatus.Off>()
+
+        val seen = CopyOnWriteArrayList<LinkStatus>()
+        val watching = launch(Dispatchers.Unconfined) { link.status.collect(seen::add) }
+        removed.complete(Unit)
+        finder.tvs.value = listOf(bedroom.open)
+        tvs.add(bedroom.linked)
+        until<LinkStatus.Connected>()
+        watching.cancel()
+        assertEquals(emptyList(), seen.filter { it is LinkStatus.Refused || it is LinkStatus.Lost })
     }
 
     @Test
@@ -485,6 +615,22 @@ class TvLinkTest {
         finder.tvs.update { it + bedroom.open }
         assertEquals(listOf("living-room", "bedroom"), both.await().map { it.deviceId })
         finder.searches.first { it == 0 }
+    }
+
+    @Test
+    fun a_failed_try_does_not_hide_open_tvs() = test {
+        val bedroom = TestTv("bedroom", "Bedroom").start()
+        val livingRoom = TestTv().start()
+        tvs.add(bedroom.linked)
+        tvs.add(livingRoom.linked)
+        val seen = CopyOnWriteArrayList<Int>()
+        val watching = launch(Dispatchers.Unconfined) { link.openTvs.collect { seen += it.size } }
+        finder.tvs.value = listOf(bedroom.open, dead(livingRoom))
+        link.setForeground(true)
+        while (finder.started.get() < 10) finder.searches.first { it == 1 }
+        link.openTvs.first { it.size == 2 }
+        watching.cancel()
+        assertEquals(listOf(0, 2), seen)
     }
 
     // endregion
