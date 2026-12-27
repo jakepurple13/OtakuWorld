@@ -474,7 +474,7 @@ class TvRootTest {
     }
 
     @Test
-    fun the_search_chip_goes_back_to_a_search_that_is_open() {
+    fun browse_goes_back_to_an_open_search() {
         actions.homeScreenNavigate(TvDestination.Search.key)
         show()
         compose.press(Key.DirectionUp)

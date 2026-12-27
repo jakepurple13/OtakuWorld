@@ -1,6 +1,5 @@
 package com.programmersbox.animeworldtv.shell
 
-import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.navigation3.runtime.NavEntry
@@ -16,8 +15,7 @@ import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.SearchScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
-import com.programmersbox.animeworldtv.ui.TvMessage
-import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -68,11 +66,7 @@ internal fun missingPageEntry(key: NavKey): NavEntry<NavKey> = NavEntry(key) {
 internal fun GoBackMessage(title: String) {
     val navActions = LocalNavActions.current
     val memory = rememberTvFocusMemory()
-    TvMessage(
-        title = title,
-        text = null,
-        modifier = Modifier.padding(start = TvSizes.ContentStart),
-    ) {
+    TvPageMessage(title, text = null) {
         TvButton("Go back", onClick = { navActions.popBackStack() }, modifier = Modifier.focusMemory(memory, "back"))
     }
     RestoreFocus(memory, listOf("back"), "back")

@@ -352,6 +352,11 @@ fun TvMessage(title: String, text: String?, modifier: Modifier = Modifier, butto
     }
 }
 
+/** [TvMessage] in the middle of a page beside the menu. */
+@Composable
+fun TvPageMessage(title: String, text: String?, button: @Composable () -> Unit) =
+    TvMessage(title, text, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY), button)
+
 /** What buttons, chips and rows share: near-white with dark content while focused. */
 @Composable
 private fun FocusSurface(

@@ -86,6 +86,12 @@ fun tvBackAction(stackSize: Int, atHome: Boolean, menuOpen: Boolean): TvBackActi
     else -> TvBackAction.OpenMenu
 }
 
+/** Goes back to [key] if it is on the stack, or else opens it as a menu page, where Back goes home, unless [open] is given. */
+fun Navigation3Actions.goToMenuPage(key: NavKey, open: () -> Unit = { homeScreenNavigate(key) }) {
+    // Never adds it again, because a page may be on the stack only once
+    if (key in backStack) popBackStack(key, inclusive = false) else open()
+}
+
 @OptIn(ExperimentalMaterial3WindowSizeClassApi::class, KoinExperimentalAPI::class)
 @Composable
 fun TvRoot() {
@@ -139,13 +145,8 @@ internal fun TvShell(actions: Navigation3Actions, episodeLoader: EpisodeLoader, 
     }
 
     fun choose(destination: TvDestination) {
-        when (destination.key) {
-            // Not `page`: Compose sees every `::choose` as equal, so the menu keeps the first one with its first page
-            backStack.last() -> menu.returnToPage()
-            // Goes back to it instead of adding it again, because a page may be on the stack only once
-            in backStack -> actions.popBackStack(destination.key, inclusive = false)
-            else -> actions.homeScreenNavigate(destination.key)
-        }
+        // Not `page`: Compose sees every `::choose` as equal, so the menu keeps the first one with its first page
+        if (destination.key == backStack.last()) menu.returnToPage() else actions.goToMenuPage(destination.key)
     }
 
     // Only for home. NavDisplay handles Back whenever there is a page below, and a panel comes before both because it is

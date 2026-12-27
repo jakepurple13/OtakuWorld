@@ -68,7 +68,7 @@ import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCoverCard
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
-import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -288,7 +288,7 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                     // Reading what is saved takes no time, so nothing is announced for it
                     Body.Loading -> if (ui.rows != null) LoadingCards()
 
-                    Body.NoSources -> HomeMessage(
+                    Body.NoSources -> TvPageMessage(
                         title = "Nothing to watch yet",
                         text = "Extensions connect the app to sites. Add one and its titles fill this page.",
                     ) {
@@ -301,7 +301,7 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                         )
                     }
 
-                    Body.Failed, Body.Empty -> HomeMessage(
+                    Body.Failed, Body.Empty -> TvPageMessage(
                         title = ui.source?.displayName.orEmpty().let {
                             if (body == Body.Failed) "Couldn't load $it" else "$it has nothing here"
                         },
@@ -338,10 +338,6 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
         ResumeHost(ui.resuming, actions)
     }
 }
-
-@Composable
-private fun HomeMessage(title: String, text: String?, button: @Composable () -> Unit) =
-    TvMessage(title, text, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY), button)
 
 /** Every row in its place, with the one that has focus right under the Spotlight. */
 @OptIn(ExperimentalFoundationApi::class)

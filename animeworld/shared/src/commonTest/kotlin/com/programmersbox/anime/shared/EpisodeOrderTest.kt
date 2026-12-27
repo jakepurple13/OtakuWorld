@@ -57,6 +57,20 @@ class EpisodeOrderTest {
     }
 
     @Test
+    fun resumes_within_the_dubbed_or_the_subbed_episodes() {
+        // The order that a CloudStream show has
+        val eps = listOf("d0", "d1", "s0", "s1").map { url ->
+            KmpChapterModel(url, url, "", "", Source).apply { extras[CHAPTER_GROUP] = if (url[0] == 'd') "Dubbed" else "Subbed" }
+        }
+
+        // The dubbed ones are done, so they start over
+        assertEquals("d0", resumeTarget(eps, setOf("d0", "d1")) { 0 }!!.episode.url)
+        assertEquals("s1", resumeTarget(eps, setOf("d0", "s0")) { 0 }!!.episode.url)
+        assertEquals("s0", resumeTarget(eps, setOf("s1")) { 0 }!!.episode.url)
+        assertEquals("d0", resumeTarget(eps, emptySet()) { 0 }!!.episode.url)
+    }
+
+    @Test
     fun nothing_to_resume_without_episodes() = assertNull(resumeTarget(emptyList(), emptySet()) { 0 })
 
     /** A show with [urls], oldest first. */

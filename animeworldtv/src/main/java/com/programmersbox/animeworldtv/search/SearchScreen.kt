@@ -36,7 +36,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
-import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -249,10 +249,9 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
 
     Box(Modifier.fillMaxSize()) {
         if (noSources) {
-            TvMessage(
+            TvPageMessage(
                 title = "Nothing to search yet",
                 text = "Extensions connect the app to sites. Add one to search it.",
-                modifier = Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY),
             ) {
                 TvButton(
                     text = "Get extensions",

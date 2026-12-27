@@ -40,6 +40,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -48,6 +49,7 @@ import com.programmersbox.animeworldtv.ui.TvChip
 import com.programmersbox.animeworldtv.ui.TvCoverCard
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvMessage
+import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -64,7 +66,6 @@ import com.programmersbox.kmpuiviews.presentation.recent.BrowseList
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.languageorder.languageDisplayName
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.sharedItemKey
@@ -124,11 +125,10 @@ class BrowseActions(
 @Composable
 fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
     val dataStoreHandling = koinInject<DataStoreHandling>()
-    val navActions = LocalNavActions.current
-    val backStack = LocalNav3Actions.current?.backStack.orEmpty()
+    val navActions = checkNotNull(LocalNav3Actions.current)
     val scope = rememberCoroutineScope()
     val favorites by remember(viewModel) { derivedStateOf { viewModel.favoriteList.mapTo(mutableSetOf()) { it.url } } }
-    val actions = remember(viewModel, navActions, backStack, dataStoreHandling) {
+    val actions = remember(viewModel, navActions, dataStoreHandling) {
         BrowseActions(
             open = {
                 val from = if (viewModel.visibleList == BrowseList.Recent) OpenedFrom.RECENT else OpenedFrom.ALL
@@ -142,11 +142,8 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             chooseSource = { scope.launch { dataStoreHandling.currentService.set(it.serviceName) } },
             chooseList = viewModel::selectList,
             loadMore = { viewModel.feed.loadMore() },
-            search = {
-                val search = TvDestination.Search.key
-                // A page may be on the stack only once
-                if (search in backStack) navActions.popBackStack(search, inclusive = false) else navActions.globalSearch()
-            },
+            // Opened above this page, so that Back returns here
+            search = { navActions.goToMenuPage(TvDestination.Search.key) { navActions.globalSearch() } },
             reset = { viewModel.feed.reset() },
             getExtensions = navActions::extensionList,
         )
@@ -236,18 +233,7 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
 
                 Body.Loading -> LoadingCovers()
 
-                Body.NoSources -> TvMessage(
-                    title = "Nothing to watch yet",
-                    text = "Extensions connect the app to sites. Add one and its titles fill this page.",
-                ) {
-                    TvButton(
-                        text = "Get extensions",
-                        icon = Icons.Default.Extension,
-                        primary = true,
-                        onClick = actions.getExtensions,
-                        modifier = Modifier.focusMemory(memory, EXTENSIONS),
-                    )
-                }
+                Body.NoSources -> Unit
 
                 Body.Failed, Body.Empty -> TvMessage(
                     title = ui.source?.displayName.orEmpty().let {
@@ -263,6 +249,22 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
                         modifier = Modifier.focusMemory(memory, RETRY),
                     )
                 }
+            }
+        }
+
+        // On its own, because there is no top row to be below
+        if (body == Body.NoSources) {
+            TvPageMessage(
+                title = "Nothing to watch yet",
+                text = "Extensions connect the app to sites. Add one and its titles fill this page.",
+            ) {
+                TvButton(
+                    text = "Get extensions",
+                    icon = Icons.Default.Extension,
+                    primary = true,
+                    onClick = actions.getExtensions,
+                    modifier = Modifier.focusMemory(memory, EXTENSIONS),
+                )
             }
         }
 
