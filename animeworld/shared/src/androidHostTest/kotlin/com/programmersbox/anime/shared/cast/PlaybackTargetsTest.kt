@@ -50,6 +50,7 @@ class PlaybackTargetsTest {
 
     private inner class FakeTv : FakePlayer("tv", CastConnection.Unavailable), TvTarget {
         override val openTvs = MutableStateFlow(emptyList<LinkedTv>())
+        override val knownTvs = MutableStateFlow(emptyList<LinkedTv>())
         override fun choose(deviceId: String) {
             add("choose $deviceId")
             states.value = CastUiState(CastConnection.Connecting, "Living room")
@@ -131,15 +132,17 @@ class PlaybackTargetsTest {
         for (hidden in listOf(CastConnection.Unavailable, CastConnection.NoDevices)) {
             chromecast.states.value = CastUiState(hidden)
             assertEquals(hidden, targets.state.value.connection)
-            tv.openTvs.value = listOf(livingRoom)
+            tv.knownTvs.value = listOf(livingRoom)
             assertEquals(CastConnection.Disconnected, targets.state.value.connection)
             assertEquals(CastConnection.Disconnected, seen.last().connection)
-            tv.openTvs.value = emptyList()
+            tv.knownTvs.value = emptyList()
             assertEquals(hidden, seen.last().connection)
         }
-        tv.openTvs.value = listOf(livingRoom)
+        tv.knownTvs.value = listOf(livingRoom)
         chromecast.states.value = onChromecast
         assertSame(onChromecast, targets.state.value)
+        // That would keep a search going for as long as the app is open
+        assertEquals(0, tv.openTvs.subscriptionCount.value)
     }
 
     @Test
@@ -217,5 +220,34 @@ class PlaybackTargetsTest {
         tv.states.value = onTv
         assertEquals(listOf(onTv), targets.state.seen())
         assertEquals(emptyList(), targets.playbackErrors.seen())
+    }
+
+    @Test
+    fun picking_a_chromecast_ends_the_tv() {
+        targets.leaveTv()
+        assertEquals(emptyList(), calls)
+        for (state in listOf(CastUiState(CastConnection.Connecting, "Living room"), onTv)) {
+            targets.chooseTv("living-room")
+            assertEquals("living-room", targets.chosenTv.value)
+            tv.states.value = state
+            calls.clear()
+            targets.leaveTv()
+            assertEquals(listOf("tv stop"), calls)
+            assertEquals(null, targets.chosenTv.value)
+            chromecast.states.value = onChromecast
+            assertSame(onChromecast, targets.state.value)
+        }
+    }
+
+    // Its session can end between two reads
+    @Test
+    fun the_tv_is_read_once_for_each_answer() {
+        targets.chooseTv("living-room")
+        tv.states.value = onTv
+        tv.stateReads = 0
+        assertSame(onTv, targets.state.value)
+        assertEquals(1, tv.stateReads)
+        targets.togglePlay()
+        assertEquals(2, tv.stateReads)
     }
 }

@@ -22,6 +22,10 @@ data class CastUiState(
     val volume: Float = 0f,
     val currentCue: String? = null,
     val canSetVolume: Boolean = true,
+    /** Whether the player takes over this phone's subtitle style. */
+    val canStyleSubtitles: Boolean = true,
+    /** The session goes on, but the player can't be reached now. */
+    val isLost: Boolean = false,
 )
 
 sealed interface CastEvent {

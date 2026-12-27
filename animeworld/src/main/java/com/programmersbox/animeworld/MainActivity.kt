@@ -97,7 +97,8 @@ class MainActivity : BaseMainActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val isVolumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
         val state = castController.state.value
-        if (!isVolumeKey || state.connection != CastConnection.Connected || !state.canSetVolume) return super.dispatchKeyEvent(event)
+        val canSetVolume = state.connection == CastConnection.Connected && state.canSetVolume && !state.isLost
+        if (!isVolumeKey || !canSetVolume) return super.dispatchKeyEvent(event)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 val step = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) VOLUME_STEP else -VOLUME_STEP

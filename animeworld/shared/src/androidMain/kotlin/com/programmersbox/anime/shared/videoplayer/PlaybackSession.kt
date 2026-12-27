@@ -69,8 +69,12 @@ class PlaybackSession(
     @Volatile
     private var watchTarget: DownloadSidecar? = null
 
-    init {
-        scope.launch(Dispatchers.IO) { watchTarget = videoScreen.watchTarget(localFile) }
+    private val readingSidecar = scope.launch(Dispatchers.IO) { watchTarget = videoScreen.watchTarget(localFile) }
+
+    /** What a download's sidecar says about it. Null without one, and for a stream. */
+    suspend fun sidecar(): DownloadSidecar? {
+        readingSidecar.join()
+        return watchTarget.takeIf { downloadOrStream }
     }
 
     // Marks the episode watched once, at 90%. Fed from the main thread only.

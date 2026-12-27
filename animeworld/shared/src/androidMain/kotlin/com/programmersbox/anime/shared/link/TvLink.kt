@@ -55,8 +55,9 @@ private val GOODBYE = 1.seconds
 private val HEAD_START = 2.seconds
 private val SEARCH_AGAIN = 8.seconds
 
-/** So many entries of one TV are tried without a pause. Anybody can announce more of them. */
+/** So many entries of one TV are tried without a pause, and before a new search. Anybody can announce more of them. */
 private const val ENTRIES_AT_ONCE = 4
+private const val ENTRIES_A_ROUND = 16
 
 sealed interface LinkStatus {
     /** Not connected, and nothing to say about it: in the background, without a linked TV, or no TV is open. */
@@ -85,7 +86,8 @@ class LinkException(override val message: String, val why: LinkRefusal? = null) 
 
 /**
  * The phone's side of the link. Connects to a linked TV while the app is in the foreground, and again after the connection
- * was lost. Of several open TVs it takes the one that was linked or used last. Without a linked TV it does nothing.
+ * was lost. Of several open TVs it takes the chosen one, or else the one that was linked or used last, unless that can't be
+ * reached. Without a linked TV it does nothing.
  *
  * @param patience for the connection, the opening and the TV's [Welcome] together
  * @param retryAfter how long to wait before each new try; the last one counts for all that follow
@@ -104,7 +106,8 @@ class TvLink(
     private class Run(val first: OpenTv? = null)
 
     private val run = MutableStateFlow<Run?>(null)
-    private var inForeground = false
+    private val _inForeground = MutableStateFlow(false)
+    val inForeground: StateFlow<Boolean> = _inForeground.asStateFlow()
     private var keepOn = false
 
     private val found = MutableStateFlow(emptyList<OpenTv>())
@@ -121,6 +124,19 @@ class TvLink(
 
     /** The linked TVs that are open now. While one is connected, others are only looked for if somebody collects this. */
     val openTvs: StateFlow<List<LinkedTv>> = _openTvs.asStateFlow()
+
+    private val _knownTvs = MutableStateFlow(emptyList<LinkedTv>())
+
+    /** As [openTvs], but whoever collects this keeps no search going. */
+    val knownTvs: StateFlow<List<LinkedTv>> = _knownTvs.asStateFlow()
+
+    private val _chosen = MutableStateFlow<String?>(null)
+
+    /** The ID of the only TV to connect to. Null for any, also after that TV was removed or another one was linked. */
+    val chosen: StateFlow<String?> = _chosen.asStateFlow()
+
+    /** Changes when the tries have to start over with another TV. */
+    private val turns = MutableStateFlow(0)
 
     private val _status = MutableStateFlow<LinkStatus>(LinkStatus.Off)
     val status: StateFlow<LinkStatus> = _status.asStateFlow()
@@ -150,7 +166,7 @@ class TvLink(
 
     @Synchronized
     fun setForeground(foreground: Boolean) {
-        inForeground = foreground
+        _inForeground.value = foreground
         follow()
     }
 
@@ -161,15 +177,28 @@ class TvLink(
         follow()
     }
 
+    /** Connects to this linked TV and to no other, also after the connection was lost. Null leaves the connection as it is. */
+    @Synchronized
+    fun choose(deviceId: String?) {
+        _chosen.value = deviceId
+        val status = _status.value
+        val isUnderWay = status.tv?.deviceId == deviceId && (status is LinkStatus.Connected || status is LinkStatus.Connecting)
+        if (deviceId == null || isUnderWay) return
+        // The reason was about an earlier try
+        _status.update { if (it is LinkStatus.Refused) LinkStatus.Off else it }
+        turns.update { it + 1 }
+    }
+
     /** A search doesn't notice when it is allowed on the local network. */
     fun searchAgain() = searches.update { it + 1 }
 
     private fun follow() {
-        if (!inForeground && !keepOn) run.value = null else if (run.value == null) run.value = Run()
+        if (!_inForeground.value && !keepOn) run.value = null else if (run.value == null) run.value = Run()
     }
 
     @Synchronized
     private fun connectNow(tv: OpenTv) {
+        _chosen.update { id -> id?.takeIf { it == tv.deviceId } }
         if (run.value != null) run.value = Run(tv)
     }
 
@@ -219,15 +248,17 @@ class TvLink(
 
     // region Staying connected
 
-    private suspend fun stayConnected(first: OpenTv?) = coroutineScope {
-        refused.value = emptySet()
+    private suspend fun stayConnected(first: OpenTv?): Unit = coroutineScope {
         val linked = tvs.tvs.stateIn(this)
         launch { search(linked) }
         launch {
             combine(linked, found, foundBefore, _status) { tvs, found, before, status ->
                 val connected = (status as? LinkStatus.Connected)?.tv?.deviceId
                 tvs.filter { tv -> tv.deviceId == connected || (found + before).any { it.deviceId == tv.deviceId } }
-            }.collect { _openTvs.value = it }
+            }.collect {
+                _openTvs.value = it
+                _knownTvs.value = it
+            }
         }
         launch {
             linked.collect { tvs ->
@@ -235,48 +266,69 @@ class TvLink(
                     val tv = status.tv
                     if (tv != null && tvs.none { it.deviceId == tv.deviceId }) LinkStatus.Off else status
                 }
+                _chosen.update { id -> id?.takeIf { tvs.any { it.deviceId == id } } }
             }
         }
 
         try {
             var next = first
-            var tries = 0
-            // The entries of one TV that didn't lead to it, with what they answered
-            val failed = mutableMapOf<OpenTv, LinkRefusal?>()
-            suspend fun pause() = delay(retryAfter[tries++.coerceAtMost(retryAfter.lastIndex)])
-            while (true) {
-                val at = next ?: nextTv(linked).also { failed.clear() }
-                next = null
-                val tv = linked.value.find { it.deviceId == at.deviceId } ?: continue
-                val answer = connect(tv, at, linked)
-                var refusal: LinkRefusal? = null
-                if (answer is Answer.Welcomed) tries = 0 else {
-                    failed[at] = (answer as? Answer.Refused)?.why
-                    // Beside the TV there can be an old entry of it, or one of somebody else
-                    // The first one, so that new ones can't keep it from having its turn
-                    next = found.value.find { it.deviceId == tv.deviceId && it !in failed }
-                    if (next != null) {
-                        if (failed.size % ENTRIES_AT_ONCE == 0) {
-                            show(LinkStatus.Lost(tv), linked)
-                            pause()
-                        }
-                        continue
-                    }
-                    if (null !in failed.values) refusal = failed[at]
-                }
-                if (refusal != null) {
-                    // Nobody can vouch for a refusal, so the TV stays linked
-                    refused.update { it + tv.deviceId }
-                    show(LinkStatus.Refused(tv, refusal), linked)
-                } else show(LinkStatus.Lost(tv), linked)
-                // The TV may have a new address
-                searches.update { it + 1 }
-                if (refusal == null) pause()
+            turns.collectLatest {
+                _status.value = LinkStatus.Off
+                refused.value = emptySet()
+                keepTrying(next.also { next = null }, linked)
             }
         } finally {
             found.value = emptyList()
             foundBefore.value = emptyList()
             _openTvs.value = emptyList()
+            _knownTvs.value = emptyList()
+        }
+    }
+
+    private suspend fun keepTrying(first: OpenTv?, linked: StateFlow<List<LinkedTv>>) {
+        var next = first
+        var tries = 0
+        // The entries of one TV that didn't lead to it, with what they answered
+        val failed = mutableMapOf<OpenTv, LinkRefusal?>()
+        // Each TV has its turn before the first one of them has another
+        val failedTvs = mutableSetOf<String>()
+        suspend fun pause() = delay(retryAfter[tries++.coerceAtMost(retryAfter.lastIndex)])
+        while (true) {
+            val at = next ?: nextTv(linked, failedTvs).also { failed.clear() }
+            next = null
+            val tv = linked.value.find { it.deviceId == at.deviceId } ?: continue
+            val answer = connect(tv, at, linked)
+            var refusal: LinkRefusal? = null
+            if (answer is Answer.Welcomed) {
+                tries = 0
+                failedTvs.clear()
+            } else {
+                failed[at] = (answer as? Answer.Refused)?.why
+                // Beside the TV there can be an old entry of it, or one of somebody else
+                // The first one, so that new ones can't keep it from having its turn
+                val untried = found.value.find { it.deviceId == tv.deviceId && it !in failed }
+                if (untried != null && failed.size < ENTRIES_A_ROUND) {
+                    next = untried
+                    if (failed.size % ENTRIES_AT_ONCE == 0) {
+                        show(LinkStatus.Lost(tv), linked)
+                        pause()
+                    }
+                    continue
+                }
+                if (untried == null && null !in failed.values) refusal = failed[at]
+                if (!failedTvs.add(tv.deviceId)) {
+                    failedTvs.clear()
+                    failedTvs += tv.deviceId
+                }
+            }
+            if (refusal != null) {
+                // Nobody can vouch for a refusal, so the TV stays linked
+                refused.update { it + tv.deviceId }
+                show(LinkStatus.Refused(tv, refusal), linked)
+            } else show(LinkStatus.Lost(tv), linked)
+            // The TV may have a new address
+            searches.update { it + 1 }
+            if (refusal == null) pause()
         }
     }
 
@@ -302,10 +354,12 @@ class TvLink(
         }
     }
 
-    private suspend fun nextTv(linked: StateFlow<List<LinkedTv>>): OpenTv {
+    private suspend fun nextTv(linked: StateFlow<List<LinkedTv>>, failedTvs: Set<String>): OpenTv {
         // In the order of preference; null for one that isn't open
-        val choices = combine(linked, refused, found) { tvs, refused, found ->
-            tvs.filter { it.deviceId !in refused }.map { tv -> found.findLast { it.deviceId == tv.deviceId } }
+        val choices = combine(linked, refused, found, _chosen) { tvs, refused, found, chosen ->
+            tvs.filter { it.deviceId !in refused && (chosen == null || it.deviceId == chosen) }
+                .sortedBy { it.deviceId in failedTvs }
+                .map { tv -> found.findLast { it.deviceId == tv.deviceId } }
         }
         choices.first { tvs -> tvs.any { it != null } }
         withTimeoutOrNull(HEAD_START) { choices.first { it.firstOrNull() != null } }

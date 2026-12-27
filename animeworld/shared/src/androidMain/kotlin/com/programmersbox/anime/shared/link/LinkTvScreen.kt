@@ -51,6 +51,7 @@ import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 
 private const val TAG = "LinkTvScreen"
+internal const val UNKNOWN_PHONE = "This TV doesn't know this phone anymore. Scan its code again."
 private const val NOT_REACHABLE = "Not on this Wi-Fi, or the app isn't open"
 
 /** The page with the linked TVs. A code that was scanned is in [TvPairing], because it holds a secret and works once. */
@@ -231,7 +232,7 @@ internal fun stateText(tv: LinkedTv, status: LinkStatus, openTvs: List<LinkedTv>
         isAbout && status is LinkStatus.Connected -> "Connected"
         isAbout && status is LinkStatus.Connecting -> "Connecting…"
         isAbout && status is LinkStatus.Lost -> NOT_REACHABLE
-        isUnknownTo(tv, status) -> "This TV doesn't know this phone anymore. Scan its code again."
+        isUnknownTo(tv, status) -> UNKNOWN_PHONE
         isAbout && status is LinkStatus.Refused -> status.why.explain()
         openTvs.any { it.deviceId == tv.deviceId } -> "Open on this Wi-Fi"
         else -> NOT_REACHABLE

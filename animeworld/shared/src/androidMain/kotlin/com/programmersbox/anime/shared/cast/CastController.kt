@@ -19,6 +19,7 @@ import com.google.android.gms.cast.framework.media.RemoteMediaClient
 import com.google.android.gms.common.images.WebImage
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -59,6 +60,10 @@ data class CastRequest(
     val episodeUrl: String? = null,
     val source: String? = null,
 )
+
+/** A downloaded episode only knows from its [sidecar] which one it is. */
+fun CastRequest.about(sidecar: DownloadSidecar?) =
+    copy(itemUrl = sidecar?.itemUrl, episodeUrl = sidecar?.chapterUrl, source = sidecar?.source)
 
 sealed interface CastResult {
     data object Started : CastResult
@@ -182,7 +187,7 @@ class CastController(
         styleJob?.cancel()
         styleJob = null
         server.stop()
-        CastSessionService.stop(appContext)
+        CastSessionService.stop(appContext, this)
         _state.update { reduce(it, CastEvent.Disconnected) }
     }
 
@@ -260,7 +265,7 @@ class CastController(
                 return@withContext CastResult.Failed(error)
             }
             client.setTextTrackStyle(style)
-            CastSessionService.start(appContext, current.castDevice?.friendlyName.orEmpty())
+            CastSessionService.start(appContext, current.castDevice?.friendlyName.orEmpty(), this@CastController)
             publishStatus()
             CastResult.Started
         }

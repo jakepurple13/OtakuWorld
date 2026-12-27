@@ -5,11 +5,11 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalForInheritanceCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.FlowCollector
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.map
@@ -18,7 +18,11 @@ import kotlinx.coroutines.flow.shareIn
 
 /** The linked TVs, as one player. */
 interface TvTarget : RemotePlayer {
+    /** A search for more goes on while this is collected. */
     val openTvs: StateFlow<List<LinkedTv>>
+
+    /** As [openTvs], as far as it is known without that search. */
+    val knownTvs: StateFlow<List<LinkedTv>>
 
     /**
      * Starts a session with a TV. When this returns, [state] is `Connecting` or `Connected`, and it stays one of them until
@@ -33,12 +37,17 @@ class PlaybackTargets(
     private val tv: TvTarget,
     scope: CoroutineScope,
 ) : RemotePlayer {
+    /** A search for more goes on while this is collected. */
     val openTvs: StateFlow<List<LinkedTv>> get() = tv.openTvs
 
-    /** From [chooseTv] until [stop]. Stays true when the TV ends the session, whose error may still be on its way. */
-    private val tvChosen = MutableStateFlow(false)
-    private val usesTv get() = tvChosen.value && tv.state.value.connection.isActive
-    private val current get() = if (usesTv) tv else chromecast
+    private val _chosenTv = MutableStateFlow<String?>(null)
+
+    /** From [chooseTv] until [stop]. Stays when the TV ends the session, whose error may still be on its way. */
+    val chosenTv: StateFlow<String?> = _chosenTv.asStateFlow()
+
+    /** Null while the TV isn't used. */
+    private val tvState get() = if (chosenTv.value == null) null else tv.state.value.takeIf { it.connection.isActive }
+    private val current get() = if (tvState != null) tv else chromecast
 
     /**
      * Not a `stateIn`: the value must be right at once, as Chromecast's own is, and Chromecast's state must not be read before
@@ -48,30 +57,37 @@ class PlaybackTargets(
     override val state: StateFlow<CastUiState> = object : StateFlow<CastUiState> {
         override val value: CastUiState
             get() {
-                if (usesTv) return tv.state.value
+                tvState?.let { return it }
                 val state = chromecast.state.value
                 val isHidden = state.connection == CastConnection.Unavailable || state.connection == CastConnection.NoDevices
-                return if (isHidden && openTvs.value.isNotEmpty()) state.copy(connection = CastConnection.Disconnected) else state
+                return if (isHidden && tv.knownTvs.value.isNotEmpty()) state.copy(connection = CastConnection.Disconnected) else state
             }
         override val replayCache get() = listOf(value)
 
         // The flows only say when to look again, so a switch never shows a mix of old and new
         override suspend fun collect(collector: FlowCollector<CastUiState>): Nothing {
-            merge(tvChosen, tv.state, chromecast.state, openTvs).map { value }.distinctUntilChanged().collect(collector)
+            merge(chosenTv, tv.state, chromecast.state, tv.knownTvs).map { value }.distinctUntilChanged().collect(collector)
             awaitCancellation()
         }
     }
 
     override val playbackErrors: SharedFlow<String> = merge(
-        chromecast.playbackErrors.filter { !usesTv },
-        tv.playbackErrors.filter { tvChosen.value },
+        chromecast.playbackErrors.filter { tvState == null },
+        tv.playbackErrors.filter { chosenTv.value != null },
     ).shareIn(scope, SharingStarted.Eagerly)
 
     /** Ends a Chromecast session first. */
     fun chooseTv(deviceId: String) {
         chromecast.stop()
-        tvChosen.value = true
+        _chosenTv.value = deviceId
         tv.choose(deviceId)
+    }
+
+    /** Before a Chromecast is picked, which would otherwise play beside the TV. */
+    fun leaveTv() {
+        if (chosenTv.value == null) return
+        _chosenTv.value = null
+        tv.stop()
     }
 
     override suspend fun cast(request: CastRequest) = current.cast(request)
@@ -83,24 +99,9 @@ class PlaybackTargets(
 
     override fun stop() {
         val player = current
-        tvChosen.value = false
+        _chosenTv.value = null
         player.stop()
     }
 }
 
 private val CastConnection.isActive get() = this == CastConnection.Connecting || this == CastConnection.Connected
-
-/** No TV app can be reached. */
-object NoTvs : TvTarget {
-    override val openTvs = MutableStateFlow(emptyList<LinkedTv>())
-    override val state = MutableStateFlow(CastUiState())
-    override val playbackErrors = MutableSharedFlow<String>()
-    override fun choose(deviceId: String) = Unit
-    override suspend fun cast(request: CastRequest) = CastResult.Failed("No TV connected")
-    override fun togglePlay() = Unit
-    override fun seekBy(deltaMs: Long) = Unit
-    override fun seekTo(ms: Long) = Unit
-    override fun selectTrack(id: Long?) = Unit
-    override fun setVolume(v: Float) = Unit
-    override fun stop() = Unit
-}

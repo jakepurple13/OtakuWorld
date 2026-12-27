@@ -158,6 +158,10 @@ data class LinkPlayRequest(
     override fun toString() = "LinkPlayRequest(source=$source)"
 }
 
+/** What the TV shows of a title or name that a phone sent, and sends back. */
+fun String.asLinkTitle() = filterNot(Char::isISOControl).trim().take(MAX_LINK_TITLE)
+const val MAX_LINK_TITLE = 200
+
 /** What `CastUiState` holds, except the connection. */
 @Serializable
 data class LinkPlayerState(

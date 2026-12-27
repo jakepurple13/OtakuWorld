@@ -9,15 +9,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.firstOrNull
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.launchIn
-import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -26,11 +19,6 @@ import mockwebserver3.Dispatcher
 import mockwebserver3.MockResponse
 import mockwebserver3.MockWebServer
 import mockwebserver3.RecordedRequest
-import okhttp3.Response
-import okhttp3.WebSocket
-import okhttp3.WebSocketListener
-import okio.ByteString
-import okio.ByteString.Companion.toByteString
 import org.junit.After
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -38,7 +26,6 @@ import org.robolectric.annotation.Config
 import java.net.InetAddress
 import java.net.ServerSocket
 import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -74,121 +61,7 @@ class TvLinkTest {
         sockets.forEach(ServerSocket::close)
     }
 
-    private class FakeFinder : TvFinder {
-        val tvs = MutableStateFlow(emptyList<OpenTv>())
-        val searches = MutableStateFlow(0)
-        val started = AtomicInteger()
-        override val open: Flow<List<OpenTv>> = flow {
-            started.incrementAndGet()
-            searches.update { it + 1 }
-            emitAll(tvs)
-        }.onCompletion { searches.update { it - 1 } }
-    }
-
-    /** What a TV says over a real WebSocket. */
-    private inner class TestTv(val id: String = "living-room", val name: String = "Living room") {
-        val secret = "the-secret-of-$id"
-        var token: String? = "the-token-of-$id"
-        var refusal: LinkRefusal? = null
-        var version = LINK_VERSION
-
-        /** Before the TV says whether it knows the phone. */
-        var opening: suspend () -> Unit = {}
-
-        /** What the TV does with the code; true lets the phone in. */
-        var welcome: suspend (PairRequest) -> Welcome? = { if (it.code == "123456") Welcome(name, token) else null }
-        val attempts = MutableStateFlow(0)
-        val phones = MutableStateFlow(emptyList<LinkChannel>())
-        val firsts = CopyOnWriteArrayList<LinkMessage>()
-        val received = Channel<LinkMessage>(Channel.UNLIMITED)
-        private var server: MockWebServer? = null
-
-        init {
-            servers += this
-        }
-
-        fun start(): TestTv {
-            server = MockWebServer().apply {
-                dispatcher = object : Dispatcher() {
-                    override fun dispatch(request: RecordedRequest): MockResponse {
-                        if (request.url.encodedPath != LINK_PATH) return MockResponse(code = 404)
-                        attempts.update { it + 1 }
-                        val transport = OkTransport()
-                        scope.launch { serve(transport) }
-                        return MockResponse.Builder().webSocketUpgrade(transport).build()
-                    }
-                }
-                start(InetAddress.getByName("127.0.0.1"), 0)
-            }
-            return this
-        }
-
-        fun stop() {
-            server?.close()
-            server = null
-        }
-
-        val open get() = OpenTv(id, name, "127.0.0.1", server!!.port)
-        val linked get() = LinkedTv(id, name, token!!, secret)
-        fun invite(code: String = "123456") = LinkInvite("127.0.0.1", server!!.port, id, name, code, secret)
-
-        private suspend fun serve(transport: OkTransport) {
-            if (version != LINK_VERSION) return transport.send(byteArrayOf(version.toByte()) + ByteArray(32))
-            val opened = openAsTv(transport) { _, pairing ->
-                opening()
-                refusal?.let(TvAnswer::Refuse) ?: TvAnswer.Accept(if (pairing) pairingKey(secret) else loginKey(secret, token!!))
-            }
-            val channel = (opened as? OpenResult.Open)?.channel ?: return
-            val first = channel.incoming.firstOrNull() ?: return
-            firsts += first
-            val answer = when (first) {
-                is PairRequest -> welcome(first)
-                is Login -> Welcome(name).takeIf { first.token == token }
-                else -> null
-            }
-            if (answer == null) return channel.close()
-            channel.send(answer)
-            phones.update { it + channel }
-            channel.incoming.collect(received::send)
-            phones.update { it - channel }
-        }
-    }
-
-    private class OkTransport : WebSocketListener(), LinkTransport {
-        private val frames = Channel<ByteArray>(Channel.UNLIMITED)
-        private val opened = Channel<WebSocket>(1)
-
-        @Volatile
-        var socket: WebSocket? = null
-
-        override fun onOpen(webSocket: WebSocket, response: Response) {
-            socket = webSocket
-            opened.trySend(webSocket)
-        }
-
-        override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
-            frames.trySend(bytes.toByteArray())
-        }
-
-        override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
-            webSocket.close(1000, null)
-            frames.close()
-        }
-
-        override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
-            frames.close()
-        }
-
-        override suspend fun send(frame: ByteArray) {
-            check((socket ?: opened.receive()).send(frame.toByteString()))
-        }
-
-        override suspend fun receive() = frames.receiveCatching().getOrNull()
-        override suspend fun close() {
-            socket?.close(1000, null)
-            frames.close()
-        }
-    }
+    private fun TestTv(id: String = "living-room", name: String = "Living room") = TestTv(scope, id, name).also { servers += it }
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
 
@@ -646,14 +519,142 @@ class TvLinkTest {
         val livingRoom = TestTv().start()
         tvs.add(bedroom.linked)
         tvs.add(livingRoom.linked)
+        val dead = listOf(dead(bedroom), dead(livingRoom))
         val seen = CopyOnWriteArrayList<Int>()
         val watching = launch(Dispatchers.Unconfined) { link.openTvs.collect { seen += it.size } }
-        finder.tvs.value = listOf(bedroom.open, dead(livingRoom))
+        finder.tvs.value = dead
         link.setForeground(true)
         while (finder.started.get() < 10) finder.searches.first { it == 1 }
         link.openTvs.first { it.size == 2 }
         watching.cancel()
         assertEquals(listOf(0, 2), seen)
+    }
+
+    @Test
+    fun a_dead_tv_does_not_hide_an_open_one() = test {
+        val bedroom = TestTv("bedroom", "Bedroom").start()
+        val kitchen = TestTv("kitchen", "Kitchen").start()
+        val livingRoom = TestTv().start()
+        tvs.add(bedroom.linked)
+        tvs.add(kitchen.linked)
+        tvs.add(livingRoom.linked)
+        // The last two lost their power, but are still announced
+        finder.tvs.value = listOf(bedroom.open, dead(kitchen), dead(livingRoom))
+        link.setForeground(true)
+        assertEquals("bedroom", until<LinkStatus.Connected>().tv.deviceId)
+    }
+
+    @Test
+    fun the_tv_used_last_has_its_turn_again() = test {
+        val bedroom = TestTv("bedroom", "Bedroom").start()
+        val livingRoom = TestTv().start()
+        tvs.add(bedroom.linked)
+        tvs.add(livingRoom.linked)
+        finder.tvs.value = listOf(dead(bedroom), dead(livingRoom))
+        link.setForeground(true)
+        link.status.first { it is LinkStatus.Lost && it.tv.deviceId == "bedroom" }
+        finder.tvs.value = listOf(dead(bedroom), livingRoom.open)
+        assertEquals("living-room", until<LinkStatus.Connected>().tv.deviceId)
+    }
+
+    @Test
+    fun the_chosen_tv_is_the_only_one() = test {
+        val bedroom = TestTv("bedroom", "Bedroom").start()
+        val livingRoom = TestTv().start()
+        tvs.add(bedroom.linked)
+        tvs.add(livingRoom.linked)
+        finder.tvs.value = listOf(bedroom.open, livingRoom.open)
+        link.setForeground(true)
+        assertEquals("living-room", until<LinkStatus.Connected>().tv.deviceId)
+
+        link.choose("bedroom")
+        link.status.first { it is LinkStatus.Connected && it.tv.deviceId == "bedroom" }
+        livingRoom.phones.first { it.isEmpty() }
+        // Again, or let go of: the connection stays
+        link.choose("bedroom")
+        link.choose(null)
+        assertTrue(link.send(SetupEnd))
+        assertEquals(SetupEnd, bedroom.received.receive())
+        assertEquals(1, bedroom.attempts.value)
+
+        link.choose("bedroom")
+        val tries = livingRoom.attempts.value
+        bedroom.stop()
+        finder.tvs.value = listOf(dead(bedroom), livingRoom.open)
+        until<LinkStatus.Lost>()
+        val searches = finder.started.get()
+        while (finder.started.get() < searches + 4) finder.searches.first { it == 1 }
+        assertEquals(tries, livingRoom.attempts.value)
+        link.choose(null)
+        link.status.first { it is LinkStatus.Connected && it.tv.deviceId == "living-room" }
+    }
+
+    @Test
+    fun choosing_a_tv_that_refused_tries_it_again() = test {
+        val tv = TestTv().start()
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open)
+        tv.refusal = LinkRefusal.Busy
+        link.setForeground(true)
+        until<LinkStatus.Refused>()
+        tv.refusal = null
+        link.choose(tv.id)
+        assertFalse(link.status.value is LinkStatus.Refused)
+        until<LinkStatus.Connected>()
+    }
+
+    @Test
+    fun a_choice_ends_with_its_tv() = test {
+        val bedroom = TestTv("bedroom", "Bedroom").start()
+        val livingRoom = TestTv().start()
+        tvs.add(bedroom.linked)
+        finder.tvs.value = listOf(bedroom.open)
+        link.setForeground(true)
+        link.choose("bedroom")
+        until<LinkStatus.Connected>()
+        assertEquals("bedroom", link.chosen.value)
+        // The user wants this one now
+        link.pair(livingRoom.invite()).getOrThrow()
+        assertNull(link.chosen.value)
+        link.status.first { it is LinkStatus.Connected && it.tv.deviceId == "living-room" }
+        link.choose("living-room")
+        tvs.remove("living-room")
+        link.chosen.first { it == null }
+    }
+
+    // Otherwise somebody who goes on announcing new ones could keep a new search from starting
+    @Test
+    fun endless_entries_do_not_hold_up_the_next_search() = test {
+        val tv = TestTv().start()
+        val fake = TestTv().start()
+        fake.refusal = LinkRefusal.NotPaired
+        tvs.add(tv.linked)
+        finder.tvs.value = List(20) { OpenTv(tv.id, "Fake $it", "127.0.0.1", fake.open.port) }
+        link.setForeground(true)
+        while (finder.started.get() < 2) finder.searches.first { it == 1 }
+        // Not all were asked, so they can't speak for the TV
+        assertTrue(fake.attempts.value in 16..20, "${fake.attempts.value}")
+        assertFalse(link.status.value is LinkStatus.Refused)
+        finder.tvs.value = listOf(tv.open)
+        until<LinkStatus.Connected>()
+    }
+
+    @Test
+    fun knowing_the_open_tvs_does_not_keep_a_search_going() = test {
+        val bedroom = TestTv("bedroom", "Bedroom").start()
+        val livingRoom = TestTv().start()
+        tvs.add(bedroom.linked)
+        tvs.add(livingRoom.linked)
+        finder.tvs.value = listOf(livingRoom.open)
+        val seen = CopyOnWriteArrayList<List<String>>()
+        val watching = launch(Dispatchers.Unconfined) { link.knownTvs.collect { tvs -> seen += tvs.map { it.deviceId } } }
+        link.setForeground(true)
+        until<LinkStatus.Connected>()
+        finder.searches.first { it == 0 }
+        link.knownTvs.first { it.isNotEmpty() }
+        assertEquals(listOf("living-room"), link.knownTvs.value.map { it.deviceId })
+        watching.cancel()
+        assertEquals(listOf(emptyList(), listOf("living-room")), seen)
     }
 
     // endregion

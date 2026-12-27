@@ -341,12 +341,11 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
         if (!castInFlight) {
             castInFlight = true
             val progress = notifier.progress("Casting…")
-            val request = viewModel.castRequest()
             viewModel.exoPlayer?.pause()
             castScope.launch {
                 var resolved = false
                 try {
-                    val result = castController.cast(request)
+                    val result = castController.cast(viewModel.castRequest())
                     if (result == CastResult.Started) {
                         progress.dismiss()
                         resolved = true

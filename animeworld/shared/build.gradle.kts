@@ -12,6 +12,8 @@ kotlin {
         namespace = "com.programmersbox.anime.shared"
         withHostTestBuilder {}.configure {
             isReturnDefaultValues = true
+            // The Compose tests need them
+            isIncludeAndroidResources = true
         }
         androidResources {
             enable = true
@@ -85,6 +87,8 @@ kotlin {
                 implementation(androidLibs.okhttpMockWebServer)
                 implementation(androidLibs.robolectric)
                 implementation(androidLibs.workTesting)
+                implementation(project.dependencies.platform(androidLibs.composePlatform))
+                implementation(androidLibs.uiTestJunit4)
             }
         }
 

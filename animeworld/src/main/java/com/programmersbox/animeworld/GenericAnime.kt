@@ -76,15 +76,17 @@ import com.programmersbox.anime.shared.cast.CastRemoteRoute
 import com.programmersbox.anime.shared.cast.CastRemoteScreen
 import com.programmersbox.anime.shared.cast.CastRequest
 import com.programmersbox.anime.shared.cast.CastResult
-import com.programmersbox.anime.shared.cast.NoTvs
 import com.programmersbox.anime.shared.cast.PlaybackTargets
 import com.programmersbox.anime.shared.cast.RemotePlayer
+import com.programmersbox.anime.shared.cast.TvLinkPlayer
+import com.programmersbox.anime.shared.cast.about
 import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.errorMessage
 import com.programmersbox.anime.shared.cast.wifiIpv4
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.link.LinkStore
@@ -145,6 +147,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSett
 import com.programmersbox.kmpuiviews.presentation.navactions.ExtraQrCode
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.general.blur.BlurGroupHeader
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
@@ -202,7 +205,13 @@ val appModule = module {
         CastMediaServer(OkHttpClient(), { wifiIpv4(get<Context>()) }, userAgent = userAgent)
     }
     single { CastController(get<Context>(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
-    single { PlaybackTargets(get<CastController>(), NoTvs, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) } bind RemotePlayer::class
+    single {
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+        // Not the server of Chromecast, whose session can end while this one goes on
+        val server = CastMediaServer(OkHttpClient(), { wifiIpv4(get<Context>()) })
+        val tvs = TvLinkPlayer(get<Context>(), get(), server, get<FavoritesRepository>()::isIncognito, scope)
+        PlaybackTargets(get<CastController>(), tvs, scope)
+    } bind RemotePlayer::class
     single { LinkStore(get<Context>()) }
     single { LinkedTvs { get<LinkStore>().dataStore } }
     single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
@@ -332,9 +341,9 @@ class GenericAnime(
     /** Casts a downloaded episode from the Videos screen, replacing whatever is on the TV. */
     fun castDownload(content: SharedVideoContent) {
         launchCast { progress ->
-            val (file, subtitles) = withContext(Dispatchers.IO) {
+            val (file, subtitles, sidecar) = withContext(Dispatchers.IO) {
                 val file = OfflineSubtitles.resolveVideoFile(context, content.path) ?: File(content.path)
-                file to OfflineSubtitles.find(file)
+                Triple(file, OfflineSubtitles.find(file), DownloadSidecars.read(DownloadSidecars.videoFile(file)))
             }
             startCast(
                 progress,
@@ -351,7 +360,7 @@ class GenericAnime(
                     startPositionMs = context.getSharedPreferences("videos", Context.MODE_PRIVATE).getLong(content.path, 0L),
                     localFile = file,
                     subtitleOrigin = "downloaded",
-                )
+                ).about(sidecar)
             )
         }
     }

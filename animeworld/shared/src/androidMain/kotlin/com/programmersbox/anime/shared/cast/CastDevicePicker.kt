@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.mediarouter.media.MediaRouter
 import com.google.android.gms.cast.framework.CastContext
+import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.kmpuiviews.utils.composables.stateSwapTransition
 import kotlinx.coroutines.flow.drop
 import org.koin.compose.koinInject
@@ -67,8 +68,10 @@ fun CastButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun CastDevicePickerSheet(onDismiss: () -> Unit, onConnected: () -> Unit) {
     val context = LocalContext.current
-    val controller = koinInject<RemotePlayer>()
+    val controller = koinInject<PlaybackTargets>()
     val state by controller.state.collectAsStateWithLifecycle()
+    val tvs by controller.openTvs.collectAsStateWithLifecycle()
+    val chosenTv by controller.chosenTv.collectAsStateWithLifecycle()
     val currentOnConnected by rememberUpdatedState(onConnected)
 
     LaunchedEffect(Unit) {
@@ -130,15 +133,19 @@ fun CastDevicePickerSheet(onDismiss: () -> Unit, onConnected: () -> Unit) {
                         )
                         OutlinedButton(onClick = { controller.stop(); onDismiss() }) { Text("Stop casting") }
                     } else {
-                        val connectingName = state.deviceName.takeIf { state.connection == CastConnection.Connecting }
-                        routes.forEach { route ->
-                            DeviceRow(
-                                route = route,
-                                selected = route.isSelected || route.name == connectingName,
-                                onClick = { router.selectRoute(route) },
-                            )
-                        }
-                        AnimatedVisibility(routes.isEmpty()) {
+                        val isConnecting = state.connection == CastConnection.Connecting
+                        CastDevices(
+                            tvs = tvs,
+                            routes = routes,
+                            connectingTv = chosenTv.takeIf { isConnecting },
+                            connectingRoute = state.deviceName.takeIf { isConnecting && chosenTv == null },
+                            onTv = { controller.chooseTv(it.deviceId) },
+                            onRoute = { route ->
+                                controller.leaveTv()
+                                router.selectRoute(route)
+                            },
+                        )
+                        AnimatedVisibility(routes.isEmpty() && tvs.isEmpty()) {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     "No TVs found on this Wi-Fi",
@@ -179,9 +186,41 @@ fun CastDevicePickerSheet(onDismiss: () -> Unit, onConnected: () -> Unit) {
     }
 }
 
+/** The TVs with this app, then the Chromecasts. */
 @Composable
-private fun DeviceRow(route: MediaRouter.RouteInfo, selected: Boolean, onClick: () -> Unit) {
-    val isTv = route.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_TV
+internal fun CastDevices(
+    tvs: List<LinkedTv>,
+    routes: List<MediaRouter.RouteInfo>,
+    connectingTv: String?,
+    connectingRoute: String?,
+    onTv: (LinkedTv) -> Unit,
+    onRoute: (MediaRouter.RouteInfo) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        tvs.forEach { tv ->
+            DeviceRow(
+                name = tv.name,
+                kind = "AnimeWorld TV",
+                isTv = true,
+                selected = tv.deviceId == connectingTv,
+                onClick = { onTv(tv) },
+            )
+        }
+        routes.forEach { route ->
+            val isTv = route.deviceType == MediaRouter.RouteInfo.DEVICE_TYPE_TV
+            DeviceRow(
+                name = route.name,
+                kind = if (isTv) "Google TV" else "Chromecast",
+                isTv = isTv,
+                selected = route.isSelected || route.name == connectingRoute,
+                onClick = { onRoute(route) },
+            )
+        }
+    }
+}
+
+@Composable
+private fun DeviceRow(name: String, kind: String, isTv: Boolean, selected: Boolean, onClick: () -> Unit) {
     Surface(
         onClick = onClick,
         shape = MaterialTheme.shapes.large,
@@ -196,9 +235,9 @@ private fun DeviceRow(route: MediaRouter.RouteInfo, selected: Boolean, onClick: 
         ) {
             Icon(if (isTv) Icons.Default.Tv else Icons.Default.Cast, contentDescription = null)
             Column {
-                Text(route.name, style = MaterialTheme.typography.bodyLarge)
+                Text(name, style = MaterialTheme.typography.bodyLarge)
                 Text(
-                    if (isTv) "Google TV" else "Chromecast",
+                    kind,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
