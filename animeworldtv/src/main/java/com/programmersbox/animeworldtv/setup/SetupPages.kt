@@ -167,12 +167,11 @@ class SetupPages(
 
     // endregion
 
-    /** For a page that the user chose outside of the app. The first run comes before it. */
+    /** For a page that the user chose outside of the app. Not over the first run or an episode, and not after them either. */
     fun openOnTop(open: () -> Unit) {
         scope.launch {
             isReady.first { it }
-            front.awaitFree()
-            if (WelcomeKey !in navigation.backStack) open()
+            if (!front.isBusy && WelcomeKey !in navigation.backStack) open()
         }
     }
 

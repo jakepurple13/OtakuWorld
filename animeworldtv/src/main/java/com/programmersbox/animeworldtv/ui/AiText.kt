@@ -17,6 +17,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
@@ -78,11 +81,20 @@ internal fun AiPanel(
     }
     val shown = rememberBegun(state, run = visible to tries)
     TvPanelFrame(visible, title, subtitle, onDismiss) {
+        // One line for all states, or a screen reader wouldn't notice that it changes. It is above the text, which can be long.
+        AiText(
+            text = when (shown) {
+                AiTextState.Idle, AiTextState.Loading -> "Writing…"
+                is AiTextState.Error -> "That didn't work this time."
+                is AiTextState.Streaming, is AiTextState.Done -> "Written by AI on this TV"
+            },
+            modifier = Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            busy = shown !is AiTextState.Done && shown !is AiTextState.Error,
+        )
         when (shown) {
-            AiTextState.Idle, AiTextState.Loading -> AiText("Writing…", busy = true)
+            AiTextState.Idle, AiTextState.Loading -> Unit
 
             is AiTextState.Error -> {
-                Text("That didn't work this time.", style = MaterialTheme.typography.bodyLarge)
                 Spacer(Modifier.height(16.dp))
                 TvButton(
                     text = "Try again",
@@ -96,8 +108,6 @@ internal fun AiPanel(
 
             is AiTextState.Streaming, is AiTextState.Done -> {
                 val text = if (shown is AiTextState.Done) shown.text else (shown as AiTextState.Streaming).text
-                // Above the text, which can be long
-                AiText("Written by AI on this TV", busy = shown is AiTextState.Streaming)
                 Spacer(Modifier.height(12.dp))
                 PanelText(text, Modifier.weight(1f), bottomPadding = TvSizes.SafeY)
             }

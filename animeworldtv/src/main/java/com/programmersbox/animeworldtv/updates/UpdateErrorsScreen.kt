@@ -53,6 +53,7 @@ import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.ui.rememberWhile
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.updatecheck.ItemFailure
@@ -262,15 +263,15 @@ fun UpdateErrorsScreen(
                 ),
                 onDismiss = { opened = null },
             )
-            val explained = explaining
+            // Still known when the panel closes, to stop it then
+            val explained = rememberWhile(explaining != null, explaining)
             AiPanel(
-                visible = explained != null,
+                visible = explaining != null,
                 title = "What this means",
                 subtitle = explained?.title,
                 state = explained?.let { viewModel.explanation(it).collectAsState().value } ?: AiTextState.Idle,
                 onStart = { if (explained != null) viewModel.explain(explained) },
-                // It is kept for when somebody asks again, and ends with the page
-                onStop = {},
+                onStop = { if (explained != null) viewModel.stopExplaining(explained) },
                 onDismiss = { explaining = null },
             )
             TvQrPanel(onPhone != null, "Send to phone", listOfNotNull(onPhone), onDismiss = { onPhone = null })

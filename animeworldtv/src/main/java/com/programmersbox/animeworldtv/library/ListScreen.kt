@@ -324,6 +324,7 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                 onDismiss = closePanel,
                 onSuggest = viewModel::suggestMoods.takeIf { mayUseAi && (canSuggestMoods || suggestingMoods) },
                 suggesting = suggestingMoods,
+                onStopSuggest = viewModel::stopSuggestingMoods,
             )
             ExportPanel(
                 visible = panel == ListPanel.Export,

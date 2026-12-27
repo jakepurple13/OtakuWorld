@@ -15,6 +15,7 @@ import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.readQrCode
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.updatecheck.FailureKind
@@ -250,6 +251,26 @@ class UpdateErrorsScreenTest {
         assertTrue("Hoshi Stream" in ai.prompts.single())
         compose.pressBack()
         assertFocused("Hoshi Stream")
+    }
+
+    @Test
+    fun closing_the_panel_stops_the_explanation() {
+        val ai = TestAi(AiFeature.ExplainError to "The site is a teapot.")
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        openHoshi()
+        compose.press(Key.DirectionDown, times = 2)
+        ok()
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        compose.pressBack()
+        compose.runUntil { ai.stopped.get() == 1 }
+
+        ai.gate!!.complete(Unit)
+        ok()
+        compose.press(Key.DirectionDown, times = 2)
+        ok()
+        waitForText("The site is a teapot.")
+        assertEquals(2, ai.prompts.size)
     }
 
     @Test

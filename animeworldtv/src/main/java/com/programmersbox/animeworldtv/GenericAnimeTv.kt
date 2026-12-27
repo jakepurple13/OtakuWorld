@@ -34,6 +34,7 @@ import com.programmersbox.animeworldtv.ai.OnScreenAiText
 import com.programmersbox.animeworldtv.ai.QuietEngine
 import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.ai.TvModelPicker
+import com.programmersbox.animeworldtv.ai.checkBetweenEpisodes
 import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.data.BackupWork
 import com.programmersbox.animeworldtv.data.PhoneBackups
@@ -105,6 +106,7 @@ import com.programmersbox.kmpuiviews.dailyoverview.LiteRtRuntime
 import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.aimodel.DefaultModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
@@ -319,18 +321,32 @@ private fun Scope.tvEngines(): List<SummaryEngine> {
     }
 }
 
+/** What gives titles to a model by itself. Never the incognito ones. */
+internal fun tvPromptsModule() = module {
+    single {
+        val favorites = get<FavoritesRepository>()
+        val suggester = get<ListSuggester>()
+        ListFit(get(), { favorites.incognitoNames().first().hides(it.url, it.sourceName) }, { suggester.suggestions(listOf(it), emptySet()) })
+    }
+    // Its summary of the updates starts by itself
+    viewModel { NotificationScreenViewModel(ShownUpdates(get(), get()), get(), OnScreenAiText(get()), get(), get(), get()) }
+}
+
 /** AI only on a TV that can run it, and never during an episode. In place of the phone's too, so it has to come after the shared modules. */
 val tvAiModule = module {
     single { TvAi(androidDeviceSpecs(get())) { System.loadLibrary("litertlm_jni") } }
-    single<AiText> { if (get<TvAi>().fits) DefaultAiText(tvEngines(), getOrNull(), get(), analytics = get()) else NoAiText }
+    // Without the tools of Gemini Nano, which would answer during an episode too. Its engine does the same.
+    single<AiText> { if (get<TvAi>().fits) DefaultAiText(tvEngines(), nanoTools = null, get(), analytics = get()) else NoAiText }
     single { EngineResolver(tvEngines()) }
     // A restored backup runs it, and it looks for models
     single { ModelChoiceMigration { if (get<TvAi>().fits) get<LocalModels>().restored() } }
+    single<LlmRuntime> { LiteRtRuntime(get<Context>()) }
     single {
         val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        val runner = LocalModelRunner(LiteRtRuntime(get<Context>()), scope)
+        val watching = get<TvFront>().watching
+        val runner = LocalModelRunner(get(), scope, aroundCheck = { checkBetweenEpisodes(watching, it) })
         // The player needs the memory more than the next answer does
-        scope.launch { get<TvFront>().watching.collect { if (it) runner.unload() } }
+        scope.launch { watching.collect { if (it) runner.unload() } }
         runner
     }
     single {
@@ -339,7 +355,7 @@ val tvAiModule = module {
             modelsDir = File(get<Context>().filesDir, "models"),
             models = get(),
             health = get(),
-            beforeCheck = { get<TvFront>().watching.first { !it } },
+            headroomBytes = MIN_FREE_BYTES,
         )
     }
     single<ModelPickerActions> {
@@ -359,18 +375,13 @@ val tvAiModule = module {
             downloads = downloads.state,
             ai = get(),
             connectivity = get(),
+            partialBytes = get<ModelDownloader>()::partialBytes,
             ownStorage = { get<EpisodeFiles>().drives().firstOrNull() },
             notifier = get(),
             scope = scope,
         )
     }
-    single {
-        val favorites = get<FavoritesRepository>()
-        val suggester = get<ListSuggester>()
-        ListFit(get(), { favorites.incognitoNames().first().hides(it.url, it.sourceName) }, { suggester.suggestions(listOf(it), emptySet()) })
-    }
-    // Its summary of the updates starts by itself
-    viewModel { NotificationScreenViewModel(ShownUpdates(get(), get()), get(), OnScreenAiText(get()), get(), get(), get()) }
+    includes(tvPromptsModule())
 }
 
 class GenericAnimeTv(

@@ -66,7 +66,7 @@ class ModelDownloaderTest {
     private var reply: (fast: Boolean) -> Flow<String> = { flowOf("ok") }
     private var server: suspend MockRequestHandleScope.(HttpRequestData) -> HttpResponseData = { whole() }
     private var space = Long.MAX_VALUE
-    private var beforeCheck: suspend () -> Unit = {}
+    private var headroom = ModelImporter.HEADROOM_BYTES
     private var lastPid = 0
 
     private val runtime = object : LlmRuntime {
@@ -113,7 +113,7 @@ class ModelDownloaderTest {
             models = models,
             health = health,
             usableSpace = { space },
-            beforeCheck = { beforeCheck() },
+            headroomBytes = headroom,
         )
 
         suspend fun install(spec: ModelSpec = this@ModelDownloaderTest.spec) = downloader.install(spec) { states += it }
@@ -154,23 +154,6 @@ class ModelDownloaderTest {
         assertEquals(listOf(DownloadState.Running(0, 100), DownloadState.Running(100, 100), DownloadState.Checking), states)
         assertEquals(listOf(InstalledModel(AiModelId.Qwen3, target, RunMode.Fast)), app.models.ready())
         assertEquals(listOf(spec.url), requests.map { it.url.toString() })
-    }
-
-    @Test
-    fun `loads nothing until it may`() = test {
-        val gate = CompletableDeferred<Unit>()
-        val isWaiting = CompletableDeferred<Unit>()
-        beforeCheck = {
-            isWaiting.complete(Unit)
-            gate.await()
-        }
-        val installed = async { App().install() }
-        isWaiting.await()
-        assertTrue(target.exists())
-        assertEquals(emptyList<RunMode>(), loads)
-        gate.complete(Unit)
-        assertTrue(installed.await())
-        assertEquals(listOf(RunMode.Fast), loads)
     }
 
     @Test
@@ -296,6 +279,16 @@ class ModelDownloaderTest {
 
         space++
         server = { rest(40) }
+        assertTrue(App().install())
+    }
+
+    @Test
+    fun `an app can leave more space free`() = test {
+        headroom = 500_000_000
+        space = 100 + 865_000_000 + headroom - 1
+        assertFalse(App().install())
+        assertEquals(listOf<DownloadState>(DownloadState.Failed(DownloadError.NoSpace)), states)
+        space++
         assertTrue(App().install())
     }
 

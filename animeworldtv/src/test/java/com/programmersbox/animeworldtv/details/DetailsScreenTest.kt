@@ -12,6 +12,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
@@ -160,6 +161,7 @@ class DetailsScreenTest {
             calls += "suggest moods"
             ui = ui.copy(canSuggestMoods = false, suggestingMoods = true)
         },
+        stopMoods = { calls += "stop moods" },
     )
 
     private var colors by mutableStateOf(TvColors)
@@ -1102,12 +1104,17 @@ class DetailsScreenTest {
         compose.press(Key.DirectionCenter)
         assertEquals(listOf("summarize"), calls)
         compose.onNodeWithText("Writing…").assertIsDisplayed()
+        compose.onNode(announced and hasText("Writing…")).assertExists()
         update(ui.copy(summary = AiTextState.Streaming("- A road", model)))
+        // Not the text, which would be read again with each word
+        compose.onNode(announced).assert(hasText("Written by AI on this TV"))
+        compose.onNode(announced and hasText("- A road")).assertDoesNotExist()
         compose.onNodeWithText("- A road").assertIsDisplayed()
         compose.onNodeWithText("Written by AI on this TV").assertIsDisplayed()
 
         update(ui.copy(summary = AiTextState.Error("no memory")))
         compose.onNodeWithText("no memory").assertDoesNotExist()
+        compose.onNode(announced).assert(hasText("That didn't work this time."))
         compose.press(Key.DirectionDown)
         assertFocused("Try again")
         compose.press(Key.DirectionCenter)
@@ -1157,9 +1164,53 @@ class DetailsScreenTest {
         assertFocused("Choosing moods…")
         compose.press(Key.DirectionCenter)
         assertEquals(1, calls.size)
-        update(ui.copy(moods = listOf("cozy"), suggestingMoods = false))
-        // The row before it takes over
+        update(ui.copy(moods = listOf("cozy", "dark"), suggestingMoods = false))
+        // It says what was chosen, and stays where it is
+        assertFocused("Added: cozy, dark")
+        compose.press(Key.DirectionCenter)
+        assertEquals(1, calls.size)
+
+        compose.pressBack()
+        assertMoreFocused()
+        assertEquals(listOf("suggest moods", "stop moods"), calls)
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("New mood")
+        compose.press(Key.DirectionDown)
         assertFocused("New mood")
+    }
+
+    // Only what the model chose is its work
+    @Test
+    fun a_mood_by_hand_is_not_the_models() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Suggest moods")
+        compose.press(Key.DirectionCenter)
+        goUpTo("cozy")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(moods = listOf("cozy", "dark"), suggestingMoods = false))
+        assertFocused("cozy")
+        // Neither is one that comes later
+        update(ui.copy(moods = listOf("cozy", "dark", "rainy")))
+        goDownTo("Added: dark")
+        control("Added: dark").assert(hasText("rainy", substring = true).not())
+    }
+
+    @Test
+    fun a_chosen_mood_leaves_the_suggestion_where_it_is() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(moods = listOf("cozy"), canSuggestMoods = false))
+        goDownTo("Suggest moods")
+        control("Suggest moods").assert(hasText("Only while no mood is chosen"))
+        compose.press(Key.DirectionCenter)
+        assertEquals(emptyList<String>(), calls)
     }
 
     @Test
@@ -1174,6 +1225,16 @@ class DetailsScreenTest {
         compose.press(Key.DirectionDown)
         assertFocused("New mood")
         control("Suggest moods").assertDoesNotExist()
+    }
+
+    private val announced = SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite)
+
+    private fun goUpTo(text: String) {
+        repeat(40) {
+            if (compose.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isNotEmpty()) return
+            compose.press(Key.DirectionUp)
+        }
+        assertFocused(text)
     }
 
     private fun goDownToFromTop(text: String) {

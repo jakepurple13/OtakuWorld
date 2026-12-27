@@ -26,7 +26,6 @@ import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.ai.NoAiText
-import com.programmersbox.animeworldtv.ai.OnScreenAiText
 import com.programmersbox.animeworldtv.data.BackupPlace
 import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.details.DetailsContent
@@ -46,9 +45,9 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
-import com.programmersbox.animeworldtv.titles.ListFit
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.tvPromptsModule
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -85,6 +84,7 @@ import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
+import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
@@ -110,7 +110,6 @@ import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
-import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
@@ -150,6 +149,7 @@ import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.parameter.parametersOf
+import org.koin.dsl.bind
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.Shadows.shadowOf
@@ -480,12 +480,16 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                     notifier = get(),
                     appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
                 )
-            }
+            } bind KmpGenericInfo::class
             single { moodsOfLists }
-            single {
-                val suggester = ListSuggester(moodRepository, moodsOfLists, aiText)
-                ListFit(aiText, { repository.incognitoNames().first().hides(it.url, it.sourceName) }, { suggester.suggestions(listOf(it), emptySet()) })
-            }
+            // The definitions of the app
+            includes(tvPromptsModule())
+            single { aiText }
+            single { itemDao }
+            single { ListSuggester(moodRepository, moodsOfLists, aiText) }
+            single { NotificationRepository(compose.activity, itemDao) }
+            single<UpdateCheckReportStore> { reportStore }
+            single { UpdateSummaryCache() }
             single { startEpisode }
             single { DailyOverviewSettings(DataStoreHandling()) }
             viewModel { DailyOverviewSettingsViewModel(get()) }
@@ -496,16 +500,6 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             viewModel { ContinuingViewModel(historyDao, repository) }
             viewModel { DownloadsViewModel(get(), get(), DataStoreHandling(), repository, historyDao, sources, get()) }
             viewModel { UpdatesViewModel(itemDao, repository, reportStore, work) }
-            viewModel {
-                NotificationScreenViewModel(
-                    db = ShownUpdates(itemDao, repository),
-                    notificationRepository = NotificationRepository(compose.activity, itemDao),
-                    aiText = OnScreenAiText(aiText),
-                    reportStore = reportStore,
-                    summaryCache = UpdateSummaryCache(),
-                    genericInfo = get<GenericAnimeTv>(),
-                )
-            }
             viewModel {
                 val template = TemplateEngine()
                 val overviewSettings = get<DailyOverviewSettings>()
@@ -547,6 +541,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         }
         compose.waitForIdle()
     }
+
+    fun moodsOf(uuid: String): List<String> = runBlocking { moodsOfLists.moods(uuid).first()!!.pinned }
 
     /** Opens the Lists tab, right after [show]. */
     fun openLists() = openTab(1)

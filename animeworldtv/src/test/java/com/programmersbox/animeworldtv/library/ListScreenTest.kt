@@ -493,9 +493,27 @@ class ListScreenTest {
         goDownTo("Suggest moods")
         ok()
         compose.runUntil { library.listMoods.value.isNotEmpty() }
-        assertTrue(Moods.builtIn.first() in library.listMoods.value.single().moods)
         library.waitFor(hasText("Moods: 1"))
-        control("Suggest moods").assertDoesNotExist()
+        library.waitForFocus("Added: ${Moods.builtIn.first()}")
+        // Another OK changes nothing
+        ok()
+        compose.waitForIdle()
+        assertEquals(listOf(Moods.builtIn.first()), library.moodsOf("Rainy days"))
+    }
+
+    @Test
+    fun closing_the_panel_stops_the_moods() {
+        val ai = TestAi()
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        open("Ember", "Harbor", "Lantern")
+        openAction("Moods")
+        goDownTo("Suggest moods")
+        ok()
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        compose.pressBack()
+        compose.runUntil { ai.stopped.get() == 1 }
+        assertFocused("Moods")
     }
 
     @Test

@@ -28,6 +28,8 @@ class LocalModelRunner(
     private val runtime: LlmRuntime,
     private val scope: CoroutineScope,
     private val idle: Duration = 60.seconds,
+    /** Runs each [check]. It can wait before it, and stop it and begin again. */
+    private val aroundCheck: suspend (check: suspend () -> Unit) -> Unit = { it() },
 ) {
     private class Loaded(val file: File, val fast: Boolean, val session: LlmSession)
 
@@ -87,16 +89,18 @@ class LocalModelRunner(
         fast: Boolean,
         onLoad: suspend () -> Unit = {},
         onSettled: suspend () -> Unit = {},
-    ): Unit = mutex.withLock {
-        // A replaced file keeps its path, so a session that is already open proves nothing.
-        close()
-        try {
-            open(file, fast) { onLoad() }.generate("Reply with one word.", "Say OK.").collect()
-        } finally {
+    ): Unit = aroundCheck {
+        mutex.withLock {
+            // A replaced file keeps its path, so a session that is already open proves nothing.
+            close()
             try {
-                close()
+                open(file, fast) { onLoad() }.generate("Reply with one word.", "Say OK.").collect()
             } finally {
-                onSettled()
+                try {
+                    close()
+                } finally {
+                    onSettled()
+                }
             }
         }
     }

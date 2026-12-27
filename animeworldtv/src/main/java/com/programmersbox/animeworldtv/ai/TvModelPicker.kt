@@ -37,6 +37,7 @@ internal val DownloadError.text: String
 /**
  * What the TV offers of the models in [all].
  *
+ * @param partialBytes how much of a model is there already
  * @param ownStorage where the models go
  */
 class TvModelPicker(
@@ -44,6 +45,7 @@ class TvModelPicker(
     private val downloads: StateFlow<Map<AiModelId, DownloadState>>,
     private val ai: TvAi,
     private val connectivity: ConnectivityMonitor,
+    private val partialBytes: (ModelSpec) -> Long,
     private val ownStorage: suspend () -> DownloadDrive?,
     private val notifier: InAppNotifier,
     private val scope: CoroutineScope,
@@ -71,11 +73,12 @@ class TvModelPicker(
 
     private suspend fun hasSpace(spec: ModelSpec): Boolean {
         val drive = ownStorage()
+        val needed = spec.spaceBytes - partialBytes(spec)
         when {
             drive == null -> notifier.error("The TV's storage isn't available")
-            drive.freeBytes - spec.spaceBytes < MIN_FREE_BYTES -> notifier.error(
+            drive.freeBytes - needed < MIN_FREE_BYTES -> notifier.error(
                 "Not enough space",
-                "The model takes ${sizeText(spec.spaceBytes)}, and 500 MB have to stay free on ${drive.name}",
+                "The model needs ${sizeText(needed)}, and 500 MB have to stay free on ${drive.name}",
             )
 
             else -> return true

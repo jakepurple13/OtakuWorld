@@ -1563,6 +1563,24 @@ class TvRootTest {
         assertEquals(listOf(TvHome, Screen.DailyOverview()), navigation.backStack.toList())
     }
 
+    // It would open by itself at the end of the episode, long after somebody asked for it
+    @Test
+    fun a_page_from_a_notification_does_not_wait_for_the_end_of_an_episode() {
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        compose.runUntil { pages.isReady.value }
+        navigation.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        pages.openOnTop { navigation.goToDailyOverview() }
+        compose.waitForIdle()
+        navigation.popBackStack()
+        compose.waitForIdle()
+        // One that is asked for later opens, so the first had its chance
+        pages.openOnTop { navigation.navigate(Screen.Settings) }
+        compose.runUntil { navigation.backStack.last() == Screen.Settings }
+        assertEquals(listOf(TvHome, Screen.Settings), navigation.backStack.toList())
+    }
+
     // Its pages lead to a TV that can be used
     @Test
     fun a_page_from_a_notification_does_not_cover_the_first_run() {

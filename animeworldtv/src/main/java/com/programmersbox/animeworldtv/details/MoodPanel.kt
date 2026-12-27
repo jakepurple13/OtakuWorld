@@ -4,7 +4,12 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.input.KeyboardType
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
@@ -20,6 +25,7 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
  * @param onNew adds a "New mood" row
  * @param onSuggest adds a row that asks a model
  * @param suggesting the model is busy with that
+ * @param onStopSuggest when the panel closes, or its page goes
  */
 @Composable
 internal fun MoodPanel(
@@ -32,7 +38,13 @@ internal fun MoodPanel(
     onNew: (() -> Unit)? = null,
     onSuggest: (() -> Unit)? = null,
     suggesting: Boolean = false,
+    onStopSuggest: () -> Unit = {},
 ) {
+    val stop by rememberUpdatedState(onStopSuggest)
+    DisposableEffect(visible) {
+        onDispose { if (visible) stop() }
+    }
+    var suggestion by remember(visible) { mutableStateOf<MoodSuggestion?>(null) }
     // A mood of the user's own that nothing else has would leave the panel when it is switched off
     val seen = remember(visible) { mutableSetOf<String>() }
     seen += custom + chosen
@@ -48,19 +60,63 @@ internal fun MoodPanel(
                     title = moodLabel(mood),
                     checked = chosen.any { it.equals(mood, ignoreCase = true) },
                     closes = false,
-                ) { onToggle(mood) }
+                ) {
+                    suggestion?.byHand?.add(mood.lowercase())
+                    onToggle(mood)
+                }
             } + listOfNotNull(
                 onNew?.let { TvPanelItem("new", "New mood", icon = Icons.Default.Add, closes = false, onClick = it) },
-                onSuggest?.let {
-                    TvPanelItem(
-                        key = "suggest",
-                        title = if (suggesting) "Choosing moods…" else "Suggest moods",
-                        icon = Icons.Default.AutoAwesome,
-                        closes = false,
-                    ) { if (!suggesting) it() }
+                suggestItem(onSuggest, suggesting, chosen, suggestion, visible) {
+                    suggestion = MoodSuggestion(before = chosen)
+                    onSuggest?.invoke()
                 },
             ),
         onDismiss = onDismiss,
+    )
+}
+
+/** What a model was asked for, to tell its moods from the others. */
+private class MoodSuggestion(before: List<String>) {
+    /** Lowercase. */
+    val byHand = before.mapTo(mutableSetOf()) { it.lowercase() }
+
+    /** What it added. Null until something has come. */
+    var added: Set<String>? = null
+}
+
+/** Null until a model can suggest something. From then on it stays until the panel closes, or focus would leave it for another row. */
+@Composable
+private fun suggestItem(
+    onSuggest: (() -> Unit)?,
+    suggesting: Boolean,
+    chosen: List<String>,
+    suggestion: MoodSuggestion?,
+    visible: Boolean,
+    onClick: () -> Unit,
+): TvPanelItem? {
+    val wasShown = remember(visible) { booleanArrayOf(false) }
+    if (onSuggest != null) wasShown[0] = true
+    if (!wasShown[0]) return null
+    if (suggestion != null && !suggesting && suggestion.added == null) {
+        suggestion.added = (chosen.toSet() - chosen.filter { it.lowercase() in suggestion.byHand }).ifEmpty { null }
+    }
+    val added = chosen.filter { it in suggestion?.added.orEmpty() }
+    val canAsk = onSuggest != null && !suggesting && added.isEmpty()
+    return TvPanelItem(
+        key = "suggest",
+        title = when {
+            suggesting -> "Choosing moods…"
+            added.isNotEmpty() -> "Added: " + added.map { moodLabel(it) }.joinToString()
+            else -> "Suggest moods"
+        },
+        detail = when {
+            suggesting || canAsk || added.isNotEmpty() -> null
+            chosen.isNotEmpty() -> "Only while no mood is chosen"
+            else -> "Not possible right now"
+        },
+        icon = Icons.Default.AutoAwesome,
+        closes = false,
+        onClick = { if (canAsk) onClick() },
     )
 }
 

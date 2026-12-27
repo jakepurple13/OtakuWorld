@@ -214,6 +214,8 @@ class DetailsActions(
     /** Also while there is nothing to stop. */
     val stopSummary: () -> Unit,
     val suggestMoods: () -> Unit,
+    /** Also while there is nothing to stop. */
+    val stopMoods: () -> Unit,
 )
 
 /** One title and its episodes. */
@@ -273,6 +275,7 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             summarize = viewModel::showTldr,
             stopSummary = viewModel::hideTldr,
             suggestMoods = viewModel::suggestMoods,
+            stopMoods = viewModel.moods::stopSuggesting,
         )
     }
     val watched by remember(viewModel) { derivedStateOf { viewModel.chapters.mapTo(mutableSetOf()) { it.url } } }
@@ -631,6 +634,7 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             onNew = { namingMood = true },
             onSuggest = actions.suggestMoods.takeIf { ui.canSuggestMoods || ui.suggestingMoods },
             suggesting = ui.suggestingMoods,
+            onStopSuggest = actions.stopMoods,
         )
         // Over the panel above, which then shows the new mood
         NewMoodPanel(namingMood, actions.createMood, onDismiss = { namingMood = false })

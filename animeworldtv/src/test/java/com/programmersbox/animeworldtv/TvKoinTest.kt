@@ -29,6 +29,7 @@ import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.AccountWorkState
 import com.programmersbox.animeworldtv.account.TvConnectivity
 import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.ai.TvModelPicker
 import com.programmersbox.animeworldtv.data.BackupParts
@@ -49,12 +50,16 @@ import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
+import com.programmersbox.animeworldtv.titles.ListFit
+import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ActivityDao
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.ListDao
+import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -62,25 +67,40 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.dailyoverview.NanoEngine
 import com.programmersbox.kmpuiviews.di.kmpModule
+import com.programmersbox.kmpuiviews.domain.aimodel.AiModelId
 import com.programmersbox.kmpuiviews.domain.aimodel.DeviceSpecs
+import com.programmersbox.kmpuiviews.domain.aimodel.DownloadState
 import com.programmersbox.kmpuiviews.domain.aimodel.ExitReasons
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
+import com.programmersbox.kmpuiviews.domain.aimodel.LlmSession
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModelRunner
 import com.programmersbox.kmpuiviews.domain.aimodel.LocalModels
+import com.programmersbox.kmpuiviews.domain.aimodel.ModelCatalog
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloader
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelDownloads
 import com.programmersbox.kmpuiviews.domain.aimodel.ModelPickerActions
+import com.programmersbox.kmpuiviews.domain.aimodel.RunMode
+import com.programmersbox.kmpuiviews.domain.aimodel.androidDeviceSpecs
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.DefaultAiText
+import com.programmersbox.kmpuiviews.domain.aitext.NanoTask
+import com.programmersbox.kmpuiviews.domain.aitext.NanoTools
 import com.programmersbox.kmpuiviews.domain.aitext.modelimport.ModelImporter
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFacts
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -103,6 +123,9 @@ import com.programmersbox.uiviews.di.appModules
 import com.programmersbox.uiviews.di.kmpInterop
 import dev.jordond.connectivity.Connectivity
 import io.ktor.client.engine.HttpClientEngine
+import java.security.MessageDigest
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -112,7 +135,12 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -133,8 +161,11 @@ import org.koin.compose.navigation3.EntryProviderInstaller
 import org.koin.core.Koin
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.annotation.KoinInternalApi
+import org.koin.core.context.startKoin
+import org.koin.core.context.stopKoin
 import org.koin.core.definition.indexKey
 import org.koin.core.module.Module
+import org.koin.core.qualifier.named
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.koin.dsl.navigation3.navigation
@@ -461,6 +492,216 @@ class TvKoinTest {
         assertTrue(koin.get<ModelPickerActions>() is TvModelPicker)
         assertNotNull(koin.get<ModelDownloader>())
         assertNotNull(koin.get<EngineResolver>())
+    }
+
+    /** Loads nothing. An answer ends once [gate] is complete. */
+    private class TestRuntime : LlmRuntime {
+        var gate = CompletableDeferred<Unit>()
+        val opened = MutableStateFlow(0)
+        val closed = MutableStateFlow(0)
+
+        override suspend fun open(file: File, fast: Boolean): LlmSession {
+            opened.update { it + 1 }
+            return object : LlmSession {
+                override fun generate(system: String, user: String) = flow {
+                    gate.await()
+                    emit("OK")
+                }
+
+                override suspend fun close() = closed.update { it + 1 }
+            }
+        }
+    }
+
+    private val runtime = TestRuntime()
+
+    /** A TV that is large enough, with the file of a model that wasn't tested yet. */
+    private fun aiKoin(vararg replaced: Module): Koin {
+        setMemory(3_800_000_000)
+        File(ApplicationProvider.getApplicationContext<Application>().filesDir, "models/catalog/${ModelCatalog.qwen3Light.fileName}").apply {
+            parentFile!!.mkdirs()
+            writeText("model")
+        }
+        return realKoin(
+            module {
+                single<LlmRuntime> { runtime }
+                single { TvAi(DeviceSpecs(3_800_000_000, runsLocalModels = true)) {} }
+            },
+            *replaced,
+        )
+    }
+
+    private fun Koin.startEpisode() {
+        get<Navigation3Actions>().navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        Snapshot.sendApplyNotifications()
+    }
+
+    private fun Koin.endEpisode() {
+        get<Navigation3Actions>().popBackStack()
+        Snapshot.sendApplyNotifications()
+    }
+
+    private fun aTestStopsForAnEpisode(koin: Koin, test: suspend () -> Unit) = runBlocking {
+        withTimeout(20_000) {
+            val testing = launch(Dispatchers.IO) { test() }
+            runtime.opened.first { it == 1 }
+            koin.startEpisode()
+            runtime.closed.first { it == 1 }
+            assertTrue(testing.isActive)
+            assertEquals(1, runtime.opened.value)
+            runtime.gate.complete(Unit)
+            koin.endEpisode()
+            testing.join()
+            assertEquals(2, runtime.opened.value)
+            assertEquals(2, runtime.closed.value)
+            assertEquals(listOf(AiModelId.Qwen3Light), koin.get<LocalModels>().ready().map { it.id })
+        }
+    }
+
+    @Test
+    fun a_test_by_hand_stops_for_an_episode() {
+        val koin = aiKoin()
+        aTestStopsForAnEpisode(koin) { koin.get<ModelPickerActions>().check(AiModelId.Qwen3Light, RunMode.Slow) }
+    }
+
+    // One that counted as failed would delete the model
+    @Test
+    fun the_test_after_a_download_stops_for_an_episode() {
+        val koin = aiKoin()
+        val spec = ModelCatalog.qwen3Light.copy(
+            sizeBytes = 5,
+            sha256 = MessageDigest.getInstance("SHA-256").digest("model".toByteArray()).toHexString(),
+        )
+        val states = CopyOnWriteArrayList<DownloadState>()
+        aTestStopsForAnEpisode(koin) { assertTrue(koin.get<ModelDownloader>().install(spec) { states += it }) }
+        assertEquals(listOf<DownloadState>(DownloadState.Checking), states)
+    }
+
+    @Test
+    fun an_episode_unloads_the_model() {
+        val koin = aiKoin()
+        runtime.gate.complete(Unit)
+        // It is kept for a while after an answer
+        koin.get<LocalModelRunner>().setBackground(false)
+        runBlocking {
+            withTimeout(20_000) {
+                val models = koin.get<LocalModels>()
+                koin.get<ModelPickerActions>().check(AiModelId.Qwen3Light, RunMode.Slow)
+                assertEquals(listOf("OK"), models.generate("", "").toList())
+                assertEquals(2, runtime.opened.value)
+                assertEquals(1, runtime.closed.value)
+                koin.startEpisode()
+                runtime.closed.first { it == 2 }
+            }
+        }
+    }
+
+    @Test
+    fun the_start_of_the_app_looks_for_models_only_where_they_run() {
+        fun startsAi(memory: Long): Boolean {
+            setMemory(memory)
+            val app = koinApplication { modules(module { single { TvAi(androidDeviceSpecs(ApplicationProvider.getApplicationContext())) {} } }) }
+            startKoin(app)
+            return try {
+                ReflectionHelpers.callInstanceMethod(AnimeWorldTV(), "getStartsAi")
+            } finally {
+                stopKoin()
+            }
+        }
+        assertFalse(startsAi(2_000_000_000))
+        assertTrue(startsAi(3_800_000_000))
+    }
+
+    // Its own ways to an answer don't know of an episode
+    @Test
+    fun gemini_nano_answers_only_as_an_engine() {
+        val prompts = CopyOnWriteArrayList<String>()
+        val nano = object : SummaryEngine {
+            override val id = SummaryEngineId.Nano
+            override val onDevice = true
+            override suspend fun label() = "Nano"
+            override suspend fun status() = EngineStatus.Ready
+            override fun summarize(facts: DailyFacts): Flow<String> = error("unused")
+            override fun generate(system: String, user: String) = flow {
+                prompts += user
+                emit("- A road")
+            }
+        }
+        val koin = aiKoin(module {
+            // The last one that Koin finds counts, in no order that is known. The real one is among them.
+            repeat(20) { single<SummaryEngine>(named("nano$it")) { nano } }
+            single<NanoTools> {
+                object : NanoTools {
+                    override suspend fun isReady(task: NanoTask, inputLength: Int) = true
+                    override fun run(task: NanoTask, input: String): Flow<String> = flowOf("- By the tools")
+                }
+            }
+        })
+        val text = "A street with lanterns. ".repeat(30)
+        assertEquals(listOf("- A road"), runBlocking { withTimeout(10_000) { koin.get<AiText>().run(AiFeature.Tldr, text).toList() } })
+        assertEquals(1, prompts.size)
+    }
+
+    /** What starts by itself may ask a model about the others, but not about Harbor. */
+    @Test
+    fun nothing_incognito_goes_to_a_model() {
+        val ai = TestAi(AiFeature.SuggestedListMoods to "cozy", AiFeature.UpdateSummary to "Ember has news.")
+        fun updated(title: String) = NotificationItem(
+            id = title.hashCode(), url = "/$title", summaryText = "$title · 1 new episode: Part 4", notiTitle = title,
+            imageUrl = "", source = "hoshi", contentTitle = title, createdAt = System.currentTimeMillis(),
+        )
+        val items = proxy<ItemDao> { method, _ ->
+            when (method) {
+                "getAllIncognitoSources" -> flowOf(listOf(IncognitoSource("/Harbor", "Harbor", isIncognito = true)))
+                "getAllNotificationsFlow" -> flowOf(listOf(updated("Ember"), updated("Lantern"), updated("Harbor")))
+                "getAllNotificationCount" -> flowOf(3)
+                "moodsFlow" -> flowOf(null)
+                "favoriteMoodRows", "listMoodsFlow", "allMoodRows" -> flowOf(emptyList<Any>())
+                else -> error(method)
+            }
+        }
+        val report = UpdateCheckReport(
+            startedAt = 0, finishedAt = System.currentTimeMillis(), favoriteCount = 2, checkedCount = 2, updatedCount = 2,
+            sourceFailures = emptyList(), itemFailures = emptyList(),
+        )
+        val koin = aiKoin(module {
+            single<AiText> { ai }
+            single<ItemDao> { items }
+            single<ListDao> { proxy { method, _ -> if (method == "getAllLists") flowOf(emptyList<Any>()) else error(method) } }
+            single<UpdateCheckReportStore> {
+                object : UpdateCheckReportStore {
+                    override val report = flowOf(report)
+                    override suspend fun current() = report
+                    override suspend fun save(report: UpdateCheckReport) = Unit
+                }
+            }
+        })
+        fun lists(title: String) = koin.get<ListFit>().lists(TitleCard("/$title", title, "", "/$title", "", "hoshi", null))
+        runBlocking {
+            withTimeout(10_000) {
+                assertEquals(emptyList<Any>(), lists("Harbor").toList())
+                assertEquals(emptyList<String>(), ai.prompts)
+                lists("Ember").first { ai.prompts.isNotEmpty() }
+                assertTrue("Ember" in ai.prompts.single())
+            }
+        }
+        ai.prompts.clear()
+        val dispatcher = newSingleThreadContext("main")
+        Dispatchers.setMain(dispatcher)
+        try {
+            runBlocking {
+                val viewModel = withContext(dispatcher) { koin.get<NotificationScreenViewModel>() }
+                val shown = launch { viewModel.updateSummary.collect {} }
+                withTimeout(10_000) { while (ai.prompts.isEmpty()) delay(5) }
+                assertTrue("Ember" in ai.prompts.single())
+                assertFalse("Harbor" in ai.prompts.single())
+                shown.cancel()
+                withContext(dispatcher) { viewModel.viewModelScope.cancel() }
+            }
+        } finally {
+            Dispatchers.resetMain()
+            dispatcher.close()
+        }
     }
 
     private inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any?) =

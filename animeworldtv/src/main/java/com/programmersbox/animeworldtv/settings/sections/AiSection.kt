@@ -28,6 +28,7 @@ import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.settings.SwitchRow
 import com.programmersbox.animeworldtv.settings.rememberSave
 import com.programmersbox.animeworldtv.settings.stored
+import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.datastore.DataStoreHandling
@@ -42,15 +43,15 @@ import com.programmersbox.kmpuiviews.domain.aitext.AiToggle
 import com.programmersbox.kmpuiviews.presentation.settings.ai.AiSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.ai.PanelAction
 import com.programmersbox.kmpuiviews.presentation.settings.ai.panelActions
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
+import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
+import dev.jordond.connectivity.Connectivity
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
 /** What the phone calls a feature. Null for the ones that have no place on the TV: it has no reader, and only short notes. */
 private val AiToggle.texts: Pair<String, String>?
     get() = when (this) {
-        AiToggle.Tldr -> "TL;DR summary" to "Three bullets for long descriptions"
+        AiToggle.Tldr -> "Short summary" to "Three bullets for long descriptions"
         AiToggle.DescribeSearch -> "Describe to search" to "Search favorites by describing them"
         AiToggle.MoodTags -> "Mood suggestions" to "Picks moods for favorites and lists"
         AiToggle.SuggestedLists -> "Suggested lists" to "Marks the lists that fit when you add a title to one"
@@ -85,14 +86,14 @@ private val PanelAction.label: String?
         PanelAction.TryIt, PanelAction.ChooseFile, PanelAction.ChooseAnotherFile, PanelAction.Replace, PanelAction.WhichModel -> null
     }
 
-private fun ModelTile.stateText(progress: TileState.Downloading?): String = when (val state = state) {
+private fun ModelTile.stateText(progress: TileState.Downloading?, isOnline: Boolean, isWatching: Boolean): String = when (val state = state) {
     TileState.NotSetUp -> space?.let { "Not downloaded. Takes $it." } ?: "Not downloaded"
-    TileState.WaitingForWifi -> "Waiting for a network that isn't metered"
+    TileState.WaitingForWifi -> if (isOnline) "Waiting for a network that isn't metered" else "Waiting for a network"
     is TileState.Downloading ->
         if (progress == null || progress.total <= 0) "Downloading"
         else "Downloading, ${progress.done * 100 / progress.total}% of ${sizeText(progress.total)}"
 
-    TileState.Checking -> "Testing it"
+    TileState.Checking -> if (isWatching) "Waits for the end of the episode" else "Testing it"
     TileState.Stopping -> "Stopping"
     is TileState.SettingUp -> if (state.downloading) "Android is downloading it" else "Android has to set it up first"
     is TileState.NeedsCheck -> when {
@@ -111,25 +112,31 @@ private fun ModelTile.stateText(progress: TileState.Downloading?): String = when
 /** With what the runtime writes next to it. Null for a model that Android has itself. */
 private val ModelTile.space: String? get() = ModelCatalog.spec(id)?.let { sizeText(it.spaceBytes) }
 
+/** Null until it is known. */
+@Composable
+private fun TvAi.rememberRuns(): Boolean? = produceState(if (fits) null else false, this) { value = runs() }.value
+
 internal object AiSection : SectionContent {
     @Composable
     override fun state(): String? {
-        if (!koinInject<TvAi>().fits) return "Off"
-        return koinInject<DataStoreHandling>().aiEnabled.stored { asFlow() }?.let { if (it) "On" else "Off" }
+        val isOn = koinInject<DataStoreHandling>().aiEnabled.stored { asFlow() }
+        return when (koinInject<TvAi>().rememberRuns()) {
+            null -> null
+            true -> isOn?.let { if (it) "On" else "Off" }
+            false -> "Not on this TV"
+        }
     }
 
     @Composable
     override fun Content(modifier: Modifier) {
         val ai = koinInject<TvAi>()
-        // Loads the library of the models the first time
-        val runs by produceState(if (ai.fits) null else false, ai) { value = withContext(Dispatchers.IO) { ai.runs } }
-        when (runs) {
+        when (ai.rememberRuns()) {
             null -> Unit
             true -> Models(modifier)
-            false -> SettingsRows(
-                listOf(InfoRow("none", "On-device AI", "Needs a TV with 4 GB memory", Icons.Default.AutoAwesome)) + translationRow(),
-                modifier,
-            )
+            false -> {
+                val reason = if (ai.fits) "The AI models don't run on this TV" else "Needs a TV with 4 GB memory"
+                SettingsRows(listOf(InfoRow("none", "On-device AI", reason, Icons.Default.AutoAwesome)) + translationRow(), modifier)
+            }
         }
     }
 }
@@ -143,6 +150,9 @@ private fun Models(modifier: Modifier) {
     var opened by remember { mutableStateOf<AiModelId?>(null) }
     var question by remember { mutableStateOf<Question?>(null) }
     val translation = translationRow()
+    val connection by koinInject<ConnectivityMonitor>().isOnline.collectAsState()
+    val isWatching by koinInject<TvFront>().watching.collectAsState(false)
+    fun ModelTile.stateText() = stateText(progress[id], isOnline = connection != Connectivity.Status.Disconnected, isWatching)
     val tiles = ui?.picker?.tiles.orEmpty()
 
     val rows = ui?.let { ui ->
@@ -162,7 +172,7 @@ private fun Models(modifier: Modifier) {
                 OpenRow(
                     key = "model:${tile.id}",
                     title = tile.name,
-                    detail = tile.stateText(progress[tile.id]),
+                    detail = tile.stateText(),
                     icon = Icons.Default.Memory,
                     busy = tile.busy,
                 ) { opened = tile.id }
@@ -188,7 +198,7 @@ private fun Models(modifier: Modifier) {
         title = tile?.name.orEmpty(),
         subtitle = when {
             tile == null -> null
-            tile.state != TileState.NotSetUp -> tile.stateText(progress[tile.id])
+            tile.state != TileState.NotSetUp -> tile.stateText()
             else -> "Downloads ${sizeText(tile.sizeBytes ?: 0)} and takes ${tile.space} of the TV's storage in all. " +
                 "The download goes on when you leave this page."
         },

@@ -12,6 +12,8 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.datastore.core.DataStore
+import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.ai.NoAiText
 import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.ai.TvModelPicker
@@ -22,6 +24,7 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.AiSection
+import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
@@ -92,6 +95,9 @@ class AiSectionTest {
     private val notifier = DefaultInAppNotifier()
     private var memory = 3_800_000_000L
     private var is64Bit = true
+    private var loads = true
+    private var partialBytes = 0L
+    private val front = Navigation3Actions(TvHome)
     private var hasTranslator = false
     private var freeBytes = 6_000_000_000L
     private val online = MutableStateFlow<Connectivity.Status>(Connectivity.Status.Connected(metered = false))
@@ -167,14 +173,16 @@ class AiSectionTest {
     }
 
     private fun show() {
-        val ai = TvAi(DeviceSpecs(memory, is64Bit)) {}
+        val ai = TvAi(DeviceSpecs(memory, is64Bit)) { if (!loads) throw UnsatisfiedLinkError() }
+        val connectivity = object : ConnectivityMonitor {
+            override val isOnline = online
+        }
         val picker = TvModelPicker(
             all = models,
             downloads = models.downloads,
             ai = ai,
-            connectivity = object : ConnectivityMonitor {
-                override val isOnline = online
-            },
+            connectivity = connectivity,
+            partialBytes = { partialBytes },
             ownStorage = { DownloadDrive("", "This TV", File("/"), freeBytes, 8_000_000_000) },
             notifier = notifier,
             scope = CoroutineScope(Dispatchers.Unconfined),
@@ -184,6 +192,8 @@ class AiSectionTest {
                 single { settings }
                 single { DataStoreHandling() }
                 single { ai }
+                single<ConnectivityMonitor> { connectivity }
+                single { TvFront(front, EpisodeLoader()) }
                 single<TranslationModelHandler> { translator }
                 single<InAppNotifier> { notifier }
                 viewModel {
@@ -218,6 +228,7 @@ class AiSectionTest {
         show()
         waitForFocus("On-device AI")
         row("On-device AI").assert(hasText("Needs a TV with 4 GB memory"))
+        row("AI and translation").assert(hasText("Not on this TV"))
         down()
         waitForFocus("On-device AI")
         ok()
@@ -238,6 +249,42 @@ class AiSectionTest {
         memory = 8_000_000_000
         is64Bit = false
         assertNoAi()
+    }
+
+    @Test
+    fun not_when_the_library_does_not_load() {
+        loads = false
+        show()
+        waitForFocus("On-device AI")
+        row("On-device AI").assert(hasText("The AI models don't run on this TV"))
+        assertFalse(exists("4 GB"))
+        row("AI and translation").assert(hasText("Not on this TV"))
+    }
+
+    @Test
+    fun a_test_waits_for_the_end_of_an_episode() {
+        show()
+        waitForFocus("Use AI features")
+        row("AI and translation").assert(hasText("On"))
+        models.set(TileState.Checking, DownloadState.Checking)
+        waitForText("Testing it")
+        front.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        waitForText("Waits for the end of the episode")
+        assertFalse(exists("Testing it"))
+        front.popBackStack()
+        waitForText("Testing it")
+    }
+
+    @Test
+    fun a_download_without_a_network() {
+        show()
+        waitForFocus("Use AI features")
+        online.value = Connectivity.Status.Disconnected
+        models.set(TileState.WaitingForWifi, DownloadState.WaitingForWifi)
+        waitForText("Waiting for a network")
+        assertFalse(exists("isn't metered"))
+        online.value = Connectivity.Status.Connected(metered = true)
+        waitForText("Waiting for a network that isn't metered")
     }
 
     @Test
@@ -342,15 +389,29 @@ class AiSectionTest {
     }
 
     @Test
+    fun what_is_downloaded_already_needs_no_space() {
+        freeBytes = 1_100_000_000
+        partialBytes = 100_000_000
+        show()
+        waitForFocus("Use AI features")
+        down()
+        ok()
+        waitForFocus("Download")
+        ok()
+        compose.runUntil { models.calls.isNotEmpty() || messages().isNotEmpty() }
+        assertEquals(listOf("download Qwen3Light metered=false"), models.calls)
+    }
+
+    @Test
     fun features() {
         show()
         waitForFocus("Use AI features")
         // They do nothing without a model
-        assertFalse(exists("TL;DR summary"))
+        assertFalse(exists("Short summary"))
         models.inUse.value = AiModelId.Qwen3Light
         models.set(TileState.Ready(slower = false))
-        waitForText("TL;DR summary")
-        val shown = listOf("TL;DR summary", "Describe to search", "Mood suggestions", "Suggested lists", "List suggestions", "Error explanations")
+        waitForText("Short summary")
+        val shown = listOf("Short summary", "Describe to search", "Mood suggestions", "Suggested lists", "List suggestions", "Error explanations")
         shown.forEach { title ->
             repeat(10) { if (compose.onAllNodes(hasText(title) and isFocused()).fetchSemanticsNodes().isEmpty()) down() }
             row(title).assertIsOn()
@@ -364,7 +425,7 @@ class AiSectionTest {
         compose.press(Key.DirectionUp, times = 10)
         waitForFocus("Use AI features")
         ok()
-        compose.runUntil { !exists("TL;DR summary") }
+        compose.runUntil { !exists("Short summary") }
         assertFalse(runBlocking { aiSettings.enabled.first() })
         // Or its files would stay for good
         assertTrue(exists("Qwen3 Light"))

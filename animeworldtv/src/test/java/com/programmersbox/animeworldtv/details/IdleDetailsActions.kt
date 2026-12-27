@@ -24,4 +24,5 @@ val IdleDetailsActions = DetailsActions(
     summarize = {},
     stopSummary = {},
     suggestMoods = {},
+    stopMoods = {},
 )
