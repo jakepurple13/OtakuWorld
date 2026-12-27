@@ -66,7 +66,10 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.nextEpisode
 import com.programmersbox.anime.shared.previousEpisode
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.SubtitleOverlay
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -205,6 +208,7 @@ fun PlayerScreen(
         player = player,
         pendingJump = viewModel.pendingJump,
         heldKey = heldKey,
+        style = videoPlayerStyle.stored { asFlow() },
         episode = videoScreen.showName,
         show = viewModel.showTitle,
         subtitleSettings = viewModel.session.subtitleSettings,
@@ -257,6 +261,7 @@ private fun FinishHandoff(loader: EpisodeLoader) {
  * The video with its bars.
  *
  * @param player null while it is being set up, and after it was released
+ * @param style null until it is known. There are no bars then, or they would change right after they appeared.
  * @param panelOpen whether one of the [panels] is open. It gets the arrows and OK then, and the bars stay as they are.
  * @param onPrevious null when there is no such episode. [onNext] too.
  * @param upNext the episode to offer near the end. With null the page closes at the end.
@@ -268,6 +273,7 @@ internal fun PlayerContent(
     player: Player?,
     pendingJump: PendingJump,
     heldKey: HeldKey,
+    style: PlayerStyle?,
     episode: String,
     show: String?,
     subtitleSettings: SubtitleSettingsRepository,
@@ -421,7 +427,7 @@ internal fun PlayerContent(
             modifier = Modifier.align(Alignment.Center),
         ) { ProgressRing() }
         Badge(state, enabled = !barsShown)
-        PlayerBars(barsShown, episode, show, state, memory, ::openPanel, onPrevious, onNext)
+        if (style != null) PlayerBars(style, state, barsShown, episode, show, memory, ::openPanel, onPrevious, onNext)
         UpNextCard(
             episode = upNext.takeIf { cardVisible },
             running = state.goesOn,

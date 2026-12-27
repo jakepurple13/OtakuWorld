@@ -55,9 +55,9 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItem
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 
 internal val CoverShape = RoundedCornerShape(9.dp)
-private val WideCardShape = RoundedCornerShape(12.dp)
+internal val WideCardShape = RoundedCornerShape(12.dp)
 
-private fun Modifier.cardBorder(focused: Boolean, shape: Shape) = if (focused) border(2.5.dp, Color.White, shape) else this
+internal fun Modifier.cardBorder(focused: Boolean, shape: Shape) = if (focused) border(2.5.dp, Color.White, shape) else this
 
 /** Grows to [focusedScale] with a small overshoot. Read it in a graphics layer, so growing only redraws. */
 @Composable

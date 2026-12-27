@@ -38,6 +38,8 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.LinkedPhone
 import com.programmersbox.animeworldtv.link.LinkedPhones
@@ -584,6 +586,8 @@ class SettingsScreenTest {
         compose.press(Key.DirectionDown, times = 2)
         waitForFocus("Player")
         compose.press(Key.DirectionRight)
+        waitForFocus("Player style")
+        compose.press(Key.DirectionDown)
         waitForFocus("Autoplay next episode")
     }
 
@@ -591,9 +595,13 @@ class SettingsScreenTest {
     fun a_value_from_sync_shows() {
         showPlayer()
         row("Autoplay next episode").assertIsOn()
-        section(SettingsSection.Player).assert(hasText("Autoplay on"))
-        runBlocking { DataStoreHandling().autoplayNextEpisode.set(false) }
-        compose.runUntil { compose.onAllNodes(hasText("Autoplay off")).fetchSemanticsNodes().isNotEmpty() }
+        section(SettingsSection.Player).assert(hasText("Classic"))
+        row("Player style").assert(hasText("Classic"))
+        runBlocking {
+            DataStoreHandling().autoplayNextEpisode.set(false)
+            videoPlayerStyle.set(PlayerStyle.Theater)
+        }
+        compose.runUntil { compose.onAllNodes(hasText("Cinematic")).fetchSemanticsNodes().size == 2 }
         row("Autoplay next episode").assertIsOff().assertIsFocused()
     }
 

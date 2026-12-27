@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.height
 import androidx.media3.common.C
 import androidx.media3.common.Player
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -36,16 +37,23 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
-import org.robolectric.RobolectricTestRunner
+import org.robolectric.ParameterizedRobolectricTestRunner
 import org.robolectric.annotation.Config
 
-@RunWith(RobolectricTestRunner::class)
+/** In each of the styles, which change nothing about any of this. */
+@RunWith(ParameterizedRobolectricTestRunner::class)
 @Config(
     application = Application::class,
     sdk = [34],
     qualifiers = "w960dp-h540dp-land-television-notouch",
 )
-class PlayerScreenTest {
+class PlayerScreenTest(private val style: PlayerStyle) {
+
+    companion object {
+        @JvmStatic
+        @ParameterizedRobolectricTestRunner.Parameters(name = "{0}")
+        fun styles() = PlayerStyle.entries
+    }
 
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
@@ -72,6 +80,7 @@ class PlayerScreenTest {
                     player = current,
                     pendingJump = pendingJump,
                     heldKey = remember { HeldKey() },
+                    style = style,
                     episode = "Part 1",
                     show = "Lantern Road",
                     subtitleSettings = InMemorySubtitleSettingsRepository(),
@@ -692,8 +701,10 @@ class PlayerScreenTest {
     fun the_bars_stay_inside_the_safe_area() {
         start(TestPlayer())
 
-        assertEquals(TvSizes.SafeX, button("Episodes").getBoundsInRoot().left)
-        assertEquals(960.dp - TvSizes.SafeX, button("Picture and speed").getBoundsInRoot().right)
+        // Those of a dock are further in
+        val inset = if (style == PlayerStyle.Floating) 24.dp else 0.dp
+        assertEquals(TvSizes.SafeX + inset, button("Episodes").getBoundsInRoot().left)
+        assertEquals(960.dp - TvSizes.SafeX - inset, button("Picture and speed").getBoundsInRoot().right)
         assertTrue(compose.onNodeWithText("Part 1").getBoundsInRoot().top >= TvSizes.SafeY)
         assertTrue(button("Episodes").getBoundsInRoot().bottom <= 540.dp - TvSizes.SafeY)
     }

@@ -24,12 +24,16 @@ import com.programmersbox.animeworldtv.link.PairScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
+import com.programmersbox.animeworldtv.settings.PlayerStyleKey
+import com.programmersbox.animeworldtv.settings.PlayerStyleScreen
 import com.programmersbox.animeworldtv.settings.SettingsScreen
 import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupPairKey
 import com.programmersbox.animeworldtv.setup.SetupScreen
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
+import com.programmersbox.animeworldtv.setup.SetupStyleKey
+import com.programmersbox.animeworldtv.setup.SetupStyleScreen
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.WelcomeScreen
 import com.programmersbox.animeworldtv.setup.isFinished
@@ -65,6 +69,7 @@ fun tvNavGraph(): Module = module {
     navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
     navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
     navigation<Screen.Settings> { SettingsScreen() }
+    navigation<PlayerStyleKey> { PlayerStyleScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<LinkedPhonesKey> { LinkedPhonesScreen() }
     navigation<PairPhone> {
@@ -90,6 +95,7 @@ fun tvNavGraph(): Module = module {
     }
     navigation<SetupStepsKey>(metadata = FullScreenMetadata) { SetupScreen() }
     navigation<SetupExtensionsKey>(metadata = FullScreenMetadata) { ExtensionsScreen(onNext = koinInject<SetupPages>()::finish) }
+    navigation<SetupStyleKey>(metadata = FullScreenMetadata) { SetupStyleScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }

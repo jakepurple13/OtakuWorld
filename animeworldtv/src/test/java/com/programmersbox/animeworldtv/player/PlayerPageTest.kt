@@ -13,6 +13,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -36,7 +37,9 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.passTime
@@ -223,6 +226,26 @@ class PlayerPageTest {
 
         assertNull(loader.state)
         compose.onNodeWithText("Lantern Road").assertExists()
+    }
+
+    @Test
+    fun another_style_from_sync_or_the_phone_changes_only_the_bars() {
+        runBlocking { videoPlayerStyle.set(PlayerStyle.Floating) }
+        open()
+        players[0].positionMs = 90_000
+        fun left() = compose.onNodeWithContentDescription("Episodes").getBoundsInRoot().left
+        val floating = left()
+        compose.press(Key.DirectionRight)
+        val calls = players[0].calls.toList()
+
+        runBlocking { videoPlayerStyle.set(PlayerStyle.Theater) }
+        compose.runUntil { left() < floating }
+
+        compose.onNodeWithContentDescription("Forward 10 seconds").assertIsFocused()
+        assertEquals(1, players.size)
+        assertEquals(90_000L, players[0].positionMs)
+        assertEquals(calls, players[0].calls)
+        assertEquals(2, actions.backStack.size)
     }
 
     @Test

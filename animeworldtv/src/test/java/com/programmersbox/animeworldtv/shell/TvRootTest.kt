@@ -46,7 +46,9 @@ import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
@@ -74,6 +76,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
+import com.programmersbox.animeworldtv.settings.PlayerStyleKey
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
@@ -81,6 +84,7 @@ import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.setup.SetupStepsKey
+import com.programmersbox.animeworldtv.setup.SetupStyleKey
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.setup.TvUse
 import com.programmersbox.animeworldtv.setup.WelcomeKey
@@ -707,6 +711,31 @@ class TvRootTest {
         assertEquals(listOf(TvHome, Screen.Settings, Screen.ExtensionListScreen), actions.backStack.toList())
         compose.pressBack()
         waitForFocus("Install, update, remove")
+    }
+
+    @Test
+    fun settings_opens_the_player_styles() {
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        compose.press(Key.DirectionDown, times = 2)
+        waitForFocus("Player")
+        compose.press(Key.DirectionRight)
+        waitForFocus("Player style")
+        ok()
+        waitForFocus("Full-width bars that slide in")
+        assertEquals(listOf(TvHome, Screen.Settings, PlayerStyleKey), actions.backStack.toList())
+        compose.press(Key.DirectionRight)
+        compose.pressBack()
+        waitForFocus("Player style")
+        assertEquals(PlayerStyle.Classic, runBlocking { videoPlayerStyle.get() })
+
+        ok()
+        waitForFocus("Full-width bars that slide in")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitFor(isFocused() and hasText("Player style") and hasText("Floating"))
+        assertEquals(listOf(TvHome, Screen.Settings), actions.backStack.toList())
+        assertEquals(PlayerStyle.Floating, runBlocking { videoPlayerStyle.get() })
     }
 
     @Test
@@ -1490,6 +1519,106 @@ class TvRootTest {
         assertEquals(WelcomeKey, nextStart())
     }
 
+    /** The last page of the first run, which is over by then. */
+    private fun waitForStyles(style: String = "Classic") {
+        waitForFocus("$style (selected)")
+        compose.onNodeWithText("Pick a player style").assertIsDisplayed()
+        compose.onNodeWithText("You can change it later in Settings.").assertIsDisplayed()
+        assertEquals(listOf(TvHome, SetupStyleKey), actions.backStack.toList())
+        assertTrue(isSetUp())
+        assertEquals(TvHome, nextStart())
+    }
+
+    private fun startWatching() {
+        compose.press(Key.DirectionDown)
+        waitForFocus("Start watching")
+        ok()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+    }
+
+    private fun toTheLastStep(disk: CompletableDeferred<Unit>? = null) {
+        newTv()
+        disk?.let(::slowDisk)
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForFocus("Add a repo link")
+        compose.press(Key.DirectionUp)
+        waitForFocus("Next")
+    }
+
+    @Test
+    fun first_run_asks_for_it() {
+        toTheLastStep()
+        ok()
+        waitForStyles()
+        compose.press(Key.DirectionRight)
+        ok()
+        waitFor(hasText("Floating (selected)"))
+        assertEquals(PlayerStyle.Floating, runBlocking { videoPlayerStyle.get() })
+        startWatching()
+        compose.onNodeWithText("Pick a player style").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_style_that_came_from_the_phone_is_kept() {
+        runBlocking { videoPlayerStyle.set(PlayerStyle.Theater) }
+        toTheLastStep()
+        ok()
+        waitForStyles("Cinematic")
+        compose.pressBack()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
+        assertEquals(PlayerStyle.Theater, runBlocking { videoPlayerStyle.get() })
+    }
+
+    /** Storing takes until [disk] is done, or fails with it. */
+    private fun slowDisk(disk: CompletableDeferred<Unit>) {
+        val stored = otakuDataStore
+        otakuDataStore = object : DataStore<Preferences> by stored {
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences): Preferences {
+                disk.await()
+                return stored.updateData(transform)
+            }
+        }
+    }
+
+    // Or a power cut there would bring the first run back
+    @Test
+    fun the_styles_wait_until_the_first_run_is_saved_as_done() {
+        val disk = CompletableDeferred<Unit>()
+        toTheLastStep(disk)
+        ok()
+        assertEquals(listOf(WelcomeKey, SetupExtensionsKey), actions.backStack.toList())
+        disk.complete(Unit)
+        waitForStyles()
+    }
+
+    @Test
+    fun a_disk_that_fails_does_not_hold_up_the_end_of_the_first_run() {
+        toTheLastStep(CompletableDeferred<Unit>().apply { completeExceptionally(IOException("full")) })
+        ok()
+        waitForFocus("Classic (selected)")
+        startWatching()
+    }
+
+    // A setup that comes in then belongs to a TV in use
+    @Test
+    fun a_setup_over_the_styles_does_not_bring_them_twice() {
+        server.start("127.0.0.1")
+        toTheLastStep()
+        ok()
+        waitForStyles()
+        pair()
+        sendSetup("a")
+        waitForFocus("a")
+        answer(DownloadAndInstallStatus.Installed)
+        waitForFocus("Done")
+        compose.passTime(500)
+        ok()
+        waitForStyles()
+        startWatching()
+    }
+
     @Test
     fun with_the_remote() {
         newTv()
@@ -1502,8 +1631,8 @@ class TvRootTest {
         compose.press(Key.DirectionUp)
         compose.onNode(isFocused() and hasText("Next")).assertExists()
         ok()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
-        assertEquals(TvHome, nextStart())
+        waitForStyles()
+        startWatching()
     }
 
     @Test
@@ -1531,8 +1660,8 @@ class TvRootTest {
         compose.onNodeWithText("Couldn't install 1 of 3 extensions").assertExists()
         compose.passTime(500)
         ok()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
-        assertEquals(TvHome, nextStart())
+        waitForStyles()
+        startWatching()
     }
 
     @Test
@@ -1581,7 +1710,9 @@ class TvRootTest {
         answer(DownloadAndInstallStatus.Installed)
         waitForFocus("Done")
         compose.pressBack()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
+        waitForStyles()
+        compose.pressBack()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
 
         // Nor does the old result come back later
         compose.runOnIdle { setupPages().openSteps() }
@@ -1669,7 +1800,7 @@ class TvRootTest {
         waitForFocus("Show the code again")
         compose.press(Key.DirectionRight)
         ok()
-        compose.runUntil { actions.backStack.toList() == listOf(TvHome) && isSetUp() }
+        waitForStyles()
     }
 
     @Test
