@@ -7,6 +7,7 @@ import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.repository.ListRepository
+import java.io.IOException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
@@ -15,6 +16,9 @@ import java.lang.reflect.Proxy
 /** The user's lists in memory, behind the real repository. Not signed in. */
 class TestLists(context: Context) {
     val all = MutableStateFlow(emptyList<CustomList>())
+
+    /** Nothing new can be written. */
+    var isFull = false
 
     val dao = proxy<ListDao> { method, args ->
         when (method) {
@@ -31,7 +35,7 @@ class TestLists(context: Context) {
             "addItem" -> all.update { lists ->
                 lists.map { if (it.item.uuid == (args[0] as CustomListInfo).uuid) it.copy(list = it.list + args[0] as CustomListInfo) else it }
             }
-            "createList" -> 1L.also { all.update { listOf(CustomList(args[0] as CustomListItem, emptyList())) + it } }
+            "createList" -> if (isFull) throw IOException("disk is full") else 1L.also { all.update { listOf(CustomList(args[0] as CustomListItem, emptyList())) + it } }
             "addToList" -> add(args.take(6).map { it as String })
             "removeItem" -> all.update { lists -> lists.map { it.copy(list = it.list - args[0] as CustomListInfo) } }
             else -> error(method)

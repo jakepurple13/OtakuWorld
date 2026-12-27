@@ -1,9 +1,12 @@
 package com.programmersbox.animeworldtv.data
 
 import android.app.Application
+import android.content.Context
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.test.core.app.ApplicationProvider
+import com.bumptech.glide.Glide
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.downloads.QueuedDownloadState
 import com.programmersbox.animeworldtv.press
@@ -37,13 +40,21 @@ class StorageScreenTest {
     @Before
     fun setUp() {
         otakuDataStore = TestPreferences()
+        // There is one for all tests, with the folder of the first one
+        Glide.tearDown()
     }
 
     @After
     fun tearDown() = test.close()
 
     private val cacheDir by lazy { File(test.cache, "app").apply { mkdirs() } }
-    private val storage by lazy { TvStorage(test.files, cacheDir) }
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    /** The real one of the image loader. */
+    private val imageFolder by lazy { Glide.getPhotoCacheDir(context)!! }
+    private var canClearImages = true
+    private fun image(size: Int) = File(imageFolder, "${"0a".repeat(32)}.0").apply { writeText("x".repeat(size)) }
+    private val storage by lazy { TvStorage(test.files, cacheDir, imageFolder) { if (canClearImages) Glide.get(context).clearDiskCache() } }
 
     private fun episode(name: String, size: Int = 3_000) = test.drives.write("$name.mp4", text = "x".repeat(size))
     private fun cached(name: String, size: Int, age: Long = 0) = File(cacheDir, name).apply {
@@ -65,9 +76,8 @@ class StorageScreenTest {
     @Test
     fun free_up_space() {
         val hour = 60 * 60 * 1_000L
-        cached("journal", 10)
-        cached("0a1b_c-d.0", 1_000)
-        cached("0a1b_c-d.1", 4_000)
+        File(imageFolder, "journal").writeText("x".repeat(3_000))
+        image(5_000)
         cached("extension.apk", 7_000, age = 2 * hour)
         // It may be installed right now
         cached("other.apk", 9_000)
@@ -84,7 +94,8 @@ class StorageScreenTest {
         // Images come again by themselves, so it doesn't ask
         page.ok()
         page.waitFor("Images", "Nothing")
-        assertEquals(setOf("journal", "extension.apk", "other.apk"), cacheDir.list()!!.toSet())
+        assertEquals(emptyList<String>(), imageFolder.list().orEmpty().filter { it.endsWith(".0") })
+        assertEquals(setOf("extension.apk", "other.apk"), cacheDir.list()!!.toSet())
 
         page.goTo("Downloaded episodes")
         page.ok()
@@ -102,7 +113,7 @@ class StorageScreenTest {
         page.goTo("Leftovers")
         page.ok()
         page.waitFor("Leftovers", "Nothing")
-        assertEquals(setOf("journal", "other.apk"), cacheDir.list()!!.toSet())
+        assertEquals(setOf("other.apk"), cacheDir.list()!!.toSet())
         assertEquals(setOf("Lantern Road - Part 1.mp4", "Lantern Road - Part 2.mp4"), test.drives.names())
         page.goTo("Downloaded episodes", Key.DirectionUp)
         page.ok()
@@ -144,17 +155,67 @@ class StorageScreenTest {
 
     @Test
     fun what_cannot_be_deleted_is_said() {
-        cached("0a1b.0", 1_000)
-        // Nothing in it can be deleted then
-        assertTrue(cacheDir.setWritable(false))
-        try {
-            show()
-            page.waitFor("Images", "1 KB")
-            page.ok()
-            page.waitFor("Images", "couldn't be deleted")
-            assertTrue(page.isShown("Images", "1 KB"))
-        } finally {
-            cacheDir.setWritable(true)
+        image(1_000)
+        // The loader only writes to the log that it couldn't
+        canClearImages = false
+        show()
+        page.waitFor("Images", "1 KB")
+        page.ok()
+        page.waitFor("Images", "couldn't be deleted")
+        assertTrue(page.isShown("Images", "1 KB"))
+    }
+
+    @Test
+    fun the_files_of_the_user_are_no_leftovers() {
+        val old = System.currentTimeMillis() - 2 * 60 * 60 * 1_000L
+        val kept = listOf(
+            "Holiday.avi", "Holiday.0.English.vtt", "Holiday.otaku.json", "poster.jpg", "Episode 1.mp4", "Episode 1.srt", "Movie.srt",
+            "notes.json", "Show 1.5.mkv", "Show 1.5.0.English.vtt", "archive.zip.part",
+        )
+        val left = listOf(
+            "Gone.0.English.vtt", "Gone.subtitles.json", "Gone.otaku.json", "Gone.mp4.part", "Gone 2.5.12.Español (LA).ass", "Alone.1.a.srt", "Alone.2.b.SSA",
+        )
+        (kept + left).forEach { test.drives.write(it).setLastModified(old) }
+        show()
+        page.waitFor("Leftovers", "${left.size} B")
+        page.goTo("Leftovers")
+        page.ok()
+        page.waitFor("Leftovers", "Nothing")
+        assertEquals(kept.toSet(), test.drives.names())
+    }
+
+    @Test
+    fun only_subtitles_that_exist_are_counted() {
+        episode("Lantern Road - Part 1")
+        test.drives.write("Lantern Road - Part 1.0.English.vtt", text = "x".repeat(2_000))
+        // The list of them is no subtitle, but it goes too
+        test.drives.write("Lantern Road - Part 1.subtitles.json", text = "x".repeat(4_000))
+        show()
+        page.waitFor("Subtitles", "2 KB")
+        page.goTo("Subtitles")
+        page.ok()
+        page.waitFor("Delete 1 subtitle file?")
+        page.waitFor("2 KB will be free")
+        answerYes()
+        page.waitFor("Subtitles", "Nothing")
+        assertEquals(setOf("Lantern Road - Part 1.mp4"), test.drives.names())
+    }
+
+    @Test
+    fun what_backups_left_behind() {
+        val old = System.currentTimeMillis() - 2 * 60 * 60 * 1_000L
+        val folder = test.folder().apply { mkdirs() }
+        File(folder, "a.zip.part").apply { writeText("x".repeat(1_000)) }.setLastModified(old)
+        File(folder, "b.zip.part").writeText("x".repeat(1_000))
+        File(folder, "c.zip").apply { writeText("x".repeat(1_000)) }.setLastModified(old)
+        listOf("restore/checked.zip", "backups/made").forEach { name ->
+            File(cacheDir, name).apply { parentFile!!.mkdirs() }.apply { writeText("x".repeat(1_000)) }.setLastModified(old)
         }
+        show()
+        page.waitFor("Leftovers", "3 KB")
+        page.goTo("Leftovers")
+        page.ok()
+        page.waitFor("Leftovers", "Nothing")
+        assertEquals(setOf("b.zip.part", "c.zip"), test.names())
     }
 }

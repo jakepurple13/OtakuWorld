@@ -1,9 +1,11 @@
 package com.programmersbox.anime.shared.link
 
 import android.content.ActivityNotFoundException
+import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.provider.DocumentsContract
+import android.provider.OpenableColumns
 import android.util.Log
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -132,7 +134,12 @@ class BackupFromTv(
             link.send(BackupReply(start.id, problem), connection)
             return
         }
-        val started = Transfer(connection, start, File(folder, "${start.id}.zip"))
+        val started = try {
+            Transfer(connection, start, File(folder, "${start.id}.zip"))
+        } catch (_: IOException) {
+            link.send(BackupReply(start.id, BackupStatus.Failed), connection)
+            return
+        }
         transfer = started
         started.watch = listOf(
             scope.launch(oneByOne) {
@@ -218,11 +225,17 @@ class BackupFromTv(
     fun saveTo(uri: Uri, context: Context, notifier: InAppNotifier) {
         val resolver = context.applicationContext.contentResolver
         scope.launch {
-            // "wt" also cuts off the rest of a longer file that was there
-            if (save { resolver.openOutputStream(uri, "wt") ?: throw IOException() }) {
+            // The user can also choose a file that is there already, such as an older backup
+            var isOurs = false
+            val isSaved = save {
+                val wasEmpty = resolver.isEmpty(uri)
+                // "wt" also cuts off the rest of a longer file that was there
+                (resolver.openOutputStream(uri, "wt") ?: throw IOException()).also { isOurs = wasEmpty }
+            }
+            if (isSaved) {
                 notifier.success("What the TV sent was saved")
             } else {
-                try {
+                if (isOurs) try {
                     DocumentsContract.deleteDocument(resolver, uri)
                 } catch (e: Exception) {
                     // Not every place lets the app do that
@@ -232,6 +245,10 @@ class BackupFromTv(
             }
         }
     }
+
+    /** False if nobody knows. */
+    private fun ContentResolver.isEmpty(uri: Uri): Boolean =
+        query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L } == true
 
     /** The user doesn't want it. */
     fun decline() {

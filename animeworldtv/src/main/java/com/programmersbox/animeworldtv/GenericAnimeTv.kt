@@ -4,6 +4,7 @@ import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.bumptech.glide.Glide
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.NowPlaying
@@ -227,6 +228,7 @@ val tvAppModule = module {
             backup = get(),
             work = File(get<Context>().cacheDir, "backups"),
             scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            rowsOnly = get<SetupRestore>()::rowsOnly,
             phones = get<PhoneBackups>().phones,
             sendToPhone = get<PhoneBackups>()::send,
         )
@@ -241,7 +243,11 @@ val tvAppModule = module {
         )
     }
     single { ListFiles(get(), get(), get()) }
-    single { TvStorage(get(), get<Context>().cacheDir) }
+    single {
+        val context = get<Context>()
+        // Glide loads all images of the TV
+        TvStorage(get(), context.cacheDir, checkNotNull(Glide.getPhotoCacheDir(context))) { Glide.get(context).clearDiskCache() }
+    }
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
 

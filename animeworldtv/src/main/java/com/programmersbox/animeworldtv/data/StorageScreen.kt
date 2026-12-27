@@ -16,6 +16,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.downloads.sanitizeFileName
+import com.programmersbox.anime.shared.downloads.sidecarIndexName
 import com.programmersbox.anime.shared.downloads.videoExtensions
 import com.programmersbox.animeworldtv.account.AccountPage
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
@@ -43,18 +44,44 @@ data object StorageKey : NavKey
 /** How old something has to be to be left over. What is younger may still be in use. */
 private const val LEFT_MILLIS = 60 * 60 * 1_000L
 
-/** What Kamel calls the files of an image. Its journal is in the same folder and has to stay: without it nothing is found again. */
-private val IMAGE_FILE = Regex("""[a-z0-9_-]{1,120}\.\d+(\.tmp)?""")
+/** What [sidecarName][com.programmersbox.anime.shared.downloads.sidecarName] gives, after the name of the episode. */
+private val SUBTITLE = Regex("""\.\d{1,9}\..+\.(vtt|srt|ass|ssa)""", RegexOption.IGNORE_CASE)
+private val INDEX = sidecarIndexName("")
+private val OTHER_ENDINGS = listOf(INDEX, DownloadSidecars.CHAPTER_FILE) + videoExtensions.map { ".$it.part" }
+
+/**
+ * The names of the episodes that a file called [name] can belong to. More than one if there are numbers in the name of the
+ * episode, and none if the app doesn't write such files.
+ */
+private fun episodesOf(name: String): List<String> =
+    OTHER_ENDINGS.find { name.endsWith(it) }?.let { listOf(name.removeSuffix(it)) }
+        ?: name.indices.filter { it > 0 && name[it] == '.' && SUBTITLE.matches(name.substring(it)) }.map { name.substring(0, it) }
 
 /**
  * What can be deleted.
  *
  * @param episodes without those that are still downloading, as in the other two
- * @param leftovers what no episode belongs to, and installers that were used
+ * @param subtitleLists says which subtitles there are. Useless without them.
+ * @param leftovers what the app wrote for episodes that are gone, what isn't finished, and installers that were used
  */
-class StoredFiles(val images: List<File>, val episodes: List<SavedEpisode>, val subtitles: List<File>, val leftovers: List<File>)
+class StoredFiles(
+    val images: List<File>,
+    val episodes: List<SavedEpisode>,
+    val subtitles: List<File>,
+    val subtitleLists: List<File>,
+    val leftovers: List<File>,
+)
 
-class TvStorage(private val files: EpisodeFiles, private val cacheDir: File) {
+/**
+ * @param imageFolder where the image loader keeps what it loaded
+ * @param clearImageCache the loader's own way, because it keeps a journal of the files
+ */
+class TvStorage(
+    private val files: EpisodeFiles,
+    private val cacheDir: File,
+    private val imageFolder: File,
+    private val clearImageCache: () -> Unit,
+) {
     private val deletions = MutableStateFlow(0)
 
     /** Measured again after each change. */
@@ -63,23 +90,30 @@ class TvStorage(private val files: EpisodeFiles, private val cacheDir: File) {
         val episodes = snapshot.saved.filterNot { it.downloading }
         // Also those of a download that failed, which can try again
         val names = snapshot.queue.map { sanitizeFileName(it.key.substringAfterLast('/')) }
-        val withVideo = snapshot.saved.flatMap { listOf(it.file) + OfflineSubtitles.filesOf(it.file) }.toSet()
+        val (subtitleLists, subtitles) = episodes
+            .flatMap { OfflineSubtitles.filesOf(it.file) - DownloadSidecars.videoFile(it.file) }
+            .filter { it.isFile }
+            .partition { it.name.endsWith(INDEX) }
         StoredFiles(
             images = images(),
             episodes = episodes,
-            subtitles = episodes.flatMap { OfflineSubtitles.filesOf(it.file) - DownloadSidecars.videoFile(it.file) },
+            subtitles = subtitles,
+            subtitleLists = subtitleLists,
             leftovers = cacheDir.files { it.extension == "apk" && it.lastModified() < old } +
+                listOf("restore", "backups").flatMap { folder -> File(cacheDir, folder).files { it.lastModified() < old } } +
                 snapshot.drives.flatMap { drive ->
-                    drive.folder.files { file ->
-                        file !in withVideo && file.extension.lowercase() !in videoExtensions && file.lastModified() < old &&
-                            names.none { file.name.startsWith(it) }
-                    }
+                    val unfinished = BackupPlace.Drive(drive).folder.files { it.name.endsWith(UNFINISHED) && it.lastModified() < old }
+                    unfinished + leftOf(drive.folder).filter { file -> file.lastModified() < old && names.none { file.name.startsWith(it) } }
                 },
         )
     }.flowOn(Dispatchers.IO)
 
     /** False if some are still there. */
-    suspend fun clearImages(): Boolean = withContext(Dispatchers.IO) { deleteAll(images()) }
+    suspend fun clearImages(): Boolean = withContext(Dispatchers.IO) {
+        clearImageCache()
+        deletions.update { it + 1 }
+        images().isEmpty()
+    }
 
     suspend fun delete(files: List<File>): Boolean = withContext(Dispatchers.IO) { deleteAll(files) }
 
@@ -91,7 +125,14 @@ class TvStorage(private val files: EpisodeFiles, private val cacheDir: File) {
         return left.isEmpty()
     }
 
-    private fun images() = cacheDir.files { IMAGE_FILE.matches(it.name) }
+    private fun images() = imageFolder.files { !it.name.startsWith("journal") }
+
+    /** What the app wrote for episodes that aren't there. Everything else in the [folder] is the user's, and may be a video of any kind. */
+    private fun leftOf(folder: File): List<File> {
+        val (own, others) = folder.files { true }.map { it to episodesOf(it.name) }.partition { it.second.isNotEmpty() }
+        val names = others.map { it.first.nameWithoutExtension }.toSet()
+        return own.filter { (_, episodes) -> episodes.none { it in names } }.map { it.first }
+    }
 
     private fun File.files(filter: (File) -> Boolean) = listFiles().orEmpty().filter { it.isFile && filter(it) }
 }
@@ -159,10 +200,10 @@ fun StorageScreen(storage: TvStorage = koinInject()) {
                 ask(
                     "subtitles", subtitles.size, "1 subtitle file", "subtitle files", subtitleBytes ?: 0,
                     "The episodes stay, but without a network they have no subtitles then.",
-                ) { storage.delete(subtitles) }
+                ) { storage.delete(subtitles + stored?.subtitleLists.orEmpty()) }
             },
             row(
-                "leftovers", "Leftovers", "Installers that were used, and files of episodes that are gone",
+                "leftovers", "Leftovers", "Installers that were used, files of episodes that are gone, and what wasn't finished",
                 Icons.Default.CleaningServices, stored?.leftovers?.bytes(),
             ) {
                 val leftovers = stored?.leftovers.orEmpty()

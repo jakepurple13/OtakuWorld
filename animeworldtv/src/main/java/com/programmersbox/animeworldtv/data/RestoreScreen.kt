@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv.data
 
 import android.text.format.DateUtils
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Restore
@@ -22,6 +23,7 @@ import com.programmersbox.animeworldtv.settings.InfoRow
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SettingsRow
 import com.programmersbox.animeworldtv.settings.SwitchRow
+import com.programmersbox.animeworldtv.settings.rememberSave
 import com.programmersbox.animeworldtv.setup.BackupContents
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -86,6 +88,9 @@ fun RestoreContentsScreen(
     val state by work.state.collectAsStateWithLifecycle()
     var off by rememberSaveable { mutableStateOf(emptyList<String>()) }
     var question by remember { mutableStateOf<Question?>(null) }
+    var isStillThere by remember { mutableStateOf(false) }
+    val navActions = LocalNavActions.current
+    val save = rememberSave()
 
     AccountPage(
         title = "Restore",
@@ -123,7 +128,32 @@ fun RestoreContentsScreen(
                     off = if (isOn) off - key else off + key
                     work.forgetLast()
                 },
-            )
+            ).toMutableList().apply {
+                add(
+                    1,
+                    OpenRow(
+                        key = "delete",
+                        title = "Delete this backup",
+                        detail = if (isStillThere) "Couldn't delete it" else null,
+                        icon = Icons.Default.Delete,
+                        busy = state.running != null,
+                        announces = true,
+                    ) {
+                        question = Question(
+                            title = "Delete “${open?.backup?.name}”?",
+                            text = "What is on this TV stays as it is.",
+                            yes = "Delete",
+                            icon = Icons.Default.Delete,
+                            onYes = {
+                                save {
+                                    isStillThere = !places.delete(path)
+                                    if (!isStillThere) navActions.popBackStack(RestoreContentsKey(path), inclusive = true)
+                                }
+                            },
+                        )
+                    },
+                )
+            }
         },
     ) {
         QuestionPanel(question, onDismiss = { question = null })
@@ -147,7 +177,7 @@ private fun BackupContents.rows(
                     key = key,
                     title = name,
                     detail = when {
-                        key == TV_SETTINGS_KEY -> "Without the look, the drive and the accounts of this TV"
+                        key == TV_SETTINGS_KEY -> "Replaces those on this TV, but not its look, its drive and its accounts"
                         count == 1 -> "1 entry"
                         else -> "$count entries"
                     },

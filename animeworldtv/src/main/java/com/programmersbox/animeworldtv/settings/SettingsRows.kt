@@ -24,6 +24,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -216,7 +217,7 @@ internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier
 
     ChoicePanel(rows.find { it.key == choosing } as? ChoiceRow<*>, onDismiss = { choosing = null })
 
-    val fallback = remember { FocusFallback(whileEmpty = "") }
+    val fallback = rememberSaveable(saver = remember { FocusFallback.saver(whileEmpty = "") }) { FocusFallback(whileEmpty = "") }
     // Unobserved, or every focus move would run this again
     val last = Snapshot.withoutReadObservation { memory.lastKey }
     val isTopPage = LocalIsTopPage.current

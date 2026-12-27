@@ -10,6 +10,7 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.datastore.otakuDataStore
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -43,7 +44,7 @@ class BackupScreenTest {
     fun tearDown() = test.close()
 
     private fun show() {
-        page.show { BackupScreen(test.places, test.work) }
+        page.show { BackupScreen(test.places, test.work, test.tv.settings) }
         page.waitForFocus("Save to This TV")
     }
 
@@ -105,6 +106,17 @@ class BackupScreenTest {
         page.ok()
         page.waitFor("Save to This TV", "There isn't enough space on This TV")
         assertEquals(emptySet<String>(), test.names())
+    }
+
+    @Test
+    fun it_says_what_others_can_read() {
+        listOf("https://repo.example/index.json", "https://me:hidden@repo.example/index.json", "https://repo.example/index.json?key=hidden")
+            .forEach { runBlocking { test.tv.settings.addCustomUrl(it) } }
+        show()
+        assertTrue(page.isShown("Anybody who can open the file sees your lists and what you watched"))
+        page.goTo("Settings")
+        page.waitFor("Settings", "Your repo links are included")
+        page.waitFor("Settings", "2 are left out, because they may have a login")
     }
 
     @Test

@@ -53,6 +53,8 @@ dependencies {
     implementation(androidLibs.materialYou)
     implementation(androidLibs.materialWindow)
     implementation(commonLibs.kmpalette.core)
+    // Only to clear its cache. The shared code loads images with it.
+    implementation(androidLibs.glide)
     implementation(commonLibs.material.kolor)
     implementation(commonLibs.bundles.datastoreLibs)
 

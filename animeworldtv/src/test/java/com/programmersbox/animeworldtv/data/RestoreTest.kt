@@ -20,6 +20,7 @@ import com.programmersbox.favoritesdatabase.NoteItem
 import com.programmersbox.favoritesdatabase.SourceOrder
 import com.programmersbox.kmpuiviews.utils.backupproccesor.BackupSettingsProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.NewSettingsBackupProcessor
+import java.util.zip.ZipFile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -155,7 +156,7 @@ class RestoreTest {
         assertFalse(settings.autoplayNextEpisode.get())
         assertEquals(600, settings.dailyOverviewTime.get())
         assertTrue(tv.settings.markReadOnDownload.get())
-        assertEquals(listOf("https://other.example/index.json", "https://repo.example/index.json"), tv.settings.customUrls.first())
+        assertEquals(listOf("https://repo.example/index.json"), test.restore.repoLinks(file))
         assertEquals(TvThemeColor.entries.last(), tvThemeColor.get())
         assertEquals(TvCardSize.Small, tvCardSize.get())
         assertEquals("ABCD-1234", settings.tvDownloadDrive.get())
@@ -177,7 +178,86 @@ class RestoreTest {
         assertEquals(480, settings.dailyOverviewTime.get())
         assertFalse(settings.hasGoneThroughOnboarding.get())
         assertFalse(settings.autoplayNextEpisode.get())
-        assertEquals(listOf("https://repo.example/index.json"), tv.settings.customUrls.first())
+        assertEquals(listOf("https://repo.example/index.json"), test.restore.repoLinks(file))
+    }
+
+    @Test
+    fun what_was_unlocked_since_then_stays_unlocked() = runBlocking {
+        test.isSignedIn = true
+        val began = System.currentTimeMillis()
+        listOf("open", "deleted", "later").forEach { tv.lists.createList(CustomListItem(it, "List $it", time = 1, useBiometric = true, updatedAt = 10)) }
+        val file = save()
+        listOf("open", "deleted").forEach { tv.lists.updateBiometric(it, false) }
+        tv.lists.softDeleteCustomListItem("deleted", System.currentTimeMillis())
+        // Here it is older than in the backup
+        tv.lists.updateCustomListItem(CustomListItem("later", "List later", time = 1, updatedAt = 5, isDirty = false))
+        assertEquals(emptyList<String>(), restore(file))
+        assertEquals(
+            mapOf("open" to false, "deleted" to false, "later" to true),
+            tv.lists.getAllCustomListItemsSync().associate { it.uuid to it.useBiometric },
+        )
+        tv.lists.getCustomListItem("later")!!.item.let { assertTrue(it.isDirty && it.updatedAt >= began) }
+    }
+
+    @Test
+    fun a_source_that_is_not_incognito_since_then_stays_so() = runBlocking {
+        test.isSignedIn = true
+        val began = System.currentTimeMillis()
+        listOf("open", "later").forEach { tv.items.insertIncognitoSource(IncognitoSource(it, it, isIncognito = true, updatedAt = 10)) }
+        val file = save()
+        tv.items.updateIncognitoSource("open", false)
+        tv.items.updateIncognitoSource(IncognitoSource("later", "later", isIncognito = false, supabaseId = "row", updatedAt = 5, isDirty = false))
+        assertEquals(emptyList<String>(), restore(file))
+        val sources = tv.items.getAllIncognitoSourcesSync().associateBy { it.source }
+        assertFalse(sources.getValue("open").isIncognito)
+        // The account hears about it too
+        sources.getValue("later").let { assertTrue(it.isIncognito && it.isDirty && it.updatedAt >= began && it.supabaseId == "row") }
+    }
+
+    // What comes before the broken place was read, but it must not change anything
+    @Test
+    fun a_part_that_breaks_after_some_rows() = runBlocking {
+        test.isSignedIn = true
+        tv.lists.createList(CustomListItem("gone", "Rainy days", time = 1))
+        tv.lists.addItem(CustomListInfo("a", "gone", "One", "", "one", "", "source"))
+        tv.lists.createList(CustomListItem("here", "Sunny days", time = 1, useBiometric = true, updatedAt = 10))
+        tv.lists.addItem(CustomListInfo("b", "here", "Two", "", "two", "", "source"))
+        tv.items.insertSourceOrder(SourceOrder("order", "Order", 1))
+        tv.items.insertIncognitoSource(IncognitoSource("secret", "Secret", isIncognito = true, updatedAt = 10))
+        val parts = ZipFile(save()).use { zip ->
+            listOf("lists.json", "source_order.json", "incognito_sources.json").map { part ->
+                part to zip.getInputStream(zip.getEntry(part)).readBytes().decodeToString().dropLast(1) + """,{"broken":"""
+            }
+        }
+        val file = test.write("broken.zip", *parts.toTypedArray())
+        tv.lists.softDeleteCustomListItem("gone", 20)
+        tv.lists.softDeleteCustomListInfo("a", 20)
+        tv.lists.updateCustomListItem(CustomListItem("here", "Sunny days", time = 1, updatedAt = 5))
+        tv.lists.softDeleteCustomListInfo("b", 20)
+        tv.items.updateSourceOrder(SourceOrder("order", "Order", 1, updatedAt = 20, isDeleted = true))
+        tv.items.updateIncognitoSource(IncognitoSource("secret", "Secret", isIncognito = false, updatedAt = 5))
+        val before = tv.rows()
+        assertEquals(setOf("Lists", "Source order", "Incognito sources"), restore(file, parts.map { it.first }.toSet()).toSet())
+        assertEquals(before, tv.rows())
+    }
+
+    @Test
+    fun the_same_file_twice() = runBlocking {
+        test.isSignedIn = true
+        tv.items.insertFavorite(favorite("show", updatedAt = 10))
+        tv.items.insertIncognitoSource(IncognitoSource("secret", "Secret", isIncognito = true, updatedAt = 10))
+        tv.lists.createList(CustomListItem("list", "Rainy days", time = 1))
+        tv.lists.addItem(CustomListInfo("a", "list", "One", "", "one", "", "source"))
+        tv.lists.addItem(CustomListInfo("b", "list", "Two", "", "two", "", "source"))
+        val file = save()
+        tv.items.softDeleteFavorite("show", 20)
+        tv.lists.softDeleteCustomListInfo("a", 20)
+        tv.items.deleteIncognitoSource("secret")
+        assertEquals(emptyList<String>(), restore(file))
+        val once = tv.rows()
+        assertEquals(2, once.getValue("titles in lists").size)
+        assertEquals(emptyList<String>(), restore(file))
+        assertEquals(once, tv.rows())
     }
 
     @Test

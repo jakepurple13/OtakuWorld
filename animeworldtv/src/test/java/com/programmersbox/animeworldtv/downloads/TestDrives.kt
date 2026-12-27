@@ -21,8 +21,11 @@ class TestDrives {
     val own = File(root, "own/files").apply { mkdirs() }
     val usb = File(root, "usb/files").apply { mkdirs() }
 
+    /** Runs each time that somebody has asked for the drives. */
+    var whenAsked: () -> Unit = {}
+
     val context: Context = object : FilesContext(ApplicationProvider.getApplicationContext<Application>()) {
-        override fun getExternalFilesDirs(type: String?): Array<File?> = arrayOf(own, null, usb)
+        override fun getExternalFilesDirs(type: String?): Array<File?> = arrayOf(own, null, usb).also { whenAsked() }
         override fun getApplicationContext() = this
     }
 

@@ -7,14 +7,20 @@ import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.DbModel
+import com.programmersbox.favoritesdatabase.NoteItem
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -75,7 +81,7 @@ class BackupPlacesTest {
     @Test
     fun the_drives_do_not_wait_for_the_phones() = runBlocking {
         val places = BackupPlaces(
-            test.files, test.tv.backup, test.cache, CoroutineScope(Dispatchers.Default), flow { awaitCancellation() }, { _, _, _ -> },
+            test.files, test.tv.backup, test.cache, CoroutineScope(Dispatchers.Default), { _, _ -> emptySet() }, flow { awaitCancellation() }, { _, _, _ -> },
         )
         assertEquals(2, places.places.first { it.isNotEmpty() }.size)
     }
@@ -126,6 +132,91 @@ class BackupPlacesTest {
         test.whileSaving = { error("a broken table") }
         assertEquals("“Searches” couldn't be read, so nothing was saved", problem(save()))
         assertEquals(emptySet<String>(), test.names())
+    }
+
+    @Test
+    fun a_part_that_could_not_be_restored_is_not_saved() {
+        test.searches = """[{"time":1,"searchText":"${"x".repeat(17 * 1024 * 1024)}"}]"""
+        assertEquals("“Searches” is too big for a backup, so nothing was saved", problem(save()))
+        assertEquals(emptySet<String>(), test.names())
+    }
+
+    @Test
+    fun what_was_deleted_is_not_in_it() = runBlocking {
+        val tv = test.tv
+        listOf("here", "deleted").forEach { tv.items.insertFavorite(DbModel("Title $it", "", it, "", "source")) }
+        tv.items.softDeleteFavorite("deleted", 5)
+        listOf("here", "deleted").forEach { tv.notes.upsertNote(NoteItem(it, "Title", "Note $it", timestamp = 1)) }
+        tv.notes.softDeleteNote("deleted", 5)
+        val file = save().getOrThrow().file!!
+        ZipFile(file).use { zip ->
+            BackupParts.keys.forEach { part ->
+                val text = zip.getInputStream(zip.getEntry(part)).readBytes().decodeToString()
+                assertTrue(part, "deleted\"" !in text && "Note deleted" !in text)
+            }
+        }
+        assertEquals(1, test.restore.contents(file).counts["notes.json"])
+        assertEquals(1, test.restore.contents(file).counts["favorites.json"])
+    }
+
+    @Test
+    fun one_file_at_a_time_to_a_phone() = runBlocking(Dispatchers.Default) {
+        val pixel = BackupPlace.Phone("pixel", "Pixel 9")
+        val other = BackupPlace.Phone("other", "Galaxy")
+        val arrived = Channel<BackupPlace.Phone>(Channel.UNLIMITED)
+        val answers = CompletableDeferred<Unit>()
+        test.whileSending = {
+            arrived.send(it)
+            answers.await()
+        }
+        val first = async { places.save(pixel, setOf("lists.json")) }
+        assertEquals(pixel, arrived.receive())
+        // Also of another kind
+        val second = async { places.save(pixel, "Rainy days", "json") { it.writeText("[]") } }
+        assertEquals("A file is still being sent to Pixel 9", problem(withTimeout(20_000) { second.await() }))
+        // Another phone has a connection of its own
+        val third = async { places.save(other, setOf("lists.json")) }
+        assertEquals(other, withTimeout(20_000) { arrived.receive() })
+        answers.complete(Unit)
+        listOf(first, third).forEach { it.await().getOrThrow() }
+        places.save(pixel, setOf("lists.json")).getOrThrow()
+        assertEquals(3, test.sent.size)
+    }
+
+    @Test
+    fun a_drive_that_is_pulled_out_during_the_copy() {
+        val usb = place(TestDrives.USB)
+        test.whileSaving = {
+            // The copy asks whether the drive is there, and then it goes
+            drives.whenAsked = {
+                drives.whenAsked = {}
+                drives.pullOutUsb()
+                drives.usb.parentFile!!.writeText("nothing is mounted here")
+            }
+        }
+        assertEquals("SanDisk USB drive isn't connected", problem(save(usb)))
+        assertEquals(emptyList<SavedBackup>(), backups())
+    }
+
+    @Test
+    fun links_that_may_have_a_login_stay_here() = runBlocking {
+        listOf(
+            "https://repo.example/index.json#token", "https://me:hidden@repo.example/index.json", "https://repo.example/index.json?key=hidden",
+        ).forEach { test.tv.settings.addCustomUrl(it) }
+        val file = save().getOrThrow().file!!
+        val text = ZipFile(file).use { zip -> zip.getInputStream(zip.getEntry(TV_SETTINGS_KEY)).readBytes().decodeToString() }
+        assertTrue(text, "https://repo.example/index.json" in text)
+        listOf("token", "hidden").forEach { assertTrue(text, it !in text) }
+    }
+
+    @Test
+    fun only_backups_can_be_deleted() = runBlocking {
+        val file = save().getOrThrow().file!!
+        val other = File(test.cache, "other.zip").apply { parentFile!!.mkdirs(); writeText("x") }
+        assertFalse(places.delete(other.path))
+        assertTrue(other.exists())
+        assertTrue(places.delete(file.path))
+        assertFalse(file.exists())
     }
 
     @Test

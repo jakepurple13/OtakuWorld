@@ -9,6 +9,7 @@ import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -56,7 +57,7 @@ class ListFiles(
 
     /** Nothing happens once the list [uuid] is locked or deleted. */
     fun export(uuid: String, place: BackupPlace) {
-        scope.launch {
+        launch("Couldn't export the list") {
             val list = lists.getCustomListItemFlow(uuid).first()?.takeUnless { it.item.useBiometric } ?: return@launch
             val saved = places.save(place, sanitizeFileName(list.item.name), "json") { file ->
                 // Without the marks of this TV's account
@@ -72,7 +73,7 @@ class ListFiles(
 
     /** Adds them as new lists, also if they are here already. */
     internal fun import(file: ListFile) {
-        scope.launch {
+        launch("Couldn't import the list") {
             val found = read(file.file)
             if (found == null) {
                 notifier.error("Couldn't import the list", "Its file can't be read any more")
@@ -83,6 +84,20 @@ class ListFiles(
                 notifier.success("Imported", "A locked list doesn't show on a TV")
             } else {
                 notifier.success("The list was imported", found.singleOrNull()?.item?.name)
+            }
+        }
+    }
+
+    private fun launch(problem: String, block: suspend () -> Unit) {
+        scope.launch {
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The message could name a locked list
+                Log.w("ListFiles", "Failed: ${e::class.simpleName}")
+                notifier.error(problem, "Something went wrong. Try again.")
             }
         }
     }

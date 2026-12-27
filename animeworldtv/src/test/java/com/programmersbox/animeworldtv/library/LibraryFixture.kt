@@ -462,6 +462,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                     backup = Backup(unused(), Zipper(compose.activity, emptyList(), unused()), settingsMigration, null),
                     work = File(compose.activity.cacheDir, "places"),
                     scope = MainScope(),
+                    rowsOnly = { _, _ -> error("unused") },
                     phones = phones,
                     sendToPhone = { file, name, _ -> sent += name to file.readText() },
                 )

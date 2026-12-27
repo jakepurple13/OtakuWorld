@@ -5,8 +5,12 @@ import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.downloads.TestDrives
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.setup.TestDevice
+import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
+import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.RepoCheck
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.sharedtools.ProcessorResult
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,12 +38,13 @@ class TestBackups {
 
     /** Runs in the middle of a backup. */
     var whileSaving: () -> Unit = {}
+    var searches = "[]"
 
     private val moment = object : BackupProcessor() {
         override val fileName = "history.json"
         override suspend fun backup(sink: BufferedSink) = ProcessorResult(0).also {
             whileSaving()
-            sink.writeUtf8("[]")
+            sink.writeUtf8(searches)
         }
 
         override suspend fun restore(json: String, bufferedSource: BufferedSource) = ProcessorResult(0)
@@ -57,25 +62,40 @@ class TestBackups {
         isSignedIn = { isSignedIn },
     )
     val cache = File(root, "cache")
+
+    /** The repos that were asked for. All of them work, except those of "gone.example". */
+    val askedRepos = CopyOnWriteArrayList<String>()
+    private val catalog = object : KmpExternalCustomApiServicesCatalog {
+        override val name = "Test"
+        override val hasRemoteSources = true
+        override suspend fun initialize() = Unit
+        override fun getSources() = emptyList<KmpSourceInformation>()
+        override suspend fun checkRepo(url: String): RepoCheck {
+            askedRepos += url
+            return if ("gone.example" in url) RepoCheck.NotThisFormat else RepoCheck.Found("", emptyList())
+        }
+    }
+    val restore = SetupRestore(
+        tv.items, tv.lists, tv.notes, tv.bookmarks, tv.history, tv.heatMap, tv.favorites, tv.backup, tv.settings,
+        isSignedIn = { isSignedIn },
+    ) { listOf(catalog) }
+
     val phones = MutableStateFlow(emptyList<BackupPlace.Phone>())
 
     /** What the phone got, and what it answers. Null: it was saved. */
     val sent = mutableListOf<Pair<String, Set<String>>>()
     var phoneProblem: String? = null
+    var whileSending: suspend (BackupPlace.Phone) -> Unit = {}
     var today: LocalDate = LocalDate.of(2026, 12, 26)
     val places = BackupPlaces(
-        files, tv.backup, File(cache, "places"), scope, phones,
-        sendToPhone = { file, name, _ ->
+        files, tv.backup, File(cache, "places"), scope, restore::rowsOnly, phones,
+        sendToPhone = { file, name, phone ->
+            whileSending(phone)
             phoneProblem?.let { throw BackupException(it) }
             sent += name to entries(file)
         },
         today = { today },
     )
-    val restore = SetupRestore(
-        tv.items, tv.lists, tv.notes, tv.bookmarks, tv.history, tv.heatMap, tv.favorites, tv.backup, tv.settings,
-        isSignedIn = { isSignedIn },
-    ) { emptyList() }
-
     /** How often everything was sent and read again after a restore. */
     var synced = 0
 

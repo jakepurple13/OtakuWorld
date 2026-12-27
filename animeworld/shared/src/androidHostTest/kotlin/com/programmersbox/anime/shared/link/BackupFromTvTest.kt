@@ -1,6 +1,18 @@
 package com.programmersbox.anime.shared.link
 
 import android.app.Application
+import android.content.ContentProvider
+import android.content.ContentValues
+import android.database.Cursor
+import android.database.MatrixCursor
+import android.net.Uri
+import android.os.Bundle
+import android.os.ParcelFileDescriptor
+import android.provider.DocumentsContract
+import android.provider.OpenableColumns
+import androidx.test.core.app.ApplicationProvider
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import java.io.FileNotFoundException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -14,6 +26,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.rules.TemporaryFolder
 import org.junit.runner.RunWith
+import org.robolectric.Robolectric
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.ByteArrayOutputStream
@@ -136,6 +149,77 @@ class BackupFromTvTest {
         assertEquals(false, receiver.save { throw IOException() })
         assertEquals(BackupStatus.Failed, reply().status)
         assertNull(receiver.state.value)
+    }
+
+    /** Another app with one document, as the file picker gives it. */
+    class Documents : ContentProvider() {
+        var text = ""
+        var size: Long? = null
+        var canWrite = true
+        var isDeleted = false
+        private val file by lazy { File.createTempFile("document", null) }
+
+        override fun onCreate() = true
+        override fun query(uri: Uri, columns: Array<String>?, selection: String?, values: Array<String>?, order: String?): Cursor =
+            MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(size)) }
+
+        override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
+            if (!canWrite) throw FileNotFoundException()
+            // Nothing can be written into this one
+            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+        }
+
+        override fun call(method: String, argument: String?, extras: Bundle?): Bundle {
+            if ("delete" in method) isDeleted = true
+            return Bundle()
+        }
+
+        override fun getType(uri: Uri): String? = null
+        override fun insert(uri: Uri, values: ContentValues?): Uri? = null
+        override fun delete(uri: Uri, selection: String?, values: Array<String>?) = 0
+        override fun update(uri: Uri, values: ContentValues?, selection: String?, selectionValues: Array<String>?) = 0
+    }
+
+    @Test
+    fun an_older_file_of_the_user_is_not_deleted() = test {
+        val documents = Robolectric.setupContentProvider(Documents::class.java, "documents")
+        val notifier = DefaultInAppNotifier(scope)
+        val uri = DocumentsContract.buildDocumentUri("documents", "backup.zip")
+        val receiver = receiver()
+        suspend fun fail() {
+            receiver.receiveAll()
+            notifier.banners.value.forEach { notifier.dismiss(it.id) }
+            receiver.saveTo(uri, ApplicationProvider.getApplicationContext(), notifier)
+            assertEquals(BackupStatus.Failed, reply().status)
+            notifier.banners.first { banners -> banners.any { it.title == "Couldn't save what the TV sent" } }
+        }
+        // It has something in it, or nobody knows
+        documents.size = 5_000
+        fail()
+        documents.size = null
+        fail()
+        // Nothing was written
+        documents.size = 0
+        documents.canWrite = false
+        fail()
+        assertEquals(false, documents.isDeleted)
+        // A new one, with half of the backup in it
+        documents.canWrite = true
+        fail()
+        assertTrue(documents.isDeleted)
+        // Nothing to save any more
+        documents.isDeleted = false
+        receiver.saveTo(uri, ApplicationProvider.getApplicationContext(), notifier)
+        scope.coroutineContext.job.children.toList()
+        assertEquals(false, documents.isDeleted)
+    }
+
+    @Test
+    fun a_file_that_cannot_be_made() = test {
+        val file = temporary.newFile()
+        BackupFromTv(link, File(file, "backup"), scope, { free })
+        say(BackupStart(7, "a.zip", 10))
+        assertEquals(BackupReply(7, BackupStatus.Failed), withTimeout(10.seconds) { reply() })
     }
 
     @Test

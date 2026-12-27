@@ -22,10 +22,6 @@ internal data class TvSettings(
     val size get() = numbers.size + switches.size + repos.size
 }
 
-// As for those that a phone sends
-private const val MAX_REPOS = 50
-private const val MAX_LINK = 8_192
-
 private const val MARK_READ = "markReadOnDownload"
 
 /**
@@ -53,12 +49,13 @@ class TvSettingsBackup(private val settings: NewSettingsHandling) : BackupProces
         val all = TvSettings(
             numbers = numbers.mapValues { it.value.first.get() },
             switches = switches.mapValues { it.value.get() } + (MARK_READ to settings.markReadOnDownload.get()),
-            repos = settings.customUrls.first().filterNot(::mayHaveSecret),
+            repos = settings.customUrls.first().filterNot(::mayHaveLogin).map { it.substringBefore('#') },
         )
         sink.writeUtf8(all.toJson())
         return ProcessorResult(all.size)
     }
 
+    /** Without the repos, which are checked first: `SetupRestore.repos`. */
     override suspend fun restore(json: String, bufferedSource: BufferedSource): ProcessorResult {
         val all = json.fromJson<TvSettings>()
         numbers.forEach { (name, number) ->
@@ -67,13 +64,9 @@ class TvSettingsBackup(private val settings: NewSettingsHandling) : BackupProces
         }
         switches.forEach { (name, setting) -> all.switches[name]?.let { setting.set(it) } }
         all.switches[MARK_READ]?.let { settings.markReadOnDownload.set(it) }
-        all.repos.distinct().take(MAX_REPOS)
-            .filter { it.length <= MAX_LINK && (it.startsWith("https://") || it.startsWith("http://")) }
-            .minus(settings.customUrls.first().toSet())
-            .forEach { settings.addCustomUrl(it) }
         return ProcessorResult(all.size)
     }
-
-    /** The address of a private repo can have a password or a token in it. */
-    private fun mayHaveSecret(link: String) = link.toUri().let { it.encodedUserInfo != null || it.encodedQuery != null }
 }
+
+/** The address of a private repo can have a password or a token in it. Nobody can tell that of its path. */
+internal fun mayHaveLogin(link: String) = link.toUri().let { it.encodedUserInfo != null || it.encodedQuery != null }

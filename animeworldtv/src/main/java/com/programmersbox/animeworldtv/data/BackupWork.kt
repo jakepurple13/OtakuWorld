@@ -54,6 +54,8 @@ class BackupWork(
         val file = places.find(path)?.file ?: throw BackupException("This backup isn't there any more")
         var failed = emptyList<String>()
         try {
+            // What was left when the app ended in the middle
+            work.deleteRecursively()
             work.mkdirs()
             withoutSending { failed = restore.backup(file, keys, work, onPurpose = true) }
         } finally {
@@ -61,6 +63,9 @@ class BackupWork(
             // Part of it may be here
             onRestored()
         }
+        // The sync doesn't have to wait for them
+        val repos = if (TV_SETTINGS_KEY in keys) restore.repos(restore.repoLinks(file)).size else 0
+        if (repos > 0) failed = failed + if (repos == 1) "1 repo link" else "$repos repo links"
         if (failed.isEmpty()) "Restored" else "Couldn't restore: ${failed.joinToString()}"
     }
 

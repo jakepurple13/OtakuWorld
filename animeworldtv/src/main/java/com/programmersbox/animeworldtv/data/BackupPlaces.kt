@@ -6,6 +6,7 @@ import com.programmersbox.animeworldtv.downloads.DownloadDrive
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.setup.SetupParts
 import com.programmersbox.kmpuiviews.utils.Backup
+import java.util.concurrent.ConcurrentHashMap
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -58,12 +59,13 @@ class BackupException(override val message: String) : Exception(message)
 
 /** What a drive needs besides the file itself. */
 private const val SPARE_BYTES = 1024 * 1024L
-private const val UNFINISHED = ".part"
+internal const val UNFINISHED = ".part"
 
 /**
  * Where backups can be: the app's own folder on each drive, and a linked phone.
  *
  * @param work for what isn't finished
+ * @param rowsOnly copies a backup without the rows that are deleted, and returns the parts that a restore can read
  * @param sendToPhone throws a [BackupException] if the phone didn't save it
  */
 class BackupPlaces(
@@ -71,11 +73,15 @@ class BackupPlaces(
     private val backup: Backup,
     private val work: File,
     scope: CoroutineScope,
+    private val rowsOnly: suspend (from: File, to: File) -> Set<String>,
     phones: Flow<List<BackupPlace.Phone>>,
     private val sendToPhone: suspend (file: File, name: String, phone: BackupPlace.Phone) -> Unit,
     private val today: () -> LocalDate = LocalDate::now,
 ) {
     private val oneAtATime = Mutex()
+
+    /** The keys of the phones that get something now. A phone takes one file at a time, and another one would end the first. */
+    private val sending = ConcurrentHashMap.newKeySet<String>()
     private val isCleaned = AtomicBoolean(false)
 
     /** The TV's own storage first. Empty until it is known. */
@@ -99,6 +105,13 @@ class BackupPlaces(
     /** The backup at this [path]. Null if it is gone, or was never one of the [backups]. */
     suspend fun find(path: String): SavedBackup? = backups().find { it.file?.path == path }
 
+    /** Deletes the backup at this [path]. False if it is still there. */
+    suspend fun delete(path: String): Boolean = withContext(Dispatchers.IO) {
+        val isDeleted = find(path)?.file?.delete() == true
+        files.refresh()
+        isDeleted
+    }
+
     /** The files with this [extension], whatever their names: some come from a computer. */
     internal suspend fun saved(extension: String): List<SavedBackup> = withContext(Dispatchers.IO) {
         drives().flatMap { place ->
@@ -110,18 +123,27 @@ class BackupPlaces(
 
     /** Saves the [BackupParts] with these [keys]. Fails with a [BackupException], and leaves nothing behind then. */
     suspend fun save(place: BackupPlace, keys: Set<String>): Result<SavedBackup> = save(place, "animeworld-tv-${today()}", "zip") { file ->
-        // Needs a file to begin with
-        file.createNewFile()
-        val done = backup.createBackup(file.forBackup(), keys intersect BackupParts.keys) {}
-            .filter { it.success }.map { it.key }
-        (BackupParts - done.toSet()).entries.find { it.key in keys }?.let {
-            throw BackupException("“${it.value}” couldn't be read, so nothing was saved")
+        val all = File("${file.path}.all")
+        try {
+            // Needs a file to begin with
+            all.createNewFile()
+            val done = backup.createBackup(all.forBackup(), keys intersect BackupParts.keys) {}
+                .filter { it.success }.map { it.key }
+            nameOfMissing(keys, done)?.let { throw BackupException("“$it” couldn't be read, so nothing was saved") }
+            nameOfMissing(keys, rowsOnly(all, file))?.let { throw BackupException("“$it” is too big for a backup, so nothing was saved") }
+        } finally {
+            all.delete()
         }
     }
+
+    private fun nameOfMissing(keys: Set<String>, parts: Collection<String>) = (BackupParts - parts.toSet()).entries.find { it.key in keys }?.value
 
     /** Saves what [write] puts into a file as [name], or with a number if there is one with that name. */
     internal suspend fun save(place: BackupPlace, name: String, extension: String, write: suspend (File) -> Unit): Result<SavedBackup> =
         withContext(Dispatchers.IO) {
+            if (place is BackupPlace.Phone && !sending.add(place.key)) {
+                return@withContext Result.failure(BackupException("A file is still being sent to ${place.name}"))
+            }
             val made = File(work, UUID.randomUUID().toString())
             // What was left when the app ended in the middle
             if (!isCleaned.getAndSet(true)) work.deleteRecursively()
@@ -149,6 +171,7 @@ class BackupPlaces(
                 Result.failure(BackupException("Couldn't save to ${place.name}"))
             } finally {
                 made.delete()
+                sending -= place.key
             }
         }
 

@@ -150,6 +150,23 @@ class ListsTabTest {
     }
 
     @Test
+    fun a_list_that_cannot_be_stored() {
+        val drives = TestDrives()
+        library.storage = drives.context
+        val list = CustomList(CustomListItem("id", "Rainy days"), emptyList())
+        File(drives.usb, "Backups").apply { mkdirs() }.let { File(it, "a.json").writeText(Json.encodeToString(listOf(list))) }
+        library.lists.isFull = true
+        show()
+        control("Import a list").requestFocus()
+        compose.press(Key.DirectionCenter)
+        library.waitFor(hasText("a.json"))
+        control("a.json").requestFocus()
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { library.notifier.banners.value.any { it.title == "Couldn't import the list" } }
+        drives.delete()
+    }
+
+    @Test
     fun without_files_there_is_nothing_to_import() {
         val drives = TestDrives()
         library.storage = drives.context
