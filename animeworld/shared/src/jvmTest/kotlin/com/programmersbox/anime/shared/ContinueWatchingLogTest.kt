@@ -2,6 +2,7 @@ package com.programmersbox.anime.shared
 
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.IncognitoSource
+import com.programmersbox.kmpmodels.CHAPTER_GROUP
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
@@ -65,6 +66,14 @@ class ContinueWatchingLogTest {
     @Test
     fun from_90_percent_of_the_last_episode_the_show_is_gone() =
         assertEquals(ContinueChange.Remove("show"), continueChange(playing("e4"), 900, 1_000, NOW))
+
+    @Test
+    fun after_the_last_dubbed_episode_the_show_is_gone() {
+        val playing = playing("e2")
+        playing.show.chapters.forEach { it.extras[CHAPTER_GROUP] = if (it.url <= "e2") "dub" else "sub" }
+
+        assertEquals(ContinueChange.Remove("show"), continueChange(playing, 900, 1_000, NOW))
+    }
 
     @Test
     fun without_a_length_there_is_nothing_to_save() {

@@ -15,6 +15,7 @@ import com.lagradost.cloudstream3.utils.ExtractorLinkType
 import com.lagradost.cloudstream3.utils.Qualities
 import com.lagradost.cloudstream3.utils.newDrmExtractorLink
 import com.lagradost.cloudstream3.utils.newExtractorLink
+import com.programmersbox.kmpmodels.CHAPTER_GROUP
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpConfigurableApiService
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -140,10 +141,9 @@ class CloudstreamApiServiceTest {
             })
         )
 
-        assertEquals(
-            listOf("Ep 2 (Sub)", "Ep 1 (Sub)", "Ep 1 (Dub)", "Special"),
-            service.info().chapters.map { it.name },
-        )
+        val chapters = service.info().chapters
+        assertEquals(listOf("Ep 2 (Sub)", "Ep 1 (Sub)", "Ep 1 (Dub)", "Special"), chapters.map { it.name })
+        assertEquals(listOf<Any?>("Subbed", "Subbed", "Dubbed", "None"), chapters.map { it.extras[CHAPTER_GROUP] })
     }
 
     @Test

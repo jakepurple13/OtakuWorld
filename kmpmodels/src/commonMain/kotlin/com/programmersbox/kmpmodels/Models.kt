@@ -38,6 +38,12 @@ data class KmpChapterModel(
     val otherExtras = mutableMapOf<String, Any>()
 }
 
+/**
+ * Key in [KmpChapterModel.extras] for sources that list a show more than once, such as subbed and dubbed. Chapters with
+ * different values don't follow each other. Without it all chapters are one list.
+ */
+const val CHAPTER_GROUP = "chapterGroup"
+
 class NormalLink(var normal: Normal? = null)
 class Normal(var storage: Array<KmpStorage>? = emptyArray())
 

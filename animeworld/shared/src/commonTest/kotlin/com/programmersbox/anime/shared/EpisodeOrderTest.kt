@@ -1,5 +1,6 @@
 package com.programmersbox.anime.shared
 
+import com.programmersbox.kmpmodels.CHAPTER_GROUP
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -80,5 +81,17 @@ class EpisodeOrderTest {
 
         assertEquals("e2", show.nextEpisode("e1")?.url)
         assertEquals("e0", show.previousEpisode("e1")?.url)
+    }
+
+    @Test
+    fun the_dubbed_episodes_do_not_go_on_with_the_subbed_ones() {
+        // The order that a CloudStream show has
+        val show = showOf("dub1", "dub2", "sub1", "sub2")
+        show.chapters.forEach { it.extras[CHAPTER_GROUP] = it.url.take(3) }
+
+        assertEquals("dub2", show.nextEpisode("dub1")?.url)
+        assertNull(show.nextEpisode("dub2"))
+        assertNull(show.previousEpisode("sub1"))
+        assertEquals("sub1", show.previousEpisode("sub2")?.url)
     }
 }
