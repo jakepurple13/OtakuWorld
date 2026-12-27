@@ -13,6 +13,9 @@ import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.downloads.DownloadsScreen
 import com.programmersbox.animeworldtv.downloads.TvDownloads
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
+import com.programmersbox.animeworldtv.extensions.ReposKey
+import com.programmersbox.animeworldtv.extensions.ReposScreen
+import com.programmersbox.animeworldtv.extensions.SourcePreferencesScreen
 import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.LibraryScreen
@@ -74,6 +77,8 @@ fun tvNavGraph(): Module = module {
     navigation<PlayerStyleKey> { PlayerStyleScreen() }
     navigation<SubtitleStyleKey> { SubtitleStylePage(koinInject()) }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
+    navigation<ReposKey> { ReposScreen() }
+    navigation<Screen.SourcePreferences> { SourcePreferencesScreen(it.serviceName) }
     navigation<LinkedPhonesKey> { LinkedPhonesScreen() }
     navigation<PairPhone> {
         val navActions = LocalNavActions.current

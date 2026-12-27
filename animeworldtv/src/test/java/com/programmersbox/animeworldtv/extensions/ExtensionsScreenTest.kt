@@ -8,22 +8,22 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
-import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
-import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
-import androidx.compose.ui.test.performImeAction
-import androidx.compose.ui.test.performTextInput
+import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
-import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.cloudstream.UntrustedCloudstreamApiService
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpConfigurableApiService
 import com.programmersbox.kmpmodels.KmpRemoteSources
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
@@ -31,8 +31,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.shelfOrder
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
-import kotlinx.coroutines.CancellationException
-import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -54,29 +52,28 @@ class ExtensionsScreenTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private var rows by mutableStateOf(emptyList<ExtensionRow>())
+    private var rows by mutableStateOf(emptyMap<ExtensionTab, List<ExtensionRow>>())
 
     /** Every action, in order. */
     private val calls = mutableListOf<String>()
     private var canInstallApks = true
     private var hasInstallPage = true
-    private var linkAnswer = CompletableDeferred<String?>()
+    private var skipped by mutableStateOf(emptySet<String>())
+
+    /** For an extension with more than one. */
+    private var sources = emptyList<KmpSourceInformation>()
 
     private val actions = ExtensionsActions(
-        install = { calls += "install ${it.name}" },
-        installAll = { calls += "install all ${it.map { remote -> remote.name }}" },
+        install = { calls += "install ${it.joinToString { remote -> remote.name }}" },
         uninstall = { calls += "uninstall ${it.name}" },
         trust = { calls += "trust ${it.name}" },
         retry = { calls += "retry $it" },
-        addRepo = {
-            calls += "add $it"
-            try {
-                linkAnswer.await()
-            } catch (e: CancellationException) {
-                calls += "stop"
-                throw e
-            }
+        setSkipped = { packageName, skip ->
+            calls += "skip $packageName $skip"
+            skipped = if (skip) skipped + packageName else skipped - packageName
         },
+        openPreferences = { calls += "preferences of ${it.serviceName}" },
+        openRepos = { calls += "repos" },
         canInstallApks = { canInstallApks },
         openInstallPage = {
             calls += "install page"
@@ -93,7 +90,7 @@ class ExtensionsScreenTest {
 
     private fun show(installed: List<InstalledItem> = emptyList(), vararg catalogs: Pair<String, CatalogUi>) {
         set(installed, *catalogs)
-        compose.setContent { TvTheme { ExtensionsContent(rows, actions) } }
+        compose.setContent { TvTheme { ExtensionsContent(rows, actions, skipped, sources) } }
     }
 
     private fun update(installed: List<InstalledItem> = emptyList(), vararg catalogs: Pair<String, CatalogUi>) {
@@ -102,9 +99,163 @@ class ExtensionsScreenTest {
     }
 
     private fun control(text: String) = compose.onNode(hasText(text) and hasClickAction())
-    private fun assertFocused(text: String) = control(text).assertIsFocused()
+    private fun assertFocused(text: String) = compose.onNode(hasText(text) and isFocused()).assertExists()
     private fun ok() = compose.press(Key.DirectionCenter)
+    private fun hold() = compose.hold(Key.DirectionCenter)
     private fun down(times: Int = 1) = compose.press(Key.DirectionDown, times)
+    private fun right() = compose.press(Key.DirectionRight)
+
+    private fun isInHeader() = listOf("Installed", "Catalog", "CloudStream", "Repos", "Update all")
+        .any { compose.onAllNodes(isFocused() and hasText(it, substring = true)).fetchSemanticsNodes().isNotEmpty() }
+
+    /** To the first chip. */
+    private fun toHeader() {
+        repeat(10) { if (!isInHeader()) compose.press(Key.DirectionUp) }
+        // The menu is to the left of the first chip, and not on this page
+        compose.press(Key.DirectionLeft, times = 5)
+        assertFocused("Installed")
+    }
+
+    private fun toUpdateAll() {
+        toHeader()
+        compose.press(Key.DirectionRight, times = 4)
+        compose.onNode(isFocused() and hasText("Update all", substring = true)).assertExists()
+    }
+
+    private class ConfigurableSource(name: String) : KmpConfigurableApiService, KmpApiService by FakeSource(name)
+
+    @Test
+    fun three_chips() {
+        fun plugin(name: String) = remoteItem(name, catalog = "CloudStream", remote = remote(name, link = "https://repo.example/$name.cs3"))
+        show(
+            List(3) { installedItem("Old $it", update = remote("Old $it", "2")) } + installedItem("New"),
+            aniyomi(3), "CloudStream" to CatalogUi.Loaded(listOf(plugin("Plugin"))),
+        )
+        assertFocused("Old 0")
+        control("Installed").assertIsSelected()
+        control("Repos").assertExists()
+        control("Update all (3)").assertExists()
+        control("Item 0").assertDoesNotExist()
+
+        // Two columns
+        right()
+        assertFocused("Old 1")
+        down()
+        assertFocused("New")
+        // A focused one is a little larger
+        val (left, end) = listOf("Old 0", "Old 1").map { control(it).getBoundsInRoot() }
+        assertEquals(left.top, end.top)
+
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionUp, times = 2)
+        // The chip that is chosen, and not the one right above
+        assertFocused("Installed")
+        right()
+        assertFocused("Catalog")
+        // Looking around with the focus changes nothing
+        control("Old 0").assertExists()
+        ok()
+        control("Item 0").assertExists()
+        control("Old 0").assertDoesNotExist()
+        assertFocused("Catalog")
+        right()
+        ok()
+        control("Plugin").assertExists()
+        control("Item 0").assertDoesNotExist()
+        down()
+        assertFocused("Plugin")
+        ok()
+        assertEquals(listOf("install Plugin"), calls)
+    }
+
+    @Test
+    fun hold_for_more() {
+        val a = ConfigurableSource("A")
+        show(listOf(installedItem("A", update = remote("A", "2"), source = a)))
+        hold()
+        listOf("Update to 2", "Preferences", "Skip in update checks", "Uninstall").forEach { control(it).assertExists() }
+        control("Trust").assertDoesNotExist()
+        assertFocused("Update to 2")
+        down()
+        ok()
+        assertEquals(listOf("preferences of A"), calls)
+        assertFocused("A")
+
+        hold()
+        down(2)
+        ok()
+        assertEquals("skip package.A true", calls.last())
+        assertFocused("A")
+        hold()
+        down(2)
+        assertFocused("Check for updates again")
+        ok()
+        assertEquals("skip package.A false", calls.last())
+    }
+
+    @Test
+    fun hold_offers_the_preferences_of_every_source() {
+        val sub = ConfigurableSource("Sub")
+        sources = listOf(sub, ConfigurableSource("Dub"), FakeSource("Plain"))
+            .map { KmpSourceInformation(it, it.serviceName, null, "package.A") } +
+            KmpSourceInformation(ConfigurableSource("Other"), "Other", null, "package.B")
+        show(listOf(installedItem("A", source = sub)))
+        hold()
+        assertFocused("Preferences of Sub")
+        control("Preferences of Dub").assertExists()
+        control("Preferences of Other").assertDoesNotExist()
+        control("Preferences of Plain").assertDoesNotExist()
+    }
+
+    @Test
+    fun an_error_says_why() {
+        fun item(status: DownloadAndInstallStatus) = remoteItem("A", RemoteItemState.Installing(status))
+        val failed = DownloadAndInstallStatus.Error(InstallErrorReason.STORAGE, "No space")
+        show(listOf(installedItem("B", update = remote("B", "2"), installing = failed)), aniyomi(item(failed)))
+        compose.onNodeWithText("Failed: No space", substring = true, useUnmergedTree = true).assertExists()
+        assertFocused("Try again")
+        hold()
+        assertFocused("Try again")
+        ok()
+        assertEquals(listOf("install B"), calls)
+
+        toHeader()
+        right()
+        ok()
+        down()
+        assertFocused("A")
+        hold()
+        assertFocused("Try again")
+        ok()
+        assertEquals("install A", calls.last())
+
+        update(emptyList(), aniyomi(item(DownloadAndInstallStatus.Cancelled)))
+        compose.onNodeWithText("Not confirmed", substring = true, useUnmergedTree = true).assertExists()
+        ok()
+        assertEquals(3, calls.size)
+    }
+
+    // The first one that is installed doesn't take the page away
+    @Test
+    fun the_first_install_leaves_the_catalog_open() {
+        show(catalogs = arrayOf(aniyomi(3)))
+        val installed = RemoteItemState.Installed(installedItem("Item 0").info)
+        update(listOf(installedItem("Item 0")), aniyomi(remoteItem("Item 0", installed), remoteItem("Item 1"), remoteItem("Item 2")))
+        assertFocused("Item 1")
+        control("Catalog").assertIsSelected()
+    }
+
+    @Test
+    fun without_extensions_the_repos_are_the_way() {
+        show(emptyList(), "Aniyomi" to CatalogUi.Loaded(emptyList()))
+        assertFocused("Repos")
+        ok()
+        assertEquals(listOf("repos"), calls)
+        compose.press(Key.DirectionLeft, times = 3)
+        assertFocused("Installed")
+        ok()
+        compose.onNodeWithText("Nothing is installed yet", substring = true).assertExists()
+    }
 
     // Focus
 
@@ -138,13 +289,14 @@ class ExtensionsScreenTest {
         assertEquals(listOf("setup"), calls)
         isOpen = false
         compose.waitForIdle()
-        assertFocused("Add a repo link")
+        // What took its place
+        assertFocused("Installed")
     }
 
     @Test
-    fun focus_waits_on_the_repo_link_until_a_catalog_has_loaded() {
+    fun focus_waits_on_repos_until_a_catalog_has_loaded() {
         show(catalogs = arrayOf("Aniyomi" to CatalogUi.Loading))
-        assertFocused("Add a repo link")
+        assertFocused("Repos")
 
         update(catalogs = arrayOf(aniyomi(3)))
 
@@ -165,7 +317,7 @@ class ExtensionsScreenTest {
     @Test
     fun focus_moves_to_the_next_row_when_an_extension_was_installed() {
         show(catalogs = arrayOf(aniyomi(5)))
-        down(2)
+        down()
         assertFocused("Item 2")
 
         update(
@@ -177,13 +329,16 @@ class ExtensionsScreenTest {
         )
 
         assertFocused("Item 3")
+        control("Item 2").assertDoesNotExist()
+        toHeader()
+        ok()
         control("Item 2").assertExists()
     }
 
     @Test
     fun focus_moves_to_the_row_above_when_the_last_one_is_gone() {
         show(catalogs = arrayOf(aniyomi(3)))
-        down(2)
+        down()
         update(catalogs = arrayOf(aniyomi(2)))
         assertFocused("Item 1")
     }
@@ -191,7 +346,7 @@ class ExtensionsScreenTest {
     @Test
     fun progress_shows_in_the_row_and_leaves_focus_alone() {
         show(catalogs = arrayOf(aniyomi(3)))
-        down()
+        right()
         val downloading = RemoteItemState.Installing(DownloadAndInstallStatus.Downloading(.4f))
         update(catalogs = arrayOf(aniyomi(remoteItem("Item 0"), remoteItem("Item 1", downloading), remoteItem("Item 2"))))
 
@@ -209,7 +364,7 @@ class ExtensionsScreenTest {
     @Test
     fun installing_from_far_down_a_catalog_keeps_the_place() {
         show(catalogs = arrayOf(longCatalog(RemoteItemState.NotInstalled)))
-        down(30)
+        down(15)
         assertFocused("Item 40")
         val before = control("Item 40").getBoundsInRoot()
 
@@ -238,18 +393,18 @@ class ExtensionsScreenTest {
 
     @Test
     fun a_failed_catalog_can_be_retried_and_keeps_focus_until_its_rows_are_there() {
-        show(listOf(installedItem("A")), "Aniyomi" to CatalogUi.Error("No network"), "CloudStream" to CatalogUi.Loading)
+        show(emptyList(), "Aniyomi" to CatalogUi.Error("No network"), "CloudStream" to CatalogUi.Loading)
         down()
         assertFocused("Couldn't load Aniyomi")
         ok()
         assertEquals(listOf("retry Aniyomi"), calls)
 
-        update(listOf(installedItem("A")), "Aniyomi" to CatalogUi.Loading, "CloudStream" to CatalogUi.Loading)
+        update(emptyList(), "Aniyomi" to CatalogUi.Loading, "CloudStream" to CatalogUi.Loading)
         assertFocused("Loading Aniyomi…")
         ok()
         assertEquals(listOf("retry Aniyomi"), calls)
 
-        update(listOf(installedItem("A")), aniyomi(3), "CloudStream" to CatalogUi.Loading)
+        update(emptyList(), aniyomi(3), "CloudStream" to CatalogUi.Loading)
         assertFocused("Item 0")
     }
 
@@ -258,7 +413,7 @@ class ExtensionsScreenTest {
     @Test
     fun ok_installs_an_available_extension() {
         show(catalogs = arrayOf(aniyomi(3)))
-        down()
+        right()
         ok()
         assertEquals(listOf("install Item 1"), calls)
     }
@@ -271,7 +426,7 @@ class ExtensionsScreenTest {
         assertEquals(emptyList<String>(), calls)
 
         update(catalogs = arrayOf(item(DownloadAndInstallStatus.Error(InstallErrorReason.STORAGE, "No space"))))
-        compose.onNodeWithText("Failed: No space · Press OK to try again", useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Failed: No space", useUnmergedTree = true).assertExists()
         ok()
         assertEquals(listOf("install A"), calls)
     }
@@ -288,7 +443,7 @@ class ExtensionsScreenTest {
     fun the_first_install_opens_the_install_page_and_can_be_repeated() {
         canInstallApks = false
         show(catalogs = arrayOf(aniyomi(3)))
-        down()
+        right()
         ok()
         assertEquals(listOf("install page"), calls)
 
@@ -303,7 +458,7 @@ class ExtensionsScreenTest {
         canInstallApks = false
         hasInstallPage = false
         show(catalogs = arrayOf(aniyomi(3)))
-        down()
+        right()
         ok()
 
         compose.onNodeWithText("Allow installs first").assertExists()
@@ -344,13 +499,12 @@ class ExtensionsScreenTest {
         val a = installedItem("A", update = remote("A", "2"))
         val b = installedItem("B", update = remote("B", "2"))
         show(listOf(a, b))
-        compose.press(Key.DirectionUp)
-        assertFocused("Update all")
+        toUpdateAll()
         ok()
-        assertEquals(listOf("install all [A, B]"), calls)
+        assertEquals(listOf("install A, B"), calls)
 
         update(listOf(a.copy(installing = DownloadAndInstallStatus.Installing), b))
-        control("Update all").assertDoesNotExist()
+        compose.onNodeWithText("Update all", substring = true).assertDoesNotExist()
         assertFocused("A")
     }
 
@@ -358,26 +512,40 @@ class ExtensionsScreenTest {
     fun update_all_asks_for_the_install_page_too() {
         canInstallApks = false
         show(listOf(installedItem("A", update = remote("A", "2")), installedItem("B", update = remote("B", "2"))))
-        compose.press(Key.DirectionUp)
+        toUpdateAll()
         ok()
         assertEquals(listOf("install page"), calls)
+    }
+
+    @Test
+    fun ok_updates_and_other_extensions_open_their_panel() {
+        show(listOf(installedItem("A", update = remote("A", "2")), installedItem("B")))
+        ok()
+        assertEquals(listOf("install A"), calls)
+        right()
+        assertFocused("B")
+        ok()
+        assertFocused("Skip in update checks")
     }
 
     // The panel of an installed extension
 
     @Test
-    fun the_panel_offers_only_uninstall_for_a_current_extension() {
+    fun the_panel_of_a_current_extension() {
         show(listOf(installedItem("A")))
-        ok()
+        hold()
+        assertFocused("Skip in update checks")
+        down()
         assertFocused("Uninstall")
         control("Trust").assertDoesNotExist()
+        control("Preferences").assertDoesNotExist()
         control("Update to 2").assertDoesNotExist()
     }
 
     @Test
     fun the_panel_updates() {
         show(listOf(installedItem("A", update = remote("A", "2"))))
-        ok()
+        hold()
         assertFocused("Update to 2")
         ok()
         assertEquals(listOf("install A"), calls)
@@ -388,7 +556,7 @@ class ExtensionsScreenTest {
     fun the_panel_has_no_update_while_it_is_being_installed() {
         show(listOf(installedItem("A", update = remote("A", "2"), installing = DownloadAndInstallStatus.Installing)))
         ok()
-        assertFocused("Uninstall")
+        assertFocused("Skip in update checks")
         control("Update to 2").assertDoesNotExist()
     }
 
@@ -396,6 +564,7 @@ class ExtensionsScreenTest {
     fun uninstall_asks_first() {
         show(listOf(installedItem("A")))
         ok()
+        down()
         ok()
         compose.onNodeWithText("Uninstall A?").assertExists()
         assertFocused("Cancel")
@@ -438,7 +607,7 @@ class ExtensionsScreenTest {
         show(listOf(installedItem("A", source = UntrustedSource("A", "Unsupported lib 9", canTrust = false))))
         compose.onNodeWithText("Can't be used: Unsupported lib 9", substring = true, useUnmergedTree = true).assertExists()
         ok()
-        assertFocused("Uninstall")
+        assertFocused("Skip in update checks")
         control("Trust").assertDoesNotExist()
     }
 
@@ -466,87 +635,5 @@ class ExtensionsScreenTest {
         assertFocused("Trust the repo")
         ok()
         assertEquals(listOf("trust A"), calls)
-    }
-
-    // The repo link
-
-    @Test
-    fun the_link_panel_says_that_a_repo_is_trusted() {
-        openLinkPanel()
-        compose.onNodeWithText("Adding a repo also trusts the extensions it signs", substring = true).assertExists()
-    }
-
-    private fun field() = compose.onNode(hasSetTextAction())
-
-    private fun openLinkPanel() {
-        show()
-        ok()
-        field().assertIsFocused()
-    }
-
-    private fun pressDone() {
-        field().performImeAction()
-        compose.waitForIdle()
-    }
-
-    private fun answerLink(error: String?) {
-        linkAnswer.complete(error)
-        compose.waitForIdle()
-    }
-
-    @Test
-    fun done_on_the_keyboard_adds_the_link_and_closes_the_panel() {
-        openLinkPanel()
-        field().performTextInput(" https://repo.example ")
-        pressDone()
-        assertEquals(listOf("add https://repo.example"), calls)
-        control("Checking…").assertExists()
-
-        answerLink(null)
-
-        field().assertDoesNotExist()
-        assertFocused("Add a repo link")
-    }
-
-    @Test
-    fun down_reaches_the_add_button() {
-        openLinkPanel()
-        field().performTextInput("https://repo.example")
-        down()
-        assertFocused("Add")
-        ok()
-        assertEquals(listOf("add https://repo.example"), calls)
-        compose.press(Key.DirectionUp)
-        field().assertIsFocused()
-    }
-
-    @Test
-    fun a_bad_link_shows_its_error_in_the_panel_until_it_is_changed() {
-        openLinkPanel()
-        field().performTextInput("nonsense")
-        pressDone()
-        answerLink("Only https links are supported.")
-
-        compose.onNodeWithText("Only https links are supported.").assertIsDisplayed()
-        field().assertIsFocused()
-
-        linkAnswer = CompletableDeferred()
-        field().performTextInput("s")
-        compose.onNodeWithText("Only https links are supported.").assertDoesNotExist()
-        pressDone()
-        assertEquals(2, calls.size)
-    }
-
-    @Test
-    fun closing_the_panel_stops_the_check_and_the_next_one_starts_empty() {
-        openLinkPanel()
-        field().performTextInput("https://repo.example")
-        pressDone()
-        compose.pressBack()
-        field().assertDoesNotExist()
-        assertEquals(listOf("add https://repo.example", "stop"), calls)
-
-        ok()
-        field().assertIsFocused().assert(hasText(""))
     }
 }

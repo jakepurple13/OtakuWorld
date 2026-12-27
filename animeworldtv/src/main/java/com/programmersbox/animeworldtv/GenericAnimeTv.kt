@@ -35,6 +35,8 @@ import com.programmersbox.animeworldtv.downloads.SavedEpisode
 import com.programmersbox.animeworldtv.downloads.isLive
 import com.programmersbox.animeworldtv.downloads.sayNotDeleted
 import com.programmersbox.animeworldtv.downloads.toVideoScreen
+import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
+import com.programmersbox.animeworldtv.extensions.ReposViewModel
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.ContinuingViewModel
@@ -123,6 +125,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.core.scope.Scope
 import org.koin.dsl.bind
 import org.koin.dsl.binds
 import org.koin.dsl.module
@@ -133,6 +136,12 @@ private const val MIN_FREE_BYTES = 500_000_000L
 
 private val tvNavigationModule = module {
     single { Navigation3Actions(TvHome) } binds arrayOf(NavigationActions::class, Navigator::class)
+}
+
+/** What can read the link of a repo. */
+private fun Scope.customCatalogs(): List<KmpExternalCustomApiServicesCatalog> {
+    val installed = get<SourceRepository>().list.mapNotNull { it.catalog as? KmpExternalCustomApiServicesCatalog }
+    return (get<NativeCatalogs>().catalogs + installed).filter { it.hasRemoteSources }.distinctBy { it.name }
 }
 
 val tvAppModule = module {
@@ -164,10 +173,7 @@ val tvAppModule = module {
     single { PlayFromPhone(get(), get(), get()) }
     single { PhonePlayback(get(), get(), get(), get()) }
     single {
-        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get()) {
-            val installed = get<SourceRepository>().list.mapNotNull { it.catalog as? KmpExternalCustomApiServicesCatalog }
-            (get<NativeCatalogs>().catalogs + installed).filter { it.hasRemoteSources }.distinctBy { it.name }
-        }
+        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get()) { customCatalogs() }
     }
     single<ExtensionInstaller> {
         val packages = get<Context>().packageManager
@@ -175,6 +181,7 @@ val tvAppModule = module {
             newViewModel = { get<ExtensionListViewModel>() },
             downloads = get(),
             queue = installQueue(get()),
+            ownInstallers = { get<NativeCatalogs>().catalogs },
             reload = { withContext(Dispatchers.IO) { get<SourceLoader>().blockingLoad() } },
             isPackage = { runCatching { packages.getPackageInfo(it, 0) }.isSuccess },
             canInstall = packages::canRequestPackageInstalls,
@@ -182,6 +189,8 @@ val tvAppModule = module {
         )
     }
     single { ExtensionSetup(get()) }
+    single { ExtensionInstalls(get()) }
+    viewModel { ReposViewModel(get()) { customCatalogs() } }
     single {
         val sync = get<SyncSignIn>()
         SetupReceiver(get(), get(), get(), sync::signIn, sync::withoutSending, sync::catchUp, File(get<Context>().cacheDir, "setup"))

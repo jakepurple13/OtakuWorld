@@ -70,6 +70,8 @@ import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.downloads.FilesContext
 import com.programmersbox.animeworldtv.extensions.remoteItem
 import com.programmersbox.animeworldtv.home.HomeViewModel
+import com.programmersbox.animeworldtv.extensions.ExtensionInstalls
+import com.programmersbox.animeworldtv.extensions.ReposViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.LinkServer
@@ -482,6 +484,15 @@ class TvRootTest {
         single { linkedPhones }
         single { ExtensionSetup(installer) }
         single {
+            ExtensionInstalls(object : ExtensionInstaller by installer {
+                override fun install(remote: KmpRemoteSources) = flow<DownloadAndInstallStatus> {
+                    installs += remote.name
+                    awaitCancellation()
+                }
+            })
+        }
+        viewModel { ReposViewModel(settings) { emptyList() } }
+        single {
             SetupReceiver(
                 server, setupRestore(), get(),
                 signIn = { null }, withoutSending = { it() }, catchUp = {},
@@ -647,7 +658,7 @@ class TvRootTest {
             "getIncognitoSourceSync" -> null
             "doesIncognitoSourceExistSync" -> false
             "containsItem" -> flowOf(false)
-            "getAllChapters", "favoriteMoodRows", "listMoodsFlow" -> flowOf(emptyList<Any>())
+            "getAllChapters", "favoriteMoodRows", "listMoodsFlow", "getSkippedUpdateSources" -> flowOf(emptyList<Any>())
             "getDbModel", "moodsFlow" -> flowOf(null)
             else -> error(it)
         }
@@ -1356,7 +1367,7 @@ class TvRootTest {
         show("Get extensions")
 
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         assertEquals(listOf(TvHome, Screen.Settings, Screen.RecentScreen, Screen.ExtensionListScreen), actions.backStack.toList())
 
         compose.pressBack()
@@ -1373,9 +1384,10 @@ class TvRootTest {
         }
         show()
         compose.runOnIdle { actions.extensionList() }
-        waitFor(hasText("Update all"))
+        waitFor(hasText("Update all (2)"))
         compose.press(Key.DirectionUp)
-        compose.onNode(isFocused() and hasText("Update all")).assertExists()
+        compose.press(Key.DirectionRight, times = 4)
+        compose.onNode(isFocused() and hasText("Update all (2)")).assertExists()
 
         // Without giving the UI a turn in between
         compose.runOnUiThread {
@@ -1389,6 +1401,7 @@ class TvRootTest {
     @Test
     fun a_second_ok_on_update_all_does_not_start_a_catalogs_installs_again() {
         updateAllTwice("cs3")
+        compose.runUntil { installs.isNotEmpty() }
         // One after the other, and the first never ends
         assertEquals(listOf("Hoshi"), installs)
     }
@@ -1396,7 +1409,8 @@ class TvRootTest {
     @Test
     fun a_second_ok_on_update_all_does_not_start_the_downloads_again() {
         updateAllTwice("apk")
-        assertEquals(listOf("APK", "APK"), installs)
+        compose.runUntil { installs.isNotEmpty() }
+        assertEquals(listOf("Hoshi"), installs)
     }
 
     // region The first run
@@ -1647,7 +1661,7 @@ class TvRootTest {
         showHome("Set up with phone")
         compose.press(Key.DirectionRight)
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         compose.press(Key.DirectionUp)
         waitForFocus("Next")
     }
@@ -1814,7 +1828,7 @@ class TvRootTest {
         showHome("Set up with phone")
         compose.press(Key.DirectionRight)
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         compose.onNodeWithText("Add your first sources").assertIsDisplayed()
         assertFalse(isSetUp())
         compose.press(Key.DirectionUp)
@@ -1922,12 +1936,12 @@ class TvRootTest {
         waitForFocus("Continue setup")
         compose.press(Key.DirectionRight)
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         answer(DownloadAndInstallStatus.Installed)
         compose.runUntil { setupPages().shown.value?.isFinished == true && isSetUp() }
         compose.waitForIdle()
         assertEquals(listOf(WelcomeKey, SetupExtensionsKey), actions.backStack.toList())
-        compose.onNode(isFocused() and hasText("Add a repo link")).assertExists()
+        compose.onNode(isFocused() and hasText("Repos")).assertExists()
 
         // There is nothing left on Welcome
         compose.pressBack()
@@ -1959,7 +1973,7 @@ class TvRootTest {
         ok()
         waitForFocus("Use remote instead")
         ok()
-        waitForFocus("Add a repo link")
+        waitForFocus("Repos")
         compose.pressBack()
         waitForFocus("Set up with phone")
     }
@@ -2082,6 +2096,9 @@ class TvRootTest {
         showHome("Hoshi")
         pair()
         compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 3)
+        waitForFocus("Repos")
+        ok()
         waitForFocus("Add a repo link")
         ok()
         compose.runUntil { compose.onAllNodes(hasSetTextAction()).fetchSemanticsNodes().isNotEmpty() }

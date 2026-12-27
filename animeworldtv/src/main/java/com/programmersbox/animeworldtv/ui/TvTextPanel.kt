@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
@@ -174,6 +175,8 @@ private fun PhoneHint() {
     )
 }
 
+private val HiddenText = OutputTransformation { replace(0, length, "•".repeat(length)) }
+
 /** A text field in the look of the other controls. */
 @Composable
 private fun TextInput(
@@ -205,6 +208,7 @@ private fun TextInput(
             imeAction = if (singleLine) ImeAction.Done else ImeAction.Default,
         ),
         onKeyboardAction = { onDone() },
+        outputTransformation = if (keyboardType == KeyboardType.Password) HiddenText else null,
         interactionSource = interactions,
         decorator = { field ->
             Box {

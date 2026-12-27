@@ -336,6 +336,7 @@ fun TvKey(onClick: () -> Unit, modifier: Modifier = Modifier, text: String? = nu
 /**
  * One full-width line of a list.
  *
+ * @param image in place of [leading]
  * @param onHold runs when OK is held
  * @param end goes before [trailing]
  */
@@ -349,6 +350,7 @@ fun TvRow(
     trailing: ImageVector? = null,
     selected: Boolean = false,
     onHold: (() -> Unit)? = null,
+    image: (@Composable () -> Unit)? = null,
     end: (@Composable () -> Unit)? = null,
 ) {
     FocusSurface(
@@ -366,6 +368,7 @@ fun TvRow(
             .then(if (selected) Modifier.semantics { this.selected = true } else Modifier),
     ) {
         if (leading != null) Icon(leading, contentDescription = null, modifier = Modifier.size(20.dp))
+        if (image != null) image()
         Column(Modifier.weight(1f)) {
             Text(title, style = MaterialTheme.typography.bodyMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
             if (detail != null) {

@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.extensions
 
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
@@ -7,7 +8,13 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.findInstalled
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 
-/** One line of the Extensions list. Each kind has its own prefix in [key], because any name can be a catalog's. */
+/** The chips of the Extensions page. */
+enum class ExtensionTab(val title: String) { Installed("Installed"), Catalog("Catalog"), CloudStream("CloudStream") }
+
+/** The name of the catalog with the plugins of CloudStream. */
+private const val CLOUDSTREAM = "CloudStream"
+
+/** One item of the Extensions page. Each kind has its own prefix in [key], because any name can be a catalog's. */
 sealed interface ExtensionRow {
     val key: String
 
@@ -40,50 +47,55 @@ private val byName = compareBy<ExtensionRow.Available, String>(String.CASE_INSEN
 private fun statusKey(catalog: String) = "status:$catalog"
 
 /**
- * Everything installed, updates first, then what each catalog has besides that.
+ * What each chip shows: everything installed, updates first, and what the catalogs have besides that.
  *
- * @param catalogInstalls the installs that catalogs do themselves, by download link
+ * @param installs what is being installed or wasn't, by download link
  */
 fun extensionRows(
     installed: List<InstalledItem>,
     catalogs: Map<String, CatalogUi>,
-    catalogInstalls: Map<String, DownloadAndInstallStatus> = emptyMap(),
-): List<ExtensionRow> = buildList {
-    if (installed.isNotEmpty()) {
-        add(ExtensionRow.Header("header:installed", "Installed"))
-        installed.sortedBy { it.update == null }.mapTo(this) {
-            val status = catalogInstalls[it.update?.downloadLink]
-            ExtensionRow.Installed(if (status == null) it else it.copy(installing = status))
-        }
-    }
+    installs: Map<String, DownloadAndInstallStatus> = emptyMap(),
+): Map<ExtensionTab, List<ExtensionRow>> {
+    val (plugins, others) = catalogs.entries.partition { it.key == CLOUDSTREAM }
     val infos = installed.map { it.info }
+    return mapOf(
+        ExtensionTab.Installed to installed.sortedBy { it.update == null }.map {
+            val status = installs[it.update?.downloadLink]
+            ExtensionRow.Installed(if (status == null) it else it.copy(installing = status))
+        },
+        ExtensionTab.Catalog to others.flatMap { (name, catalog) -> catalogRows(name, catalog, infos, installs) },
+        ExtensionTab.CloudStream to plugins.flatMap { (name, catalog) -> catalogRows(name, catalog, infos, installs) },
+    )
+}
 
+private fun catalogRows(
+    name: String,
+    catalog: CatalogUi,
+    installed: List<KmpSourceInformation>,
+    installs: Map<String, DownloadAndInstallStatus>,
+): List<ExtensionRow> {
     fun RemoteItem.isInstalled() = when (state) {
         is RemoteItemState.Installed, is RemoteItemState.UpdateAvailable -> true
         // Also said of an update, without telling the two apart
-        is RemoteItemState.Installing -> remote.findInstalled(infos, catalog) != null
+        is RemoteItemState.Installing -> remote.findInstalled(installed, this.catalog) != null
         RemoteItemState.NotInstalled -> false
     }
 
-    catalogs.forEach { (name, catalog) ->
-        when (catalog) {
-            CatalogUi.Loading -> add(ExtensionRow.Loading(name))
-            is CatalogUi.Error -> add(ExtensionRow.Failed(name, catalog.message))
-            is CatalogUi.Loaded -> {
-                val available = catalog.items.filterNot { it.isInstalled() }
-                if (catalog.items.isEmpty()) {
-                    add(ExtensionRow.Header("header:catalog:$name", name, "No extensions in this catalog"))
-                } else if (available.isNotEmpty()) {
-                    add(ExtensionRow.Header("header:catalog:$name", name))
-                    available
-                        .map {
-                            val status = catalogInstalls[it.remote.downloadLink]
-                            ExtensionRow.Available(if (status == null) it else it.copy(state = RemoteItemState.Installing(status)))
-                        }
-                        // The shared order puts what is being installed first, which would move the row the user is on
-                        .sortedWith(byName)
-                        .let(::addAll)
-                }
+    return when (catalog) {
+        CatalogUi.Loading -> listOf(ExtensionRow.Loading(name))
+        is CatalogUi.Error -> listOf(ExtensionRow.Failed(name, catalog.message))
+        is CatalogUi.Loaded -> {
+            val available = catalog.items.filterNot { it.isInstalled() }
+            when {
+                catalog.items.isEmpty() -> listOf(ExtensionRow.Header("header:catalog:$name", name, "No extensions in this catalog"))
+                available.isEmpty() -> emptyList()
+                else -> listOf(ExtensionRow.Header("header:catalog:$name", name)) + available
+                    .map {
+                        val status = installs[it.remote.downloadLink]
+                        ExtensionRow.Available(if (status == null) it else it.copy(state = RemoteItemState.Installing(status)))
+                    }
+                    // The shared order puts what is being installed first, which would move the row the user is on
+                    .sortedWith(byName)
             }
         }
     }

@@ -104,6 +104,7 @@ class ViewModelInstallerTest {
     private val downloads = Downloads()
     private val repo = CompletableDeferred<List<KmpRemoteSources>>()
     private var installPlugin: suspend () -> Unit = {}
+    private var reloads = 0
 
     private val catalog = object : KmpExternalCustomApiServicesCatalog {
         override val name = "CloudStream"
@@ -147,7 +148,8 @@ class ViewModelInstallerTest {
         },
         downloads = downloads,
         queue = queue,
-        reload = {},
+        ownInstallers = { listOf(catalog) },
+        reload = { reloads++ },
         isPackage = { it == "package.app" },
         canInstall = { true },
         isInFront = { true },
@@ -197,7 +199,6 @@ class ViewModelInstallerTest {
 
     @Test
     fun an_apk_goes_through_the_downloads() = test {
-        installer.refresh()
         // The same one from before
         downloads.downloadList.value = listOf(download("old", DownloadAndInstallStatus.Cancelled))
         downloads.queue.value = mapOf("old" to WorkInfo.State.CANCELLED)
@@ -334,9 +335,9 @@ class ViewModelInstallerTest {
 
     @Test
     fun a_plugin_is_installed_by_its_catalog() = test {
-        installer.refresh()
         val plugin = remote("p", link = "https://repo.example/p.cs3")
         assertEquals(listOf(DownloadAndInstallStatus.Installing, DownloadAndInstallStatus.Installed), installer.install(plugin).toList())
+        assertEquals(1, reloads)
         installPlugin = { throw IOException("no space") }
         assertEquals(
             DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "no space"),
