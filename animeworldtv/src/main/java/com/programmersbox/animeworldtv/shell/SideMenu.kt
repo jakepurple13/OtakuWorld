@@ -25,6 +25,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -78,6 +79,7 @@ enum class TvDestination(val key: NavKey, val label: String, val icon: ImageVect
     Home(TvHome, "Home", Icons.Default.Home),
     Search(Screen.GlobalSearchScreen(), "Search", Icons.Default.Search),
     Browse(Screen.RecentScreen, "Browse", Icons.Default.Explore),
+    Library(Screen.FavoriteScreen, "Library", Icons.Default.Favorite),
     Extensions(Screen.ExtensionListScreen, "Extensions", Icons.Default.Extension),
 }
 

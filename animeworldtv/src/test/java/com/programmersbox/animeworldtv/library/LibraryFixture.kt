@@ -1,0 +1,219 @@
+package com.programmersbox.animeworldtv.library
+
+import android.content.pm.PackageManager
+import androidx.activity.ComponentActivity
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasSetTextAction
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocused
+import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.details.DetailsActions
+import com.programmersbox.animeworldtv.details.DetailsContent
+import com.programmersbox.animeworldtv.details.DetailsUi
+import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.player.WatchLog
+import com.programmersbox.animeworldtv.shell.FullScreenMetadata
+import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.animeworldtv.shell.TvShell
+import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.DbModel
+import com.programmersbox.favoritesdatabase.FavoriteFtsHit
+import com.programmersbox.favoritesdatabase.HeatMapDao
+import com.programmersbox.favoritesdatabase.HistoryDao
+import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.MoodTagRow
+import com.programmersbox.favoritesdatabase.NotesDao
+import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.BuildType
+import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
+import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
+import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import org.koin.compose.KoinIsolatedContext
+import org.koin.core.module.dsl.viewModel
+import org.koin.dsl.koinApplication
+import org.koin.dsl.module
+import org.robolectric.Shadows.shadowOf
+import java.lang.reflect.Proxy
+
+/** Library in the real shell over databases in memory, with Details as the page a title opens. */
+class LibraryFixture(private val compose: AndroidComposeTestRule<*, out ComponentActivity>) {
+
+    class Source(override val serviceName: String, override val displayName: String) : KmpApiService {
+        override val baseUrl = "https://$serviceName.example"
+    }
+
+    val hoshi = Source("hoshi", "Hoshi Stream")
+    val kitsune = Source("kitsune", "Kitsune TV")
+
+    /** Null until the database has answered. */
+    val favorites = MutableStateFlow<List<DbModel>?>(emptyList())
+    val moods = MutableStateFlow(emptyList<MoodTagRow>())
+    val sources = SourceRepository()
+    val navigation = Navigation3Actions(TvHome)
+    val lists by lazy { TestLists(compose.activity) }
+
+    /** The titles whose details were opened, as "title from source". */
+    val opened = mutableListOf<String>()
+
+    fun install(vararg installed: Source) =
+        sources.setSources(installed.map { KmpSourceInformation(it, it.displayName, null, it.serviceName) })
+
+    fun favorite(title: String, source: Source = hoshi, episodes: Int = 0, added: Long = 0) = DbModel(
+        title = title, description = "About $title", url = "${source.baseUrl}/$title", imageUrl = "", source = source.serviceName,
+        numChapters = episodes, createdAt = added,
+    )
+
+    /** Titles that sort in this order. */
+    fun shows(count: Int) = List(count) { favorite("Show ${"%02d".format(it)}") }
+
+    fun mood(favorite: DbModel, vararg names: String) = moods.update { rows ->
+        rows + MoodTagRow(url = favorite.url, moods = names.joinToString(",", "[", "]") { "\"$it\"" }, updatedAt = 0)
+    }
+
+    private val itemDao = proxy<ItemDao> { method, args ->
+        when (method) {
+            "getAllFavorites" -> favorites.filterNotNull()
+            "favoriteMoodRows" -> moods
+            "listMoodsFlow" -> flowOf(emptyList<Any>())
+            "searchFavorites" -> favorites.filterNotNull().map { rows -> rows.mapNotNull { it.hit(args[0] as String) } }
+            "getIncognitoSourceSync" -> null
+            "insertFavorite" -> favorites.update { it.orEmpty() + args[0] as DbModel }
+            "deleteFavorite" -> favorites.update { rows -> rows?.filterNot { it.url == (args[0] as DbModel).url } }
+            else -> error(method)
+        }
+    }
+
+    /** As the real index: every word has to begin a word of the title or of the description. */
+    private fun DbModel.hit(match: String): FavoriteFtsHit? {
+        val words = Regex("\"([^\"]*)\"").findAll(match).map { it.groupValues[1].lowercase() }.toList()
+        fun String.has(word: String) = lowercase().split(" ").any { it.startsWith(word) }
+        if (!words.all { title.has(it) || description.has(it) }) return null
+        val inTitle = words.any { title.has(it) }
+        return FavoriteFtsHit(
+            url = url,
+            score = 0.0,
+            titleHighlight = if (inTitle) "\u0002$title\u0003" else title,
+            descriptionSnippet = if (inTitle) description else "\u0002$description\u0003",
+        )
+    }
+
+    private inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any?) =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { self, method, args ->
+            // Compose compares what it remembers
+            if (method.name == "equals") self === args[0] else answer(method.name, arrayOf(*args.orEmpty()))
+        } as T
+
+    private inline fun <reified T> unused() = proxy<T> { method, _ -> error(method) }
+
+    private val pages = entryProvider<NavKey> {
+        entry<TvHome> { TvButton("Home page", onClick = {}) }
+        entry<Screen.RecentScreen> { TvButton("Browse page", onClick = {}) }
+        entry<Screen.ExtensionListScreen> { TvButton("Extensions page", onClick = {}) }
+        entry<Screen.FavoriteScreen> { LibraryScreen() }
+        entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) { key ->
+            val source = listOf(hoshi, kitsune).first { it.serviceName == key.source }
+            remember { opened += "${key.title} from ${source.displayName}" }
+            val item = KmpItemModel(key.title, "", "${source.baseUrl}/${key.title}", "", source)
+            DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
+        }
+    }
+
+    fun show() {
+        // A TV keeps the focused item further from the edge than other devices do
+        shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
+        otakuDataStore = object : DataStore<Preferences> {
+            override val data = flowOf(emptyPreferences())
+            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
+        }
+        val repository = FavoritesRepository(
+            dao = itemDao,
+            systemAlerter = SystemAlerter(itemDao, compose.activity, "tv"),
+            authManager = proxy { method, _ -> if (method == "isLoggedIn") false else error(method) },
+            sourceRepository = sources,
+        )
+        val noAi = proxy<AiText> { method, _ -> if (method.startsWith("availab")) flowOf(null) else error(method) }
+        val koin = koinApplication { modules(module {
+            single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
+            single { SharedCoverBitmaps() }
+            single { lists.repository }
+            single { sources }
+            single { repository }
+            single {
+                GenericAnimeTv(
+                    storageHolder = StorageHolder(),
+                    watchLog = WatchLog(unused<HistoryDao>(), unused<HeatMapDao>(), repository, DataStoreHandling()),
+                    notifier = get(),
+                    appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
+                )
+            }
+            viewModel { TitlesViewModel(sources, repository) }
+            viewModel {
+                FavoriteViewModel(
+                    sourceRepository = sources,
+                    favoritesRepository = repository,
+                    searchRepository = FavoritesSearchRepository(
+                        itemDao,
+                        proxy<NotesDao> { method, _ -> if (method == "searchNoteHits") flowOf(emptyList<Any>()) else error(method) },
+                    ),
+                    aiText = noAi,
+                    moodRepository = MoodRepository(itemDao, noAi),
+                )
+            }
+        }) }
+        navigation.homeScreenNavigate(TvDestination.Library.key)
+        compose.setContent {
+            KoinIsolatedContext(koin) {
+                CompositionLocalProvider(LocalNavActions provides navigation, LocalNav3Actions provides navigation) {
+                    TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
+                }
+            }
+        }
+        compose.waitForIdle()
+    }
+
+    fun control(text: String) = compose.onNode(hasText(text) and hasClickAction() and !hasSetTextAction())
+    fun assertFocused(text: String) = control(text).assertIsFocused()
+
+    fun waitFor(matcher: SemanticsMatcher) =
+        compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
+
+    /** The search waits a moment for more text, and the database answers on another thread. */
+    fun waitForFocus(text: String) = waitFor(isFocused() and hasText(text))
+}

@@ -11,6 +11,7 @@ import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
 import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.library.LibraryScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.SearchScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -34,6 +35,7 @@ fun tvNavGraph(): Module = module {
     navigation<TvHome> { HomeScreen() }
     navigation<Screen.GlobalSearchScreen> { SearchScreen(koinViewModel { parametersOf(it) }) }
     navigation<Screen.RecentScreen> { BrowseScreen() }
+    navigation<Screen.FavoriteScreen> { LibraryScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })

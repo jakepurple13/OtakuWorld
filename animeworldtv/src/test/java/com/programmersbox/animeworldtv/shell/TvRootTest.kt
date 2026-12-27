@@ -38,6 +38,7 @@ import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
@@ -69,6 +70,7 @@ import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.TldrCache
+import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
@@ -78,6 +80,7 @@ import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
+import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -304,6 +307,16 @@ class TvRootTest {
                 sourceRepository = sources,
             )
         }
+        viewModel { TitlesViewModel(sources, favorites) }
+        viewModel {
+            FavoriteViewModel(
+                sourceRepository = sources,
+                favoritesRepository = favorites,
+                searchRepository = FavoritesSearchRepository(itemDao, unused()),
+                aiText = noAi,
+                moodRepository = MoodRepository(itemDao, noAi),
+            )
+        }
         single { SharedCoverBitmaps() }
         single { StorageHolder() }
         viewModel {
@@ -434,6 +447,12 @@ class TvRootTest {
         waitFor(isFocused() and hasText("Hoshi 0"))
         assertEquals(listOf(TvHome, Screen.GlobalSearchScreen(), Screen.RecentScreen), actions.backStack.toList())
         compose.onNodeWithText("All").assertExists()
+
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Browse titles"))
+        compose.press(Key.DirectionUp)
 
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)

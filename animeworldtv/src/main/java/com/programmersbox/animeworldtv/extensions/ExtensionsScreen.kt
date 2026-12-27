@@ -42,6 +42,7 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
@@ -291,7 +292,7 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
             rows.forEach { if (it !is ExtensionRow.Header) add(it.key) }
         }
     }
-    val fallback = remember { FocusFallback() }
+    val fallback = remember { FocusFallback(whileEmpty = ADD_LINK) }
     RestoreFocus(
         memory = memory,
         keys = keys,
@@ -311,32 +312,6 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
         val index = rows.indexOfFirst { it.key == key }
         if (index < 0 || listState.layoutInfo.visibleItemsInfo.any { it.key == key }) return@LaunchedEffect
         listState.scrollToItem(index + if (hasUpdateAll) 2 else 1)
-    }
-}
-
-/** Decides which row gets focus when the one that had it is gone, or when none had it yet. */
-private class FocusFallback {
-    private var keys = emptyList<String>()
-    private var key = ADD_LINK
-
-    /**
-     * @param last the row that has focus or had it last
-     * @param start the row to begin with. It is only followed until there is an extension, because focus that moves by
-     * itself makes the user press OK on something else.
-     */
-    fun update(newKeys: List<String>, last: String?, start: String): String {
-        if (newKeys === keys) return key
-        val left = newKeys.toSet()
-        val goneFrom = if (last in left) -1 else keys.indexOf(last)
-        if (goneFrom >= 0) {
-            // What took its place: the row after the nearest one above it that is still there
-            val above = (goneFrom - 1 downTo 0).firstOrNull { keys[it] in left }?.let { newKeys.indexOf(keys[it]) } ?: -1
-            key = newKeys[(above + 1).coerceAtMost(newKeys.lastIndex)]
-        } else if (key == ADD_LINK || key !in left) {
-            key = start
-        }
-        keys = newKeys
-        return key
     }
 }
 

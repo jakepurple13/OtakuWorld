@@ -267,7 +267,7 @@ fun TvChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
         spacing = 6.dp,
         modifier = modifier.semantics { this.selected = selected },
     ) {
-        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+        Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

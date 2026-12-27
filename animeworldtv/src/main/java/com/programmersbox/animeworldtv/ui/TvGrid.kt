@@ -1,7 +1,14 @@
 package com.programmersbox.animeworldtv.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridLayoutInfo
+import androidx.compose.foundation.lazy.grid.LazyGridScope
 import androidx.compose.foundation.lazy.grid.LazyGridState
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -10,6 +17,39 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.unit.dp
+
+/** How many covers a row of [TvCoverGrid] has. */
+internal const val COVER_COLUMNS = 7
+internal val CoverColumnGap = 21.dp
+internal val CoverRowGap = 20.dp
+private val GridWidth = TvSizes.CoverWidth * COVER_COLUMNS + CoverColumnGap * (COVER_COLUMNS - 1)
+
+/**
+ * A page's grid of covers.
+ *
+ * @param rows as for [keepColumn]
+ */
+@Composable
+internal fun TvCoverGrid(
+    state: LazyGridState,
+    memory: TvFocusMemory,
+    rows: List<List<String>>,
+    modifier: Modifier = Modifier,
+    content: LazyGridScope.() -> Unit,
+) = LazyVerticalGrid(
+    columns = GridCells.Fixed(COVER_COLUMNS),
+    state = state,
+    // The top leaves room for a focused cover to grow
+    contentPadding = PaddingValues(top = 12.dp, bottom = TvSizes.SafeY),
+    horizontalArrangement = Arrangement.spacedBy(CoverColumnGap),
+    verticalArrangement = Arrangement.spacedBy(CoverRowGap),
+    modifier = modifier
+        .width(GridWidth)
+        .fillMaxHeight()
+        .keepColumn(state, memory, rows),
+    content = content,
+)
 
 /**
  * Makes Up and Down stay in their column of a `LazyVerticalGrid`, at any speed. Put it on the grid.
@@ -17,19 +57,19 @@ import androidx.compose.ui.input.key.type
  * Without it, a press toward a row that isn't composed yet goes to the wrong column. The focus search has the grid add
  * items one at a time, and takes the first it gets.
  *
- * A last row that is too short for the column gives its last item, and the way back up returns to the column. At the
+ * A row that is too short for the column gives its last item, and the way on or back returns to the column. At the
  * first and the last row the press is left to the focus search, so it can leave the grid.
  *
- * @param keys the [focusMemory] key of every item in the grid, in order. The grid has nothing but these items.
+ * @param rows the [focusMemory] key of every item in the grid, by row. Nothing else in the grid can have focus.
  */
 @Composable
-fun Modifier.keepColumn(state: LazyGridState, memory: TvFocusMemory, keys: List<String>, columns: Int): Modifier {
+fun Modifier.keepColumn(state: LazyGridState, memory: TvFocusMemory, rows: List<List<String>>): Modifier {
     val keeper = remember { ColumnKeeper() }
     return onKeyEvent {
         if (it.type != KeyEventType.KeyDown) return@onKeyEvent false
         when (it.key) {
-            Key.DirectionDown -> keeper.move(1, state, memory, keys, columns)
-            Key.DirectionUp -> keeper.move(-1, state, memory, keys, columns)
+            Key.DirectionDown -> keeper.move(1, state, memory, rows)
+            Key.DirectionUp -> keeper.move(-1, state, memory, rows)
             Key.DirectionLeft, Key.DirectionRight -> {
                 keeper.forgetColumn()
                 false
@@ -51,16 +91,17 @@ private class ColumnKeeper {
     }
 
     /** False when the grid has no such row. */
-    fun move(rows: Int, state: LazyGridState, memory: TvFocusMemory, keys: List<String>, columns: Int): Boolean {
-        val index = keys.indexOf(memory.lastKey)
-        val row = index / columns + rows
-        if (index < 0 || row !in 0..keys.lastIndex / columns) return false
-        if (memory.lastKey != reached) column = index % columns
+    fun move(by: Int, state: LazyGridState, memory: TvFocusMemory, rows: List<List<String>>): Boolean {
+        val lastKey = memory.lastKey
+        val from = rows.indexOfFirst { lastKey in it }
+        if (from < 0) return false
+        val row = rows.getOrNull(from + by) ?: return false
+        if (lastKey != reached) column = rows[from].indexOf(lastKey)
 
-        val key = keys[(row * columns + column).coerceAtMost(keys.lastIndex)]
+        val key = row.getOrElse(column) { row.last() }
         // Scrolls at once to where the row begins, which composes it. Focus then brings all of it in, animated.
         while (!memory.isPlaced(key)) {
-            if (state.dispatchRawDelta(state.layoutInfo.distanceToNextRow(rows)) == 0f) return false
+            if (state.dispatchRawDelta(state.layoutInfo.distanceToNextRow(by)) == 0f) return false
         }
         if (!memory.moveTo(key)) return false
         reached = key

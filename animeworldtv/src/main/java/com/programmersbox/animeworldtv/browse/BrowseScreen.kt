@@ -4,18 +4,14 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
-import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyGridState
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -43,12 +39,16 @@ import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
+import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
+import com.programmersbox.animeworldtv.ui.CoverColumnGap
+import com.programmersbox.animeworldtv.ui.CoverRowGap
 import com.programmersbox.animeworldtv.ui.CoverShape
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvChip
 import com.programmersbox.animeworldtv.ui.TvCoverCard
+import com.programmersbox.animeworldtv.ui.TvCoverGrid
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvMessage
 import com.programmersbox.animeworldtv.ui.TvPageMessage
@@ -56,7 +56,6 @@ import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
-import com.programmersbox.animeworldtv.ui.keepColumn
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpmodels.KmpApiService
@@ -75,11 +74,6 @@ import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
-
-private const val COLUMNS = 7
-private val ColumnGap = 21.dp
-private val RowGap = 20.dp
-private val GridWidth = TvSizes.CoverWidth * COLUMNS + ColumnGap * (COLUMNS - 1)
 
 // Focus keys. A cover's is its URL behind a prefix, so it can't be one of these.
 private const val SOURCE = "source"
@@ -326,7 +320,7 @@ private fun CoverGrid(
     var leftTheEnd by remember { mutableStateOf(false) }
 
     fun onFocused(index: Int) {
-        val nearEnd = index / COLUMNS >= covers.lastIndex / COLUMNS - 1
+        val nearEnd = index / COVER_COLUMNS >= covers.lastIndex / COVER_COLUMNS - 1
         if (!nearEnd) leftTheEnd = true
         if (!nearEnd || !ui.canLoadMore || ui.loading) return
         // Once per page, or every move at the end of the list would ask again. Going away and coming back retries a page
@@ -338,20 +332,12 @@ private fun CoverGrid(
         actions.loadMore()
     }
 
-    val keys = remember(covers) { covers.map(::coverKey) }
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(COLUMNS),
+    TvCoverGrid(
         state = ui.gridState,
-        // The top leaves room for a focused cover to grow
-        contentPadding = PaddingValues(top = 12.dp, bottom = TvSizes.SafeY),
-        horizontalArrangement = Arrangement.spacedBy(ColumnGap),
-        verticalArrangement = Arrangement.spacedBy(RowGap),
-        modifier = Modifier
-            .width(GridWidth)
-            .fillMaxHeight()
-            .keepColumn(ui.gridState, memory, keys, COLUMNS)
-            // In a short list every row is one of the last, so leaving the grid counts too
-            .onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
+        memory = memory,
+        rows = remember(covers) { covers.map(::coverKey).chunked(COVER_COLUMNS) },
+        // In a short list every row is one of the last, so leaving the grid counts too
+        modifier = Modifier.onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
     ) {
         itemsIndexed(covers, key = { _, item -> coverKey(item) }) { index, item ->
             val handoff = rememberCoverHandoff(item.sharedItemKey())
@@ -380,7 +366,7 @@ private fun CoverGrid(
 @Composable
 private fun LoadingCovers() {
     Column(
-        verticalArrangement = Arrangement.spacedBy(RowGap),
+        verticalArrangement = Arrangement.spacedBy(CoverRowGap),
         modifier = Modifier
             .fillMaxHeight()
             .clipToBounds()
@@ -390,8 +376,8 @@ private fun LoadingCovers() {
             .semantics { contentDescription = "Loading" },
     ) {
         repeat(3) {
-            Row(horizontalArrangement = Arrangement.spacedBy(ColumnGap)) {
-                repeat(COLUMNS) {
+            Row(horizontalArrangement = Arrangement.spacedBy(CoverColumnGap)) {
+                repeat(COVER_COLUMNS) {
                     // As tall as a cover with its title
                     Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight + 23.dp)) {
                         Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight).background(NoCover, CoverShape))

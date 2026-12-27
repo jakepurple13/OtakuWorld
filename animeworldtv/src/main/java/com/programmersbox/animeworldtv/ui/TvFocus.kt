@@ -121,7 +121,10 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     /** Focuses the item that had focus last, or the best one left. With none on screen, the next to arrive gets it. */
     internal fun focusAgain(): Boolean {
         wanted = lastKey
-        return focusBest()
+        val focused = focusBest()
+        // What takes the place of a removed item may be new, and laid out only by the next frame
+        if (focused && target() !in placed) pending = true
+        return focused
     }
 
     internal fun isPlaced(key: String) = key in placed
@@ -222,6 +225,37 @@ fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
         snapshotFlow(isTopPage).drop(1).filter { it }.collect { memory.restoreAgain() }
     }
     DisposableEffect(memory) { onDispose { memory.leave() } }
+}
+
+/**
+ * Decides the `first` of [RestoreFocus] for a page whose items can go: which one gets focus when the one that had it is
+ * gone, or when none had it yet.
+ *
+ * @param whileEmpty the item to begin with while there is nothing better
+ */
+internal class FocusFallback(private val whileEmpty: String) {
+    private var keys = emptyList<String>()
+    private var key = whileEmpty
+
+    /**
+     * @param last the item that has focus or had it last
+     * @param start the item to begin with. It is only followed until it isn't [whileEmpty], because focus that moves by
+     * itself makes the user press OK on something else.
+     */
+    fun update(newKeys: List<String>, last: String?, start: String): String {
+        if (newKeys === keys) return key
+        val left = newKeys.toSet()
+        val goneFrom = if (last in left) -1 else keys.indexOf(last)
+        if (goneFrom >= 0) {
+            // What took its place: the item after the nearest one above it that is still there
+            val above = (goneFrom - 1 downTo 0).firstOrNull { keys[it] in left }?.let { newKeys.indexOf(keys[it]) } ?: -1
+            key = newKeys[(above + 1).coerceAtMost(newKeys.lastIndex)]
+        } else if (key == whileEmpty || key !in left) {
+            key = start
+        }
+        keys = newKeys
+        return key
+    }
 }
 
 /** Knows what has focus, so that a panel can give it back. */
