@@ -48,6 +48,7 @@ import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -162,6 +163,7 @@ internal fun BoxScope.UpNextCard(
             .padding(end = TvSizes.SafeX, bottom = 36.dp),
     ) {
         val active by rememberUpdatedState(visible)
+        val isTopPage = LocalIsTopPage.current
         Row(
             horizontalArrangement = Arrangement.spacedBy(16.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -172,7 +174,8 @@ internal fun BoxScope.UpNextCard(
                 .ignoreHeldOk(visible, IGNORE_OK_MILLIS)
                 // The bars may still be there for a moment
                 .focusProperties {
-                    onExit = { if (active) cancelFocusChange() }
+                    // Another page can open by itself, and needs focus then
+                    onExit = { if (active && isTopPage()) cancelFocusChange() }
                     onEnter = { if (!active) cancelFocusChange() }
                 }
                 .focusGroup()

@@ -8,6 +8,7 @@ import androidx.compose.runtime.snapshotFlow
 import androidx.media3.common.Player
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.common.util.Util
+import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastTrack
 import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkAction
@@ -29,11 +30,16 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.transformLatest
 import kotlin.math.roundToInt
+import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
 private val StateEvery = 1.seconds
+
+/** The least time between two changes of the subtitle. Karaoke has many a second, more than a slow phone can follow. */
+private val CueEvery = 250.milliseconds
 
 /** The state must fit in one message, whatever the video holds. */
 private const val MAX_CUE = 500
@@ -46,7 +52,6 @@ private val Shown = intArrayOf(
     Player.EVENT_POSITION_DISCONTINUITY,
     Player.EVENT_TIMELINE_CHANGED,
     Player.EVENT_TRACKS_CHANGED,
-    Player.EVENT_CUES,
 )
 
 /** The player that is open, for whoever controls it from outside. For the main thread only. */
@@ -72,9 +77,14 @@ class PlayerRemote(context: Context) {
         }
         .distinctUntilChanged()
 
+    /** A page that was stopped before it had its player. */
+    private var stopped: VideoScreen? = null
+
     /** From now on [player] is the open one. The page of the one before may still be there for a moment. */
     fun attach(player: TvPlayerViewModel) {
         open.value = player
+        if (player.videoScreen == stopped) player.requestLeave()
+        stopped = null
     }
 
     /** Does nothing when another player is open by now. */
@@ -87,8 +97,16 @@ class PlayerRemote(context: Context) {
         open.value?.prepareToSwitch()
     }
 
-    fun control(message: Control) {
-        val viewModel = open.value ?: return
+    /**
+     * While another episode is on its way, only stopping and the volume work: anything else would wake up the old one.
+     *
+     * @param page the player's page that is on top, if there is one. Its player may not be there yet.
+     */
+    fun control(message: Control, page: VideoScreen? = null) {
+        val viewModel = open.value
+        if (message.action == LinkAction.Stop && page != null && page != viewModel?.videoScreen) stopped = page
+        if (viewModel == null) return
+        if (viewModel.isSwitching && message.action != LinkAction.Stop && message.action != LinkAction.SetVolume) return
         val player = viewModel.session.player
         when (message.action) {
             LinkAction.TogglePlay -> Util.handlePlayPauseButtonAction(player)
@@ -127,15 +145,19 @@ class PlayerRemote(context: Context) {
 
     /** Whenever something may have changed, except the position. The first one comes at once. */
     private fun TvPlayerViewModel.changes(): Flow<Unit> = merge(
-        snapshotFlow { session.player }.flatMapLatest { it?.events() ?: emptyFlow() },
+        snapshotFlow { session.player }.flatMapLatest { it?.on(*Shown) ?: emptyFlow() },
+        snapshotFlow { session.player }.flatMapLatest { it?.on(Player.EVENT_CUES) ?: emptyFlow() }.conflate().transform {
+            emit(it)
+            delay(CueEvery)
+        },
         snapshotFlow { Triple(session.player, session.textTracks, isPrivate) }.map { },
         volumeChanges,
     ).onStart { emit(Unit) }.conflate()
 
-    private fun Player.events(): Flow<Unit> = callbackFlow {
+    private fun Player.on(vararg wanted: Int): Flow<Unit> = callbackFlow {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) {
-                if (events.containsAny(*Shown)) trySend(Unit)
+                if (events.containsAny(*wanted)) trySend(Unit)
             }
         }
         addListener(listener)

@@ -2,6 +2,8 @@ package com.programmersbox.animeworldtv.link
 
 import android.app.Application
 import android.content.Context
+import android.media.AudioManager
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -21,6 +23,7 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.Format
@@ -46,8 +49,10 @@ import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -61,6 +66,10 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvShell
+import com.programmersbox.animeworldtv.titles.TitleActions
+import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.TitleOpener
+import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPanel
@@ -85,12 +94,14 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,6 +123,7 @@ import org.koin.compose.KoinIsolatedContext
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
@@ -139,6 +151,10 @@ class PlayFromPhoneTest {
 
     @Volatile
     private var streamGate: CountDownLatch? = null
+
+    /** Each offers every episode. The one without a name says nothing about itself. */
+    @Volatile
+    private var servers = listOf<String?>(null)
     private val gates = CopyOnWriteArrayList<CountDownLatch>()
 
     /** How often the source was asked for a show. */
@@ -155,7 +171,7 @@ class PlayFromPhoneTest {
 
         override suspend fun chapterInfo(chapterModel: KmpChapterModel): List<KmpStorage> {
             streamGate?.await()
-            return listOf(KmpStorage(link = "https://cdn.example/${chapterModel.name}.mp4"))
+            return servers.map { KmpStorage(link = "https://cdn.example/${chapterModel.name}.mp4", server = it) }
         }
     }
 
@@ -167,10 +183,11 @@ class PlayFromPhoneTest {
     private fun gate() = CountDownLatch(1).also { gates += it }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val mainScope = MainScope()
     private val actions = Navigation3Actions(TvHome)
     private val holder = StorageHolder()
     private val notifier = DefaultInAppNotifier(scope)
-    private val koin = koinApplication { modules(module { single<InAppNotifier> { notifier }; single { DataStoreHandling() } }) }
+    private val koin = koinApplication { modules(module { single<InAppNotifier> { notifier }; single { DataStoreHandling() }; single { StartEpisode() }; single { tv } }) }
     private val sources = SourceRepository()
 
     /** What was written to the history and the heat map. */
@@ -237,11 +254,19 @@ class PlayFromPhoneTest {
     fun tearDown() {
         gates.forEach(CountDownLatch::countDown)
         scope.cancel()
+        mainScope.cancel()
         server.stop()
     }
 
+    /** What Home does with its cards, and whose sources have not loaded yet. */
+    private val lateSources = SourceRepository()
+    private lateinit var opener: TitleOpener
+    private lateinit var titles: TitleActions
+    private var isShown by mutableStateOf(true)
+
     private val pages = entryProvider<NavKey> {
         entry<TvHome> {
+            titles = rememberTitleActions(opener)
             val memory = rememberTvFocusMemory()
             // As on the real pages, where a panel is closed once the user comes back
             var panelOpen by remember { mutableStateOf(false) }
@@ -283,15 +308,18 @@ class PlayFromPhoneTest {
 
     private fun start(patience: Duration = 5.seconds, sources: SourceRepository = this.sources) {
         compose.runOnUiThread {
+            opener = TitleOpener(lateSources, testFavorites(context), mainScope)
             remote = PlayerRemote(context)
-            PhonePlayback(server, remote, PlayFromPhone(sources, tv, remote, patience), actions)
+            PhonePlayback(server, remote, PlayFromPhone(sources, tv, remote, patience), actions).follow(compose.activity.lifecycle)
         }
         server.start("127.0.0.1")
         pixel.connect()
         galaxy.connect()
         compose.setContent {
             KoinIsolatedContext(koin) {
-                CompositionLocalProvider(LocalNavActions provides actions) { TvTheme { TvShell(actions, tv.episodeLoader, pages) } }
+                CompositionLocalProvider(LocalNavActions provides actions, LocalNav3Actions provides actions) {
+                    TvTheme { if (isShown) TvShell(actions, tv.episodeLoader, pages) }
+                }
             }
         }
         compose.waitForIdle()
@@ -336,6 +364,24 @@ class PlayFromPhoneTest {
         compose.pressBack()
         compose.pressBack()
         compose.runUntil { playing == null }
+    }
+
+    /** Waits until the TV has done everything that [galaxy] sent before this. */
+    private fun waitForControls() {
+        val audio = context.getSystemService(AudioManager::class.java)
+        val other = if (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) 1f else 0f
+        galaxy.send(Control(LinkAction.SetVolume, volume = other))
+        waitWithoutFrames { (audio.getStreamVolume(AudioManager.STREAM_MUSIC) == 0) == (other == 0f) }
+    }
+
+    /** While the clock stands still nothing is composed, so a page that opens has no player yet. */
+    private fun waitWithoutFrames(condition: () -> Boolean) {
+        val end = System.nanoTime() + 10_000_000_000
+        while (!condition()) {
+            check(System.nanoTime() < end) { "Timed out" }
+            Thread.sleep(1)
+            shadowOf(Looper.getMainLooper()).idle()
+        }
     }
 
     private fun saved(episode: Int = 1) = context.streamPositions().getLong("$SHOW/$episode", -1)
@@ -643,6 +689,194 @@ class PlayFromPhoneTest {
         compose.runUntil { "upsertHeatMap" in history }
         assertEquals(1, history.count { it == "insertRecentlyViewed" })
         assertEquals(emptyList<ContinueWatching>(), continuing)
+    }
+
+    // Such as when the activity goes while a download keeps the process
+    @Test
+    fun a_page_that_is_built_again_still_plays_what_the_phone_sent() {
+        start()
+        play(request = request().copy(incognito = true))
+        players.single().positionMs = 200_000
+        compose.runOnUiThread { isShown = false }
+        compose.waitForIdle()
+        compose.runOnUiThread { compose.activity.viewModelStore.clear() }
+        compose.runUntil { "release" in players[0].calls }
+        compose.runOnUiThread { isShown = true }
+        waitForPlayer("https://phone.example/1.mp4")
+        compose.runUntil { viewModels.size == 2 && players.size == 2 }
+
+        assertEquals("7", viewModels[1].session.requestHeaders["X-Key"])
+        assertEquals(200_000L, players[1].positionMs)
+        compose.onNodeWithText("Lantern Road").assertExists()
+        listOf(202_000L, 215_000L, 560_000L).forEach {
+            players[1].positionMs = it
+            compose.mainClock.advanceTimeBy(600)
+            compose.waitForIdle()
+        }
+        compose.runUntil { pixel.states.last()?.positionMs == 560_000L }
+        leavePlayer()
+        compose.runUntil { pixel.states.last() == null }
+        assertEquals(-1L, saved())
+        (pixel.states + galaxy.states).filterNotNull().forEach { assertNull(it.showTitle ?: it.episodeName) }
+
+        play(3)
+        compose.runUntil { "upsertHeatMap" in history }
+        assertEquals(emptyList<ContinueWatching>(), continuing)
+    }
+
+    @Test
+    fun only_stop_and_volume_work_while_the_next_episode_loads() {
+        start()
+        play()
+        streamGate = gate()
+        compose.press(Key.MediaNext)
+        waitFor(isFocused() and hasText("Cancel"))
+        compose.runUntil { tv.episodeLoader.state?.step == EpisodeLoadStep.FetchingSources }
+        galaxy.control(LinkAction.TogglePlay)
+        galaxy.send(Control(LinkAction.SeekTo, positionMs = 300_000))
+        galaxy.send(Control(LinkAction.SelectTrack, trackId = 0))
+        waitForControls()
+        compose.waitForIdle()
+        assertFalse(players.single().isPlaying)
+        assertEquals(1, players.single().calls.count { it == "prepare" })
+        assertEquals(listOf(90_000L), players.single().seeks)
+
+        // The source still holds its thread, but the page is back
+        compose.pressBack()
+        compose.runUntil { compose.onAllNodes(hasText("Cancel")).fetchSemanticsNodes().isEmpty() }
+        galaxy.control(LinkAction.TogglePlay)
+        compose.runUntil { players.single().isPlaying }
+
+        // Again, because this time a load was cancelled before
+        gates.forEach(CountDownLatch::countDown)
+        compose.runUntil { !tv.episodeLoader.isBusy }
+        streamGate = gate()
+        compose.press(Key.MediaNext)
+        compose.runUntil { tv.episodeLoader.state?.step == EpisodeLoadStep.FetchingSources }
+        galaxy.control(LinkAction.TogglePlay)
+        waitForControls()
+        assertFalse(players.single().isPlaying)
+
+        // Also once the next page is there, but not yet its player
+        compose.mainClock.autoAdvance = false
+        gates.forEach(CountDownLatch::countDown)
+        waitWithoutFrames { playing?.showPath == "https://cdn.example/Part 2.mp4" }
+        waitForControls()
+        galaxy.control(LinkAction.TogglePlay)
+        waitForControls()
+        assertEquals(1, viewModels.size)
+        assertFalse(players.single().isPlaying)
+    }
+
+    @Test
+    fun a_page_without_its_player_yet_is_stopped_too() {
+        start()
+        play(1)
+        compose.mainClock.autoAdvance = false
+        pixel.play(request(2))
+        waitWithoutFrames { playing?.showPath == "https://phone.example/2.mp4" }
+        assertEquals(1, viewModels.size)
+        galaxy.control(LinkAction.TogglePlay)
+        waitForControls()
+        assertFalse(players.single().isPlaying)
+        galaxy.control(LinkAction.Stop)
+        waitForControls()
+        compose.mainClock.autoAdvance = true
+
+        compose.runUntil { viewModels.size == 2 && playing == null }
+        assertEquals(listOf<NavKey>(TvHome), actions.backStack.toList())
+        // Only that one
+        play(3)
+        assertEquals(2, actions.backStack.size)
+    }
+
+    @Test
+    fun opens_over_the_card_of_the_next_episode() {
+        start()
+        play(1)
+        players[0].positionMs = 595_000
+        // Otherwise the card would count down while the test waits
+        compose.mainClock.autoAdvance = false
+        compose.passTime(2_000)
+        compose.onNodeWithText("Play now").assertIsFocused()
+        pixel.play(request(2))
+        waitWithoutFrames { playing?.showPath == "https://phone.example/2.mp4" }
+        compose.passTime(2_000)
+        compose.mainClock.autoAdvance = true
+        compose.runUntil { players.size == 2 && "release" in players[0].calls }
+        compose.press(Key.DirectionCenter)
+        assertFalse(players[1].isPlaying)
+        assertEquals(2, actions.backStack.size)
+    }
+
+    @Test
+    fun nothing_opens_once_the_app_is_left() {
+        start(patience = 50.milliseconds)
+        infoGate = gate()
+        pixel.play(request())
+        compose.runUntil { lookups.size == 1 }
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        // Longer than the TV waits for the source
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(1))
+        assertNull(playing)
+        // The server may still be there for a moment
+        var arrived = 0
+        // On the main thread and after the TV itself, so it has got the message by then
+        mainScope.launch { server.messages.collect { arrived++ } }
+        shadowOf(Looper.getMainLooper()).idle()
+        pixel.play(request().copy(source = null))
+        waitWithoutFrames { arrived == 1 }
+        assertNull(playing)
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        play(2)
+        // The number of the page: no other was opened before it
+        assertEquals(1, playing?.seedColor)
+    }
+
+    @Test
+    fun next_asks_for_a_server_and_not_for_that_of_another_show() {
+        servers = listOf("Vidwave", "Streamtape")
+        start()
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { tv.episodeLoader.state?.step is EpisodeLoadStep.ChooseSource }
+        waitFor(isFocused() and hasText("Stream 1", substring = true))
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionCenter)
+        waitForPlayer("https://cdn.example/Part 1.mp4")
+        leavePlayer()
+
+        play()
+        compose.press(Key.MediaNext)
+        waitFor(isFocused() and hasText("Stream 1", substring = true))
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionCenter)
+        waitForPlayer("https://cdn.example/Part 2.mp4")
+        // From here on the server is known
+        compose.press(Key.MediaNext)
+        waitForPlayer("https://cdn.example/Part 3.mp4")
+    }
+
+    @Test
+    fun a_card_that_was_still_loading_stays_behind_the_player() {
+        start()
+        val card = TitleCard("tea", "Tea House", "", SHOW, "", "hoshi", source = null)
+        compose.runOnUiThread { titles.open(card) }
+        play(request = request().copy(source = null))
+        compose.runOnUiThread { lateSources.setSources(sources.sources.value) }
+        compose.runUntil { opener.state == null }
+        assertEquals("https://phone.example/1.mp4", playing?.showPath)
+        leavePlayer()
+
+        infoGate = gate()
+        val saved = ContinueWatching(SHOW, "hoshi", "Tea House", "", "$SHOW/1", "Part 1", 60_000, 600_000, 0)
+        compose.runOnUiThread { titles.resume(card.copy(resume = saved)) }
+        compose.runUntil { lookups.size == 1 }
+        play(request = request(2).copy(source = null))
+        gates.forEach(CountDownLatch::countDown)
+        compose.runUntil { opener.state == null }
+        assertEquals("https://phone.example/2.mp4", playing?.showPath)
+        assertEquals(0, tv.episodeLoader.loadNumber)
     }
 
     private companion object {

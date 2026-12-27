@@ -55,7 +55,7 @@ private val IGNORE_SSL = booleanPreferencesKey("ignore_ssl")
  * @param context the application's, because this outlives the activity
  */
 class TvPlayerViewModel(
-    private val videoScreen: VideoScreen,
+    val videoScreen: VideoScreen,
     private val context: Context,
     private val storageHolder: StorageHolder,
     subtitleSettings: SubtitleSettingsRepository,
@@ -107,6 +107,10 @@ class TvPlayerViewModel(
 
     /** Another server was chosen for this episode, which goes on where it was, even near its end. Until the user leaves it. */
     var changesServer = false
+
+    /** Something else is about to take the place of this one, unless [stay] is called. */
+    var isSwitching = false
+        private set
 
     /** Whether linked phones may not learn what plays. True until it is known. */
     var isPrivate by mutableStateOf(true)
@@ -229,6 +233,7 @@ class TvPlayerViewModel(
      */
     fun prepareToSwitch(changesServer: Boolean = false) {
         this.changesServer = changesServer && session.player?.playbackState != Player.STATE_ENDED
+        isSwitching = true
         autoLoad = false
         pause()
         session.player?.let {
@@ -237,14 +242,23 @@ class TvPlayerViewModel(
         }
     }
 
+    /** For when what [prepareToSwitch] was called for doesn't come. */
+    fun stay() {
+        isSwitching = false
+    }
+
     /** Saves the position and ends playback for good. Call it before going back, because Details shows the position. */
     fun close() {
-        playing.cancel()
-        remote.detach(this)
+        release()
         // Both, because a source may answer with the same storage twice
         if (storageHolder.storageModel === storage && storageHolder.nowPlaying === nowPlaying) {
             storageHolder.clear()
         }
+    }
+
+    private fun release() {
+        playing.cancel()
+        remote.detach(this)
         val player = session.player ?: return
         pendingJump.finish(player)
         reportProgress(player)
@@ -254,7 +268,9 @@ class TvPlayerViewModel(
         player.release()
     }
 
-    override fun onCleared() = close()
+    // Android can end the activity while the process and the page live on. The page is then built again, and what a phone
+    // sent, incognito above all, is only in the holder. When the page is gone for good, the next episode replaces it there.
+    override fun onCleared() = if (start == null) close() else release()
 
     // A live stream is always near the end of what it has so far, which would count as watched
     private fun reportProgress(player: Player) {
@@ -266,12 +282,9 @@ class TvPlayerViewModel(
         val position = player.currentPosition
         val isAtEnd = player.playbackState == Player.STATE_ENDED || isUpNext(position, player.duration)
         val toSave = if (player.isCurrentMediaItemLive || (isAtEnd && !changesServer)) 0 else position
+        start?.positionMs = toSave
         // The link of an episode without its own URL is another one each time
-        if (start != null && (start.incognito || videoScreen.episodeUrl == null)) {
-            start.positionMs = toSave
-        } else {
-            session.savePosition(toSave)
-        }
+        if (start == null || (!start.incognito && videoScreen.episodeUrl != null)) session.savePosition(toSave)
     }
 }
 

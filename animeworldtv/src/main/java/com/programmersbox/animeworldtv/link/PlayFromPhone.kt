@@ -2,6 +2,9 @@ package com.programmersbox.animeworldtv.link
 
 import android.util.Log
 import androidx.core.net.toUri
+import androidx.lifecycle.DefaultLifecycleObserver
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.PlaybackStart
 import com.programmersbox.anime.shared.VideoScreen
@@ -17,6 +20,7 @@ import com.programmersbox.animeworldtv.titles.loadShow
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -147,12 +151,15 @@ class PhonePlayback(
     private val server: LinkServer,
     private val remote: PlayerRemote,
     private val playFromPhone: PlayFromPhone,
-    private val navController: NavigationActions,
+    private val navController: Navigation3Actions,
 ) {
     // Without the message, which can hold a title or a link
     private val quietly = CoroutineExceptionHandler { _, e -> Log.e("PhonePlayback", "Failed: ${e::class.simpleName}") }
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate + quietly)
     private var opening: Job? = null
+
+    /** Two for a moment, when a new activity starts before the old one has stopped. */
+    private var activitiesInFront = 0
 
     init {
         scope.launch {
@@ -162,7 +169,7 @@ class PhonePlayback(
                     is Control -> {
                         if (message.action == LinkAction.Stop) opening?.cancel()
                         // On its own, so that a failure doesn't end the listening
-                        launch { remote.control(message) }
+                        launch { remote.control(message, navController.backStack.lastOrNull() as? VideoScreen) }
                     }
 
                     else -> Unit
@@ -173,6 +180,21 @@ class PhonePlayback(
         scope.launch { states().collect { server.send(PlayerState(it)) } }
     }
 
+    /** Episodes only open while the app is in front. One that is still being prepared when the user leaves it never does. */
+    fun follow(lifecycle: Lifecycle) {
+        lifecycle.addObserver(
+            object : DefaultLifecycleObserver {
+                override fun onStart(owner: LifecycleOwner) {
+                    activitiesInFront++
+                }
+
+                override fun onStop(owner: LifecycleOwner) {
+                    if (--activitiesInFront == 0) opening?.cancel()
+                }
+            }
+        )
+    }
+
     /** Only while a phone listens. */
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun states() = server.connected.map { it.isNotEmpty() }.distinctUntilChanged()
@@ -181,6 +203,7 @@ class PhonePlayback(
     /** Takes the place of an episode that is still being prepared. */
     private fun play(phoneId: String, request: LinkPlayRequest) {
         opening?.cancel()
+        if (activitiesInFront == 0) return
         opening = scope.launch {
             playFromPhone.play(request, navController) { reason ->
                 // Only to the phone that sent it. The others may not know about it.

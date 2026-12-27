@@ -233,6 +233,7 @@ class GenericAnimeTv(
         if (load?.action == EpisodeAction.Play || load?.step is EpisodeLoadStep.ChooseSource) {
             episodeLoader.decide(EpisodeLoadDecision.Cancel)
         }
+        episodeLoader.forgetPlayedStream()
         val isReload = nowPlaying != null && isPlaying(nowPlaying.episode.url, nowPlaying.show.url, screen, navController)
         storageHolder.clear()
         storageHolder.storageModel = storage

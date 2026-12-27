@@ -184,6 +184,33 @@ class PlayerRemoteTest {
         assertEquals(listOf<LinkPlayerState?>(null), states)
     }
 
+    // Karaoke subtitles change many times a second, and a phone that falls behind is disconnected
+    @Test
+    fun subtitles_that_change_all_the_time() {
+        val player = TestPlayer()
+        val viewModel = open(player)
+        viewModel.session.player!!.pause()
+        idle()
+        states.clear()
+        repeat(80) {
+            player.cue = "Line $it"
+            idle(25)
+        }
+        assertTrue("${states.size}", states.size in 6..11)
+        idle(250)
+        assertEquals("Line 79", states.last()!!.currentCue)
+
+        // Anything else doesn't wait for them
+        player.cue = "Another"
+        idle()
+        viewModel.session.player!!.play()
+        idle()
+        assertTrue(states.last()!!.playing)
+        states.clear()
+        idle(10_000)
+        assertEquals(emptyList<Any>(), states)
+    }
+
     @Test
     fun an_old_page_that_ends_late_leaves_the_new_one() {
         val old = open()

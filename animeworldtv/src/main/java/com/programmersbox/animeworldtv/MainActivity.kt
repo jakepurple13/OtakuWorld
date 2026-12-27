@@ -40,7 +40,7 @@ class MainActivity : FragmentActivity() {
         get<JsExtensionSourceBridge>()
 
         // First, because it has to listen before a phone can connect
-        get<PhonePlayback>()
+        get<PhonePlayback>().follow(lifecycle)
         get<LinkHost>().follow(lifecycle)
 
         if (BuildConfig.SHOW_EXAMPLES) {

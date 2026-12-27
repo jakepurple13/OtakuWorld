@@ -87,8 +87,11 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 
@@ -160,7 +163,21 @@ fun PlayerScreen(
             panel = null
             viewModel.prepareToSwitch(changesServer = episode.url == current.url)
         }
-        switching = viewModel.viewModelScope.launch(Dispatchers.IO) { loadEpisode(episode, show, fromSameServer) }
+        val loads = episodeLoader.loadNumber
+        val load = viewModel.viewModelScope.launch(Dispatchers.IO) { loadEpisode(episode, show, fromSameServer) }
+        switching = load
+        viewModel.viewModelScope.launch {
+            // A source can hold a load for minutes after it was cancelled
+            val cancelled = snapshotFlow { episodeLoader.run { loadNumber != loads && cancelledLoad == loadNumber } }.filter { it }
+            val ended = flow {
+                load.join()
+                emit(true)
+            }
+            merge(cancelled, ended).first()
+            // Never again once something has taken its place. The loading screen may still cover it for a moment.
+            snapshotFlow(isTopPage).first { it }
+            if (switching === load) viewModel.stay()
+        }
     }
 
     LifecycleStartEffect(viewModel) {

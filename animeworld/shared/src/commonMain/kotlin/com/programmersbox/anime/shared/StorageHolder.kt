@@ -26,7 +26,7 @@ class StorageHolder {
 
 /** How an episode plays that another device sent. */
 class PlaybackStart(
-    /** Null for the saved position. In [incognito] the player keeps here where it was left. */
+    /** Null for the saved position. The player keeps here where it was left. */
     var positionMs: Long?,
     /** The index of the subtitle to show, or [NO_SUBTITLE]. Null for the default one. */
     val subtitle: Int? = null,

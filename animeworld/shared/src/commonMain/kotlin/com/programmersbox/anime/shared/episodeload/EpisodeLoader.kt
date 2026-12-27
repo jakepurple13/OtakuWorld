@@ -93,6 +93,11 @@ class EpisodeLoader(
     var playedStream: StreamKey? = null
         private set
 
+    /** For when something plays that didn't come from here, so that what follows doesn't go by [playedStream]. */
+    fun forgetPlayedStream() {
+        playedStream = null
+    }
+
     private val decisions = Channel<EpisodeLoadDecision>(Channel.CONFLATED)
 
     // decide/finishHandoff run on Main while load runs on IO.
