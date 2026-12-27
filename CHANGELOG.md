@@ -166,6 +166,12 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
 - Subtitles whose link has no file extension now show, including ASS and SRT ones, in the player and
   when casting. Before, they were always read as WebVTT
 
+### Android
+
+#### Improvements
+
+- The cast remote uses two columns when you hold your phone sideways, so all its controls fit
+
 ### Android TV
 
 #### New Features
