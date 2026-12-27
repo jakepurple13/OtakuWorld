@@ -50,7 +50,7 @@ fun uniqueBaseName(base: String, exists: (String) -> Boolean): String {
     return "$base ($n)"
 }
 
-private val videoExtensions = listOf("mp4", "ts", "mkv", "webm")
+val videoExtensions = listOf("mp4", "ts", "mkv", "webm")
 
 /** True when [base] is used by any video container (or its `.part`), so containers never share a sidecar base. */
 fun isBaseTaken(base: String, exists: (String) -> Boolean): Boolean =

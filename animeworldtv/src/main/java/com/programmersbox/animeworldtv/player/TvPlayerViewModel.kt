@@ -171,11 +171,7 @@ class TvPlayerViewModel(
         playing.cancel()
         // Both, because a source may answer with the same storage twice
         if (storageHolder.storageModel === storage && storageHolder.nowPlaying === nowPlaying) {
-            storageHolder.storageModel = null
-            storageHolder.showTitle = null
-            storageHolder.posterUrl = null
-            storageHolder.showUrl = null
-            storageHolder.nowPlaying = null
+            storageHolder.clear()
         }
         val player = session.player ?: return
         pendingJump.finish(player)
@@ -199,6 +195,15 @@ class TvPlayerViewModel(
         val isAtEnd = player.playbackState == Player.STATE_ENDED || isUpNext(position, player.duration)
         session.savePosition(if (player.isCurrentMediaItemLive || (isAtEnd && !changesServer)) 0 else position)
     }
+}
+
+/** Forgets the stream. The next player would take it for its own. */
+internal fun StorageHolder.clear() {
+    storageModel = null
+    showTitle = null
+    posterUrl = null
+    showUrl = null
+    nowPlaying = null
 }
 
 /** The phone's player without its upscaling. */

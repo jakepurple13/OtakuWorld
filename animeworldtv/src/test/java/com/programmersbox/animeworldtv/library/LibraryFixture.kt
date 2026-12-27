@@ -27,6 +27,7 @@ import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
+import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.press
@@ -394,8 +395,11 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             single { repository }
             single {
                 GenericAnimeTv(
+                    context = compose.activity,
                     storageHolder = StorageHolder(),
                     watchLog = WatchLog(unused<HistoryDao>(), unused<HeatMapDao>(), repository, DataStoreHandling()),
+                    episodeFiles = EpisodeFiles(compose.activity),
+                    dataStoreHandling = DataStoreHandling(),
                     notifier = get(),
                     appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
                 )

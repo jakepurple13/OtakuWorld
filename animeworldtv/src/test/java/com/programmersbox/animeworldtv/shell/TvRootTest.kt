@@ -32,6 +32,7 @@ import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
+import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
@@ -397,8 +398,11 @@ class TvRootTest {
         }
         single {
             GenericAnimeTv(
+                context = compose.activity,
                 storageHolder = get(),
                 watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
+                episodeFiles = EpisodeFiles(compose.activity),
+                dataStoreHandling = DataStoreHandling(),
                 notifier = get(),
                 appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
             ).also { anime = it }

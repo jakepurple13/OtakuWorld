@@ -13,6 +13,8 @@ import android.content.pm.ServiceInfo
 import android.media.MediaScannerConnection
 import android.os.Build
 import android.os.Environment
+import android.system.ErrnoException
+import android.system.OsConstants
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -81,6 +83,26 @@ fun enqueueEpisodeDownload(
         )
 }
 
+/** False for a folder that belongs to this app on any drive. */
+fun needsStorageAccess(context: Context, folder: String): Boolean {
+    val path = File(folder).normalize()
+    if ((context.getExternalFilesDirs(null).filterNotNull() + context.filesDir).any { path.startsWith(it) }) return false
+    // A drive that isn't connected is not among those
+    val onADrive = Regex("/storage/[^/]+/Android/data/${Regex.escape(context.packageName)}/files(/.*)?")
+    return !onADrive.matches(path.path)
+}
+
+/** Why a folder of this app can't be written to, if its drive is the reason. Null for other folders. */
+internal fun ownFolderProblem(context: Context, folder: String, failure: Throwable? = null): String? {
+    val file = File(folder).normalize()
+    if (needsStorageAccess(context, folder) || file.startsWith(context.filesDir)) return null
+    return when {
+        Environment.getExternalStorageState(file) != Environment.MEDIA_MOUNTED -> "The USB drive isn't connected"
+        generateSequence(failure) { it.cause }.any { it is ErrnoException && it.errno == OsConstants.ENOSPC } -> "Not enough space"
+        else -> null
+    }
+}
+
 class EpisodeDownloadWorker(
     context: Context,
     params: WorkerParameters,
@@ -122,14 +144,17 @@ class EpisodeDownloadWorker(
         var failureMessage: String? = null
         return try {
             clearFailure(episodeDownloadsDir(applicationContext), key)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
-                throw IllegalStateException("All files access is needed to save downloads")
+            if (needsStorageAccess(applicationContext, request.folder)) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R && !Environment.isExternalStorageManager()) {
+                    throw IllegalStateException("All files access is needed to save downloads")
+                }
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
+                    ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
+                ) {
+                    throw IllegalStateException("Storage permission is needed to save downloads")
+                }
             }
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R &&
-                ContextCompat.checkSelfPermission(applicationContext, Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED
-            ) {
-                throw IllegalStateException("Storage permission is needed to save downloads")
-            }
+            ownFolderProblem(applicationContext, request.folder)?.let { throw IllegalStateException(it) }
             val partsRecord = requestFile?.let(::partsRecordFor)
             val downloader = EpisodeDownloader(client, warn = { message, t -> Log.w("EpisodeDownloader", message, t) })
             val file = downloader.download(request, partsRecord) { progress ->
@@ -178,7 +203,7 @@ class EpisodeDownloadWorker(
         } catch (t: Throwable) {
             logFinished(DownloadFinished.FAIL)
             Log.e(TAG, "Episode download failed: ${request.title}", t)
-            val message = t.message ?: t::class.java.simpleName
+            val message = ownFolderProblem(applicationContext, request.folder, t) ?: t.message ?: t::class.java.simpleName
             failureMessage = message
             notify(
                 notificationId + 1,

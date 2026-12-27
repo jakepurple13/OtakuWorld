@@ -10,6 +10,7 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.HeatMapDao
@@ -91,8 +92,11 @@ class WatchLogTest {
     private val notifier = DefaultInAppNotifier()
     private val tv by lazy {
         GenericAnimeTv(
+            context = ApplicationProvider.getApplicationContext(),
             storageHolder = StorageHolder(),
             watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
+            episodeFiles = EpisodeFiles(ApplicationProvider.getApplicationContext()),
+            dataStoreHandling = DataStoreHandling(),
             notifier = notifier,
             appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
         )

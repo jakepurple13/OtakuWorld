@@ -58,6 +58,7 @@ dependencies {
 
     testImplementation(TestDeps.junit)
     testImplementation(androidLibs.robolectric)
+    testImplementation(androidLibs.workTesting)
     testImplementation(composeBom)
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)
