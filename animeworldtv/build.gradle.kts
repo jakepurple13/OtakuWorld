@@ -38,6 +38,8 @@ dependencies {
     implementation(platform(commonLibs.supabase.bom))
     implementation(commonLibs.supabase.auth)
     implementation(commonLibs.supabase.postgrest)
+    // Whether the sync has a network
+    implementation(commonLibs.connectivity.core)
 
     //Custom Libraries
     implementation(Deps.jakepurple13Libs)
@@ -73,7 +75,6 @@ dependencies {
     testImplementation(androidLibs.workTesting)
     testImplementation(commonLibs.ktorCio)
     testImplementation(commonLibs.ktorMock)
-    testImplementation(commonLibs.connectivity.core)
     testImplementation(composeBom)
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)

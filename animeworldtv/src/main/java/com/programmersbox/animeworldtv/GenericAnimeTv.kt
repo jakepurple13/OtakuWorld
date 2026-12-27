@@ -26,6 +26,8 @@ import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
+import com.programmersbox.animeworldtv.account.AccountWork
+import com.programmersbox.animeworldtv.account.TvConnectivity
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadDrive
@@ -93,6 +95,7 @@ import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
@@ -106,6 +109,7 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.supabaseintegration.credentials.AndroidCredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
 import com.programmersbox.supabaseintegration.sync.SyncEngine
 import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
 import com.programmersbox.telemetry.events.DownloadStarted
@@ -226,11 +230,15 @@ val tvSyncModule = module {
         PullFirstEngine(engine, get(), get(), getAll(), get())
     } bind SyncEngine::class
     singleOf(::SyncSignIn)
+    singleOf(::AccountWork)
+    singleOf(::TvConnectivity) bind ConnectivityMonitor::class
 }
 
 /** What shows the history, without what is incognito. In place of the phone's too, so it has to come after the shared modules. */
 val tvHistoryModule = module {
     viewModel { HistoryViewModel(ShownHistory(get(), get()), get()) }
+    // Without the providers: the TV doesn't show what they say, which can be titles, and one needs the phone's translation
+    viewModel { AccountInfoViewModel(get(), get(), get(), get(), providers = emptyList()) }
     factory {
         DailyFactsBuilder(
             get(), get(), get(), get(), get(),

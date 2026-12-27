@@ -6,7 +6,11 @@ import androidx.startup.Initializer
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.anime.shared.link.LinkSync
+import com.programmersbox.animeworldtv.account.AccountTask
+import com.programmersbox.animeworldtv.account.AccountWork
+import com.programmersbox.animeworldtv.account.AccountWorkState
 import com.programmersbox.favoritesdatabase.BackupPreferenceDao
+import com.programmersbox.favoritesdatabase.BackupPreferenceEntity
 import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.DatabaseBuilder
@@ -30,11 +34,13 @@ import com.programmersbox.supabaseintegration.sync.BackupPreferenceRepository
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
 import com.programmersbox.supabaseintegration.sync.FullSyncHandler
 import com.programmersbox.supabaseintegration.sync.SupabaseAppId
+import com.programmersbox.supabaseintegration.sync.SyncConfig
 import com.programmersbox.supabaseintegration.sync.SyncConfigDataStore
 import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
 import com.programmersbox.supabaseintegration.sync.SyncConnectedStatus
 import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
 import com.programmersbox.supabaseintegration.sync.SyncManager
+import com.programmersbox.supabaseintegration.sync.SyncState
 import com.programmersbox.supabaseintegration.sync.syncprocessor.CustomListInfoSyncProcessor
 import com.programmersbox.supabaseintegration.sync.syncprocessor.CustomListItemSyncProcessor
 import com.programmersbox.supabaseintegration.sync.syncprocessor.FavoritesSyncer
@@ -56,6 +62,7 @@ import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -63,6 +70,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -129,6 +137,15 @@ class SyncSignInTest {
         /** Why it signs in nobody. */
         var refusal: String? = null
 
+        /** What it answers to everything, as one that is paused. */
+        var status: HttpStatusCode? = null
+
+        /** Whether a new account is signed in at once. */
+        var needsConfirmation = false
+
+        /** Tables that take nothing, with the code they say. */
+        var refused = emptyMap<String, String>()
+
         val engine = MockEngine { request ->
             // The app's own sync looks at one row before it does anything
             val method = if (request.url.parameters["limit"] == "1") "CHECK" else request.method.value
@@ -136,7 +153,10 @@ class SyncSignInTest {
             requests += name
             before(name)
             if (!isOnline) throw IOException("offline")
+            status?.let { return@MockEngine json("hidden-answer", it) }
             when {
+                "/auth/v1/signup" in request.url.encodedPath -> signUp(request)
+                "/auth/v1/logout" in request.url.encodedPath -> json("", HttpStatusCode.NoContent)
                 "/auth/v1/token" in request.url.encodedPath -> token(request)
                 "/rest/v1/" in request.url.encodedPath -> table(request, request.url.encodedPath.substringAfterLast('/'))
                 else -> json("{}", HttpStatusCode.NotFound)
@@ -162,8 +182,16 @@ class SyncSignInTest {
             )
         }
 
+        private suspend fun MockRequestHandleScope.signUp(request: HttpRequestData): HttpResponseData {
+            if (!needsConfirmation) return token(request)
+            val email = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject.getValue("email").jsonPrimitive.content
+            return json("""{"id":"$email","aud":"authenticated","email":"$email"}""")
+        }
+
         private suspend fun MockRequestHandleScope.table(request: HttpRequestData, table: String): HttpResponseData {
             if (table in missing) return json("""{"code":"PGRST205","message":"no table"}""", HttpStatusCode.NotFound)
+            if (request.headers["apikey"] != "key") return json("""{"message":"Invalid API key"}""", HttpStatusCode.Unauthorized)
+            if (request.method != HttpMethod.Get) refused[table]?.let { return json("""{"code":"$it","message":"hidden-answer"}""", HttpStatusCode.BadRequest) }
             if (isOutdated) return json("""{"code":"42703","message":"no column"}""", HttpStatusCode.BadRequest)
             val account = request.headers[HttpHeaders.Authorization].orEmpty().substringAfter("access-of-", "")
             fun JsonObject.isMine() = getValue("user_id").jsonPrimitive.content == account
@@ -242,6 +270,8 @@ class SyncSignInTest {
     private val stored = CopyOnWriteArrayList<String>()
     private val providers = CopyOnWriteArrayList<SupabaseClientProvider>()
     private val managers = CopyOnWriteArrayList<SyncManager>()
+    private val disabled = MutableStateFlow(emptySet<String>())
+    private val network = MutableStateFlow<Connectivity.Status>(Connectivity.Status.Connected(false))
     private val config = MutableStateFlow(listOf(0L, 0L, 0L, 0L))
 
     /** The parts of the app that one process has. */
@@ -249,7 +279,11 @@ class SyncSignInTest {
         val clients = SupabaseClientProvider(credentials, SupabaseClientEngine(project.engine)).also { providers += it }
         private val platform = proxy<CredentialSignIn> { error("The TV has no store for passwords") }
         val auth = AuthManagerImpl(clients, proxy<ExceptionDao> { stored += it }, platform)
-        private val enabled = BackupPreferenceRepository(proxy<BackupPreferenceDao> { if (it == "getPreference") null else error(it) })
+        private val enabled = BackupPreferenceRepository(
+            Proxy.newProxyInstance(javaClass.classLoader, arrayOf(BackupPreferenceDao::class.java)) { _, method, args ->
+                if (method.name == "getPreference") BackupPreferenceEntity(args[0] as String, args[0] !in disabled.value) else error(method.name)
+            } as BackupPreferenceDao
+        )
         private val tables = listOf<SyncProcessor<*, *>>(
             FavoritesSyncer(items, enabled),
             NotesSyncProcessor(notes, enabled),
@@ -257,14 +291,14 @@ class SyncSignInTest {
             CustomListItemSyncProcessor(lists, enabled),
         )
         private val online = object : ConnectivityMonitor {
-            override val isOnline = MutableStateFlow<Connectivity.Status>(Connectivity.Status.Connected(false))
+            override val isOnline = network
         }
         private val appId = SupabaseAppId("animeworld")
         val engine = PullFirstEngine(
             SyncEngineImpl(clients, auth, online, appId, MigrationManager(tables, migration), tables, logChanges = false),
-            clients, appId, tables, migration,
+            clients, appId, tables, migration, now = { 1_234 },
         )
-        val manager = SyncManager(engine, auth, online, FullSyncHandler(ApplicationProvider.getApplicationContext())).also { managers += it }
+        val manager = SyncManager(engine, auth, online, FullSyncHandler(ApplicationProvider.getApplicationContext()), flowOf(SyncConfig(60_000, 2, 1, 1))).also { managers += it }
         private val settings = SyncConfigRepository(
             SyncConfigDataStore(
                 config.map { it[0] }, config.map { it[1].toInt() }, config.map { it[2] }, config.map { it[3] },
@@ -276,7 +310,7 @@ class SyncSignInTest {
             config.value = config.value.toMutableList().also { it[index] = value }
         }
 
-        val signIn = SyncSignIn(credentials, clients, settings, engine)
+        val signIn = SyncSignIn(credentials, clients, settings, engine, online, SupabaseClientEngine(project.engine))
 
         /** The library only says this once the app is in front, which it never is here. */
         @OptIn(SupabaseInternal::class)
@@ -629,6 +663,245 @@ class SyncSignInTest {
 
     // endregion
 
+    // region With the remote
+
+    private suspend fun SyncSignIn.type(
+        url: String = PROJECT, key: String = "key", email: String = "me@example.com", password: String = PASSWORD,
+    ) = signIn(url, key, email, password)
+
+    @Test
+    fun a_connection_is_tested_without_storing_anything() = test {
+        val signIn = App().signIn
+        assertNull(signIn.check(" project.example/ ", " key "))
+        assertEquals(listOf("CHECK favorite_items"), project.requests.toList())
+        assertEquals(SyncProblem.NotUsable, signIn.check("http://project.example", "key"))
+        assertEquals(SyncProblem.NotUsable, signIn.check("project.example", "a key"))
+        assertEquals(SyncProblem.NotAccepted, signIn.check(PROJECT, "another"))
+        project.isOutdated = true
+        assertEquals(SyncProblem.Outdated, signIn.check(PROJECT, "key"))
+        project.missing = setOf("favorite_items")
+        assertEquals(SyncProblem.NoTables, signIn.check(PROJECT, "key"))
+        project.isOnline = false
+        assertEquals(SyncProblem.NoAnswer, signIn.check(PROJECT, "key"))
+        network.value = Connectivity.Status.Disconnected
+        assertEquals(SyncProblem.NoNetwork, signIn.check(PROJECT, "key"))
+        assertNull(credentials.saved.value)
+        assertEquals(listOf(0L, 0L, 0L, 0L), config.value)
+    }
+
+    @Test
+    fun a_typed_account() = test {
+        val app = App()
+        assertEquals(SyncAccount.SignedOut, app.signIn.account.first())
+        assertNull(app.signIn.type(url = "project.example"))
+        assertEquals(SyncAccount.SignedIn("me@example.com"), app.signIn.account.first { it is SyncAccount.SignedIn })
+        assertEquals(SupabaseCredentials(PROJECT, "key"), app.signIn.savedProject())
+        // Those of a phone stay
+        assertEquals(listOf(0L, 0L, 0L, 0L), config.value)
+        assertEquals(SyncProblem.OtherAccount, app.signIn.type(email = "other@example.com"))
+    }
+
+    @Test
+    fun each_error_has_its_kind() = test {
+        val app = App()
+        assertEquals(SyncProblem.WrongPassword, app.signIn.type(password = "wrong-password"))
+        app.hasNoSession()
+        for ((code, problem) in listOf(
+            "email_not_confirmed" to SyncProblem.NotConfirmed,
+            "captcha_failed" to SyncProblem.Captcha,
+        )) {
+            project.refusal = code
+            assertEquals(problem, app.signIn.type())
+        }
+        project.status = HttpStatusCode(540, "Paused")
+        assertEquals(SyncProblem.NoAnswer, app.signIn.type())
+        project.status = HttpStatusCode.TooManyRequests
+        assertEquals(SyncProblem.TooOften, app.signIn.type())
+        project.status = null
+        project.isOnline = false
+        assertEquals(SyncProblem.NoAnswer, app.signIn.type())
+        network.value = Connectivity.Status.Disconnected
+        assertEquals(SyncProblem.NoNetwork, app.signIn.type())
+    }
+
+    @Test
+    fun a_new_account() = test {
+        val app = App()
+        project.needsConfirmation = true
+        assertEquals(SyncProblem.ConfirmFirst, app.signIn.createAccount(PROJECT, "key", "me@example.com", PASSWORD))
+        app.hasNoSession()
+        assertFalse(app.auth.isLoggedIn())
+        project.needsConfirmation = false
+        for ((code, problem) in listOf(
+            "user_already_exists" to SyncProblem.AccountExists,
+            "weak_password" to SyncProblem.WeakPassword,
+            "signup_disabled" to SyncProblem.NoNewAccounts,
+            "email_address_invalid" to SyncProblem.BadEmail,
+        )) {
+            project.refusal = code
+            assertEquals(problem, app.signIn.createAccount(PROJECT, "key", "me@example.com", PASSWORD))
+        }
+        project.refusal = null
+        assertNull(app.signIn.createAccount(PROJECT, "key", "me@example.com", PASSWORD))
+        assertEquals(SyncAccount.SignedIn("me@example.com"), app.signIn.account.first { it is SyncAccount.SignedIn })
+    }
+
+    @OptIn(SupabaseInternal::class)
+    @Test
+    fun a_session_that_ran_out_is_no_sign_out() = test {
+        val app = App()
+        assertNull(app.signIn.type())
+        val failure = SessionStatus.RefreshFailure(RefreshFailureCause.NetworkError(IOException("offline")))
+        app.clients.clientState.value!!.auth.setSessionStatus(failure)
+        assertEquals(SyncAccount.Expired("me@example.com"), app.signIn.account.first { it is SyncAccount.Expired })
+        assertNull(app.signIn.type())
+    }
+
+    @Test
+    fun signing_out_keeps_the_data() = test {
+        val app = App()
+        assertNull(app.signIn.type())
+        app.engine.firstSync()
+        items.insertFavorite(favorite("here", 1, updatedAt = 5, isDirty = true))
+        assertEquals(1, app.signIn.countUnsent())
+        // Also without the project
+        project.isOnline = false
+        app.signIn.signOut()
+        assertEquals(SyncAccount.SignedOut, app.signIn.account.first { it !is SyncAccount.SignedIn })
+        assertFalse(app.auth.isLoggedIn())
+        assertEquals(mapOf("here" to 1), favoritesHere())
+        // Nor does the next start sign in
+        val next = App()
+        next.hasNoSession()
+        assertEquals(SyncAccount.SignedOut, next.signIn.account.first())
+        project.isOnline = true
+        assertNull(next.signIn.type())
+        next.engine.firstSync()
+        assertEquals(mapOf("here" to 1), project.favorites())
+    }
+
+    // endregion
+
+    // region How the sync went
+
+    @Test
+    fun the_last_sync_is_a_complete_one() = test {
+        val app = App()
+        app.engine.pushLocalChanges()
+        app.engine.pullRemoteChanges(0)
+        assertEquals("Nobody is signed in", SyncOutcome(), app.engine.outcome.value)
+        assertNull(app.signIn.type())
+        project.isOnline = false
+        app.manager.triggerSync()
+        assertEquals(SyncOutcome(sending = SyncProblem.NoAnswer), app.engine.outcome.value)
+        project.isOnline = true
+        app.manager.triggerSync()
+        assertEquals(SyncOutcome(lastSync = 1_234), app.engine.outcome.value)
+        project.isOnline = false
+        app.manager.triggerSync()
+        assertEquals(SyncOutcome(lastSync = 1_234, sending = null, reading = SyncProblem.NoAnswer), app.engine.outcome.value)
+    }
+
+    @Test
+    fun an_old_database_is_told_from_other_errors() = test {
+        val app = App()
+        assertNull(app.signIn.type())
+        project.isOutdated = true
+        app.manager.triggerSync()
+        assertEquals(SyncProblem.Outdated, app.engine.outcome.value.problem)
+        project.isOutdated = false
+        app.manager.triggerSync()
+        assertEquals(SyncOutcome(lastSync = 1_234), app.engine.outcome.value)
+    }
+
+    // The app's own sync would say that all is well
+    @Test
+    fun a_table_that_takes_nothing_does_not_stop_the_others() = test {
+        val app = App()
+        assertNull(app.signIn.type())
+        app.engine.firstSync()
+        items.insertFavorite(favorite("here", 1, updatedAt = 5, isDirty = true))
+        notes.upsertNote(NoteItem("here", "Hidden title", "Hidden note", timestamp = 1, updatedAt = 1))
+        project.refused = mapOf("favorite_items" to "42501")
+        project.add("there", chapters = 3, updatedAt = 100)
+        app.manager.triggerSync()
+        assertEquals(SyncProblem.TablesRefused, app.engine.outcome.value.problem)
+        assertEquals(1, project.rows["notes"].orEmpty().size)
+        assertEquals(mapOf("here" to 1, "there" to 3), favoritesHere())
+        project.refused = mapOf("favorite_items" to "PGRST204")
+        app.manager.triggerSync()
+        assertEquals(SyncProblem.Outdated, app.engine.outcome.value.problem)
+        assertFalse("hidden-answer" in printed.toString())
+    }
+
+    @Test
+    fun a_project_without_any_table() = test {
+        val app = App()
+        assertNull(app.signIn.type())
+        project.missing = setOf("favorite_items", "notes", "custom_list_items", "custom_list_info")
+        app.manager.triggerSync()
+        assertEquals(SyncProblem.NoTables, app.engine.outcome.value.problem)
+    }
+
+    @Test
+    fun a_table_that_is_turned_on_later_is_read_first() = test {
+        project.add("both", chapters = 12, updatedAt = 100)
+        items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true))
+        disabled.value = setOf("favorite_items")
+        val app = App()
+        assertNull(app.signIn.type())
+        app.engine.firstSync()
+        assertEquals(0, app.signIn.countUnsent())
+        app.manager.triggerSync()
+        assertEquals(mapOf("both" to 5), favoritesHere())
+        disabled.value = emptySet()
+        app.manager.triggerSync()
+        assertEquals(mapOf("both" to 12), project.favorites())
+        assertEquals(mapOf("both" to 12), favoritesHere())
+    }
+
+    /** On its own scope, so that it goes on without the page. */
+    @Test
+    fun what_the_pages_start_runs_once() = test {
+        val app = App()
+        val work = AccountWork(app.signIn, app.manager)
+        val gate = CompletableDeferred<Unit>()
+        project.before = { if (it == "POST token" || it == "GET favorite_items") gate.await() }
+        repeat(2) { work.signIn(PROJECT, "key", "me@example.com", PASSWORD) }
+        work.signOut()
+        assertEquals(AccountWorkState(running = AccountTask.SignIn), work.state.value)
+        gate.complete(Unit)
+        assertEquals(AccountWorkState(last = AccountTask.SignIn), work.state.first { it.running == null })
+        assertEquals(1, project.requests.count { it == "POST token" })
+        // Signing in is followed by the first sync
+        app.engine.outcome.first { it.lastSync != null }
+        work.isSyncing.first { !it }
+
+        val second = CompletableDeferred<Unit>()
+        val before = project.requests.count { it == "GET favorite_items" }
+        project.before = { if (it == "GET favorite_items") second.await() }
+        repeat(3) { work.syncNow() }
+        assertTrue(work.isSyncing.first { it })
+        while (project.requests.count { it == "GET favorite_items" } == before) delay(5.milliseconds)
+        // Also when the app itself started it
+        app.manager.syncState.first { it is SyncState.Syncing }
+        work.syncNow()
+        second.complete(Unit)
+        work.isSyncing.first { !it }
+        assertEquals(before + 1, project.requests.count { it == "GET favorite_items" })
+
+        work.signOut()
+        assertEquals(AccountWorkState(last = AccountTask.SignOut), work.state.first { it.running == null && it.last == AccountTask.SignOut })
+        assertFalse(app.auth.isLoggedIn())
+        project.refusal = "weak_password"
+        work.createAccount(PROJECT, "key", "me@example.com", PASSWORD)
+        assertEquals(SyncProblem.WeakPassword, work.state.first { it.last == AccountTask.CreateAccount }.problem)
+        work.forgetLast()
+        assertEquals(AccountWorkState(), work.state.value)
+    }
+
+    // endregion
+
     @Test
     fun the_password_is_gone() = test {
         val app = App()
@@ -642,6 +915,12 @@ class SyncSignInTest {
         app.hasNoSession()
         project.isOnline = true
         assertNull(app.signIn.signIn(sync()))
+        app.signIn.signOut()
+        app.signIn.type(password = "wrong-$PASSWORD")
+        project.refusal = "weak_password"
+        app.signIn.createAccount(PROJECT, "key", "me@example.com", PASSWORD)
+        project.refusal = null
+        assertNull(app.signIn.type())
 
         // Whatever the project answered
         assertEquals(emptyList<String>(), stored.toList())

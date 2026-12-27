@@ -40,6 +40,7 @@ import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.LinkedPhone
 import com.programmersbox.animeworldtv.link.LinkedPhones
@@ -121,6 +122,7 @@ class SettingsScreenTest {
                         })
                     }
                     single { phones }
+                    single { testSignIn() }
                     single { itemDao }
                     single { testFavorites(itemDao, get(), compose.activity) }
                 }

@@ -8,6 +8,17 @@ import androidx.navigation3.runtime.NavEntry
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.account.AccountKey
+import com.programmersbox.animeworldtv.account.AccountScreen
+import com.programmersbox.animeworldtv.account.AccountWork
+import com.programmersbox.animeworldtv.account.SignInKey
+import com.programmersbox.animeworldtv.account.SignInScreen
+import com.programmersbox.animeworldtv.account.StatisticsKey
+import com.programmersbox.animeworldtv.account.StatisticsScreen
+import com.programmersbox.animeworldtv.account.SyncAdvancedKey
+import com.programmersbox.animeworldtv.account.SyncAdvancedScreen
+import com.programmersbox.animeworldtv.account.SyncTablesKey
+import com.programmersbox.animeworldtv.account.SyncTablesScreen
 import com.programmersbox.animeworldtv.browse.BrowseScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.downloads.DownloadsScreen
@@ -97,6 +108,11 @@ fun tvNavGraph(): Module = module {
         val close = { navActions.remove(PairPhone) }
         PairScreen(onUseRemote = close, onLinked = close)
     }
+    navigation<AccountKey> { AccountScreen() }
+    navigation<SignInKey> { SignInScreen() }
+    navigation<SyncTablesKey> { SyncTablesScreen(koinViewModel(), koinInject<AccountWork>()::syncNow) }
+    navigation<SyncAdvancedKey> { SyncAdvancedScreen() }
+    navigation<StatisticsKey> { StatisticsScreen() }
     navigation<WelcomeKey>(metadata = FullScreenMetadata) {
         val pages = koinInject<SetupPages>()
         val navActions = LocalNavActions.current

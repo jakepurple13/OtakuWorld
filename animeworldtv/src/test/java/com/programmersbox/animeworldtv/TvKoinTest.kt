@@ -23,6 +23,9 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.link.LinkSync
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
+import com.programmersbox.animeworldtv.account.AccountWork
+import com.programmersbox.animeworldtv.account.AccountWorkState
+import com.programmersbox.animeworldtv.account.TvConnectivity
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
@@ -30,6 +33,7 @@ import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
 import com.programmersbox.animeworldtv.setup.NoKeyStore
 import com.programmersbox.animeworldtv.setup.PullFirstEngine
 import com.programmersbox.animeworldtv.setup.SetupReceiver
+import com.programmersbox.animeworldtv.setup.SyncOutcome
 import com.programmersbox.animeworldtv.setup.SyncSignIn
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
@@ -53,14 +57,17 @@ import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.supabaseintegration.credentials.CredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
+import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
 import com.programmersbox.supabaseintegration.sync.SyncEngine
 import com.programmersbox.supabaseintegration.sync.SyncManager
+import com.programmersbox.supabaseintegration.ui.viewmodel.BackupPreferencesViewModel
 import com.programmersbox.telemetry.Analytics
 import com.programmersbox.telemetry.NoOpAnalytics
 import com.programmersbox.telemetry.android.androidTelemetryModule
@@ -222,6 +229,9 @@ class TvKoinTest {
         assertSame(NoCredentialSignIn, koin.get<CredentialSignIn>())
         val key = indexKey(SyncEngine::class, null, koin.scopeRegistry.rootScope.scopeQualifier)
         assertEquals(PullFirstEngine::class, koin.instanceRegistry.instances.getValue(key).beanDefinition.primaryType)
+        // The phone's takes a TV with a cable for metered
+        val online = indexKey(ConnectivityMonitor::class, null, koin.scopeRegistry.rootScope.scopeQualifier)
+        assertEquals(TvConnectivity::class, koin.instanceRegistry.instances.getValue(online).beanDefinition.primaryType)
     }
 
     private var koin: Koin? = null
@@ -270,6 +280,18 @@ class TvKoinTest {
         assertNotNull(koin.get<SyncManager>())
         val sync = LinkSync("https://project.example", "key", 1, 2, 3, 4, "me@example.com", "password")
         assertEquals("This TV can't keep a sign in safely, so it can't sync.", runBlocking { koin.get<SyncSignIn>().signIn(sync) })
+    }
+
+    // verify() doesn't see what the pages ask for
+    @Test
+    fun the_account_pages_find_what_they_need() {
+        val koin = realKoin()
+        assertEquals(AccountWorkState(), koin.get<AccountWork>().state.value)
+        assertEquals(SyncOutcome(), koin.get<PullFirstEngine>().outcome.value)
+        assertSame(koin.get<PullFirstEngine>(), koin.get<SyncEngine>())
+        assertNotNull(koin.get<SyncConfigRepository>())
+        assertNotNull(koin.get<BackupPreferencesViewModel>())
+        assertNotNull(koin.get<AccountInfoViewModel>())
     }
 
     /** Everything that shows what was watched, as the app makes it. */

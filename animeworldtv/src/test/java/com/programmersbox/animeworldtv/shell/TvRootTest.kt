@@ -62,6 +62,7 @@ import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsReposit
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
+import com.programmersbox.animeworldtv.account.testSignIn
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
@@ -491,6 +492,7 @@ class TvRootTest {
         single { server }
         single { LinkTyping(server) }
         single { linkedPhones }
+        single { testSignIn() }
         single { ExtensionSetup(installer) }
         single {
             ExtensionInstalls(object : ExtensionInstaller by installer {
@@ -757,6 +759,8 @@ class TvRootTest {
         actions.homeScreenNavigate(TvDestination.Settings.key)
         showHome("Account and sync")
         compose.press(Key.DirectionRight)
+        waitFor(isFocused() and hasText("Sync account") and hasText("Not signed in"))
+        compose.press(Key.DirectionDown, times = 2)
         waitFor(isFocused() and hasText("Linked phones"))
         ok()
         waitForFocus("Link a phone")

@@ -109,7 +109,9 @@ fun TvTextPanel(
         // It would cover the error
         closeKeyboard()
         draft.error = null
-        draft.submitted = draft.text.text.trim().toString()
+        val text = draft.text.text.toString()
+        // A space can be a part of a password
+        draft.submitted = if (keyboard == KeyboardType.Password) text else text.trim()
     }
 
     TvPanelFrame(visible, title, subtitle, onDismiss) {
