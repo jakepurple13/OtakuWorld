@@ -26,7 +26,9 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
@@ -72,7 +74,9 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHando
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
@@ -144,8 +148,10 @@ internal fun FavoritesTab(
     val hasNone by remember(favoritesRepository) { favoritesRepository.getAllFavoritesFlow().map { it.isEmpty() } }.collectAsState(false)
     val sections = viewModel.sections
     val query = viewModel.searchText.text.toString()
+    val scope = rememberCoroutineScope()
+    var clearing by remember { mutableStateOf(false) }
     val body = when {
-        sections.isNotEmpty() -> Body.Covers
+        sections.isNotEmpty() && !clearing -> Body.Covers
         viewModel.totalCount > 0 -> Body.NoMatch
         hasNone -> Body.NoFavorites
         else -> Body.Loading
@@ -206,6 +212,13 @@ internal fun FavoritesTab(
                         onClick = {
                             viewModel.resetFilters()
                             viewModel.searchText.clearText()
+                            // The cleared search follows a moment later. Until then the message stays, or focus would go to a
+                            // match of the old search, which can be far down in the full grid.
+                            clearing = true
+                            scope.launch {
+                                snapshotFlow { viewModel.searchQuery }.first { it.isEmpty() }
+                                clearing = false
+                            }
                         },
                         modifier = Modifier.focusMemory(memory, CLEAR_FILTERS),
                     )

@@ -289,6 +289,25 @@ class FavoritesTabTest {
     }
 
     @Test
+    fun clearing_a_filter_and_a_search_keeps_focus_in_view() {
+        show(*library.shows(42).toTypedArray())
+        openChip(2)
+        search("Show 40")
+        library.waitFor(hasText("1 of 42 titles"))
+        compose.press(Key.DirectionLeft, times = 2)
+        compose.press(Key.DirectionCenter)
+        goDownTo("2+ sources")
+        compose.press(Key.DirectionCenter)
+        compose.pressBack()
+        assertFocused("Clear filters")
+
+        compose.press(Key.DirectionCenter)
+        library.waitFor(hasText("42 titles"))
+        compose.waitForIdle()
+        compose.onNode(isFocused() and hasText("Show", substring = true)).assertIsDisplayed()
+    }
+
+    @Test
     fun no_favorites_yet() {
         library.favorites.value = null
         library.show()
