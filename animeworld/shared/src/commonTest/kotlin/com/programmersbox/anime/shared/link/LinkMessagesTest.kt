@@ -61,6 +61,7 @@ class LinkMessagesTest {
         SetupStart(offer.copy(sync = null)),
         SetupData(ByteArray(SetupData.MAX_BYTES) { it.toByte() }),
         SetupEnd,
+        SetupPassword("hidden-password", id = 7),
         Welcome("Living room"),
         Welcome("Living room", token = "hidden-token"),
         PlayerState(null),
@@ -122,6 +123,14 @@ class LinkMessagesTest {
     @Test
     fun an_unknown_field_is_ignored() {
         assertEquals(Login("t"), decodeLinkMessage("""{"type":"Login","token":"t","since":{"a":[1]}}""".encodeToByteArray()))
+    }
+
+    @Test
+    fun a_password_from_another_version() {
+        fun read(fields: String) = decodeLinkMessage("""{"type":"SetupPassword"$fields}""".encodeToByteArray())
+        assertEquals(SetupPassword("p", id = 3), read(""","password":"p","id":3,"hint":["new"]"""))
+        assertEquals(SetupPassword("p", id = 0), read(""","password":"p""""))
+        assertNull(read(""","id":3"""))
     }
 
     @Test

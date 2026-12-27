@@ -1,0 +1,165 @@
+package com.programmersbox.animeworldtv.setup
+
+import android.util.Log
+import com.programmersbox.anime.shared.link.LinkSync
+import com.programmersbox.supabaseintegration.client.SupabaseClientProvider
+import com.programmersbox.supabaseintegration.credentials.CredentialManager
+import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.credentials.CredentialSignInResult
+import com.programmersbox.supabaseintegration.credentials.PasskeyRegistrationResult
+import com.programmersbox.supabaseintegration.credentials.SupabaseCredentials
+import com.programmersbox.supabaseintegration.sync.SyncConfig
+import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.exception.AuthRestException
+import io.github.jan.supabase.auth.providers.builtin.Email
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.github.jan.supabase.auth.user.UserSession
+import io.github.jan.supabase.exceptions.RestException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
+import java.io.IOException
+import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
+
+private const val TAG = "SyncSignIn"
+
+internal const val WRONG_PASSWORD = "Wrong email or password"
+private const val OTHER_ACCOUNT = "This TV is signed in to another sync account. Nothing was changed."
+private const val NO_CONNECTION = "Couldn't reach your sync project. Check the TV's internet and try again."
+private const val NOT_USABLE = "The address or key of your sync project can't be used on the TV."
+private const val NOT_ACCEPTED = "Your sync project didn't accept the TV. Check its address and key on the phone."
+private const val TOO_OFTEN = "Your sync project had too many tries. Wait a while and try again."
+private const val NOT_SYNCED = "The TV is signed in, but couldn't sync yet. It tries again by itself."
+
+private const val MAX_TEXT = 2_000
+private val SIGN_IN_TIME = 30.seconds
+private val SYNC_TIME = 5.minutes
+
+/** Nothing but a host, and a path for those who host it themselves. */
+private val PROJECT_URL = Regex("https://[A-Za-z0-9.-]*[A-Za-z0-9](:[0-9]{1,5})?(/[A-Za-z0-9._~-]+)*")
+private val PROJECT_KEY = Regex("[A-Za-z0-9._-]+")
+
+/** The library refuses an address with these, which would end the app on each start once it is saved. */
+private val API_PATHS = listOf("realtime/v1", "auth/v1", "storage/v1", "rest/v1")
+
+/** Signs this TV in to the sync account of a phone. */
+class SyncSignIn(
+    private val credentials: CredentialManager,
+    private val clients: SupabaseClientProvider,
+    private val config: SyncConfigRepository,
+    private val engine: PullFirstEngine,
+) {
+    /**
+     * Null, or what went wrong. After [WRONG_PASSWORD] it can be called again with another password.
+     *
+     * Doesn't use the app's `AuthManager` for this: that one keeps what a project answers, which can be anything.
+     */
+    suspend fun signIn(sync: LinkSync): String? {
+        // The password must not be around any longer than this
+        val problem = try {
+            open(sync)
+        } catch (e: Exception) {
+            problemOf(e)
+        }
+        if (problem != null) return problem
+        return try {
+            withTimeout(SYNC_TIME) { engine.firstSync() }
+            null
+        } catch (e: Exception) {
+            problemOf(e)
+            NOT_SYNCED
+        }
+    }
+
+    /** Returns what went wrong. Without its message, which can hold what the project answered. */
+    private suspend fun problemOf(e: Exception): String {
+        // Not if only the time ran out
+        currentCoroutineContext().ensureActive()
+        if (e is CancellationException && e !is TimeoutCancellationException) throw e
+        Log.w(TAG, "Failed: ${e::class.simpleName}")
+        return when {
+            e is AuthRestException && e.error in listOf("invalid_credentials", "invalid_grant") -> WRONG_PASSWORD
+            e is RestException && e.statusCode == 429 -> TOO_OFTEN
+            e is RestException && e.statusCode >= 500 -> NO_CONNECTION
+            e is IOException || e is TimeoutCancellationException -> NO_CONNECTION
+            else -> NOT_ACCEPTED
+        }
+    }
+
+    private suspend fun open(sync: LinkSync): String? {
+        val project = sync.project() ?: return NOT_USABLE
+        val before = credentials.getCredentials()
+        // The saved ones have no client yet if the app has just started
+        val old = before?.let { withTimeout(SIGN_IN_TIME) { clients.clientState.first { it != null } } }
+        val session = old?.session()
+        if (session != null) {
+            val isSame = before.projectUrl.trimEnd('/') == project.projectUrl && session.user?.email.equals(sync.email, ignoreCase = true)
+            if (!isSame) return OTHER_ACCOUNT
+            if (old.auth.sessionStatus.value is SessionStatus.Authenticated) return null
+        }
+        val client = if (old != null && before == project) old else replaceProject(project, old)
+        config.save(sync.config())
+        // What came from the phone isn't marked, because the phone's account has it. This may be another one.
+        engine.markEverything()
+        withTimeout(SIGN_IN_TIME) {
+            client.auth.signInWith(Email) {
+                email = sync.email
+                password = sync.password
+            }
+        }
+        return null
+    }
+
+    /** Also the one that couldn't be renewed, for example without a connection. */
+    private suspend fun SupabaseClient.session(): UserSession? {
+        withTimeoutOrNull(SIGN_IN_TIME) { auth.awaitInitialization() }
+        return auth.currentSessionOrNull() ?: try {
+            auth.sessionManager.loadSession()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            // There is none
+            null
+        }
+    }
+
+    /** The provider makes a client when it hears of new credentials, but not when they only change. */
+    private suspend fun replaceProject(project: SupabaseCredentials, old: SupabaseClient?): SupabaseClient = withTimeout(SIGN_IN_TIME) {
+        if (old != null) {
+            credentials.clearCredentials()
+            clients.clientState.first { it == null }
+            old.close()
+        }
+        credentials.saveCredentials(project)
+        clients.clientState.first { it != null }!!
+    }
+
+    private fun LinkSync.project(): SupabaseCredentials? {
+        val url = projectUrl.trim().trimEnd('/')
+        val port = url.removePrefix("https://").substringBefore('/').substringAfter(':', "443").toIntOrNull()
+        val isUsable = listOf(url, anonKey, email, password).all { it.length <= MAX_TEXT } &&
+            PROJECT_URL.matches(url) && port in 1..65_535 && API_PATHS.none { it in url } && PROJECT_KEY.matches(anonKey)
+        return if (isUsable) SupabaseCredentials(url, anonKey) else null
+    }
+
+    private fun LinkSync.config(): SyncConfig {
+        val day = 24 * 60 * 60_000L
+        val longest = maxBackoffMs.coerceIn(1_000, day)
+        return SyncConfig(pollIntervalMs.coerceIn(60_000, day), maxRetries.coerceIn(1, 20), initialBackoffMs.coerceIn(1_000, longest), longest)
+    }
+}
+
+/** A TV has no store for passwords that the user would look into. */
+object NoCredentialSignIn : CredentialSignIn {
+    override val isSupported = false
+    override suspend fun signInWithSavedPassword(context: Any?) = CredentialSignInResult.NoCredentials
+    override suspend fun registerPasskey(challengeId: String, creationOptionsJson: String, context: Any?) =
+        PasskeyRegistrationResult.Error("Not available on a TV")
+}

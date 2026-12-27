@@ -4,6 +4,8 @@ import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.ProcessLifecycleOwner
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.NowPlaying
@@ -47,13 +49,20 @@ import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.clear
+import com.programmersbox.animeworldtv.setup.ExtensionInstaller
+import com.programmersbox.animeworldtv.setup.ExtensionSetup
+import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
+import com.programmersbox.animeworldtv.setup.PullFirstEngine
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
+import com.programmersbox.animeworldtv.setup.SyncSignIn
+import com.programmersbox.animeworldtv.setup.ViewModelInstaller
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -69,6 +78,7 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -78,6 +88,9 @@ import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
+import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.sync.SyncEngine
+import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
 import com.programmersbox.telemetry.events.DownloadStarted
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
@@ -95,6 +108,7 @@ import kotlinx.coroutines.withContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.bind
 import org.koin.dsl.binds
 import org.koin.dsl.module
 import java.io.File
@@ -138,7 +152,19 @@ val tvAppModule = module {
             (get<NativeCatalogs>().catalogs + installed).filter { it.hasRemoteSources }.distinctBy { it.name }
         }
     }
-    single { SetupReceiver(get(), get(), File(get<Context>().cacheDir, "setup")) }
+    single<ExtensionInstaller> {
+        val packages = get<Context>().packageManager
+        ViewModelInstaller(
+            newViewModel = { get<ExtensionListViewModel>() },
+            downloads = get(),
+            reload = { withContext(Dispatchers.IO) { get<SourceLoader>().blockingLoad() } },
+            isPackage = { runCatching { packages.getPackageInfo(it, 0) }.isSuccess },
+            canInstall = packages::canRequestPackageInstalls,
+            isInFront = { ProcessLifecycleOwner.get().lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) } },
+        )
+    }
+    single { ExtensionSetup(get()) }
+    single { SetupReceiver(get(), get(), get(), get<SyncSignIn>()::signIn, File(get<Context>().cacheDir, "setup")) }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
@@ -147,6 +173,17 @@ val tvAppModule = module {
     includes(navigationModule, tvNavigationModule)
     includes(aniyomiModule)
     includes(cloudstreamModule)
+}
+
+/** In place of what the phone uses, so this has to come after the shared modules. */
+val tvSyncModule = module {
+    single<CredentialSignIn> { NoCredentialSignIn }
+    single {
+        // Doesn't log the rows, which are titles
+        val engine = SyncEngineImpl(get(), get(), get(), get(), get(), getAll(), logChanges = false)
+        PullFirstEngine(engine, get(), get(), getAll(), get())
+    } bind SyncEngine::class
+    singleOf(::SyncSignIn)
 }
 
 class GenericAnimeTv(

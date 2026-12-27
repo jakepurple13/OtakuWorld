@@ -16,6 +16,7 @@ import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
+import com.programmersbox.supabaseintegration.sync.SyncManager
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.setUpExampleSources
 import kotlinx.coroutines.Dispatchers
@@ -44,6 +45,9 @@ class MainActivity : FragmentActivity() {
         get<PhonePlayback>().follow(lifecycle)
         get<SetupReceiver>()
         get<LinkHost>().follow(lifecycle)
+
+        // Its first use reads the key store
+        lifecycleScope.launch(Dispatchers.Default) { get<SyncManager>().start() }
 
         if (BuildConfig.SHOW_EXAMPLES) {
             lifecycleScope.launch(Dispatchers.Default) {

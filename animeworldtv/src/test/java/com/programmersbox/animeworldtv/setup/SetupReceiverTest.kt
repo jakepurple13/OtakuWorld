@@ -19,6 +19,7 @@ import com.programmersbox.anime.shared.link.SetupEnd
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupOffer
 import com.programmersbox.anime.shared.link.SetupPart
+import com.programmersbox.anime.shared.link.SetupPassword
 import com.programmersbox.anime.shared.link.SetupProgress
 import com.programmersbox.anime.shared.link.SetupRefused
 import com.programmersbox.anime.shared.link.SetupSender
@@ -28,6 +29,7 @@ import com.programmersbox.anime.shared.link.SetupStep
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.setupKeys
+import com.programmersbox.animeworldtv.extensions.remoteItem
 import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkedPhones
 import com.programmersbox.animeworldtv.player.TestPreferences
@@ -60,6 +62,7 @@ import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.favoritesdatabase.SkippedUpdateSource
 import com.programmersbox.favoritesdatabase.SourceOrder
 import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
+import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.RepoCheck
 import com.programmersbox.kmpmodels.SourceRepository
@@ -67,9 +70,12 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
+import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.Backup
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.kmpuiviews.utils.backupproccesor.BookmarksBackupProcessor
 import com.programmersbox.kmpuiviews.utils.backupproccesor.ChaptersWatchedBackupProcessor
@@ -91,15 +97,19 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import kotlinx.datetime.LocalDate
 import okio.BufferedSink
@@ -121,6 +131,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.random.Random
@@ -324,16 +335,47 @@ class SetupReceiverTest {
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
 
-    private fun receiver(patience: Duration = 30.seconds, sayAgain: Duration = 10.seconds, notes: NotesDao = tv.notes) = SetupReceiver(
+    /** What the TV's repos have, and how the user answers each prompt. Null stands for no answer. */
+    private var offered = emptyList<String>()
+    private var answer: suspend (String) -> DownloadAndInstallStatus? = { DownloadAndInstallStatus.Installed }
+
+    private val installer = object : ExtensionInstaller {
+        override suspend fun refresh() = Unit
+        override val catalogs get() = flowOf(mapOf("Test" to CatalogUi.Loaded(offered.map { remoteItem(it) })))
+        override suspend fun installed() = emptySet<String>()
+        override fun canInstallApks() = true
+        override suspend fun awaitFront() = Unit
+        override fun install(remote: KmpRemoteSources) = flow {
+            emit(DownloadAndInstallStatus.PendingUserAction)
+            emit(answer(remote.name) ?: awaitCancellation())
+        }
+    }
+
+    /** What signing in answers. */
+    private var signIn: suspend (LinkSync) -> String? = { null }
+
+    private fun extension(name: String) = LinkExtension("package.$name", name)
+    private fun sync(password: String = "hidden-password") =
+        LinkSync("https://project.example", "key", 1, 2, 3, 4, "me@example.com", password)
+
+    private fun receiver(
+        patience: Duration = 30.seconds,
+        sayAgain: Duration = 10.seconds,
+        notes: NotesDao = tv.notes,
+        waiting: Duration = 30.seconds,
+    ) = SetupReceiver(
         server = server,
         restore = SetupRestore(
             tv.items, tv.lists, notes, tv.bookmarks, tv.history, tv.heatMap, tv.favorites, tv.backup, tv.settings,
         ) { listOf(catalog) },
+        extensions = ExtensionSetup(installer, waiting = waiting),
+        signIn = { signIn(it) },
         folder = folder,
         freeBytes = { freeBytes },
         patience = patience,
         settle = 50.milliseconds,
         sayAgain = sayAgain,
+        waiting = waiting,
     )
 
     /** The ID of the last one. */
@@ -581,10 +623,9 @@ class SetupReceiverTest {
     fun without_a_backup() = test {
         val receiver = receiver()
         val connected = Phone().connect()
-        val sync = LinkSync("https://project.example", "key", 1, 2, 3, 4, "me@example.com", "hidden-password")
-        connected.send(offer(keys = emptySet(), sync = sync), ByteArray(0))
+        connected.send(offer(keys = emptySet(), sync = sync()), ByteArray(0))
         connected.link.send(SetupEnd)
-        assertEquals(listOf(SetupStep(SetupKind.Sync, SetupStatus.Waiting)), connected.over())
+        assertEquals(listOf(SetupStep(SetupKind.Sync, SetupStatus.Done)), connected.over())
         assertFalse(receiver.fromPhone.value)
         assertFalse(ShadowLog.getLogs().any { "hidden-password" in it.msg.orEmpty() })
     }
@@ -592,15 +633,16 @@ class SetupReceiverTest {
     @Test
     fun repos_that_do_not_work() = test {
         repo = { if ("bad" in it) RepoCheck.Failed("HTTP 404") else RepoCheck.Found("Repo", emptyList()) }
+        offered = listOf("a")
         val receiver = receiver()
         val connected = Phone().connect()
         val links = listOf("https://one.example", "https://bad.example", "https://two.example", "https://one.example/index.min.json")
-        connected.send(offer(keys = emptySet(), repos = links, extensions = listOf(LinkExtension("a", "A"))), ByteArray(0))
+        connected.send(offer(keys = emptySet(), repos = links, extensions = listOf(extension("a"))), ByteArray(0))
         connected.link.send(SetupEnd)
-        assertEquals(listOf(SetupStep(SetupKind.Extensions, SetupStatus.Waiting, "Couldn't add 1 of 4 repos")), connected.over())
+        assertEquals(listOf(SetupStep(SetupKind.Extensions, SetupStatus.Failed, "Couldn't add 1 of 4 repos")), connected.over())
         assertEquals(listOf("https://one.example", "https://two.example"), tv.settings.customUrls.first())
         assertEquals(listOf("https://bad.example"), receiver.state.value!!.failedRepos)
-        assertEquals(listOf(LinkExtension("a", "A")), receiver.state.value!!.extensions)
+        assertEquals(listOf(extension("a")), receiver.state.value!!.extensions)
     }
 
     @Test
@@ -613,6 +655,200 @@ class SetupReceiverTest {
         assertEquals(listOf(SetupStep(SetupKind.Extensions, SetupStatus.Failed, "Couldn't add 3 of 53 repos")), connected.over())
         assertEquals(links.take(50), tv.settings.customUrls.first())
         assertEquals(links.drop(50), receiver.state.value!!.failedRepos)
+    }
+
+    // endregion
+
+    // region Extensions and sync
+
+    /** Waits for what the phone hears about this step. */
+    private suspend fun Phone.hears(kind: SetupKind, status: SetupStatus): SetupStep {
+        while (true) (answer() as? SetupProgress)?.takeIf { it.id == offers }?.steps
+            ?.find { it.kind == kind && it.status == status }?.let { return it }
+    }
+
+    /** Until the end. The TV can say twice that it asks, so nobody here knows which try it waits for. */
+    private suspend fun Phone.keepSending(password: String): List<SetupStep> {
+        val sending = scope.launch {
+            while (true) {
+                link.send(SetupPassword(password, offers))
+                delay(5.milliseconds)
+            }
+        }
+        return over().also { sending.cancelAndJoin() }
+    }
+
+    private suspend fun Phone.sendAll(offer: SetupOffer, bytes: ByteArray = ByteArray(0)) {
+        send(offer, bytes)
+        link.send(SetupEnd)
+    }
+
+    @Test
+    fun signs_in_after_the_restore() = test {
+        val favorites = CompletableDeferred<Int>()
+        signIn = {
+            favorites.complete(tv.items.getAllFavoritesSync().size)
+            assertEquals(sync(), it)
+            null
+        }
+        receiver()
+        val connected = Phone().connect()
+        val bytes = zip("favorites.json" to favoriteJson(1))
+        connected.sendAll(offer(bytes, keys = setOf("favorites.json"), sync = sync()), bytes)
+        assertEquals(listOf(SetupStatus.Done, SetupStatus.Done), connected.over().map { it.status })
+        assertEquals(1, favorites.await())
+    }
+
+    @Test
+    fun a_wrong_password_asks_again() = test {
+        val passwords = CopyOnWriteArrayList<String>()
+        signIn = {
+            passwords += it.password
+            if (it.password == "right") null else "Wrong email or password"
+        }
+        val receiver = receiver()
+        val connected = Phone().connect()
+        val other = Phone().connect()
+        val bytes = zip("favorites.json" to favoriteJson(1))
+        connected.sendAll(offer(bytes, keys = setOf("favorites.json"), sync = sync()), bytes)
+        assertEquals("Wrong email or password", connected.hears(SetupKind.Sync, SetupStatus.NeedsYou).detail)
+        assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
+
+        // From another phone, and for another setup
+        other.link.send(SetupPassword("right", offers))
+        other.link.send(SetupStart(offer()))
+        while (other.answer() != SetupRefused(LinkRefusal.Busy)) yield()
+        offers--
+        connected.link.send(SetupPassword("right", offers - 1))
+        connected.link.send(SetupPassword("wrong", offers))
+        while (passwords.size < 2) yield()
+        assertEquals(listOf(SetupStatus.Done, SetupStatus.Done), connected.keepSending("right").map { it.status })
+        assertEquals(listOf("hidden-password", "wrong", "right"), passwords.toList())
+
+        // Nothing waits for it anymore
+        connected.link.send(SetupPassword("right", offers))
+        assertTrue(receiver.state.value!!.isOver)
+    }
+
+    @Test
+    fun five_tries() = test {
+        val tries = AtomicInteger()
+        signIn = { tries.incrementAndGet(); "Wrong email or password" }
+        receiver()
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), sync = sync()))
+        assertEquals(SetupStep(SetupKind.Sync, SetupStatus.Failed, "Wrong email or password"), connected.keepSending("wrong").single())
+        assertEquals(5, tries.get())
+    }
+
+    @Test
+    fun another_problem_is_not_asked_about() = test {
+        signIn = { "No connection" }
+        receiver()
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), sync = sync()))
+        assertEquals(SetupStep(SetupKind.Sync, SetupStatus.Failed, "No connection"), connected.over().single())
+    }
+
+    // An install page that nobody answers covers the app, and ends the connection
+    @Test
+    fun the_steps_do_not_wait_for_each_other() = test {
+        offered = listOf("a")
+        val prompted = CompletableDeferred<Unit>()
+        val signingIn = CompletableDeferred<Unit>()
+        val go = CompletableDeferred<Unit>()
+        val answered = CompletableDeferred<DownloadAndInstallStatus>()
+        answer = { prompted.complete(Unit); answered.await() }
+        signIn = {
+            if (it.password == "right") null else {
+                signingIn.complete(Unit)
+                go.await()
+                "Wrong email or password"
+            }
+        }
+        receiver()
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf(extension("a")), sync = sync()))
+        signingIn.await()
+        // The first answer of the account comes before the first prompt
+        assertNull(withTimeoutOrNull(300.milliseconds) { prompted.await() })
+        go.complete(Unit)
+        prompted.await()
+        connected.hears(SetupKind.Extensions, SetupStatus.NeedsYou)
+        connected.link.send(SetupPassword("right", offers))
+        connected.hears(SetupKind.Sync, SetupStatus.Done)
+        answered.complete(DownloadAndInstallStatus.Installed)
+        assertEquals(listOf(SetupStatus.Done, SetupStatus.Done), connected.over().map { it.status })
+    }
+
+    @Test
+    fun nobody_is_there() = test {
+        offered = listOf("a", "b")
+        answer = { null }
+        signIn = { "Wrong email or password" }
+        val receiver = receiver(waiting = 300.milliseconds)
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf(extension("a"), extension("b")), sync = sync()))
+        assertEquals(
+            listOf(
+                SetupStep(SetupKind.Extensions, SetupStatus.Waiting, "Skipped 2 of 2 extensions"),
+                SetupStep(SetupKind.Sync, SetupStatus.Waiting, "Skipped"),
+            ),
+            connected.over(),
+        )
+        assertTrue(receiver.state.value!!.isOver)
+        // It isn't busy anymore
+        val other = Phone().connect()
+        other.sendAll(offer(keys = emptySet(), rows = listOf(row(1))))
+        assertEquals(SetupStatus.Done, other.over().single().status)
+    }
+
+    @Test
+    fun the_user_skips_a_step() = test {
+        offered = listOf("a")
+        answer = { null }
+        signIn = { "Wrong email or password" }
+        val receiver = receiver()
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf(extension("a")), sync = sync()))
+        connected.hears(SetupKind.Sync, SetupStatus.NeedsYou)
+        receiver.skip(SetupKind.Sync)
+        connected.hears(SetupKind.Sync, SetupStatus.Waiting)
+        receiver.state.first { state -> state!!.steps.any { it.kind == SetupKind.Extensions && it.status == SetupStatus.NeedsYou } }
+        receiver.skip(SetupKind.Extensions)
+        assertEquals(listOf(SetupStatus.Waiting, SetupStatus.Waiting), connected.over().map { it.status })
+    }
+
+    @Test
+    fun some_extensions_do_not_work() = test {
+        offered = listOf("a", "b", "c")
+        answer = {
+            when (it) {
+                "a" -> DownloadAndInstallStatus.Installed
+                "b" -> DownloadAndInstallStatus.Cancelled
+                else -> DownloadAndInstallStatus.Error(InstallErrorReason.GENERIC, "broken")
+            }
+        }
+        receiver()
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf("a", "b", "c", "nowhere").map(::extension)))
+        assertEquals(
+            SetupStep(SetupKind.Extensions, SetupStatus.Failed, "Couldn't install 2 of 4 extensions. Skipped 1 of 4 extensions"),
+            connected.over().single(),
+        )
+    }
+
+    @Test
+    fun a_list_of_extensions_without_end() = test {
+        val receiver = receiver()
+        val connected = Phone().connect()
+        val names = List(300) { extension("$it") } + extension("1") + LinkExtension("", "none") + LinkExtension("p".repeat(300), "long")
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf(LinkExtension("package.first", "n".repeat(5_000))) + names))
+        connected.over()
+        val extensions = receiver.state.value!!.extensions
+        assertEquals(200, extensions.size)
+        assertEquals(LinkExtension("package.first", "n".repeat(100)), extensions.first())
+        assertEquals(200, extensions.distinctBy { it.packageName }.size)
     }
 
     // endregion
@@ -701,6 +937,7 @@ class SetupReceiverTest {
         assertEquals("Later", tv.lists.getAllListsSync().single().item.name)
         assertEquals(1, tv.history.getNewestContinueWatching(10).size)
         assertFalse(ShadowLog.getLogs().any { "Hidden title" in it.msg.orEmpty() || "Hidden title" in it.throwable?.message.orEmpty() })
+        assertTrue(ShadowLog.getLogs().any { it.tag == "SetupRestore" && "notes.json" in it.msg && "Exception" in it.msg })
     }
 
     @Test

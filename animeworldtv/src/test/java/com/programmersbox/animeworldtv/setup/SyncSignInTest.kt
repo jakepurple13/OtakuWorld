@@ -1,0 +1,523 @@
+package com.programmersbox.animeworldtv.setup
+
+import android.content.Context
+import android.content.ContextWrapper
+import androidx.startup.Initializer
+import androidx.test.core.app.ApplicationProvider
+import androidx.work.testing.WorkManagerTestInitHelper
+import com.programmersbox.anime.shared.link.LinkSync
+import com.programmersbox.favoritesdatabase.BackupPreferenceDao
+import com.programmersbox.favoritesdatabase.CustomListInfo
+import com.programmersbox.favoritesdatabase.CustomListItem
+import com.programmersbox.favoritesdatabase.DatabaseBuilder
+import com.programmersbox.favoritesdatabase.DbModel
+import com.programmersbox.favoritesdatabase.ExceptionDao
+import com.programmersbox.favoritesdatabase.ItemDatabase
+import com.programmersbox.favoritesdatabase.ListDatabase
+import com.programmersbox.favoritesdatabase.NoteItem
+import com.programmersbox.favoritesdatabase.NotesDatabase
+import com.programmersbox.supabaseintegration.auth.AuthManagerImpl
+import com.programmersbox.supabaseintegration.auth.AuthState
+import com.programmersbox.supabaseintegration.client.SupabaseClientEngine
+import com.programmersbox.supabaseintegration.client.SupabaseClientProvider
+import com.programmersbox.supabaseintegration.credentials.CredentialManager
+import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.credentials.CredentialSignInResult
+import com.programmersbox.supabaseintegration.credentials.SupabaseCredentials
+import com.programmersbox.supabaseintegration.migration.MigrationManager
+import com.programmersbox.supabaseintegration.migration.MigrationPrefs
+import com.programmersbox.supabaseintegration.sync.BackupPreferenceRepository
+import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
+import com.programmersbox.supabaseintegration.sync.FullSyncHandler
+import com.programmersbox.supabaseintegration.sync.SupabaseAppId
+import com.programmersbox.supabaseintegration.sync.SyncConfigDataStore
+import com.programmersbox.supabaseintegration.sync.SyncConfigRepository
+import com.programmersbox.supabaseintegration.sync.SyncEngineImpl
+import com.programmersbox.supabaseintegration.sync.SyncManager
+import com.programmersbox.supabaseintegration.sync.syncprocessor.CustomListInfoSyncProcessor
+import com.programmersbox.supabaseintegration.sync.syncprocessor.CustomListItemSyncProcessor
+import com.programmersbox.supabaseintegration.sync.syncprocessor.FavoritesSyncer
+import com.programmersbox.supabaseintegration.sync.syncprocessor.NotesSyncProcessor
+import com.programmersbox.supabaseintegration.sync.syncprocessor.SyncProcessor
+import dev.jordond.connectivity.Connectivity
+import io.github.jan.supabase.SupabaseClient
+import io.github.jan.supabase.annotations.SupabaseInternal
+import io.github.jan.supabase.auth.auth
+import io.github.jan.supabase.auth.status.SessionStatus
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.MockRequestHandleScope
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.toByteArray
+import io.ktor.client.request.HttpRequestData
+import io.ktor.client.request.HttpResponseData
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.long
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowLog
+import java.io.ByteArrayOutputStream
+import java.io.File
+import java.io.IOException
+import java.io.PrintStream
+import java.lang.reflect.Proxy
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+
+private const val PROJECT = "https://project.example"
+private const val PASSWORD = "hidden-password"
+private const val OTHER_ACCOUNT = "This TV is signed in to another sync account. Nothing was changed."
+private const val NO_CONNECTION = "Couldn't reach your sync project. Check the TV's internet and try again."
+private const val NOT_USABLE = "The address or key of your sync project can't be used on the TV."
+private const val NOT_ACCEPTED = "Your sync project didn't accept the TV. Check its address and key on the phone."
+
+/** All of the app's sync with real databases. Only the project is a fake one. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = android.app.Application::class, sdk = [34])
+class SyncSignInTest {
+
+    @get:Rule
+    val temporary = TemporaryFolder()
+
+    /** The tables of a project, with rows of the account "me". */
+    private inner class Project {
+        val rows = ConcurrentHashMap<String, List<JsonObject>>()
+        val requests = CopyOnWriteArrayList<String>()
+        var isOnline = true
+
+        /** Before a request is answered. */
+        var before: suspend (String) -> Unit = {}
+        var missing = emptySet<String>()
+
+        val engine = MockEngine { request ->
+            // The app's own sync looks at one row before it does anything
+            val method = if (request.url.parameters["limit"] == "1") "CHECK" else request.method.value
+            val name = "$method ${request.url.encodedPath.substringAfter("/v1/")}"
+            requests += name
+            before(name)
+            if (!isOnline) throw IOException("offline")
+            when {
+                "/auth/v1/token" in request.url.encodedPath -> token(request)
+                "/rest/v1/" in request.url.encodedPath -> table(request, request.url.encodedPath.substringAfterLast('/'))
+                else -> json("{}", HttpStatusCode.NotFound)
+            }
+        }
+
+        private fun MockRequestHandleScope.json(text: String, status: HttpStatusCode = HttpStatusCode.OK): HttpResponseData =
+            respond(text, status, headersOf(HttpHeaders.ContentType, "application/json"))
+
+        private suspend fun MockRequestHandleScope.token(request: HttpRequestData): HttpResponseData {
+            val body = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonObject
+            if (request.headers["apikey"] != "key") return json("""{"message":"Invalid API key"}""", HttpStatusCode.Unauthorized)
+            if (body["password"]?.jsonPrimitive?.content != PASSWORD) {
+                // As a project could that means harm
+                val echo = Json.encodeToString(body.toString())
+                return json("""{"code":400,"error_code":"invalid_credentials","msg":$echo}""", HttpStatusCode.BadRequest)
+            }
+            val email = body.getValue("email").jsonPrimitive.content
+            return json(
+                """{"access_token":"access-of-$email","refresh_token":"refresh","expires_in":3600,"token_type":"bearer",
+                    "user":{"id":"$email","aud":"authenticated","email":"$email"}}"""
+            )
+        }
+
+        private suspend fun MockRequestHandleScope.table(request: HttpRequestData, table: String): HttpResponseData {
+            if (table in missing) return json("""{"code":"PGRST205","message":"no table"}""", HttpStatusCode.NotFound)
+            val account = request.headers[HttpHeaders.Authorization].orEmpty().substringAfter("access-of-", "")
+            fun JsonObject.isMine() = getValue("user_id").jsonPrimitive.content == account
+            if (request.method == HttpMethod.Get) {
+                val app = request.url.parameters["app"]?.removePrefix("eq.")
+                // Like a project with row level security, it doesn't say that something is hidden
+                val found = rows[table].orEmpty().filter { it.isMine() && (app == null || it["app"]?.jsonPrimitive?.content == app) }
+                return json(JsonArray(found).toString())
+            }
+            val sent = Json.parseToJsonElement(request.body.toByteArray().decodeToString()).jsonArray.map { it.jsonObject }
+            if (account.isEmpty() || sent.any { !it.isMine() }) return json("""{"code":"42501","message":"no"}""", HttpStatusCode.Unauthorized)
+            val key = request.url.parameters["on_conflict"]!!.split(',')
+            fun JsonObject.key() = key.map { get(it) }
+            rows.compute(table) { _, before -> before.orEmpty().filter { row -> sent.none { it.key() == row.key() } } + sent }
+            return json("", HttpStatusCode.Created)
+        }
+
+        fun favorites() = rows["favorite_items"].orEmpty()
+            .associate { it.getValue("url").jsonPrimitive.content to it.getValue("num_chapters").jsonPrimitive.long.toInt() }
+
+        fun add(url: String, chapters: Int, updatedAt: Long, account: String = "me@example.com", app: String = "animeworld") {
+            val row = Json.parseToJsonElement(
+                """{"user_id":"$account","app":"$app","url":"$url","title":"Hidden title","description":"","image_url":"","source":"source",
+                    "num_chapters":$chapters,"should_check_for_update":true,"updated_at":$updatedAt}"""
+            ).jsonObject
+            rows.compute("favorite_items") { _, before -> before.orEmpty() + row }
+        }
+    }
+
+    private class Credentials(private val requests: MutableList<String>) : CredentialManager {
+        val saved = MutableStateFlow<SupabaseCredentials?>(null)
+        override fun hasCredentials() = saved.map { it != null }
+        override suspend fun getCredentials() = saved.value
+        override suspend fun saveCredentials(credentials: SupabaseCredentials) {
+            requests += "save"
+            saved.value = credentials
+        }
+
+        override suspend fun clearCredentials() {
+            requests += "clear"
+            saved.value = null
+        }
+    }
+
+    private class Migration : MigrationPrefs {
+        var isDone = false
+        override fun isMigrationComplete() = isDone
+        override fun markMigrationComplete() {
+            isDone = true
+        }
+    }
+
+    private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) =
+        Proxy.newProxyInstance(T::class.java.classLoader, arrayOf(T::class.java)) { _, method, _ -> answer(method.name) } as T
+
+    private val context by lazy {
+        val root = temporary.newFolder("tv")
+        object : ContextWrapper(ApplicationProvider.getApplicationContext<Context>()) {
+            override fun getApplicationContext() = this
+            override fun getDatabasePath(name: String) = File(name).takeIf { it.isAbsolute } ?: File(root, name)
+        }
+    }
+    private val databases by lazy { DatabaseBuilder(context) }
+    private val itemDatabase by lazy { ItemDatabase.getInstance(databases) }
+    private val notesDatabase by lazy { NotesDatabase.getInstance(databases) }
+    private val listDatabase by lazy { ListDatabase.getInstance(databases) }
+    private val items by lazy { itemDatabase.itemDao() }
+    private val notes by lazy { notesDatabase.notesDao() }
+    private val lists by lazy { listDatabase.listDao() }
+
+    private val project = Project()
+    private val credentials = Credentials(project.requests)
+    private val migration = Migration()
+    private val stored = CopyOnWriteArrayList<String>()
+    private val providers = CopyOnWriteArrayList<SupabaseClientProvider>()
+    private val managers = CopyOnWriteArrayList<SyncManager>()
+    private val config = MutableStateFlow(listOf(0L, 0L, 0L, 0L))
+
+    /** The parts of the app that one process has. */
+    private inner class App {
+        val clients = SupabaseClientProvider(credentials, SupabaseClientEngine(project.engine)).also { providers += it }
+        private val platform = proxy<CredentialSignIn> { error("The TV has no store for passwords") }
+        val auth = AuthManagerImpl(clients, proxy<ExceptionDao> { stored += it }, platform)
+        private val enabled = BackupPreferenceRepository(proxy<BackupPreferenceDao> { if (it == "getPreference") null else error(it) })
+        private val tables = listOf<SyncProcessor<*, *>>(
+            FavoritesSyncer(items, enabled),
+            NotesSyncProcessor(notes, enabled),
+            CustomListInfoSyncProcessor(lists, enabled),
+            CustomListItemSyncProcessor(lists, enabled),
+        )
+        private val online = object : ConnectivityMonitor {
+            override val isOnline = MutableStateFlow<Connectivity.Status>(Connectivity.Status.Connected(false))
+        }
+        private val appId = SupabaseAppId("animeworld")
+        val engine = PullFirstEngine(
+            SyncEngineImpl(clients, auth, online, appId, MigrationManager(tables, migration), tables, logChanges = false),
+            clients, appId, tables, migration,
+        )
+        val manager = SyncManager(engine, auth, online, FullSyncHandler(ApplicationProvider.getApplicationContext())).also { managers += it }
+        private val settings = SyncConfigRepository(
+            SyncConfigDataStore(
+                config.map { it[0] }, config.map { it[1].toInt() }, config.map { it[2] }, config.map { it[3] },
+                { set(0, it) }, { set(1, it.toLong()) }, { set(2, it) }, { set(3, it) },
+            )
+        )
+
+        private fun set(index: Int, value: Long) {
+            config.value = config.value.toMutableList().also { it[index] = value }
+        }
+
+        val signIn = SyncSignIn(credentials, clients, settings, engine)
+
+        /** The library only says this once the app is in front, which it never is here. */
+        @OptIn(SupabaseInternal::class)
+        suspend fun hasNoSession(): SupabaseClient = clients.clientState.first { it != null }!!
+            .also { it.auth.setSessionStatus(SessionStatus.NotAuthenticated()) }
+    }
+
+    private fun sync(
+        password: String = PASSWORD, email: String = "me@example.com", url: String = PROJECT, key: String = "key",
+    ) = LinkSync(url, key, 600_000, 4, 2_000, 60_000, email, password)
+
+    private fun favorite(url: String, chapters: Int, updatedAt: Long, isDirty: Boolean) =
+        DbModel("Hidden title", "", url, "", "source", chapters, updatedAt = updatedAt, isDirty = isDirty)
+
+    private suspend fun favoritesHere() = items.getAllFavoritesSync().associate { it.url to it.numChapters }
+
+    private val printed = ByteArrayOutputStream()
+    private val out = System.out
+    private val err = System.err
+
+    @Before
+    fun setUp() {
+        val application = ApplicationProvider.getApplicationContext<Context>()
+        WorkManagerTestInitHelper.initializeTestWorkManager(application)
+        // The app's manifest starts them, once for all tests. But each test has another place for its sessions.
+        for (name in listOf("com.russhwolf.settings.SettingsInitializer", "io.github.jan.supabase.auth.SupabaseInitializer")) {
+            val initializer = Class.forName(name).getDeclaredConstructor().apply { isAccessible = true }.newInstance()
+            (initializer as Initializer<*>).create(application)
+        }
+        System.setOut(PrintStream(printed, true))
+        System.setErr(PrintStream(printed, true))
+    }
+
+    @After
+    fun tearDown() {
+        System.setOut(out)
+        System.setErr(err)
+        managers.forEach { it.stop() }
+        runBlocking { providers.forEach { it.close() } }
+        listOf(itemDatabase, notesDatabase, listDatabase).forEach { it.close() }
+    }
+
+    private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
+
+    private fun firstOf(prefix: String) = project.requests.indexOfFirst { it.startsWith(prefix) }
+    private fun lastOf(prefix: String) = project.requests.indexOfLast { it.startsWith(prefix) }
+
+    // region Signing in
+
+    @Test
+    fun signs_in_after_the_restore() = test {
+        val app = App()
+        app.manager.start()
+        items.insertFavorite(favorite("restored", 1, updatedAt = 5, isDirty = false))
+        assertNull(app.signIn.signIn(sync()))
+
+        assertEquals(SupabaseCredentials(PROJECT, "key"), credentials.saved.value)
+        assertEquals("me@example.com", (app.auth.authState.first { it is AuthState.Authenticated } as AuthState.Authenticated).user.email)
+        assertEquals(listOf(600_000L, 4L, 2_000L, 60_000L), config.value)
+        // Also a row that the phone's account had already
+        assertEquals(mapOf("restored" to 1), project.favorites())
+        val order = listOf(firstOf("save"), firstOf("POST token"), firstOf("GET favorite_items"), firstOf("POST favorite_items"))
+        assertEquals("${project.requests}", order.sorted(), order)
+        assertFalse(-1 in order)
+    }
+
+    // The app's own sync sends what is here before it asks what is new, and the project doesn't compare the times
+    @Test
+    fun newer_rows_of_the_account_survive() = test {
+        project.add("both", chapters = 12, updatedAt = 100)
+        project.add("only there", chapters = 3, updatedAt = 100)
+        project.add("both", chapters = 99, updatedAt = 999, app = "mangaworld")
+        items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true))
+        items.insertFavorite(favorite("newer here", 7, updatedAt = 200, isDirty = true))
+        notes.upsertNote(NoteItem("both", "Hidden title", "Hidden note", timestamp = 1, updatedAt = 1))
+        val app = App()
+        // It reacts to signing in by itself, and here it would have the time to be first
+        app.manager.start()
+        project.before = { if (it == "GET favorite_items") delay(300.milliseconds) }
+        assertNull(app.signIn.signIn(sync()))
+
+        val rows = project.rows.getValue("favorite_items").filter { it.getValue("app").jsonPrimitive.content == "animeworld" }
+            .associate { it.getValue("url").jsonPrimitive.content to it.getValue("num_chapters").jsonPrimitive.long }
+        assertEquals(mapOf("both" to 12L, "only there" to 3L, "newer here" to 7L), rows)
+        assertEquals(mapOf("both" to 12, "only there" to 3, "newer here" to 7), favoritesHere())
+        assertEquals(1, project.rows["notes"].orEmpty().size)
+        assertTrue("${project.requests}", firstOf("POST favorite_items") > firstOf("GET notes"))
+        assertFalse("Hidden" in printed.toString())
+    }
+
+    @Test
+    fun locked_lists_and_their_titles_reach_the_account() = test {
+        lists.createList(CustomListItem("list", "Later", time = 1, useBiometric = true))
+        lists.addItem(CustomListInfo("a", "list", "Title", "", "show", "", "source"))
+        assertNull(App().signIn.signIn(sync()))
+        assertEquals("true", project.rows.getValue("custom_list_items").single().getValue("use_biometric").jsonPrimitive.content)
+        assertEquals(1, project.rows.getValue("custom_list_info").size)
+    }
+
+    @Test
+    fun a_project_without_one_of_the_tables() = test {
+        project.missing = setOf("notes")
+        items.insertFavorite(favorite("here", 1, updatedAt = 5, isDirty = false))
+        assertNull(App().signIn.signIn(sync()))
+        assertEquals(mapOf("here" to 1), project.favorites())
+    }
+
+    @Test
+    fun a_first_sync_that_fails_is_made_up_for() = test {
+        project.add("both", chapters = 12, updatedAt = 100)
+        items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true))
+        project.before = { if (it == "GET custom_list_items") throw IOException("offline") }
+        val app = App()
+        assertEquals("The TV is signed in, but couldn't sync yet. It tries again by itself.", app.signIn.signIn(sync()))
+        assertEquals(-1, firstOf("POST favorite_items"))
+        project.before = {}
+
+        // The app was closed meanwhile. It starts with sending what is new here, also when it never opened a page.
+        items.insertFavorite(favorite("both", 6, updatedAt = 60, isDirty = true))
+        val next = App()
+        next.auth.authState.first { it is AuthState.Authenticated }
+        next.manager.triggerSync()
+        assertEquals(mapOf("both" to 12), project.favorites())
+        assertEquals(mapOf("both" to 12), favoritesHere())
+    }
+
+    // Android's install page stops the app. Then the library forgets the session, and asks as nobody, who sees no rows.
+    @OptIn(SupabaseInternal::class)
+    @Test
+    fun a_session_that_ends_in_the_middle_sends_nothing() = test {
+        project.add("both", chapters = 12, updatedAt = 100)
+        items.insertFavorite(favorite("both", 5, updatedAt = 50, isDirty = true))
+        val app = App()
+        project.before = {
+            if (it == "GET favorite_items") app.clients.clientState.value!!.auth.setSessionStatus(SessionStatus.Initializing)
+        }
+        assertEquals("The TV is signed in, but couldn't sync yet. It tries again by itself.", app.signIn.signIn(sync()))
+        assertEquals(mapOf("both" to 12), project.favorites())
+        assertEquals(-1, firstOf("POST favorite_items"))
+    }
+
+    // endregion
+
+    // region It doesn't work
+
+    @Test
+    fun a_wrong_password() = test {
+        val app = App()
+        assertEquals("Wrong email or password", app.signIn.signIn(sync(password = "wrong-password")))
+        app.hasNoSession()
+        assertFalse(app.auth.isLoggedIn())
+        assertNull(app.signIn.signIn(sync()))
+        assertEquals(1, project.requests.count { it == "save" })
+    }
+
+    @Test
+    fun no_connection_is_no_wrong_password() = test {
+        project.isOnline = false
+        assertEquals(NO_CONNECTION, App().signIn.signIn(sync()))
+    }
+
+    @Test
+    fun a_wrong_key_is_no_wrong_password() = test {
+        assertEquals(NOT_ACCEPTED, App().signIn.signIn(sync(key = "another")))
+    }
+
+    @Test
+    fun projects_that_cannot_be_used() = test {
+        val app = App()
+        val urls = listOf(
+            "", "http://project.example", "project.example", "https://", "https:///path", "https://user:word@project.example",
+            "https://project.example?a=b", "https://project.example#a", "https://project.example/rest/v1", "ftp://project.example",
+            "https://project.example/a//b", "https://project.example:99999", "https://project example", "https://${"a".repeat(3_000)}.example",
+        )
+        for (url in urls) assertEquals(url, NOT_USABLE, app.signIn.signIn(sync(url = url)))
+        for (key in listOf("", "a b", "a\nb", "a".repeat(10_000))) assertEquals(NOT_USABLE, app.signIn.signIn(sync(key = key)))
+        assertNull(credentials.saved.value)
+        assertEquals(emptyList<String>(), project.requests.toList())
+    }
+
+    @Test
+    fun settings_out_of_range_are_brought_into_it() = test {
+        App().signIn.signIn(LinkSync(PROJECT, "key", 0, 1_000_000, -5, Long.MAX_VALUE, "me@example.com", PASSWORD))
+        val (poll, retries, backoff, longest) = config.value
+        assertTrue("$config", poll >= 60_000 && retries in 1..20 && backoff in 1..longest && longest <= 86_400_000)
+    }
+
+    // endregion
+
+    // region The TV has an account already
+
+    @Test
+    fun the_same_account_again() = test {
+        assertNull(App().signIn.signIn(sync()))
+        val tokens = project.requests.count { it == "POST token" }
+        // After a restart, and the password isn't even looked at
+        assertNull(App().signIn.signIn(sync(password = "wrong-password", email = "ME@example.com", url = "$PROJECT/")))
+        assertEquals(tokens, project.requests.count { it == "POST token" })
+        assertEquals(1, project.requests.count { it == "save" })
+    }
+
+    @Test
+    fun another_account_is_not_replaced() = test {
+        assertNull(App().signIn.signIn(sync()))
+        val app = App()
+        assertEquals(OTHER_ACCOUNT, app.signIn.signIn(sync(email = "other@example.com")))
+        assertEquals(OTHER_ACCOUNT, app.signIn.signIn(sync(url = "https://other.example")))
+        assertEquals(SupabaseCredentials(PROJECT, "key"), credentials.saved.value)
+        assertEquals("me@example.com", (app.auth.authState.first { it is AuthState.Authenticated } as AuthState.Authenticated).user.email)
+    }
+
+    @Test
+    fun a_project_without_an_account_is_replaced() = test {
+        credentials.saved.value = SupabaseCredentials("https://old.example", "old")
+        val app = App()
+        val old = app.hasNoSession()
+        assertNull(app.signIn.signIn(sync()))
+        assertEquals(SupabaseCredentials(PROJECT, "key"), credentials.saved.value)
+        assertTrue(app.clients.clientState.value !== old)
+        assertEquals("project.example", app.clients.clientState.value!!.supabaseUrl)
+    }
+
+    // endregion
+
+    @Test
+    fun the_password_is_gone() = test {
+        val app = App()
+        app.manager.start()
+        app.signIn.signIn(sync(password = "wrong-$PASSWORD"))
+        app.hasNoSession()
+        app.signIn.signIn(sync(key = "another"))
+        app.hasNoSession()
+        project.isOnline = false
+        app.signIn.signIn(sync())
+        app.hasNoSession()
+        project.isOnline = true
+        assertNull(app.signIn.signIn(sync()))
+
+        // Whatever the project answered
+        assertEquals(emptyList<String>(), stored.toList())
+        val application = ApplicationProvider.getApplicationContext<Context>()
+        val files = listOf(File(application.applicationInfo.dataDir), application.filesDir, temporary.root).flatMap { it.walk().filter(File::isFile) }
+        assertTrue("$files", files.any { "shared_prefs" in it.path })
+        assertEquals(emptyList<File>(), files.filter { PASSWORD in it.readText(Charsets.ISO_8859_1) })
+        assertFalse(PASSWORD in credentials.saved.value.toString())
+        assertFalse(PASSWORD in printed.toString())
+        val logs = ShadowLog.getLogs().map { "${it.msg} ${it.throwable?.stackTraceToString()}" }
+        assertEquals(emptyList<String>(), logs.filter { PASSWORD in it })
+    }
+
+    @Test
+    fun the_tv_never_asks_the_password_store() = test {
+        assertFalse(NoCredentialSignIn.isSupported)
+        NoCredentialSignIn.savePassword("me@example.com", PASSWORD, null)
+        assertEquals(
+            CredentialSignInResult.NoCredentials,
+            NoCredentialSignIn.signInWithSavedPassword(null),
+        )
+    }
+}

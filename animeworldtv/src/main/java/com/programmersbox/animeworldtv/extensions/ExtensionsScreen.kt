@@ -423,7 +423,7 @@ private fun QuestionPanel(question: Question?, onDismiss: () -> Unit) {
 }
 
 /** CloudStream plugins are files that the app loads itself. Everything else goes to Android's installer. */
-private val KmpRemoteSources.isApk
+internal val KmpRemoteSources.isApk
     get() = !downloadLink.substringBefore('?').substringBefore('#').endsWith(".cs3", ignoreCase = true)
 
 /** Whether nothing is being installed, or only something that has stopped. */

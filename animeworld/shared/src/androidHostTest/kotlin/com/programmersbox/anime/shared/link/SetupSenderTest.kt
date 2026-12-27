@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Before
@@ -104,7 +105,8 @@ class SetupSenderTest {
         withTimeout(60.seconds, block)
     }
 
-    private fun sender(patience: Duration = 30.seconds) = SetupSender(link, phone, folder, scope, patience)
+    private fun sender(patience: Duration = 30.seconds, patienceWithUser: Duration = 30.seconds) =
+        SetupSender(link, phone, folder, scope, patience, patienceWithUser)
 
     private suspend fun say(message: LinkMessage) = tv.phones.first { it.isNotEmpty() }.last().send(message)
 
@@ -264,6 +266,68 @@ class SetupSenderTest {
         val after = tv.phones.first { phones -> phones.any { it !== before } }.last { it !== before }
         after.send(progress(SetupStatus.Done, isOver = true))
         sender.until<SendPhase.Over>()
+    }
+
+    private fun needsPassword() =
+        SetupProgress(listOf(SetupStep(SetupKind.Sync, SetupStatus.NeedsYou, "Wrong email or password")), id = setup)
+
+    /** Up to where the TV asks for the password again. */
+    private suspend fun SetupSender.sendWithWrongPassword() {
+        send(tv.linked, setOf(SetupPart.Library, SetupPart.Sync), password = "wrong")
+        offer()
+        say(progress(SetupStatus.Waiting))
+        data()
+        say(needsPassword())
+        state.first { state -> (state?.phase as? SendPhase.Working)?.steps?.any { it.status == SetupStatus.NeedsYou } == true }
+    }
+
+    @Test
+    fun a_new_password_goes_without_the_backup() = test {
+        val sender = sender()
+        sender.sendWithWrongPassword()
+        assertTrue(sender.sendPassword("right"))
+        assertEquals(SetupPassword("right", setup), tv.received.receive())
+        say(progress(SetupStatus.Done, isOver = true))
+        sender.until<SendPhase.Over>()
+        assertTrue(tv.received.tryReceive().isFailure)
+    }
+
+    @Test
+    fun a_password_goes_only_to_a_tv_that_asks() = test {
+        val sender = sender()
+        assertFalse(sender.sendPassword("right"))
+        sender.send(tv.linked, setOf(SetupPart.Library))
+        offer()
+        say(progress(SetupStatus.Waiting))
+        data()
+        sender.until<SendPhase.Working>()
+        assertFalse(sender.sendPassword("right"))
+        say(progress(SetupStatus.Done, isOver = true))
+        sender.until<SendPhase.Over>()
+        assertFalse(sender.sendPassword("right"))
+        assertTrue(tv.received.tryReceive().isFailure)
+    }
+
+    // Android's install prompt covers the TV's app, which stops the link until the user has answered it
+    @Test
+    fun a_tv_that_waits_for_its_user_can_be_gone_for_longer() = test {
+        val sender = sender(patience = 2.seconds)
+        sender.send(tv.linked, setOf(SetupPart.Library))
+        offer()
+        say(progress(SetupStatus.Waiting))
+        data()
+        say(progress(SetupStatus.NeedsYou))
+        sender.state.first { (it?.phase as? SendPhase.Working)?.steps?.isNotEmpty() == true }
+        assertNull(withTimeoutOrNull(3.seconds) { sender.until<SendPhase.Failed>() })
+        say(progress(SetupStatus.Done, isOver = true))
+        sender.until<SendPhase.Over>()
+    }
+
+    @Test
+    fun a_user_who_never_comes() = test {
+        val sender = sender(patience = 5.seconds, patienceWithUser = 300.milliseconds)
+        sender.sendWithWrongPassword()
+        assertEquals("The TV doesn't answer anymore. Look there how far it is.", sender.until<SendPhase.Failed>().message)
     }
 
     @Test

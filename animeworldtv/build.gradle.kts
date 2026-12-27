@@ -34,6 +34,10 @@ dependencies {
     implementation(projects.favoritesdatabase)
     implementation(projects.favoritesdatabase.supabaseIntegration)
     implementation(projects.sharedutils)
+    // Signing in to sync. The errors tell what went wrong.
+    implementation(platform(commonLibs.supabase.bom))
+    implementation(commonLibs.supabase.auth)
+    implementation(commonLibs.supabase.postgrest)
 
     //Custom Libraries
     implementation(Deps.jakepurple13Libs)
@@ -65,6 +69,8 @@ dependencies {
     testImplementation(androidLibs.robolectric)
     testImplementation(androidLibs.workTesting)
     testImplementation(commonLibs.ktorCio)
+    testImplementation(commonLibs.ktorMock)
+    testImplementation(commonLibs.connectivity.core)
     testImplementation(composeBom)
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)

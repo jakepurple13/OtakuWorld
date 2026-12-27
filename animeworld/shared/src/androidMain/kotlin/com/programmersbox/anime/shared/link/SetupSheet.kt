@@ -18,6 +18,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.ErrorOutline
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Schedule
 import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material3.Button
@@ -37,6 +38,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -49,6 +51,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.utils.composables.stateSwapTransition
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "SetupSheet"
@@ -85,7 +88,7 @@ fun SetupSheet(tv: LinkedTv, sender: SetupSender, onDismiss: () -> Unit) {
                 if (shown == null) {
                     Choices(sender) { parts, password -> sender.send(tv, parts, password) }
                 } else {
-                    Progress(shown, onAgain = sender::forget, onClose = close)
+                    Progress(shown, sender::sendPassword, onAgain = sender::forget, onClose = close)
                 }
             }
         }
@@ -140,16 +143,7 @@ private fun Choices(sender: SetupSender, onSend: (Set<SetupPart>, String) -> Uni
         account?.let { Part(SetupPart.Sync, "Your sync account", it.email) }
     }
     AnimatedVisibility(SetupPart.Sync in parts) {
-        OutlinedTextField(
-            value = password,
-            onValueChange = { password = it },
-            label = { Text("Password of your sync account") },
-            supportingText = { Text("The TV signs in with it. It isn't saved.") },
-            singleLine = true,
-            visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
-            modifier = Modifier.fillMaxWidth(),
-        )
+        PasswordField(password, onChange = { password = it }, note = "The TV signs in with it. It isn't saved.")
     }
     Button(
         onClick = { onSend(parts, if (SetupPart.Sync in parts) password else "") },
@@ -157,6 +151,18 @@ private fun Choices(sender: SetupSender, onSend: (Set<SetupPart>, String) -> Uni
         modifier = Modifier.fillMaxWidth(),
     ) { Text("Send") }
 }
+
+@Composable
+private fun PasswordField(password: String, onChange: (String) -> Unit, note: String) = OutlinedTextField(
+    value = password,
+    onValueChange = onChange,
+    label = { Text("Password of your sync account") },
+    supportingText = { Text(note) },
+    singleLine = true,
+    visualTransformation = PasswordVisualTransformation(),
+    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, autoCorrectEnabled = false),
+    modifier = Modifier.fillMaxWidth(),
+)
 
 private infix fun Int.of(noun: String) = if (this == 1) "1 $noun" else "$this ${noun}s"
 
@@ -179,7 +185,7 @@ private fun PartSwitch(name: String, description: String, isOn: Boolean, onChang
 }
 
 @Composable
-private fun Progress(state: SendState, onAgain: () -> Unit, onClose: () -> Unit) {
+private fun Progress(state: SendState, sendPassword: suspend (String) -> Boolean, onAgain: () -> Unit, onClose: () -> Unit) {
     val steps = when (val phase = state.phase) {
         SendPhase.Preparing -> {
             Text("Getting everything ready…")
@@ -196,7 +202,7 @@ private fun Progress(state: SendState, onAgain: () -> Unit, onClose: () -> Unit)
         }
 
         is SendPhase.Working -> {
-            Text("The TV has everything. It goes on without this phone.")
+            Text(if (phase.steps.needPassword) "The TV needs your password again." else "The TV has everything. It goes on without this phone.")
             phase.steps
         }
 
@@ -207,12 +213,39 @@ private fun Progress(state: SendState, onAgain: () -> Unit, onClose: () -> Unit)
         }
     }
     steps.forEach { StepRow(it) }
+    if (state.phase is SendPhase.Working && steps.needPassword) NewPassword(sendPassword)
 
     val hasFailed = state.phase is SendPhase.Failed || !state.isUnderWay && steps.any { it.status == SetupStatus.Failed }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End), modifier = Modifier.fillMaxWidth()) {
         if (hasFailed) TextButton(onClick = onAgain) { Text("Try again") }
         Button(onClick = onClose) { Text("Close") }
     }
+}
+
+/** The TV has everything else, so only this is sent. */
+@Composable
+private fun NewPassword(send: suspend (String) -> Boolean) {
+    val scope = rememberCoroutineScope()
+    // Not saved with the page
+    var password by remember { mutableStateOf("") }
+    var sending by remember { mutableStateOf(false) }
+    var notSent by remember { mutableStateOf(false) }
+    PasswordField(
+        password = password,
+        onChange = { password = it },
+        note = if (notSent) "It didn't get to the TV. Try again." else "The TV signs in with it. It isn't saved.",
+    )
+    Button(
+        onClick = {
+            sending = true
+            scope.launch {
+                notSent = !send(password)
+                sending = false
+            }
+        },
+        enabled = password.isNotEmpty() && !sending,
+        modifier = Modifier.fillMaxWidth(),
+    ) { Text("Sign in") }
 }
 
 @Composable
@@ -230,6 +263,9 @@ private fun StepRow(step: SetupStep) {
             SetupStatus.Waiting -> Icon(Icons.Default.Schedule, contentDescription = "Waiting", modifier = size)
             SetupStatus.Running -> CircularProgressIndicator(strokeWidth = 2.dp, modifier = size)
             SetupStatus.Done -> Icon(Icons.Default.Check, "Done", size, MaterialTheme.colorScheme.primary)
+            SetupStatus.NeedsYou if step.kind == SetupKind.Sync ->
+                Icon(Icons.Default.Key, contentDescription = "Needs your password", modifier = size)
+
             SetupStatus.NeedsYou -> Icon(Icons.Default.Tv, contentDescription = "Continue on the TV", modifier = size)
             SetupStatus.Failed -> Icon(Icons.Default.ErrorOutline, "Failed", size, MaterialTheme.colorScheme.error)
         }

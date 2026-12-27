@@ -3,10 +3,12 @@ package com.programmersbox.animeworldtv.setup
 import android.util.Log
 import com.programmersbox.anime.shared.link.LinkExtension
 import com.programmersbox.anime.shared.link.LinkRefusal
+import com.programmersbox.anime.shared.link.LinkSync
 import com.programmersbox.anime.shared.link.SetupData
 import com.programmersbox.anime.shared.link.SetupEnd
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupOffer
+import com.programmersbox.anime.shared.link.SetupPassword
 import com.programmersbox.anime.shared.link.SetupProgress
 import com.programmersbox.anime.shared.link.SetupRefused
 import com.programmersbox.anime.shared.link.SetupStart
@@ -15,12 +17,15 @@ import com.programmersbox.anime.shared.link.SetupStep
 import com.programmersbox.animeworldtv.link.FromPhone
 import com.programmersbox.animeworldtv.link.LinkServer
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -36,6 +41,7 @@ import java.io.File
 import java.io.IOException
 import java.io.OutputStream
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "SetupReceiver"
@@ -50,6 +56,14 @@ private const val INCOMPLETE = "Something got lost on the way. Try again from th
 private const val NO_SPACE = "There isn't enough space on the TV."
 private const val TOO_MUCH = "This is too much for the TV."
 private const val WENT_WRONG = "Something went wrong on the TV."
+
+/** A step that ends as [SetupStatus.Waiting] was skipped, by the user or because nobody was there. */
+private const val SKIPPED = "Skipped"
+
+private const val MAX_EXTENSIONS = 200
+private const val MAX_PACKAGE_NAME = 255
+private const val MAX_NAME = 100
+private const val MAX_SIGN_INS = 5
 
 /** How far the last setup is, or how it ended. */
 class SetupState(
@@ -75,21 +89,27 @@ class SetupState(
  * Takes what a linked phone sends to set up this TV, and restores it once everything is there. Not bound to a page, nor to
  * the connection once the phone has sent everything. Listens from the start.
  *
+ * @param signIn null, or what went wrong. [WRONG_PASSWORD] asks the phone for another one.
  * @param folder its own, for the backup until it is restored
  * @param patience how long the phone may send nothing
  * @param settle how long its last messages may take from the server to here after it has left
  * @param sayAgain how often the phone hears that the TV is still at it
+ * @param waiting how long it waits for another password
  */
 class SetupReceiver(
     private val server: LinkServer,
     private val restore: SetupRestore,
+    private val extensions: ExtensionSetup,
+    private val signIn: suspend (LinkSync) -> String?,
     private val folder: File,
     private val freeBytes: () -> Long = { folder.usableSpace },
     private val patience: Duration = 60.seconds,
     private val settle: Duration = 1.seconds,
     private val sayAgain: Duration = 15.seconds,
+    private val waiting: Duration = 9.minutes,
 ) {
-    private class Transfer(val phoneId: String, val offer: SetupOffer, val out: OutputStream) {
+    /** @param sync apart from the [offer], because it holds a password */
+    private class Transfer(val phoneId: String, val offer: SetupOffer, val sync: LinkSync?, val out: OutputStream) {
         var received = 0L
         val pieces = MutableStateFlow(0)
         var watch: Job? = null
@@ -105,6 +125,10 @@ class SetupReceiver(
     private val file get() = File(folder, "received.zip")
     private var transfer: Transfer? = null
     private var isRestoring = false
+
+    /** While the phone is asked for another password. Null in it: the user skips that. */
+    @Volatile
+    private var password: CompletableDeferred<String?>? = null
 
     private val _state = MutableStateFlow<SetupState?>(null)
 
@@ -157,22 +181,28 @@ class SetupReceiver(
             is SetupStart -> start(from.phoneId, message.offer)
             is SetupData -> transfer?.takeIf { it.phoneId == from.phoneId }?.let { save(it, message.bytes) }
             is SetupEnd -> transfer?.takeIf { it.phoneId == from.phoneId }?.let { finish(it) }
+            is SetupPassword -> _state.value?.let {
+                if (it.phoneId == from.phoneId && it.id == message.id) password?.complete(message.password)
+            }
+
             else -> Unit
         }
     }
 
-    private suspend fun start(phoneId: String, offer: SetupOffer) {
+    private suspend fun start(phoneId: String, sent: SetupOffer) {
         val isBusy = isRestoring || transfer?.let { it.phoneId != phoneId } == true
         if (isBusy) return server.send(SetupRefused(LinkRefusal.Busy), phoneId)
         // It starts over
         drop()
-        _state.value = SetupState(phoneId, offer.id, stepsOf(offer), offer.extensions)
+        extensions.forget()
+        val offer = sent.copy(extensions = sent.extensions.usable(), sync = null)
+        _state.value = SetupState(phoneId, offer.id, stepsOf(offer, sent.sync), offer.extensions)
         when {
             offer.backupBytes !in 0..MAX_BACKUP_BYTES -> return fail(TOO_MUCH)
             // It is there twice while it is checked
             offer.backupBytes * 2 + MIN_FREE_BYTES > freeSpace() -> return fail(NO_SPACE)
         }
-        val started = Transfer(phoneId, offer, file.outputStream())
+        val started = Transfer(phoneId, offer, sent.sync, file.outputStream())
         transfer = started
         _fromPhone.value = true
         started.watch = scope.launch { watch(started) }
@@ -184,11 +214,16 @@ class SetupReceiver(
         return freeBytes()
     }
 
-    private fun stepsOf(offer: SetupOffer) = buildList {
+    private fun List<LinkExtension>.usable() = filter { it.packageName.isNotBlank() && it.packageName.length <= MAX_PACKAGE_NAME }
+        .distinctBy { it.packageName }
+        .take(MAX_EXTENSIONS)
+        .map { it.copy(name = it.name.take(MAX_NAME)) }
+
+    private fun stepsOf(offer: SetupOffer, sync: LinkSync?) = buildList {
         if (offer.backupKeys.isNotEmpty() || offer.backupBytes != 0L) add(SetupKind.Backup)
         if (offer.continueWatching.isNotEmpty()) add(SetupKind.Continue)
         if (offer.repos.isNotEmpty() || offer.extensions.isNotEmpty()) add(SetupKind.Extensions)
-        if (offer.sync != null) add(SetupKind.Sync)
+        if (sync != null) add(SetupKind.Sync)
     }.map { SetupStep(it, SetupStatus.Waiting) }
 
     private suspend fun save(transfer: Transfer, piece: ByteArray) {
@@ -219,7 +254,7 @@ class SetupReceiver(
         isRestoring = true
         scope.launch(Dispatchers.IO) {
             try {
-                restore(transfer.offer)
+                restore(transfer.offer, transfer.sync)
             } finally {
                 folder.deleteRecursively()
                 withContext(oneByOne) {
@@ -256,7 +291,7 @@ class SetupReceiver(
 
     // region Restoring
 
-    private suspend fun restore(offer: SetupOffer) {
+    private suspend fun restore(offer: SetupOffer, sync: LinkSync?) {
         step(SetupKind.Backup) {
             val failed = restore.backup(file, offer.backupKeys)
             it.copy(
@@ -268,17 +303,75 @@ class SetupReceiver(
             restore.continueWatching(offer.continueWatching)
             it.copy(status = SetupStatus.Done)
         }
-        step(SetupKind.Extensions) {
-            val failed = restore.repos(offer.repos)
-            _state.update { state -> state?.with(failedRepos = failed) }
-            it.copy(
-                status = when {
-                    offer.extensions.isNotEmpty() -> SetupStatus.Waiting
-                    failed.isNotEmpty() -> SetupStatus.Failed
-                    else -> SetupStatus.Done
-                },
-                detail = if (failed.isEmpty()) null else "Couldn't add ${failed.size} of ${offer.repos.size} repos",
-            )
+        // The rest can wait for the user, and the backup must not lie around for that long
+        folder.deleteRecursively()
+        coroutineScope {
+            val isAsked = CompletableDeferred<Unit>()
+            launch {
+                try {
+                    if (sync != null) step(SetupKind.Sync) { signInStep(it, sync, isAsked) }
+                } finally {
+                    isAsked.complete(Unit)
+                }
+            }
+            step(SetupKind.Extensions) { extensionStep(it, offer, isAsked) }
+        }
+    }
+
+    /** @param isAsked complete when it waits for the user */
+    private suspend fun signInStep(step: SetupStep, sent: LinkSync, isAsked: CompletableDeferred<Unit>): SetupStep {
+        var sync = sent
+        for (attempt in 1..MAX_SIGN_INS) {
+            val problem = signIn(sync) ?: return step.copy(status = SetupStatus.Done)
+            if (problem != WRONG_PASSWORD || attempt == MAX_SIGN_INS) return step.copy(status = SetupStatus.Failed, detail = problem)
+            val next = CompletableDeferred<String?>()
+            password = next
+            show(step.copy(status = SetupStatus.NeedsYou, detail = problem))
+            isAsked.complete(Unit)
+            val typed = try {
+                withTimeoutOrNull(waiting) { next.await() }
+            } finally {
+                password = null
+            }
+            sync = sync.copy(password = typed ?: return step.copy(detail = SKIPPED))
+            show(step.copy(status = SetupStatus.Running))
+        }
+        return step
+    }
+
+    /** @param isSignedIn as far as that goes without the user. An install page ends the connection to the phone. */
+    private suspend fun extensionStep(step: SetupStep, offer: SetupOffer, isSignedIn: CompletableDeferred<Unit>): SetupStep = coroutineScope {
+        val failedRepos = restore.repos(offer.repos)
+        _state.update { state -> state?.with(failedRepos = failedRepos) }
+        val following = launch {
+            extensions.asks.collect { show(step.copy(status = if (it) SetupStatus.NeedsYou else SetupStatus.Running)) }
+        }
+        if (offer.extensions.isNotEmpty()) extensions.setUp(offer.extensions, beforePrompts = { isSignedIn.await() })
+        following.cancelAndJoin()
+
+        val rows = extensions.rows.value
+        val failed = rows.count { it.status == InstallStatus.Failed || it.status == InstallStatus.Missing }
+        val skipped = rows.count { it.status == InstallStatus.Skipped }
+        step.copy(
+            status = when {
+                failedRepos.isNotEmpty() || failed > 0 -> SetupStatus.Failed
+                skipped > 0 -> SetupStatus.Waiting
+                else -> SetupStatus.Done
+            },
+            detail = listOfNotNull(
+                "Couldn't add ${failedRepos.size} of ${offer.repos.size} repos".takeIf { failedRepos.isNotEmpty() },
+                "Couldn't install $failed of ${rows.size} extensions".takeIf { failed > 0 },
+                "Skipped $skipped of ${rows.size} extensions".takeIf { skipped > 0 },
+            ).joinToString(". ").ifEmpty { null },
+        )
+    }
+
+    /** The user doesn't want to do what this step waits for. */
+    fun skip(kind: SetupKind) {
+        when (kind) {
+            SetupKind.Extensions -> extensions.skip()
+            SetupKind.Sync -> password?.complete(null)
+            SetupKind.Backup, SetupKind.Continue -> Unit
         }
     }
 

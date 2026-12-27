@@ -20,6 +20,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import kotlin.random.Random
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "SetupSender"
@@ -52,11 +53,16 @@ class SendState(val tv: LinkedTv, val phase: SendPhase) {
     val isUnderWay get() = phase !is SendPhase.Over && phase !is SendPhase.Failed
 }
 
+/** The TV waits for another password. */
+internal val List<SetupStep>.needPassword get() = any { it.kind == SetupKind.Sync && it.status == SetupStatus.NeedsYou }
+
 /**
  * Sends what is on this phone to a TV. Lives longer than the page that starts it, so it goes on when that is closed.
  *
  * @param folder its own, for the backup while it is sent
  * @param patience how long the TV may say nothing
+ * @param patienceWithUser the same while it waits for its user. Android's own pages, which install an extension, stop the
+ * link for as long as they are open.
  */
 class SetupSender(
     private val link: TvLink,
@@ -64,11 +70,16 @@ class SetupSender(
     private val folder: File,
     private val scope: CoroutineScope,
     private val patience: Duration = 60.seconds,
+    private val patienceWithUser: Duration = 10.minutes,
 ) {
     private val _state = MutableStateFlow<SendState?>(null)
 
     /** Null if nothing was sent, or the user has seen how it ended. */
     val state: StateFlow<SendState?> = _state.asStateFlow()
+
+    /** The [SetupOffer.id] of the last one. */
+    @Volatile
+    private var lastId = 0L
 
     // The app may have been killed while it sent something
     private var job: Job = scope.launch { folder.deleteRecursively() }
@@ -104,6 +115,18 @@ class SetupSender(
         }
     }
 
+    /** Another try to sign in, for a TV that asks for it. False if it couldn't be sent. */
+    suspend fun sendPassword(password: String): Boolean {
+        val asked = _state.value ?: return false
+        val steps = (asked.phase as? SendPhase.Working)?.steps?.takeIf { it.needPassword } ?: return false
+        val connection = connectionTo(asked.tv) ?: return false
+        if (!link.send(SetupPassword(password, lastId), connection)) return false
+        // Until the TV answers. If it never got it, it asks again.
+        val trying = steps.map { if (it.kind == SetupKind.Sync) SetupStep(it.kind, SetupStatus.Running) else it }
+        _state.compareAndSet(asked, SendState(asked.tv, SendPhase.Working(trying)))
+        return true
+    }
+
     /** The user knows how it ended. */
     @Synchronized
     fun forget() {
@@ -113,6 +136,7 @@ class SetupSender(
     private suspend fun send(tv: LinkedTv, parts: Set<SetupPart>, password: () -> String): SendPhase = coroutineScope {
         val connection = connectionTo(tv) ?: return@coroutineScope SendPhase.Failed(NOT_SENT)
         val id = Random.nextLong()
+        lastId = id
         // Null: the connection has ended
         val answers = Channel<LinkMessage?>(Channel.UNLIMITED)
         launch(start = CoroutineStart.UNDISPATCHED) {
@@ -183,11 +207,14 @@ class SetupSender(
     /** The TV says how far it is, also if nothing changes, and when the phone comes back after a lost connection. */
     private suspend fun waitForTheTv(tv: LinkedTv, answers: Channel<LinkMessage?>): SendPhase {
         _state.value = SendState(tv, SendPhase.Working(emptyList()))
+        var steps = emptyList<SetupStep>()
         while (true) {
+            val patience = if (steps.any { it.status == SetupStatus.NeedsYou }) patienceWithUser else patience
             val progress = withTimeoutOrNull(patience) { answers.receiveAsFlow().filterIsInstance<SetupProgress>().first() }
                 ?: return SendPhase.Failed(if (connectionTo(tv) == null) SENT_BUT_GONE else SILENT)
             if (progress.isOver) return SendPhase.Over(progress.steps)
-            _state.value = SendState(tv, SendPhase.Working(progress.steps))
+            steps = progress.steps
+            _state.value = SendState(tv, SendPhase.Working(steps))
         }
     }
 

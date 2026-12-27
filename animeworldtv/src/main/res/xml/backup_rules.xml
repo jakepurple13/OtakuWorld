@@ -3,9 +3,12 @@
 <full-backup-content>
     <!-- AI models: far over the 25 MB limit, which would stop the backup of the whole app -->
     <exclude domain="file" path="models/" />
-    <!-- The encrypted settings and the linked phones. Their keys never leave this TV, so a copy couldn't be opened. -->
+    <!-- The encrypted settings, the linked phones and the sync project. Their keys never leave this TV, so a copy couldn't be opened. -->
     <exclude domain="file" path="datastore/encrypted_datastore_key.json" />
     <exclude domain="sharedpref" path="keyset_datastore_prefs.xml" />
     <exclude domain="file" path="datastore/link.json" />
     <exclude domain="sharedpref" path="link_keyset.xml" />
+    <exclude domain="file" path="datastore/credentials_json.json" />
+    <exclude domain="sharedpref" path="keyset_prefs.xml" />
+    <exclude domain="sharedpref" path="supabase_credentials.xml" />
 </full-backup-content>

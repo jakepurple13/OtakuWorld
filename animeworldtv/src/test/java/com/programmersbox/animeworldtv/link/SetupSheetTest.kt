@@ -33,6 +33,7 @@ import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.PhoneContents
 import com.programmersbox.anime.shared.link.SetupContents
 import com.programmersbox.anime.shared.link.SetupEnd
+import com.programmersbox.anime.shared.link.SetupPassword
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupOffer
 import com.programmersbox.anime.shared.link.SetupPart
@@ -252,6 +253,39 @@ class SetupSheetTest {
         compose.onNodeWithText("Try again").performScrollTo().performClick()
         waitFor("12 favorites")
         assertNull(sender.state.value)
+    }
+
+    @Test
+    fun a_wrong_password_can_be_typed_again() {
+        show()
+        openSheet()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("wrong")
+        send().performScrollTo().performClick()
+        val offer = offer()
+        fun say(status: SetupStatus, detail: String? = null, isOver: Boolean = false) = runBlocking {
+            server.send(SetupProgress(listOf(SetupStep(SetupKind.Sync, status, detail)), isOver, offer.second.id), offer.first)
+        }
+        say(SetupStatus.Waiting)
+        runBlocking { withTimeout(30.seconds) { while (received.receive().message !is SetupEnd) Unit } }
+        say(SetupStatus.NeedsYou, "Wrong email or password")
+        waitFor("Wrong email or password")
+        val again = compose.onNodeWithText("Sign in")
+        again.performScrollTo().assertIsNotEnabled()
+        compose.onNode(hasSetTextAction()).performScrollTo().performTextInput("hidden-password")
+        val field = compose.onNode(hasSetTextAction()).fetchSemanticsNode().config
+        assertEquals("•".repeat(15), field.getOrNull(SemanticsProperties.EditableText)?.text)
+        again.performScrollTo().performClick()
+        val answer = runBlocking { withTimeout(30.seconds) { received.receive() }.message }
+        assertEquals(SetupPassword("hidden-password", offer.second.id), answer)
+
+        // Wrong too
+        compose.runUntil { !isThere("Password of your sync account") }
+        say(SetupStatus.NeedsYou, "Wrong email or password")
+        waitFor("Password of your sync account")
+        assertEquals("", compose.onNode(hasSetTextAction()).fetchSemanticsNode().config.getOrNull(SemanticsProperties.EditableText)?.text)
+        say(SetupStatus.Done, isOver = true)
+        compose.runUntil { sender.state.value?.isUnderWay == false }
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
     }
 
     @Test

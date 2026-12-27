@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.setup
 
+import android.util.Log
 import com.programmersbox.anime.shared.link.ContinueRow
 import com.programmersbox.anime.shared.link.INCOGNITO_KEY
 import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
@@ -45,6 +46,8 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.time.Duration.Companion.seconds
+
+private const val TAG = "SetupRestore"
 
 /** The parts of a backup that a phone may restore here, with their names for the user. */
 private val PARTS = mapOf(
@@ -128,7 +131,7 @@ class SetupRestore(
                     if (name in keys && seen.add(name)) {
                         part.start()
                         out.putNextEntry(ZipEntry(name))
-                        if (canRead { copyNewRows(name, part, out) }) checked += name
+                        if (canRead(name) { copyNewRows(name, part, out) }) checked += name
                     }
                     if (!part.skipRest()) return
                 }
@@ -174,13 +177,14 @@ class SetupRestore(
     }
 
     /** Whatever goes wrong, also with too little memory, is only about this part. */
-    private inline fun canRead(read: () -> Unit): Boolean = try {
+    private inline fun canRead(key: String, read: () -> Unit): Boolean = try {
         read()
         true
     } catch (e: CancellationException) {
         throw e
-    } catch (_: Throwable) {
+    } catch (e: Throwable) {
         // The message would show what is in it
+        Log.w(TAG, "$key can't be read: ${e::class.simpleName}")
         false
     }
 

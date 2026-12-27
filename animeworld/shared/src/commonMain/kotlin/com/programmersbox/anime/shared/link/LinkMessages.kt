@@ -84,6 +84,17 @@ class SetupData(@Serializable(with = Base64Bytes::class) val bytes: ByteArray) :
 @SerialName("SetupEnd")
 data object SetupEnd : LinkMessage
 
+/** Another try at the password of [LinkSync], while the step for it is [SetupStatus.NeedsYou]. */
+@Serializable
+@SerialName("SetupPassword")
+data class SetupPassword(
+    val password: String,
+    /** The [SetupOffer.id]. */
+    val id: Long = 0,
+) : LinkMessage {
+    override fun toString() = "SetupPassword(…)"
+}
+
 // endregion
 
 // region TV to phone

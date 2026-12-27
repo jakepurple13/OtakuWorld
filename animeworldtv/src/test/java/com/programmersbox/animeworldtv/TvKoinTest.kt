@@ -13,6 +13,8 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
+import com.programmersbox.animeworldtv.setup.PullFirstEngine
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
@@ -25,6 +27,8 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.sharedcomponents.Navigator
+import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
+import com.programmersbox.supabaseintegration.sync.SyncEngine
 import com.programmersbox.telemetry.android.androidTelemetryModule
 import com.programmersbox.uiviews.di.androidViewModels
 import com.programmersbox.uiviews.di.appModules
@@ -40,6 +44,7 @@ import org.junit.Test
 import org.koin.compose.navigation3.EntryProviderInstaller
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.annotation.KoinInternalApi
+import org.koin.core.definition.indexKey
 import org.koin.core.module.Module
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
@@ -60,6 +65,7 @@ class TvKoinTest {
                 androidViewModels,
                 kmpInterop,
                 androidTelemetryModule(printToConsole = false),
+                tvSyncModule,
             )
         }.verify(
             extraTypes = listOf(
@@ -140,6 +146,18 @@ class TvKoinTest {
         assertSame(actions, koin.get<Navigator>())
         assertEquals(listOf<NavKey>(TvHome), actions.backStack.toList())
         assertEquals(TvDestination.entries.first().key, actions.backStack.single())
+    }
+
+    // The phone's would offer the password to the store of the device, print titles, and send before they read
+    @OptIn(KoinInternalApi::class)
+    @Test
+    fun the_tv_syncs_in_its_own_way() {
+        // Included in the order of KmpOtakuApp
+        val app = module { includes(module { includes(tvAppModule) }, kmpModule, module { includes(tvNavGraph(), tvSyncModule) }) }
+        val koin = koinApplication(createEagerInstances = false) { modules(app) }.koin
+        assertSame(NoCredentialSignIn, koin.get<CredentialSignIn>())
+        val key = indexKey(SyncEngine::class, null, koin.scopeRegistry.rootScope.scopeQualifier)
+        assertEquals(PullFirstEngine::class, koin.instanceRegistry.instances.getValue(key).beanDefinition.primaryType)
     }
 
     private fun isPhoneOnly(key: String) = "VideoViewerRoute" in key || "anime.shared.cast." in key
