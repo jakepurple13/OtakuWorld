@@ -364,8 +364,8 @@ internal fun ExtensionsContent(
             // Unobserved, or every focus move would run this screen again
             last = Snapshot.withoutReadObservation { memory.lastKey },
             start = shown.firstOrNull { it is ExtensionRow.Installed || it is ExtensionRow.Available }?.key ?: REPOS,
-            // Pressing it makes it go, and a second OK mustn't do something to the first extension
-            instead = { gone, next -> if (gone == UPDATE_ALL) REPOS else next },
+            // Pressing it makes it go. A second OK does nothing on the chosen chip.
+            instead = { gone, next -> if (gone == UPDATE_ALL) tab.key else next },
         ),
     )
 }

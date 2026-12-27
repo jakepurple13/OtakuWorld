@@ -521,8 +521,15 @@ class ExtensionsScreenTest {
 
         update(listOf(a.copy(installing = DownloadAndInstallStatus.Installing), b))
         compose.onNodeWithText("Update all", substring = true).assertDoesNotExist()
-        // Not on an extension, where a second OK would do something to it
-        assertFocused("Repos")
+        // Not on an extension, where a second OK would do something to it, and not where that opens a page
+        assertFocused("Installed")
+        ok()
+        assertEquals(listOf("install A, B"), calls)
+        // It stays there, whatever happens to the rows
+        update(listOf(a.copy(installing = DownloadAndInstallStatus.Installing), b.copy(installing = WaitingToInstall)))
+        assertFocused("Installed")
+        update(listOf(b))
+        assertFocused("Installed")
     }
 
     @Test

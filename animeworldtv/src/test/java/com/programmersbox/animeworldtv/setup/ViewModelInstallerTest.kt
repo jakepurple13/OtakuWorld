@@ -46,12 +46,16 @@ import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.timeout
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -84,6 +88,7 @@ import kotlin.time.Duration.Companion.seconds
 import java.net.Proxy as NetworkProxy
 
 /** With the real view model. Only the downloads and the repo are made up. */
+@OptIn(FlowPreview::class)
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
 class ViewModelInstallerTest {
@@ -161,6 +166,7 @@ class ViewModelInstallerTest {
         installedVersion = versions::get,
         canInstall = { true },
         isInFront = { isInFront() },
+        sayAgain = 100.milliseconds,
     )
 
     @Before
@@ -352,6 +358,75 @@ class ViewModelInstallerTest {
         isAllowed.complete(false)
         assertEquals(DownloadAndInstallStatus.Cancelled, second.await().last())
         assertEquals(1, downloads.requested.size)
+    }
+
+    // It can be installed and still throw while it loads. The Extensions page offers to install it then.
+    @Test
+    fun one_that_is_installed_already_can_be_installed_again() = test {
+        installer.refresh()
+        versions["package.a"] = "1"
+        val page = ExtensionInstalls(installer)
+        withContext(Dispatchers.Main) { page.start(listOf(remote("a"))) }
+        withTimeout(10.seconds) { requested(1) }
+        val refused = DownloadAndInstallStatus.Error(InstallErrorReason.UNKNOWN, "another signature")
+        downloads.queue.update { it + ("1" to WorkInfo.State.RUNNING) }
+        downloads.downloadList.update { it + download("1", refused, url = remote("a").downloadLink) }
+        page.states.first { it[remote("a").downloadLink] == refused }
+    }
+
+    @Test
+    fun what_somebody_else_installed_meanwhile_is_left_out() = test {
+        repo.complete(listOf(remote("a"), remote("b"), remote("c")))
+        installer.refresh()
+        val page = ExtensionInstalls(installer)
+        withContext(Dispatchers.Main) { page.start(listOf(remote("a"), remote("b"))) }
+        requested(1)
+        val setup = ExtensionSetup(installer)
+        val running = detached.launch { setup.setUp(listOf(LinkExtension("package.a", "a"), LinkExtension("package.c", "c"))) }
+        setup.rows.first { rows -> rows.any { it.status == InstallStatus.Installing } }
+        // Not by this app
+        versions["package.b"] = "1"
+        versions["package.c"] = "1"
+        succeed("a", "1")
+        page.states.first { it.isEmpty() }
+        running.join()
+        assertEquals(List(2) { InstallStatus.Installed }, setup.rows.value.map { it.status })
+        assertEquals(1, downloads.requested.size)
+    }
+
+    // The callers give up on an install that says nothing for a while. A video or the install of somebody else can take longer.
+    @Test
+    fun waiting_for_its_turn_and_for_the_front_is_not_silence() = test {
+        installer.refresh()
+        val patience = 1.seconds
+        val first = detached.launch { installer.install(remote("a")).collect {} }
+        requested(1)
+        isInFront = {
+            // The clock of the main thread stands still here
+            withContext(Dispatchers.Default) { delay(patience * 1.5) }
+            true
+        }
+        val second = detached.async { runCatching { installer.install(remote("b")).timeout(patience).toList() } }
+        delay(patience * 1.5)
+        succeed("a", "1")
+        first.join()
+        ends("1")
+        val answer = launch {
+            requested(2)
+            succeed("b", "2")
+        }
+        assertEquals(DownloadAndInstallStatus.Installed, second.await().getOrThrow().last())
+        answer.join()
+    }
+
+    // As before, one that has begun and says nothing isn't waited for
+    @Test
+    fun silence_after_the_start_is_not_covered_up() = test {
+        installer.refresh()
+        val silent = detached.async { runCatching { installer.install(remote("a")).timeout(1.seconds).toList() } }
+        requested(1)
+        downloads.queue.update { it + ("1" to WorkInfo.State.RUNNING) }
+        assertTrue(silent.await().exceptionOrNull() is TimeoutCancellationException)
     }
 
     // The same version isn't an update

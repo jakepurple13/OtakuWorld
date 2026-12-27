@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -61,10 +62,12 @@ class ExtensionInstalls(private val installer: ExtensionInstaller, private val w
 
     private fun installAll(remotes: List<KmpRemoteSources>, turn: Mutex, mayAsk: suspend () -> Boolean) {
         if (remotes.isEmpty()) return
+        // Now, because one that somebody else installs before its turn is left out
+        val installs = remotes.map { it to installer.install(it) }
         scope.launch {
             turn.withLock {
                 // If nobody has answered one, nobody will answer the next
-                val asked = remotes.takeWhile { mayAsk() && install(it) }
+                val asked = installs.takeWhile { (remote, install) -> mayAsk() && install(remote, install) }
                 remotes.drop(asked.size).forEach { show(it, DownloadAndInstallStatus.Cancelled) }
             }
         }
@@ -72,9 +75,9 @@ class ExtensionInstalls(private val installer: ExtensionInstaller, private val w
 
     /** False if nothing happened for too long. */
     @OptIn(FlowPreview::class)
-    private suspend fun install(remote: KmpRemoteSources): Boolean {
+    private suspend fun install(remote: KmpRemoteSources, install: Flow<DownloadAndInstallStatus>): Boolean {
         try {
-            installer.install(remote).timeout(waiting).collect { show(remote, it) }
+            install.timeout(waiting).collect { show(remote, it) }
         } catch (_: TimeoutCancellationException) {
             return false
         } catch (e: CancellationException) {
