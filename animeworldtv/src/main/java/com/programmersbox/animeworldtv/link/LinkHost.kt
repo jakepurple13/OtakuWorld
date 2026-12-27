@@ -17,20 +17,26 @@ import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.programmersbox.anime.shared.cast.ipv4
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "LinkHost"
 private const val SERVICE_TYPE = "_animeworld._tcp"
 
 /** The longest name that DNS allows. */
 private const val MAX_SERVICE_NAME = 63
+
+/** After the server has ended by itself. */
+private val START_AGAIN = 1.seconds
 
 /** Tells the local network that a TV is open. Closing the result ends that. */
 fun interface LinkAnnouncer {
@@ -86,6 +92,8 @@ class LinkHost(
 
     init {
         scope.launch { for (check in checks) check() }
+        // The server can also end by itself
+        scope.launch { server.openPort.collect { if (it == null) checkAgain() } }
     }
 
     fun follow(lifecycle: Lifecycle) {
@@ -117,19 +125,30 @@ class LinkHost(
         checks.trySend(Unit)
     }
 
-    private fun check() {
+    private suspend fun check() {
         try {
             val now = if (isAllowed()) networks?.address() else null
-            // The server can also have ended by itself
-            if (now == _address.value && (now == null || server.port != null)) return
+            val hasEnded = _address.value != null && server.port == null
+            if (now == _address.value && !hasEnded) return
             announcement?.close()
             announcement = null
             _address.value = null
             server.stop()
+            if (hasEnded) {
+                // Whatever ended it may need a moment to pass
+                delay(START_AGAIN)
+                return checkAgain()
+            }
             if (now == null) return
             server.start(now)
-            announcement = announcer.announce(tvName, server.tvId!!, now, server.port!!)
+            val tvId = server.tvId
+            val port = server.port
+            if (tvId != null && port != null) announcement = announcer.announce(tvName, tvId, now, port)
             _address.value = now
+            // It can have ended again already, too soon for openPort to tell
+            if (server.port == null) checkAgain()
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             // The next change of the network, or coming back to the app, tries again
             Log.w(TAG, "Phones can't connect", e)

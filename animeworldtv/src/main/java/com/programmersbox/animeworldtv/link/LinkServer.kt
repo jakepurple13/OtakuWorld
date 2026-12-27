@@ -111,6 +111,11 @@ class LinkServer(
     /** Null while stopped. */
     val port: Int? get() = run?.port
 
+    private val _openPort = MutableStateFlow<Int?>(null)
+
+    /** As [port]. It also turns null when the server ends by itself. */
+    val openPort: StateFlow<Int?> = _openPort.asStateFlow()
+
     /** The ID that phones know this TV by. Null while stopped. */
     val tvId: String? get() = run?.tvId
 
@@ -153,6 +158,7 @@ class LinkServer(
             Run(address, (socket.localAddress as InetSocketAddress).port, tvId, socket, scope)
         }
         run = started
+        _openPort.value = started.port
         started.scope.launch {
             try {
                 acceptAll(started)
@@ -176,6 +182,7 @@ class LinkServer(
             invite = null
             connections.clear()
             _connected.value = emptySet()
+            _openPort.value = null
         }
         stopped.socket.close()
         stopped.scope.cancel()

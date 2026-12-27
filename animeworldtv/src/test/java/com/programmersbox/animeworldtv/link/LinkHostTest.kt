@@ -17,6 +17,7 @@ import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.yield
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -147,9 +148,17 @@ class LinkHostTest {
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
         networkChanged("127.0.0.1")
         until("127.0.0.1")
+        val before = announced.single()
+        // Nothing else tells the host
         server.stop()
-        networkChanged("127.0.0.1")
-        runBlocking { withTimeout(30.seconds) { while (server.port == null || announced.singleOrNull()?.third != server.port) yield() } }
+        runBlocking(Dispatchers.Default) {
+            withTimeout(30.seconds) {
+                val port = server.openPort.first { it != null }
+                while (announced.singleOrNull()?.third != port) yield()
+            }
+        }
+        until("127.0.0.1")
+        assertFalse(before in announced)
     }
 
     // The permission's dialog only pauses the app

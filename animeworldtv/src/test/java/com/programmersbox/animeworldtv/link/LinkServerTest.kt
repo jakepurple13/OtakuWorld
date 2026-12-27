@@ -427,9 +427,11 @@ class LinkServerTest {
         // What the system does when it takes the socket away
         fun Any.field(name: String): Any = javaClass.getDeclaredField(name).apply { isAccessible = true }.get(this)!!
         (server.field("run").field("socket") as ServerSocket).close()
-        while (server.port != null) yield()
+        server.openPort.first { it == null }
+        assertNull(server.port)
         assertEquals(emptyList<LinkMessage>(), phone.channel.incoming.toList())
         startServer()
+        assertEquals(server.port, server.openPort.value)
         assertNotNull(login("pixel", phone.welcome.token!!))
     }
 
