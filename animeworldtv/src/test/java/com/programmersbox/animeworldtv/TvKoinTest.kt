@@ -13,6 +13,7 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
 import com.programmersbox.kmpuiviews.BuildType
@@ -118,6 +119,14 @@ class TvKoinTest {
         val screens = entryProvider<Any> { installers.forEach { it() } }
         // Throws for a key it doesn't know
         TvDestination.entries.forEach { assertNotNull(screens(it.key)) }
+    }
+
+    @OptIn(KoinExperimentalAPI::class)
+    @Test
+    fun the_daily_overview_hides_the_menu() {
+        val installers = koinApplication { modules(tvNavGraph()) }.koin.getAll<EntryProviderInstaller>()
+        val screens = entryProvider<Any> { installers.forEach { it() } }
+        assertEquals(FullScreenMetadata, screens(Screen.DailyOverview()).metadata)
     }
 
     @Test

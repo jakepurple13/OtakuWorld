@@ -37,6 +37,7 @@ import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.updates.OverviewScreen
 import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
 import com.programmersbox.animeworldtv.updates.UpdatesScreen
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
@@ -44,10 +45,12 @@ import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.BookmarkDao
 import com.programmersbox.favoritesdatabase.BookmarkedChapter
+import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.FavoriteFtsHit
 import com.programmersbox.favoritesdatabase.HeatMapDao
+import com.programmersbox.favoritesdatabase.HeatMapItem
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListMoodRow
@@ -67,11 +70,17 @@ import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
+import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
+import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
+import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewViewModel
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
@@ -107,6 +116,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
+import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
 import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
@@ -173,6 +183,13 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     }
     val work = TestWork()
 
+    /** How many episodes were started on the day before. */
+    var startedYesterday = 0
+    val episodesWatched = mutableListOf<ChapterWatched>()
+
+    /** Writes the summary of the day before. Without one that is up to the template. */
+    var summaryEngine: SummaryEngine? = null
+
     private val startEpisode = StartEpisode()
 
     /** How many view models of the History tab ended with their page. */
@@ -216,6 +233,12 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         )
     }
 
+    /** Marks an episode of [title] as watched. */
+    fun finished(title: String, episode: Int, at: Long, source: Source = hoshi) {
+        val url = "${source.baseUrl}/$title"
+        episodesWatched += ChapterWatched("$url/$episode", "Part $episode", url, createdAt = at)
+    }
+
     /** Puts part 3 of [title] in Continue watching, with 14 minutes left. */
     fun started(title: String, source: Source = hoshi) = continuing.update {
         val url = "${source.baseUrl}/$title"
@@ -242,6 +265,11 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             "deleteListMoods" -> listMoods.update { rows -> rows.filterNot { it.listUuid == args[0] } }
             "searchFavorites" -> favorites.filterNotNull().map { rows -> rows.mapNotNull { it.hit(args[0] as String) } }
             "getIncognitoSourceSync" -> null
+            "getAllIncognitoSourcesSync" -> emptyList<Any>()
+            "getChaptersWatchedBetween" -> episodesWatched.filter { it.createdAt in args[0] as Long..<args[1] as Long }
+            "getAllChaptersSync" -> episodesWatched.filter { it.favoriteUrl == args[0] }
+            "getFavoritesByUrls" -> favorites.value.orEmpty().filter { it.url in args[0] as List<*> }
+            "getNotificationsCreatedBetween" -> updates.value.filter { it.createdAt in args[0] as Long..<args[1] as Long }
             "insertFavorite" -> favorites.update { it.orEmpty() + args[0] as DbModel }
             "getAllNotificationsFlow" -> updates.filter { !updatesAreLate }
             "getAllNotificationCount" -> updates.map { it.size }
@@ -257,12 +285,17 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         when (method) {
             "getRecentlyViewed" -> history.filter { !historyIsLate }
             "getContinueWatching" -> continuing
+            "getRecentByUrl" -> history.value.find { it.url == args[0] }
             "deleteRecent" -> history.update { rows -> rows.filterNot { it.url == (args[0] as RecentModel).url } }
             "deleteContinueWatching" -> continuing.update { rows -> rows.filterNot { it.itemUrl == args[0] } }
             "deleteAllRecentHistory" -> history.value.size.also { history.value = emptyList() }
             "deleteAllContinueWatching" -> continuing.value = emptyList()
             else -> error(method)
         }
+    }
+
+    private val heatMapDao = proxy<HeatMapDao> { method, args ->
+        if (method == "getHeatMapByDate") HeatMapItem(args[0] as LocalDate, startedYesterday) else error(method)
     }
 
     private val bookmarkDao = proxy<BookmarkDao> { method, args ->
@@ -315,6 +348,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         entry<Screen.FavoriteScreen> { LibraryScreen() }
         entry<Screen.NotificationScreen> { UpdatesScreen() }
         entry<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
+        entry<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
         entry<Screen.CustomListScreen.CustomListItem> { key -> ListScreen(key.uuid, koinViewModel { parametersOf(key) }) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) { key ->
             val source = listOf(hoshi, kitsune).first { it.serviceName == key.source }
@@ -382,6 +416,15 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                     reportStore = reportStore,
                     summaryCache = UpdateSummaryCache(),
                     genericInfo = get<GenericAnimeTv>(),
+                )
+            }
+            viewModel {
+                val template = TemplateEngine()
+                DailyOverviewViewModel(
+                    factsBuilder = DailyFactsBuilder(itemDao, heatMapDao, historyDao, reportStore, get<GenericAnimeTv>()),
+                    resolver = EngineResolver(listOfNotNull(template, summaryEngine)),
+                    settings = DailyOverviewSettings(DataStoreHandling()),
+                    template = template,
                 )
             }
             viewModel { UpdateCheckErrorsViewModel(reportStore, work, unused(), sources, noAi) }

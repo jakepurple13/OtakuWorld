@@ -21,6 +21,7 @@ import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.updates.OverviewScreen
 import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
 import com.programmersbox.animeworldtv.updates.UpdatesScreen
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -44,6 +45,7 @@ fun tvNavGraph(): Module = module {
     navigation<Screen.CustomListScreen.CustomListItem> { ListScreen(it.uuid, koinViewModel { parametersOf(it) }) }
     navigation<Screen.NotificationScreen> { UpdatesScreen() }
     navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
+    navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })

@@ -8,6 +8,7 @@ import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -54,7 +55,11 @@ class UpdatesScreenTest {
     private fun control(text: String) = library.control(text)
     private fun assertFocused(text: String) = library.assertFocused(text)
     private fun ok() = compose.press(Key.DirectionCenter)
-    private fun top(text: String) = compose.onNodeWithText(text).getBoundsInRoot().top
+
+    // Not the button, which has the same text as the heading of a day
+    private fun top(text: String) =
+        compose.onNode(hasText(text) and !(hasText("Yesterday") and hasClickAction())).getBoundsInRoot().top
+
     private fun assertInOrder(vararg texts: String) = assertEquals(texts.toList(), texts.sortedBy { top(it) })
     private fun undoRow(title: String) = compose.onNode(hasText(UNDO) and hasText(title))
 

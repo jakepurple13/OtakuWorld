@@ -40,6 +40,7 @@ import com.programmersbox.animeworldtv.library.Removals
 import com.programmersbox.animeworldtv.library.RemovableRow
 import com.programmersbox.animeworldtv.library.rememberRemovals
 import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.animeworldtv.shell.goToDailyOverview
 import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.shell.goToUpdateErrors
 import com.programmersbox.animeworldtv.titles.AddToListPanel
@@ -94,6 +95,7 @@ import kotlin.time.Duration.Companion.seconds
 // Focus keys. A row's begins with a prefix, so it can't be one of these.
 private const val CHECK = "check"
 private const val ERRORS = "errors"
+private const val YESTERDAY = "yesterday"
 private const val REMOVE_ALL = "removeAll"
 private const val BROWSE = "browse"
 
@@ -239,7 +241,8 @@ fun UpdatesScreen(
     val showsBrowse = saved?.hasFavorites == false && rows.isEmpty()
     val keys = remember(days, errors != null, showsBrowse) {
         buildList {
-            // First, so that focus goes to Check now when this one disappears
+            add(YESTERDAY)
+            // Before Check now, so that focus goes there when this one disappears
             if (errors != null) add(ERRORS)
             add(CHECK)
             if (days.isNotEmpty()) add(REMOVE_ALL)
@@ -269,6 +272,8 @@ fun UpdatesScreen(
                     if (errors != null) {
                         TvButton(errors, navActions::goToUpdateErrors, Modifier.focusMemory(memory, ERRORS))
                     }
+                    // Before the button that comes and goes with the rows, so that it stays in place
+                    TvButton("Yesterday", navActions::goToDailyOverview, Modifier.focusMemory(memory, YESTERDAY))
                     if (days.isNotEmpty()) {
                         TvButton("Remove all", { askingToRemoveAll = true }, Modifier.focusMemory(memory, REMOVE_ALL))
                     }
@@ -363,7 +368,7 @@ private fun Rows(
     remember(days) {
         Snapshot.withoutReadObservation {
             // With focus on a button above, the list would stay at the row that was its first and hide the new ones
-            if (memory.lastKey in setOf(null, CHECK, ERRORS, REMOVE_ALL)) listState.requestScrollToItem(0)
+            if (memory.lastKey in setOf(null, CHECK, ERRORS, YESTERDAY, REMOVE_ALL)) listState.requestScrollToItem(0)
         }
     }
     LazyColumn(

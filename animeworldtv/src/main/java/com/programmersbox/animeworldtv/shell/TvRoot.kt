@@ -100,6 +100,9 @@ fun Navigation3Actions.goToDetails(title: KmpItemModel, from: String) = openOnce
 /** Opens the errors of the last check on top, as [goToDetails] does. */
 fun Navigation3Actions.goToUpdateErrors() = openOnce { navigate(Screen.UpdateCheckErrors) }
 
+/** Opens the overview of the day before on top, as [goToDetails] does. Always the same key, so it is found again. */
+fun Navigation3Actions.goToDailyOverview() = openOnce { navigate(Screen.DailyOverview()) }
+
 private fun Navigation3Actions.openOnce(open: () -> Unit) {
     open()
     val key = backStack.last()
