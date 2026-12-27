@@ -55,6 +55,9 @@ private val GOODBYE = 1.seconds
 private val HEAD_START = 2.seconds
 private val SEARCH_AGAIN = 8.seconds
 
+/** So many entries of one TV are tried without a pause. Anybody can announce more of them. */
+private const val ENTRIES_AT_ONCE = 4
+
 sealed interface LinkStatus {
     /** Not connected, and nothing to say about it: in the background, without a linked TV, or no TV is open. */
     data object Off : LinkStatus
@@ -244,6 +247,7 @@ class TvLink(
             var tries = 0
             // The entries of one TV that didn't lead to it, with what they answered
             val failed = mutableMapOf<OpenTv, LinkRefusal?>()
+            suspend fun pause() = delay(retryAfter[tries++.coerceAtMost(retryAfter.lastIndex)])
             while (true) {
                 val at = next ?: nextTv(linked).also { failed.clear() }
                 next = null
@@ -253,8 +257,15 @@ class TvLink(
                 if (answer is Answer.Welcomed) tries = 0 else {
                     failed[at] = (answer as? Answer.Refused)?.why
                     // Beside the TV there can be an old entry of it, or one of somebody else
-                    next = found.value.findLast { it.deviceId == tv.deviceId && it !in failed }
-                    if (next != null) continue
+                    // The first one, so that new ones can't keep it from having its turn
+                    next = found.value.find { it.deviceId == tv.deviceId && it !in failed }
+                    if (next != null) {
+                        if (failed.size % ENTRIES_AT_ONCE == 0) {
+                            show(LinkStatus.Lost(tv), linked)
+                            pause()
+                        }
+                        continue
+                    }
                     if (null !in failed.values) refusal = failed[at]
                 }
                 if (refusal != null) {
@@ -264,7 +275,7 @@ class TvLink(
                 } else show(LinkStatus.Lost(tv), linked)
                 // The TV may have a new address
                 searches.update { it + 1 }
-                if (refusal == null) delay(retryAfter[tries++.coerceAtMost(retryAfter.lastIndex)])
+                if (refusal == null) pause()
             }
         } finally {
             found.value = emptyList()

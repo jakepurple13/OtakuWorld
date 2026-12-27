@@ -46,10 +46,14 @@ private object FakeKeyStore {
     val keys = HashMap<String, SecretKey>()
     var isBroken = false
 
+    /** Android 9 to 11 don't tell errors from keys that aren't there. This many questions get such an answer. */
+    var wrongAnswers = 0
+    var canGenerate = true
+
     class Store : KeyStoreSpi() {
         override fun engineGetKey(alias: String, password: CharArray?): Key? {
             if (isBroken) throw UnrecoverableKeyException("Try again later")
-            return keys[alias]
+            return if (wrongAnswers > 0) null.also { wrongAnswers-- } else keys[alias]
         }
 
         // As in Android: errors look like a key that isn't there
@@ -83,7 +87,7 @@ private object FakeKeyStore {
         override fun engineInit(random: SecureRandom?) = Unit
         override fun engineInit(size: Int, random: SecureRandom?) = Unit
         override fun engineGenerateKey(): SecretKey {
-            if (isBroken) throw ProviderException("Try again later")
+            if (isBroken || !canGenerate) throw ProviderException("Try again later")
             return KeyGenerator.getInstance("AES").apply { init(256) }.generateKey().also { keys[alias] = it }
         }
     }
@@ -109,6 +113,8 @@ class LinkStoreTest {
     fun setUp() {
         FakeKeyStore.keys.clear()
         FakeKeyStore.isBroken = false
+        FakeKeyStore.canGenerate = true
+        FakeKeyStore.wrongAnswers = 0
         Security.removeProvider("AndroidKeyStore")
         Security.addProvider(FakeKeyStore.TestProvider())
     }
@@ -156,6 +162,27 @@ class LinkStoreTest {
         assertFails { tvs.tvs.first() }
         FakeKeyStore.isBroken = false
         assertEquals(listOf(livingRoom), tvs.tvs.first())
+    }
+
+    @Test
+    fun an_error_that_looks_like_a_missing_key_deletes_nothing() = runBlocking {
+        restart().add(livingRoom)
+        val key = FakeKeyStore.keys.toMap()
+        // Whether new keys can be made or not
+        for (canGenerate in listOf(false, true)) {
+            val tvs = restart()
+            FakeKeyStore.canGenerate = canGenerate
+            FakeKeyStore.wrongAnswers = Int.MAX_VALUE
+            assertFails { tvs.tvs.first() }
+            FakeKeyStore.wrongAnswers = 0
+            FakeKeyStore.canGenerate = true
+            assertEquals(listOf(livingRoom), tvs.tvs.first())
+        }
+        // It works again right after the first question
+        val tvs = restart()
+        FakeKeyStore.wrongAnswers = 1
+        assertEquals(listOf(livingRoom), tvs.tvs.first())
+        assertEquals(key, FakeKeyStore.keys.toMap())
     }
 
     // Tink would then save the key as it is

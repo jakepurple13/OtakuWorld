@@ -194,7 +194,12 @@ internal class Lookups(private val newResolver: () -> Resolver) {
         if (open.size >= MAX_LOOKUPS) return null
         val lookup = Lookup(free.removeLastOrNull() ?: newResolver())
         open[name] = lookup
-        lookup.stop = lookup.resolver.resolve(service) { end(name, lookup, it) }
+        try {
+            lookup.stop = lookup.resolver.resolve(service) { end(name, lookup, it) }
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Can't look up a TV", e)
+            end(name, lookup, null)
+        }
         return lookup
     }
 

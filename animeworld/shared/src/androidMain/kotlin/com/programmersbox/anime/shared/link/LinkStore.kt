@@ -14,6 +14,7 @@ import com.google.crypto.tink.RegistryConfiguration
 import com.google.crypto.tink.aead.AeadConfig
 import com.google.crypto.tink.aead.PredefinedAeadParameters
 import com.google.crypto.tink.integration.android.AndroidKeysetManager
+import com.google.crypto.tink.integration.android.AndroidKeystore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ private const val KEYSET_FILE = "link_keyset"
 
 private const val KEYSET = "keyset"
 private const val MASTER_KEY = "link_master_key"
+private const val TEST_KEY = "link_test_key"
 
 /**
  * The encrypted file with the secrets of the link. It is apart from the encrypted settings, because it stays on this
@@ -61,6 +63,15 @@ class LinkStore(
         return DataStoreFactory.create(AeadSerializer(aead, PreferencesFileSerializer, FILE.encodeToByteArray()), scope = scope) { file }
     }
 
-    /** Throws if the key store can't say. Its containsAlias would say no then. */
-    private fun isMasterKeyMissing() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(MASTER_KEY, null) == null
+    /** Throws if the key store can't say. */
+    private fun isMasterKeyMissing(): Boolean {
+        // Newer versions of Android throw after an error. Its containsAlias would say no.
+        fun isMissing(alias: String) = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }.getKey(alias, null) == null
+        if (!isMissing(MASTER_KEY)) return false
+        // Up to Android 11 an error looks the same, so the answer only counts if the key store works
+        AndroidKeystore.generateNewAes256GcmKey(TEST_KEY)
+        check(!isMissing(TEST_KEY)) { "The key store doesn't work" }
+        AndroidKeystore.deleteKey(TEST_KEY)
+        return isMissing(MASTER_KEY)
+    }
 }

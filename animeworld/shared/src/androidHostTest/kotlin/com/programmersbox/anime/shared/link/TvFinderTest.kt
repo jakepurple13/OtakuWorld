@@ -192,6 +192,21 @@ class TvFinderTest {
         assertTrue(tries.zipWithNext().all { (one, next) -> next - one >= 1000 }, "$tries")
     }
 
+    @Test
+    fun a_lookup_that_throws_has_failed() = runTest(UnconfinedTestDispatcher()) {
+        var isBroken = true
+        val lookups = Lookups {
+            Resolver { service, answered ->
+                require(!isBroken)
+                answered(service)
+                null
+            }
+        }
+        assertNull(lookups.lookUp(service("a")))
+        isBroken = false
+        assertEquals("a", lookups.lookUp(service("a"))?.serviceName)
+    }
+
     // Anybody can announce any number of TVs
     @Test
     fun there_is_a_limit() = runTest(UnconfinedTestDispatcher()) {

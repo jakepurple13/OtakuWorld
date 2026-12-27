@@ -46,6 +46,7 @@ import kotlin.test.assertIs
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -61,8 +62,8 @@ class TvLinkTest {
     private val sockets = CopyOnWriteArrayList<ServerSocket>()
 
     // Nothing is found on 127.0.0.1 in the app
-    private fun link(patience: Duration = 10.seconds) =
-        TvLink(tvs, finder, scope, "Pixel 9", patience, retryAfter = listOf(1.milliseconds, 20.milliseconds), localAddress = { it })
+    private fun link(patience: Duration = 10.seconds, retryAfter: List<Duration> = listOf(1.milliseconds, 20.milliseconds)) =
+        TvLink(tvs, finder, scope, "Pixel 9", patience, retryAfter, localAddress = { it })
 
     private val link by lazy { link() }
 
@@ -481,6 +482,28 @@ class TvLinkTest {
             until<LinkStatus.Off>()
         }
         assertEquals(3, tv.attempts.value)
+    }
+
+    @Test
+    fun many_entries_are_not_tried_all_at_once() = test {
+        val tv = TestTv().start()
+        val fake = TestTv().start()
+        fake.refusal = LinkRefusal.NotPaired
+        tvs.add(tv.linked)
+        val fakes = List(12) { OpenTv(tv.id, "Fake $it", "127.0.0.1", fake.open.port) }
+        finder.tvs.value = fakes.take(6) + tv.open + fakes.drop(6)
+
+        val patient = link(retryAfter = listOf(1.hours))
+        patient.setForeground(true)
+        patient.status.first { it is LinkStatus.Lost || it is LinkStatus.Refused || it is LinkStatus.Connected }
+        assertEquals(4, fake.attempts.value)
+        assertIs<LinkStatus.Lost>(patient.status.value)
+        patient.setForeground(false)
+        until<LinkStatus.Off>(patient)
+
+        // The real one has its turn after some waits
+        link.setForeground(true)
+        until<LinkStatus.Connected>()
     }
 
     @Test
