@@ -1,0 +1,142 @@
+package com.programmersbox.animeworldtv.data
+
+import android.app.Application
+import com.programmersbox.animeworldtv.downloads.TestDrives
+import com.programmersbox.animeworldtv.player.TestPreferences
+import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.CustomListItem
+import com.programmersbox.favoritesdatabase.DbModel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import java.io.File
+import java.time.LocalDate
+import java.util.zip.ZipFile
+
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34])
+class BackupPlacesTest {
+
+    private val test by lazy { TestBackups() }
+    private val drives get() = test.drives
+    private val places get() = test.places
+
+    @Before
+    fun setUp() {
+        otakuDataStore = TestPreferences()
+    }
+
+    @After
+    fun tearDown() = test.close()
+
+    private fun place(id: String) = places.drives().first { it.drive.id == id }
+    private fun save(place: BackupPlace = place(""), keys: Set<String> = BackupParts.keys) = runBlocking { places.save(place, keys) }
+    private fun problem(result: Result<SavedBackup>) = (result.exceptionOrNull() as BackupException).message
+    private fun backups() = runBlocking { places.backups() }
+
+    @Test
+    fun backup_to_a_place() = runBlocking {
+        val phone = BackupPlace.Phone("pixel", "Pixel 9")
+        test.phones.value = listOf(phone)
+        assertEquals(listOf("This TV", "SanDisk USB drive", "Pixel 9"), places.places.first { it.isNotEmpty() }.map { it.name })
+
+        test.tv.items.insertFavorite(DbModel("Title", "", "show", "", "source"))
+        val saved = save().getOrThrow()
+        assertEquals("animeworld-tv-2026-12-26.zip", saved.name)
+        assertEquals(setOf(saved.name), test.names())
+        assertEquals(BackupParts.keys, test.entries(saved.file!!))
+        assertEquals(File(test.folder(), saved.name).length(), saved.sizeBytes)
+
+        // Never over one that is there
+        assertEquals("animeworld-tv-2026-12-26 (2).zip", save().getOrThrow().name)
+        test.today = LocalDate.of(2027, 1, 2)
+        assertEquals("animeworld-tv-2027-01-02.zip", save(place(TestDrives.USB), setOf("lists.json")).getOrThrow().name)
+        assertEquals(setOf("lists.json"), test.entries(File(test.folder(drives.usb), "animeworld-tv-2027-01-02.zip")))
+
+        assertEquals("animeworld-tv-2027-01-02.zip", save(phone).getOrThrow().name)
+        assertEquals(listOf("animeworld-tv-2027-01-02.zip" to BackupParts.keys), test.sent)
+        assertEquals(3, backups().size)
+        // Nothing is left of what was made on the way
+        assertEquals(emptyList<String>(), File(test.cache, "places").list().orEmpty().toList())
+    }
+
+    @Test
+    fun the_newest_comes_first() {
+        listOf("b.zip" to 3L, "a.ZIP" to 1L, "c.zip" to 2L).forEach { (name, time) ->
+            val drive = if (name == "c.zip") drives.usb else drives.own
+            test.write(name, "lists.json" to "[]", drive = drive).setLastModified(time * 1_000_000)
+        }
+        // Lists that were exported, and a backup that was never finished
+        File(test.folder(), "Rainy days.json").writeText("[]")
+        File(test.folder(), "d.zip.part").writeText("x")
+        assertEquals(listOf("b.zip", "c.zip", "a.ZIP"), backups().map { it.name })
+        assertEquals(listOf("This TV", "SanDisk USB drive", "This TV"), backups().map { it.place.name })
+        // The downloads don't know them
+        assertEquals(emptyList<Any>(), runBlocking { test.files.observe().first() })
+    }
+
+    @Test
+    fun an_unfinished_backup_is_no_backup() {
+        val usb = place(TestDrives.USB)
+        // Full
+        drives.setSpace(drives.usb, freeBytes = 4096)
+        assertEquals("There isn't enough space on SanDisk USB drive", problem(save(usb)))
+        assertEquals(emptySet<String>(), test.names(drives.usb))
+        drives.setSpace(drives.usb, freeBytes = 6_800_000_000)
+
+        // What was left when the TV was switched off
+        File(test.folder(drives.usb).apply { mkdirs() }, "old.zip.part").writeText("half")
+        assertEquals(emptyList<SavedBackup>(), backups())
+        save(usb).getOrThrow()
+        assertEquals(setOf("animeworld-tv-2026-12-26.zip"), test.names(drives.usb))
+
+        // Nothing can be written there
+        test.folder().writeText("not a folder")
+        assertEquals("Couldn't write to This TV", problem(save()))
+        test.folder().delete()
+
+        // Pulled out while the backup was made
+        test.whileSaving = { drives.pullOutUsb() }
+        assertEquals("SanDisk USB drive isn't connected", problem(save(usb)))
+        assertEquals(emptyList<SavedBackup>(), backups())
+    }
+
+    @Test
+    fun a_part_that_cannot_be_read_is_not_left_out_in_silence() {
+        test.whileSaving = { error("a broken table") }
+        assertEquals("“Searches” couldn't be read, so nothing was saved", problem(save()))
+        assertEquals(emptySet<String>(), test.names())
+    }
+
+    @Test
+    fun the_phone_says_no() {
+        test.phoneProblem = "The phone didn't save it"
+        assertEquals("The phone didn't save it", problem(save(BackupPlace.Phone("pixel", "Pixel 9"))))
+    }
+
+    @Test
+    fun a_backup_holds_no_secrets_and_nothing_of_this_tv() = runBlocking {
+        val settings = DataStoreHandling()
+        settings.tvDownloadDrive.set("ABCD-1234")
+        settings.hasGoneThroughOnboarding.set(true)
+        settings.dailyOverviewCache.set("What was watched")
+        settings.historySave.set(70)
+        test.tv.settings.addTrustedMihonExtension("trusted")
+        test.tv.lists.createList(CustomListItem("list", "Private", useBiometric = true))
+        val saved = save().getOrThrow()
+        assertTrue("encrypted_backupsettings.json" !in BackupParts)
+        val text = ZipFile(saved.file!!).use { zip ->
+            zip.getInputStream(zip.getEntry(TV_SETTINGS_KEY)).readBytes().decodeToString()
+        }
+        assertTrue(text, "70" in text)
+        listOf("ABCD-1234", "nboarding", "What was watched", "trusted").forEach { assertTrue(it, it !in text) }
+    }
+}

@@ -28,6 +28,11 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.TvConnectivity
+import com.programmersbox.animeworldtv.data.BackupException
+import com.programmersbox.animeworldtv.data.BackupPlaces
+import com.programmersbox.animeworldtv.data.BackupWork
+import com.programmersbox.animeworldtv.data.TvSettingsBackup
+import com.programmersbox.animeworldtv.data.TvStorage
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadDrive
@@ -107,6 +112,8 @@ import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
+import com.programmersbox.sharedtools.backupProcessor
+import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.credentials.AndroidCredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
@@ -123,6 +130,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -177,7 +185,7 @@ val tvAppModule = module {
     single { PlayFromPhone(get(), get(), get()) }
     single { PhonePlayback(get(), get(), get(), get()) }
     single {
-        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get()) { customCatalogs() }
+        SetupRestore(get(), get(), get(), get(), get(), get(), get(), get(), get(), get<AuthManager>()::isLoggedIn) { customCatalogs() }
     }
     single<ExtensionInstaller> {
         val packages = get<Context>().packageManager
@@ -211,6 +219,27 @@ val tvAppModule = module {
     single { TvAppearance(get()) }
     single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get()) }
     singleOf(::Backup)
+    backupProcessor("tvSettings", ::TvSettingsBackup)
+    single {
+        BackupPlaces(
+            files = get(),
+            backup = get(),
+            work = File(get<Context>().cacheDir, "backups"),
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+            phones = flowOf(emptyList()),
+            sendToPhone = { _, _, _ -> throw BackupException("The phone isn't connected") },
+        )
+    }
+    single {
+        BackupWork(
+            places = get(),
+            restore = get(),
+            work = File(get<Context>().cacheDir, "restore"),
+            withoutSending = get<SyncSignIn>()::withoutSending,
+            onRestored = get<AccountWork>()::syncChanges,
+        )
+    }
+    single { TvStorage(get(), get<Context>().cacheDir) }
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
 

@@ -131,6 +131,9 @@ class EpisodeFiles(
         }
     }
 
+    /** [drives] now, and when one comes or goes. */
+    fun observeDrives(): Flow<List<DownloadDrive>> = merge(refreshes, driveChanges()).conflate().map { drives() }.flowOn(Dispatchers.IO)
+
     /** Newest first. */
     fun observe(): Flow<List<SavedEpisode>> = observeAll().map { it.saved }.distinctUntilChanged()
 

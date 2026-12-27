@@ -27,6 +27,11 @@ import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.AccountWorkState
 import com.programmersbox.animeworldtv.account.TvConnectivity
+import com.programmersbox.animeworldtv.data.BackupParts
+import com.programmersbox.animeworldtv.data.BackupPlaces
+import com.programmersbox.animeworldtv.data.BackupWork
+import com.programmersbox.animeworldtv.data.BackupWorkState
+import com.programmersbox.animeworldtv.data.TvStorage
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
@@ -63,6 +68,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountIn
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.sharedcomponents.Navigator
+import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.supabaseintegration.credentials.CredentialManager
 import com.programmersbox.supabaseintegration.credentials.CredentialSignIn
 import com.programmersbox.supabaseintegration.repository.ActivityRepository
@@ -167,6 +173,7 @@ class TvKoinTest {
                 Function1::class,
                 Function2::class,
                 Function3::class,
+                Function4::class,
                 HttpClientEngine::class,
                 LlmRuntime::class,
                 OkHttpClient::class,
@@ -299,6 +306,17 @@ class TvKoinTest {
         // The player counts the time with them
         assertNotNull(koin.get<ActivityRepository>())
         assertNotNull(koin.get<ActivityDao>())
+    }
+
+    @Test
+    fun the_data_pages_find_what_they_need() {
+        val koin = realKoin()
+        assertEquals(BackupWorkState(), koin.get<BackupWork>().state.value)
+        assertNotNull(koin.get<BackupPlaces>())
+        assertNotNull(koin.get<TvStorage>())
+        // Each part has something that writes and reads it
+        val parts = koin.getAll<BackupProcessor>().map { it.fileName }
+        assertEquals(emptySet<String>(), BackupParts.keys - parts.toSet())
     }
 
     /** Everything that shows what was watched, as the app makes it. */

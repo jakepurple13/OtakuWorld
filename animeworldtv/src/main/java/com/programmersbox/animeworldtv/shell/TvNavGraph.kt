@@ -20,6 +20,14 @@ import com.programmersbox.animeworldtv.account.SyncAdvancedScreen
 import com.programmersbox.animeworldtv.account.SyncTablesKey
 import com.programmersbox.animeworldtv.account.SyncTablesScreen
 import com.programmersbox.animeworldtv.browse.BrowseScreen
+import com.programmersbox.animeworldtv.data.BackupKey
+import com.programmersbox.animeworldtv.data.BackupScreen
+import com.programmersbox.animeworldtv.data.RestoreContentsKey
+import com.programmersbox.animeworldtv.data.RestoreContentsScreen
+import com.programmersbox.animeworldtv.data.RestoreKey
+import com.programmersbox.animeworldtv.data.RestoreScreen
+import com.programmersbox.animeworldtv.data.StorageKey
+import com.programmersbox.animeworldtv.data.StorageScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.downloads.DownloadsScreen
 import com.programmersbox.animeworldtv.downloads.TvDownloads
@@ -114,6 +122,10 @@ fun tvNavGraph(): Module = module {
     navigation<SyncTablesKey> { SyncTablesScreen(koinViewModel(), koinInject<AccountWork>()::syncChanges) }
     navigation<SyncAdvancedKey> { SyncAdvancedScreen() }
     navigation<StatisticsKey> { StatisticsScreen() }
+    navigation<BackupKey> { BackupScreen() }
+    navigation<RestoreKey> { RestoreScreen() }
+    navigation<RestoreContentsKey> { RestoreContentsScreen(it.path) }
+    navigation<StorageKey> { StorageScreen() }
     navigation<WelcomeKey>(metadata = FullScreenMetadata) {
         val pages = koinInject<SetupPages>()
         val navActions = LocalNavActions.current
