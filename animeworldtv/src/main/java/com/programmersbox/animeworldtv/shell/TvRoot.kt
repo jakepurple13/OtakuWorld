@@ -116,6 +116,9 @@ fun Navigation3Actions.goToUpdateErrors() = openOnce { navigate(Screen.UpdateChe
 /** Opens the overview of the day before on top, as [goToDetails] does. Always the same key, so it is found again. */
 fun Navigation3Actions.goToDailyOverview() = openOnce { navigate(Screen.DailyOverview()) }
 
+/** Opens Extensions on top, as [goToDetails] does. */
+fun Navigation3Actions.goToExtensions() = openOnce { extensionList() }
+
 private fun Navigation3Actions.openOnce(open: () -> Unit) {
     open()
     val key = backStack.last()

@@ -33,6 +33,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.shell.goToDetails
+import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitlePanel
@@ -210,7 +211,7 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
                 val query = viewModel.searchText.text.trim().toString()
                 if (query.isNotEmpty() && query != session.lastQuery) session.search(query)
             },
-            getExtensions = navActions::extensionList,
+            getExtensions = navActions::goToExtensions,
         )
     }
     val onVoice = rememberVoiceSearch(

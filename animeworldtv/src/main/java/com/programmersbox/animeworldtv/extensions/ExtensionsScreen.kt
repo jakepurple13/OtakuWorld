@@ -23,7 +23,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.HourglassEmpty
-import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
@@ -46,7 +45,6 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
-import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.isFinished
 import com.programmersbox.animeworldtv.ui.FocusFallback
@@ -70,7 +68,6 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.displayLan
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.statusText
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.updateRemotes
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -80,7 +77,6 @@ import org.koin.compose.viewmodel.koinViewModel
 
 // Keys of what is above the extensions. Theirs have a prefix, so they can't be one of these.
 private const val ADD_LINK = "add-link"
-private const val LINKED_PHONES = "linked-phones"
 private const val CONTINUE_SETUP = "continue-setup"
 private const val NEXT = "next"
 private const val UPDATE_ALL = "update-all"
@@ -98,7 +94,6 @@ class ExtensionsActions(
     val addRepo: suspend (String) -> String?,
     val canInstallApks: () -> Boolean,
     val openInstallPage: () -> Boolean,
-    val openLinkedPhones: () -> Unit,
 )
 
 /**
@@ -110,8 +105,7 @@ class ExtensionsActions(
 fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel(), onNext: (() -> Unit)? = null) {
     val settings = koinInject<NewSettingsHandling>()
     val context = LocalContext.current
-    val navActions = LocalNavActions.current
-    val actions = remember(viewModel, settings, context, navActions) {
+    val actions = remember(viewModel, settings, context) {
         ExtensionsActions(
             install = {
                 // Asked here too, because the rows follow a moment later and a second OK can come before them
@@ -132,7 +126,6 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel(), onNext
             },
             canInstallApks = context.packageManager::canRequestPackageInstalls,
             openInstallPage = context::openInstallPage,
-            openLinkedPhones = { navActions.navigate(LinkedPhonesKey) },
         )
     }
     val rows by remember(viewModel) {
@@ -266,16 +259,7 @@ internal fun ExtensionsContent(
                             modifier = Modifier.focusMemory(memory, CONTINUE_SETUP),
                         )
                     }
-                    if (onNext == null) {
-                        TvButton(
-                            text = "Linked phones",
-                            icon = Icons.Default.Smartphone,
-                            onClick = actions.openLinkedPhones,
-                            modifier = Modifier.focusMemory(memory, LINKED_PHONES),
-                        )
-                    } else {
-                        TvButton("Next", onNext, Modifier.focusMemory(memory, NEXT), primary = true)
-                    }
+                    if (onNext != null) TvButton("Next", onNext, Modifier.focusMemory(memory, NEXT), primary = true)
                 }
             }
             LazyColumn(
@@ -359,7 +343,7 @@ internal fun ExtensionsContent(
         RepoLinkPanel(addingLink, actions.addRepo, onDismiss = { addingLink = false })
     }
 
-    val header = listOfNotNull(CONTINUE_SETUP.takeIf { onContinueSetup != null }, if (onNext == null) LINKED_PHONES else NEXT)
+    val header = listOfNotNull(CONTINUE_SETUP.takeIf { onContinueSetup != null }, NEXT.takeIf { onNext != null })
     val keys = remember(rows, hasUpdateAll, header) {
         buildList {
             addAll(header)

@@ -60,6 +60,7 @@ import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LinkedPhones
+import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.readInvite
 import com.programmersbox.animeworldtv.player.TestPlayer
@@ -674,12 +675,38 @@ class TvRootTest {
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
-        compose.onNodeWithText("Add a repo link").assertExists()
-        waitFor(isFocused() and hasText("Hoshi"))
+        waitFor(isFocused() and hasText("Account and sync"))
+        waitFor(isFocused() and hasText("No linked phones"))
+        assertEquals(TvDestination.Settings.key, actions.backStack.last())
 
         compose.pressBack()
         waitFor(isFocused() and hasText("Hoshi 0"))
         assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun settings_opens_extensions_and_linked_phones() {
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        showHome("Account and sync")
+        compose.press(Key.DirectionRight)
+        waitFor(isFocused() and hasText("Linked phones"))
+        ok()
+        waitForFocus("Link a phone")
+        assertEquals(listOf(TvHome, Screen.Settings, LinkedPhonesKey), actions.backStack.toList())
+        compose.pressBack()
+        waitForFocus("Linked phones")
+
+        compose.pressBack()
+        waitForFocus("Account and sync")
+        compose.press(Key.DirectionDown)
+        waitForFocus("2 installed")
+        compose.press(Key.DirectionRight)
+        waitForFocus("Install, update, remove")
+        ok()
+        waitForFocus("Hoshi")
+        assertEquals(listOf(TvHome, Screen.Settings, Screen.ExtensionListScreen), actions.backStack.toList())
+        compose.pressBack()
+        waitForFocus("Install, update, remove")
     }
 
     @Test
@@ -1026,7 +1053,7 @@ class TvRootTest {
         chooseIcon("Find in other sources")
         waitFor(isFocused() and hasText("a"))
 
-        compose.runOnIdle { actions.goToMenuPage(TvDestination.Extensions.key) }
+        compose.runOnIdle { actions.goToMenuPage(TvDestination.Settings.key) }
         compose.runOnIdle { actions.goToDetails(item, OpenedFrom.RECENT) }
         // The page moved up as it was
         waitFor(isFocused() and hasContentDescription("Find in other sources"))
@@ -1039,7 +1066,7 @@ class TvRootTest {
         assertEquals(second, actions.backStack.last())
         compose.pressBack()
         compose.waitForIdle()
-        assertEquals(TvDestination.Extensions.key, actions.backStack.last())
+        assertEquals(TvDestination.Settings.key, actions.backStack.last())
         // From a page of the menu it goes home
         compose.pressBack()
         waitFor(isFocused() and hasText("Hoshi 0"))
@@ -1082,15 +1109,15 @@ class TvRootTest {
         compose.runOnIdle { actions.details(found, OpenedFrom.SEARCH) }
         waitFor(isFocused() and hasText("Play episode 1"))
         val details = actions.backStack.last()
-        compose.runOnIdle { actions.goToMenuPage(TvDestination.Extensions.key) }
+        compose.runOnIdle { actions.goToMenuPage(TvDestination.Settings.key) }
         compose.runOnIdle { actions.goToDetails(found, OpenedFrom.SEARCH) }
         waitFor(isFocused() and hasText("Play episode 1"))
-        assertEquals(listOf(TvDestination.Extensions.key, details), actions.backStack.takeLast(2))
+        assertEquals(listOf(TvDestination.Settings.key, details), actions.backStack.takeLast(2))
         assertEveryPageIsThereOnce()
 
         compose.pressBack()
         compose.waitForIdle()
-        assertEquals(TvDestination.Extensions.key, actions.backStack.last())
+        assertEquals(TvDestination.Settings.key, actions.backStack.last())
 
         // The part it was in before still works
         compose.runOnIdle { actions.goToMenuPage(TvDestination.Browse.key) }
@@ -1258,6 +1285,22 @@ class TvRootTest {
         currentSource.tryEmit(null)
 
         show("Get extensions")
+    }
+
+    @Test
+    fun get_extensions_is_never_there_twice() {
+        sources.setSources(emptyList())
+        currentSource.tryEmit(null)
+        actions.homeScreenNavigate(TvDestination.Settings.key)
+        actions.extensionList()
+        show("Get extensions")
+
+        ok()
+        waitForFocus("Add a repo link")
+        assertEquals(listOf(TvHome, Screen.Settings, Screen.RecentScreen, Screen.ExtensionListScreen), actions.backStack.toList())
+
+        compose.pressBack()
+        waitForFocus("Get extensions")
     }
 
     /** Presses OK twice on "Update all", the second time before the rows show that anything started. */
@@ -1715,7 +1758,7 @@ class TvRootTest {
     @Test
     fun a_setup_never_covers_what_is_typed() {
         server.start("127.0.0.1")
-        actions.homeScreenNavigate(TvDestination.Extensions.key)
+        actions.homeScreenNavigate(Screen.ExtensionListScreen)
         showHome("Hoshi")
         pair()
         compose.press(Key.DirectionUp)
@@ -1753,7 +1796,7 @@ class TvRootTest {
     @Test
     fun continue_setup_goes_once_everything_is_there() {
         server.start("127.0.0.1")
-        actions.homeScreenNavigate(TvDestination.Extensions.key)
+        actions.homeScreenNavigate(Screen.ExtensionListScreen)
         showHome("Hoshi")
         pair()
         sendSetup("a")

@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
@@ -333,7 +334,7 @@ private fun LoadingButtons(buttons: List<LoadingButton>) {
 }
 
 @Composable
-internal fun ProgressRing() {
+internal fun ProgressRing(diameter: Dp = 54.dp, width: Dp = 5.dp) {
     val color = MaterialTheme.colorScheme.tertiary
     val turn = rememberInfiniteTransition(label = "ring").animateFloat(
         initialValue = 0f,
@@ -343,11 +344,11 @@ internal fun ProgressRing() {
     )
     Canvas(
         Modifier
-            .size(54.dp)
+            .size(diameter)
             .progressSemantics()
             .graphicsLayer { rotationZ = turn.value }
     ) {
-        val stroke = Stroke(5.dp.toPx())
+        val stroke = Stroke(width.toPx())
         val topLeft = Offset(stroke.width / 2, stroke.width / 2)
         val arc = Size(size.width - stroke.width, size.height - stroke.width)
         drawArc(Color.White.copy(alpha = .19f), 0f, 360f, useCenter = false, topLeft, arc, style = stroke)

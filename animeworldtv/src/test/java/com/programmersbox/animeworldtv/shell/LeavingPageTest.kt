@@ -46,32 +46,32 @@ class LeavingPageTest {
         compose.waitForIdle()
     }
 
-    private fun chooseLoadingExtensions() {
-        shell.covers["extensions"] = 0
+    private fun chooseLoadingSettings() {
+        shell.covers["settings"] = 0
         compose.press(Key.DirectionDown, times = 6)
         pressOkAndStopHalfway(leaving = "home")
-        assertExtensionsIconFocused()
+        assertSettingsIconFocused()
     }
 
-    private fun assertExtensionsIconFocused() = shell.menuItem(TvDestination.Extensions).assertIsFocused()
+    private fun assertSettingsIconFocused() = shell.menuItem(TvDestination.Settings).assertIsFocused()
 
     private fun assertFocusStaysOnTheIconUntilThePageLoads() {
         advance()
-        assertExtensionsIconFocused()
+        assertSettingsIconFocused()
         finish()
         compose.onNodeWithTag("home").assertDoesNotExist()
-        assertExtensionsIconFocused()
+        assertSettingsIconFocused()
 
-        shell.covers["extensions"] = 3
+        shell.covers["settings"] = 3
         compose.waitForIdle()
-        shell.assertFocused("extensions 0")
+        shell.assertFocused("settings 0")
     }
 
     @Test
     fun a_second_ok_in_the_menu_does_not_focus_the_leaving_page() {
         shell.show()
         compose.press(Key.DirectionLeft)
-        chooseLoadingExtensions()
+        chooseLoadingSettings()
 
         compose.press(Key.DirectionCenter)
 
@@ -82,7 +82,7 @@ class LeavingPageTest {
     fun right_does_not_focus_the_leaving_page() {
         shell.show()
         compose.press(Key.DirectionLeft)
-        chooseLoadingExtensions()
+        chooseLoadingSettings()
 
         compose.press(Key.DirectionRight)
 
@@ -97,7 +97,7 @@ class LeavingPageTest {
         shell.covers["home"] = 3
         compose.waitForIdle()
 
-        chooseLoadingExtensions()
+        chooseLoadingSettings()
 
         assertFocusStaysOnTheIconUntilThePageLoads()
     }
@@ -157,7 +157,7 @@ class LeavingPageTest {
         compose.pressBack()
         shell.covers["home"] = 3
         compose.waitForIdle()
-        chooseLoadingExtensions()
+        chooseLoadingSettings()
 
         compose.pressBack()
         finish()

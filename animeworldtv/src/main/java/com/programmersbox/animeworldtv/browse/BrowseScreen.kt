@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToDetails
+import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
@@ -145,7 +146,7 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             // Opened above this page, so that Back returns here
             search = { navActions.goToMenuPage(TvDestination.Search.key) { navActions.globalSearch() } },
             reset = { viewModel.feed.reset() },
-            getExtensions = navActions::extensionList,
+            getExtensions = navActions::goToExtensions,
         )
     }
     val source = viewModel.currentSource

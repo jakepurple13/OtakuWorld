@@ -78,7 +78,6 @@ class ExtensionsScreenTest {
             }
         },
         canInstallApks = { canInstallApks },
-        openLinkedPhones = { calls += "linked phones" },
         openInstallPage = {
             calls += "install page"
             hasInstallPage
@@ -116,24 +115,11 @@ class ExtensionsScreenTest {
     }
 
     @Test
-    fun linked_phones_is_above_the_list() {
-        show(catalogs = arrayOf(aniyomi(1)))
-        assertFocused("Item 0")
-        compose.press(Key.DirectionUp, times = 2)
-        assertFocused("Linked phones")
-        ok()
-        assertEquals(listOf("linked phones"), calls)
-        down()
-        assertFocused("Add a repo link")
-    }
-
-    @Test
     fun the_first_run_goes_on_from_here() {
         set(emptyList(), aniyomi(1))
         compose.setContent { TvTheme { ExtensionsContent(rows, actions, onNext = { calls += "next" }) } }
         compose.onNodeWithText("Add your first sources").assertExists()
         compose.onNodeWithText("AnimeWorld plays from extensions that you install.").assertExists()
-        control("Linked phones").assertDoesNotExist()
         compose.press(Key.DirectionUp, times = 2)
         assertFocused("Next")
         ok()
@@ -152,7 +138,7 @@ class ExtensionsScreenTest {
         assertEquals(listOf("setup"), calls)
         isOpen = false
         compose.waitForIdle()
-        assertFocused("Linked phones")
+        assertFocused("Add a repo link")
     }
 
     @Test

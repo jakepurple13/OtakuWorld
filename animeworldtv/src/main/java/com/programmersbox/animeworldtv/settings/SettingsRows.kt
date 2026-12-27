@@ -1,0 +1,328 @@
+package com.programmersbox.animeworldtv.settings
+
+import android.os.SystemClock
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.disabled
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.toggleableState
+import androidx.compose.ui.state.ToggleableState
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
+import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Switch
+import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.player.ProgressRing
+import com.programmersbox.animeworldtv.ui.FocusFallback
+import com.programmersbox.animeworldtv.ui.FocusSurface
+import com.programmersbox.animeworldtv.ui.KeepFocusInView
+import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvPanel
+import com.programmersbox.animeworldtv.ui.TvPanelItem
+import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+
+/** How long a press on a switch waits for the stored value, for one that comes before it. */
+private const val QUICK_PRESS_MILLIS = 1_000L
+
+/** The shortest time between two steps while Left or Right is held. A remote repeats it every 50 ms. */
+private const val STEP_MILLIS = 120L
+
+/** How far the list goes beyond its rows on both sides, so that it doesn't cut off a focused one. */
+internal val RowInset = 8.dp
+
+/**
+ * One line of [SettingsRows].
+ *
+ * [enabled] is false for a row that can't be used now. It can still have focus, so that [detail] can say why.
+ */
+sealed interface SettingsRow {
+    /** Not used by another row of the list. */
+    val key: String
+    val title: String
+    val detail: String?
+    val icon: ImageVector?
+    val enabled: Boolean get() = true
+}
+
+/**
+ * Opens or starts something.
+ *
+ * @param value what is set now
+ * @param busy while what it started is running. OK does nothing then.
+ */
+class OpenRow(
+    override val key: String,
+    override val title: String,
+    override val detail: String? = null,
+    override val icon: ImageVector? = null,
+    val value: String? = null,
+    override val enabled: Boolean = true,
+    val busy: Boolean = false,
+    val onClick: () -> Unit,
+) : SettingsRow
+
+/** @param on the stored value. The row never shows another one. */
+class SwitchRow(
+    override val key: String,
+    override val title: String,
+    override val detail: String? = null,
+    override val icon: ImageVector? = null,
+    val on: Boolean,
+    override val enabled: Boolean = true,
+    val onChange: (Boolean) -> Unit,
+) : SettingsRow
+
+/** Opens a panel with one row for each of [options]. */
+class ChoiceRow<T>(
+    override val key: String,
+    override val title: String,
+    override val detail: String? = null,
+    override val icon: ImageVector? = null,
+    val options: List<T>,
+    val selected: T,
+    val label: (T) -> String,
+    override val enabled: Boolean = true,
+    val onSelect: (T) -> Unit,
+) : SettingsRow
+
+/**
+ * Left and Right change it while it has focus.
+ *
+ * @param onStep can be called again before [value] shows the last step, so it has to count from what is stored
+ */
+class StepRow(
+    override val key: String,
+    override val title: String,
+    override val detail: String? = null,
+    override val icon: ImageVector? = null,
+    val value: String,
+    override val enabled: Boolean = true,
+    val onStep: (up: Boolean) -> Unit,
+) : SettingsRow
+
+/** Something to read. It can have focus, so that the list scrolls to it. */
+class InfoRow(
+    override val key: String,
+    override val title: String,
+    override val detail: String? = null,
+    override val icon: ImageVector? = null,
+) : SettingsRow
+
+/**
+ * A list of settings, with its own focus. Put it in a box that fills the screen, because its panels cover that.
+ *
+ * @param rows empty only while they aren't known yet
+ * @param modifier where the list is. Its rows begin [RowInset] further in.
+ */
+@Composable
+internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier) {
+    val memory = rememberTvFocusMemory()
+    val listState = rememberLazyListState()
+    var choosing by remember { mutableStateOf<String?>(null) }
+    val keys = rows.map { it.key }.let { remember(it) { it } }
+
+    // An empty list would forget how far it was scrolled
+    if (rows.isNotEmpty()) {
+        KeepFocusInView(listState, memory, keys)
+        LazyColumn(
+            state = listState,
+            contentPadding = PaddingValues(start = RowInset, end = RowInset, top = 4.dp, bottom = TvSizes.SafeY),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+            modifier = modifier.fillMaxSize(),
+        ) {
+            items(rows, key = { it.key }) { row ->
+                SettingsLine(
+                    row = row,
+                    onChoose = { choosing = row.key },
+                    modifier = Modifier.animateItem().focusMemory(memory, row.key),
+                )
+            }
+        }
+    }
+
+    ChoicePanel(rows.find { it.key == choosing } as? ChoiceRow<*>, onDismiss = { choosing = null })
+
+    val fallback = remember { FocusFallback(whileEmpty = "") }
+    // Unobserved, or every focus move would run this again
+    val last = Snapshot.withoutReadObservation { memory.lastKey }
+    RestoreFocus(memory, keys, keys.firstOrNull()?.let { fallback.update(keys, last, start = it) })
+}
+
+/** Open while [row] isn't null. */
+@Composable
+private fun <T> ChoicePanel(row: ChoiceRow<T>?, onDismiss: () -> Unit) = TvPanel(
+    visible = row != null,
+    title = row?.title.orEmpty(),
+    subtitle = row?.detail,
+    items = row?.options.orEmpty().mapIndexed { index, option ->
+        TvPanelItem("$index", row!!.label(option), selected = option == row.selected) { row.onSelect(option) }
+    },
+    onDismiss = onDismiss,
+)
+
+@Composable
+private fun SettingsLine(row: SettingsRow, onChoose: () -> Unit, modifier: Modifier) {
+    when (row) {
+        is OpenRow -> Line(row, { if (!row.busy) row.onClick() }, modifier, row.value) { color ->
+            if (row.busy) ProgressRing(20.dp, width = 2.dp) else EndIcon(Icons.Default.ChevronRight, color)
+        }
+
+        is ChoiceRow<*> -> Line(row, onChoose, modifier, row.selectedLabel()) { EndIcon(Icons.Default.ChevronRight, it) }
+
+        is SwitchRow -> {
+            val presses = remember { SwitchPresses() }
+            Line(
+                row = row,
+                onClick = { row.onChange(presses.next(row.on, SystemClock.uptimeMillis())) },
+                modifier = modifier.semantics { toggleableState = ToggleableState(row.on) },
+            ) {
+                Switch(checked = row.on, onCheckedChange = null, enabled = row.enabled)
+            }
+        }
+
+        is StepRow -> Line(row, {}, modifier.steps(row.onStep.takeIf { row.enabled })) { color ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                EndIcon(Icons.AutoMirrored.Filled.KeyboardArrowLeft, color)
+                Text(
+                    row.value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = color,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.widthIn(min = 40.dp, max = 180.dp),
+                )
+                EndIcon(Icons.AutoMirrored.Filled.KeyboardArrowRight, color)
+            }
+        }
+
+        is InfoRow -> Line(row, {}, modifier)
+    }
+}
+
+private fun <T> ChoiceRow<T>.selectedLabel() = label(selected)
+
+/** @param end gets the color of what can't be used while the row isn't enabled */
+@Composable
+private fun Line(
+    row: SettingsRow,
+    onClick: () -> Unit,
+    modifier: Modifier,
+    value: String? = null,
+    end: (@Composable (Color) -> Unit)? = null,
+) {
+    FocusSurface(
+        onClick = { if (row.enabled) onClick() },
+        shape = RoundedCornerShape(12.dp),
+        color = Color.White.copy(alpha = .07f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        focusedScale = 1.02f,
+        minHeight = 46.dp,
+        padding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
+        spacing = 14.dp,
+        modifier = modifier
+            .fillMaxWidth()
+            .then(if (row.enabled) Modifier else Modifier.semantics { disabled() }),
+    ) {
+        val color = LocalContentColor.current.let { if (row.enabled) it else it.copy(alpha = .5f) }
+        row.icon?.let { EndIcon(it, color) }
+        Column(Modifier.weight(1f)) {
+            Text(row.title, style = MaterialTheme.typography.bodyMedium, color = color)
+            // Each has its own lines, so none of them pushes another out
+            listOfNotNull(value, row.detail).forEach {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    // Not dimmed further in a row that isn't enabled, because it says why
+                    color = LocalContentColor.current.copy(alpha = .75f),
+                    maxLines = 4,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        end?.invoke(color)
+    }
+}
+
+@Composable
+private fun EndIcon(icon: ImageVector, color: Color) =
+    Icon(icon, contentDescription = null, tint = color, modifier = Modifier.size(20.dp))
+
+/** Decides what a press on a switch asks for. */
+private class SwitchPresses {
+    private var time = Long.MIN_VALUE / 2
+    private var shown = false
+    private var asked = false
+
+    /** @param on what is shown. After a quick second press it can be older than what the first one asked for. */
+    fun next(on: Boolean, now: Long): Boolean {
+        val isUnanswered = on == shown && now - time < QUICK_PRESS_MILLIS
+        asked = if (isUnanswered) !asked else !on
+        shown = on
+        time = now
+        return asked
+    }
+}
+
+/** Keeps Left and Right for [onStep]. Without it they do what they do in every row. */
+@Composable
+private fun Modifier.steps(onStep: ((up: Boolean) -> Unit)?): Modifier {
+    val keys = remember { StepKeys() }
+    if (onStep == null) return this
+    return onFocusChanged { if (!it.hasFocus) keys.release() }.onKeyEvent {
+        if (it.key != Key.DirectionLeft && it.key != Key.DirectionRight) return@onKeyEvent false
+        val event = it.nativeKeyEvent
+        if (it.type == KeyEventType.KeyDown && keys.press(event.repeatCount, event.eventTime)) onStep(it.key == Key.DirectionRight)
+        true
+    }
+}
+
+private class StepKeys {
+    private var isPressed = false
+    private var lastStep = 0L
+
+    /** Whether to step. Not for the repeats of a key that was already down when the row got focus. */
+    fun press(repeat: Int, time: Long): Boolean {
+        if (repeat == 0) isPressed = true
+        if (!isPressed || (repeat > 0 && time - lastStep < STEP_MILLIS)) return false
+        lastStep = time
+        return true
+    }
+
+    fun release() {
+        isPressed = false
+    }
+}

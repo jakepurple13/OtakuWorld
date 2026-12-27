@@ -26,7 +26,7 @@ import com.programmersbox.anime.shared.subtitles.SubtitleStyle
 import com.programmersbox.anime.shared.videoplayer.PlaybackSession
 import com.programmersbox.anime.shared.videoplayer.watchTarget
 import com.programmersbox.animeworldtv.link.PlayerRemote
-import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.datastore.DataStoreHandler
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import kotlinx.coroutines.Dispatchers
@@ -47,7 +47,7 @@ import kotlinx.coroutines.withContext
 private const val PROGRESS_MILLIS = 500L
 
 /** The phone's setting. The phone's code for it can't be used from here. */
-private val IGNORE_SSL = booleanPreferencesKey("ignore_ssl")
+internal fun ignoreSslSetting() = DataStoreHandler(key = booleanPreferencesKey("ignore_ssl"), defaultValue = true)
 
 /**
  * Plays one episode and remembers where it was left.
@@ -145,7 +145,7 @@ class TvPlayerViewModel(
     }
 
     private val playing = viewModelScope.launch {
-        val ignoreSsl = otakuDataStore.data.first()[IGNORE_SSL] ?: true
+        val ignoreSsl = ignoreSslSetting().get()
         // The source needs the default subtitle, which comes with it
         snapshotFlow { session.initialSubtitleStyle }.filterNotNull().first()
         val player = start(ignoreSsl)

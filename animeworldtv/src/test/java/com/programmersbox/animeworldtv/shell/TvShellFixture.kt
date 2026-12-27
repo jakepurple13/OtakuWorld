@@ -59,7 +59,7 @@ class TvShellFixture(private val compose: AndroidComposeTestRule<*, out Componen
     val notifier: InAppNotifier = DefaultInAppNotifier(MainScope())
 
     /** How many covers a page has. None stands for a page that is loading. */
-    val covers = mutableStateMapOf("home" to 12, "browse" to 3, "extensions" to 3, "history" to 3, "details" to 3)
+    val covers = mutableStateMapOf("home" to 12, "browse" to 3, "settings" to 3, "extensions" to 3, "history" to 3, "details" to 3)
     /** Asks for focus the way a careless page could. */
     val pageFocus = FocusRequester()
     var panelOpen by mutableStateOf(false)
@@ -72,7 +72,8 @@ class TvShellFixture(private val compose: AndroidComposeTestRule<*, out Componen
     private val pages = entryProvider<NavKey> {
         entry<TvHome> { Page("home") { actions.navigate(Details) } }
         entry<Screen.RecentScreen> { Page("browse") {} }
-        entry<Screen.ExtensionListScreen> { Page("extensions") { actions.navigate(Screen.HistoryScreen) } }
+        entry<Screen.Settings> { Page("settings") { actions.navigate(Screen.HistoryScreen) } }
+        entry<Screen.ExtensionListScreen> { Page("extensions") {} }
         entry<Screen.HistoryScreen> {
             Page("history") {}
             // Left of the covers, but higher up

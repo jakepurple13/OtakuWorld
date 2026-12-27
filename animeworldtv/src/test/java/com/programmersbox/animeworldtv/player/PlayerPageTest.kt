@@ -1145,6 +1145,21 @@ class PlayerPageTest {
         assertEquals(emptyList<String>(), asked)
     }
 
+    // As sync or the Settings page does it, while the player is there
+    @Test
+    fun autoplay_off_means_off() {
+        openWithCard()
+        turnAutoplayOff()
+        pass(20_000)
+
+        assertNoCard()
+        assertEquals(emptyList<String>(), asked)
+
+        end()
+        letTimePass()
+        assertBackOnTheFirstPage()
+    }
+
     @Test
     fun the_finished_episode_starts_over() {
         openWithCard()

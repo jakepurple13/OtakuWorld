@@ -24,6 +24,7 @@ import com.programmersbox.animeworldtv.link.PairScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
+import com.programmersbox.animeworldtv.settings.SettingsScreen
 import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupPairKey
@@ -63,6 +64,7 @@ fun tvNavGraph(): Module = module {
     navigation<TvDownloads> { DownloadsScreen() }
     navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
     navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
+    navigation<Screen.Settings> { SettingsScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<LinkedPhonesKey> { LinkedPhonesScreen() }
     navigation<PairPhone> {
