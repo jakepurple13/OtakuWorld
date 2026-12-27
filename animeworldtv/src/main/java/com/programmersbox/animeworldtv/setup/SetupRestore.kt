@@ -382,7 +382,7 @@ class SetupRestore(
         savedAt: (T) -> Long,
         isDeleted: (T) -> Boolean,
         changedAt: T.(Long) -> T,
-        noinline replace: suspend (T) -> Unit = {},
+        noinline replace: (suspend (T) -> Unit)? = null,
     ) {
         val versions = HashMap<K, Long>()
         val deletions = HashMap<K, Long>()
@@ -395,7 +395,7 @@ class SetupRestore(
                 revival == null -> row.takeIf { deletedAt == null || deletedAt < maxOf(version(it), savedAt(it)) }
                 else -> {
                     val back = if (revival.isSignedIn || deletedAt != null) row.changedAt(revival.now) else row
-                    if (versionHere != null || deletedAt != null) changes.add { replace(back) }
+                    if (replace != null && (versionHere != null || deletedAt != null)) changes.add { replace(back) }
                     back
                 }
             }

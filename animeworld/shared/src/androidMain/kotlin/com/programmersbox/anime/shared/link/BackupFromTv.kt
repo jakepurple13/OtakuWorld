@@ -247,8 +247,13 @@ class BackupFromTv(
     }
 
     /** False if nobody knows. */
-    private fun ContentResolver.isEmpty(uri: Uri): Boolean =
+    private fun ContentResolver.isEmpty(uri: Uri): Boolean = try {
         query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use { it.moveToFirst() && !it.isNull(0) && it.getLong(0) == 0L } == true
+    } catch (e: Exception) {
+        // Another app answers. It may still take the file.
+        Log.w(TAG, "No size: ${e::class.simpleName}")
+        false
+    }
 
     /** The user doesn't want it. */
     fun decline() {

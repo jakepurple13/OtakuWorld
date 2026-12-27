@@ -9,9 +9,11 @@ import androidx.test.core.app.ApplicationProvider
 import com.bumptech.glide.Glide
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.downloads.QueuedDownloadState
+import com.programmersbox.anime.shared.downloads.SidecarEntry
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.datastore.otakuDataStore
+import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -53,14 +55,23 @@ class StorageScreenTest {
     /** The real one of the image loader. */
     private val imageFolder by lazy { Glide.getPhotoCacheDir(context)!! }
     private var canClearImages = true
+    private var afterClearing: () -> Unit = {}
     private fun image(size: Int) = File(imageFolder, "${"0a".repeat(32)}.0").apply { writeText("x".repeat(size)) }
-    private val storage by lazy { TvStorage(test.files, cacheDir, imageFolder) { if (canClearImages) Glide.get(context).clearDiskCache() } }
+    private val storage by lazy { TvStorage(test.files, cacheDir, imageFolder) {
+            if (canClearImages) Glide.get(context).clearDiskCache()
+            afterClearing()
+        }
+    }
 
     private fun episode(name: String, size: Int = 3_000) = test.drives.write("$name.mp4", text = "x".repeat(size))
     private fun cached(name: String, size: Int, age: Long = 0) = File(cacheDir, name).apply {
         writeText("x".repeat(size))
         setLastModified(System.currentTimeMillis() - age)
     }
+
+    /** The app's own list of the subtitles of the episode [base]. */
+    private fun index(base: String, vararg files: String) =
+        test.drives.write("$base.subtitles.json", text = Json.encodeToString(files.map { SidecarEntry(it, "en", "English") }))
 
     private fun show() {
         page.show { StorageScreen(storage) }
@@ -84,7 +95,9 @@ class StorageScreenTest {
         episode("Lantern Road - Part 1")
         episode("Lantern Road - Part 2")
         test.drives.write("Lantern Road - Part 1.0.English.vtt", text = "x".repeat(2_000))
-        test.drives.write("Tea House - Part 1.0.English.vtt", text = "x".repeat(1_000)).setLastModified(System.currentTimeMillis() - 2 * hour)
+        val index = index("Tea House - Part 1", "Tea House - Part 1.0.English.vtt")
+        val subtitle = test.drives.write("Tea House - Part 1.0.English.vtt", text = "x".repeat(1_000 - index.length().toInt()))
+        listOf(index, subtitle).forEach { it.setLastModified(System.currentTimeMillis() - 2 * hour) }
         show()
         page.waitFor("Images", "5 KB")
         page.waitFor("Downloaded episodes", "6 KB")
@@ -128,6 +141,7 @@ class StorageScreenTest {
         episode("Lantern Road - Part 2")
         val old = System.currentTimeMillis() - 2 * 60 * 60 * 1_000L
         listOf("Lantern Road - Part 2.0.English.vtt", "Lantern Road - Part 3.0.English.vtt").forEach { test.drives.write(it).setLastModified(old) }
+        index("Lantern Road - Part 3", "Lantern Road - Part 3.0.English.vtt").setLastModified(old)
         test.queue.value = listOf("Lantern Road - Part 2", "Lantern Road - Part 3").map {
             QueuedDownload(
                 key = "${File(test.drives.own, "Episodes")}/$it",
@@ -148,7 +162,10 @@ class StorageScreenTest {
         answerYes()
         page.waitFor("Downloaded episodes", "Nothing")
         assertEquals(
-            setOf("Lantern Road - Part 2.mp4", "Lantern Road - Part 2.0.English.vtt", "Lantern Road - Part 3.0.English.vtt"),
+            setOf(
+                "Lantern Road - Part 2.mp4", "Lantern Road - Part 2.0.English.vtt", "Lantern Road - Part 3.0.English.vtt",
+                "Lantern Road - Part 3.subtitles.json",
+            ),
             test.drives.names(),
         )
     }
@@ -166,22 +183,50 @@ class StorageScreenTest {
     }
 
     @Test
+    fun a_cover_that_loads_right_after_clearing() {
+        image(1_000).setLastModified(1_000_000)
+        // The same one as before
+        afterClearing = { image(2_000) }
+        show()
+        page.waitFor("Images", "1 KB")
+        page.ok()
+        page.waitFor("Images", "2 KB")
+        assertTrue(page.isShown("Images", "Covers load again"))
+    }
+
+    @Test
     fun the_files_of_the_user_are_no_leftovers() {
         val old = System.currentTimeMillis() - 2 * 60 * 60 * 1_000L
         val kept = listOf(
             "Holiday.avi", "Holiday.0.English.vtt", "Holiday.otaku.json", "poster.jpg", "Episode 1.mp4", "Episode 1.srt", "Movie.srt",
             "notes.json", "Show 1.5.mkv", "Show 1.5.0.English.vtt", "archive.zip.part",
+            // The year looks like the number that the app gives a subtitle
+            "Movie.2019.1080p.mkv", "Movie.2019.1080p.srt", "Show.2024.S01E01.avi", "Show.2024.S01E01.srt",
+            "Alone.2019.1080p.srt", "Alone.2024.S01E01.srt", "Alone.1.a.srt",
+            // The list of an episode that is gone doesn't name them, or not as its own subtitles
+            "Gone.1.Mine.srt", "Gone.txt.srt", "readme.txt", "Holiday 2.0.English.vtt", "Broken.0.English.vtt",
         )
         val left = listOf(
-            "Gone.0.English.vtt", "Gone.subtitles.json", "Gone.otaku.json", "Gone.mp4.part", "Gone 2.5.12.Español (LA).ass", "Alone.1.a.srt", "Alone.2.b.SSA",
+            "Gone.0.English.vtt", "Gone.otaku.json", "Gone.mp4.part", "Gone 2.5.12.Español (LA).ass", "Gone 2.5.13.b.SSA",
         )
-        (kept + left).forEach { test.drives.write(it).setLastModified(old) }
+        val outside = test.folder().apply { mkdirs() }.let { File(it, "Gone.0.English.srt") }.apply { writeText("x") }
+        outside.setLastModified(old)
+        (kept + left + "Gone.0.English.srt").forEach { test.drives.write(it).setLastModified(old) }
+        listOf(
+            index(
+                "Gone", "Gone.0.English.vtt", "../Backups/${outside.name}", outside.path, "./Gone.1.Mine.srt",
+                "Gone.txt.srt", "readme.txt", "Holiday 2.0.English.vtt",
+            ),
+            index("Gone 2.5", "Gone 2.5.12.Español (LA).ass", "Gone 2.5.13.b.SSA"),
+            test.drives.write("Broken.subtitles.json", text = """[{"file":"Broken.0.English.vtt","""),
+        ).forEach { it.setLastModified(old) }
         show()
-        page.waitFor("Leftovers", "${left.size} B")
+        page.waitFor("Leftovers", "B")
         page.goTo("Leftovers")
         page.ok()
         page.waitFor("Leftovers", "Nothing")
-        assertEquals(kept.toSet(), test.drives.names())
+        assertEquals(kept.toSet() + "Gone.0.English.srt", test.drives.names())
+        assertTrue(outside.exists())
     }
 
     @Test

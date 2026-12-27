@@ -156,17 +156,20 @@ class BackupFromTvTest {
         var text = ""
         var size: Long? = null
         var canWrite = true
+        var isFull = true
+        var tellsSize = true
         var isDeleted = false
-        private val file by lazy { File.createTempFile("document", null) }
+        val file: File by lazy { File.createTempFile("document", null) }
 
         override fun onCreate() = true
-        override fun query(uri: Uri, columns: Array<String>?, selection: String?, values: Array<String>?, order: String?): Cursor =
-            MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(size)) }
+        override fun query(uri: Uri, columns: Array<String>?, selection: String?, values: Array<String>?, order: String?): Cursor {
+            if (!tellsSize) throw SecurityException()
+            return MatrixCursor(arrayOf(OpenableColumns.SIZE)).apply { addRow(arrayOf<Any?>(size)) }
+        }
 
         override fun openFile(uri: Uri, mode: String): ParcelFileDescriptor {
             if (!canWrite) throw FileNotFoundException()
-            // Nothing can be written into this one
-            return ParcelFileDescriptor.open(file, ParcelFileDescriptor.MODE_READ_ONLY)
+            return ParcelFileDescriptor.open(file, if (isFull) ParcelFileDescriptor.MODE_READ_ONLY else ParcelFileDescriptor.parseMode(mode))
         }
 
         override fun call(method: String, argument: String?, extras: Bundle?): Bundle {
@@ -212,6 +215,19 @@ class BackupFromTvTest {
         receiver.saveTo(uri, ApplicationProvider.getApplicationContext(), notifier)
         scope.coroutineContext.job.children.toList()
         assertEquals(false, documents.isDeleted)
+    }
+
+    @Test
+    fun a_place_that_does_not_tell_the_size() = test {
+        val documents = Robolectric.setupContentProvider(Documents::class.java, "documents")
+        documents.tellsSize = false
+        documents.isFull = false
+        val notifier = DefaultInAppNotifier(scope)
+        val receiver = receiver()
+        receiver.receiveAll()
+        receiver.saveTo(DocumentsContract.buildDocumentUri("documents", "backup.zip"), ApplicationProvider.getApplicationContext(), notifier)
+        assertEquals(BackupStatus.Saved, reply().status)
+        assertTrue(documents.file.length() > 0)
     }
 
     @Test

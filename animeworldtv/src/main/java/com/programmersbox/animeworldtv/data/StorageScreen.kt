@@ -15,6 +15,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
+import com.programmersbox.anime.shared.downloads.SidecarEntry
 import com.programmersbox.anime.shared.downloads.sanitizeFileName
 import com.programmersbox.anime.shared.downloads.sidecarIndexName
 import com.programmersbox.anime.shared.downloads.videoExtensions
@@ -35,6 +36,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import org.koin.compose.koinInject
 import java.io.File
 
@@ -46,16 +48,22 @@ private const val LEFT_MILLIS = 60 * 60 * 1_000L
 
 /** What [sidecarName][com.programmersbox.anime.shared.downloads.sidecarName] gives, after the name of the episode. */
 private val SUBTITLE = Regex("""\.\d{1,9}\..+\.(vtt|srt|ass|ssa)""", RegexOption.IGNORE_CASE)
+private val SUBTITLE_EXTENSIONS = setOf("vtt", "srt", "ass", "ssa")
 private val INDEX = sidecarIndexName("")
-private val OTHER_ENDINGS = listOf(INDEX, DownloadSidecars.CHAPTER_FILE) + videoExtensions.map { ".$it.part" }
+private const val MAX_INDEX_BYTES = 1024 * 1024L
+private val ENDINGS = listOf(INDEX, DownloadSidecars.CHAPTER_FILE) + videoExtensions.map { ".$it.part" }
 
-/**
- * The names of the episodes that a file called [name] can belong to. More than one if there are numbers in the name of the
- * episode, and none if the app doesn't write such files.
- */
-private fun episodesOf(name: String): List<String> =
-    OTHER_ENDINGS.find { name.endsWith(it) }?.let { listOf(name.removeSuffix(it)) }
-        ?: name.indices.filter { it > 0 && name[it] == '.' && SUBTITLE.matches(name.substring(it)) }.map { name.substring(0, it) }
+/** The episode that a file called [name] belongs to. Null if the app doesn't write such files, or if it may be a subtitle. */
+private fun episodeOf(name: String): String? = ENDINGS.find { name.endsWith(it) }?.let { name.removeSuffix(it) }
+
+/** The names of the subtitles in this [index]. Without those that can't be of its episode: anything can be in there. */
+private fun subtitlesIn(index: File): List<String> {
+    if (index.length() > MAX_INDEX_BYTES) return emptyList()
+    val episode = index.name.removeSuffix(INDEX)
+    return runCatching { Json.decodeFromString<List<SidecarEntry>>(index.readText()) }.getOrDefault(emptyList())
+        .map { it.file }
+        .filter { it.startsWith(episode) && SUBTITLE.matches(it.removePrefix(episode)) }
+}
 
 /**
  * What can be deleted.
@@ -108,11 +116,12 @@ class TvStorage(
         )
     }.flowOn(Dispatchers.IO)
 
-    /** False if some are still there. */
+    /** False if some are still there. One that was loaded again meanwhile has the same name, but not the same time. */
     suspend fun clearImages(): Boolean = withContext(Dispatchers.IO) {
+        val before = images().map { it to it.lastModified() }
         clearImageCache()
         deletions.update { it + 1 }
-        images().isEmpty()
+        before.none { (file, time) -> file.exists() && file.lastModified() == time }
     }
 
     suspend fun delete(files: List<File>): Boolean = withContext(Dispatchers.IO) { deleteAll(files) }
@@ -127,11 +136,17 @@ class TvStorage(
 
     private fun images() = imageFolder.files { !it.name.startsWith("journal") }
 
-    /** What the app wrote for episodes that aren't there. Everything else in the [folder] is the user's, and may be a video of any kind. */
+    /**
+     * What the app wrote for episodes that aren't there. Everything else in the [folder] is the user's, and may be a video of
+     * any kind. A subtitle of the user's can have a name like those of the app, so it takes the app's list of them.
+     */
     private fun leftOf(folder: File): List<File> {
-        val (own, others) = folder.files { true }.map { it to episodesOf(it.name) }.partition { it.second.isNotEmpty() }
-        val names = others.map { it.first.nameWithoutExtension }.toSet()
-        return own.filter { (_, episodes) -> episodes.none { it in names } }.map { it.first }
+        val (subtitles, rest) = folder.files { true }.partition { it.extension.lowercase() in SUBTITLE_EXTENSIONS }
+        val (own, others) = rest.partition { episodeOf(it.name) != null }
+        val here = others.map { it.nameWithoutExtension }.toSet()
+        val gone = own.filter { episodeOf(it.name) !in here }
+        val listed = gone.filter { it.name.endsWith(INDEX) }.flatMap(::subtitlesIn).toSet()
+        return gone + subtitles.filter { file -> file.name in listed && here.none { file.name.startsWith("$it.") } }
     }
 
     private fun File.files(filter: (File) -> Boolean) = listFiles().orEmpty().filter { it.isFile && filter(it) }
