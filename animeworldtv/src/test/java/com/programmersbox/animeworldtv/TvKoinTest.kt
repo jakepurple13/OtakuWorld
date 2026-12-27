@@ -3,7 +3,11 @@ package com.programmersbox.animeworldtv
 import android.app.Application
 import android.content.Context
 import android.graphics.drawable.Drawable
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.datastore.core.DataStore
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleOwner
+import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -12,16 +16,19 @@ import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.link.LinkSync
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPreferences
+import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
 import com.programmersbox.animeworldtv.setup.NoKeyStore
 import com.programmersbox.animeworldtv.setup.PullFirstEngine
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SyncSignIn
+import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
@@ -50,18 +57,25 @@ import com.programmersbox.uiviews.di.kmpInterop
 import dev.jordond.connectivity.Connectivity
 import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.koin.android.ext.koin.androidContext
 import org.koin.compose.navigation3.EntryProviderInstaller
+import org.koin.core.Koin
 import org.koin.core.annotation.KoinExperimentalAPI
 import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.definition.indexKey
@@ -109,6 +123,7 @@ class TvKoinTest {
                 BuildType::class,
                 CoroutineScope::class,
                 DataStore::class,
+                EpisodeLoader::class,
                 Drawable::class,
                 ExitReasons::class,
                 File::class,
@@ -185,8 +200,8 @@ class TvKoinTest {
         assertEquals(PullFirstEngine::class, koin.instanceRegistry.instances.getValue(key).beanDefinition.primaryType)
     }
 
-    @Test
-    fun a_key_store_that_cannot_be_read_does_not_end_the_app() {
+    /** The definitions of the app, on a device without a key store. */
+    private fun realKoin(): Koin {
         val context = ApplicationProvider.getApplicationContext<Application>()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         otakuDataStore = TestPreferences()
@@ -194,7 +209,7 @@ class TvKoinTest {
             override val isOnline = MutableStateFlow(Connectivity.Status.Disconnected)
         }
         val app = module { includes(module { includes(tvAppModule) }, kmpModule, appModules, androidViewModels, tvNavGraph(), tvSyncModule) }
-        val koin = koinApplication(createEagerInstances = false) {
+        return koinApplication(createEagerInstances = false) {
             androidContext(context)
             modules(
                 app,
@@ -205,12 +220,37 @@ class TvKoinTest {
                 },
             )
         }.koin
+    }
+
+    @Test
+    fun a_key_store_that_cannot_be_read_does_not_end_the_app() {
+        val koin = realKoin()
         // There is none here. The activity gets both of these when it starts.
         assertSame(NoKeyStore, koin.get<CredentialManager>())
         assertNotNull(koin.get<SetupReceiver>())
         assertNotNull(koin.get<SyncManager>())
         val sync = LinkSync("https://project.example", "key", 1, 2, 3, 4, "me@example.com", "password")
         assertEquals("This TV can't keep a sign in safely, so it can't sync.", runBlocking { koin.get<SyncSignIn>().signIn(sync) })
+    }
+
+    @Test
+    fun the_installer_waits_for_the_end_of_a_video() {
+        val koin = realKoin()
+        val activity = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        koin.get<TvFront>().follow(activity.lifecycle)
+        activity.lifecycle.currentState = Lifecycle.State.RESUMED
+        val navigation = koin.get<Navigation3Actions>()
+        navigation.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        val installer = koin.get<ExtensionInstaller>()
+        val scope = CoroutineScope(Dispatchers.Unconfined)
+        val prompt = scope.async { installer.awaitFront() }
+        assertFalse(prompt.isCompleted)
+        navigation.popBackStack()
+        Snapshot.sendApplyNotifications()
+        assertTrue(runBlocking { withTimeout(10_000) { prompt.await() } })
+        scope.cancel()
     }
 
     private fun isPhoneOnly(key: String) = "VideoViewerRoute" in key || "anime.shared.cast." in key

@@ -150,7 +150,7 @@ class ViewModelInstallerTest {
         reload = {},
         isPackage = { it == "package.app" },
         canInstall = { true },
-        isInFront = {},
+        isInFront = { true },
     )
 
     @Before

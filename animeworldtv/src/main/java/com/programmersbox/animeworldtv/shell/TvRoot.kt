@@ -20,6 +20,7 @@ import androidx.compose.material3.windowsizeclass.ExperimentalMaterial3WindowSiz
 import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -45,7 +46,9 @@ import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.player.LoadingHost
 import com.programmersbox.animeworldtv.player.rememberLoadingHostState
 import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
+import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -126,6 +129,7 @@ private fun Navigation3Actions.openOnce(open: () -> Unit) {
 fun TvRoot() {
     val actions = koinInject<Navigation3Actions>()
     val episodeLoader = koinInject<GenericAnimeTv>().episodeLoader
+    val front = koinInject<TvFront>()
     val isReady by koinInject<SetupPages>().isReady.collectAsState()
     val window = LocalWindowInfo.current.containerDpSize
     KmpLocalCompositionSetup(actions) {
@@ -140,6 +144,12 @@ fun TvRoot() {
                 if (!isReady) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
                     return@TvTheme
+                }
+                if (LocalTvFocusTracker.current.textPanels > 0) {
+                    DisposableEffect(front) {
+                        front.textPanels++
+                        onDispose { front.textPanels-- }
+                    }
                 }
                 TvShell(actions, episodeLoader) { key ->
                     // Shared code can open pages that only the other apps have

@@ -18,6 +18,7 @@ import androidx.compose.ui.test.onNodeWithText
 import com.programmersbox.anime.shared.link.SetupKind
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.SetupStep
+import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.ui.TvTheme
 import org.junit.Assert.assertEquals
@@ -58,7 +59,9 @@ class SetupScreenTest {
         info = start
         compose.setContent {
             val pages = rememberSaveableStateHolder()
-            TvTheme { if (isOpen) pages.SaveableStateProvider("setup") { SetupContent(info, actions) } }
+            // As the setup's pages do
+            val now = info.copy(state = info.state?.asOf(info.rows, info.isSkipped))
+            TvTheme { if (isOpen) pages.SaveableStateProvider("setup") { SetupContent(now, actions) } }
         }
         compose.waitForIdle()
     }
@@ -266,6 +269,10 @@ class SetupScreenTest {
         compose.onNodeWithText("This TV is set up").assertIsDisplayed()
         // Not the step, which says so too
         compose.onNode(hasTextExactly("Done") and hasClickAction()).assertIsFocused()
+        // Meant for the row that had focus a moment ago
+        ok()
+        assertEquals(emptyList<String>(), calls)
+        compose.passTime(500)
         ok()
         assertEquals(listOf("done"), calls)
     }

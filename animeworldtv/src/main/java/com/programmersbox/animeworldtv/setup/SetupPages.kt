@@ -1,17 +1,11 @@
 package com.programmersbox.animeworldtv.setup
 
 import android.util.Log
-import androidx.compose.runtime.snapshotFlow
 import androidx.navigation3.runtime.NavKey
-import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.PairPhone
 import com.programmersbox.datastore.DataStoreHandling
-import com.programmersbox.favoritesdatabase.ItemDao
-import com.programmersbox.kmpmodels.ExampleService
-import com.programmersbox.kmpmodels.KmpSourceInformation
-import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -23,9 +17,11 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -56,27 +52,21 @@ val SetupState.isFinished get() = isOver && steps.all { it.status == SetupStatus
 
 private val SetupState.key get() = phoneId to id
 
-/** Debug builds come with these, on a new TV too. */
-private val KmpSourceInformation.isExample get() = apiService is ExampleService || packageName == "js.example_anime"
-
-/** Suspends while a video plays: nothing that opens by itself may cover it. */
-suspend fun Navigation3Actions.awaitNoVideo() {
-    snapshotFlow { backStack.lastOrNull() is VideoScreen }.first { !it }
-}
-
 /**
  * Leads through the first run, and opens the steps of a setup when one comes in. Lives as long as the app, because Android's
  * install pages can end the activity.
  *
  * @param setups the last setup, or null before the first
- * @param patience how long the start may wait for the installed extensions
+ * @param extensions knows what became of the extensions, which can change after the end of a setup
+ * @param patience how long the start may wait for the first page
  */
 class SetupPages(
     private val navigation: Navigation3Actions,
     private val setups: StateFlow<SetupState?>,
     private val settings: DataStoreHandling,
-    private val sources: SourceRepository,
-    private val items: ItemDao,
+    private val extensions: ExtensionSetup,
+    private val front: TvFront,
+    private val use: TvUse,
     private val patience: Duration = 3.seconds,
 ) {
     private val quietly = CoroutineExceptionHandler { _, e -> Log.e(TAG, "Failed: ${e::class.simpleName}") }
@@ -91,8 +81,9 @@ class SetupPages(
     private val dismissed = MutableStateFlow<Pair<String, Long>?>(null)
 
     /** The setup that the steps show. Null while they wait for the phone. */
-    val shown: StateFlow<SetupState?> = combine(setups, dismissed, ::notDismissed)
-        .stateIn(scope, SharingStarted.Eagerly, notDismissed(setups.value, null))
+    val shown: StateFlow<SetupState?> = combine(setups, dismissed, extensions.rows, extensions.isSkipped) { setup, dismissed, rows, isSkipped ->
+        setup?.takeIf { it.key != dismissed }?.asOf(rows, isSkipped)
+    }.stateIn(scope, SharingStarted.Eagerly, null)
 
     init {
         scope.launch {
@@ -104,30 +95,33 @@ class SetupPages(
         }
         scope.launch {
             isReady.first { it }
-            setups.filterNotNull().distinctUntilChangedBy { it.key }.collectLatest { openStepsOf(it) }
+            shown.filterNotNull().distinctUntilChangedBy { it.key }.collectLatest { openStepsOf(it) }
+        }
+        scope.launch {
+            isReady.first { it }
+            shown.map { setup -> setup?.takeIf { it.isFinished }?.key }.distinctUntilChanged().filterNotNull().collectLatest { endFirstRun(it) }
         }
     }
-
-    private fun notDismissed(setup: SetupState?, dismissed: Pair<String, Long>?) = setup?.takeIf { it.key != dismissed }
 
     // region The first page
 
     private suspend fun chooseFirstPage() {
-        if (settings.hasGoneThroughOnboarding.get()) return
-        when (withTimeoutOrNull(patience) { isUsed() }) {
-            true -> saveAsSetUp()
-            false -> navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+        val isNew = withTimeoutOrNull(patience) { isNew() }
+        when {
             // Somebody with many extensions shouldn't be welcomed. A new TV asks again at its next start.
-            null -> scope.launch { if (isUsed()) saveAsSetUp() }
+            isNew == null -> scope.launch { isNew() }
+            // Not over something from a phone
+            isNew && navigation.backStack.toList() == listOf(TvHome) -> navigation.navBackStack.replaceStack(listOf(WelcomeKey))
         }
     }
 
-    /** Whether somebody had this app before it knew a first run. */
-    private suspend fun isUsed(): Boolean = items.getAllFavoritesCount().first() > 0 ||
-        combine(sources.sources, sources.hasLoaded) { installed, hasLoaded ->
-            // The list is set before it counts as loaded
-            if (installed.any { !it.isExample }) true else if (hasLoaded) false else null
-        }.filterNotNull().first()
+    private suspend fun isNew(): Boolean {
+        if (settings.hasGoneThroughOnboarding.get()) return false
+        if (!use.isUsed()) return true
+        // Somebody had this app before it knew a first run
+        saveAsSetUp()
+        return false
+    }
 
     private suspend fun saveAsSetUp() = settings.hasGoneThroughOnboarding.set(true)
 
@@ -136,12 +130,19 @@ class SetupPages(
     // region The steps
 
     private suspend fun openStepsOf(setup: SetupState) {
-        val isPlaying = navigation.backStack.lastOrNull() is VideoScreen
-        navigation.awaitNoVideo()
-        val now = setups.value
-        // It went well while the video played
-        if (isPlaying && now?.key == setup.key && now.isFinished) return
+        val hadToWait = front.isBusy
+        front.awaitFree()
+        val now = shown.value?.takeIf { it.key == setup.key } ?: return
+        // It went well meanwhile
+        if (hadToWait && now.isFinished) return
         openSteps()
+    }
+
+    /** The first run is over with a setup that went well, also for a user who isn't looking at its steps. */
+    private suspend fun endFirstRun(setup: Pair<String, Long>) {
+        front.awaitFree()
+        val isFinished = shown.value?.let { it.key == setup && it.isFinished } == true
+        if (isFinished && WelcomeKey in navigation.backStack && navigation.backStack.last() != SetupStepsKey) done()
     }
 
     /** On top of whatever is open. */
@@ -156,6 +157,7 @@ class SetupPages(
 
     // region What the user chooses
 
+    /** A setup that has ended isn't what comes next. */
     fun showCode() {
         dismiss()
         navigation.remove(SetupStepsKey)

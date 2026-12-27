@@ -115,6 +115,19 @@ class SetupState(
         isOver: Boolean = this.isOver,
         problem: String? = this.problem,
     ) = SetupState(phoneId, id, steps, extensions, repos, failedRepos, isOver, problem)
+
+    /** With the step for the extensions as it is now: after the end, the user can still try one again. */
+    internal fun asOf(rows: List<ExtensionInstall>, isSkipped: Boolean): SetupState = if (!isOver) this else with(
+        steps = steps.map { step ->
+            when {
+                step.kind == SetupKind.Extensions && rows.any { it.isOpen } -> step.copy(status = SetupStatus.Running, detail = null)
+                step.kind == SetupKind.Extensions && rows.isNotEmpty() -> step.endWith(rows, failedRepos.size, repos, isSkipped)
+                // Nothing waits anymore
+                step.status == SetupStatus.Waiting -> step.copy(detail = step.detail ?: SKIPPED)
+                else -> step
+            }
+        },
+    )
 }
 
 /**

@@ -45,8 +45,11 @@ interface ExtensionInstaller {
     fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus>
     fun canInstallApks(): Boolean
 
-    /** Returns when this app is in front. */
-    suspend fun awaitFront()
+    /**
+     * Returns when a prompt of Android may open. False if this app stays away. The prompt itself only comes after the download,
+     * from shared code that doesn't ask, so what starts during the download is still covered.
+     */
+    suspend fun awaitFront(): Boolean
 }
 
 /** The name that `DownloadAndInstallWorker` gives the chain of extension installs. */
@@ -71,7 +74,7 @@ class ViewModelInstaller(
     private val reload: suspend () -> Unit,
     private val isPackage: (String) -> Boolean,
     private val canInstall: () -> Boolean,
-    private val isInFront: suspend () -> Unit,
+    private val isInFront: suspend () -> Boolean,
 ) : ExtensionInstaller {
     private val store = ViewModelStore()
     private lateinit var viewModel: ExtensionListViewModel

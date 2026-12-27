@@ -344,7 +344,7 @@ class SetupReceiverTest {
         override val catalogs get() = flowOf(mapOf("Test" to CatalogUi.Loaded(offered.map { remoteItem(it) })))
         override suspend fun installed() = emptySet<String>()
         override fun canInstallApks() = true
-        override suspend fun awaitFront() = Unit
+        override suspend fun awaitFront() = true
         override fun install(remote: KmpRemoteSources) = flow {
             emit(DownloadAndInstallStatus.PendingUserAction)
             emit(answer(remote.name) ?: awaitCancellation())

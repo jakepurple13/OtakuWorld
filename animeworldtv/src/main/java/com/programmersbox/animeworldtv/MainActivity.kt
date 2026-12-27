@@ -9,6 +9,7 @@ import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.PhonePlayback
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
+import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.TvRoot
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
@@ -44,6 +45,7 @@ class MainActivity : FragmentActivity() {
 
         // First, because they have to listen before a phone can connect
         get<PhonePlayback>().follow(lifecycle)
+        get<TvFront>().follow(lifecycle)
         get<SetupReceiver>()
         get<SetupPages>()
         get<LinkHost>().follow(lifecycle)

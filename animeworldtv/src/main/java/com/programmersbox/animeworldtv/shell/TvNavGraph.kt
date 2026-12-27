@@ -78,7 +78,7 @@ fun tvNavGraph(): Module = module {
         val isUnderWay = setup?.isFinished == false
         WelcomeScreen(
             isUnderWay = isUnderWay,
-            onPhone = { if (isUnderWay) pages.openSteps() else navActions.navigate(SetupPairKey) },
+            onPhone = { if (isUnderWay) pages.openSteps() else pages.showCode() },
             onRemote = { navActions.navigate(SetupExtensionsKey) },
         )
     }

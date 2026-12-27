@@ -11,6 +11,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -53,7 +54,10 @@ class InstallPlanTest {
         override suspend fun refresh() = Unit
         override suspend fun installed() = installed
         override fun canInstallApks() = allowed.value
-        override suspend fun awaitFront() { front.first { it } }
+
+        /** What waiting for [front] does. It can also take long, or give up. */
+        var waitForFront: suspend () -> Boolean = { front.first { it } }
+        override suspend fun awaitFront() = waitForFront()
         override fun install(remote: KmpRemoteSources): Flow<DownloadAndInstallStatus> = flow {
             val answers = Channel<DownloadAndInstallStatus>(Channel.UNLIMITED)
             started.send(remote.name to answers)
@@ -245,6 +249,56 @@ class InstallPlanTest {
         assertEquals(mapOf("a" to InstallStatus.Skipped, "b" to InstallStatus.Skipped), setup.states())
         // Its prompt doesn't come back later, and there is no second one
         assertEquals(listOf("a"), installer.cancelled.toList())
+        assertTrue(installer.started.tryReceive().isFailure)
+        assertTrue(setup.rows.value.all { it.canTryAgain })
+    }
+
+    // The time is for answering Android, and nobody is asked during a video
+    @Test
+    fun a_video_that_is_longer_than_the_user_has_to_answer() = test {
+        val installer = FakeInstaller("Aniyomi" to loaded(remote("a"), remote("b")))
+        installer.waitForFront = {
+            delay(1_500)
+            true
+        }
+        val setup = setup(installer, waiting = 1.seconds)
+        launch {
+            installer.next("a").send(installed)
+            installer.next("b").send(installed)
+        }
+        setup.setUp(wanted("a", "b"))
+        assertEquals(mapOf("a" to InstallStatus.Installed, "b" to InstallStatus.Installed), setup.states())
+    }
+
+    // Android's settings can still cover the app when installs are allowed. Leaving them takes as long as it takes.
+    @Test
+    fun allowed_long_before_the_settings_are_closed() = test {
+        val installer = FakeInstaller("Aniyomi" to loaded(remote("a")))
+        installer.allowed.value = false
+        val setup = setup(installer, waiting = 1.seconds)
+        val running = launch { setup.setUp(wanted("a")) }
+        setup.needsPermission.first { it }
+        val isClosed = CompletableDeferred<Unit>()
+        installer.waitForFront = {
+            isClosed.await()
+            delay(1_500)
+            true
+        }
+        installer.allowed.value = true
+        assertTrue(installer.started.tryReceive().isFailure)
+        isClosed.complete(Unit)
+        installer.next("a").send(installed)
+        running.join()
+        assertEquals(mapOf("a" to InstallStatus.Installed), setup.states())
+    }
+
+    @Test
+    fun nobody_comes_back_to_the_app() = test {
+        val installer = FakeInstaller("Aniyomi" to loaded(remote("a"), remote("b")))
+        installer.waitForFront = { false }
+        val setup = setup(installer)
+        setup.setUp(wanted("a", "b"))
+        assertEquals(mapOf("a" to InstallStatus.Skipped, "b" to InstallStatus.Skipped), setup.states())
         assertTrue(installer.started.tryReceive().isFailure)
         assertTrue(setup.rows.value.all { it.canTryAgain })
     }

@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.setup
 
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -49,6 +50,7 @@ import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.ignoreHeldOk
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import org.koin.compose.koinInject
 
@@ -60,16 +62,14 @@ private const val SKIP_SYNC = "skip-sync"
 private const val SHOW_CODE = "show-code"
 private const val GO_ON = "go-on"
 
+private const val IGNORE_OK_MILLIS = 500L
+
 // Headers, which can't have focus
 private const val EXTENSIONS = "extensions"
 private const val MISSING = "missing"
 
 private val SetupKind.key get() = "step:$name"
 private val ExtensionInstall.key get() = "extension:$packageName"
-
-/** Still something to come for this one. */
-private val ExtensionInstall.isOpen
-    get() = status == InstallStatus.Waiting || status == InstallStatus.Installing || status == InstallStatus.Confirm
 
 /**
  * What the page shows.
@@ -109,6 +109,8 @@ fun SetupScreen(
     val isReadingAccount by receiver.isReadingAccount.collectAsState()
     val needsPermission by extensions.needsPermission.collectAsState()
     val isSkipped by extensions.isSkipped.collectAsState()
+    // There is nothing to come back for
+    BackHandler(enabled = state?.isFinished == true, onBack = pages::done)
     SetupContent(
         info = SetupProgressInfo(state, rows, isReceiving, isReadingAccount, needsPermission, isSkipped),
         actions = remember(pages, receiver, extensions, context) {
@@ -126,7 +128,7 @@ internal fun SetupContent(info: SetupProgressInfo, actions: SetupActions) {
     // Without a setup that got here, there are only the ways to go on
     val state = info.state?.takeIf { it.problem == null }
     val isOver = state?.isOver == true
-    val steps = remember(info) { info.steps() }
+    val steps = state?.steps.orEmpty()
     val (missing, listed) = remember(info) {
         (if (state == null) emptyList() else info.rows).partition { it.status == InstallStatus.Missing && it.detail == NOT_IN_ANY_REPO }
     }
@@ -151,7 +153,8 @@ internal fun SetupContent(info: SetupProgressInfo, actions: SetupActions) {
         }
     }
 
-    Box(Modifier.fillMaxSize()) {
+    // "Done" gets focus by itself, and OK may have been meant for what had it before
+    Box(Modifier.fillMaxSize().ignoreHeldOk(isOver, if (isOver) IGNORE_OK_MILLIS else 0)) {
         Column(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY),
@@ -260,21 +263,6 @@ private fun LazyListScope.extensionRows(
             onClick = { if (row.canTryAgain) tryAgain(row.packageName) },
             modifier = Modifier.animateItem().focusMemory(memory, row.key),
         )
-    }
-}
-
-/** With the step for the extensions as it is now: after the end, the user can still try one again. */
-private fun SetupProgressInfo.steps(): List<SetupStep> {
-    if (state == null || state.problem != null) return emptyList()
-    return state.steps.map { step ->
-        when {
-            !state.isOver -> step
-            step.kind == SetupKind.Extensions && rows.any { it.isOpen } -> step.copy(status = SetupStatus.Running, detail = null)
-            step.kind == SetupKind.Extensions && rows.isNotEmpty() -> step.endWith(rows, state.failedRepos.size, state.repos, isSkipped)
-            // Nothing waits anymore
-            step.status == SetupStatus.Waiting -> step.copy(detail = step.detail ?: "Skipped")
-            else -> step
-        }
     }
 }
 

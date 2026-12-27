@@ -80,6 +80,9 @@ data class ExtensionInstall(
     val detail: String? = null,
 ) {
     val canTryAgain get() = status == InstallStatus.Skipped || status == InstallStatus.Failed
+
+    /** Still something to come for this one. */
+    val isOpen get() = status == InstallStatus.Waiting || status == InstallStatus.Installing || status == InstallStatus.Confirm
 }
 
 /**
@@ -219,28 +222,28 @@ class ExtensionSetup(
 
     private fun skipOpen(packageName: String? = null) = _rows.update { rows ->
         rows.map {
-            val isOpen = it.status == InstallStatus.Waiting || it.status == InstallStatus.Installing || it.status == InstallStatus.Confirm
-            if (isOpen && (packageName == null || it.packageName == packageName)) it.copy(status = InstallStatus.Skipped, detail = SKIPPED) else it
+            if (it.isOpen && (packageName == null || it.packageName == packageName)) it.copy(status = InstallStatus.Skipped, detail = SKIPPED) else it
         }
     }
 
     /** False if nobody has answered. */
     private suspend fun confirm(remote: KmpRemoteSources): Boolean = oneAtATime.withLock {
-        val isReady = try {
-            withTimeoutOrNull(waiting) {
-                // Android shows its page only over an app that is in front
-                installer.awaitFront()
-                if (!installer.canInstallApks()) {
-                    show(remote.packageName, InstallStatus.Confirm, "Allow this app to install others first")
-                    _needsPermission.value = true
-                    while (!installer.canInstallApks()) delay(askAgain)
-                    installer.awaitFront()
-                }
-            } != null
+        // Not part of the time to answer, because a video can take longer
+        installer.awaitFront() && awaitPermission(remote) && install(remote)
+    }
+
+    /** False if the user hasn't allowed it. */
+    private suspend fun awaitPermission(remote: KmpRemoteSources): Boolean {
+        if (installer.canInstallApks()) return true
+        show(remote.packageName, InstallStatus.Confirm, "Allow this app to install others first")
+        _needsPermission.value = true
+        try {
+            withTimeoutOrNull(waiting) { while (!installer.canInstallApks()) delay(askAgain) } ?: return false
+            // The settings are still open
+            return installer.awaitFront()
         } finally {
             _needsPermission.value = false
         }
-        isReady && install(remote)
     }
 
     /** False if nothing happened for too long. */

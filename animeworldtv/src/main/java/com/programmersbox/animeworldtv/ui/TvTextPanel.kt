@@ -15,6 +15,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -80,6 +81,14 @@ fun TvTextPanel(
     closeKeyboard: () -> Boolean = rememberCloseKeyboard(),
 ) {
     val draft = remember(visible) { TextDraft(initial) }
+
+    val tracker = LocalTvFocusTracker.current
+    if (visible) {
+        DisposableEffect(tracker) {
+            tracker.textPanels++
+            onDispose { tracker.textPanels-- }
+        }
+    }
 
     // Out here, because the frame keeps its old content while it slides away, and closing has to stop this
     LaunchedEffect(draft, draft.submitted) {
