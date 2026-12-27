@@ -495,6 +495,12 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     fun waitFor(matcher: SemanticsMatcher) =
         compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
+    /** An episode began to load. Its source answers on another thread, and the main thread has to run to go on from there. */
+    fun waitForPlayed() = compose.waitUntil(5_000) {
+        compose.waitForIdle()
+        played.isNotEmpty()
+    }
+
     /** The search waits a moment for more text, and the database answers on another thread. */
     fun waitForFocus(text: String) = waitFor(isFocused() and hasText(text))
 }

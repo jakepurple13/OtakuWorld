@@ -65,11 +65,14 @@ class OverviewScreenTest {
 
     private val library by lazy { LibraryFixture(compose) }
 
+    // Once, because midnight may pass during a test
+    private val today = LocalDate.now()
+
     private fun assertFocused(text: String) = library.assertFocused(text)
     private fun ok() = compose.press(Key.DirectionCenter)
 
     private fun yesterdayAt(hour: Int, daysAgo: Long = 1) =
-        LocalDate.now().minusDays(daysAgo).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        today.minusDays(daysAgo).atTime(hour, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     /** Three parts of Ember and then one of Harbor. */
     private fun watchedFour() {
@@ -174,7 +177,7 @@ class OverviewScreenTest {
         library.started("Harbor")
         show("Keep going with Harbor")
         ok()
-        compose.waitUntil(5_000) { library.played.isNotEmpty() }
+        library.waitForPlayed()
         assertEquals(listOf("https://hoshi.example/Harbor/3"), library.played)
         assertEquals(emptyList<String>(), library.opened)
         compose.pressBack()

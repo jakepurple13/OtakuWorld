@@ -46,6 +46,9 @@ class HistoryTabTest {
 
     private val library by lazy { LibraryFixture(compose) }
 
+    // Once, because midnight may pass during a test
+    private val today = LocalDate.now()
+
     private fun control(text: String) = library.control(text)
     private fun assertFocused(text: String) = library.assertFocused(text)
     private fun ok() = compose.press(Key.DirectionCenter)
@@ -56,7 +59,7 @@ class HistoryTabTest {
     private fun undoRow(title: String) = compose.onNode(hasText(UNDO) and hasText(title))
 
     private fun daysAgo(days: Long, hour: Int = 12, minute: Int = 0) =
-        LocalDate.now().minusDays(days).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+        today.minusDays(days).atTime(hour, minute).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
     private fun titles() = library.history.value.map { it.title }
 
@@ -94,7 +97,7 @@ class HistoryTabTest {
 
     @Test
     fun rows_are_grouped_by_day() {
-        val lastMonth = LocalDate.now().minusDays(40)
+        val lastMonth = today.minusDays(40)
         library.watched("Ember", daysAgo(0, hour = 21, minute = 14))
         library.watched("Harbor", daysAgo(1, hour = 20, minute = 2))
         library.watched("Lantern", daysAgo(3), library.kitsune)
@@ -128,7 +131,7 @@ class HistoryTabTest {
 
         goDownTo("Ember")
         ok()
-        compose.waitUntil(5_000) { library.played.isNotEmpty() }
+        library.waitForPlayed()
         assertEquals(listOf("https://hoshi.example/Ember/3"), library.played)
         assertEquals(emptyList<String>(), library.opened)
     }
