@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
 import com.programmersbox.animeworldtv.shell.goToDetails
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
@@ -62,7 +63,9 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
+import java.util.UUID
 
 /** How long nothing may be typed before it is searched. */
 private const val TYPING_PAUSE_MILLIS = 600L
@@ -149,6 +152,15 @@ private fun GlobalSearchUiState.progress(): SearchProgress? = when (this) {
     is GlobalSearchUiState.AllFailed -> SearchProgress(answered = 0, failed = sourceCount, total = sourceCount, searching = false)
     else -> null
 }
+
+/**
+ * Search, opened from the page of [title] to find it in other sources.
+ *
+ * @param id makes every one a page of its own, so that Back leads to the page it was opened from and nothing that was
+ * typed on an older one is left
+ */
+@Serializable
+data class FindTitle(val title: String, val id: String = UUID.randomUUID().toString()) : NavKey
 
 /** Searches every source, with letters to type on the left. */
 @Composable

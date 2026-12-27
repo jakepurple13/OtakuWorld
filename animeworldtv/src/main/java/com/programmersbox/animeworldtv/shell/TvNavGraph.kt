@@ -14,6 +14,7 @@ import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.LibraryScreen
 import com.programmersbox.animeworldtv.library.ListScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
+import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -35,6 +36,7 @@ import org.koin.dsl.navigation3.navigation
 fun tvNavGraph(): Module = module {
     navigation<TvHome> { HomeScreen() }
     navigation<Screen.GlobalSearchScreen> { SearchScreen(koinViewModel { parametersOf(it) }) }
+    navigation<FindTitle> { SearchScreen(koinViewModel { parametersOf(Screen.GlobalSearchScreen(it.title)) }) }
     navigation<Screen.RecentScreen> { BrowseScreen() }
     navigation<Screen.FavoriteScreen> { LibraryScreen() }
     navigation<Screen.CustomListScreen.CustomListItem> { ListScreen(it.uuid, koinViewModel { parametersOf(it) }) }

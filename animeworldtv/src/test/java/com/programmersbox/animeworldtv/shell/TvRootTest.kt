@@ -8,8 +8,10 @@ import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
@@ -51,6 +53,8 @@ import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.NoteItem
+import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -89,6 +93,7 @@ import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.kmpuiviews.utils.Cached
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.ImageModifier
 import com.programmersbox.kmpuiviews.utils.LocalCurrentSource
@@ -109,6 +114,7 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -227,6 +233,10 @@ class TvRootTest {
     @After
     fun goOnline() = ProxySelector.setDefault(systemProxies)
 
+    /** The app remembers what it loaded, with the sources of the test before. */
+    @Before
+    fun forgetWhatWasLoaded() = runBlocking { repeat(3) { Cached.cache.remove("https://Hoshi.example/$it") } }
+
     @Before
     fun addSources() {
         sources.setSources(listOf(hoshi, kitsune).map { KmpSourceInformation(it, it.serviceName, null, it.serviceName) })
@@ -287,6 +297,14 @@ class TvRootTest {
     )
     private val startEpisode = StartEpisode()
 
+    private var savedNote: NoteItem? = null
+
+    /** While set, the note is read only once this is complete. */
+    private var noteGate: CompletableDeferred<Unit>? = null
+    private val notesDao = proxy<NotesDao> {
+        if (it == "getNote") flow<NoteItem?> { noteGate?.await(); emit(savedNote) } else error(it)
+    }
+
     /** What the translator answers. Null fails, as while offline. */
     private var translation: String? = null
     private var canTranslate = false
@@ -338,7 +356,8 @@ class TvRootTest {
         single { StorageHolder() }
         single { startEpisode }
         single { TitleEdits(bookmarks, MoodRepository(itemDao, noAi), favorites) }
-        viewModel { DetailsNotesViewModel(it.get(0), it.get(1), proxy { flowOf(null) }, noAi, unused()) }
+        viewModel { DetailsNotesViewModel(it.get(0), it.get(1), get(), noAi, unused()) }
+        single<NotesDao> { notesDao }
         single<TranslationModelHandler> { proxy { if (it == "isAvailable") canTranslate else error(it) } }
         single<TranslationHandler> {
             proxy { if (it == "translate") translation ?: throw IllegalStateException("offline") else Unit }
@@ -771,11 +790,77 @@ class TvRootTest {
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Play episode 1"))
         chooseIcon("Find in other sources")
-        assertEquals(Screen.GlobalSearchScreen("Hoshi 0"), actions.backStack.last())
         waitFor(hasText("Kitsune result"))
+        compose.onNode(hasText("Hoshi 0")).assertExists()
 
         compose.pressBack()
         waitFor(isFocused() and hasContentDescription("Find in other sources"))
+    }
+
+    /** Back to the page with the button that is now focused. Its [title] is on screen too. */
+    private fun backToFind(title: String) {
+        compose.pressBack()
+        waitFor(isFocused() and hasContentDescription("Find in other sources"))
+        assertEquals(title, (actions.backStack.last() as Screen.DetailsScreen.Details).title)
+    }
+
+    private fun assertEveryPageIsThereOnce() = assertEquals(actions.backStack.distinct(), actions.backStack.toList())
+
+    @Test
+    fun back_from_a_second_search_for_the_same_title() {
+        show()
+        fun show(path: String) = KmpItemModel("Lantern", "", "https://Hoshi.example/$path", "", hoshi)
+        compose.runOnIdle { actions.details(show("lantern"), OpenedFrom.RECENT) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        chooseIcon("Find in other sources")
+        waitFor(isFocused() and hasText("a"))
+        // Another search on that page
+        compose.press(Key.DirectionCenter)
+        compose.onNode(hasText("Lanterna")).assertExists()
+        compose.runOnIdle { actions.goToDetails(show("lantern-2"), OpenedFrom.SEARCH) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        val second = actions.backStack.last()
+
+        chooseIcon("Find in other sources")
+        waitFor(isFocused() and hasText("a"))
+        compose.onNode(hasText("Lantern")).assertExists()
+        assertEveryPageIsThereOnce()
+
+        backToFind("Lantern")
+        assertEquals(second, actions.backStack.last())
+        compose.pressBack()
+        waitFor(hasText("Lanterna"))
+        backToFind("Lantern")
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Hoshi 0"))
+    }
+
+    @Test
+    fun back_from_a_second_search_in_another_part_of_the_menu() {
+        show()
+        val item = KmpItemModel("Lantern", "", "https://Hoshi.example/lantern", "", hoshi)
+        compose.runOnIdle { actions.details(item, OpenedFrom.RECENT) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        chooseIcon("Find in other sources")
+        waitFor(isFocused() and hasText("a"))
+
+        compose.runOnIdle { actions.goToMenuPage(TvDestination.Extensions.key) }
+        compose.runOnIdle { actions.details(item, OpenedFrom.OTHER) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        val second = actions.backStack.last()
+        chooseIcon("Find in other sources")
+        waitFor(isFocused() and hasText("a"))
+        assertEveryPageIsThereOnce()
+
+        backToFind("Lantern")
+        assertEquals(second, actions.backStack.last())
+        compose.pressBack()
+        compose.waitForIdle()
+        assertEquals(TvDestination.Extensions.key, actions.backStack.last())
+        // From a page of the menu it goes home
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Hoshi 0"))
+        assertEquals(listOf(TvHome), actions.backStack.toList())
     }
 
     @Test
@@ -789,14 +874,76 @@ class TvRootTest {
 
         // Its own search has the same title again
         chooseIcon("Find in other sources")
-        assertEquals(Screen.GlobalSearchScreen("Hoshi result"), actions.backStack.last())
+        val search = actions.backStack.last()
         waitFor(hasText("Kitsune result"))
         waitFor(isFocused() and hasText("a"))
         compose.press(Key.DirectionRight, times = 6)
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasContentDescription("Find in other sources"))
-        assertEquals(first, actions.backStack.last())
-        assertEquals(1, actions.backStack.count { it == first })
+        assertEquals(listOf(search, first), actions.backStack.takeLast(2))
+        assertEveryPageIsThereOnce()
+
+        compose.pressBack()
+        // The best match has focus on its source
+        waitFor(isFocused() and hasText("Hoshi"))
+        assertEquals(search, actions.backStack.last())
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Hoshi 0"))
+    }
+
+    @Test
+    fun a_title_that_is_open_in_another_part_of_the_menu() {
+        show()
+        val found = KmpItemModel("Hoshi result", "", "https://Hoshi.example/result", "", hoshi)
+        compose.runOnIdle { actions.details(found, OpenedFrom.SEARCH) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        val details = actions.backStack.last()
+        compose.runOnIdle { actions.goToMenuPage(TvDestination.Extensions.key) }
+        compose.runOnIdle { actions.goToDetails(found, OpenedFrom.SEARCH) }
+        waitFor(isFocused() and hasText("Play episode 1"))
+        assertEquals(listOf(TvDestination.Extensions.key, details), actions.backStack.takeLast(2))
+        assertEveryPageIsThereOnce()
+
+        compose.pressBack()
+        compose.waitForIdle()
+        assertEquals(TvDestination.Extensions.key, actions.backStack.last())
+
+        // The part it was in before still works
+        compose.runOnIdle { actions.goToMenuPage(TvDestination.Browse.key) }
+        waitFor(isFocused() and hasText("Hoshi 0"))
+        assertEquals(listOf(TvHome, TvDestination.Browse.key), actions.backStack.toList())
+        compose.pressBack()
+        compose.waitForIdle()
+        assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun a_note_that_loads_late_is_not_replaced() {
+        savedNote = NoteItem("https://Hoshi.example/0", "Hoshi 0", "Watch it in the winter")
+        val answer = CompletableDeferred<Unit>().also { noteGate = it }
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        chooseIcon("Notes")
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+
+        answer.complete(Unit)
+        waitFor(isFocused() and hasText("Edit"))
+        compose.press(Key.DirectionCenter)
+        compose.onNode(hasSetTextAction()).assert(hasText("Watch it in the winter"))
+    }
+
+    @Test
+    fun without_a_note_the_editor_opens_once_that_is_known() {
+        val answer = CompletableDeferred<Unit>().also { noteGate = it }
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        chooseIcon("Notes")
+        compose.onNode(hasSetTextAction()).assertDoesNotExist()
+
+        answer.complete(Unit)
+        waitFor(isFocused() and hasSetTextAction())
     }
 
     @Test
@@ -825,8 +972,7 @@ class TvRootTest {
         hoshi.description = "Una calle con faroles"
         canTranslate = true
         show()
-        // Its own title, because the app remembers what it loaded for the other tests
-        compose.runOnIdle { actions.details(KmpItemModel("Farol", "", "https://Hoshi.example/farol", "", hoshi)) }
+        compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Play episode 1"))
         chooseIcon("Translate")
         waitFor(hasText("Couldn't translate the description"))

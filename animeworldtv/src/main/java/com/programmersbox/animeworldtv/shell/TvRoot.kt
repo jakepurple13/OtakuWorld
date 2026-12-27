@@ -93,13 +93,14 @@ fun Navigation3Actions.goToMenuPage(key: NavKey, open: () -> Unit = { homeScreen
     if (key in backStack) popBackStack(key, inclusive = false) else open()
 }
 
-/** Opens the details of [title], or goes back to them when they started the search that found it. */
+/** Opens the details of [title] on top. When they are open further down, that page moves up, because it may be there only once. */
 fun Navigation3Actions.goToDetails(title: KmpItemModel, from: String) {
     details(title, from)
     val key = backStack.last()
     if (backStack.indexOf(key) != backStack.lastIndex) {
-        popBackStack()
-        popBackStack(key, inclusive = false)
+        // From every part of the menu. None of them starts with details, so none is left empty.
+        remove(key)
+        navigate(key)
     }
 }
 

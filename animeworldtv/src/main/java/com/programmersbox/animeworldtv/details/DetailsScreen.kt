@@ -28,6 +28,7 @@ import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.TravelExplore
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
@@ -55,13 +56,15 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.shell.GoBackMessage
-import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.toTitleCard
@@ -74,19 +77,18 @@ import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
-import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.details.DetailState
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
-import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
@@ -95,6 +97,10 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
@@ -128,6 +134,7 @@ private const val SEARCH = "search"
  * @param failed the source didn't answer, and there is nothing older to show
  * @param otherSources what the search for this title in other sources has so far. Null when there was none.
  * @param bookmarks the URLs of the bookmarked episodes
+ * @param note null when there is none, and also until [noteLoaded]
  * @param updatesOff whether its new episodes are left out of the updates. Null when it isn't a favorite.
  * @param canTranslate whether there is a description, and something to translate it with
  * @param ownMoods the moods that the user made, those of other titles too
@@ -146,6 +153,7 @@ data class DetailsUi(
     val otherSources: List<OtherSourceRow>? = null,
     val bookmarks: Set<String> = emptySet(),
     val note: String? = null,
+    val noteLoaded: Boolean = true,
     val updatesOff: Boolean? = null,
     val canTranslate: Boolean = false,
     val translating: Boolean = false,
@@ -183,7 +191,6 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
     }
     val genericInfo = koinInject<KmpGenericInfo>()
     val navActions = LocalNavActions.current
-    val nav3Actions = checkNotNull(LocalNav3Actions.current)
     val edits = koinInject<TitleEdits>()
     val startEpisodes = koinInject<StartEpisode>()
     val startEpisode = remember(viewModel) { startEpisodes.take(item.url) }
@@ -191,8 +198,10 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
     val info = viewModel.info
     // By what the source calls the title, as in the other apps
     val notes = info?.let { koinViewModel<DetailsNotesViewModel>(key = "notes:${it.url}") { parametersOf(it.url, it.title) } }
+    val notesDao = koinInject<NotesDao>()
+    val savedNote = info?.let { viewModel(key = "note:${it.url}") { SavedNoteText(notesDao, it.url) } }?.state?.collectAsState()?.value
     val translation = rememberDescriptionTranslation(viewModel)
-    val actions = remember(viewModel, genericInfo, navActions, nav3Actions, edits, notes, translation) {
+    val actions = remember(viewModel, genericInfo, navActions, edits, notes, translation) {
         DetailsActions(
             play = { episode ->
                 val info = viewModel.info
@@ -209,9 +218,7 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             refresh = viewModel::refresh,
             searchOtherSources = viewModel::searchOtherSources,
             open = { navActions.replaceDetails(it, OpenedFrom.DETAILS) },
-            findInOtherSources = {
-                nav3Actions.goToMenuPage(Screen.GlobalSearchScreen(item.title)) { nav3Actions.globalSearch(item.title) }
-            },
+            findInOtherSources = { navActions.navigate(FindTitle(item.title)) },
             translate = translation::start,
             saveNote = { text -> if (notes != null) edits.saveNote(notes, text) },
             setBookmark = { episode, bookmarked ->
@@ -237,7 +244,8 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             failed = viewModel.currentState is DetailState.Error,
             otherSources = viewModel.otherSources,
             bookmarks = bookmarks,
-            note = notes?.note?.collectAsState()?.value?.content,
+            note = savedNote?.text,
+            noteLoaded = savedNote != null,
             updatesOff = viewModel.dbModel?.takeIf { viewModel.favoriteListener }?.let { !it.shouldCheckForUpdate },
             // Not the view model's description, which says so when there is none
             canTranslate = translatorModels.isAvailable && !info?.description.isNullOrBlank(),
@@ -248,6 +256,16 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
         ),
         actions = actions,
     )
+}
+
+/** The note about the show with [url]. The state of the shared view model is null both while it loads and without a note. */
+private class SavedNoteText(notesDao: NotesDao, url: String) : ViewModel() {
+    class Answer(val text: String?)
+
+    /** Null until the database has answered. */
+    val state: StateFlow<Answer?> = notesDao.getNote(url)
+        .map { Answer(it?.content) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 }
 
 /** The view model can translate too, but takes the app down when that fails, such as while offline. */
@@ -307,7 +325,7 @@ private fun rememberPositions(info: KmpInfoModel?): Map<String, Long> {
     }
 }
 
-private enum class DetailsPanel { AddToList, Note, WriteNote, More, Description, Moods }
+private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, More, Description, Moods }
 
 private enum class Body { Loading, Episodes, NoEpisodes, Failed }
 
@@ -337,6 +355,12 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
         }
     }
     var panel by remember { mutableStateOf<DetailsPanel?>(null) }
+    // An editor that opens without the note would replace it
+    LaunchedEffect(panel, ui.noteLoaded) {
+        if (panel == DetailsPanel.NoteOnceLoaded && ui.noteLoaded) {
+            panel = if (ui.note == null) DetailsPanel.WriteNote else DetailsPanel.Note
+        }
+    }
     var namingMood by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Int?>(null) }
 
@@ -437,9 +461,7 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
                     if (iconButtons.isNotEmpty()) Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         IconButton(memory, LIST, "Add to list", Icons.AutoMirrored.Filled.PlaylistAdd) { panel = DetailsPanel.AddToList }
                         IconButton(memory, FIND, "Find in other sources", Icons.Default.TravelExplore, actions.findInOtherSources)
-                        IconButton(memory, NOTES, "Notes", Icons.AutoMirrored.Filled.Notes) {
-                            panel = if (ui.note == null) DetailsPanel.WriteNote else DetailsPanel.Note
-                        }
+                        IconButton(memory, NOTES, "Notes", Icons.AutoMirrored.Filled.Notes) { panel = DetailsPanel.NoteOnceLoaded }
                         if (TRANSLATE in iconButtons) {
                             IconButton(
                                 memory = memory,
