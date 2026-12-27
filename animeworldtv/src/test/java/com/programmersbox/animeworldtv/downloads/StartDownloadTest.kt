@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.downloads
 
 import android.app.Application
+import android.content.ContextWrapper
 import android.net.Uri
 import android.os.Looper
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -10,6 +11,7 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadRequest
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.downloads.QueuedDownloadState
+import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.downloads.episodeDownloadsDir
 import com.programmersbox.anime.shared.hold
@@ -48,8 +50,15 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.io.File
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** From "Download" on an episode to the queue. */
 @RunWith(RobolectricTestRunner::class)
@@ -81,6 +90,16 @@ class StartDownloadTest {
     private lateinit var settings: DataStoreHandling
     private lateinit var tv: GenericAnimeTv
 
+    /** Reading the drives waits for this. */
+    @Volatile
+    private var disk = CompletableDeferred(Unit)
+    private val slowDrives = object : ContextWrapper(drives.context) {
+        override fun getExternalFilesDirs(type: String?): Array<File?> {
+            runBlocking { disk.await() }
+            return super.getExternalFilesDirs(type)
+        }
+    }
+
     private val episodes = (1..2).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", hoshi) }
     private val show = KmpInfoModel("Lantern Road", "", "https://hoshi.example/lantern", "", episodes, emptyList(), emptyList(), hoshi)
 
@@ -96,7 +115,7 @@ class StartDownloadTest {
             context = drives.context,
             storageHolder = holder,
             watchLog = WatchLog(unused<HistoryDao>(), unused<HeatMapDao>(), testFavorites(drives.context), settings),
-            episodeFiles = EpisodeFiles(drives.context) { queue },
+            episodeFiles = EpisodeFiles(slowDrives) { queue },
             downloadQueue = DownloadQueueSource(drives.context),
             dataStoreHandling = settings,
             notifier = notifier,
@@ -247,6 +266,122 @@ class StartDownloadTest {
         states(1 to ChapterDownloadUiState.Downloading(-1f), 2 to ChapterDownloadUiState.Downloaded)
         queue.value = listOf(row(QueuedDownloadState.Failed, null))
         states(2 to ChapterDownloadUiState.Downloaded)
+    }
+
+    /** Episodes of two seasons, whose source leaves the season out of the name. */
+    private val twins = (1..2).map { KmpChapterModel("Episode 1", "https://hoshi.example/lantern/season$it/1", "", "", hoshi) }
+
+    private fun twinRow(state: QueuedDownloadState = QueuedDownloadState.Running, progress: Float? = .4f, drive: File = drives.own) =
+        "Lantern Road - Episode 1".let { QueuedDownload("$drive/Episodes/$it", it, state, progress) }
+
+    private fun enqueueTwin(number: Int, drive: File = drives.own): EpisodeDownloadRequest {
+        val storage = KmpStorage(link = "https://videos.example/season$number.mp4")
+        return episodeDownloadRequest(storage, twins[number - 1], show, "$drive/Episodes/")
+            .also { enqueueEpisodeDownload(drives.context, it) }
+    }
+
+    private fun waitForTwins(vararg expected: Pair<Int, ChapterDownloadUiState>) = runBlocking {
+        val wanted = expected.associate { (season, state) -> twins[season - 1].url to state }
+        val seen = mutableListOf<Any>()
+        checkNotNull(withTimeoutOrNull(5_000) {
+            tv.observeChapterDownloadStates(twins, show.title).onEach { seen += it }.first { it == wanted }
+        }) { "Expected $wanted, but saw $seen" }
+    }
+
+    @Test
+    fun episodes_with_one_name_are_told_apart() {
+        enqueueTwin(1)
+        queue.value = listOf(twinRow())
+        waitForTwins(1 to ChapterDownloadUiState.Downloading(.4f))
+
+        // The worker deletes the request a moment before its row is gone
+        episodeDownloadsDir(drives.context).deleteRecursively()
+        waitForTwins(1 to ChapterDownloadUiState.Downloading(.4f))
+    }
+
+    @Test
+    fun a_download_without_a_request_goes_by_its_title() {
+        queue.value = listOf(twinRow())
+        val state = ChapterDownloadUiState.Downloading(.4f)
+        waitForTwins(1 to state, 2 to state)
+    }
+
+    @Test
+    fun cancelling_leaves_an_episode_with_the_same_name() {
+        val first = enqueueTwin(1)
+        enqueueTwin(2, drives.usb)
+        queue.value = listOf(twinRow(), twinRow(drive = drives.usb))
+
+        tv.cancelDownload(twins[1], show)
+
+        waitUntil { requests().size < 2 }
+        assertEquals(listOf(first), requests())
+    }
+
+    @Test
+    fun an_episode_does_not_replace_a_waiting_one_with_the_same_name() {
+        val first = enqueueTwin(1)
+        queue.value = listOf(twinRow(QueuedDownloadState.Waiting))
+        val sameName = "An episode with the same name is downloading" to "Try again when it is done"
+
+        download(twins[1])
+        assertEquals(sameName, nextBanner())
+        assertEquals(0, asked.get())
+        assertEquals(listOf(first), requests())
+
+        notifier.dismissAll()
+        download(twins[0])
+        assertEquals("This episode is already downloading" to null, nextBanner())
+        assertEquals(0, asked.get())
+
+        // It starts while the source of the other one answers
+        notifier.dismissAll()
+        queue.value = emptyList()
+        val answer = streams.getCompleted()
+        streams = CompletableDeferred()
+        download(twins[1])
+        waitUntil { asked.get() == 1 }
+        queue.value = listOf(twinRow(QueuedDownloadState.Waiting))
+        streams.complete(answer)
+        assertEquals(sameName, nextBanner())
+        assertEquals(listOf(first), requests())
+
+        // A failed one is over
+        notifier.dismissAll()
+        queue.value = listOf(twinRow(QueuedDownloadState.Failed))
+        waitUntil {
+            download(twins[1])
+            nextBanner().also { notifier.dismissAll() }.first == "Download started"
+        }
+    }
+
+    /** Or the hold menu would offer "Download" in between, right where focus is. */
+    @Test
+    fun a_finished_download_is_never_missing() {
+        fun row(part: Int, progress: Float) =
+            "Lantern Road - Part $part".let { QueuedDownload("${drives.own}/Episodes/$it", it, QueuedDownloadState.Running, progress) }
+
+        val scope = CoroutineScope(Dispatchers.Default)
+        val seen = MutableStateFlow(emptyMap<String, ChapterDownloadUiState>())
+        fun waitForSecond(progress: Float) = runBlocking {
+            withTimeout(5_000) { seen.first { it[episodes[1].url] == ChapterDownloadUiState.Downloading(progress) } }
+        }
+        try {
+            queue.value = listOf(row(1, .9f), row(2, .1f))
+            scope.launch { tv.observeChapterDownloadStates(episodes, show.title).collect { seen.value = it } }
+            assertEquals(ChapterDownloadUiState.Downloading(.9f), waitForSecond(.1f)[episodes[0].url])
+
+            save(1)
+            disk = CompletableDeferred()
+            queue.value = listOf(row(2, .2f))
+            assertEquals(ChapterDownloadUiState.Downloading(-1f), waitForSecond(.2f)[episodes[0].url])
+
+            disk.complete(Unit)
+            runBlocking { withTimeout(5_000) { seen.first { it[episodes[0].url] == ChapterDownloadUiState.Downloaded } } }
+        } finally {
+            disk.complete(Unit)
+            scope.cancel()
+        }
     }
 
     @Test

@@ -8,6 +8,7 @@ import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
+import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.downloads.QueuedDownloadState
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
@@ -24,6 +25,7 @@ import com.programmersbox.animeworldtv.downloads.DownloadDrive
 import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.downloads.SavedEpisode
+import com.programmersbox.animeworldtv.downloads.isLive
 import com.programmersbox.animeworldtv.downloads.toVideoScreen
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
@@ -196,15 +198,25 @@ class GenericAnimeTv(
         navController.navigate(episode.toVideoScreen().copy(seedColor = ++pagesOpened))
     }
 
-    /** Where downloads go now. Null, after telling the user why, when none can start. */
-    private suspend fun driveForDownload(): DownloadDrive? {
+    /** Where a download of [episode] goes now. Null, after telling the user why, when it can't start. */
+    private suspend fun driveForDownload(episode: KmpChapterModel, show: KmpInfoModel): DownloadDrive? {
         val chosen = dataStoreHandling.tvDownloadDrive.get()
         val drive = episodeFiles.drives().find { it.id == chosen }
         when {
             drive == null && chosen.isEmpty() -> notifier.error("The TV's storage isn't available")
             drive == null -> notifier.error("The USB drive isn't connected", "Connect it, or choose where to save in Downloads")
             drive.freeBytes < MIN_FREE_BYTES -> notifier.error("Not enough space", "Less than 500 MB is free on ${drive.name}")
-            else -> return drive
+            else -> {
+                // The queue knows downloads by folder and title. It would drop this one, or start it in place of the other.
+                val key = "${drive.folder.path}/${downloadTitle(show.title, episode)}"
+                if (episodeFiles.queue().first().none { it.key == key && it.isLive }) return drive
+                val other = episodeFiles.episodeUrl(key)
+                if (other == null || other == episode.url) {
+                    notifier.info("This episode is already downloading")
+                } else {
+                    notifier.error("An episode with the same name is downloading", "Try again when it is done")
+                }
+            }
         }
         return null
     }
@@ -216,7 +228,7 @@ class GenericAnimeTv(
         navController: NavigationActions,
     ) {
         scope.launch {
-            if (driveForDownload() == null) return@launch
+            if (driveForDownload(model, infoModel) == null) return@launch
             val loads = episodeLoader.loadNumber
             loadForDownload(model, infoModel)
             if (episodeLoader.loadNumber == loads) sayBusy()
@@ -225,7 +237,7 @@ class GenericAnimeTv(
 
     override suspend fun enqueueResolved(storage: KmpStorage, model: KmpChapterModel, infoModel: KmpInfoModel) {
         // Again, because choosing a server takes time
-        val drive = driveForDownload() ?: return
+        val drive = driveForDownload(model, infoModel) ?: return
         runCatching { koinAnalytics().log(DownloadStarted(koinSourceName(model.source.serviceName), "anime")) }
         enqueueEpisodeDownload(context, episodeDownloadRequest(storage, model, infoModel, "${drive.folder.path}/"))
         notifier.success("Download started")
@@ -236,23 +248,27 @@ class GenericAnimeTv(
         chapters: List<KmpChapterModel>,
         mangaTitle: String,
     ): Flow<Map<String, ChapterDownloadUiState>> {
-        // A row of the queue has nothing else to know its episode by
+        // Only for downloads whose request doesn't say which episode it is
         val byTitle = chapters.groupBy { downloadTitle(mangaTitle, it) }
         val urls = chapters.mapTo(HashSet()) { it.url }
         return combine(
             super<GenericSharedAnime>.observeChapterDownloadStates(chapters, mangaTitle),
             episodeFiles.queue(),
-            episodeFiles.observe(),
-        ) { starting, queue, saved ->
+            episodeFiles.observeAll(),
+        ) { starting, now, downloads ->
+            // Only for how far they are. A row leaves it before its file is found, and would leave a gap.
+            val running = now.filter { it.state == QueuedDownloadState.Running }.associateBy { it.key }
             buildMap {
-                saved.mapNotNull { it.sidecar?.chapterUrl }.filter { it in urls }.forEach { put(it, ChapterDownloadUiState.Downloaded) }
-                queue.forEach { row ->
+                downloads.saved.mapNotNull { it.sidecar?.chapterUrl }.filter { it in urls }.forEach { put(it, ChapterDownloadUiState.Downloaded) }
+                downloads.queue.forEach { row ->
                     val state = when (row.state) {
-                        QueuedDownloadState.Running -> ChapterDownloadUiState.Downloading(row.progress ?: -1f)
+                        QueuedDownloadState.Running -> ChapterDownloadUiState.Downloading(running[row.key]?.progress ?: -1f)
                         QueuedDownloadState.Waiting -> ChapterDownloadUiState.Queued
                         QueuedDownloadState.Failed -> return@forEach
                     }
-                    byTitle[row.title]?.forEach { put(it.url, state) }
+                    val url = downloads.episodeUrls[row.key]
+                    val episodes = if (url != null) listOf(url) else byTitle[row.title].orEmpty().map { it.url }
+                    episodes.filter { it in urls }.forEach { put(it, state) }
                 }
                 putAll(starting.filterKeys { it in urls })
             }
@@ -271,9 +287,14 @@ class GenericAnimeTv(
         }
         scope.launch {
             episodeFiles.queue().first()
-                .filter { it.title == downloadTitle(show.title, episode) && it.state != QueuedDownloadState.Failed }
+                .filter { it.isLive && it.isOf(episode, show) }
                 .forEach { downloadQueue.cancel(it.key) }
         }
+    }
+
+    private fun QueuedDownload.isOf(episode: KmpChapterModel, show: KmpInfoModel): Boolean {
+        val url = episodeFiles.episodeUrl(key)
+        return if (url != null) url == episode.url else title == downloadTitle(show.title, episode)
     }
 
     /** Plays the newest file of [episode]. */

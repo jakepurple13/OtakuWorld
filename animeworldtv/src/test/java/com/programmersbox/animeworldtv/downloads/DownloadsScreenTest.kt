@@ -209,18 +209,28 @@ class DownloadsScreenTest {
         assertFocused("Ember")
     }
 
+    private fun enqueue(show: String) = enqueueEpisodeDownload(
+        drives.context,
+        EpisodeDownloadRequest(
+            "https://videos.example/$show.mp4", emptyMap(), null, null, emptyList(), "$show - Part 1", "${drives.own}/Episodes/",
+        ),
+    )
+
+    /** Opens what can be done with the focused download. */
+    private fun openQueueRow() {
+        ok()
+        // A second press of the same OK must not cancel anything
+        compose.mainClock.advanceTimeBy(600)
+        compose.waitForIdle()
+    }
+
     @Test
     fun cancel_retry_and_remove() {
         val context = drives.context
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         library.downloadQueue = DownloadQueueSource(context)
         val folder = "${drives.own}/Episodes/"
-        listOf("Ember", "Harbor", "Lantern").forEach {
-            enqueueEpisodeDownload(
-                context,
-                EpisodeDownloadRequest("https://videos.example/$it.mp4", emptyMap(), null, null, emptyList(), "$it - Part 1", folder),
-            )
-        }
+        listOf("Ember", "Harbor", "Lantern").forEach(::enqueue)
         val requests = episodeDownloadsDir(context)
         fun fail(show: String, at: Long) {
             val key = "$folder$show - Part 1"
@@ -232,13 +242,13 @@ class DownloadsScreenTest {
         show("Ember")
         assertFocused("Ember")
 
-        ok()
+        openQueueRow()
         assertFocused("Cancel download")
         ok()
         waitForNo("Ember")
         library.waitForFocus("Harbor")
 
-        ok()
+        openQueueRow()
         assertFocused("Retry")
         ok()
         waitUntil { compose.onAllNodes(hasText("Harbor") and hasText("Waiting")).fetchSemanticsNodes().isNotEmpty() }
@@ -246,7 +256,7 @@ class DownloadsScreenTest {
 
         compose.press(Key.DirectionDown)
         assertFocused("Lantern")
-        ok()
+        openQueueRow()
         goDownTo("Remove")
         ok()
         waitForNo("Lantern")
@@ -440,6 +450,23 @@ class DownloadsScreenTest {
         compose.waitForIdle()
         assertFocused("Delete 1 episode, 400 MB")
         assertEquals(setOf("Ember"), videos())
+    }
+
+    @Test
+    fun a_second_ok_cancels_nothing() {
+        WorkManagerTestInitHelper.initializeTestWorkManager(drives.context)
+        library.downloadQueue = DownloadQueueSource(drives.context)
+        enqueue("Ember")
+        show("Ember")
+        assertFocused("Ember")
+        compose.mainClock.autoAdvance = false
+        ok()
+        compose.mainClock.advanceTimeBy(200)
+        ok()
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertFocused("Cancel download")
+        assertEquals(1, episodeDownloadsDir(drives.context).list().orEmpty().size)
     }
 
     @Test

@@ -98,7 +98,7 @@ private const val SAVED = "saved:"
 private val QueuedDownload.focusKey get() = QUEUE + key
 private val SavedEpisode.focusKey get() = SAVED + file.path
 
-/** A second press of the OK that opened a panel must not delete anything. */
+/** A second press of the OK that opened a panel must not delete or cancel anything. */
 private const val IGNORE_OK_MILLIS = 500L
 
 /** Tells a file from a later one with the same name. */
@@ -418,6 +418,7 @@ private fun QueuePanel(download: QueuedDownload?, viewModel: DownloadsViewModel,
             )
         },
         onDismiss = onDismiss,
+        ignoreOkMillis = IGNORE_OK_MILLIS,
     )
 }
 

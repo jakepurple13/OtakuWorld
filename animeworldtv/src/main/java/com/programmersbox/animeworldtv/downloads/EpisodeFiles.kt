@@ -13,6 +13,9 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.downloads.QueuedDownloadState
+import com.programmersbox.anime.shared.downloads.episodeDownloadsDir
+import com.programmersbox.anime.shared.downloads.readRequestFile
+import com.programmersbox.anime.shared.downloads.requestFileFor
 import com.programmersbox.anime.shared.downloads.sanitizeFileName
 import com.programmersbox.anime.shared.downloads.splitEpisodeTitle
 import com.programmersbox.anime.shared.downloads.videoExtensions
@@ -37,6 +40,7 @@ import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /** @param id the volume's UUID, or "" for the TV's own storage */
 data class DownloadDrive(val id: String, val name: String, val folder: File, val freeBytes: Long, val totalBytes: Long)
@@ -62,8 +66,19 @@ internal fun SavedEpisode.isFrom(key: String): Boolean {
     return Regex("""$name( \(\d+\))?""").matches(file.nameWithoutExtension)
 }
 
-/** @param queue the downloads when the drives were read. For how far they are, ask [EpisodeFiles.queue]. */
-data class DownloadsSnapshot(val drives: List<DownloadDrive>, val queue: List<QueuedDownload>, val saved: List<SavedEpisode>)
+/** Whether it still waits or runs. One that failed is over. */
+internal val QueuedDownload.isLive get() = state != QueuedDownloadState.Failed
+
+/**
+ * @param queue the downloads when the drives were read. For how far they are, ask [EpisodeFiles.queue].
+ * @param episodeUrls those of the [queue] that are known, by the keys of the downloads
+ */
+data class DownloadsSnapshot(
+    val drives: List<DownloadDrive>,
+    val queue: List<QueuedDownload>,
+    val saved: List<SavedEpisode>,
+    val episodeUrls: Map<String, String>,
+)
 
 /** How long a download that was cancelled may take to delete its files. */
 private const val CLEAN_UP_MILLIS = 2_000L
@@ -86,6 +101,7 @@ class EpisodeFiles(
     val queue: () -> Flow<List<QueuedDownload>>,
 ) {
     private val refreshes = MutableStateFlow(0)
+    private val episodeUrls = ConcurrentHashMap<String, String>()
 
     /** The drives that are connected, the TV's own storage first. */
     fun drives(): List<DownloadDrive> {
@@ -129,7 +145,12 @@ class EpisodeFiles(
         .conflate()
         .map { queue ->
             val drives = drives()
-            DownloadsSnapshot(drives, queue, read(drives, queue.live()))
+            DownloadsSnapshot(
+                drives = drives,
+                queue = queue,
+                saved = read(drives, queue.live()),
+                episodeUrls = buildMap { queue.forEach { row -> episodeUrl(row.key)?.let { put(row.key, it) } } },
+            )
         }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
@@ -159,8 +180,19 @@ class EpisodeFiles(
         refresh()
     }
 
+    /**
+     * The URL of the episode that the download with this [key] saves. Two episodes can have the same name. Null when its
+     * request never said so. Reads a file.
+     */
+    fun episodeUrl(key: String): String? {
+        val request = readRequestFile(requestFileFor(episodeDownloadsDir(context), key))
+        // Remembered, because the worker deletes the request a moment before the download leaves the queue
+        request?.sidecar?.let { episodeUrls[key] = it.chapterUrl }
+        return episodeUrls[key]
+    }
+
     /** The keys of those that aren't over. */
-    private fun List<QueuedDownload>.live() = filter { it.state != QueuedDownloadState.Failed }.map { it.key }
+    private fun List<QueuedDownload>.live() = filter { it.isLive }.map { it.key }
 
     private fun read(drives: List<DownloadDrive>, live: List<String>): List<SavedEpisode> = drives.flatMap { drive ->
         drive.folder.listFiles().orEmpty().filter { it.isVideo() && it.isFile }.map { file ->
