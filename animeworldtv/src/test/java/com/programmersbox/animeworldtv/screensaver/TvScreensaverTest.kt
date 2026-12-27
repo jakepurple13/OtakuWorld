@@ -2,6 +2,9 @@ package com.programmersbox.animeworldtv.screensaver
 
 import android.app.Application
 import android.content.Intent
+import android.content.res.Configuration
+import android.graphics.Bitmap
+import android.os.Looper
 import android.provider.Settings.System.TIME_12_24
 import android.service.dreams.DreamService
 import android.view.KeyEvent
@@ -10,17 +13,24 @@ import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.captureToImage
@@ -29,10 +39,22 @@ import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isRoot
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.compose.ui.unit.width
 import androidx.datastore.core.DataStore
+import com.bumptech.glide.Glide
+import com.bumptech.glide.Priority
+import com.bumptech.glide.load.DataSource
+import com.bumptech.glide.load.Options
+import com.bumptech.glide.load.data.DataFetcher
+import com.bumptech.glide.load.model.GlideUrl
+import com.bumptech.glide.load.model.ModelLoader
+import com.bumptech.glide.load.model.ModelLoaderFactory
+import com.bumptech.glide.load.model.MultiModelLoaderFactory
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.tvHistoryModule
@@ -55,8 +77,14 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.supabaseintegration.auth.AuthManager
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -65,6 +93,7 @@ import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
+import org.koin.core.context.GlobalContext
 import org.koin.core.context.startKoin
 import org.koin.core.context.stopKoin
 import org.koin.dsl.module
@@ -74,11 +103,17 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 import org.robolectric.util.ReflectionHelpers
+import java.io.ByteArrayOutputStream
+import java.io.IOException
+import java.io.InputStream
 import java.lang.reflect.Proxy
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.ZoneOffset
+import java.util.Locale
 import java.util.TimeZone
+import java.util.concurrent.atomic.AtomicInteger
 
 private const val COVER = "cover"
 
@@ -102,6 +137,11 @@ class TvScreensaverTest {
     /** Null until the database has answered. */
     private val incognito = MutableStateFlow<List<IncognitoSource>?>(emptyList())
     private val activity = MutableStateFlow<ActivityTable?>(null)
+
+    /** The methods of the databases that fail now. */
+    private val broken = MutableStateFlow(emptySet<String>())
+    private fun <T> Flow<T>.breakable(method: String) = combine(broken) { rows, broken -> if (method in broken) throw IOException(method) else rows }
+
     private val lists by lazy { TestLists(compose.activity) }
 
     /** What time it is. */
@@ -126,9 +166,9 @@ class TvScreensaverTest {
         android.provider.Settings.System.putString(compose.activity.contentResolver, TIME_12_24, "24")
         val itemDao = proxy<ItemDao> { method ->
             when (method) {
-                "getAllNotificationsFlow" -> updates
-                "getAllFavorites" -> favorites
-                "getAllIncognitoSources" -> incognito.filterNotNull()
+                "getAllNotificationsFlow" -> updates.breakable(method)
+                "getAllFavorites" -> favorites.breakable(method)
+                "getAllIncognitoSources" -> incognito.filterNotNull().breakable(method)
                 else -> error(method)
             }
         }
@@ -138,9 +178,9 @@ class TvScreensaverTest {
                 tvHistoryModule,
                 module {
                     single<ItemDao> { itemDao }
-                    single<HistoryDao> { proxy<HistoryDao> { if (it == "getRecentlyViewed") history else error(it) } }
-                    single<ActivityDao> { proxy<ActivityDao> { if (it == "observeActivity") activity else error(it) } }
-                    single<ListDao> { lists.dao }
+                    single<HistoryDao> { proxy<HistoryDao> { if (it == "getRecentlyViewed") history.breakable(it) else error(it) } }
+                    single<ActivityDao> { proxy<ActivityDao> { if (it == "observeActivity") activity.breakable(it) else error(it) } }
+                    single<ListDao> { proxy<ListDao> { if (it == "getAllLists") lists.all.breakable(it) else error(it) } }
                     single { FavoritesRepository(itemDao, alerter, proxy<AuthManager> { error(it) }, SourceRepository()) }
                     single {
                         NewSettingsHandling(object : DataStore<Settings> {
@@ -176,27 +216,46 @@ class TvScreensaverTest {
 
     private fun favorite(title: String) = DbModel(title, "", "/$title", "", "hoshi")
 
-    private fun show(moves: Boolean = true) {
+    /** @param locale of the time. Null for that of the tests. */
+    private fun show(
+        moves: Boolean = true,
+        direction: LayoutDirection = LayoutDirection.Ltr,
+        fontScale: Float = 1f,
+        locale: String? = null,
+    ) {
         compose.setContent {
-            TvScreensaver(
-                moves = moves,
-                now = {
-                    clockReads++
-                    now
+            val context = LocalContext.current
+            CompositionLocalProvider(
+                LocalLayoutDirection provides direction,
+                LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                LocalContext provides if (locale == null) context else remember {
+                    val config = Configuration(context.resources.configuration).apply { setLocale(Locale.forLanguageTag(locale)) }
+                    context.createConfigurationContext(config)
                 },
-                cover = { url, modifier, onFail ->
-                    Box(modifier.testTag(COVER).background(coverColor))
-                    DisposableEffect(url) {
-                        covers += url
-                        loads += url
-                        mostCovers = maxOf(mostCovers, covers.size)
-                        onDispose { covers -= url }
-                    }
-                    if (url in brokenCovers) LaunchedEffect(url) { onFail() }
-                },
-            )
+            ) { TestScreensaver(moves) }
         }
         compose.passTime(160)
+    }
+
+    @Composable
+    private fun TestScreensaver(moves: Boolean) {
+        TvScreensaver(
+            moves = moves,
+            now = {
+                clockReads++
+                now
+            },
+            cover = { url, modifier, onFail ->
+                Box(modifier.testTag(COVER).background(coverColor))
+                DisposableEffect(url) {
+                    covers += url
+                    loads += url
+                    mostCovers = maxOf(mostCovers, covers.size)
+                    onDispose { covers -= url }
+                }
+                if (url in brokenCovers) LaunchedEffect(url) { onFail() }
+            },
+        )
     }
 
     private fun exists(matcher: SemanticsMatcher) = compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty()
@@ -337,27 +396,51 @@ class TvScreensaverTest {
         if (moves) assertTrue("$matcher jumped $fastest", fastest < 1.5f)
     }
 
-    private fun assertNothingStandsStill(moves: Boolean) {
+    private fun assertNothingStandsStill(moves: Boolean, direction: LayoutDirection = LayoutDirection.Ltr) {
         updates.value = listOf(update("Lantern"))
-        show(moves)
+        show(moves, direction)
         until { shows("Lantern") }
         val parts = listOf(hasText("21:41"), hasText("Lantern"), hasText("1 new episode"), hasTestTag(COVER))
         assertEquals("Another part that has to move", parts.size - 1, texts().size)
         val places = parts.associateWith { mutableListOf<Offset>() }
         repeat(360) {
-            places.forEach { (part, seen) -> seen += place(part) }
+            places.forEach { (part, seen) ->
+                val bounds = compose.onNode(part).getUnclippedBoundsInRoot()
+                seen += Offset(bounds.left.value, bounds.top.value)
+                // Inside the safe area, wherever it is
+                assertTrue("$bounds", bounds.left >= 47.9.dp && bounds.right <= 912.1.dp && bounds.top >= 27.9.dp && bounds.bottom <= 512.1.dp)
+            }
             compose.mainClock.advanceTimeBy(1_000)
         }
         places.forEach { (part, seen) -> assertMoves(part, seen, moves) }
-
-        // Inside the safe area, wherever it is
-        parts.dropLast(1).forEach { part ->
-            places.getValue(part).forEach { assertTrue("$part at $it", it.x >= 48f && it.y >= 28f) }
-        }
     }
 
     @Test
     fun nothing_stands_still() = assertNothingStandsStill(moves = true)
+
+    @Test
+    fun nothing_stands_still_from_right_to_left() = assertNothingStandsStill(moves = true, LayoutDirection.Rtl)
+
+    private fun assertDarkNextToTheText(direction: LayoutDirection) {
+        updates.value = listOf(update("Lantern"))
+        show(direction = direction)
+        until { shows("Lantern") }
+        compose.passTime(3_000)
+        val cover = compose.onNode(hasTestTag(COVER)).getUnclippedBoundsInRoot()
+        val pixels = compose.onNode(isRoot()).captureToImage().toPixelMap()
+        val scale = pixels.width / 960f
+        val y = ((cover.top + cover.bottom).value / 2 * scale).toInt()
+        val left = pixels[((cover.left.value + 6) * scale).toInt(), y].red
+        val right = pixels[((cover.right.value - 6) * scale).toInt(), y].red
+        val (nextToText, far) = if (direction == LayoutDirection.Ltr) left to right else right to left
+        assertTrue("$nextToText $far", nextToText < .1f && far > .55f)
+    }
+
+    @Test
+    fun the_cover_is_dark_next_to_the_text() = assertDarkNextToTheText(LayoutDirection.Ltr)
+
+    @Test
+    fun the_cover_is_dark_next_to_the_text_from_right_to_left() = assertDarkNextToTheText(LayoutDirection.Rtl)
 
     @Test
     fun without_animations_it_moves_too() = assertNothingStandsStill(moves = false)
@@ -446,6 +529,153 @@ class TvScreensaverTest {
         assertTrue((place(hasText("21:41")) - alone).getDistance() < 2f)
     }
 
+    private fun assertNothingIsCut() {
+        val nodes = compose.onAllNodes(hasText("", substring = true))
+        nodes.fetchSemanticsNodes().forEach { node ->
+            val results = mutableListOf<TextLayoutResult>()
+            compose.runOnUiThread { node.config[SemanticsActions.GetTextLayoutResult].action!!(results) }
+            assertFalse("${node.config[SemanticsProperties.Text]} is cut", results.single().hasVisualOverflow)
+            val bounds = node.boundsInRoot
+            assertTrue("$bounds", bounds.top >= 0 && bounds.bottom <= compose.onNode(isRoot()).fetchSemanticsNode().size.height)
+        }
+    }
+
+    @Test
+    fun a_long_time_fits() {
+        android.provider.Settings.System.putString(compose.activity.contentResolver, TIME_12_24, "12")
+        now = at(22, 58)
+        updates.value = listOf(update("Lantern"))
+        // "10:58 сл.об."
+        show(locale = "bg")
+        until { shows("Lantern") }
+        assertTrue("${texts()}", shows("сл"))
+        assertNothingIsCut()
+    }
+
+    private fun assertLargeTextFits(fontScale: Float) {
+        updates.value = listOf(update("The Lantern of the Harbor in the Winter of the Seventh Year", episodes = 12))
+        favorites.value = listOf(favorite("Lantern"))
+        history.value = listOf(watched("Harbor"))
+        activity.value = ActivityTable(cumulativeSeconds = 112 * 24 * 3_600 + 23 * 3_600 + 59 * 60 + 59)
+        lists.put("Winter", "/a")
+        show(fontScale = fontScale)
+        until { shows("Lantern") }
+        assertNothingIsCut()
+        settings.value = settings.value.copy(screensaverType = ScreensaverType.StatsDashboard)
+        until { shows("List") && shows("Favorite") && shows("History") && shows("Time") }
+        assertNothingIsCut()
+        val top = compose.onNode(hasText("112d", substring = true)).getUnclippedBoundsInRoot().top
+        assertTrue("$top", top >= 28.dp)
+    }
+
+    @Test
+    fun large_text_fits() = assertLargeTextFits(1.3f)
+
+    @Test
+    fun very_large_text_fits() = assertLargeTextFits(2f)
+
+    @Test
+    fun a_failed_read_is_tried_again() {
+        updates.value = listOf(update("Lantern"))
+        history.value = listOf(watched("Harbor"))
+        favorites.value = listOf(favorite("Lantern"))
+        activity.value = ActivityTable(cumulativeSeconds = 3 * 60 * 60)
+        lists.put("Winter", "/a")
+        show()
+        val shown = mapOf(
+            ScreensaverType.CoverCarousel to listOf("Lantern"),
+            ScreensaverType.HistoryFeed to listOf("Harbor"),
+            ScreensaverType.StatsDashboard to listOf("Time watched", "Favorite", "Title in History", "List"),
+        )
+        fun assertAll() = shown.forEach { (kind, texts) ->
+            settings.value = settings.value.copy(screensaverType = kind)
+            until { texts.all(::shows) }
+        }
+        assertAll()
+        listOf("getAllNotificationsFlow", "getAllFavorites", "getAllIncognitoSources", "getRecentlyViewed", "observeActivity", "getAllLists").forEach {
+            broken.value = setOf(it)
+            compose.passTime(160)
+            broken.value = emptySet()
+            // Tried again after 2 seconds of the main thread
+            compose.waitUntil(5_000) {
+                shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+                broken.subscriptionCount.value > 0
+            }
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(3))
+            assertAll()
+        }
+    }
+
+    @Test
+    fun nothing_old_stays_while_it_cannot_be_read_what_is_private() {
+        updates.value = listOf(update("Lantern"))
+        history.value = listOf(watched("Lantern"))
+        favorites.value = listOf(favorite("Lantern"))
+        lists.put("Winter", "/a")
+        show()
+        listOf("getAllLists", "getAllIncognitoSources").forEach { table ->
+            listOf(ScreensaverType.CoverCarousel to "Lantern", ScreensaverType.HistoryFeed to "Lantern", ScreensaverType.StatsDashboard to "Favorite")
+                .forEach { (kind, text) ->
+                    settings.value = settings.value.copy(screensaverType = kind)
+                    compose.waitUntil(5_000) {
+                        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+                        compose.passTime(80)
+                        shows(text)
+                    }
+                    broken.value = setOf(table)
+                    until { !shows(text) }
+                    broken.value = emptySet()
+                }
+        }
+    }
+
+    @Test
+    fun favorites_without_updates() {
+        favorites.value = listOf(favorite("Lantern"), favorite("Secret"), favorite("Marked"))
+        lists.put("Locked", "/Secret", locked = true)
+        incognito.value = listOf(IncognitoSource("/Marked", "Marked", isIncognito = true))
+        // The only updates are private or deleted
+        updates.value = listOf(update("Secret"), update("Marked"), update("Harbor").copy(isDeleted = true))
+        show()
+        assertEquals(setOf("21:41", "Lantern"), textsOf(ScreensaverType.CoverCarousel))
+
+        updates.value += update("New")
+        until { shows("New") }
+        assertEquals(setOf("21:41", "New", "1 new episode"), textsOf(ScreensaverType.CoverCarousel))
+    }
+
+    /** The update goes because it is private, and must not come back as a favorite for a moment. */
+    @Test
+    fun a_title_that_becomes_private_is_no_favorite_either() = runBlocking {
+        updates.value = listOf(update("Lantern"))
+        favorites.value = listOf(favorite("Lantern"))
+        val private = GlobalContext.get().get<PrivateTitles>()
+        val rows = Channel<List<String>>(Channel.UNLIMITED)
+        val reading = launch(Dispatchers.Unconfined) {
+            ScreensaverItems(GlobalContext.get().get(), private).getAllNotificationsFlow().collect { rows.send(it.map { row -> "${row.notiTitle}:${row.summaryText.isEmpty()}" }) }
+        }
+        assertEquals(listOf("Lantern:false"), rows.receive())
+        lists.put("Secret", "/Lantern", locked = true)
+        assertEquals(emptyList<String>(), rows.receive())
+        reading.cancel()
+    }
+
+    @Test
+    fun another_kind_shows_its_own_text_at_once() {
+        updates.value = listOf(update("Lantern"))
+        history.value = listOf(watched("Lantern"))
+        show()
+        until { shows("1 new episode") }
+        // Both are read now
+        settings.value = settings.value.copy(screensaverType = ScreensaverType.HistoryFeed)
+        until { shows("Lantern") }
+        listOf(ScreensaverType.CoverCarousel to "1 new episode", ScreensaverType.HistoryFeed to "2 hours ago").forEach { (kind, line) ->
+            settings.value = settings.value.copy(screensaverType = kind)
+            compose.passTime(500)
+            assertTrue("${texts()}", shows(line))
+        }
+    }
+
     @Test
     fun two_covers_at_a_time() {
         updates.value = List(100) { update("Title $it").copy(createdAt = -it.toLong()) }
@@ -474,6 +704,11 @@ class TvScreensaverTest {
         }
         assertTrue("$titles", titles.containsAll(listOf("Lantern", "Harbor", "Plain")))
         assertEquals(1, loads.count { it == "Harbor.jpg" })
+
+        // The network can be back after an hour
+        brokenCovers = emptySet()
+        repeat(3_700) { compose.mainClock.advanceTimeBy(1_000) }
+        assertTrue(loads.count { it == "Harbor.jpg" } > 1)
         assertFalse("" in loads)
     }
 
@@ -484,6 +719,44 @@ class TvScreensaverTest {
         compose.setContent { ScreensaverCover("no address", Modifier) { failures++ } }
         until { failures > 0 }
         assertEquals(1, failures)
+    }
+
+    /** The app's own image loader, with a picture that needs no network. */
+    @Test
+    fun a_cover_of_the_image_loader_ends_too() {
+        val png = ByteArrayOutputStream().also {
+            Bitmap.createBitmap(20, 30, Bitmap.Config.ARGB_8888).apply { eraseColor(android.graphics.Color.WHITE) }.compress(Bitmap.CompressFormat.PNG, 100, it)
+        }.toByteArray()
+        val fetches = AtomicInteger()
+        Glide.get(compose.activity).registry.prepend(GlideUrl::class.java, InputStream::class.java, object : ModelLoaderFactory<GlideUrl, InputStream> {
+            override fun teardown() = Unit
+            override fun build(multiFactory: MultiModelLoaderFactory) = object : ModelLoader<GlideUrl, InputStream> {
+                override fun handles(model: GlideUrl) = true
+                override fun buildLoadData(model: GlideUrl, width: Int, height: Int, options: Options) =
+                    ModelLoader.LoadData(model, object : DataFetcher<InputStream> {
+                        override fun getDataClass() = InputStream::class.java
+                        override fun getDataSource() = DataSource.REMOTE
+                        override fun cleanup() = Unit
+                        override fun cancel() = Unit
+                        override fun loadData(priority: Priority, callback: DataFetcher.DataCallback<in InputStream>) {
+                            fetches.incrementAndGet()
+                            callback.onDataReady(png.inputStream())
+                        }
+                    })
+            }
+        })
+        try {
+            updates.value = List(3) { update("Title $it", image = "https://hoshi.example/$it.png").copy(createdAt = -it.toLong()) }
+            compose.setContent { TvScreensaver(moves = true) }
+            until { shows("Title 0") && fetches.get() == 1 }
+            // Near the right edge of the white cover
+            until { compose.onNode(isRoot()).captureToImage().toPixelMap().let { it[it.width * 11 / 12, it.height / 2].red } > .55f }
+            compose.runOnUiThread { compose.activity.setContentView(View(compose.activity)) }
+            compose.passTime(60_000)
+            assertEquals(1, fetches.get())
+        } finally {
+            Glide.tearDown()
+        }
     }
 
     @Test

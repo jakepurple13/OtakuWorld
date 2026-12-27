@@ -34,6 +34,7 @@ import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.AppearanceSection
 import com.programmersbox.animeworldtv.titles.TestLists
@@ -325,6 +326,10 @@ class AppearanceSectionTest {
         show()
         goTo("Screensaver")
         assertTrue(exists("Covers"))
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { exists("New episodes, or your favorites") }
+        compose.pressBack()
+        waitForFocus("Screensaver")
         choose("Screensaver", "History")
         compose.runUntil { stored.value.screensaverType == ScreensaverType.HistoryFeed }
         choose("Screensaver", "Statistics")

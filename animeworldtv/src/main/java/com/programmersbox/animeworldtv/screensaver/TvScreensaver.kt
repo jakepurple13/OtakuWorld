@@ -8,13 +8,17 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.absolutePadding
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.text.BasicText
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.LongState
 import androidx.compose.runtime.derivedStateOf
@@ -39,9 +43,13 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.TextUnit
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.tv.material3.LocalTextStyle
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.ui.ColorVisionBox
@@ -67,7 +75,7 @@ import kotlin.math.sin
 
 /** What the screensaver can show besides the clock. The phone has more kinds. */
 enum class TvScreensaverKind(val stored: ScreensaverType, val label: String, val detail: String) {
-    Covers(ScreensaverType.CoverCarousel, "Covers", "Titles with new episodes"),
+    Covers(ScreensaverType.CoverCarousel, "Covers", "New episodes, or your favorites"),
     Statistics(ScreensaverType.StatsDashboard, "Statistics", "What you watched, in numbers"),
     History(ScreensaverType.HistoryFeed, "History", "What you watched last"),
 }
@@ -96,6 +104,12 @@ private const val FADE_TICK_MILLIS = 33L
 /** Black over everything, which leaves 60% of white. */
 private const val DIM = .4f
 
+/** Everything fits up to this one. */
+private const val MAX_FONT_SCALE = 1.3f
+
+/** How long a cover that failed isn't tried again. The network can be back by then. */
+private const val FORGET_MILLIS = 60 * 60 * 1_000L
+
 /**
  * A clock, and what [TvScreensaverKind] says. The clock alone while there is nothing to show, or it isn't known what is private.
  *
@@ -115,40 +129,47 @@ internal fun TvScreensaver(
     val settings = koinInject<NewSettingsHandling>().preferences.stored { data }
     val time = rememberTime()
     TvTheme(colorVision = rememberColorVision(settings)) {
-        Box(
-            Modifier
-                .fillMaxSize()
-                .background(Color.Black)
-                // Over the color vision correction, which can make colors brighter
-                .drawWithContent {
-                    drawContent()
-                    drawRect(Color.Black, alpha = DIM)
-                }
-        ) {
-            ColorVisionBox(overVideo = false, modifier = Modifier.fillMaxSize()) {
-                Box(
-                    Modifier
-                        .fillMaxSize()
-                        .graphicsLayer {
-                            val millis = time.longValue
-                            val place = drift(if (moves) millis else millis - millis % SLIDE_MILLIS)
-                            translationX = place.x * DriftSize.toPx()
-                            translationY = place.y * DriftSize.toPx()
-                            if (!moves) alpha = slideAlpha(millis)
-                        }
-                        .padding(horizontal = TvSizes.SafeX, vertical = TvSizes.SafeY)
-                        .padding(end = DriftSize, bottom = DriftSize)
-                ) {
-                    val slides = when (settings?.tvScreensaver) {
-                        TvScreensaverKind.Covers -> newEpisodes()
-                        TvScreensaverKind.History -> lastWatched(now)
-                        TvScreensaverKind.Statistics -> {
-                            Statistics()
-                            emptyList()
-                        }
-                        null -> emptyList()
+        LimitFontScale {
+            Box(
+                Modifier
+                    .fillMaxSize()
+                    .background(Color.Black)
+                    // Over the color vision correction, which can make colors brighter
+                    .drawWithContent {
+                        drawContent()
+                        drawRect(Color.Black, alpha = DIM)
                     }
-                    ClockAndSlides(slides, time, moves, now, cover)
+            ) {
+                ColorVisionBox(overVideo = false, modifier = Modifier.fillMaxSize()) {
+                    Box(
+                        Modifier
+                            .fillMaxSize()
+                            .graphicsLayer {
+                                val millis = time.longValue
+                                val place = drift(if (moves) millis else millis - millis % SLIDE_MILLIS)
+                                translationX = place.x * DriftSize.toPx()
+                                translationY = place.y * DriftSize.toPx()
+                                if (!moves) alpha = slideAlpha(millis)
+                            }
+                            .padding(horizontal = TvSizes.SafeX, vertical = TvSizes.SafeY)
+                            // Absolute, as the movement is
+                            .absolutePadding(right = DriftSize, bottom = DriftSize)
+                    ) {
+                        val kind = settings?.tvScreensaver
+                        // Two kinds can have the same title, with another text
+                        key(kind) {
+                            val slides = when (kind) {
+                                TvScreensaverKind.Covers -> newEpisodes()
+                                TvScreensaverKind.History -> lastWatched(now)
+                                TvScreensaverKind.Statistics -> {
+                                    Statistics()
+                                    emptyList()
+                                }
+                                null -> emptyList()
+                            }
+                            ClockAndSlides(slides, time, moves, now, cover)
+                        }
+                    }
                 }
             }
         }
@@ -247,7 +268,8 @@ private fun BoxScope.ClockAndSlides(
         return minOf(fade(millis - start), if (isAlone) 1f else slideAlpha(millis))
     }
 
-    val failed = remember { mutableStateSetOf<String>() }
+    val hour by remember { derivedStateOf { time.longValue / FORGET_MILLIS } }
+    val failed = remember(hour) { mutableStateSetOf<String>() }
     listOfNotNull(slide, next).distinctBy { it.url }.forEach { shown ->
         key(shown.url) {
             if (shown.imageUrl.isNotBlank() && shown.imageUrl !in failed) {
@@ -260,7 +282,9 @@ private fun BoxScope.ClockAndSlides(
                         .graphicsLayer { alpha = if (shown === slide) alpha() else 0f }
                         .drawWithContent {
                             drawContent()
-                            drawRect(Brush.horizontalGradient(listOf(Color.Black, Color.Transparent), endX = size.width / 2))
+                            // Dark on the side of the text
+                            val start = if (layoutDirection == LayoutDirection.Ltr) 0f else size.width
+                            drawRect(Brush.linearGradient(listOf(Color.Black, Color.Transparent), Offset(start, 0f), Offset(size.width / 2, 0f)))
                         },
                 ) { failed += shown.imageUrl }
             }
@@ -293,8 +317,7 @@ private fun Clock(now: () -> Long) {
         }
     }
     // As big as it can be next to a cover, so larger letters must not make it grow
-    val size = with(LocalDensity.current) { 92.dp.toSp() }
-    Text(text, fontSize = size, lineHeight = size, fontWeight = FontWeight.Light, color = Color.White, maxLines = 1, softWrap = false)
+    ShrinkingText(text, with(LocalDensity.current) { 92.dp.toSp() })
 }
 
 @Composable
@@ -316,8 +339,27 @@ private fun Count(count: Int, one: String, more: String) {
 
 @Composable
 private fun Statistic(value: String, label: String) = Column {
-    Text(value, fontSize = 36.sp, lineHeight = 42.sp, fontWeight = FontWeight.Light, color = Color.White, maxLines = 1)
+    ShrinkingText(value, 36.sp)
     Text(label, fontSize = 16.sp, color = Color.White.copy(alpha = .8f), maxLines = 1)
+}
+
+/** One line, in smaller letters if it is too long. It stays as high as with [size]. */
+@Composable
+private fun ShrinkingText(text: String, size: TextUnit) = BasicText(
+    text,
+    style = LocalTextStyle.current.copy(color = Color.White, fontWeight = FontWeight.Light, lineHeight = size * 1.15f),
+    maxLines = 1,
+    softWrap = false,
+    autoSize = TextAutoSize.StepBased(minFontSize = size / 4, maxFontSize = size, stepSize = 1.sp),
+)
+
+@Composable
+private fun LimitFontScale(content: @Composable () -> Unit) {
+    val density = LocalDensity.current
+    CompositionLocalProvider(
+        LocalDensity provides Density(density.density, density.fontScale.coerceAtMost(MAX_FONT_SCALE)),
+        content = content,
+    )
 }
 
 @Composable

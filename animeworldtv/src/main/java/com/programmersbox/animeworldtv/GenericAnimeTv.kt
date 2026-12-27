@@ -75,6 +75,7 @@ import com.programmersbox.animeworldtv.player.UpscalingProbe
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.clear
 import com.programmersbox.animeworldtv.screensaver.PrivateTitles
+import com.programmersbox.animeworldtv.screensaver.ScreensaverActivity
 import com.programmersbox.animeworldtv.screensaver.ScreensaverHistory
 import com.programmersbox.animeworldtv.screensaver.ScreensaverItems
 import com.programmersbox.animeworldtv.screensaver.ScreensaverLists
@@ -332,7 +333,11 @@ val tvHistoryModule = module {
     factory { PrivateTitles(get(), get()) }
     viewModel { CoverCarouselViewModel(ScreensaverItems(get(), get())) }
     viewModel { HistoryFeedViewModel(ScreensaverHistory(get(), get())) }
-    viewModel { StatsDashboardViewModel(ScreensaverItems(get(), get()), get(), ScreensaverHistory(get(), get()), ScreensaverLists(get())) }
+    viewModel {
+        StatsDashboardViewModel(
+            ScreensaverItems(get(), get()), ScreensaverActivity(get()), ScreensaverHistory(get(), get()), ScreensaverLists(get()),
+        )
+    }
 }
 
 /** The updates of the app itself. In place of the phone's too, so it has to come after the shared modules. */
