@@ -78,6 +78,7 @@ class ExtensionsScreenTest {
             }
         },
         canInstallApks = { canInstallApks },
+        openLinkedPhones = { calls += "linked phones" },
         openInstallPage = {
             calls += "install page"
             hasInstallPage
@@ -112,6 +113,18 @@ class ExtensionsScreenTest {
     fun the_first_extension_has_focus() {
         show(listOf(installedItem("A"), installedItem("B", update = remote("B", "2"))), aniyomi(3))
         assertFocused("B")
+    }
+
+    @Test
+    fun linked_phones_is_above_the_list() {
+        show(catalogs = arrayOf(aniyomi(1)))
+        assertFocused("Item 0")
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocused("Linked phones")
+        ok()
+        assertEquals(listOf("linked phones"), calls)
+        down()
+        assertFocused("Add a repo link")
     }
 
     @Test

@@ -100,7 +100,7 @@ class LinkHostTest {
 
         owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
         until(null)
-        assertNull(server.port)
+        runBlocking { withTimeout(10.seconds) { server.openPort.first { it == null } } }
         assertEquals(emptyList<Any>(), announced.toList())
         assertEquals(0, callbacks().size)
 

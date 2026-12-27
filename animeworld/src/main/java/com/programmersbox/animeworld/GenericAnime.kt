@@ -37,6 +37,7 @@ import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PersonalVideo
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VideoLibrary
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
@@ -84,9 +85,13 @@ import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.link.LinkStore
+import com.programmersbox.anime.shared.link.LinkTv
+import com.programmersbox.anime.shared.link.LinkTvScreen
 import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.NsdTvFinder
 import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.TvPairing
+import com.programmersbox.anime.shared.link.TvQrCode
 import com.programmersbox.anime.shared.link.phoneName
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
@@ -134,6 +139,7 @@ import com.programmersbox.kmpuiviews.presentation.components.settings.Preference
 import com.programmersbox.kmpuiviews.presentation.components.settings.ShowWhen
 import com.programmersbox.kmpuiviews.presentation.components.settings.SliderSetting
 import com.programmersbox.kmpuiviews.presentation.components.settings.SwitchSetting
+import com.programmersbox.kmpuiviews.presentation.navactions.ExtraQrCode
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.general.blur.BlurGroupHeader
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -196,6 +202,8 @@ val appModule = module {
     single { LinkStore(get<Context>()) }
     single { LinkedTvs { get<LinkStore>().dataStore } }
     single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
+    single { TvPairing(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate), get<TvLink>()::pair) }
+    singleOf(::TvQrCode) bind ExtraQrCode::class
     viewModelOf(::SubtitleSettingsViewModel)
     single { VideoLibrarySource(get(), downloadFolder = { get<Context>().folderLocation }) }
     singleOf(::DownloadQueueSource)
@@ -218,6 +226,8 @@ val appModule = module {
     }
 
     navigation<CastRemoteRoute> { CastRemoteScreen() }
+
+    navigation<LinkTv> { LinkTvScreen(it.invite) }
 
     navigation<SubtitleSettingsRoute> { SubtitleSettingsScreen() }
 
@@ -462,6 +472,15 @@ class GenericAnime(
                             }
                         )
                     }
+                }
+
+                item {
+                    PreferenceSetting(
+                        settingTitle = { Text(stringResource(R.string.link_tv)) },
+                        summaryValue = { Text(stringResource(R.string.link_tv_description)) },
+                        settingIcon = { Icon(Icons.Default.Tv, null, modifier = Modifier.fillMaxSize()) },
+                        onClick = { navController.navigate(LinkTv()) },
+                    )
                 }
 
                 item {

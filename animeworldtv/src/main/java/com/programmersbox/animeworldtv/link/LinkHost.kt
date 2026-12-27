@@ -1,8 +1,6 @@
 package com.programmersbox.animeworldtv.link
 
-import android.Manifest
 import android.content.Context
-import android.content.pm.PackageManager
 import android.net.ConnectivityManager
 import android.net.LinkProperties
 import android.net.Network
@@ -17,6 +15,7 @@ import android.util.Log
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import com.programmersbox.anime.shared.cast.ipv4
+import com.programmersbox.anime.shared.link.mayUseLocalNetwork
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -160,10 +159,6 @@ class LinkHost(
 /** What the user called this TV, or its model. */
 fun tvName(context: Context): String =
     Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME)?.trim().orEmpty().ifEmpty { Build.MODEL }
-
-/** Android 17 keeps apps off the local network until the user allows it. */
-private fun mayUseLocalNetwork(context: Context) = Build.VERSION.SDK_INT < Build.VERSION_CODES.CINNAMON_BUN ||
-    context.checkSelfPermission(Manifest.permission.ACCESS_LOCAL_NETWORK) == PackageManager.PERMISSION_GRANTED
 
 internal fun linkServiceInfo(name: String, deviceId: String, address: String, port: Int) = NsdServiceInfo().apply {
     serviceName = generateSequence(name) { it.dropLast(1) }.first { it.toByteArray().size <= MAX_SERVICE_NAME }

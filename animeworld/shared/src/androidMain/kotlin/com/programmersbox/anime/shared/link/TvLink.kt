@@ -71,7 +71,7 @@ sealed interface LinkStatus {
     class Refused(val tv: LinkedTv?, val why: LinkRefusal) : LinkStatus
 }
 
-private val LinkStatus.tv: LinkedTv?
+internal val LinkStatus.tv: LinkedTv?
     get() = when (this) {
         LinkStatus.Off -> null
         is LinkStatus.Connecting -> tv
@@ -161,6 +161,9 @@ class TvLink(
         follow()
     }
 
+    /** A search doesn't notice when it is allowed on the local network. */
+    fun searchAgain() = searches.update { it + 1 }
+
     private fun follow() {
         if (!inForeground && !keepOn) run.value = null else if (run.value == null) run.value = Run()
     }
@@ -210,13 +213,6 @@ class TvLink(
             connectNow(OpenTv(tv.deviceId, tv.name, address, invite.port))
             tv
         }
-    }
-
-    private fun LinkRefusal.explain() = when (this) {
-        LinkRefusal.PhoneTooOld -> "Update AnimeWorld on this phone first."
-        LinkRefusal.TvTooOld -> "Update AnimeWorld on the TV first."
-        LinkRefusal.Busy -> "The TV is busy. Try again in a moment."
-        LinkRefusal.NotPaired, LinkRefusal.CodeExpired -> OLD_CODE
     }
 
     // endregion
@@ -455,10 +451,16 @@ class TvLink(
     }
 
     // endregion
+}
 
-    private companion object {
-        const val OLD_CODE = "This code doesn't work anymore. Scan the one on the TV now."
-    }
+private const val OLD_CODE = "This code doesn't work anymore. Scan the one on the TV now."
+
+/** For the user. */
+internal fun LinkRefusal.explain(): String = when (this) {
+    LinkRefusal.PhoneTooOld -> "Update AnimeWorld on this phone first."
+    LinkRefusal.TvTooOld -> "Update AnimeWorld on the TV first."
+    LinkRefusal.Busy -> "The TV is busy. Try again in a moment."
+    LinkRefusal.NotPaired, LinkRefusal.CodeExpired -> OLD_CODE
 }
 
 /** What the user called this phone, or its model. */

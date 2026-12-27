@@ -1,0 +1,138 @@
+package com.programmersbox.animeworldtv.link
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
+import androidx.compose.ui.test.junit4.StateRestorationTester
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import com.programmersbox.anime.shared.link.LinkException
+import com.programmersbox.anime.shared.link.LinkInvite
+import com.programmersbox.anime.shared.link.LinkTvScreen
+import com.programmersbox.anime.shared.link.LinkedTv
+import com.programmersbox.anime.shared.link.LinkedTvs
+import com.programmersbox.anime.shared.link.OpenTv
+import com.programmersbox.anime.shared.link.TvFinder
+import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.TvPairing
+import com.programmersbox.anime.shared.link.newLinkSecret
+import com.programmersbox.animeworldtv.player.TestPreferences
+import com.programmersbox.animeworldtv.runUntil
+import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** The phone's page. It is tested here because this module has the libraries for it. */
+@RunWith(RobolectricTestRunner::class)
+@Config(application = Application::class, sdk = [34], qualifiers = "w411dp-h891dp")
+class LinkTvScreenTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val tvs = LinkedTvs(TestPreferences().let { store -> { store } })
+    private val link = TvLink(tvs, object : TvFinder { override val open = flowOf(emptyList<OpenTv>()) }, scope, "Pixel 9")
+    private val answer = CompletableDeferred<Result<LinkedTv>>()
+    private var tries = 0
+    private val pairing = TvPairing(CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
+        tries++
+        answer.await()
+    }
+    private val navigation = Navigation3Actions(Screen.RecentScreen)
+    private val restoration = StateRestorationTester(compose)
+    private val invite = LinkInvite(
+        address = "192.168.1.20",
+        port = 40_000,
+        code = "111111",
+        tvName = "Living room",
+        secret = newLinkSecret(),
+        deviceId = newLinkSecret(),
+    ).encode()
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private fun show(invite: String? = null) = restoration.setContent {
+        CompositionLocalProvider(LocalNavActions provides navigation, LocalNavHostPadding provides PaddingValues(0.dp)) {
+            MaterialTheme { LinkTvScreen(invite, pairing, link, tvs) }
+        }
+    }
+
+    private fun waitFor(text: String) = compose.runUntil {
+        compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()
+    }
+
+    @Test
+    fun without_a_tv_it_says_where_the_code_is() {
+        show()
+        waitFor("No TV is linked yet.")
+        compose.onNodeWithText("Scan the code on your TV").performClick()
+        assertEquals(Screen.ScanQrCodeScreen, navigation.backStack.last())
+    }
+
+    @Test
+    fun links_the_scanned_tv_once() {
+        show(invite)
+        waitFor("Linking with Living room…")
+        compose.onNodeWithText("Scan the code on your TV").assertIsNotEnabled()
+        answer.complete(Result.success(LinkedTv("living-room", "Living room", "token", "secret")))
+        waitFor("Linked with Living room")
+        restoration.emulateSavedInstanceStateRestore()
+        compose.waitForIdle()
+        assertEquals(1, tries)
+    }
+
+    @Test
+    fun says_why_it_failed() {
+        show(invite)
+        answer.complete(Result.failure(LinkException("The TV is busy. Try again in a moment.")))
+        waitFor("The TV is busy. Try again in a moment.")
+    }
+
+    @Test
+    fun linking_can_be_cancelled() {
+        show(invite)
+        waitFor("Linking with")
+        compose.onNodeWithText("Cancel").performClick()
+        compose.onNodeWithText("Linking with Living room…").assertDoesNotExist()
+    }
+
+    @Test
+    fun a_tv_can_be_removed() {
+        runBlocking { tvs.add(LinkedTv("living-room", "Living room", "token", "secret")) }
+        show()
+        waitFor("Living room")
+        compose.onNodeWithText("Not on this Wi-Fi, or the app isn't open").assertIsDisplayed()
+        compose.onNodeWithText("Remove").performClick()
+        assertEquals(1, runBlocking { tvs.tvs.first() }.size)
+        compose.onNode(hasText("Remove") and hasAnyAncestor(isDialog())).performClick()
+        waitFor("No TV is linked yet.")
+        assertEquals(emptyList<LinkedTv>(), runBlocking { tvs.tvs.first() })
+    }
+}

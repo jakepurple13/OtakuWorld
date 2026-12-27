@@ -8,7 +8,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -21,6 +23,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.HourglassEmpty
+import androidx.compose.material.icons.filled.Smartphone
 import androidx.compose.material.icons.filled.Update
 import androidx.compose.material.icons.filled.VerifiedUser
 import androidx.compose.material.icons.filled.Warning
@@ -34,6 +37,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -42,8 +46,10 @@ import androidx.compose.ui.unit.dp
 import androidx.core.net.toUri
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.link.LinkedPhonesKey
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvRow
@@ -62,6 +68,7 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.displayLan
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.statusText
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.updateRemotes
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -69,8 +76,9 @@ import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 
-// Keys of the rows above the extensions. Theirs have a prefix, so they can't be one of these.
+// Keys of what is above the extensions. Theirs have a prefix, so they can't be one of these.
 private const val ADD_LINK = "add-link"
+private const val LINKED_PHONES = "linked-phones"
 private const val UPDATE_ALL = "update-all"
 
 /**
@@ -86,6 +94,7 @@ class ExtensionsActions(
     val addRepo: suspend (String) -> String?,
     val canInstallApks: () -> Boolean,
     val openInstallPage: () -> Boolean,
+    val openLinkedPhones: () -> Unit,
 )
 
 /** What is installed and what the catalogs offer, in one list. */
@@ -93,7 +102,8 @@ class ExtensionsActions(
 fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
     val settings = koinInject<NewSettingsHandling>()
     val context = LocalContext.current
-    val actions = remember(viewModel, settings, context) {
+    val navActions = LocalNavActions.current
+    val actions = remember(viewModel, settings, context, navActions) {
         ExtensionsActions(
             install = {
                 // Asked here too, because the rows follow a moment later and a second OK can come before them
@@ -114,6 +124,7 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
             },
             canInstallApks = context.packageManager::canRequestPackageInstalls,
             openInstallPage = context::openInstallPage,
+            openLinkedPhones = { navActions.navigate(LinkedPhonesKey) },
         )
     }
     val rows by remember(viewModel) {
@@ -190,12 +201,21 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
 
     Box(Modifier.fillMaxSize()) {
         Column(Modifier.padding(top = TvSizes.SafeY)) {
-            Text(
-                "Extensions",
-                style = MaterialTheme.typography.headlineMedium,
-                fontWeight = FontWeight.Bold,
-                modifier = Modifier.padding(start = TvSizes.ContentStart, bottom = 8.dp),
-            )
+            Row(
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(start = TvSizes.ContentStart, end = TvSizes.SafeX, bottom = 8.dp),
+            ) {
+                Text("Extensions", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+                TvButton(
+                    text = "Linked phones",
+                    icon = Icons.Default.Smartphone,
+                    onClick = actions.openLinkedPhones,
+                    modifier = Modifier.focusMemory(memory, LINKED_PHONES),
+                )
+            }
             LazyColumn(
                 state = listState,
                 // The top leaves room for a focused row to grow
@@ -287,6 +307,7 @@ internal fun ExtensionsContent(rows: List<ExtensionRow>, actions: ExtensionsActi
 
     val keys = remember(rows, hasUpdateAll) {
         buildList {
+            add(LINKED_PHONES)
             add(ADD_LINK)
             if (hasUpdateAll) add(UPDATE_ALL)
             rows.forEach { if (it !is ExtensionRow.Header) add(it.key) }

@@ -15,6 +15,10 @@ import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.LibraryScreen
 import com.programmersbox.animeworldtv.library.ListScreen
+import com.programmersbox.animeworldtv.link.LinkedPhonesKey
+import com.programmersbox.animeworldtv.link.LinkedPhonesScreen
+import com.programmersbox.animeworldtv.link.PairPhone
+import com.programmersbox.animeworldtv.link.PairScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
@@ -50,6 +54,13 @@ fun tvNavGraph(): Module = module {
     navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
     navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
+    navigation<LinkedPhonesKey> { LinkedPhonesScreen() }
+    navigation<PairPhone> {
+        val navActions = LocalNavActions.current
+        // Not back: the user can be on another page by then
+        val close = { navActions.remove(PairPhone) }
+        PairScreen(onUseRemote = close, onLinked = close)
+    }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
         DetailsScreen(koinViewModel { parametersOf(it) })
     }

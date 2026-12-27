@@ -63,7 +63,7 @@ private const val MAX_NAME = 40
 /** What waits for a phone. One that falls further behind is disconnected. */
 private const val MAX_WAITING_MESSAGES = 64
 
-private val CODE_LIFETIME = 5.minutes
+internal val CODE_LIFETIME = 5.minutes
 
 class FromPhone(val phoneId: String, val message: LinkMessage)
 
@@ -103,7 +103,12 @@ class LinkServer(
     private val lock = Any()
     private val strangers = mutableListOf<Stranger>()
     private val connections = mutableMapOf<String, Connection>()
+    private val _hasInvite = MutableStateFlow(false)
     private var invite: Invite? = null
+        set(value) {
+            field = value
+            _hasInvite.value = value != null
+        }
 
     @Volatile
     private var run: Run? = null
@@ -118,6 +123,9 @@ class LinkServer(
 
     /** The ID that phones know this TV by. Null while stopped. */
     val tvId: String? get() = run?.tvId
+
+    /** Whether a phone can still use the last [invite], as long as it isn't older than [CODE_LIFETIME]. */
+    val hasInvite: StateFlow<Boolean> = _hasInvite.asStateFlow()
 
     private val _connected = MutableStateFlow(emptySet<String>())
 

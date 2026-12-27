@@ -57,6 +57,8 @@ dependencies {
     implementation(commonLibs.ktorNetwork)
     implementation(commonLibs.ktorWebsockets)
 
+    implementation(commonLibs.qrose)
+
     implementation(projects.animeworld.shared)
 
     testImplementation(TestDeps.junit)
@@ -67,5 +69,7 @@ dependencies {
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)
     testImplementation(commonLibs.koin.test)
+    // Reads the QR codes
+    testImplementation(desktopLibs.core)
     testImplementation(projects.telemetry.android)
 }
