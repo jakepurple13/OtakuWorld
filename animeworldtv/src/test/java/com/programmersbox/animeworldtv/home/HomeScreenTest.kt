@@ -491,7 +491,7 @@ class HomeScreenTest {
                 assertFocused(item)
             }
         }
-        menu("Resume episode", "Details", "Add to favorites", "Add to list", "Remove from Continue watching")
+        menu("Resume episode", "Details", "Add to favorites", "Add to list", "Open on phone", "Remove from Continue watching")
         compose.press(Key.DirectionCenter)
         compose.press(Key.DirectionRight)
         menu("Resume episode", "Details", "Remove from favorites")
@@ -500,10 +500,10 @@ class HomeScreenTest {
         compose.press(Key.DirectionCenter)
 
         compose.press(Key.DirectionDown)
-        menu("Details", "Add to favorites", "Add to list")
+        menu("Details", "Add to favorites", "Add to list", "Open on phone")
         compose.press(Key.DirectionDown)
-        assertFocused("Add to list")
-        compose.press(Key.DirectionUp)
+        assertFocused("Open on phone")
+        compose.press(Key.DirectionUp, times = 2)
         compose.press(Key.DirectionCenter)
         assertFocused("New 0")
         menu("Details")
@@ -533,6 +533,24 @@ class HomeScreenTest {
         add("New 0")
 
         assertEquals(listOf("Watching 0", "New 0").map { "https://hoshi.example/$it" }, lists.urls("Rainy days"))
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    fun every_cover_opens_on_the_phone() {
+        show()
+        fun open(card: String) {
+            compose.hold(Key.DirectionCenter)
+            control("Open on phone").requestFocus()
+            compose.press(Key.DirectionCenter)
+            assertFocused("Done")
+            compose.onNodeWithText("Scan with AnimeWorld").assertIsDisplayed()
+            compose.press(Key.DirectionCenter)
+            assertFocused(card)
+        }
+        open("Watching 0")
+        compose.press(Key.DirectionDown)
+        open("New 0")
         assertEquals(emptyList<String>(), calls)
     }
 

@@ -281,6 +281,16 @@ class ListScreenTest {
         }, "Add to list")
     }
 
+    @Test
+    fun locking_closes_the_code_of_a_title() {
+        open("Ember")
+        lockUnder({
+            compose.hold(Key.DirectionCenter)
+            goDownTo("Open on phone")
+            ok()
+        }, "Open on phone", "Scan with AnimeWorld")
+    }
+
     // The source is still loading, so its title waits on a page of its own
     @Test
     fun locking_stops_a_title_that_is_opening() {

@@ -481,6 +481,20 @@ class BrowseScreenTest {
     }
 
     @Test
+    fun every_cover_opens_on_the_phone() {
+        show()
+        compose.press(Key.DirectionRight)
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 3)
+        assertFocused("Open on phone")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Done")
+        compose.pressBack()
+        assertFocused("Show 1")
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
     fun the_source_panel_marks_the_current_source_and_switches() {
         show(ui.copy(source = kitsune))
         compose.press(Key.DirectionUp)

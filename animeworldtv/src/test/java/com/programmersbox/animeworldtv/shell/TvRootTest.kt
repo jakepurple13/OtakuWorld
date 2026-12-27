@@ -69,6 +69,7 @@ import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.idleReadMarker
 import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.passTime
+import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -1729,6 +1730,24 @@ class TvRootTest {
         compose.onNode(hasSetTextAction()).assert(hasText("https://repo.example/in"))
         compose.pressBack()
         waitForFocus("a")
+    }
+
+    @Test
+    fun a_setup_over_the_code_of_a_title() {
+        server.start("127.0.0.1")
+        showHome("Hoshi 0")
+        pair()
+        compose.press(Key.DirectionRight)
+        compose.hold(Key.DirectionCenter)
+        compose.press(Key.DirectionDown, times = 3)
+        waitForFocus("Open on phone")
+        ok()
+        waitForFocus("Done")
+        sendSetup("a")
+        waitForFocus("a")
+        compose.pressBack()
+        waitForFocus("Hoshi 1")
+        compose.onNodeWithText("Open on phone").assertDoesNotExist()
     }
 
     @Test

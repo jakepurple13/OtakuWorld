@@ -33,6 +33,7 @@ import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.link.readQrCode
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
@@ -46,6 +47,8 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
+import com.programmersbox.kmpuiviews.presentation.components.QrCodeInfo
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -56,6 +59,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -564,7 +568,7 @@ class DetailsScreenTest {
         assertMoreFocused()
 
         compose.press(Key.DirectionCenter)
-        compose.press(Key.DirectionDown, times = 2)
+        compose.press(Key.DirectionDown, times = 3)
         assertFocused("Mark all as watched")
         compose.press(Key.DirectionCenter)
         assertEquals(listOf("refresh", "mark all Part 1, Part 2"), calls)
@@ -768,6 +772,50 @@ class DetailsScreenTest {
         goDownTo("Edit")
         compose.press(Key.DirectionUp)
         compose.onNode(isFocused() and hasText(longText)).assertExists()
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun a_title_opens_on_the_phone() {
+        start(DetailsUi(item, show(3)))
+        goToIcon("More")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Open on phone")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Done")
+        val inApp = Json.decodeFromString<QrCodeInfo>(compose.readQrCode())
+        assertEquals(QrCodeInfo("Lantern Road", item.url, "", "hoshi"), inApp)
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight)
+        assertEquals(item.url, compose.readQrCode())
+        compose.pressBack()
+        assertMoreFocused()
+        assertEquals(emptyList<String>(), calls)
+    }
+
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun a_note_opens_on_the_phone() {
+        start(DetailsUi(item, show(3), note = "第三話 again\nbefore the last one"))
+        goToIcon("Notes")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Open on phone")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Done")
+        compose.onNodeWithText("Scan with any camera").assertIsDisplayed()
+        assertEquals("第三話 again\nbefore the last one", compose.readQrCode())
+        compose.press(Key.DirectionCenter)
+        icon("Notes").assertIsFocused()
+    }
+
+    @Test
+    fun a_long_note_says_that_the_phone_only_gets_its_start() {
+        start(DetailsUi(item, show(3), note = longText))
+        goToIcon("Notes")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Open on phone")
+        compose.press(Key.DirectionCenter)
+        compose.onNodeWithText("Scan with any camera. The end is cut off.").assertIsDisplayed()
     }
 
     @Test

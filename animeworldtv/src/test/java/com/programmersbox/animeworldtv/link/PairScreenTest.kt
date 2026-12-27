@@ -65,14 +65,17 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 /** What the code on screen says. Needs native graphics. */
-internal fun ComposeTestRule.readInvite(): LinkInvite {
+internal fun ComposeTestRule.readInvite(): LinkInvite = LinkInvite.decode(readQrCode())!!
+
+/** As [readInvite], for a code with anything else. */
+internal fun ComposeTestRule.readQrCode(): String {
     runUntil { onAllNodesWithContentDescription("QR code").fetchSemanticsNodes().isNotEmpty() }
     val image = onNodeWithContentDescription("QR code").captureToImage().asAndroidBitmap()
     val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
     // Looking for the code in a picture, zxing misses a few in a thousand
     val hints = mapOf(DecodeHintType.PURE_BARCODE to true)
     val source = RGBLuminanceSource(image.width, image.height, pixels)
-    return LinkInvite.decode(QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text)!!
+    return QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text
 }
 
 /** With a real server on 127.0.0.1, and the phone's real side of the link. */

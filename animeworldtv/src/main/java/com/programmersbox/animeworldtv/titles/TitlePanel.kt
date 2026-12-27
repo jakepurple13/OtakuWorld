@@ -6,15 +6,20 @@ import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 
 /**
- * What holding OK on a title offers: Resume episode, Details, the favorite row, Add to list, then [extra]. Open while
- * [card] isn't null.
+ * What holding OK on a title offers: Resume episode, Details, the favorite row, Add to list, Open on phone, then
+ * [extra]. Open while [card] isn't null.
  *
  * @param onAddToList opens [AddToListPanel]. This panel has closed by then.
  * @param handoff of the cover that was held, so that it flies into Details
@@ -28,26 +33,32 @@ internal fun TitlePanel(
     extra: List<TvPanelItem>,
     onDismiss: () -> Unit,
     handoff: CoverHandoff? = null,
-) = TvPanel(
-    visible = card != null,
-    title = card?.title.orEmpty(),
-    subtitle = card?.detail,
-    items = if (card == null) emptyList() else listOfNotNull(
-        TvPanelItem("resume", "Resume episode", icon = Icons.Default.PlayArrow) { actions.resume(card) }
-            .takeIf { card.resume != null },
-        TvPanelItem("details", "Details", icon = Icons.Default.Info) {
-            handoff?.handOff()
-            actions.open(card)
-        },
-        TvPanelItem(
-            key = "favorite",
-            title = if (favorite) "Remove from favorites" else "Add to favorites",
-            icon = if (favorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
-        ) { actions.setFavorite(card, !favorite) },
-        TvPanelItem("list", "Add to list", icon = Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToList),
-    ) + extra,
-    onDismiss = onDismiss,
-)
+) {
+    // The card itself, because this panel closes first
+    var onPhone by remember { mutableStateOf<TitleCard?>(null) }
+    TvPanel(
+        visible = card != null,
+        title = card?.title.orEmpty(),
+        subtitle = card?.detail,
+        items = if (card == null) emptyList() else listOfNotNull(
+            TvPanelItem("resume", "Resume episode", icon = Icons.Default.PlayArrow) { actions.resume(card) }
+                .takeIf { card.resume != null },
+            TvPanelItem("details", "Details", icon = Icons.Default.Info) {
+                handoff?.handOff()
+                actions.open(card)
+            },
+            TvPanelItem(
+                key = "favorite",
+                title = if (favorite) "Remove from favorites" else "Add to favorites",
+                icon = if (favorite) Icons.Default.FavoriteBorder else Icons.Default.Favorite,
+            ) { actions.setFavorite(card, !favorite) },
+            TvPanelItem("list", "Add to list", icon = Icons.AutoMirrored.Filled.PlaylistAdd, onClick = onAddToList),
+            TvPanelItem("phone", "Open on phone", icon = Icons.Default.QrCode) { onPhone = card },
+        ) + extra,
+        onDismiss = onDismiss,
+    )
+    TitleQrPanel(onPhone, onDismiss = { onPhone = null })
+}
 
 /** The same menu for a title that a source just gave, on pages that open and save those themselves. */
 @Composable
