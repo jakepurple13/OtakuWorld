@@ -503,6 +503,63 @@ class PlayerPageTest {
         assertNull(loader.state)
     }
 
+    /** Opens the choice of a server while this episode is near its end. */
+    private fun openServersNearTheEnd() {
+        turnAutoplayOff()
+        open()
+        players[0].positionMs = 575_000
+        openServers()
+        assertEquals(575_000L, saved())
+    }
+
+    @Test
+    fun another_server_goes_on_where_this_one_was_near_the_end_too() {
+        openServersNearTheEnd()
+        // Home and back while it asks
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+        assertEquals(575_000L, saved())
+        compose.activityRule.scenario.moveToState(Lifecycle.State.RESUMED)
+        compose.waitForIdle()
+
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            "release" in players[0].calls
+        }
+
+        assertEquals(575_000L, players[1].positionMs)
+        assertEquals(575_000L, saved())
+    }
+
+    private fun cancelServers() {
+        compose.pressBack()
+        compose.waitUntil(5_000) { loader.state == null }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun back_after_a_cancelled_server_near_the_end_starts_over_next_time() {
+        openServersNearTheEnd()
+        cancelServers()
+
+        compose.press(Key.MediaStop)
+
+        assertBackOnTheFirstPage()
+        assertEquals(0L, saved())
+    }
+
+    @Test
+    fun home_after_a_cancelled_server_near_the_end_starts_over_next_time() {
+        openServersNearTheEnd()
+        cancelServers()
+
+        compose.activityRule.scenario.moveToState(Lifecycle.State.CREATED)
+
+        assertEquals(0L, saved())
+    }
+
     @Test
     fun a_cancelled_switch_leaves_the_player_ready_to_go_on() {
         open()
@@ -1077,14 +1134,14 @@ class PlayerPageTest {
     }
 
     @Test
-    fun next_keeps_the_position_with_the_card_up() {
+    fun next_with_the_card_up_starts_this_one_over_too() {
         openWithCard()
         pressInTime(Key.MediaNext)
         letTimePass()
         assertPlays(2)
         compose.waitUntil(5_000) { "release" in players[0].calls }
 
-        assertEquals(570_000L, saved(1))
+        assertEquals(0L, saved(1))
     }
 
     @Test
@@ -1105,7 +1162,6 @@ class PlayerPageTest {
         assertEquals(listOf("Part 2"), asked)
         assertEquals(2, actions.backStack.size)
 
-        // It wasn't over after all
         pressInTime(Key.DirectionCenter)
         assertEquals(true, players[0].isPlaying)
         pass(20_000)
@@ -1113,7 +1169,7 @@ class PlayerPageTest {
         pressInTime(Key.MediaStop)
         letTimePass()
         assertBackOnTheFirstPage()
-        assertEquals(570_000L, saved())
+        assertEquals(0L, saved())
     }
 
     /** Leaves the loader busy with a load that was cancelled, with the video playing again. */
@@ -1222,6 +1278,10 @@ class PlayerPageTest {
 
         cancelLoadWithoutCard()
         assertEquals(2, actions.backStack.size)
+        pressInTime(Key.MediaStop)
+        letTimePass()
+        assertBackOnTheFirstPage()
+        assertEquals(0L, saved())
     }
 
     @Test

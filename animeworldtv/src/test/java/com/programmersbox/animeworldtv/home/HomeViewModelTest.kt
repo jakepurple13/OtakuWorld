@@ -53,6 +53,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @RunWith(RobolectricTestRunner::class)
@@ -362,13 +363,16 @@ class HomeViewModelTest {
         assertEquals("Part 2", played.single().first.name)
     }
 
+    private fun awaitAsked(asked: CountDownLatch) =
+        assertTrue("The source wasn't asked", asked.await(5, TimeUnit.SECONDS))
+
     @Test
     fun cancelling_never_plays() {
         val asked = CountDownLatch(1)
         sources.setSources(listOf(installed(Source { source, item -> asked.countDown(); gate.await(); source.show(item) })))
         val before = runningJobs()
         resume()
-        asked.await()
+        awaitAsked(asked)
 
         viewModel.cancelResume()
         assertNull(viewModel.resuming)
@@ -392,7 +396,7 @@ class HomeViewModelTest {
         sources.setSources(listOf(installed(source)))
         val before = runningJobs()
         resume(card("lantern"))
-        asked.await()
+        awaitAsked(asked)
 
         resume(card("harbor"))
         waitUntil { played.isNotEmpty() }

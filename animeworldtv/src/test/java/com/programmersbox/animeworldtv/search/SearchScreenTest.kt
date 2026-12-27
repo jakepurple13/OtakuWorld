@@ -8,6 +8,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.speech.RecognizerIntent
 import android.view.KeyEvent
+import androidx.activity.ComponentActivity
 import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
@@ -28,11 +29,9 @@ import androidx.compose.ui.unit.width
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
-import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.ViewModelStore
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
-import androidx.test.core.app.ApplicationProvider
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.details.DetailsActions
 import com.programmersbox.animeworldtv.details.DetailsContent
@@ -82,7 +81,6 @@ import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
-import org.junit.rules.ExternalResource
 import org.junit.runner.RunWith
 import org.koin.compose.KoinIsolatedContext
 import org.koin.dsl.koinApplication
@@ -102,17 +100,8 @@ import java.util.concurrent.ConcurrentHashMap
 )
 class SearchScreenTest {
 
-    /** Unlocking needs this kind of activity. No manifest has it. */
-    @get:Rule(order = 0)
-    val declareActivity = object : ExternalResource() {
-        override fun before() {
-            val context = ApplicationProvider.getApplicationContext<Application>()
-            shadowOf(context.packageManager).addActivityIfNotPresent(ComponentName(context, FragmentActivity::class.java))
-        }
-    }
-
-    @get:Rule(order = 1)
-    val compose = createAndroidComposeRule<FragmentActivity>()
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
 
     /** Finds [titles] for every text. Null fails. */
     private class Source(override val serviceName: String, override val displayName: String) : KmpApiService {
@@ -228,7 +217,6 @@ class SearchScreenTest {
         val koin = koinApplication { modules(module {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
-            single<ItemDao> { itemDao }
             single { PlatformDataStoreHandling() }
             single { favoritesRepository }
         }) }
@@ -984,8 +972,9 @@ class SearchScreenTest {
         assertFocused("Show 0")
     }
 
+    // A TV has nothing to unlock with
     @Test
-    fun a_locked_title_does_not_open_without_unlocking() {
+    fun an_incognito_title_opens_like_any_other() {
         incognito = setOf("https://hoshi.example/Show 1")
         kitsune.titles = emptyList()
         show()
@@ -993,13 +982,27 @@ class SearchScreenTest {
         awaitAnswers()
         goToResults()
         compose.press(Key.DirectionRight)
-        // This device has nothing to unlock with
-        compose.press(Key.DirectionCenter)
-        assertEquals(TvDestination.Search.key, navigation.backStack.last())
 
-        compose.press(Key.DirectionRight)
         compose.press(Key.DirectionCenter)
-        assertEquals("Show 2", (navigation.backStack.last() as Screen.DetailsScreen.Details).title)
+
+        assertEquals("Show 1", (navigation.backStack.last() as? Screen.DetailsScreen.Details)?.title)
+    }
+
+    @Test
+    fun a_keyboard_does_not_type_under_an_open_menu() {
+        kitsune.titles = emptyList()
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.hold(Key.DirectionCenter)
+        assertFocused("Details")
+
+        type("r")
+        compose.press(Key.Backspace, times = 2)
+
+        assertEquals("na", typed)
+        assertFocused("Details")
     }
 
     @OptIn(InternalComposeTracingApi::class)

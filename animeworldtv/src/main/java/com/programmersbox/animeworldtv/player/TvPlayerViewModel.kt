@@ -85,8 +85,8 @@ class TvPlayerViewModel(
     /** Whether the next episode may still be offered here. False once the user has answered, or the time for that was over. */
     var offersNext by mutableStateOf(true)
 
-    /** The next episode follows this one, so it starts from the beginning next time. Unless the user goes on with this one. */
-    private var isOver = false
+    /** Another server was chosen for this episode, which goes on where it was, even near its end. Until the user leaves it. */
+    var changesServer = false
 
     /** Whether the player starts by itself when it is ready. */
     private var autoPlay = true
@@ -100,15 +100,6 @@ class TvPlayerViewModel(
         // Also when another app takes the sound
         override fun onIsPlayingChanged(isPlaying: Boolean) {
             if (!isPlaying) session.player?.let(::savePosition)
-        }
-
-        // These two are for when the next episode couldn't load
-        override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
-            if (playWhenReady) isOver = false
-        }
-
-        override fun onPositionDiscontinuity(oldPosition: Player.PositionInfo, newPosition: Player.PositionInfo, reason: Int) {
-            if (reason == Player.DISCONTINUITY_REASON_SEEK) isOver = false
         }
     }
 
@@ -163,18 +154,15 @@ class TvPlayerViewModel(
      * The old player stays until its page is gone, so this also frees its decoder: a TV may have only one. If the load is
      * cancelled, playing again continues from the same position.
      *
-     * @param isOver this episode counts as finished, although its last seconds may not have played
+     * @param changesServer the same episode is loaded again. One that has ended starts over all the same.
      */
-    fun prepareToSwitch(isOver: Boolean = false) {
+    fun prepareToSwitch(changesServer: Boolean = false) {
+        this.changesServer = changesServer && session.player?.playbackState != Player.STATE_ENDED
         autoLoad = false
         pause()
         session.player?.let {
             reportProgress(it)
             it.stop()
-            if (isOver) {
-                this.isOver = true
-                savePosition(it)
-            }
         }
     }
 
@@ -205,10 +193,11 @@ class TvPlayerViewModel(
         if (!player.isCurrentMediaItemLive) session.onPlaybackProgress(player.currentPosition, player.duration)
     }
 
-    /** What is over, or live, starts from the beginning next time. */
+    /** What is live or near its end starts from the beginning next time. There, the next episode would soon take its place. */
     private fun savePosition(player: Player) {
-        val startsOver = isOver || player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive
-        session.savePosition(if (startsOver) 0 else player.currentPosition)
+        val position = player.currentPosition
+        val isAtEnd = player.playbackState == Player.STATE_ENDED || isUpNext(position, player.duration)
+        session.savePosition(if (player.isCurrentMediaItemLive || (isAtEnd && !changesServer)) 0 else position)
     }
 }
 

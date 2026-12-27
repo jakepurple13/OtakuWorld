@@ -241,9 +241,12 @@ class EpisodeLoader(
 
             var storage: KmpStorage? = sources.singleOrNull()
             var label: String? = null
+            // Taken early, as the label is, because a source may change the storage while it resolves it
+            var key = storage?.key()
             if (storage == null && preferredStream != null) {
                 storage = sources.firstOrNull { it.key() == preferredStream }
                 label = storage?.label()
+                key = storage?.key()
             }
             while (true) {
                 val current = storage ?: run {
@@ -251,6 +254,7 @@ class EpisodeLoader(
                     show(EpisodeLoadStep.ChooseSource(sources))
                     val picked = (awaitDecision { it is EpisodeLoadDecision.Pick } as EpisodeLoadDecision.Pick).storage
                     label = picked.label()
+                    key = picked.key()
                     picked
                 }
                 storage = current
@@ -283,7 +287,7 @@ class EpisodeLoader(
                 val wait = CompletableDeferred<Unit>().also { handoff = it }
                 show(EpisodeLoadStep.OpeningPlayer)
                 onResolved(resolved)
-                playedStream = current.key()
+                playedStream = key
                 // No suspension from here on: the hand-off job takes over the state and the lock.
                 owned = false
                 holdHandoff(wait)

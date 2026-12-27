@@ -264,44 +264,93 @@ class TvPlayerViewModelTest {
     }
 
     @Test
-    fun an_episode_that_the_next_one_follows_starts_over_but_reports_where_it_was() {
+    fun an_episode_that_is_left_at_its_end_starts_over() {
+        val ways = mapOf<String, (Opened) -> Unit>(
+            "Back" to { it.viewModel.close() },
+            "Home" to { it.viewModel.pause() },
+            "another episode" to { it.viewModel.prepareToSwitch() },
+            "a load that was cancelled" to { it.viewModel.prepareToSwitch(); it.store.clear() },
+        )
+        ways.forEach { (way, leave) ->
+            val opened = Opened()
+            opened.player.positionMs = 569_999
+            leave(opened)
+            assertEquals(way, 569_999L, saved())
+
+            opened.store.clear()
+            val atItsEnd = Opened()
+            atItsEnd.player.positionMs = 570_000
+            leave(atItsEnd)
+            assertEquals(way, 0L, saved())
+            atItsEnd.store.clear()
+        }
+    }
+
+    @Test
+    fun an_episode_that_ended_before_a_cancelled_load_starts_over() {
         val opened = Opened()
-        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
-        // Not so near the end that the log goes on to the next episode
+        opened.player.positionMs = 600_000
+        opened.player.changeTo(Player.STATE_ENDED)
+
+        opened.viewModel.prepareToSwitch()
+        assertEquals(Player.STATE_IDLE, opened.player.playbackState)
+        opened.store.clear()
+
+        assertEquals(0L, saved())
+    }
+
+    // The jump of a held key, which the player doesn't know yet
+    @Test
+    fun a_jump_to_the_end_that_waits_starts_the_episode_over() {
+        val opened = Opened()
         opened.player.positionMs = 500_000
+        opened.viewModel.pendingJump.targetMs = 599_000
 
-        opened.viewModel.prepareToSwitch(isOver = true)
-        assertEquals(0L, saved())
+        opened.viewModel.prepareToSwitch()
         opened.store.clear()
 
         assertEquals(0L, saved())
-        assertEquals(500_000L, rows.poll(5, TimeUnit.SECONDS)?.positionMs)
     }
 
     @Test
-    fun a_finished_episode_that_is_rewound_continues_from_there() {
-        val opened = Opened()
+    fun an_episode_that_starts_over_still_reports_where_it_was() {
+        // The other one is newer
+        val opened = Opened(episodes[1])
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         opened.player.positionMs = 570_000
-        opened.viewModel.prepareToSwitch(isOver = true)
 
-        opened.player.seekTo(300_000)
         opened.store.clear()
 
-        assertEquals(300_000L, saved())
+        assertEquals(0L, saved(episodes[1]))
+        // From the beginning of the episode it would be this one
+        assertEquals(episodes[0].url, rows.poll(5, TimeUnit.SECONDS)?.episodeUrl)
     }
 
-    // The real one loads for a while before it is playing
     @Test
-    fun a_finished_episode_that_is_about_to_play_on_continues_from_there() {
+    fun another_server_goes_on_near_the_end_too() {
         val opened = Opened()
-        opened.player.positionMs = 570_000
-        opened.viewModel.prepareToSwitch(isOver = true)
-        opened.player.changeTo(Player.STATE_BUFFERING)
+        opened.player.positionMs = 575_000
 
-        opened.player.play()
+        opened.viewModel.prepareToSwitch(changesServer = true)
+        assertEquals(575_000L, saved())
+        // Home while it loads
+        opened.viewModel.pause()
+        assertEquals(575_000L, saved())
+        // The new page is there
+        opened.store.clear()
+        assertEquals(575_000L, saved())
+    }
+
+    @Test
+    fun another_server_after_the_end_starts_over() {
+        val opened = Opened()
+        opened.player.positionMs = 600_000
+        opened.player.changeTo(Player.STATE_ENDED)
+
+        opened.viewModel.prepareToSwitch(changesServer = true)
         opened.store.clear()
 
-        assertEquals(570_000L, saved())
+        assertEquals(0L, saved())
     }
 
     @Test

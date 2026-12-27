@@ -134,13 +134,14 @@ fun PlayerScreen(
     fun leave() {
         // An open panel would keep focus from the page below
         panel = null
+        viewModel.changesServer = false
         viewModel.close()
         // Not popBackStack: a second call would close the page below
         navActions.remove(videoScreen)
     }
 
-    fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean, isOver: Boolean = false) {
-        val show = nowPlaying?.show ?: return
+    fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean) {
+        val (show, current) = nowPlaying ?: return
         // A second press can come before the loader has started, or before its screen covers this page
         val isStarting = switching?.isActive == true && episodeLoader.state == null
         if (isStarting || !isTopPage()) return
@@ -149,13 +150,17 @@ fun PlayerScreen(
         if (episodeLoader.state == null || player?.playbackState == Player.STATE_ENDED) {
             // An open panel would keep focus from what comes next
             panel = null
-            viewModel.prepareToSwitch(isOver)
+            viewModel.prepareToSwitch(changesServer = episode.url == current.url)
         }
         switching = viewModel.viewModelScope.launch(Dispatchers.IO) { loadEpisode(episode, show, fromSameServer) }
     }
 
     LifecycleStartEffect(viewModel) {
-        onStopOrDispose { viewModel.pause() }
+        onStopOrDispose {
+            // Neither loading nor replaced, so the choice of a server was cancelled
+            if (isTopPage()) viewModel.changesServer = false
+            viewModel.pause()
+        }
     }
     DisposableEffect(player) {
         val listener = object : Player.Listener {
@@ -187,7 +192,7 @@ fun PlayerScreen(
         onPlayUpNext = {
             // Also when it can't load, or it would be tried again and again
             viewModel.offersNext = false
-            next?.let { switchTo(it, fromSameServer = true, isOver = true) }
+            next?.let { switchTo(it, fromSameServer = true) }
         },
         onStay = { viewModel.offersNext = false },
     ) {

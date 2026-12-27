@@ -22,7 +22,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
@@ -52,10 +51,8 @@ import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceOutcome
 import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceSearch
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
-import com.programmersbox.kmpuiviews.utils.rememberBiometricOpening
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -159,19 +156,13 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     val favoritesRepository = koinInject<FavoritesRepository>()
     val notifier = koinInject<InAppNotifier>()
     val navActions = LocalNavActions.current
-    val biometrics = rememberBiometricOpening()
-    val scope = rememberCoroutineScope()
-    val actions = remember(viewModel, shownResults, favoritesRepository, navActions, biometrics) {
-        var opening: Job? = null
+    val actions = remember(viewModel, shownResults, favoritesRepository, navActions) {
         SearchActions(
             searchAgain = { viewModel.submit(it.searchText) },
             removeRecent = viewModel::deleteRecent,
             open = { item ->
-                // It asks the database first, and a second OK may come in the meantime
-                if (opening?.isActive != true) {
-                    (shownResults.state.value as? GlobalSearchUiState.Results)?.let { viewModel.addToRecent(it.query) }
-                    opening = scope.launch { biometrics.openIfNotIncognito(item, OpenedFrom.SEARCH) }
-                }
+                (shownResults.state.value as? GlobalSearchUiState.Results)?.let { viewModel.addToRecent(it.query) }
+                navActions.details(item, OpenedFrom.SEARCH)
             },
             setFavorite = { item, favorite ->
                 viewModel.viewModelScope.launch {

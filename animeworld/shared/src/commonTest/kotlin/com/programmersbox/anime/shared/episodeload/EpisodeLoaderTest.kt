@@ -478,6 +478,17 @@ class EpisodeLoaderTest {
         assertNull(h.loader.playedStream)
     }
 
+    @Test
+    fun playedStreamIsTheOneThatWasOffered() = runTest {
+        val sources = listOf(storage("720p"), storage("1080p"))
+        // Some sources change the storage they are given
+        val h = harness(FakeSource(sources, resolveLink = { it.quality = "auto"; it.link }))
+
+        playToTheEnd(h, pick = sources[1])
+
+        assertEquals(StreamKey(null, "src", "1080p"), h.loader.playedStream)
+    }
+
     private fun onServer(server: String, quality: String = "1080p") =
         KmpStorage(link = "http://$server/$quality", quality = quality, server = server)
 
@@ -517,7 +528,7 @@ class EpisodeLoaderTest {
         val h = harness(FakeSource(sources))
         playToTheEnd(h, pick = sources[0])
 
-        // Cancelled after the choice
+        // Failed after the choice, and cancelled then
         h.source.resolveError = IllegalStateException("boom")
         val failed = startLoad(h, EpisodeAction.Play)
         runCurrent()
