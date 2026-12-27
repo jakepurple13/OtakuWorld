@@ -30,8 +30,6 @@ import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvQrPanel
 import com.programmersbox.animeworldtv.ui.rememberWhile
-import com.programmersbox.animeworldtv.ui.textForPhone
-import com.programmersbox.animeworldtv.updates.cutLinesForQr
 import com.programmersbox.favoritesdatabase.ExceptionDao
 import com.programmersbox.jsextensionloader.JsExtensionUpdateWorker
 import com.programmersbox.kmpuiviews.BuildKonfig
@@ -67,32 +65,42 @@ private fun ago(millis: Long) =
 /** How many lines of a stack trace have focus together. */
 private const val TRACE_LINES = 8
 
-/** Enough to find the place, in a code that a camera reads from the sofa. */
-private const val PHONE_FRAMES = 6
+/** What the code for a phone holds at most: more modules than this makes are too small for a camera on the sofa. */
+private const val PHONE_BYTES = 300
 
-private val ClassName = Regex("[A-Za-z0-9_$]+")
+/** With a package, or the first word of a message could pass for one. */
+private val ClassName = Regex("""([A-Za-z0-9_$]+\.)+[A-Za-z0-9_$]+""")
 
 /** The name of the class, or nothing for a text that only stands where one should be. */
-private fun className(type: String) = type.substringAfterLast('.').takeIf(ClassName::matches)
+private fun className(type: String) = type.takeIf(ClassName::matches)?.substringAfterLast('.')
 
 /** A line of a stack trace, and not one of a message that looks like it. */
-private val SafeFrame = Regex("""at ([\w$<>-]+\.)+[\w$<>-]+\(([\w$]+\.(kt|java)(:\d+)?|SourceFile(:\d+)?|r8-map-id-\w+(:\d+)?|Unknown Source(:\d+)?|Native Method)\)""")
+private val SafeFrame = Regex("""at ([\w$<>-]+\.)+[\w$<>-]+\((([\w$]+\.(kt|java)|SourceFile|r8-map-id-\w+|Unknown Source)(:\d+)?|Native Method)\)""")
 
-/** The app's own code. A release has short names in place of the real ones. */
-private val OwnCode = Regex("""at (com\.programmersbox\.|(\w{1,2}\.)+\w{1,3}\().*""")
+/** The id of a build, which R8 writes in place of the file. The first letters are enough to find it. */
+private val MapId = Regex("""(r8-map-id-\w{7})\w+""")
+
+private fun String.withShortIds() = replace(MapId, "$1")
+
+/** What stands for the file in the frames of this app. In a release that is the same for all of them. */
+private val OwnSource: String? = Throwable().stackTrace.firstOrNull()?.fileName
+
+/** Code of this app: with its long name, or in a release with a short one from this very build, [ownSource]. */
+private fun isOwn(frame: String, ownSource: String?) = frame.startsWith("at com.programmersbox.") ||
+    ownSource?.startsWith("r8-map-id-") == true && frame.substringAfterLast('(').substringBefore(':').removeSuffix(")") == ownSource
 
 /**
  * What a phone gets of an error: its type, where in the app's code it was, and the [version]. Never a message, because a
  * site, a project or a file can have written it, and nothing of an extension, which says what the user watches.
  */
-internal fun errorForPhone(error: ParsedException, version: String): QrChoice {
-    val causes = error.causes.mapNotNull { className(it.removePrefix("Caused by: ").substringBefore(": ")) }
-    val text = buildList {
-        add("AnimeWorldTV $version")
-        add((listOf(className(error.type) ?: "Error") + causes.map { "caused by $it" }).joinToString(", "))
-        addAll(error.frames.map { it.text }.filter { SafeFrame.matches(it) && OwnCode.matches(it) }.take(PHONE_FRAMES))
-    }.joinToString("\n")
-    return textForPhone("Error", text, cutLinesForQr(text))
+internal fun errorForPhone(error: ParsedException, version: String, ownSource: String? = OwnSource): QrChoice {
+    val types = listOf(className(error.type) ?: "Error") +
+        error.causes.mapNotNull { className(it.removePrefix("Caused by: ").substringBefore(": ")) }.map { "caused by $it" }
+    val frames = error.frames.map { it.text }.filter { SafeFrame.matches(it) && isOwn(it, ownSource) }.map { it.withShortIds() }
+    val text = (listOf("AnimeWorldTV $version", types.joinToString(", ")) + frames)
+        .runningReduce { all, line -> "$all\n$line" }
+        .last { it.encodeToByteArray().size <= PHONE_BYTES }
+    return QrChoice("Error", "Scan with any camera", text)
 }
 
 /** What went wrong in the app, the newest first. */
@@ -148,7 +156,7 @@ private fun errorRows(error: ExceptionRow, onSend: () -> Unit, onDelete: () -> U
     add(OpenRow("send", "Send to phone", "The kind of error and where it is in the app's code, as a QR code", Icons.Default.QrCode, onClick = onSend))
     add(OpenRow("delete", "Delete", icon = Icons.Default.Delete, onClick = onDelete))
     error.sourceName?.let { add(InfoRow("source", it, listOfNotNull("Extension", error.extensionVersion).joinToString(" "))) }
-    error.item.message.trim().lines().chunked(TRACE_LINES).flatMap { it.joinToString("\n").inParts() }
+    error.item.message.trim().withShortIds().lines().chunked(TRACE_LINES).flatMap { it.joinToString("\n").inParts() }
         .forEachIndexed { index, lines -> add(InfoRow("trace:$index", lines)) }
 }
 
@@ -156,7 +164,7 @@ private fun errorRows(error: ExceptionRow, onSend: () -> Unit, onDelete: () -> U
 
 // region Background tasks
 
-/** @param canRun it does nothing that the user would have to take back */
+/** @param canRun it does nothing that the user would have to take back, such as deleting an update that waits for its install */
 private class Task(val title: String, val detail: String, val canRun: Boolean = false)
 
 /** What this app does on a TV, in the words of a TV. Work that isn't here isn't shown. */
@@ -168,7 +176,7 @@ private val Tasks: Map<String, Task> = mapOf(
     JsExtensionUpdateWorker::class.java.name to Task("Script extension updates", "Looks for new versions of extensions that are scripts", canRun = true),
     AppCheckWorker::class.java.name to Task("App update", "Looks for a new version of this app", canRun = true),
     ReleaseNotesWorker::class.java.name to Task("Release notes", "Loads what changed in the last versions", canRun = true),
-    AppCleanupWorker::class.java.name to Task("Clean up", "Deletes install files that are left over", canRun = true),
+    AppCleanupWorker::class.java.name to Task("Clean up", "Deletes install files that are left over"),
     OrphanSidecarWorker::class.java.name to Task("Clean up downloads", "Deletes what belongs to downloads that are gone"),
     EpisodeDownloadWorker::class.java.name to Task("Download", "Saves an episode on this TV"),
     ModelDownloadWorker::class.java.name to Task("AI model", "Downloads a model for the AI features"),
@@ -176,6 +184,10 @@ private val Tasks: Map<String, Task> = mapOf(
     DownloadWorker::class.java.name to Task("Install download", "Downloads an app or an extension"),
     InstallWorker::class.java.name to Task("Install a download", "Installs what was downloaded"),
 )
+
+/** Started by hand, it can wait for the network first. */
+private val WorkerInfoModel.isUnderWay: Boolean
+    get() = state == WorkerState.Running || isRunNow && (state == WorkerState.Scheduled || state == WorkerState.Waiting)
 
 private fun WorkerInfoModel.stateText(): String = when (state) {
     WorkerState.Running -> "Running now"
@@ -227,7 +239,7 @@ fun TasksScreen(viewModel: WorkerInfoViewModel = koinViewModel()) {
             items = opened?.let {
                 listOfNotNull(
                     TvPanelItem("run", "Run now", icon = Icons.Default.PlayArrow) { viewModel.runNow(it) }
-                        .takeIf { _ -> task?.canRun == true && it.canRunNow && it.state != WorkerState.Running },
+                        .takeIf { _ -> task?.canRun == true && it.canRunNow && work.none { other -> other.workerKey == it.workerKey && other.isUnderWay } },
                     TvPanelItem("stop", "Stop", icon = Icons.Default.Stop) { viewModel.cancel(it.id) }
                         .takeIf { _ -> it.state == WorkerState.Running && !it.isPeriodic },
                     TvPanelItem("close", "Close", icon = Icons.Default.Close) {},

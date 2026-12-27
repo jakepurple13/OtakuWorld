@@ -11,6 +11,11 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.releasenotes.ReleaseNotesViewModel
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpStatusCode
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -32,8 +37,8 @@ class ReleaseNotesScreenTest {
 
     private val page by lazy { DataPage(compose) }
 
-    private fun show(changelog: String? = Changelog, content: @Composable (ReleaseNotesViewModel) -> Unit) {
-        val notes = testNotes(changelog)
+    private fun show(changelog: String? = Changelog, client: HttpClient = site(HttpStatusCode.NotFound), content: @Composable (ReleaseNotesViewModel) -> Unit) {
+        val notes = testNotes(changelog, client)
         val build = ReleaseNotesBuildInfo("AnimeWorldTV", "34.0.0-noFirebase", isPrerelease = false)
         val koin = koinApplication { modules(module { single { notes }; single { build } }) }
         val viewModel = compose.runOnUiThread { ReleaseNotesViewModel(notes, build) }
@@ -87,6 +92,25 @@ class ReleaseNotesScreenTest {
         assertEquals(text, parts.joinToString(" "))
         assertEquals(listOf(1_000), listOf("x".repeat(1_000).inParts().sumOf { it.length }))
     }
+
+    private fun checkLoading(row: String, content: @Composable (ReleaseNotesViewModel) -> Unit) {
+        val gate = CompletableDeferred<Unit>()
+        val client = HttpClient(MockEngine {
+            gate.await()
+            respond(Changelog)
+        })
+        show(changelog = null, client, content)
+        page.waitFor("Loading")
+        page.waitForFocus("Go back")
+        gate.complete(Unit)
+        page.waitForFocus(row)
+    }
+
+    @Test
+    fun while_the_versions_load() = checkLoading("34.1.0") { ReleaseNotesScreen(it) }
+
+    @Test
+    fun while_a_version_loads() = checkLoading("Browse replaces Recent") { ReleaseNotesDetailScreen("34.1.0", it) }
 
     @Test
     fun without_notes() {

@@ -175,8 +175,11 @@ actual open class DownloadAndInstaller(
         }
     }
 
-    /** Whether [file] may be installed now. If not, the install counts as cancelled, and the file stays. */
-    protected open fun mayInstall(file: File): Boolean = true
+    /**
+     * Whether [file] may be installed now. Asked before the install begins, and again before Android's prompt opens. If not, the
+     * install counts as cancelled, and the file stays.
+     */
+    open fun mayInstall(file: File): Boolean = true
 
     private fun resolveLocalFile(file: PlatformFile): File =
         when (val androidFile = file.androidFile) {

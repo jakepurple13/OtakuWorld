@@ -12,6 +12,7 @@ import androidx.navigation3.runtime.NavKey
 import com.mikepenz.aboutlibraries.entity.Library
 import com.programmersbox.animeworldtv.settings.InfoRow
 import com.programmersbox.animeworldtv.settings.OpenRow
+import com.programmersbox.animeworldtv.shell.GoBackMessage
 import com.programmersbox.animeworldtv.ui.QrChoice
 import com.programmersbox.animeworldtv.ui.TvPageOver
 import com.programmersbox.animeworldtv.ui.TvQrPanel
@@ -29,12 +30,14 @@ private val Library.licenseNames get() = licenses.joinToString { it.name }.ifEmp
 /** The same list as on the phone. */
 @Composable
 fun LicensesScreen() {
-    val libraries = koinInject<AboutLibraryBuilder>().buildLibs().value?.libraries.orEmpty()
+    val libraries = koinInject<AboutLibraryBuilder>().buildLibs().value?.libraries
     LicensesContent(libraries)
 }
 
+/** @param libraries null while they load */
 @Composable
-internal fun LicensesContent(libraries: List<Library>) {
+internal fun LicensesContent(libraries: List<Library>?) {
+    if (libraries.isNullOrEmpty()) return GoBackMessage(if (libraries == null) "Loading the licenses" else "No licenses found")
     var opened by remember { mutableStateOf<Library?>(null) }
     var website by remember { mutableStateOf<QrChoice?>(null) }
     Box(Modifier.fillMaxSize()) {
@@ -51,7 +54,7 @@ internal fun LicensesContent(libraries: List<Library>) {
                 rows = buildList {
                     val link = shown.website ?: shown.scm?.url ?: shown.licenses.firstNotNullOfOrNull { it.url }
                     if (link?.startsWith("http") == true) {
-                        add(OpenRow("website", "Website", link) { website = QrChoice("Website", "Scan with any camera", link) })
+                        add(OpenRow("website", "Website", link) { website = QrChoice("Website", "Scan with any camera", link, address = link) })
                     }
                     shown.licenses.forEach { license ->
                         license.licenseContent.orEmpty().inParts()

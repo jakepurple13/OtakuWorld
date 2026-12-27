@@ -6,7 +6,6 @@ import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
-import com.programmersbox.animeworldtv.about.WantedUpdate
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.PhonePlayback
@@ -14,16 +13,14 @@ import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.TvFront
+import com.programmersbox.animeworldtv.shell.TvLinks
 import com.programmersbox.animeworldtv.shell.TvRoot
-import com.programmersbox.animeworldtv.shell.goToAppUpdate
-import com.programmersbox.animeworldtv.shell.goToDailyOverview
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
 import com.programmersbox.jsextensionloader.JSExtensionLoader
 import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpmodels.SourceRepository
-import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.supabaseintegration.sync.SyncManager
@@ -85,11 +82,10 @@ class MainActivity : FragmentActivity() {
             }
         }
 
-        // Android ends the app when it is allowed to install others, and the update goes on from its page
-        if (get<WantedUpdate>().isWanted) openUpdate()
+        get<TvLinks>().goOnWithUpdate()
 
         // The intent of a restored activity was followed before
-        if (savedInstanceState == null) follow(intent)
+        if (savedInstanceState == null) get<TvLinks>().follow(intent)
 
         setContent {
             TvRoot()
@@ -98,24 +94,6 @@ class MainActivity : FragmentActivity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        follow(intent)
+        get<TvLinks>().follow(intent)
     }
-
-    /** From the notifications of the daily overview and of an update. */
-    private fun follow(intent: Intent) {
-        when (intent.data ?: return) {
-            genericInfo.deepLinkDailyOverviewUri() ->
-                get<SetupPages>().openOnTop { get<Navigation3Actions>().goToDailyOverview() }
-
-            genericInfo.deepLinkAppUpdateUri(startDownload = false) -> openUpdate()
-
-            // The page starts it, or asks for what is missing
-            genericInfo.deepLinkAppUpdateUri(startDownload = true) -> {
-                get<WantedUpdate>().isWanted = true
-                openUpdate()
-            }
-        }
-    }
-
-    private fun openUpdate() = get<SetupPages>().openOnTop { get<Navigation3Actions>().goToAppUpdate() }
 }

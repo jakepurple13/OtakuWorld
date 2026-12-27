@@ -94,7 +94,7 @@ internal object AboutSection : SectionContent {
         TvQrPanel(
             visible = link != null,
             title = link?.title.orEmpty(),
-            choices = listOfNotNull(link?.let { QrChoice(it.title, "Scan with any camera to open it on your phone", it.url) }),
+            choices = listOfNotNull(link?.let { QrChoice(it.title, "Scan with any camera to open it on your phone", it.url, address = it.url) }),
             onDismiss = { link = null },
         )
     }

@@ -1,13 +1,19 @@
 package com.programmersbox.animeworldtv.about
 
 import android.app.Application
+import android.content.pm.PackageInfo
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.lifecycle.Lifecycle
+import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.animeworldtv.data.BackupKey
 import com.programmersbox.animeworldtv.data.DataPage
 import com.programmersbox.animeworldtv.data.StorageKey
@@ -19,16 +25,27 @@ import com.programmersbox.animeworldtv.settings.sections.AboutSection
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.AppUpdateCheck
 import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateViewModel
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
+import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
+import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
+import java.io.File
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -64,6 +81,8 @@ class AppUpdateScreenTest {
     @Before
     fun newPreferences() {
         otakuDataStore = TestPreferences()
+        // As the real one does, before the work has ended
+        downloads.onCancel = { status(DownloadAndInstallStatus.Cancelled) }
     }
 
     private fun allow(isAllowed: Boolean = true) =
@@ -192,7 +211,8 @@ class AppUpdateScreenTest {
             assertOneButtonHasFocus()
         }
         fun failed(reason: InstallErrorReason) = DownloadAndInstallStatus.Error(reason, "secret message")
-        check(DownloadAndInstallStatus.Downloading(.42f), "Downloading, 42%", "Stop")
+        check(DownloadAndInstallStatus.Downloading(.42f), "Downloading", "Stop")
+        page.waitFor("42%")
         check(failed(InstallErrorReason.GENERIC), "The download failed", "Try again")
         check(DownloadAndInstallStatus.PendingUserAction, "Android asks", "Stop")
         check(DownloadAndInstallStatus.Installing, "Installing.", "Go back")
@@ -231,14 +251,54 @@ class AppUpdateScreenTest {
         show()
         page.waitForFocus("Download and install")
         page.ok()
-        // At once, also when the work waits for a network
-        page.waitFor("Downloading, 0%")
+        // Also when the work waits for a network
+        page.waitFor("Downloading")
+        page.waitFor("0%")
         page.waitForFocus("Stop")
         assertEquals(listOf("cancel $FILE_URL", "download $FILE_URL 34.1.0"), downloads.calls)
         page.ok()
         assertEquals("cancel $FILE_URL", downloads.calls.last())
-        status(DownloadAndInstallStatus.Cancelled)
         page.waitForFocus("Download and install")
+    }
+
+    // The page only hears once that it is over, and the work deletes the file after that
+    @Test
+    fun a_stop_while_android_asks() {
+        allow()
+        show()
+        page.waitForFocus("Download and install")
+        downloads.hasFile = true
+        status(DownloadAndInstallStatus.PendingUserAction)
+        page.waitForFocus("Stop")
+        page.ok()
+        page.waitForFocus("Install")
+        downloads.hasFile = false
+        status(DownloadAndInstallStatus.Cancelled)
+        downloads.calls.clear()
+        page.ok()
+        compose.runUntil { downloads.calls.size == 2 }
+        assertEquals(listOf("cancel $FILE_URL", "download $FILE_URL 34.1.0"), downloads.calls)
+        page.waitFor("Downloading")
+    }
+
+    @Test
+    fun a_screen_reader_hears_each_step_once() {
+        allow()
+        show()
+        page.waitForFocus("Download and install")
+        fun announced() = compose.onAllNodes(SemanticsMatcher.expectValue(SemanticsProperties.LiveRegion, LiveRegionMode.Polite))
+            .fetchSemanticsNodes().single().config.getOrNull(SemanticsProperties.Text).orEmpty().map { it.text }
+        // It is there before the first step, or that wouldn't be a change
+        assertEquals(emptyList<String>(), announced())
+        status(DownloadAndInstallStatus.Downloading(.1f))
+        page.waitFor("10%")
+        assertEquals(listOf("Downloading"), announced())
+        status(DownloadAndInstallStatus.Downloading(.2f))
+        page.waitFor("20%")
+        assertEquals(listOf("Downloading"), announced())
+        status(DownloadAndInstallStatus.PendingUserAction)
+        page.waitFor("Android asks")
+        assertTrue(announced().single().startsWith("Android asks"))
     }
 
     @Test
@@ -250,6 +310,25 @@ class AppUpdateScreenTest {
         page.ok()
         page.waitFor("Installing.")
         assertEquals("install $FILE_URL 34.1.0", downloads.calls.last())
+    }
+
+    @Test
+    fun a_file_of_an_older_offer_does_not_count() = runBlocking {
+        val context = RuntimeEnvironment.getApplication()
+        WorkManagerTestInitHelper.initializeTestWorkManager(context)
+        val packages = shadowOf(context.packageManager)
+        packages.installPackage(PackageInfo().apply { packageName = context.packageName; versionName = "34.0.0-noFirebase" })
+        val file = File(context.cacheDir, "animetv-noFirebase.apk.apk").apply { writeText("apk") }
+        packages.setPackageArchiveInfo(file.path, PackageInfo().apply { versionName = "34.1.0-noFirebase" })
+        var offer = release("34.1.0")
+        val updates = testUpdates { offer }
+        val installer = DownloadAndInstaller(context, PackageInstallEngine(context), InstallStatusRepository())
+        val tvDownloads = TvDownloads(context, installer, AppUpdateStatusStore(), updates)
+        updates.check()
+        assertTrue(tvDownloads.hasDownloadedFile(FILE_URL))
+        offer = release("34.2.0")
+        updates.check()
+        assertFalse(tvDownloads.hasDownloadedFile(FILE_URL))
     }
 
     @Test
@@ -327,6 +406,79 @@ class AppUpdateScreenTest {
         leaveAndReturn { allow() }
         page.waitForFocus("Download and install")
         assertEquals(emptyList<String>(), downloads.calls)
+    }
+
+    // Otherwise it would start by itself some other day
+    @Test
+    fun a_wish_ends_with_a_check_that_finds_nothing() {
+        var client = site(status = null)
+        var release = release()
+        val updates = AppUpdateRepository(
+            AppUpdateCheck(),
+            DataStoreHandling(),
+            installedVersion = { "34.0.0" },
+            fetch = { release.forThisTv("34.0.0", { animetvNoFirebaseFile }, client) },
+            client = site(HttpStatusCode.OK),
+        )
+        allow()
+        wanted.isWanted = true
+        show(updates)
+        page.waitFor("Couldn't check")
+        compose.runUntil { !wanted.isWanted }
+
+        wanted.isWanted = true
+        client = site(HttpStatusCode.NotFound)
+        page.ok()
+        page.waitFor("Up to date")
+        compose.runUntil { !wanted.isWanted }
+
+        client = site(HttpStatusCode.OK)
+        page.ok()
+        page.waitForFocus("Download and install")
+        assertEquals(emptyList<String>(), downloads.calls)
+    }
+
+    /** The site answers whether there is a file, and says its size to the page after [gate]. */
+    private fun slowSize(gate: CompletableDeferred<Unit>): AppUpdateRepository {
+        val slow = HttpClient(MockEngine {
+            gate.await()
+            respond("", HttpStatusCode.OK, headersOf(HttpHeaders.ContentLength, "$FILE_SIZE"))
+        })
+        return AppUpdateRepository(
+            AppUpdateCheck(), DataStoreHandling(), installedVersion = { "34.0.0" }, fetch = { release() }, client = slow,
+        )
+    }
+
+    @Test
+    fun it_looks_at_the_space_before_it_goes_on() {
+        freeBytes = 1
+        allow()
+        wanted.isWanted = true
+        val gate = CompletableDeferred<Unit>()
+        show(slowSize(gate))
+        page.waitForFocus("Download and install")
+        compose.runUntil { !wanted.isWanted }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), downloads.calls)
+        gate.complete(Unit)
+        page.waitForFocus("Free up space")
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), downloads.calls)
+    }
+
+    @Test
+    fun it_goes_on_when_it_knows_the_size() {
+        allow()
+        wanted.isWanted = true
+        val gate = CompletableDeferred<Unit>()
+        show(slowSize(gate))
+        page.waitForFocus("Download and install")
+        compose.runUntil { !wanted.isWanted }
+        compose.waitForIdle()
+        assertEquals(emptyList<String>(), downloads.calls)
+        gate.complete(Unit)
+        compose.runUntil { "download $FILE_URL 34.1.0" in downloads.calls }
+        page.waitForFocus("Stop")
     }
 
     @Test

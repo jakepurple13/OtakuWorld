@@ -55,6 +55,16 @@ class TvInstallerTest {
         assertEquals(DownloadAndInstallStatus.Installing, firstStatus())
     }
 
+    // A build for tests has a longer name than the release that it is offered
+    @Test
+    fun a_debug_build_waits_too() {
+        contains(context.packageName.substringBeforeLast('.'))
+        assertEquals(DownloadAndInstallStatus.Cancelled, firstStatus())
+        // Only whole parts of the name count
+        contains(context.packageName.dropLast(1))
+        assertEquals(DownloadAndInstallStatus.Installing, firstStatus())
+    }
+
     // They wait on their own
     @Test
     fun an_extension_is_not_its_business() {

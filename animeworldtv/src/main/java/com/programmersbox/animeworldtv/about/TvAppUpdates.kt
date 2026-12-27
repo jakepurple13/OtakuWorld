@@ -3,6 +3,9 @@ package com.programmersbox.animeworldtv.about
 import android.content.Context
 import androidx.core.content.edit
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
+import com.programmersbox.kmpuiviews.domain.AppUpdateStatusStore
+import com.programmersbox.kmpuiviews.repository.DownloadStateRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.PackageInstallEngine
@@ -66,5 +69,20 @@ class TvInstaller(
     private val mayUpdate: () -> Boolean,
 ) : DownloadAndInstaller(context, engine, status) {
     override fun mayInstall(file: File): Boolean =
-        mayUpdate() || context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName != context.packageName
+        mayUpdate() || context.packageManager.getPackageArchiveInfo(file.path, 0)?.packageName?.let(::isThisApp) != true
+
+    /** Also for a debug build of it, which has a part more in its name than the release that it is offered. */
+    private fun isThisApp(name: String) = "${context.packageName}.".startsWith("$name.")
+}
+
+/** Counts a file that waits for its install only for the version that is offered. A newer one can have come out since. */
+class TvDownloads(
+    context: Context,
+    installer: DownloadAndInstaller,
+    statuses: AppUpdateStatusStore,
+    private val updates: AppUpdateRepository,
+) : DownloadStateRepository(context, installer, statuses) {
+    override fun isUsable(archiveVersion: String?): Boolean =
+        super.isUsable(archiveVersion) &&
+            !AppUpdate.checkForUpdate(archiveVersion.orEmpty(), updates.offered.value?.updateRealVersion.orEmpty())
 }

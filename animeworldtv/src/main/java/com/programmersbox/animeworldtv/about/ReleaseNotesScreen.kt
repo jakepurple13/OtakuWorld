@@ -20,6 +20,7 @@ import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.RowInset
 import com.programmersbox.animeworldtv.settings.SettingsRow
 import com.programmersbox.animeworldtv.settings.SettingsRows
+import com.programmersbox.animeworldtv.shell.GoBackMessage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
@@ -46,6 +47,8 @@ private val TextWidth = 640.dp
 
 /** Longer than this, a row could be higher than the screen, and its end couldn't be scrolled to. */
 internal const val PART_LENGTH = 600
+
+private const val LOADING = "Loading the release notes"
 
 /** The changelog marks bold text and code, which the TV shows as text. */
 internal fun String.withoutMarkup() = replace("**", "").replace("`", "")
@@ -103,7 +106,7 @@ fun ReleaseNotesScreen(viewModel: ReleaseNotesViewModel = koinViewModel()) {
         notes.versions.orEmpty().filter { !it.isUnreleased && it.tvEntries.isNotEmpty() }
     }
     if (versions.isEmpty()) {
-        if (!state.isFirstLoad) NoNotes(isMissing = false, viewModel::refresh)
+        if (state.isFirstLoad) GoBackMessage(LOADING) else NoNotes(isMissing = false, viewModel::refresh)
         return
     }
     TextPage(
@@ -128,7 +131,7 @@ fun ReleaseNotesDetailScreen(name: String, viewModel: ReleaseNotesViewModel = ko
     val state by viewModel.state.collectAsState()
     val version = notes.versions?.find { it.name == name }
     if (version == null) {
-        if (!state.isFirstLoad) NoNotes(isMissing = notes.versions != null, viewModel::refresh)
+        if (state.isFirstLoad) GoBackMessage(LOADING) else NoNotes(isMissing = notes.versions != null, viewModel::refresh)
         return
     }
     TextPage(

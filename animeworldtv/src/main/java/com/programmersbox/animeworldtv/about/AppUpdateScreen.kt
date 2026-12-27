@@ -24,11 +24,15 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -60,6 +64,9 @@ import com.programmersbox.kmpuiviews.utils.DownloadAndInstallStatus
 import com.programmersbox.kmpuiviews.utils.InstallErrorReason
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.parameter.parametersOf
@@ -91,7 +98,7 @@ private val UpdatePhase.isUnderWay: Boolean
 /** What the page says about the update. Null before it starts. */
 private fun UpdatePhase.text(): String? = when (this) {
     UpdatePhase.Checking, UpdatePhase.CheckFailed, UpdatePhase.UpToDate, UpdatePhase.Idle -> null
-    is UpdatePhase.Downloading -> "Downloading, ${(fraction * 100).toInt().coerceIn(0, 100)}%"
+    is UpdatePhase.Downloading -> "Downloading"
     is UpdatePhase.DownloadFailed -> "The download failed. Check the TV's connection and try again."
     UpdatePhase.PermissionRequired -> "It is downloaded. Android has to allow installs from this app first."
     UpdatePhase.WaitingForConfirmation ->
@@ -153,19 +160,35 @@ fun AppUpdateScreen(
         start()
     }
 
+    val scope = rememberCoroutineScope()
+    // Somebody wants the update, and its size isn't known yet
+    var goesOn by remember { mutableStateOf(false) }
+
     fun start() {
-        if (phase.hasFile) {
-            restart(DownloadAndInstallStatus.Installing, viewModel::install)
-        } else {
-            restart(DownloadAndInstallStatus.Downloading(0f), viewModel::download)
+        goesOn = false
+        val url = repository.offered.value?.downloadUrl(genericInfo.apkString) ?: return
+        scope.launch {
+            // Work that was stopped deletes the file, but only after the page has heard that it was stopped
+            if (phase.hasFile && withContext(Dispatchers.IO) { downloads.hasDownloadedFile(url) }) {
+                restart(DownloadAndInstallStatus.Installing, viewModel::install)
+            } else {
+                restart(DownloadAndInstallStatus.Downloading(0f), viewModel::download)
+            }
         }
     }
 
-    LaunchedEffect(resumes, state.offeredVersion) {
-        if (resumes == 0 || !wanted.isWanted || state.offeredVersion == null) return@LaunchedEffect
-        // Only this once. Whoever comes back without allowing it can press the button again.
+    // The version on offer, or that there is none. Null while it looks.
+    val answer = state.offeredVersion ?: phase.takeIf { it == UpdatePhase.UpToDate || it == UpdatePhase.CheckFailed }
+    LaunchedEffect(resumes, answer) {
+        if (resumes == 0 || answer == null || !wanted.isWanted) return@LaunchedEffect
+        // Only this once. Whoever comes back without allowing it, or to no update, can press the button again.
         wanted.isWanted = false
-        if (isAllowed && missing == null && !phase.isUnderWay) start()
+        goesOn = isAllowed && state.offeredVersion != null
+    }
+    LaunchedEffect(goesOn, state.sizeBytes) {
+        if (!goesOn || state.sizeBytes == null) return@LaunchedEffect
+        goesOn = false
+        if (missing == null && !phase.isUnderWay) start()
     }
 
     val freeUpSpace = Step("Free up space") { navActions.navigate(StorageKey) }
@@ -263,9 +286,20 @@ fun AppUpdateScreen(
                         Check(isAllowed, if (isAllowed) "Install allowed" else "Android doesn't allow installs from this app yet")
                         if (state.sizeBytes != null) Check(missing == null, if (missing == null) "Enough space" else "${sizeText(missing)} more space needed")
                     }
-                    phase.text()?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
-                    if (phase is UpdatePhase.Downloading) WatchedBar(phase.fraction.coerceIn(0f, 1f))
-                    TvButton(step.label, step.onClick, Modifier.focusMemory(memory, MAIN), primary = true)
+                    val fraction = (phase as? UpdatePhase.Downloading)?.fraction?.coerceIn(0f, 1f)
+                    // Without space around a text that isn't there
+                    Column {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            // Always there, or a screen reader wouldn't notice the first step. Not with the percentage, or it
+                            // would never stop talking.
+                            Box(Modifier.semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite }) {
+                                phase.text()?.let { Text(it, Modifier.padding(bottom = 12.dp), style = MaterialTheme.typography.bodyLarge) }
+                            }
+                            if (fraction != null) Text("${(fraction * 100).toInt()}%", style = MaterialTheme.typography.bodyLarge)
+                        }
+                        if (fraction != null) WatchedBar(fraction, Modifier.padding(bottom = 12.dp))
+                        TvButton(step.label, step.onClick, Modifier.focusMemory(memory, MAIN), primary = true)
+                    }
                     FlowRow(
                         horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),

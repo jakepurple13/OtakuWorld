@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.about
 
+import android.os.Looper
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.AppUpdate
@@ -71,6 +72,7 @@ internal val TvFileInfo = Proxy.newProxyInstance(
 internal class TestDownloads : DownloadStateInterface {
     val calls = mutableListOf<String>()
     @Volatile var hasFile = false
+    var onCancel = {}
 
     override val downloadList: Flow<List<DownloadAndInstallState>> = flowOf(emptyList())
     override fun cancelDownload(id: String) = error("unused")
@@ -79,8 +81,14 @@ internal class TestDownloads : DownloadStateInterface {
     override fun downloadThenInstall(url: String) = error("unused")
     override fun downloadAndInstallAppUpdate(url: String, targetVersion: String) { calls += "download $url $targetVersion" }
     override fun installAppUpdate(url: String, targetVersion: String) { calls += "install $url $targetVersion" }
-    override fun cancelAppUpdate(url: String) { calls += "cancel $url" }
-    override fun hasDownloadedFile(url: String) = hasFile
+    override fun cancelAppUpdate(url: String) {
+        calls += "cancel $url"
+        onCancel()
+    }
+    override fun hasDownloadedFile(url: String): Boolean {
+        check(Looper.myLooper() != Looper.getMainLooper()) { "It reads the file" }
+        return hasFile
+    }
 }
 
 internal val Changelog = """
@@ -153,8 +161,8 @@ internal val Changelog = """
 """.trimIndent()
 
 /** Never asks the network. */
-internal fun testNotes(changelog: String? = Changelog): ReleaseNotesRepository {
+internal fun testNotes(changelog: String? = Changelog, client: HttpClient = site(HttpStatusCode.NotFound)): ReleaseNotesRepository {
     val store = InMemoryReleaseNotesStore()
     if (changelog != null) runBlocking { store.write(SavedReleaseNotes(changelog, 1)) }
-    return ReleaseNotesRepository(store, site(HttpStatusCode.NotFound))
+    return ReleaseNotesRepository(store, client)
 }

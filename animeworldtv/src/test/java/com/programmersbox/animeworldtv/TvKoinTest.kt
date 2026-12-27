@@ -2,9 +2,14 @@ package com.programmersbox.animeworldtv
 
 import android.app.ActivityManager
 import android.app.Application
+import android.app.Notification
+import android.app.NotificationManager
 import android.content.Context
+import android.content.Intent
 import android.content.SharedPreferences
+import android.content.pm.PackageInfo
 import android.graphics.drawable.Drawable
+import android.os.Looper
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.Lifecycle
@@ -16,14 +21,22 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkManager
+import androidx.work.WorkerFactory
 import androidx.work.WorkerParameters
+import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.programmersbox.animeworldtv.about.TvDownloads
 import com.programmersbox.animeworldtv.about.TvInstaller
 import com.programmersbox.animeworldtv.about.WantedUpdate
 import com.programmersbox.animeworldtv.about.release
+import com.programmersbox.animeworldtv.about.site
+import com.programmersbox.animeworldtv.about.testUpdates
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.setup.SetupPages
+import com.programmersbox.animeworldtv.shell.TvLinks
 import com.programmersbox.animeworldtv.ui.TvAppearance
+import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.AboutLibraryBuilder
 import com.programmersbox.kmpuiviews.KmpGenericInfo
@@ -115,10 +128,12 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
+import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.screensaver.CoverCarouselViewModel
 import com.programmersbox.kmpuiviews.screensaver.HistoryFeedViewModel
 import com.programmersbox.kmpuiviews.screensaver.StatsDashboardViewModel
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
+import com.programmersbox.kmpuiviews.workers.AppCheckWorker
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
@@ -140,6 +155,7 @@ import com.programmersbox.uiviews.di.appModules
 import com.programmersbox.uiviews.di.kmpInterop
 import dev.jordond.connectivity.Connectivity
 import io.ktor.client.engine.HttpClientEngine
+import io.ktor.http.HttpStatusCode
 import java.security.MessageDigest
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.CompletableDeferred
@@ -164,6 +180,7 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.yield
 import okhttp3.OkHttpClient
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -392,6 +409,147 @@ class TvKoinTest {
         assertNotNull(koin.get<AboutLibraryBuilder>())
         val file = koin.get<KmpGenericInfo>().apkString
         assertEquals("animetv-noFirebase.apk", file(release()))
+    }
+
+    // Not only a TvInstaller, but one that knows what the user is busy with
+    @Test
+    fun the_update_is_installed_only_when_nobody_is_busy() {
+        val koin = realKoin()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val file = File(context.cacheDir, "update.apk")
+        shadowOf(context.packageManager).setPackageArchiveInfo(file.path, PackageInfo().apply { packageName = context.packageName })
+        val activity = object : LifecycleOwner {
+            override val lifecycle = LifecycleRegistry(this)
+        }
+        koin.get<TvFront>().follow(activity.lifecycle)
+        val installer = koin.get<DownloadAndInstaller>()
+        assertFalse(installer.mayInstall(file))
+        activity.lifecycle.currentState = Lifecycle.State.RESUMED
+        assertTrue(installer.mayInstall(file))
+        koin.get<Navigation3Actions>().navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        assertFalse(installer.mayInstall(file))
+        assertEquals(TvDownloads::class, koin.get<DownloadStateInterface>()::class)
+    }
+
+    // region The links of the notifications
+
+    private val main = shadowOf(Looper.getMainLooper())
+
+    private fun runMainUntil(condition: () -> Boolean) = runBlocking {
+        withTimeout(10_000) {
+            while (!condition()) {
+                main.idle()
+                yield()
+            }
+        }
+    }
+
+    /** What the app gets when [startDownload] or the notification itself is pressed. */
+    private fun Koin.updateLink(startDownload: Boolean): Intent {
+        val info = get<GenericAnimeTv>()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        return shadowOf(info.deepLink(context, info.deepLinkAppUpdateUri(startDownload), cancelNotificationId = 12)).savedIntent
+    }
+
+    private fun usedTv() = realKoin().also { runBlocking { it.get<DataStoreHandling>().hasGoneThroughOnboarding.set(true) } }
+
+    private val updatePage = Screen.AppUpdate(startDownload = false)
+
+    @Test
+    fun the_notification_opens_the_update() {
+        val koin = usedTv()
+        val navigation = koin.get<Navigation3Actions>()
+        koin.get<TvLinks>().follow(koin.updateLink(startDownload = false))
+        runMainUntil { navigation.backStack.last() == updatePage }
+        assertFalse(koin.get<WantedUpdate>().isWanted)
+    }
+
+    @Test
+    fun download_on_the_notification_starts_it() {
+        val koin = usedTv()
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val notifications = context.getSystemService(NotificationManager::class.java)
+        notifications.notify(12, Notification())
+        val navigation = koin.get<Navigation3Actions>()
+        val intent = koin.updateLink(startDownload = true)
+        koin.get<TvLinks>().follow(intent)
+        runMainUntil { navigation.backStack.last() == updatePage }
+        assertTrue(koin.get<WantedUpdate>().isWanted)
+        // Its button doesn't take it away
+        assertEquals(0, shadowOf(notifications).size())
+
+        // From the list of recent apps, Android sends the same again, whenever that is
+        koin.get<WantedUpdate>().isWanted = false
+        navigation.popBackStack()
+        notifications.notify(12, Notification())
+        koin.get<TvLinks>().follow(koin.updateLink(startDownload = true).addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY))
+        runMainUntil { navigation.backStack.last() == updatePage }
+        assertFalse(koin.get<WantedUpdate>().isWanted)
+        assertEquals(1, shadowOf(notifications).size())
+    }
+
+    @Test
+    fun a_page_that_does_not_open_leaves_no_wish() {
+        val koin = usedTv()
+        val navigation = koin.get<Navigation3Actions>()
+        val wanted = koin.get<WantedUpdate>()
+        val video = VideoScreen("https://videos.example/1.mp4", "Part 1", true, "")
+        navigation.navigate(video)
+        fun assertDropped() {
+            var isNext = false
+            navigation.popBackStack()
+            koin.get<SetupPages>().openOnTop { isNext = true }
+            runMainUntil { isNext }
+            assertEquals(listOf<NavKey>(TvHome), navigation.backStack.toList())
+            assertFalse(wanted.isWanted)
+        }
+        koin.get<TvLinks>().follow(koin.updateLink(startDownload = true))
+        // The video is still in front then
+        main.idle()
+        assertDropped()
+
+        navigation.navigate(video)
+        wanted.isWanted = true
+        koin.get<TvLinks>().goOnWithUpdate()
+        main.idle()
+        assertDropped()
+    }
+
+    @Test
+    fun a_stored_wish_opens_the_page_again() {
+        val koin = usedTv()
+        val navigation = koin.get<Navigation3Actions>()
+        koin.get<TvLinks>().goOnWithUpdate()
+        koin.get<WantedUpdate>().isWanted = true
+        koin.get<TvLinks>().goOnWithUpdate()
+        runMainUntil { navigation.backStack.last() == updatePage }
+        assertTrue(koin.get<WantedUpdate>().isWanted)
+        assertEquals(listOf(TvHome, updatePage), navigation.backStack.toList())
+    }
+
+    // endregion
+
+    /** What the daily look for an update leaves behind. */
+    private fun notificationsAfterCheck(updates: AppUpdateRepository): List<Notification> {
+        val koin = realKoin(module { single { updates } })
+        val context = ApplicationProvider.getApplicationContext<Application>()
+        val worker = TestListenableWorkerBuilder<AppCheckWorker>(context).setWorkerFactory(object : WorkerFactory() {
+            override fun createWorker(appContext: Context, workerClassName: String, workerParameters: WorkerParameters) =
+                AppCheckWorker(appContext, workerParameters, koin.get(), koin.get(), koin.get())
+        }).build()
+        runBlocking { withTimeout(10_000) { worker.doWork() } }
+        return shadowOf(context.getSystemService(NotificationManager::class.java)).allNotifications.also { koin.close() }
+    }
+
+    @Test
+    fun the_daily_check_only_tells_of_the_tvs_own_file() {
+        assertEquals(emptyList<Notification>(), notificationsAfterCheck(testUpdates(site(HttpStatusCode.NotFound, size = 9))))
+        assertEquals(emptyList<Notification>(), notificationsAfterCheck(testUpdates(site(status = null))))
+        val shown = notificationsAfterCheck(testUpdates()).single()
+        assertTrue("${shown.extras.getCharSequence(Notification.EXTRA_TITLE)}", "34.1.0" in shown.extras.getCharSequence(Notification.EXTRA_TITLE)!!)
+        val link = shadowOf(shown.actions.single().actionIntent).savedIntent
+        assertEquals("animeworldtv", link.data!!.scheme)
+        assertEquals(MainActivity::class.java.name, link.component!!.className)
     }
 
     @Test

@@ -2,8 +2,13 @@ package com.programmersbox.animeworldtv.about
 
 import android.app.Application
 import androidx.activity.ComponentActivity
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.mikepenz.aboutlibraries.entity.Library
 import com.mikepenz.aboutlibraries.entity.License
@@ -15,11 +20,11 @@ import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.AboutSection
-import com.programmersbox.animeworldtv.ui.fitsInQr
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ExceptionDao
 import com.programmersbox.favoritesdatabase.ExceptionItem
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.AboutLibraryBuilder
 import com.programmersbox.kmpuiviews.BuildKonfig
 import com.programmersbox.kmpuiviews.domain.exceptions.parseException
 import com.programmersbox.kmpuiviews.presentation.settings.exceptions.ExceptionViewModel
@@ -28,6 +33,7 @@ import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.WorkRun
 import com.programmersbox.kmpuiviews.repository.WorkRunResult
+import com.programmersbox.kmpuiviews.workers.AppCleanupWorker
 import com.programmersbox.kmpuiviews.workers.ReleaseNotesWorker
 import com.programmersbox.kmpuiviews.workers.RestoreWorker
 import com.programmersbox.kmpuiviews.workers.UpdateFlowWorker
@@ -131,11 +137,34 @@ class DiagnosticsScreensTest {
         fun phone(text: String) = errorForPhone(parseException(text), "34.0.0").text
         assertEquals("AnimeWorldTV 34.0.0\nError", phone("secret text without a type"))
         assertEquals("AnimeWorldTV 34.0.0\nError", phone("https://project.example/?token=abc"))
-        // A release has short names
-        assertEquals("AnimeWorldTV 34.0.0\nb\nat a.b.c(SourceFile:12)", phone("a.b: secret\n\tat a.b.c(SourceFile:12)"))
+        // The start of a message can look like a name
+        assertEquals("AnimeWorldTV 34.0.0\nError", phone("hunter2: secret"))
         val deep = "a.B: x\n" + List(400) { "\tat com.programmersbox.some.where.ClassNumber$it.function(File.kt:$it)" }.joinToString("\n")
-        assertTrue(fitsInQr(phone(deep)))
-        assertTrue(phone(deep).lines().size <= 8)
+        // So few modules that a camera reads them from the sofa
+        assertTrue("${phone(deep).length}", phone(deep).length <= 300)
+        assertTrue(phone(deep).lines().size >= 3)
+    }
+
+    private val mapId = "0123456789abcdef".repeat(4)
+
+    @Test
+    fun a_release_has_short_names() {
+        val trace = "a.b: secret\n\tat a.b.c(r8-map-id-$mapId:12)\n\tat d.e.f(r8-map-id-${"f".repeat(64)}:9)"
+        assertEquals(
+            "AnimeWorldTV 34.0.0\nb\nat a.b.c(r8-map-id-0123456:12)",
+            // Those of an extension look the same but for the id of its build
+            errorForPhone(parseException(trace), "34.0.0", ownSource = "r8-map-id-$mapId").text,
+        )
+        // This build has long names, so short ones are of somebody else
+        assertEquals("AnimeWorldTV 34.0.0\nb", errorForPhone(parseException(trace), "34.0.0", ownSource = "File.kt").text)
+    }
+
+    @Test
+    fun the_page_cuts_the_ids_of_builds() {
+        showErrors(TestErrors("a.b: x\n\tat a.b.c(r8-map-id-$mapId:12)"))
+        page.waitForFocus("b")
+        page.ok()
+        page.waitFor("at a.b.c(r8-map-id-0123456:12)")
     }
 
     @Test
@@ -192,6 +221,35 @@ class DiagnosticsScreensTest {
         } as BackgroundWorkHandler
         val viewModel = compose.runOnUiThread { WorkerInfoViewModel(handler, TestWork()) }
         page.show { TasksScreen(viewModel) }
+    }
+
+    @Test
+    fun clean_up_does_not_run_on_a_press() {
+        showTasks(MutableStateFlow(listOf(work(AppCleanupWorker::class.java, WorkerState.Scheduled))))
+        page.waitForFocus("Clean up")
+        page.ok()
+        page.waitForFocus("Close")
+        // It would delete an update that waits for its install
+        assertFalse(page.isShown("Run now"))
+    }
+
+    @Test
+    fun what_runs_cannot_be_started_again() {
+        val periodic = work(UpdateFlowWorker::class.java, WorkerState.Scheduled)
+        val once = periodic.copy(id = "once", isPeriodic = false, isRunNow = true, canRunNow = false)
+        val work = MutableStateFlow(listOf(periodic))
+        showTasks(work)
+        page.waitForFocus("New episodes")
+        page.ok()
+        page.waitForFocus("Run now")
+        // It can wait for the network first
+        listOf(WorkerState.Scheduled, WorkerState.Waiting, WorkerState.Running).forEach { state ->
+            work.value = listOf(periodic, once.copy(state = state))
+            compose.runUntil { !page.isShown("Run now") }
+            page.waitForFocus("Close")
+            work.value = listOf(periodic, once.copy(state = WorkerState.Succeeded))
+            page.waitFor("Run now")
+        }
     }
 
     @Test
@@ -267,6 +325,8 @@ class DiagnosticsScreensTest {
             page.ok()
             page.waitForFocus("Done")
             assertEquals(url, compose.readQrCode())
+            // For whoever has no camera at hand
+            page.waitFor(url)
             page.ok()
             page.waitForFocus(name)
         }
@@ -298,6 +358,30 @@ class DiagnosticsScreensTest {
         page.goTo("Beta")
         page.ok()
         page.waitForFocus("No license given")
+    }
+
+    @Test
+    fun while_the_licenses_load() {
+        var libraries by mutableStateOf<List<Library>?>(null)
+        page.show { LicensesContent(libraries) }
+        page.waitFor("Loading")
+        page.waitForFocus("Go back")
+        libraries = listOf(library("Alpha", website = null))
+        page.waitForFocus("Alpha")
+        libraries = emptyList()
+        page.waitFor("No licenses found")
+        page.waitForFocus("Go back")
+    }
+
+    @Test
+    fun the_licenses_of_this_build() {
+        val koin = koinApplication { modules(module { single { AboutLibraryBuilder() } }) }
+        page.show { KoinIsolatedContext(koin) { LicensesScreen() } }
+        page.waitFor("The libraries in this app")
+        compose.runUntil { compose.onAllNodes(isFocused() and hasClickAction()).fetchSemanticsNodes().size == 1 }
+        assertFalse(page.isShown("Go back"))
+        page.ok()
+        page.waitFor("License")
     }
 
     // The plugin of the build writes it

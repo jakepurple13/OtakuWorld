@@ -27,6 +27,7 @@ import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
+import com.programmersbox.animeworldtv.about.TvDownloads
 import com.programmersbox.animeworldtv.about.TvInstaller
 import com.programmersbox.animeworldtv.about.WantedUpdate
 import com.programmersbox.animeworldtv.about.forThisTv
@@ -92,6 +93,7 @@ import com.programmersbox.animeworldtv.setup.credentialManager
 import com.programmersbox.animeworldtv.setup.hasAnimeExtension
 import com.programmersbox.animeworldtv.setup.installQueue
 import com.programmersbox.animeworldtv.setup.linksFromFirebase
+import com.programmersbox.animeworldtv.shell.TvLinks
 import com.programmersbox.animeworldtv.titles.ListFit
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.ui.TvAppearance
@@ -141,6 +143,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.accountinfo.AccountInfoViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
+import com.programmersbox.kmpuiviews.repository.DownloadStateInterface
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.screensaver.CoverCarouselViewModel
 import com.programmersbox.kmpuiviews.screensaver.HistoryFeedViewModel
@@ -341,6 +344,8 @@ val tvUpdateModule = module {
     }
     single<DownloadAndInstaller> { TvInstaller(get(), get(), get(), mayUpdate = get<TvFront>()::isFree) }
     single { WantedUpdate(get()) }
+    single<DownloadStateInterface> { TvDownloads(get(), get(), get(), get()) }
+    single { TvLinks(get(), get<GenericAnimeTv>(), get(), get(), get()) }
 }
 
 /** The engines of the AI features. Without AI only the one that fills in a text, so that the others aren't even made. */
