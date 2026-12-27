@@ -48,7 +48,7 @@ import org.koin.compose.koinInject
 
 @Composable
 fun CastButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val controller = koinInject<CastController>()
+    val controller = koinInject<RemotePlayer>()
     val state by controller.state.collectAsStateWithLifecycle()
     if (state.connection == CastConnection.Unavailable || state.connection == CastConnection.NoDevices) return
     IconButton(onClick = onClick, modifier = modifier) {
@@ -67,7 +67,7 @@ fun CastButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
 @Composable
 fun CastDevicePickerSheet(onDismiss: () -> Unit, onConnected: () -> Unit) {
     val context = LocalContext.current
-    val controller = koinInject<CastController>()
+    val controller = koinInject<RemotePlayer>()
     val state by controller.state.collectAsStateWithLifecycle()
     val currentOnConnected by rememberUpdatedState(onConnected)
 

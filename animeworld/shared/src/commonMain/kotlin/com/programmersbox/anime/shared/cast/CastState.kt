@@ -21,6 +21,7 @@ data class CastUiState(
     val activeTrackId: Long? = null,
     val volume: Float = 0f,
     val currentCue: String? = null,
+    val canSetVolume: Boolean = true,
 )
 
 sealed interface CastEvent {

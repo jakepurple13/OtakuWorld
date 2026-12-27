@@ -11,9 +11,9 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.programmersbox.anime.shared.cast.CastConnection
-import com.programmersbox.anime.shared.cast.CastController
 import com.programmersbox.anime.shared.cast.CastMiniBar
 import com.programmersbox.anime.shared.cast.CastRemoteRoute
+import com.programmersbox.anime.shared.cast.RemotePlayer
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
 import com.programmersbox.helpfulutils.requestPermissions
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
@@ -33,7 +33,7 @@ class MainActivity : BaseMainActivity() {
     override val skipOnboarding: Boolean = BuildConfig.SKIP_ONBOARDING
 
     val animeDataStoreHandling by inject<AnimeDataStoreHandling>()
-    private val castController by inject<CastController>()
+    private val castController by inject<RemotePlayer>()
     private val navigationActions by inject<NavigationActions>()
     private val notifier by inject<InAppNotifier>()
     private var keyVolume: Float? = null
@@ -97,7 +97,7 @@ class MainActivity : BaseMainActivity() {
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         val isVolumeKey = event.keyCode == KeyEvent.KEYCODE_VOLUME_UP || event.keyCode == KeyEvent.KEYCODE_VOLUME_DOWN
         val state = castController.state.value
-        if (!isVolumeKey || state.connection != CastConnection.Connected) return super.dispatchKeyEvent(event)
+        if (!isVolumeKey || state.connection != CastConnection.Connected || !state.canSetVolume) return super.dispatchKeyEvent(event)
         when (event.action) {
             KeyEvent.ACTION_DOWN -> {
                 val step = if (event.keyCode == KeyEvent.KEYCODE_VOLUME_UP) VOLUME_STEP else -VOLUME_STEP

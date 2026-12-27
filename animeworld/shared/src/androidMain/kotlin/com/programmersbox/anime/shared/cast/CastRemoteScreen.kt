@@ -95,7 +95,7 @@ import org.koin.compose.koinInject
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun CastRemoteScreen() {
-    val controller = koinInject<CastController>()
+    val controller = koinInject<RemotePlayer>()
     val state by controller.state.collectAsStateWithLifecycle()
     val navActions = LocalNavActions.current
     var showStyle by remember { mutableStateOf(false) }

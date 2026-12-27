@@ -51,7 +51,7 @@ import java.util.Locale
 import javax.net.ssl.X509TrustManager
 
 class VideoViewModel(
-    videoScreen: VideoScreen,
+    private val videoScreen: VideoScreen,
     context: Context,
     private val storageHolder: StorageHolder,
     val subtitleSettings: SubtitleSettingsRepository,
@@ -122,6 +122,9 @@ class VideoViewModel(
             startPositionMs = exoPlayer?.currentPosition ?: 0L,
             localFile = localFile,
             subtitleOrigin = if (downloadOrStream) "downloaded" else "source",
+            itemUrl = videoScreen.itemUrl,
+            episodeUrl = videoScreen.episodeUrl,
+            source = videoScreen.source,
         )
     }
 

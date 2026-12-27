@@ -31,7 +31,7 @@ import org.koin.compose.koinInject
 /** Bar above the bottom navigation while a cast session is connected. Tapping it calls [onOpen]. */
 @Composable
 fun CastMiniBar(onOpen: () -> Unit) {
-    val controller = koinInject<CastController>()
+    val controller = koinInject<RemotePlayer>()
     val state by controller.state.collectAsStateWithLifecycle()
     if (state.connection != CastConnection.Connected) return
 

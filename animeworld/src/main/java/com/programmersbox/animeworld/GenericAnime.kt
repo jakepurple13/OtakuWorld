@@ -76,6 +76,9 @@ import com.programmersbox.anime.shared.cast.CastRemoteRoute
 import com.programmersbox.anime.shared.cast.CastRemoteScreen
 import com.programmersbox.anime.shared.cast.CastRequest
 import com.programmersbox.anime.shared.cast.CastResult
+import com.programmersbox.anime.shared.cast.NoTvs
+import com.programmersbox.anime.shared.cast.PlaybackTargets
+import com.programmersbox.anime.shared.cast.RemotePlayer
 import com.programmersbox.anime.shared.cast.castSourceHeaders
 import com.programmersbox.anime.shared.cast.errorMessage
 import com.programmersbox.anime.shared.cast.wifiIpv4
@@ -199,6 +202,7 @@ val appModule = module {
         CastMediaServer(OkHttpClient(), { wifiIpv4(get<Context>()) }, userAgent = userAgent)
     }
     single { CastController(get<Context>(), get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) }
+    single { PlaybackTargets(get<CastController>(), NoTvs, CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) } bind RemotePlayer::class
     single { LinkStore(get<Context>()) }
     single { LinkedTvs { get<LinkStore>().dataStore } }
     single { TvLink(get(), NsdTvFinder(get<Context>()), CoroutineScope(SupervisorJob() + Dispatchers.IO), phoneName(get<Context>())) }
@@ -267,7 +271,7 @@ class GenericAnime(
     val animeDataStoreHandling: AnimeDataStoreHandling,
     appConfig: AppConfig,
     private val navController: NavigationActions,
-    private val castController: CastController,
+    private val castController: RemotePlayer,
     private val subtitleSettings: SubtitleSettingsRepository,
     private val notifier: InAppNotifier,
 ) : GenericSharedAnime(appConfig = appConfig), GenericInfo {
@@ -310,6 +314,9 @@ class GenericAnime(
                         subtitles = storage.subtitles,
                         selectedSubtitle = defaultCastSubtitle(storage.subtitles),
                         startPositionMs = context.streamPositions().getLong(model.url, 0L),
+                        itemUrl = infoModel.url,
+                        episodeUrl = model.url,
+                        source = runCatching { model.source.serviceName }.getOrNull(),
                     )
                 )
             }
