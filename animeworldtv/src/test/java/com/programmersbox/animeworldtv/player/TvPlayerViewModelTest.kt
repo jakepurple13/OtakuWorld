@@ -20,6 +20,7 @@ import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsReposit
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.downloads.SavedEpisode
 import com.programmersbox.animeworldtv.downloads.toVideoScreen
+import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.kmpmodels.KmpApiService
@@ -102,6 +103,7 @@ class TvPlayerViewModelTest {
                 downloadReadMarker = idleReadMarker(context) { watched.release() },
                 favoritesRepository = testFavorites(context),
                 continueWatching = testContinueWatchingLog(context, onSave = rows::add),
+                remote = PlayerRemote(context),
                 buildPlayer = { player.asExoPlayer() },
             )
             store.put("player", viewModel)
@@ -463,6 +465,7 @@ class TvPlayerViewModelTest {
         holder.clear()
         val viewModel = TvPlayerViewModel(
             screen, context, holder, subtitles, idleReadMarker(context), testFavorites(context), testContinueWatchingLog(context),
+            PlayerRemote(context),
             buildPlayer = { TestPlayer().asExoPlayer() },
         ).also { stores += ViewModelStore().apply { put("player", it) } }
 

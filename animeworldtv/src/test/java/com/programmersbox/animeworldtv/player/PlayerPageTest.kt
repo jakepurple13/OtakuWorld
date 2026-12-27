@@ -38,6 +38,7 @@ import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
@@ -165,7 +166,7 @@ class PlayerPageTest {
             val viewModel = viewModel {
                 TvPlayerViewModel(
                     key, context, holder, InMemorySubtitleSettingsRepository(), idleReadMarker(context), testFavorites(context),
-                    testContinueWatchingLog(context),
+                    testContinueWatchingLog(context), PlayerRemote(context),
                 ) {
                     TestPlayer(live = live).also { it.failure = failure }.also { players += it }.asExoPlayer()
                 }.also { viewModels += it }

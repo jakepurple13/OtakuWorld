@@ -81,6 +81,13 @@ class EpisodeLoader(
     var loadNumber by mutableIntStateOf(0)
         private set
 
+    /**
+     * The [loadNumber] of the last load that was cancelled. A source that blocks its thread keeps the loader busy with it for
+     * up to minutes, and [state] with it.
+     */
+    var cancelledLoad by mutableIntStateOf(-1)
+        private set
+
     /** The stream that was last handed to the player. Null when it says nothing about itself. */
     @Volatile
     var playedStream: StreamKey? = null
@@ -106,6 +113,9 @@ class EpisodeLoader(
     /** [EpisodeLoadDecision.Cancel] ends the running load at any step; the rest feed the step waiting on the user. */
     fun decide(decision: EpisodeLoadDecision) {
         if (decision == EpisodeLoadDecision.Cancel) {
+            // Read before the state: without one there is nothing to cancel, and a load that is just starting must be shown
+            val number = loadNumber
+            if (state != null) cancelledLoad = number
             // Cancelling during the hand-off must not cancel the navigation/cast running in onResolved.
             if (state?.step == EpisodeLoadStep.OpeningPlayer) {
                 finishHandoff()

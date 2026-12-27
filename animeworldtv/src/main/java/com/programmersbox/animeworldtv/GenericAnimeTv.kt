@@ -6,7 +6,10 @@ import android.net.Uri
 import android.util.Log
 import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
+import com.programmersbox.anime.shared.NowPlaying
+import com.programmersbox.anime.shared.PlaybackStart
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.downloads.QueuedDownloadState
@@ -15,6 +18,7 @@ import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.link.LinkStore
@@ -36,6 +40,9 @@ import com.programmersbox.animeworldtv.library.SavedViewModel
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkedPhones
+import com.programmersbox.animeworldtv.link.PhonePlayback
+import com.programmersbox.animeworldtv.link.PlayFromPhone
+import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
@@ -99,7 +106,7 @@ val tvAppModule = module {
     single { StorageHolder() }
     singleOf(::WatchLog)
     singleOf(::ContinueWatchingLog)
-    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get()) }
+    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
     viewModelOf(::TitlesViewModel)
     viewModelOf(::ContinuingViewModel)
@@ -116,6 +123,9 @@ val tvAppModule = module {
     single { LinkedPhones { get<LinkStore>().dataStore } }
     single { LinkServer(get(), tvName(get())) }
     single { LinkHost(get(), get()) }
+    single { PlayerRemote(get<Context>()) }
+    single { PlayFromPhone(get(), get(), get()) }
+    single { PhonePlayback(get(), get(), get(), get()) }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
@@ -187,18 +197,66 @@ class GenericAnimeTv(
         infoModel: KmpInfoModel,
         seedColor: Int?,
     ) {
+        // Something else opened just before this, such as an episode from a phone
+        if (episodeLoader.cancelledLoad == episodeLoader.loadNumber) return
         val screen = episodeVideoScreen(storage, model, infoModel, seedColor)
-        val playerIsOpen = navController.isOnTop(screen)
-        val playing = storageHolder.nowPlaying?.takeIf { playerIsOpen }
-        val isReload = playing?.episode?.url == model.url && playing.show.url == infoModel.url
+        val isReload = isPlaying(model.url, infoModel.url, screen, navController)
+        // What follows an episode from a phone still belongs to it, also in incognito, until the user leaves the player
+        val before = storageHolder.start?.takeIf { navController.isOnTop(screen) }
         storageHolder.hold(storage, model, infoModel)
+        if (before != null) storageHolder.start = PlaybackStart(
+            positionMs = before.positionMs.takeIf { isReload && before.incognito },
+            incognito = before.incognito,
+            onError = before.onError,
+        )
+        openPlayer(screen, navController)
+        // The same episode from another server was counted already
+        if (!isReload && before?.incognito != true) watchLog.onEpisodeStarted(infoModel)
+    }
+
+    /**
+     * Plays the stream of [storage], which a phone sent, in place of the player that is open.
+     *
+     * @param nowPlaying null when its show wasn't found. Then the player offers no other episodes.
+     */
+    fun playFromPhone(
+        storage: KmpStorage,
+        screen: VideoScreen,
+        showTitle: String,
+        posterUrl: String?,
+        nowPlaying: NowPlaying?,
+        start: PlaybackStart,
+        navController: NavigationActions,
+    ) {
+        // Its screen would cover the player. A download only shows the choice of a server.
+        val load = episodeLoader.state
+        if (load?.action == EpisodeAction.Play || load?.step is EpisodeLoadStep.ChooseSource) {
+            episodeLoader.decide(EpisodeLoadDecision.Cancel)
+        }
+        val isReload = nowPlaying != null && isPlaying(nowPlaying.episode.url, nowPlaying.show.url, screen, navController)
+        storageHolder.clear()
+        storageHolder.storageModel = storage
+        storageHolder.showTitle = showTitle.ifEmpty { null }
+        storageHolder.posterUrl = posterUrl
+        storageHolder.showUrl = screen.itemUrl
+        storageHolder.sourceName = screen.source
+        storageHolder.nowPlaying = nowPlaying
+        storageHolder.start = start
+        openPlayer(screen, navController)
+        if (nowPlaying != null && !isReload && !start.incognito) watchLog.onEpisodeStarted(nowPlaying.show)
+    }
+
+    private fun isPlaying(episodeUrl: String, showUrl: String, screen: VideoScreen, navController: NavigationActions): Boolean {
+        val playing = storageHolder.nowPlaying?.takeIf { navController.isOnTop(screen) }
+        return playing?.episode?.url == episodeUrl && playing.show.url == showUrl
+    }
+
+    private fun openPlayer(screen: VideoScreen, navController: NavigationActions) {
         // One player at a time, however many episodes are chosen in it
-        if (playerIsOpen) navController.popBackStack()
+        if (navController.isOnTop(screen)) navController.popBackStack()
         // The source may answer with a link that was open before. An equal page would get its closed player, or not open at
         // all. The TV's player has no use for the color, so that tells them apart.
         navController.navigate(screen.copy(seedColor = ++pagesOpened))
-        // The same episode from another server was counted already
-        if (!isReload) watchLog.onEpisodeStarted(infoModel)
     }
 
     /** Plays the file without asking any source. */

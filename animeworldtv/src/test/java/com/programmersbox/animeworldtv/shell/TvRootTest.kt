@@ -39,6 +39,7 @@ import com.programmersbox.animeworldtv.downloads.FilesContext
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.TestWork
+import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
@@ -397,6 +398,7 @@ class TvRootTest {
                 downloadReadMarker = idleReadMarker(compose.activity),
                 favoritesRepository = favorites,
                 continueWatching = testContinueWatchingLog(compose.activity),
+                remote = PlayerRemote(compose.activity),
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }

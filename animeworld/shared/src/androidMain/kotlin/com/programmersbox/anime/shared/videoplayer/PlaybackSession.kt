@@ -50,6 +50,8 @@ class PlaybackSession(
     scope: CoroutineScope,
     nowPlaying: NowPlaying?,
     private val continueWatching: ContinueWatchingLog,
+    /** The index of the subtitle to start with. Null for the one that the settings choose. */
+    chosenSubtitle: Int? = null,
 ) {
 
     val showPath: String = storage?.link ?: videoScreen.showPath
@@ -161,7 +163,7 @@ class PlaybackSession(
     init {
         scope.launch {
             val style = subtitleSettings.style.first()
-            defaultSubtitle = defaultSubtitleIndex(
+            defaultSubtitle = chosenSubtitle ?: defaultSubtitleIndex(
                 subtitles,
                 Locale.getDefault().language,
                 Locale.getDefault().getDisplayLanguage(Locale.ENGLISH),
@@ -169,7 +171,7 @@ class PlaybackSession(
                 style.skipSignsAndSongs,
             )
             initialSubtitleStyle = style
-            Log.d(TAG, "subtitles=${subtitles.map { it.lang + "|" + it.url }} default=$defaultSubtitle")
+            Log.d(TAG, "subtitles=${subtitles.map { it.lang }} default=$defaultSubtitle")
         }
     }
 

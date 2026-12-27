@@ -34,7 +34,6 @@ import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -98,22 +97,16 @@ internal class LoadingHostState(private val loader: EpisodeLoader, private val t
     private var opened by mutableStateOf<EpisodeLoadState?>(null)
 
     /**
-     * The number of the last load that was cancelled. A source that blocks its thread keeps the loader busy with it for up
-     * to minutes.
-     */
-    private var cancelled by mutableIntStateOf(0)
-
-    /**
      * The load to show. Null once its player page is open, although the loader waits there for the first picture. It
      * stays null then, so that leaving the player in the meantime doesn't bring the loading screen back. Null too once
      * the load is cancelled, although the loader may still be busy with it.
      */
     val load: EpisodeLoadState?
-        get() = loader.state?.takeIf { it.action == EpisodeAction.Play && it !== opened && !hasPlayer(it) && loader.loadNumber != cancelled }
+        get() = loader.state?.takeIf { it.action == EpisodeAction.Play && it !== opened && !hasPlayer(it) && loader.loadNumber != loader.cancelledLoad }
 
     /** The load that waits for the choice of a server, which may also be a download. That is all a download shows. */
     val choosing: EpisodeLoadState?
-        get() = loader.state?.takeIf { it.step is EpisodeLoadStep.ChooseSource && loader.loadNumber != cancelled }
+        get() = loader.state?.takeIf { it.step is EpisodeLoadStep.ChooseSource && loader.loadNumber != loader.cancelledLoad }
 
     /** Set by [LoadingHost] once it has drawn its last change. */
     internal var isShown by mutableStateOf(false)
@@ -124,14 +117,7 @@ internal class LoadingHostState(private val loader: EpisodeLoader, private val t
      */
     val coversPages: Boolean get() = load != null || choosing != null || isShown
 
-    fun decide(decision: EpisodeLoadDecision) {
-        if (decision == EpisodeLoadDecision.Cancel) {
-            // Read before the state: without one the loader cancels nothing, and a load that is just starting must be shown
-            val number = loader.loadNumber
-            if (loader.state != null) cancelled = number
-        }
-        loader.decide(decision)
-    }
+    fun decide(decision: EpisodeLoadDecision) = loader.decide(decision)
 
     suspend fun rememberOpened() = snapshotFlow { loader.state?.takeIf(::hasPlayer) }.filterNotNull().collect { opened = it }
 

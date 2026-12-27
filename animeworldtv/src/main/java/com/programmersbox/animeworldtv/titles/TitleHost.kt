@@ -49,14 +49,18 @@ fun rememberTitleActions(opener: TitleOpener): TitleActions {
     return remember(opener, anime, notifier, navActions, startEpisode) {
         TitleActions(
             open = { card ->
+                val page = navActions.backStack.last()
                 opener.open(card) {
+                    // A phone can have opened the player meanwhile
+                    if (navActions.backStack.last() != page) return@open
                     startEpisode.put(it.url, card.episodeUrl)
                     navActions.goToDetails(it, card.openedFrom)
                 }
             },
             resume = { card ->
+                val page = navActions.backStack.last()
                 opener.resume(card) { episode, show ->
-                    anime.playUnderLoadingScreen(opener.scope, episode, show, navActions, notifier)
+                    if (navActions.backStack.last() == page) anime.playUnderLoadingScreen(opener.scope, episode, show, navActions, notifier)
                 }
             },
             cancel = opener::cancel,

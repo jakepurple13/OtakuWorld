@@ -61,6 +61,7 @@ import androidx.media3.ui.compose.SURFACE_TYPE_SURFACE_VIEW
 import androidx.tv.material3.Icon
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.nextEpisode
 import com.programmersbox.anime.shared.previousEpisode
@@ -140,6 +141,13 @@ fun PlayerScreen(
         navActions.remove(videoScreen)
     }
 
+    LaunchedEffect(viewModel) {
+        viewModel.leaveRequests.collect {
+            if (switching?.isActive == true) episodeLoader.decide(EpisodeLoadDecision.Cancel)
+            leave()
+        }
+    }
+
     fun switchTo(episode: KmpChapterModel, fromSameServer: Boolean) {
         val (show, current) = nowPlaying ?: return
         // A second press can come before the loader has started, or before its screen covers this page
@@ -166,6 +174,7 @@ fun PlayerScreen(
         val listener = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
                 notifier.error("Playback failed", error.message)
+                viewModel.onError(error.message)
                 leave()
             }
         }
@@ -180,7 +189,7 @@ fun PlayerScreen(
         pendingJump = viewModel.pendingJump,
         heldKey = heldKey,
         episode = videoScreen.showName,
-        show = nowPlaying?.show?.title,
+        show = viewModel.showTitle,
         subtitleSettings = viewModel.session.subtitleSettings,
         pictureSize = viewModel.pictureSize,
         panelOpen = panel != null,
