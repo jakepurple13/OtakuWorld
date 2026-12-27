@@ -45,6 +45,7 @@ import com.programmersbox.animeworldtv.titles.TitleActions
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleOpener
 import com.programmersbox.animeworldtv.titles.TitlePanel
+import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -89,8 +90,6 @@ private const val BROWSE = "browse"
 
 /** Favorites with one title share a cover. */
 private fun coverKey(group: FavoriteGroup) = "cover:${group.title}"
-
-private fun titles(count: Int) = if (count == 1) "1 title" else "$count titles"
 
 private val FavoriteSort.label
     get() = when (this) {

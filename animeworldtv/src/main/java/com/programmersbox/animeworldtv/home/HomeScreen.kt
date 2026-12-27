@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
@@ -70,6 +71,7 @@ import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCoverCard
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
+import com.programmersbox.animeworldtv.ui.TvMoreCard
 import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -77,7 +79,9 @@ import com.programmersbox.animeworldtv.ui.TvWideCard
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.kmpmodels.KmpApiService
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
@@ -128,14 +132,21 @@ class HomeActions(
     val titles: TitleActions,
     val remove: (TitleCard) -> Unit,
     val retry: () -> Unit,
+    val openList: (uuid: String) -> Unit,
 )
 
 /** What to go on with, what is new, and the lists. */
 @Composable
 fun HomeScreen(viewModel: HomeViewModel = koinViewModel(), recentViewModel: RecentViewModel = koinViewModel()) {
     val titles = rememberTitleActions(viewModel.opener)
-    val actions = remember(viewModel, recentViewModel, titles) {
-        HomeActions(titles, remove = viewModel::remove, retry = { recentViewModel.feed.reset() })
+    val navActions = LocalNavActions.current
+    val actions = remember(viewModel, recentViewModel, titles, navActions) {
+        HomeActions(
+            titles = titles,
+            remove = viewModel::remove,
+            retry = { recentViewModel.feed.reset() },
+            openList = { navActions.navigate(Screen.CustomListScreen.CustomListItem(it)) },
+        )
     }
     val saved by viewModel.saved.collectAsState()
     val favorites by viewModel.opener.favorites.collectAsState()
@@ -196,7 +207,7 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
             Box(Modifier.fillMaxSize()) {
                 when (body) {
                     Body.Rows -> {
-                        val cards = remember(rows) { rows.flatMap { it.cards }.associateBy { it.key } }
+                        val cards = remember(rows) { rows.flatMap { it.cards + listOfNotNull(it.showAll?.card) }.associateBy { it.key } }
                         val spotlight = rememberSpotlight(cards, { memory.lastKey }, fallbackKey = firstCard!!)
                         SpotlightBackground(spotlight)
                         Column {
@@ -256,7 +267,7 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                 memory = memory,
                 keys = remember(rows, body) {
                     when (body) {
-                        Body.Rows -> rows.flatMap { row -> row.cards.map { it.key } }
+                        Body.Rows -> rows.flatMap { it.keys }
                         Body.NoSources -> listOf(EXTENSIONS)
                         Body.Failed, Body.Empty -> listOf(RETRY)
                         Body.Loading -> emptyList()
@@ -330,10 +341,10 @@ private fun CardRow(
     val focusedIndex = rememberSaveable { mutableIntStateOf(-1) }
     // The list only remembers its position, or follows its first visible card. An episode that was just watched moves to the
     // front of its row.
-    remember(row.cards.map { it.key }) {
+    remember(row.keys) {
         Snapshot.withoutReadObservation {
             val lastKey = focus.memory.lastKey
-            val index = row.cards.indexOfFirst { it.key == lastKey }
+            val index = row.keys.indexOf(lastKey)
             if (index < 0) return@withoutReadObservation
             val layout = listState.layoutInfo
             val shown = layout.visibleItemsInfo.firstOrNull { it.key == lastKey }
@@ -379,6 +390,19 @@ private fun CardRow(
                     )
                 } else {
                     CoverCard(card, card.url in favorites, focus, actions, onHold, cardModifier)
+                }
+            }
+            row.showAll?.let { showAll ->
+                item(key = showAll.card.key) {
+                    TvMoreCard(
+                        text = "Show all",
+                        icon = Icons.AutoMirrored.Filled.ArrowForward,
+                        onClick = { actions.openList(showAll.listUuid) },
+                        modifier = Modifier
+                            .animateItem()
+                            .focusMemory(focus.memory, showAll.card.key)
+                            .onFocusChanged { if (it.hasFocus) focusedIndex.intValue = row.cards.size },
+                    )
                 }
             }
         }
@@ -452,14 +476,14 @@ private class HomeFocus(val memory: TvFocusMemory, private val places: MutableMa
     /** The card with focus, or the one after it if that is gone. */
     private fun nextTarget(newRows: List<HomeRow>): String? {
         var last = memory.lastKey
-        val left = newRows.flatMapTo(mutableSetOf()) { row -> row.cards.map { it.key } }
+        val left = newRows.flatMapTo(mutableSetOf()) { it.keys }
         // It went earlier, and focus hasn't come back to the rows since
         if (last != null && last !in left && rowOf(last) < 0) last = target
         if (last in left) return last
 
         val oldRow = rowOf(last)
         if (oldRow >= 0) {
-            val cards = rows[oldRow].cards.map { it.key }
+            val cards = rows[oldRow].keys
             val index = cards.indexOf(last)
             (cards.drop(index + 1) + cards.take(index).reversed()).firstOrNull { it in left }?.let { return it }
             // The whole row is gone
@@ -469,9 +493,9 @@ private class HomeFocus(val memory: TvFocusMemory, private val places: MutableMa
         return newRows.firstOrNull()?.cards?.first()?.key
     }
 
-    private fun place(row: HomeRow) = places[row.key]?.takeIf { place -> row.cards.any { it.key == place } } ?: row.cards.first().key
+    private fun place(row: HomeRow) = places[row.key]?.takeIf { it in row.keys } ?: row.cards.first().key
 
-    private fun rowOf(card: String?) = rows.indexOfFirst { row -> row.cards.any { it.key == card } }
+    private fun rowOf(card: String?) = rows.indexOfFirst { card in it.keys }
 
     fun focusedRow() = rowOf(target)
 
@@ -490,10 +514,10 @@ private class HomeFocus(val memory: TvFocusMemory, private val places: MutableMa
         val next = rows.getOrNull(from + by) ?: return true
         memory.lastKey?.let { places[rows[from].key] = it }
         // Scrolls at once until the row is composed. Focus then brings it to its place, animated.
-        while (next.cards.none { memory.isPlaced(it.key) }) {
+        while (next.keys.none(memory::isPlaced)) {
             if (listState.dispatchRawDelta(by * listState.layoutInfo.viewportSize.height / 2f) == 0f) return true
         }
-        memory.moveTo(place(next)) || memory.moveTo(next.cards.first { memory.isPlaced(it.key) }.key)
+        memory.moveTo(place(next)) || memory.moveTo(next.keys.first(memory::isPlaced))
         return true
     }
 }

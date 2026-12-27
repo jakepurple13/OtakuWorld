@@ -36,7 +36,7 @@ enum class LibraryTab(val label: String) {
 }
 
 /** The tabs that are built, in their order. */
-private val ShownTabs = listOf(LibraryTab.Favorites)
+private val ShownTabs = listOf(LibraryTab.Favorites, LibraryTab.Lists)
 
 internal val LibraryTab.focusKey get() = "tab:$name"
 
@@ -88,8 +88,9 @@ fun LibraryScreen(titlesViewModel: TitlesViewModel = koinViewModel()) {
                 .focusGroup()
             when (current) {
                 LibraryTab.Favorites -> FavoritesTab(memory, opener, actions, content)
+                LibraryTab.Lists -> ListsTab(memory, content)
                 // Not in ShownTabs yet
-                LibraryTab.Lists, LibraryTab.History, LibraryTab.Saved -> Unit
+                LibraryTab.History, LibraryTab.Saved -> Unit
             }
         }
         TitleHost(opener.state, actions)

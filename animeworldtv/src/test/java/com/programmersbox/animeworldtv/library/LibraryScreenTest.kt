@@ -10,6 +10,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -62,10 +63,58 @@ class LibraryScreenTest {
     @Test
     fun only_finished_tabs_are_there() {
         library.show()
-        LibraryTab.entries.drop(1).forEach { library.control(it.label).assertDoesNotExist() }
+        LibraryTab.entries.drop(2).forEach { library.control(it.label).assertDoesNotExist() }
         assertEquals(
             listOf("Favorites", "Lists", "History", "Bookmarks and notes"),
             LibraryTab.entries.map { it.label },
         )
+    }
+
+    @Test
+    fun tabs_are_remembered() {
+        library.install(library.hoshi)
+        library.lists.put("Rainy days", "Ember")
+        library.lists.put("Short ones", "Harbor", "Lantern")
+        library.show()
+        library.openLists()
+        library.control("Lists").assertIsFocused().assertIsSelected()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight)
+        library.assertFocused("Short ones")
+
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionRight)
+        library.assertFocused("Harbor")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("Harbor from Hoshi Stream"), library.opened)
+
+        compose.pressBack()
+        library.assertFocused("Harbor")
+        compose.pressBack()
+        library.assertFocused("Short ones")
+        library.control("Lists").assertIsSelected()
+    }
+
+    @Test
+    fun focus_survives_changing_tabs() {
+        // Its source isn't known, so opening it waits on a page over this one
+        library.favorites.value = library.shows(3)
+        library.lists.put("Rainy days", "Ember")
+        library.show()
+        library.openLists()
+        compose.press(Key.DirectionDown)
+        library.assertFocused("Rainy days")
+        compose.press(Key.DirectionUp)
+        library.assertFocused("Lists")
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionCenter)
+        library.control("Favorites").assertIsFocused().assertIsSelected()
+
+        compose.press(Key.DirectionDown, times = 2)
+        library.assertFocused("Show 00")
+        compose.press(Key.DirectionCenter)
+        library.assertFocused("Cancel")
+        compose.press(Key.DirectionCenter)
+        library.assertFocused("Show 00")
     }
 }

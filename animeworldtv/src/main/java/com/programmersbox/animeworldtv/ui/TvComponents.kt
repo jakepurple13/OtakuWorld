@@ -207,6 +207,31 @@ fun TvWideCard(
     }
 }
 
+/** The last card of a row of covers, for what the row leaves out. As big as a cover. */
+@Composable
+fun TvMoreCard(text: String, icon: ImageVector, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val scale = focusScale(focused, 1.08f)
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
+        modifier = modifier
+            .size(TvSizes.CoverWidth, TvSizes.CoverHeight)
+            .remoteClickable(interactions, onClick, onHold = null)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .cardBorder(focused, CoverShape)
+            .clip(CoverShape)
+            .background(NoCover)
+    ) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(24.dp))
+        Text(text, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
+    }
+}
+
 /** @param progress from 0 to 1 */
 @Composable
 internal fun WatchedBar(progress: Float, modifier: Modifier = Modifier) {
@@ -359,7 +384,7 @@ fun TvPageMessage(title: String, text: String?, button: @Composable () -> Unit) 
 
 /** What buttons, chips and rows share: near-white with dark content while focused. */
 @Composable
-private fun FocusSurface(
+internal fun FocusSurface(
     onClick: () -> Unit,
     shape: Shape,
     color: Color,

@@ -1,6 +1,8 @@
 package com.programmersbox.animeworldtv.titles
 
 import com.programmersbox.favoritesdatabase.ContinueWatching
+import com.programmersbox.favoritesdatabase.CustomList
+import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.telemetry.events.OpenedFrom
@@ -56,3 +58,20 @@ internal val TitleCard.detail: String?
 /** How much of the episode was watched, from 0 to 1. Null while unknown. */
 internal val TitleCard.progress: Float?
     get() = resume?.takeIf { it.durationMs > 0 }?.let { (it.positionMs.toFloat() / it.durationMs).coerceIn(0f, 1f) }
+
+internal fun titles(count: Int) = if (count == 1) "1 title" else "$count titles"
+
+/** The titles of a list. It can have one twice, and keys must be unique. */
+internal val CustomList.titles: List<CustomListInfo> get() = list.distinctBy { it.url }
+
+/** The card of a title that is on a list. */
+internal fun CustomListInfo.toTitleCard(key: String, source: KmpApiService?) = TitleCard(
+    key = key,
+    title = title,
+    description = description,
+    url = url,
+    imageUrl = imageUrl,
+    sourceName = this.source,
+    source = source,
+    openedFrom = OpenedFrom.LISTS,
+)

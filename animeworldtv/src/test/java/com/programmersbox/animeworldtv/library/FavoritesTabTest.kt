@@ -350,6 +350,23 @@ class FavoritesTabTest {
     }
 
     @Test
+    fun removing_a_favorite_in_its_details_keeps_focus() {
+        show(*library.shows(3).toTypedArray())
+        compose.press(Key.DirectionDown, times = 2)
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("Show 01 from Hoshi Stream"), library.opened)
+        library.favorites.value = library.shows(3).filterNot { it.title == "Show 01" }
+        compose.waitForIdle()
+
+        compose.pressBack()
+        control("Show 01").assertDoesNotExist()
+        assertFocused("Favorites")
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Show 00")
+    }
+
+    @Test
     fun it_opens_offline() {
         // No source has loaded
         library.favorites.value = library.shows(3)

@@ -4,12 +4,14 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleOpener
+import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
+import com.programmersbox.favoritesdatabase.resolvedCoverImageUrl
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
@@ -25,7 +27,14 @@ import kotlinx.coroutines.launch
 
 private const val MAX_CARDS = 20
 
-data class HomeRow(val key: String, val title: String, val cards: List<TitleCard>)
+/** @param showAll only for a list with more titles than [cards] has */
+data class HomeRow(val key: String, val title: String, val cards: List<TitleCard>, val showAll: ShowAll? = null) {
+    /** The keys of everything in the row that can have focus. */
+    val keys: List<String> = cards.map { it.key } + listOfNotNull(showAll?.card?.key)
+}
+
+/** The way to all titles of a list. [card] is what the Spotlight shows for it, the list itself. */
+data class ShowAll(val listUuid: String, val card: TitleCard)
 
 /** Null without cards. [card] gets the key of its card. */
 private fun <T> homeRow(key: String, title: String, items: List<T>, url: (T) -> String, card: (T, String) -> TitleCard): HomeRow? =
@@ -42,6 +51,13 @@ fun recentRow(source: KmpApiService, items: List<KmpItemModel>): HomeRow? =
     homeRow("recent", "Recent on ${source.displayName}", items, { it.url }) { item, key ->
         item.toTitleCard(key, OpenedFrom.RECENT)
     }
+
+private fun showAll(list: CustomList): ShowAll? {
+    val count = list.titles.size
+    if (count <= MAX_CARDS) return null
+    val uuid = list.item.uuid
+    return ShowAll(uuid, TitleCard("showAll:$uuid", list.item.name, titles(count), "", list.resolvedCoverImageUrl(), "", source = null))
+}
 
 /**
  * The rows from top to bottom, without empty ones and lists that are locked with a PIN.
@@ -81,11 +97,8 @@ fun homeRows(
         lists.filterNot { it.item.useBiometric }.forEach { list ->
             add(
                 homeRow("list:${list.item.uuid}", "From your list “${list.item.name}”", list.list, { it.url }) { item, key ->
-                    TitleCard(
-                        key, item.title, item.description, item.url, item.imageUrl, item.source, source(item.source),
-                        openedFrom = OpenedFrom.LISTS,
-                    )
-                }
+                    item.toTitleCard(key, source(item.source))
+                }?.copy(showAll = showAll(list))
             )
         }
     }.filterNotNull()

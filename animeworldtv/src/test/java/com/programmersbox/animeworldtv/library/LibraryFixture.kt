@@ -4,6 +4,7 @@ import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.hasClickAction
@@ -24,6 +25,7 @@ import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.WatchLog
+import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
@@ -38,6 +40,7 @@ import com.programmersbox.favoritesdatabase.FavoriteFtsHit
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.favoritesdatabase.MoodTagRow
 import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.kmpmodels.KmpApiService
@@ -47,10 +50,13 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
+import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -59,6 +65,7 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import java.lang.reflect.Proxy
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.filterNotNull
@@ -66,11 +73,12 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import org.koin.compose.KoinIsolatedContext
+import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
+import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.Shadows.shadowOf
-import java.lang.reflect.Proxy
 
 /** Library in the real shell over databases in memory, with Details as the page a title opens. */
 class LibraryFixture(private val compose: AndroidComposeTestRule<*, out ComponentActivity>) {
@@ -85,6 +93,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     /** Null until the database has answered. */
     val favorites = MutableStateFlow<List<DbModel>?>(emptyList())
     val moods = MutableStateFlow(emptyList<MoodTagRow>())
+    val listMoods = MutableStateFlow(emptyList<ListMoodRow>())
     val sources = SourceRepository()
     val navigation = Navigation3Actions(TvHome)
     val lists by lazy { TestLists(compose.activity) }
@@ -111,7 +120,13 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         when (method) {
             "getAllFavorites" -> favorites.filterNotNull()
             "favoriteMoodRows" -> moods
-            "listMoodsFlow" -> flowOf(emptyList<Any>())
+            "allMoodRows" -> moods
+            "listMoodsFlow" -> listMoods
+            "listMoodsOnce" -> listMoods.value.find { it.listUuid == args[0] }
+            "upsertListMoods" -> (args[0] as ListMoodRow).let { row ->
+                listMoods.update { rows -> rows.filterNot { it.listUuid == row.listUuid } + row }
+            }
+            "deleteListMoods" -> listMoods.update { rows -> rows.filterNot { it.listUuid == args[0] } }
             "searchFavorites" -> favorites.filterNotNull().map { rows -> rows.mapNotNull { it.hit(args[0] as String) } }
             "getIncognitoSourceSync" -> null
             "insertFavorite" -> favorites.update { it.orEmpty() + args[0] as DbModel }
@@ -147,6 +162,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         entry<Screen.RecentScreen> { TvButton("Browse page", onClick = {}) }
         entry<Screen.ExtensionListScreen> { TvButton("Extensions page", onClick = {}) }
         entry<Screen.FavoriteScreen> { LibraryScreen() }
+        entry<Screen.CustomListScreen.CustomListItem> { key -> ListScreen(key.uuid, koinViewModel { parametersOf(key) }) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) { key ->
             val source = listOf(hoshi, kitsune).first { it.serviceName == key.source }
             remember { opened += "${key.title} from ${source.displayName}" }
@@ -154,6 +170,10 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
         }
     }
+
+    private val noAi = proxy<AiText> { method, _ -> if (method.startsWith("availab")) flowOf(null) else error(method) }
+    private val moodRepository = MoodRepository(itemDao, noAi)
+    val moodsOfLists by lazy { ListMoodRepository(itemDao, lists.dao, noAi, moodRepository) }
 
     fun show() {
         // A TV keeps the focused item further from the edge than other devices do
@@ -168,7 +188,6 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             authManager = proxy { method, _ -> if (method == "isLoggedIn") false else error(method) },
             sourceRepository = sources,
         )
-        val noAi = proxy<AiText> { method, _ -> if (method.startsWith("availab")) flowOf(null) else error(method) }
         val koin = koinApplication { modules(module {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
@@ -183,7 +202,10 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                     appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
                 )
             }
+            single { moodsOfLists }
             viewModel { TitlesViewModel(sources, repository) }
+            viewModel { OtakuListViewModel(lists.dao, get()) }
+            viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, noAi, get(), moodRepository) }
             viewModel {
                 FavoriteViewModel(
                     sourceRepository = sources,
@@ -193,7 +215,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                         proxy<NotesDao> { method, _ -> if (method == "searchNoteHits") flowOf(emptyList<Any>()) else error(method) },
                     ),
                     aiText = noAi,
-                    moodRepository = MoodRepository(itemDao, noAi),
+                    moodRepository = moodRepository,
                 )
             }
         }) }
@@ -206,6 +228,14 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             }
         }
         compose.waitForIdle()
+    }
+
+    /** Opens the Lists tab, right after [show]. */
+    fun openLists() {
+        // Without favorites their message has focus first
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionCenter)
     }
 
     fun control(text: String) = compose.onNode(hasText(text) and hasClickAction() and !hasSetTextAction())

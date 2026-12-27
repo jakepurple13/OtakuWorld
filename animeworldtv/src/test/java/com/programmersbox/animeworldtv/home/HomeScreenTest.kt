@@ -45,6 +45,7 @@ import com.programmersbox.animeworldtv.titles.ResumeState
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitleActions
 import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.favoritesdatabase.ContinueWatching
@@ -124,10 +125,15 @@ class HomeScreenTest {
         ),
         remove = { calls += "remove ${it.title}" },
         retry = { calls += "retry" },
+        openList = {
+            calls += "list $it"
+            navigation.navigate(Screen.CustomListScreen.CustomListItem(it))
+        },
     )
 
     private val pages = entryProvider<NavKey> {
         entry<TvHome> { HomeContent(ui, actions) }
+        entry<Screen.CustomListScreen.CustomListItem> { TvButton("List page", onClick = {}) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
             val item = KmpItemModel(it.title, "", "https://hoshi.example/${it.title}", "", Hoshi)
             DetailsContent(DetailsUi(item), DetailsActions({}, {}, { _, _ -> }, {}, {}, {}, {}))
@@ -543,6 +549,41 @@ class HomeScreenTest {
 
         assertFocused("Rainy days")
         compose.pressBack()
+        assertFocused("New 0")
+    }
+
+    @Test
+    fun home_rows_lead_to_the_list() {
+        val showAll = ShowAll("rainy", card("List", "Rainy days", source = null).copy(description = "25 titles"))
+        val list = row("List", 20).copy(showAll = showAll)
+        show(ui.copy(rows = listOf(row("New"), list)))
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 19)
+        assertFocused("List 19")
+
+        compose.press(Key.DirectionRight)
+        assertFocused("Show all")
+        control("Show all").assertIsDisplayed()
+        spotlight("Rainy days").assertIsDisplayed()
+        spotlight("25 titles").assertIsDisplayed()
+        compose.press(Key.DirectionRight)
+        assertFocused("Show all")
+        compose.press(Key.DirectionUp)
+        assertFocused("New 0")
+        compose.press(Key.DirectionDown)
+        assertFocused("Show all")
+
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("list rainy"), calls)
+        control("List page").assertExists()
+        compose.pressBack()
+        assertFocused("Show all")
+
+        // The list got shorter
+        updateRows(row("New"), row("List", 20))
+        assertFocused("List 19")
+        // It got locked
+        updateRows(row("New"))
         assertFocused("New 0")
     }
 

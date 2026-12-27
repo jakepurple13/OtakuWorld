@@ -193,6 +193,22 @@ class HomeViewModelTest {
     }
 
     @Test
+    fun only_a_list_with_more_than_twenty_titles_has_show_all() {
+        val names = (1..21).map { "title $it" }.toTypedArray()
+        val rows = rows(
+            recent = recent(*names),
+            lists = listOf(
+                list("Long", *names),
+                list("Short", *names.copyOf(20).requireNoNulls()),
+                // Twenty different ones
+                list("Twice", *names.copyOf(20).requireNoNulls(), "title 1"),
+            ),
+        )
+        assertEquals(listOf(null, "id of Long", null, null), rows.map { it.showAll?.listUuid })
+        assertEquals("Long" to "21 titles", rows[1].showAll?.card?.let { it.title to it.description })
+    }
+
+    @Test
     fun cards_know_their_source_only_while_it_is_installed() {
         val saved = listOf(watching("a"))
         val old = Source()

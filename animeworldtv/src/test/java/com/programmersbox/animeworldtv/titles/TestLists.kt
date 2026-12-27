@@ -8,6 +8,7 @@ import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.lang.reflect.Proxy
 
@@ -15,9 +16,15 @@ import java.lang.reflect.Proxy
 class TestLists(context: Context) {
     val all = MutableStateFlow(emptyList<CustomList>())
 
-    private val dao = proxy<ListDao> { method, args ->
+    val dao = proxy<ListDao> { method, args ->
         when (method) {
             "getAllLists" -> all
+            "getCustomListItemFlow" -> all.map { lists -> lists.find { it.item.uuid == args[0] } }
+            "create" -> all.update { listOf(CustomList(CustomListItem(uuid = args[0] as String, name = args[0] as String), emptyList())) + it }
+            "updateFullList" -> (args[0] as CustomListItem).let { item ->
+                all.update { lists -> lists.map { if (it.item.uuid == item.uuid) it.copy(item = item) else it } }
+            }
+            "removeList" -> all.update { lists -> lists.filterNot { it.item.uuid == (args[0] as CustomList).item.uuid } }
             "createList" -> 1L.also { all.update { listOf(CustomList(args[0] as CustomListItem, emptyList())) + it } }
             "addToList" -> add(args.take(6).map { it as String })
             "removeItem" -> all.update { lists -> lists.map { it.copy(list = it.list - args[0] as CustomListInfo) } }
@@ -36,6 +43,14 @@ class TestLists(context: Context) {
         val titles = urls.map { CustomListInfo(uuid = name, title = it, description = "", url = it, imageUrl = "", source = "hoshi") }
         all.update { it + CustomList(item, titles) }
     }
+
+    /** As when another device locks it. */
+    fun lock(name: String) = all.update { lists ->
+        lists.map { if (it.item.name == name) it.copy(item = it.item.copy(useBiometric = true)) else it }
+    }
+
+    /** As when another device deletes it. */
+    fun delete(name: String) = all.update { lists -> lists.filterNot { it.item.name == name } }
 
     /** The URLs in the list called [name]. */
     fun urls(name: String) = all.value.single { it.item.name == name }.list.map { it.url }

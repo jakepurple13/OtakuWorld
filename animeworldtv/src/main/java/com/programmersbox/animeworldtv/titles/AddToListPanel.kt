@@ -10,6 +10,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.input.KeyboardType
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
@@ -48,7 +49,7 @@ internal fun AddToListPanel(card: TitleCard?, onDismiss: () -> Unit) {
                 TvPanelItem(
                     key = "list:${list.item.uuid}",
                     title = list.item.name,
-                    detail = if (list.list.size == 1) "1 title" else "${list.list.size} titles",
+                    detail = titles(list.list.size),
                     icon = Icons.AutoMirrored.Filled.PlaylistPlay,
                     checked = saved.isNotEmpty(),
                     closes = false,
@@ -63,26 +64,46 @@ internal fun AddToListPanel(card: TitleCard?, onDismiss: () -> Unit) {
     )
 
     // Over the panel above, which then shows the new list
-    TvTextPanel(
+    ListNamePanel(
         visible = visible && naming,
         title = "New list",
-        subtitle = null,
         initial = "",
         button = "Create",
-        singleLine = true,
-        keyboard = KeyboardType.Text,
-        onDone = { name ->
-            if (name.isEmpty()) "Type a name first." else {
-                // Back must not leave the list without the title
-                withContext(NonCancellable) { if (card != null) repository.create(name, card) }
-                null
-            }
-        },
-        onDismiss = { naming = false },
-        placeholder = "Name",
         icon = Icons.Default.Add,
+        // Back must not leave the list without the title
+        onName = { name -> withContext(NonCancellable) { if (card != null) repository.create(name, card) } },
+        onDismiss = { naming = false },
     )
 }
+
+/** Asks for the name of a list. [onName] never gets a blank one. */
+@Composable
+internal fun ListNamePanel(
+    visible: Boolean,
+    title: String,
+    initial: String,
+    button: String,
+    icon: ImageVector,
+    onName: suspend (String) -> Unit,
+    onDismiss: () -> Unit,
+) = TvTextPanel(
+    visible = visible,
+    title = title,
+    subtitle = null,
+    initial = initial,
+    button = button,
+    singleLine = true,
+    keyboard = KeyboardType.Text,
+    onDone = { name ->
+        if (name.isEmpty()) "Type a name first." else {
+            onName(name)
+            null
+        }
+    },
+    onDismiss = onDismiss,
+    placeholder = "Name",
+    icon = icon,
+)
 
 /** By name, because the database puts the list that changed last first, and rows must not move away from under OK. */
 private fun offeredLists(lists: List<CustomList>) =

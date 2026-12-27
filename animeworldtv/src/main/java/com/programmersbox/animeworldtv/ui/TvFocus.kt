@@ -7,6 +7,7 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.Saver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -50,6 +51,9 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     private var keys by mutableStateOf<List<String>?>(null)
     private var first by mutableStateOf<String?>(null)
 
+    /** The [RestoreFocus] that gave them. */
+    private var owner: Any? = null
+
     /** [RestoreFocus] has to focus something. Stays true until there is something to focus. */
     private var pending by mutableStateOf(false)
 
@@ -68,7 +72,8 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     internal val isRestored get() = keys != null
 
     // Unobserved, or the composition that calls this would run again after its own changes and on every focus move
-    internal fun update(keys: List<String>, first: String?) = Snapshot.withoutReadObservation {
+    internal fun update(owner: Any, keys: List<String>, first: String?) = Snapshot.withoutReadObservation {
+        this.owner = owner
         val oldKeys = this.keys
         val oldFirst = this.first
         if (keys == oldKeys && first == oldFirst) return@withoutReadObservation
@@ -95,7 +100,9 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         }
     }
 
-    internal fun leave() {
+    /** Does nothing when another [RestoreFocus] took over, such as that of the next tab. It is there before the old one goes. */
+    internal fun leave(owner: Any) {
+        if (this.owner !== owner) return
         keys = null
         first = null
     }
@@ -216,7 +223,8 @@ fun Modifier.focusMemory(memory: TvFocusMemory, key: String): Modifier = this th
 @Composable
 fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
     // Not in an effect: by then a removed item is gone, and with it the knowledge that it had focus
-    memory.update(keys, first)
+    val owner = remember { Any() }
+    memory.update(owner, keys, first)
     val tracker = LocalTvFocusTracker.current
     val isTopPage = LocalIsTopPage.current
     LaunchedEffect(memory, tracker, isTopPage) { memory.restoreWhenNeeded { isTopPage() && !tracker.menuOpen } }
@@ -224,7 +232,7 @@ fun RestoreFocus(memory: TvFocusMemory, keys: List<String>, first: String?) {
         // The first value is not a return
         snapshotFlow(isTopPage).drop(1).filter { it }.collect { memory.restoreAgain() }
     }
-    DisposableEffect(memory) { onDispose { memory.leave() } }
+    DisposableEffect(memory) { onDispose { memory.leave(owner) } }
 }
 
 /**
