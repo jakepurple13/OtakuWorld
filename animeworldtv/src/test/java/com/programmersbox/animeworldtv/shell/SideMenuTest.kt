@@ -109,7 +109,7 @@ class SideMenuTest {
         // Opened with Back, because Left would only get here from the first item
         compose.pressBack()
         assertTrue(shell.menuIsOpen)
-        compose.press(Key.DirectionDown, times = 4)
+        compose.press(Key.DirectionDown, times = 5)
         shell.menuItem(TvDestination.Extensions).assertIsFocused()
 
         compose.press(Key.DirectionRight)
@@ -123,10 +123,10 @@ class SideMenuTest {
         shell.show()
         compose.press(Key.DirectionLeft)
 
-        compose.press(Key.DirectionDown, times = 5)
+        compose.press(Key.DirectionDown, times = 6)
         shell.menuItem(TvDestination.Extensions).assertIsFocused()
 
-        compose.press(Key.DirectionUp, times = 5)
+        compose.press(Key.DirectionUp, times = 6)
         shell.menuItem(TvDestination.Home).assertIsFocused()
         assertTrue(shell.menuIsOpen)
     }
@@ -135,7 +135,7 @@ class SideMenuTest {
     fun ok_opens_a_destination_and_closes_the_menu() {
         shell.show()
         compose.press(Key.DirectionLeft)
-        compose.press(Key.DirectionDown, times = 4)
+        compose.press(Key.DirectionDown, times = 5)
 
         compose.press(Key.DirectionCenter)
 
@@ -149,12 +149,12 @@ class SideMenuTest {
         shell.show()
         repeat(2) {
             compose.press(Key.DirectionLeft)
-            compose.press(Key.DirectionDown, times = 4)
+            compose.press(Key.DirectionDown, times = 5)
             compose.press(Key.DirectionCenter)
             shell.assertFocused("extensions 0")
 
             compose.press(Key.DirectionLeft)
-            compose.press(Key.DirectionUp, times = 4)
+            compose.press(Key.DirectionUp, times = 5)
             compose.press(Key.DirectionCenter)
             shell.assertFocused("home 0")
         }
@@ -267,7 +267,7 @@ class SideMenuTest {
         shell.covers["extensions"] = 0
         shell.show()
         compose.press(Key.DirectionLeft)
-        compose.press(Key.DirectionDown, times = 4)
+        compose.press(Key.DirectionDown, times = 5)
         compose.press(Key.DirectionCenter)
         // Something always has focus
         shell.menuItem(TvDestination.Extensions).assertIsFocused()
@@ -284,14 +284,14 @@ class SideMenuTest {
         shell.covers["extensions"] = 0
         shell.show()
         compose.press(Key.DirectionLeft)
-        compose.press(Key.DirectionDown, times = 4)
+        compose.press(Key.DirectionDown, times = 5)
         compose.press(Key.DirectionCenter)
 
         compose.press(Key.DirectionUp)
         assertTrue(shell.menuIsOpen)
         shell.covers["extensions"] = 3
         compose.waitForIdle()
-        shell.menuItem(TvDestination.Library).assertIsFocused()
+        shell.menuItem(TvDestination.Updates).assertIsFocused()
 
         compose.press(Key.DirectionRight)
         shell.assertFocused("extensions 0")

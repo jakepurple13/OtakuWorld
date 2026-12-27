@@ -1,0 +1,182 @@
+package com.programmersbox.animeworldtv.updates
+
+import android.app.Application
+import androidx.activity.ComponentActivity
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import com.programmersbox.animeworldtv.library.LibraryFixture
+import com.programmersbox.animeworldtv.library.TestWork
+import com.programmersbox.animeworldtv.press
+import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.kmpuiviews.domain.updatecheck.FailureKind
+import com.programmersbox.kmpuiviews.domain.updatecheck.ItemFailure
+import com.programmersbox.kmpuiviews.domain.updatecheck.SourceFailure
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
+import com.programmersbox.kmpuiviews.presentation.Screen
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+/** A check of 42 favorites. */
+internal fun report(vararg failures: ItemFailure) = UpdateCheckReport(
+    startedAt = 1, finishedAt = 2, favoriteCount = 42, checkedCount = 5, updatedCount = 0,
+    sourceFailures = failures.filter { it.sourceFailed }.distinctBy { it.source }
+        .map { SourceFailure(it.source, it.kind, it.httpCode, it.detail) },
+    itemFailures = failures.toList(),
+)
+
+internal fun failure(
+    title: String,
+    source: String = "hoshi",
+    kind: FailureKind = FailureKind.TimedOut,
+    httpCode: Int? = null,
+    sourceFailed: Boolean = false,
+) = ItemFailure("https://$source.example/$title", title, "", source, kind, httpCode, "", sourceFailed)
+
+@RunWith(RobolectricTestRunner::class)
+@Config(
+    application = Application::class,
+    sdk = [34],
+    qualifiers = "w960dp-h540dp-land-television-notouch",
+)
+class UpdateErrorsScreenTest {
+
+    @get:Rule
+    val compose = createAndroidComposeRule<ComponentActivity>()
+
+    private val library by lazy { LibraryFixture(compose) }
+
+    private fun control(text: String) = library.control(text)
+    private fun assertFocused(text: String) = library.assertFocused(text)
+    private fun ok() = compose.press(Key.DirectionCenter)
+    private fun waitForText(text: String) = library.waitFor(hasText(text))
+
+    /** Four of 42 favorites failed: three from a source that is down, and one title of the other. */
+    private val fourErrors = report(
+        failure("Harbor"),
+        failure("Ember", "kitsune", FailureKind.Http, 404, sourceFailed = true),
+        failure("Lantern", "kitsune", FailureKind.Http, 404, sourceFailed = true),
+        failure("Orchard", "kitsune", FailureKind.Http, 404, sourceFailed = true),
+    )
+
+    private fun show(report: UpdateCheckReport?) {
+        library.install(library.hoshi, library.kitsune)
+        library.lastReport.value = report
+        library.show(TvDestination.Updates)
+        compose.runOnIdle { library.navigation.navigate(Screen.UpdateCheckErrors) }
+        compose.waitForIdle()
+    }
+
+    @Test
+    fun errors_page() {
+        show(fourErrors)
+        library.waitForFocus("Retry")
+        compose.onNodeWithText("38 of 42 favorites were checked").assertIsDisplayed()
+        control("Kitsune TV").assert(hasText("HTTP 404, 3 titles"))
+        control("Hoshi Stream").assert(hasText("No response after 15s, 1 title"))
+        assertTrue(control("Kitsune TV").getBoundsInRoot().top < control("Hoshi Stream").getBoundsInRoot().top)
+
+        compose.press(Key.DirectionDown)
+        assertFocused("Kitsune TV")
+        ok()
+        assertFocused("Ember")
+        control("Lantern").assert(hasText("Not checked: source failed"))
+        control("Orchard").assertExists()
+        compose.pressBack()
+        assertFocused("Kitsune TV")
+
+        compose.press(Key.DirectionDown)
+        ok()
+        control("Harbor").assert(hasText("No response after 15s"))
+        ok()
+        assertEquals(listOf("Harbor from Hoshi Stream"), library.opened)
+        compose.pressBack()
+        assertFocused("Hoshi Stream")
+    }
+
+    @Test
+    fun retry_says_when_a_check_is_already_running() {
+        show(fourErrors)
+        library.waitForFocus("Retry")
+        ok()
+        waitForText("Checking 4 titles again")
+        assertEquals(1, library.work.retries.get())
+
+        library.work.manualCheck.value = TestWork.info("RUNNING")
+        ok()
+        waitForText("A check is already running")
+        assertEquals(1, library.work.retries.get())
+        assertFocused("Retry")
+    }
+
+    @Test
+    fun a_retry_that_fixes_everything() {
+        show(fourErrors)
+        library.waitForFocus("Retry")
+        library.lastReport.value = report(failure("Harbor"))
+        waitForText("41 of 42 favorites were checked")
+        control("Kitsune TV").assertDoesNotExist()
+        assertFocused("Retry")
+
+        library.lastReport.value = report()
+        waitForText("Everything was checked")
+        assertFocused("Go back")
+        control("Retry").assertDoesNotExist()
+        ok()
+        assertEquals(TvDestination.Updates.key, library.navigation.backStack.last())
+        assertFocused("Check now")
+    }
+
+    @Test
+    fun everything_is_fixed_while_the_titles_are_listed() {
+        show(fourErrors)
+        library.waitForFocus("Retry")
+        compose.press(Key.DirectionDown)
+        ok()
+        library.lastReport.value = report()
+        waitForText("Everything was checked")
+        assertFocused("Ember")
+        compose.pressBack()
+        assertFocused("Go back")
+    }
+
+    @Test
+    fun a_source_that_works_again_leaves_the_focus_on_the_page() {
+        show(fourErrors)
+        library.waitForFocus("Retry")
+        compose.press(Key.DirectionDown)
+        assertFocused("Kitsune TV")
+        library.lastReport.value = report(failure("Harbor"))
+        library.waitForFocus("Hoshi Stream")
+    }
+
+    @Test
+    fun a_check_that_stopped_early() {
+        show(report().copy(stoppedEarly = "No space left"))
+        library.waitForFocus("Go back")
+        compose.onNodeWithText("The check stopped early").assertIsDisplayed()
+        compose.onNodeWithText("No space left").assertIsDisplayed()
+
+        library.lastReport.value = fourErrors.copy(stoppedEarly = "No space left")
+        library.waitForFocus("Retry")
+        compose.onNodeWithText("The check stopped early").assertIsDisplayed()
+        control("Kitsune TV").assertExists()
+    }
+
+    @Test
+    fun without_a_check() {
+        show(null)
+        library.waitForFocus("Go back")
+        compose.onNodeWithText("Nothing was checked yet").assertIsDisplayed()
+    }
+}

@@ -20,6 +20,7 @@ import com.programmersbox.animeworldtv.library.SavedViewModel
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -63,6 +64,7 @@ val tvAppModule = module {
     viewModelOf(::TitlesViewModel)
     viewModelOf(::ContinuingViewModel)
     viewModelOf(::SavedViewModel)
+    viewModelOf(::UpdatesViewModel)
     singleOf(::StartEpisode)
     singleOf(::TitleEdits)
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }

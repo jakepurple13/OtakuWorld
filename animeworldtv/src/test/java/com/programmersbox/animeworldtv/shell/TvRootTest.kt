@@ -34,6 +34,7 @@ import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
@@ -43,6 +44,7 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.PlatformDataStoreHandling
@@ -74,7 +76,9 @@ import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.TldrCache
@@ -82,6 +86,8 @@ import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
+import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
+import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
@@ -91,6 +97,7 @@ import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
+import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Cached
@@ -289,7 +296,16 @@ class TvRootTest {
         }
     }
 
-    private val noAi: AiText by lazy { proxy { if (it.startsWith("availab")) flowOf(null) else null } }
+    private val noAi: AiText by lazy {
+        proxy {
+            when {
+                it.startsWith("availab") -> flowOf(null)
+                it.startsWith("automatic") -> flowOf(AutomaticAi.Off)
+                else -> null
+            }
+        }
+    }
+    private val noReport = proxy<UpdateCheckReportStore> { if (it == "getReport") flowOf(null) else error(it) }
 
     private val bookmarks = BookmarkRepository(
         dao = proxy { if (it == "getBookmarksForDetail") flowOf(emptyList<Any>()) else error(it) },
@@ -343,6 +359,11 @@ class TvRootTest {
             )
         }
         viewModel { TitlesViewModel(sources, favorites) }
+        viewModel { UpdatesViewModel(itemDao, favorites, noReport, TestWork()) }
+        viewModel {
+            val repository = NotificationRepository(compose.activity, itemDao)
+            NotificationScreenViewModel(itemDao, repository, noAi, noReport, UpdateSummaryCache(), get())
+        }
         viewModel {
             FavoriteViewModel(
                 sourceRepository = sources,
@@ -444,6 +465,7 @@ class TvRootTest {
     private val itemDao = proxy<ItemDao> {
         when (it) {
             "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow" -> flowOf(emptyList<Any>())
+            "getAllNotificationCount" -> flowOf(0)
             "getIncognitoSourceByName" -> emptyFlow<Any>()
             "getIncognitoSourceSync" -> null
             "doesIncognitoSourceExistSync" -> false
@@ -493,6 +515,12 @@ class TvRootTest {
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Browse titles"))
         compose.press(Key.DirectionUp)
+
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Check now"))
+        assertEquals(TvDestination.Updates.key, actions.backStack.last())
 
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)

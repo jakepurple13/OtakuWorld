@@ -37,6 +37,9 @@ import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
+import com.programmersbox.animeworldtv.updates.UpdatesScreen
+import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.BookmarkDao
@@ -51,6 +54,7 @@ import com.programmersbox.favoritesdatabase.ListMoodRow
 import com.programmersbox.favoritesdatabase.MoodTagRow
 import com.programmersbox.favoritesdatabase.NoteItem
 import com.programmersbox.favoritesdatabase.NotesDao
+import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -62,18 +66,27 @@ import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
+import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
+import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
+import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
+import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListViewModel
+import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsViewModel
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
+import com.programmersbox.kmpuiviews.repository.NotificationRepository
+import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
+import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
@@ -83,6 +96,7 @@ import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import java.lang.reflect.Proxy
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
@@ -93,6 +107,7 @@ import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
+import kotlinx.datetime.LocalDateTime
 import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
@@ -144,6 +159,20 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     /** While set, a note is written only once this is complete. */
     var noteGate: CompletableDeferred<Unit>? = null
 
+    val updates = MutableStateFlow(emptyList<NotificationItem>())
+
+    /** The pages don't hear about changes of [updates] while this is true. */
+    @Volatile
+    var updatesAreLate = false
+
+    val lastReport = MutableStateFlow<UpdateCheckReport?>(null)
+    private val reportStore = object : UpdateCheckReportStore {
+        override val report = lastReport
+        override suspend fun current() = lastReport.value
+        override suspend fun save(report: UpdateCheckReport) = error("unused")
+    }
+    val work = TestWork()
+
     private val startEpisode = StartEpisode()
 
     /** How many view models of the History tab ended with their page. */
@@ -178,6 +207,15 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         it + NoteItem("${source.baseUrl}/$title", title, text, timestamp = at)
     }
 
+    /** Puts an update of [title] in Updates, or replaces the one it has, as a check does. */
+    fun updated(title: String, at: Long, episode: String = "Part 4", source: Source = hoshi) = updates.update { rows ->
+        val url = "${source.baseUrl}/$title"
+        rows.filterNot { it.url == url } + NotificationItem(
+            id = url.hashCode(), url = url, summaryText = "$title · 1 new episode: $episode", notiTitle = title,
+            imageUrl = "", source = source.serviceName, contentTitle = title, createdAt = at,
+        )
+    }
+
     /** Puts part 3 of [title] in Continue watching, with 14 minutes left. */
     fun started(title: String, source: Source = hoshi) = continuing.update {
         val url = "${source.baseUrl}/$title"
@@ -205,6 +243,11 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             "searchFavorites" -> favorites.filterNotNull().map { rows -> rows.mapNotNull { it.hit(args[0] as String) } }
             "getIncognitoSourceSync" -> null
             "insertFavorite" -> favorites.update { it.orEmpty() + args[0] as DbModel }
+            "getAllNotificationsFlow" -> updates.filter { !updatesAreLate }
+            "getAllNotificationCount" -> updates.map { it.size }
+            "getAllNotifications" -> updates.value
+            "deleteNotification" -> updates.update { rows -> rows.filterNot { it.url == (args[0] as NotificationItem).url } }
+            "deleteAllNotifications" -> updates.value.size.also { updates.value = emptyList() }
             "deleteFavorite" -> favorites.update { rows -> rows?.filterNot { it.url == (args[0] as DbModel).url } }
             else -> error(method)
         }
@@ -270,6 +313,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         entry<Screen.RecentScreen> { TvButton("Browse page", onClick = {}) }
         entry<Screen.ExtensionListScreen> { TvButton("Extensions page", onClick = {}) }
         entry<Screen.FavoriteScreen> { LibraryScreen() }
+        entry<Screen.NotificationScreen> { UpdatesScreen() }
+        entry<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
         entry<Screen.CustomListScreen.CustomListItem> { key -> ListScreen(key.uuid, koinViewModel { parametersOf(key) }) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) { key ->
             val source = listOf(hoshi, kitsune).first { it.serviceName == key.source }
@@ -282,11 +327,17 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         }
     }
 
-    private val noAi = proxy<AiText> { method, _ -> if (method.startsWith("availab")) flowOf(null) else error(method) }
+    private val noAi = proxy<AiText> { method, _ ->
+        when {
+            method.startsWith("availab") -> flowOf(null)
+            method.startsWith("automatic") -> flowOf(AutomaticAi.Off)
+            else -> error(method)
+        }
+    }
     private val moodRepository = MoodRepository(itemDao, noAi)
     val moodsOfLists by lazy { ListMoodRepository(itemDao, lists.dao, noAi, moodRepository) }
 
-    fun show() {
+    fun show(page: TvDestination = TvDestination.Library) {
         // A TV keeps the focused item further from the edge than other devices do
         shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
         otakuDataStore = object : DataStore<Preferences> {
@@ -322,6 +373,18 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }
             viewModel { ContinuingViewModel(historyDao) }
+            viewModel { UpdatesViewModel(itemDao, repository, reportStore, work) }
+            viewModel {
+                NotificationScreenViewModel(
+                    db = itemDao,
+                    notificationRepository = NotificationRepository(compose.activity, itemDao),
+                    aiText = noAi,
+                    reportStore = reportStore,
+                    summaryCache = UpdateSummaryCache(),
+                    genericInfo = get<GenericAnimeTv>(),
+                )
+            }
+            viewModel { UpdateCheckErrorsViewModel(reportStore, work, unused(), sources, noAi) }
             viewModel { HistoryViewModel(historyDao).apply { addCloseable { historyModelsCleared++ } } }
             viewModel { OtakuListViewModel(lists.dao, get()) }
             viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, noAi, get(), moodRepository) }
@@ -335,7 +398,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                 )
             }
         }) }
-        navigation.homeScreenNavigate(TvDestination.Library.key)
+        navigation.homeScreenNavigate(page.key)
         compose.setContent {
             KoinIsolatedContext(koin) {
                 CompositionLocalProvider(LocalNavActions provides navigation, LocalNav3Actions provides navigation) {
@@ -370,4 +433,32 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
 
     /** The search waits a moment for more text, and the database answers on another thread. */
     fun waitForFocus(text: String) = waitFor(isFocused() and hasText(text))
+}
+
+/** Checks that run only when a test says so. */
+class TestWork : WorkRepository {
+    override val manualCheck = MutableStateFlow(emptyList<WorkInfoKmp>())
+    override val allWorkCheck = MutableStateFlow(emptyList<WorkInfoKmp>())
+
+    /** The threads that started a check. */
+    val checks = CopyOnWriteArrayList<Thread>()
+    val retries = AtomicInteger()
+
+    override fun pruneWork() = error("unused")
+
+    override fun checkManually() {
+        checks += Thread.currentThread()
+    }
+
+    /** As the real one, it does nothing while a check runs. */
+    override fun retryFailedUpdates(): Boolean {
+        if (manualCheck.value.any { it.state == "RUNNING" }) return false
+        retries.incrementAndGet()
+        return true
+    }
+
+    companion object {
+        fun info(state: String, progress: Int? = null, max: Int? = null) =
+            listOf(WorkInfoKmp(state, "", progress, max, LocalDateTime(2026, 1, 1, 0, 0)))
+    }
 }

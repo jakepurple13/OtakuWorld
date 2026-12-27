@@ -49,6 +49,7 @@ import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.KmpLocalCompositionSetup
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
@@ -94,11 +95,16 @@ fun Navigation3Actions.goToMenuPage(key: NavKey, open: () -> Unit = { homeScreen
 }
 
 /** Opens the details of [title] on top. When they are open further down, that page moves up, because it may be there only once. */
-fun Navigation3Actions.goToDetails(title: KmpItemModel, from: String) {
-    details(title, from)
+fun Navigation3Actions.goToDetails(title: KmpItemModel, from: String) = openOnce { details(title, from) }
+
+/** Opens the errors of the last check on top, as [goToDetails] does. */
+fun Navigation3Actions.goToUpdateErrors() = openOnce { navigate(Screen.UpdateCheckErrors) }
+
+private fun Navigation3Actions.openOnce(open: () -> Unit) {
+    open()
     val key = backStack.last()
     if (backStack.indexOf(key) != backStack.lastIndex) {
-        // From every part of the menu. None of them starts with details, so none is left empty.
+        // From every part of the menu. None of them starts with such a page, so none is left empty.
         remove(key)
         navigate(key)
     }

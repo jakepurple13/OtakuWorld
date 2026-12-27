@@ -13,11 +13,12 @@ import com.programmersbox.animeworldtv.player.LoadingButton
 import com.programmersbox.animeworldtv.player.LoadingLayout
 import com.programmersbox.animeworldtv.player.LoadingPage
 import com.programmersbox.animeworldtv.player.resumingAt
+import com.programmersbox.animeworldtv.shell.goToDetails
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
-import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -43,14 +44,14 @@ class TitleActions(
 fun rememberTitleActions(opener: TitleOpener): TitleActions {
     val anime = koinInject<GenericAnimeTv>()
     val notifier = koinInject<InAppNotifier>()
-    val navActions = LocalNavActions.current
+    val navActions = checkNotNull(LocalNav3Actions.current)
     val startEpisode = koinInject<StartEpisode>()
     return remember(opener, anime, notifier, navActions, startEpisode) {
         TitleActions(
             open = { card ->
                 opener.open(card) {
                     startEpisode.put(it.url, card.episodeUrl)
-                    navActions.details(it, card.openedFrom)
+                    navActions.goToDetails(it, card.openedFrom)
                 }
             },
             resume = { card ->
