@@ -3,7 +3,6 @@ package com.programmersbox.anime.shared.link
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.encrypted.EncryptionDataStoreHandler
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -21,12 +20,12 @@ data class LinkedTv(val deviceId: String, val name: String, val token: String, v
 /**
  * The TVs that this phone may control, kept encrypted.
  *
- * @param store opened at the first use, off the main thread: it asks the phone's key store, which can fail
+ * @param store a [LinkStore], opened at the first use, off the main thread: it asks the phone's key store, which can fail
  */
 class LinkedTvs(store: () -> DataStore<Preferences>) {
 
-    private val saved by lazy { EncryptionDataStoreHandler(stringPreferencesKey(DataStoreHandling.LINKED_TVS), "", store()) }
-    private val savedId by lazy { EncryptionDataStoreHandler(stringPreferencesKey(DataStoreHandling.PHONE_LINK_ID), "", store()) }
+    private val saved by lazy { EncryptionDataStoreHandler(stringPreferencesKey("tvs"), "", store()) }
+    private val savedId by lazy { EncryptionDataStoreHandler(stringPreferencesKey("id"), "", store()) }
 
     /** The one that was linked or used last comes first. */
     val tvs: Flow<List<LinkedTv>> = flow { emitAll(saved.asFlow()) }.distinctUntilChanged().map(::decode)

@@ -2,7 +2,6 @@ package com.programmersbox.animeworldtv.link
 
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.programmersbox.animeworldtv.player.TestPreferences
-import com.programmersbox.datastore.DataStoreHandling
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
@@ -53,19 +52,10 @@ class LinkedPhonesTest {
 
     @Test
     fun what_cannot_be_read_is_no_phone() = runBlocking {
-        store.updateData { prefs -> prefs.toMutablePreferences().also { it[stringPreferencesKey(DataStoreHandling.TV_LINKED_PHONES)] = "[{" } }
+        store.updateData { prefs -> prefs.toMutablePreferences().also { it[stringPreferencesKey("phones")] = "[{" } }
         assertEquals(emptyList<LinkedPhone>(), phones.phones.first())
         phones.add(pixel)
         assertEquals(listOf(pixel), phones.phones.first())
-    }
-
-    @Test
-    fun phones_are_not_in_backups() = runBlocking {
-        phones.add(pixel)
-        phones.tvId()
-        val keys = store.data.value.asMap().keys.map { it.name }
-        assertEquals(2, keys.size)
-        assertTrue(DataStoreHandling.deviceOnlyKeys.containsAll(keys))
     }
 
     @Test

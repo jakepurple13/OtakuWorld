@@ -69,6 +69,7 @@ kotlin {
             implementation(androidLibs.mediaRouter)
             // The connection to a linked TV
             implementation(commonLibs.ktorCio)
+            implementation(commonLibs.datastoreTink)
         }
 
         commonTest.dependencies {

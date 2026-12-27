@@ -4,12 +4,12 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.stringPreferencesKey
-import com.programmersbox.datastore.DataStoreHandling
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import java.io.IOException
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -19,9 +19,18 @@ import kotlin.test.assertTrue
 /** Settings that last as long as the test. */
 internal class TestPreferences : DataStore<Preferences> {
     private val writing = Mutex()
+
+    /** Changes fail. */
+    @Volatile
+    var isFull = false
     override val data = MutableStateFlow(emptyPreferences())
     override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
-        writing.withLock { transform(data.value).also { data.value = it } }
+        writing.withLock {
+            transform(data.value).also {
+                if (isFull && it != data.value) throw IOException("No space left")
+                data.value = it
+            }
+        }
 }
 
 class LinkedTvsTest {
@@ -80,19 +89,10 @@ class LinkedTvsTest {
 
     @Test
     fun what_cannot_be_read_is_no_tv() = runBlocking {
-        store.updateData { prefs -> prefs.toMutablePreferences().also { it[stringPreferencesKey(DataStoreHandling.LINKED_TVS)] = "[{" } }
+        store.updateData { prefs -> prefs.toMutablePreferences().also { it[stringPreferencesKey("tvs")] = "[{" } }
         assertEquals(emptyList(), tvs.tvs.first())
         tvs.add(livingRoom)
         assertEquals(listOf(livingRoom), tvs.tvs.first())
-    }
-
-    @Test
-    fun tvs_are_not_in_backups() = runBlocking {
-        tvs.add(livingRoom)
-        tvs.phoneId()
-        val keys = store.data.value.asMap().keys.map { it.name }
-        assertEquals(2, keys.size)
-        assertTrue(DataStoreHandling.deviceOnlyKeys.containsAll(keys))
     }
 
     @Test

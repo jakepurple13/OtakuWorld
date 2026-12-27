@@ -3,7 +3,7 @@
 <full-backup-content>
     <!-- AI models: far over the 25 MB limit, which would stop the backup of the whole app -->
     <exclude domain="file" path="models/" />
-    <!-- The encrypted settings hold the linked TVs. Their key never leaves this phone, so a copy couldn't be opened. -->
-    <exclude domain="file" path="datastore/encrypted_datastore_key.json" />
-    <exclude domain="sharedpref" path="keyset_datastore_prefs.xml" />
+    <!-- The linked TVs. Their key never leaves this phone, so a copy couldn't be opened. -->
+    <exclude domain="file" path="datastore/link.json" />
+    <exclude domain="sharedpref" path="link_keyset.xml" />
 </full-backup-content>

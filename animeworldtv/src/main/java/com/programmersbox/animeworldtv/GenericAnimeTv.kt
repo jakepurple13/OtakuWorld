@@ -17,6 +17,7 @@ import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
+import com.programmersbox.anime.shared.link.LinkStore
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.animeworldtv.details.StartEpisode
@@ -44,7 +45,6 @@ import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.datastore.DataStoreHandling
-import com.programmersbox.datastore.encrypted.EncryptedDataStoreHandling
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
@@ -112,7 +112,8 @@ val tvAppModule = module {
     singleOf(::DownloadQueueSource)
     single { EpisodeFiles(get<Context>(), get<DownloadQueueSource>()::observe) }
     single { DownloadSidecarRoots { get<EpisodeFiles>().drives().map { it.folder.path } } }
-    single { LinkedPhones { get<EncryptedDataStoreHandling>().dataStore } }
+    single { LinkStore(get<Context>()) }
+    single { LinkedPhones { get<LinkStore>().dataStore } }
     single { LinkServer(get(), tvName(get())) }
     single { LinkHost(get(), get()) }
     singleOf(::Backup)
