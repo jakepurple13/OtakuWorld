@@ -223,6 +223,19 @@ class InstallPlanTest {
         assertEquals(mapOf("a" to InstallStatus.Installed), setup.states())
     }
 
+    // The user can install it on the Extensions page too, or Android can say so late
+    @Test
+    fun trying_again_looks_first_whether_it_is_installed() = test {
+        val installer = FakeInstaller("Aniyomi" to loaded(remote("a")))
+        val setup = setup(installer)
+        launch { installer.next("a").send(refused) }
+        setup.setUp(wanted("a"))
+        installer.installed = setOf("package.a")
+        setup.tryAgain("package.a")
+        withTimeout(10.seconds) { setup.until("a", InstallStatus.Installed) }
+        assertTrue(installer.started.tryReceive().isFailure)
+    }
+
     @Test
     fun nobody_answers() = test {
         val installer = FakeInstaller("Aniyomi" to loaded(remote("a"), remote("b")))

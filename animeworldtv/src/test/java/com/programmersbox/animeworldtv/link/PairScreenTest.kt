@@ -14,6 +14,7 @@ import androidx.compose.ui.test.captureToImage
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
+import androidx.compose.ui.test.junit4.ComposeTestRule
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -46,6 +47,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.MutableStateFlow
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -61,6 +63,17 @@ import java.io.IOException
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
+
+/** What the code on screen says. Needs native graphics. */
+internal fun ComposeTestRule.readInvite(): LinkInvite {
+    runUntil { onAllNodesWithContentDescription("QR code").fetchSemanticsNodes().isNotEmpty() }
+    val image = onNodeWithContentDescription("QR code").captureToImage().asAndroidBitmap()
+    val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
+    // Looking for the code in a picture, zxing misses a few in a thousand
+    val hints = mapOf(DecodeHintType.PURE_BARCODE to true)
+    val source = RGBLuminanceSource(image.width, image.height, pixels)
+    return LinkInvite.decode(QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text)!!
+}
 
 /** With a real server on 127.0.0.1, and the phone's real side of the link. */
 @RunWith(RobolectricTestRunner::class)
@@ -103,8 +116,8 @@ class PairScreenTest {
         server.stop()
     }
 
-    private fun show() = compose.setContent {
-        TvTheme { PairScreen({ calls += "remote" }, { calls += "linked" }, server, phones) }
+    private fun show(forSetup: Boolean = false) = compose.setContent {
+        TvTheme { PairScreen({ calls += "remote" }, { calls += "linked" }, server, phones, forSetup) }
     }
 
     private fun pass(time: Duration) {
@@ -122,16 +135,7 @@ class PairScreenTest {
         condition()
     }
 
-    /** What the code on screen says. */
-    private fun read(): LinkInvite {
-        compose.runUntil(::hasCode)
-        val image = compose.onNodeWithContentDescription("QR code").captureToImage().asAndroidBitmap()
-        val pixels = IntArray(image.width * image.height).also { image.getPixels(it, 0, image.width, 0, 0, image.width, image.height) }
-        // Looking for the code in a picture, zxing misses a few in a thousand
-        val hints = mapOf(DecodeHintType.PURE_BARCODE to true)
-        val source = RGBLuminanceSource(image.width, image.height, pixels)
-        return LinkInvite.decode(QRCodeReader().decode(BinaryBitmap(HybridBinarizer(source)), hints).text)!!
-    }
+    private fun read() = compose.readInvite()
 
     private fun pair(invite: LinkInvite): Deferred<Result<LinkedTv>> = scope.async { link.pair(invite) }
 
@@ -148,6 +152,25 @@ class PairScreenTest {
         assertFocused("Use remote instead")
         compose.press(Key.DirectionCenter)
         assertEquals(listOf("remote"), calls)
+    }
+
+    // Only then does the phone ask at once what to send
+    @Test
+    fun a_code_for_the_setup_says_so() {
+        server.start("127.0.0.1")
+        show(forSetup = true)
+        assertTrue(read().forSetup)
+        listOf("Extensions and repos", "Favorites, lists and notes", "Watch history and positions", "Your sync account")
+            .forEach { compose.onNodeWithText(it).assertIsDisplayed() }
+        assertFocused("Use remote instead")
+    }
+
+    @Test
+    fun any_other_code_only_links() {
+        server.start("127.0.0.1")
+        show()
+        assertFalse(read().forSetup)
+        assertTrue(!has("Your sync account"))
     }
 
     @Test

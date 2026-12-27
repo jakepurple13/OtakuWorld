@@ -8,8 +8,10 @@ data class LinkInvite(
     val tvName: String,
     val code: String,
     val secret: String,
+    /** The TV waits to be set up, so the phone asks at once what to send. */
+    val forSetup: Boolean = false,
 ) {
-    fun encode(): String = START + listOf(
+    fun encode(): String = START + listOfNotNull(
         "v" to LINK_VERSION.toString(),
         "a" to address,
         "p" to port.toString(),
@@ -17,6 +19,8 @@ data class LinkInvite(
         "n" to tvName,
         "c" to code,
         "s" to secret,
+        // Older phones ignore it
+        ("f" to "setup").takeIf { forSetup },
     ).joinToString("&") { (key, value) -> "$key=${percentEncode(value)}" }
 
     override fun toString() = "LinkInvite(address=$address, port=$port, deviceId=$deviceId, tvName=$tvName)"
@@ -40,6 +44,7 @@ data class LinkInvite(
                 tvName = part("n") ?: return null,
                 code = part("c") ?: return null,
                 secret = part("s") ?: return null,
+                forSetup = part("f") == "setup",
             )
         }
     }

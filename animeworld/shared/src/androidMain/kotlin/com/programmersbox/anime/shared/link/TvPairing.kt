@@ -8,6 +8,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 /** What became of the code that was scanned last. */
@@ -17,7 +18,8 @@ sealed interface PairingState {
     /** Waits for [TvPairing.start]. */
     class Scanned(val tvName: String) : PairingState
     class Linking(val tvName: String) : PairingState
-    class Linked(val tv: LinkedTv) : PairingState
+    /** @param wantsSetup the TV waits to be set up, and the user wasn't asked yet */
+    class Linked(val tv: LinkedTv, val wantsSetup: Boolean = false) : PairingState
 
     /** The [message] is for the user. */
     class Failed(val message: String) : PairingState
@@ -51,9 +53,12 @@ class TvPairing(private val scope: CoroutineScope, private val pair: suspend (Li
         val invite = invite?.takeIf { _state.value is PairingState.Scanned } ?: return
         _state.value = PairingState.Linking(invite.tvName)
         job = scope.launch {
-            _state.value = pair(invite).fold({ PairingState.Linked(it) }, { PairingState.Failed(it.message.orEmpty()) })
+            _state.value = pair(invite).fold({ PairingState.Linked(it, invite.forSetup) }, { PairingState.Failed(it.message.orEmpty()) })
         }
     }
+
+    /** The user is asked now what to send, so that it doesn't happen again. */
+    fun setupOpened() = _state.update { if (it is PairingState.Linked) PairingState.Linked(it.tv) else it }
 
     /** Forgets the code, and stops linking if that isn't done. */
     fun cancel() {

@@ -68,6 +68,30 @@ private const val MAX_PACKAGE_NAME = 255
 private const val MAX_NAME = 100
 private const val MAX_SIGN_INS = 5
 
+/**
+ * How the step for extensions and repos ends, or would end if it did now.
+ *
+ * @param isAllSkipped only matters without [rows]
+ */
+internal fun SetupStep.endWith(rows: List<ExtensionInstall>, failedRepos: Int, repos: Int, isAllSkipped: Boolean): SetupStep {
+    val failed = rows.count { it.status == InstallStatus.Failed || it.status == InstallStatus.Missing }
+    val skipped = rows.count { it.status == InstallStatus.Skipped }
+    val hasNone = rows.isEmpty() && isAllSkipped
+    return copy(
+        status = when {
+            failedRepos > 0 || failed > 0 -> SetupStatus.Failed
+            skipped > 0 || hasNone -> SetupStatus.Waiting
+            else -> SetupStatus.Done
+        },
+        detail = listOfNotNull(
+            "Couldn't add $failedRepos of $repos repos".takeIf { failedRepos > 0 },
+            "Couldn't install $failed of ${rows.size} extensions".takeIf { failed > 0 },
+            "Skipped $skipped of ${rows.size} extensions".takeIf { skipped > 0 },
+            SKIPPED.takeIf { hasNone },
+        ).joinToString(". ").ifEmpty { null },
+    )
+}
+
 /** How far the last setup is, or how it ended. */
 class SetupState(
     val phoneId: String,
@@ -76,16 +100,21 @@ class SetupState(
     val steps: List<SetupStep>,
     /** What the phone has installed. */
     val extensions: List<LinkExtension>,
+    /** How many links it sent. */
+    val repos: Int = 0,
     /** The links that couldn't be added. */
     val failedRepos: List<String> = emptyList(),
     /** Nothing more happens by itself. */
     val isOver: Boolean = false,
+    /** Why nothing of it could be restored. */
+    val problem: String? = null,
 ) {
     internal fun with(
         steps: List<SetupStep> = this.steps,
         failedRepos: List<String> = this.failedRepos,
         isOver: Boolean = this.isOver,
-    ) = SetupState(phoneId, id, steps, extensions, failedRepos, isOver)
+        problem: String? = this.problem,
+    ) = SetupState(phoneId, id, steps, extensions, repos, failedRepos, isOver, problem)
 }
 
 /**
@@ -150,6 +179,11 @@ class SetupReceiver(
     /** Data is still on its way. */
     val fromPhone: StateFlow<Boolean> = _fromPhone.asStateFlow()
 
+    private val _isReadingAccount = MutableStateFlow(false)
+
+    /** It reads what is new in the sync account that this TV had before. Up to five minutes, and Android's prompts wait for it. */
+    val isReadingAccount: StateFlow<Boolean> = _isReadingAccount.asStateFlow()
+
     init {
         // The app may have been killed in the middle of a setup
         scope.launch { folder.deleteRecursively() }
@@ -207,7 +241,7 @@ class SetupReceiver(
         extensions.forget()
         isSyncSkipped = false
         val offer = sent.copy(extensions = sent.extensions.usable(), sync = null)
-        _state.value = SetupState(phoneId, offer.id, stepsOf(offer, sent.sync), offer.extensions)
+        _state.value = SetupState(phoneId, offer.id, stepsOf(offer, sent.sync), offer.extensions, offer.repos.size)
         when {
             offer.backupBytes !in 0..MAX_BACKUP_BYTES -> return fail(TOO_MUCH)
             // It is there twice while it is checked
@@ -289,11 +323,11 @@ class SetupReceiver(
 
     private suspend fun fail(reason: String) {
         drop()
-        end { steps -> steps.take(1).map { it.copy(status = SetupStatus.Failed, detail = reason) } + steps.drop(1) }
+        end(reason) { steps -> steps.take(1).map { it.copy(status = SetupStatus.Failed, detail = reason) } + steps.drop(1) }
     }
 
-    private suspend fun end(steps: (List<SetupStep>) -> List<SetupStep>) {
-        _state.update { it?.with(steps = steps(it.steps), isOver = true) }
+    private suspend fun end(problem: String? = null, steps: (List<SetupStep>) -> List<SetupStep>) {
+        _state.update { it?.with(steps = steps(it.steps), isOver = true, problem = problem) }
         // Here too, because the next setup can replace the state before it is told
         tell()
     }
@@ -321,7 +355,7 @@ class SetupReceiver(
             val isAsked = CompletableDeferred<Unit>()
             launch {
                 try {
-                    if (sync != null) step(SetupKind.Sync) { signInStep(it, sync, isAsked) } else catchUp()
+                    if (sync != null) step(SetupKind.Sync) { signInStep(it, sync, isAsked) } else readAccount()
                 } finally {
                     isAsked.complete(Unit)
                 }
@@ -330,11 +364,20 @@ class SetupReceiver(
         }
     }
 
+    private suspend fun readAccount() {
+        _isReadingAccount.value = true
+        try {
+            catchUp()
+        } finally {
+            _isReadingAccount.value = false
+        }
+    }
+
     /** @param isAsked complete when it waits for the user */
     private suspend fun signInStep(step: SetupStep, sent: LinkSync, isAsked: CompletableDeferred<Unit>): SetupStep {
         var sync = sent
         if (isSyncSkipped) {
-            catchUp()
+            readAccount()
             return step.copy(detail = SKIPPED)
         }
         for (attempt in 1..MAX_SIGN_INS) {
@@ -367,23 +410,7 @@ class SetupReceiver(
         if (offer.extensions.isNotEmpty()) extensions.setUp(offer.extensions, beforePrompts = { isSignedIn.await() })
         following.cancelAndJoin()
 
-        val rows = extensions.rows.value
-        val failed = rows.count { it.status == InstallStatus.Failed || it.status == InstallStatus.Missing }
-        val skipped = rows.count { it.status == InstallStatus.Skipped }
-        val isAllSkipped = rows.isEmpty() && extensions.isSkipped.value
-        step.copy(
-            status = when {
-                failedRepos.isNotEmpty() || failed > 0 -> SetupStatus.Failed
-                skipped > 0 || isAllSkipped -> SetupStatus.Waiting
-                else -> SetupStatus.Done
-            },
-            detail = listOfNotNull(
-                "Couldn't add ${failedRepos.size} of ${offer.repos.size} repos".takeIf { failedRepos.isNotEmpty() },
-                "Couldn't install $failed of ${rows.size} extensions".takeIf { failed > 0 },
-                "Skipped $skipped of ${rows.size} extensions".takeIf { skipped > 0 },
-                SKIPPED.takeIf { isAllSkipped },
-            ).joinToString(". ").ifEmpty { null },
-        )
+        step.endWith(extensions.rows.value, failedRepos.size, offer.repos.size, isAllSkipped = extensions.isSkipped.value)
     }
 
     /** Null if the user doesn't want the extensions. */

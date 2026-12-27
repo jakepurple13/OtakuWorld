@@ -52,6 +52,7 @@ import io.ktor.client.engine.HttpClientEngine
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -119,6 +120,7 @@ class TvKoinTest {
                 HttpClientEngine::class,
                 LlmRuntime::class,
                 OkHttpClient::class,
+                StateFlow::class,
                 WorkManager::class,
                 WorkerIcon::class,
                 Boolean::class,

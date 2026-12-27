@@ -196,15 +196,19 @@ class LinkServer(
         stopped.scope.cancel()
     }
 
-    /** A new code, for five minutes and one phone. The one before stops working. Null while stopped. */
-    fun invite(): LinkInvite? {
+    /**
+     * A new code, for five minutes and one phone. The one before stops working. Null while stopped.
+     *
+     * @param forSetup the phone asks at once what to send
+     */
+    fun invite(forSetup: Boolean = false): LinkInvite? {
         val new = Invite(
             code = SecureRandom().nextInt(1_000_000).toString().padStart(6, '0'),
             secret = newLinkSecret(),
             until = clock.now() + CODE_LIFETIME,
         )
         val now = synchronized(lock) { run?.also { invite = new } } ?: return null
-        return LinkInvite(now.address, now.port, now.tvId, tvName, new.code, new.secret)
+        return LinkInvite(now.address, now.port, now.tvId, tvName, new.code, new.secret, forSetup)
     }
 
     /** Doesn't wait for the phones. Without [phoneId], it goes to all of them. */

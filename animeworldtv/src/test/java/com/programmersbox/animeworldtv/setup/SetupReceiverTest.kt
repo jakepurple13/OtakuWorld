@@ -354,6 +354,7 @@ class SetupReceiverTest {
     /** The favorites that came while nothing was sent. */
     private var restoredUnsent = 0
     private var caughtUp = 0
+    private var whileCatchingUp: suspend () -> Unit = {}
 
     /** What signing in answers. */
     private var signIn: suspend (LinkSync) -> String? = { null }
@@ -379,7 +380,10 @@ class SetupReceiverTest {
             it()
             restoredUnsent = tv.items.getAllFavoritesSync().size - before
         },
-        catchUp = { caughtUp++ },
+        catchUp = {
+            whileCatchingUp()
+            caughtUp++
+        },
         folder = folder,
         freeBytes = { freeBytes },
         patience = patience,
@@ -814,6 +818,23 @@ class SetupReceiverTest {
         assertEquals(SetupStatus.Done, other.over().single().status)
     }
 
+    // It can take minutes, and Android's prompts wait for it
+    @Test
+    fun says_that_it_reads_the_account() = test {
+        offered = listOf("a")
+        val answered = CompletableDeferred<Unit>()
+        whileCatchingUp = { answered.await() }
+        val receiver = receiver()
+        assertFalse(receiver.isReadingAccount.value)
+        val connected = Phone().connect()
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf(extension("a"))))
+        receiver.isReadingAccount.first { it }
+        assertFalse(receiver.state.value!!.isOver)
+        answered.complete(Unit)
+        assertEquals(listOf(SetupStatus.Done), connected.over().map { it.status })
+        assertFalse(receiver.isReadingAccount.value)
+    }
+
     @Test
     fun the_user_skips_a_step() = test {
         offered = listOf("a")
@@ -943,6 +964,7 @@ class SetupReceiverTest {
 
         val state = receiver.state.first { it?.isOver == true }!!
         assertEquals(SetupStep(SetupKind.Backup, SetupStatus.Failed, LEFT), state.steps.first())
+        assertEquals(LEFT, state.problem)
         assertFalse(receiver.fromPhone.value)
         assertEquals(emptyList<String>(), folder.list().orEmpty().toList())
         assertEquals(emptyList<DbModel>(), tv.items.getAllFavoritesSync())

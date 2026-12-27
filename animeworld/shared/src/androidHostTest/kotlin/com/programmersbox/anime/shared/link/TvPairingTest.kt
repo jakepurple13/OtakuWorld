@@ -56,6 +56,22 @@ class TvPairingTest {
     }
 
     @Test
+    fun a_code_can_ask_for_the_setup_once() {
+        pairing.offer(livingRoom.copy(forSetup = true).encode())
+        pairing.start()
+        pairing.setupOpened()
+        assertIs<PairingState.Linking>(pairing.state.value)
+        answer.complete(Result.success(tv))
+        assertTrue(assertIs<PairingState.Linked>(pairing.state.value).wantsSetup)
+        pairing.setupOpened()
+        assertFalse(assertIs<PairingState.Linked>(pairing.state.value).wantsSetup)
+
+        pairing.offer(bedroom.encode())
+        pairing.start()
+        assertFalse(assertIs<PairingState.Linked>(pairing.state.value).wantsSetup)
+    }
+
+    @Test
     fun the_same_code_does_nothing_while_it_is_in_use() {
         repeat(2) {
             pairing.offer(livingRoom.encode())

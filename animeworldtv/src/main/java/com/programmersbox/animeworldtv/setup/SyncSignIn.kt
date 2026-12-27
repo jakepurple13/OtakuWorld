@@ -22,8 +22,11 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.retryWhen
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import java.io.IOException
@@ -50,13 +53,43 @@ private val SYNC_TIME = 5.minutes
 
 /**
  * [NoKeyStore] if the real one can't be made, because the key store of this TV can't be read. Nearly everything in the app
- * needs one, and must work without the sync too.
+ * needs one, and must work without the sync too. So one that can't read what it saved has no credentials.
  */
 internal fun credentialManager(create: () -> CredentialManager): CredentialManager = try {
-    create()
+    ReadableCredentials(create())
 } catch (e: Exception) {
     Log.e(TAG, "No key store: ${e::class.simpleName}")
     NoKeyStore
+}
+
+/** The app's sync reads [saved] where nobody would catch what it throws, which would end the app at each start. */
+private class ReadableCredentials(private val saved: CredentialManager) : CredentialManager by saved {
+    /** Reading ends when it fails, and saving can make it good again. */
+    private val saves = MutableStateFlow(0)
+
+    override fun hasCredentials() = saved.hasCredentials().retryWhen { e, _ ->
+        logUnreadable(e)
+        val before = saves.value
+        emit(false)
+        saves.first { it != before }
+        true
+    }
+
+    override suspend fun getCredentials() = try {
+        saved.getCredentials()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        logUnreadable(e)
+        null
+    }
+
+    override suspend fun saveCredentials(credentials: SupabaseCredentials) {
+        saved.saveCredentials(credentials)
+        saves.update { it + 1 }
+    }
+
+    private fun logUnreadable(e: Throwable) = Log.e(TAG, "The saved credentials can't be read: ${e::class.simpleName}")
 }
 
 /** Nobody is signed in, and nobody can be. */

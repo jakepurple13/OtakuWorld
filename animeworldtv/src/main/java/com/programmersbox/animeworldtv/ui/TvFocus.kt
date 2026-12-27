@@ -144,6 +144,12 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     /** Focuses the item, as a move by the user. */
     internal fun moveTo(key: String): Boolean = placed[key]?.requestFocus() == true
 
+    /** Focuses the item as soon as the page may have focus. For what needs the user, which can also come before the page. */
+    internal fun goTo(key: String) {
+        wanted = key
+        pending = true
+    }
+
     /** False while only removed items are still laid out. */
     private fun canFocusAny(): Boolean {
         val keys = keys.orEmpty()

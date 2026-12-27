@@ -67,6 +67,9 @@ fun installPlan(wanted: List<LinkExtension>, catalogs: Collection<CatalogUi>, in
     return InstallPlan(here, automatic, confirm, missing = others.filter { it.packageName !in offered })
 }
 
+/** Why nothing is known about an extension although all repos have answered. */
+internal const val NOT_IN_ANY_REPO = "In none of the TV's repos"
+
 /** [Confirm]: the user has to answer Android. */
 enum class InstallStatus { Waiting, Installing, Confirm, Installed, Skipped, Failed, Missing }
 
@@ -170,7 +173,7 @@ class ExtensionSetup(
         val silent = catalogs.filterValues { it !is CatalogUi.Loaded }.keys
         plan.installed.forEach { show(it.packageName, InstallStatus.Installed) }
         plan.missing.forEach {
-            show(it.packageName, InstallStatus.Missing, if (silent.isEmpty()) "In none of the TV's repos" else "Couldn't load ${silent.joinToString()}")
+            show(it.packageName, InstallStatus.Missing, if (silent.isEmpty()) NOT_IN_ANY_REPO else "Couldn't load ${silent.joinToString()}")
         }
         return plan
     }
@@ -205,6 +208,8 @@ class ExtensionSetup(
                     if (remotes == null) plan()
                     remotes?.get(packageName)
                 } ?: return@launch
+                // Meanwhile, on the Extensions page for example
+                if (packageName in installer.installed()) return@launch show(packageName, InstallStatus.Installed)
                 if (remote.isApk) confirm(remote) else install(remote)
             } finally {
                 skipOpen(packageName)

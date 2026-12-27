@@ -93,6 +93,14 @@ fun LinkTvScreen(
         onDispose { if (activity?.isChangingConfigurations != true) pairing.cancel() }
     }
 
+    LaunchedEffect(pairingState) {
+        val linked = pairingState as? PairingState.Linked
+        if (linked?.wantsSetup == true) {
+            settingUp = linked.tv.deviceId
+            pairing.setupOpened()
+        }
+    }
+
     var wasKeptOut by remember { mutableStateOf(!access.isAllowed) }
     LaunchedEffect(access.isAllowed) {
         if (access.isAllowed && wasKeptOut) link.searchAgain()

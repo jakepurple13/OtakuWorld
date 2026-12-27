@@ -128,6 +128,34 @@ class ExtensionsScreenTest {
     }
 
     @Test
+    fun the_first_run_goes_on_from_here() {
+        set(emptyList(), aniyomi(1))
+        compose.setContent { TvTheme { ExtensionsContent(rows, actions, onNext = { calls += "next" }) } }
+        compose.onNodeWithText("Add your first sources").assertExists()
+        compose.onNodeWithText("AnimeWorld plays from extensions that you install.").assertExists()
+        control("Linked phones").assertDoesNotExist()
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocused("Next")
+        ok()
+        assertEquals(listOf("next"), calls)
+    }
+
+    @Test
+    fun an_open_setup_can_be_continued() {
+        var isOpen by mutableStateOf(true)
+        set(emptyList(), aniyomi(1))
+        compose.setContent { TvTheme { ExtensionsContent(rows, actions, onContinueSetup = { calls += "setup" }.takeIf { isOpen }) } }
+        assertFocused("Item 0")
+        compose.press(Key.DirectionUp, times = 2)
+        assertFocused("Continue setup")
+        ok()
+        assertEquals(listOf("setup"), calls)
+        isOpen = false
+        compose.waitForIdle()
+        assertFocused("Linked phones")
+    }
+
+    @Test
     fun focus_waits_on_the_repo_link_until_a_catalog_has_loaded() {
         show(catalogs = arrayOf("Aniyomi" to CatalogUi.Loading))
         assertFocused("Add a repo link")

@@ -21,6 +21,7 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
@@ -43,6 +44,7 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.player.LoadingHost
 import com.programmersbox.animeworldtv.player.rememberLoadingHostState
+import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -124,6 +126,7 @@ private fun Navigation3Actions.openOnce(open: () -> Unit) {
 fun TvRoot() {
     val actions = koinInject<Navigation3Actions>()
     val episodeLoader = koinInject<GenericAnimeTv>().episodeLoader
+    val isReady by koinInject<SetupPages>().isReady.collectAsState()
     val window = LocalWindowInfo.current.containerDpSize
     KmpLocalCompositionSetup(actions) {
         CompositionLocalProvider(
@@ -134,6 +137,10 @@ fun TvRoot() {
         ) {
             val entryProvider = koinEntryProvider<NavKey>()
             TvTheme {
+                if (!isReady) {
+                    Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
+                    return@TvTheme
+                }
                 TvShell(actions, episodeLoader) { key ->
                     // Shared code can open pages that only the other apps have
                     try {
@@ -211,7 +218,8 @@ internal fun TvShell(actions: Navigation3Actions, episodeLoader: EpisodeLoader, 
         }
         SideMenu(
             state = menu,
-            current = backStack.asReversed().firstNotNullOf { key -> TvDestination.entries.find { it.key == key } },
+            // Hidden in the first run, which has no page of the menu
+            current = backStack.asReversed().firstNotNullOfOrNull { key -> TvDestination.entries.find { it.key == key } } ?: Home,
             visible = FULL_SCREEN !in remember(page, entryProvider) { entryProvider(page).metadata },
             onChoose = ::choose,
         )

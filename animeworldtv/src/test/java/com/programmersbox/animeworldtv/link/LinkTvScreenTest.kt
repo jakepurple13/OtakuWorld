@@ -56,6 +56,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.shadows.ShadowDialog
 import java.io.File
 
 /** The phone's page. It is tested here because this module has the libraries for it. */
@@ -127,6 +128,40 @@ class LinkTvScreenTest {
         restoration.emulateSavedInstanceStateRestore()
         compose.waitForIdle()
         assertEquals(1, tries)
+    }
+
+    // The TV's first run waits for it
+    @Test
+    fun the_sheet_opens_by_itself_when_the_code_asks_for_it() {
+        val tv = LinkedTv("living-room", "Living room", "token", "secret")
+        runBlocking { tvs.add(tv) }
+        pairing.offer(LinkInvite.decode(invite)!!.copy(forSetup = true).encode())
+        show()
+        waitFor("Linking with Living room…")
+        compose.onNodeWithText("Set up Living room").assertDoesNotExist()
+        answer.complete(Result.success(tv))
+        waitFor("Set up Living room")
+
+        // After a rotation it is still there, but once closed it stays closed
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Set up Living room")
+        // The sheet is a window of its own
+        compose.runOnUiThread { ShadowDialog.getLatestDialog().onBackPressed() }
+        compose.runUntil { compose.onAllNodes(hasText("Set up Living room")).fetchSemanticsNodes().isEmpty() }
+        restoration.emulateSavedInstanceStateRestore()
+        waitFor("Scan the code on your TV")
+        compose.onNodeWithText("Set up Living room").assertDoesNotExist()
+    }
+
+    @Test
+    fun any_other_code_only_links() {
+        val tv = LinkedTv("living-room", "Living room", "token", "secret")
+        runBlocking { tvs.add(tv) }
+        pairing.offer(invite)
+        show()
+        answer.complete(Result.success(tv))
+        waitFor("Linked with Living room")
+        compose.onNodeWithText("Set up Living room").assertDoesNotExist()
     }
 
     // The process and the back stack live on when the app is swiped away, but not what the page saved

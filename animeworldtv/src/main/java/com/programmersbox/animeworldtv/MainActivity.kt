@@ -7,6 +7,7 @@ import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.PhonePlayback
+import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.shell.TvRoot
 import com.programmersbox.datastore.DataStoreHandling
@@ -44,6 +45,7 @@ class MainActivity : FragmentActivity() {
         // First, because they have to listen before a phone can connect
         get<PhonePlayback>().follow(lifecycle)
         get<SetupReceiver>()
+        get<SetupPages>()
         get<LinkHost>().follow(lifecycle)
 
         // Its first use reads the key store

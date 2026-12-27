@@ -53,10 +53,12 @@ import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.NoCredentialSignIn
 import com.programmersbox.animeworldtv.setup.PullFirstEngine
+import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
 import com.programmersbox.animeworldtv.setup.SyncSignIn
 import com.programmersbox.animeworldtv.setup.ViewModelInstaller
+import com.programmersbox.animeworldtv.setup.awaitNoVideo
 import com.programmersbox.animeworldtv.setup.credentialManager
 import com.programmersbox.animeworldtv.setup.installQueue
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
@@ -164,7 +166,11 @@ val tvAppModule = module {
             reload = { withContext(Dispatchers.IO) { get<SourceLoader>().blockingLoad() } },
             isPackage = { runCatching { packages.getPackageInfo(it, 0) }.isSuccess },
             canInstall = packages::canRequestPackageInstalls,
-            isInFront = { ProcessLifecycleOwner.get().lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) } },
+            isInFront = {
+                // Android's page would cover the video, and it comes without a warning
+                get<Navigation3Actions>().awaitNoVideo()
+                ProcessLifecycleOwner.get().lifecycle.currentStateFlow.first { it.isAtLeast(Lifecycle.State.STARTED) }
+            },
         )
     }
     single { ExtensionSetup(get()) }
@@ -172,6 +178,7 @@ val tvAppModule = module {
         val sync = get<SyncSignIn>()
         SetupReceiver(get(), get(), get(), sync::signIn, sync::withoutSending, sync::catchUp, File(get<Context>().cacheDir, "setup"))
     }
+    single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get()) }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }

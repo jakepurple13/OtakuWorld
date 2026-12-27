@@ -25,6 +25,15 @@ class LinkInviteTest {
     }
 
     @Test
+    fun a_code_can_ask_for_the_setup() {
+        val forSetup = invite.copy(forSetup = true)
+        assertEquals(forSetup, LinkInvite.decode(forSetup.encode()))
+        // Those of older TVs say nothing about it, and older phones ignore it
+        assertFalse(LinkInvite.decode(invite.encode())!!.forSetup)
+        assertTrue(forSetup.encode().startsWith(invite.encode()))
+    }
+
+    @Test
     fun other_text_is_not_an_invite() {
         listOf(
             "", "hello", "https://example.com/link?v=1", "animeworld-tv://link", "animeworld-tv://link?",

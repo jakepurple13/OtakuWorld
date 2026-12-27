@@ -15,6 +15,11 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Extension
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Sync
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -33,6 +38,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation3.runtime.NavKey
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.link.rememberLocalNetworkAccess
@@ -90,6 +96,7 @@ private sealed interface PairStep {
 /**
  * @param onUseRemote for a user who has no phone at hand
  * @param onLinked runs once, a moment after a phone was linked
+ * @param forSetup the phone asks at once what to send, instead of only linking
  */
 @Composable
 fun PairScreen(
@@ -97,6 +104,7 @@ fun PairScreen(
     onLinked: () -> Unit,
     server: LinkServer = koinInject(),
     phones: LinkedPhones = koinInject(),
+    forSetup: Boolean = false,
 ) {
     val context = LocalContext.current
     val lifecycle = LocalLifecycleOwner.current.lifecycle
@@ -107,7 +115,7 @@ fun PairScreen(
     LaunchedEffect(server, phones, lifecycle, access.isAllowed) {
         // Each start of the app starts the server anew, which forgets the code
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            if (access.isAllowed && step !is PairStep.Linked) server.linkPhone(phones) {
+            if (access.isAllowed && step !is PairStep.Linked) server.linkPhone(phones, forSetup) {
                 // Coming back without a network, there is nothing new to say until there is one
                 if (it !is PairStep.Starting || step !is PairStep.NoNetwork) step = it
             }
@@ -156,6 +164,7 @@ fun PairScreen(
             if (text != null) {
                 Text(text, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
+            if (forSetup && access.isAllowed && (shown is PairStep.Starting || shown is PairStep.Code)) WhatIsSent()
             access.hint?.let { Text(it, style = MaterialTheme.typography.bodyLarge) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.padding(top = 12.dp)) {
                 val keys = pairKeys(access.isAllowed, shown)
@@ -181,6 +190,19 @@ fun PairScreen(
     }
 }
 
+@Composable
+private fun WhatIsSent() = listOf(
+    Icons.Default.Extension to "Extensions and repos",
+    Icons.Default.Favorite to "Favorites, lists and notes",
+    Icons.Default.History to "Watch history and positions",
+    Icons.Default.Sync to "Your sync account",
+).forEach { (icon, text) ->
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+        Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        Text(text, style = MaterialTheme.typography.bodyLarge)
+    }
+}
+
 private fun pairKeys(isAllowed: Boolean, step: PairStep) = when {
     !isAllowed -> listOf(ALLOW, REMOTE)
     step is PairStep.NoNetwork -> listOf(NETWORK, REMOTE)
@@ -189,7 +211,7 @@ private fun pairKeys(isAllowed: Boolean, step: PairStep) = when {
 }
 
 /** Shows a code for as long as phones can connect, and a new one whenever the last can't be used anymore. Ends with [PairStep.Linked]. */
-private suspend fun LinkServer.linkPhone(phones: LinkedPhones, show: (PairStep) -> Unit) = coroutineScope {
+private suspend fun LinkServer.linkPhone(phones: LinkedPhones, forSetup: Boolean, show: (PairStep) -> Unit) = coroutineScope {
     // Of the codes that were shown. A phone keeps the secret of the one that linked it.
     val secrets = mutableSetOf<String>()
     var codes: Job? = null
@@ -204,7 +226,7 @@ private suspend fun LinkServer.linkPhone(phones: LinkedPhones, show: (PairStep) 
                         show(PairStep.NoNetwork)
                     }
                     while (port != null) {
-                        val invite = invite()
+                        val invite = invite(forSetup)
                         if (invite == null) {
                             // It has stopped just now, and then the port changes too
                             show(PairStep.Starting)
