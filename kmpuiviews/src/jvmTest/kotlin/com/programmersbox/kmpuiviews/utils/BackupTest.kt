@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.utils
 
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.encrypted.EncryptedDataStoreFactory
 import com.programmersbox.datastore.encrypted.EncryptedDataStoreHandling
@@ -10,6 +11,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.ModelChoiceMigration
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.testing.FakeExceptionDao
 import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
+import com.programmersbox.kmpuiviews.utils.backupproccesor.EncryptedBackupSettingsProcessor
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.sharedtools.ProcessorResult
 import io.github.vinceglb.filekit.PlatformFile
@@ -19,12 +21,14 @@ import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
+import okio.Buffer
 import okio.BufferedSink
 import okio.BufferedSource
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 
 class BackupTest {
@@ -90,6 +94,26 @@ class BackupTest {
 
         assertEquals("Automatic", dataStore.dailyOverviewEngine.get())
         assertNull(encrypted.dataStore.data.first()[apiKey])
+    }
+
+    @Test
+    fun `encrypted settings of this device stay out of backups`() = runBlocking {
+        val phones = stringPreferencesKey(DataStoreHandling.TV_LINKED_PHONES)
+        val other = stringPreferencesKey("other")
+        val processor = EncryptedBackupSettingsProcessor(encrypted)
+        encrypted.dataStore.edit {
+            it[phones] = "this TV's phones"
+            it[other] = "from the backup"
+        }
+
+        val backup = Buffer().also { processor.backup(it) }.readUtf8()
+        assertFalse("phones" in backup.lowercase())
+
+        // Nor does a backup that has them anyway replace them
+        encrypted.dataStore.edit { it.remove(other) }
+        processor.restore(backup.replace("\"other\":", "\"${phones.name}\":\"another TV's\",\"other\":"), Buffer())
+        assertEquals("this TV's phones", encrypted.dataStore.data.first()[phones])
+        assertEquals("from the backup", encrypted.dataStore.data.first()[other])
     }
 
     private fun migration(dataStore: DataStoreHandling) = AiSettingsMigration(

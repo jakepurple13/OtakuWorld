@@ -53,12 +53,16 @@ dependencies {
     implementation(androidLibs.exoplayeruicompose)
 
     implementation(commonLibs.ktorAndroid)
+    // The server for linked phones
+    implementation(commonLibs.ktorNetwork)
+    implementation(commonLibs.ktorWebsockets)
 
     implementation(projects.animeworld.shared)
 
     testImplementation(TestDeps.junit)
     testImplementation(androidLibs.robolectric)
     testImplementation(androidLibs.workTesting)
+    testImplementation(commonLibs.ktorCio)
     testImplementation(composeBom)
     testImplementation(androidLibs.uiTestJunit4)
     debugImplementation(androidLibs.uiTestManifest)

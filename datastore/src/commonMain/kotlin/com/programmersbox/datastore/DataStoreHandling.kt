@@ -209,7 +209,18 @@ class DataStoreHandling {
         private const val AI_OWN_MODEL_FILE = "aiOwnModelFile"
         private const val AI_GEMMA_FILES_DELETED = "aiGemmaFilesDeleted"
 
-        /** Settings about the model files and drives of this device. They mean nothing on another one, so backups skip them. */
-        val deviceOnlyKeys = setOf(AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED, TV_DOWNLOAD_DRIVE)
+        /** AnimeWorld TV: the phones that may control it, with their secrets. Only in the encrypted settings. */
+        const val TV_LINKED_PHONES = "tvLinkedPhones"
+
+        /** AnimeWorld TV: how linked phones recognize it. Only in the encrypted settings. */
+        const val TV_LINK_ID = "tvLinkId"
+
+        /**
+         * Settings about this device: its model files, its drives, the phones linked to it. They mean nothing on another
+         * one, so backups skip them.
+         */
+        val deviceOnlyKeys = setOf(
+            AI_MODEL, AI_OWN_MODEL_FILE, AI_GEMMA_FILES_DELETED, TV_DOWNLOAD_DRIVE, TV_LINKED_PHONES, TV_LINK_ID,
+        )
     }
 }

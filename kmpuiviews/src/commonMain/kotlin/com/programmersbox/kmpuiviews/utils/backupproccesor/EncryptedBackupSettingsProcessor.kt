@@ -9,6 +9,7 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
+import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.encrypted.EncryptedDataStoreHandling
 import com.programmersbox.kmpuiviews.utils.BackupSettings
 import com.programmersbox.sharedcomponents.backup.BackupDataSummary
@@ -32,6 +33,7 @@ class EncryptedBackupSettingsProcessor(
 
     override suspend fun backup(sink: BufferedSink): ProcessorResult {
         val map = encryptedDataStoreHandling.dataStore.data.firstOrNull()?.asMap()!!
+            .filterKeys { it.name !in DataStoreHandling.deviceOnlyKeys }
 
         BackupSettings(
             map
@@ -68,7 +70,7 @@ class EncryptedBackupSettingsProcessor(
         val backupSettings = json.fromJson<BackupSettings>()
         with(backupSettings) {
             encryptedDataStoreHandling.dataStore.edit { p ->
-                stringSettings.forEach {
+                stringSettings.filterKeys { it !in DataStoreHandling.deviceOnlyKeys }.forEach {
                     p[stringPreferencesKey(it.key)] = it.value
                 }
                 intSettings.forEach {

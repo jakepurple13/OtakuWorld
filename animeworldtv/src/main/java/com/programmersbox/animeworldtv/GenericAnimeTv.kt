@@ -32,6 +32,10 @@ import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.ContinuingViewModel
 import com.programmersbox.animeworldtv.library.SavedViewModel
+import com.programmersbox.animeworldtv.link.LinkHost
+import com.programmersbox.animeworldtv.link.LinkServer
+import com.programmersbox.animeworldtv.link.LinkedPhones
+import com.programmersbox.animeworldtv.link.tvName
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.clear
@@ -40,6 +44,7 @@ import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
 import com.programmersbox.cloudstream.cloudstreamModule
 import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.datastore.encrypted.EncryptedDataStoreHandling
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
@@ -107,6 +112,9 @@ val tvAppModule = module {
     singleOf(::DownloadQueueSource)
     single { EpisodeFiles(get<Context>(), get<DownloadQueueSource>()::observe) }
     single { DownloadSidecarRoots { get<EpisodeFiles>().drives().map { it.folder.path } } }
+    single { LinkedPhones { get<EncryptedDataStoreHandling>().dataStore } }
+    single { LinkServer(get(), tvName(get())) }
+    single { LinkHost(get(), get()) }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }

@@ -5,6 +5,7 @@ import android.util.Log
 import androidx.activity.compose.setContent
 import androidx.fragment.app.FragmentActivity
 import androidx.lifecycle.lifecycleScope
+import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.shell.TvRoot
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
@@ -36,6 +37,8 @@ class MainActivity : FragmentActivity() {
 
         // Nothing else asks for it, and creating it starts showing JS extensions as sources
         get<JsExtensionSourceBridge>()
+
+        get<LinkHost>().follow(lifecycle)
 
         if (BuildConfig.SHOW_EXAMPLES) {
             lifecycleScope.launch(Dispatchers.Default) {

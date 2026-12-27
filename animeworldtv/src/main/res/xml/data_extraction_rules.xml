@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android 12 and higher. Replaces the file of the same name in :UIViews. Keep in step with it and with backup_rules.xml. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <!-- AI models: far over the 25 MB limit, which would stop the backup of the whole app -->
+        <exclude domain="file" path="models/" />
+        <!-- The encrypted settings hold the linked phones. Their key never leaves this TV, so a copy couldn't be opened. -->
+        <exclude domain="file" path="datastore/encrypted_datastore_key.json" />
+        <exclude domain="sharedpref" path="keyset_datastore_prefs.xml" />
+    </cloud-backup>
+    <device-transfer>
+        <exclude domain="file" path="models/" />
+        <exclude domain="file" path="datastore/encrypted_datastore_key.json" />
+        <exclude domain="sharedpref" path="keyset_datastore_prefs.xml" />
+    </device-transfer>
+</data-extraction-rules>
