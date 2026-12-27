@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.titles
 
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.PlaylistPlay
 import androidx.compose.material.icons.filled.Add
@@ -40,6 +41,10 @@ internal fun AddToListPanel(card: TitleCard?, onDismiss: () -> Unit) {
     val lists by remember(repository, visible) {
         if (visible) repository.getAllLists().map(::offeredLists) else flowOf(null)
     }.collectAsState(null)
+    val listFit = koinInject<ListFit>()
+    val fitting by remember(listFit, card?.url) {
+        if (card != null) listFit.lists(card) else flowOf(emptySet())
+    }.collectAsState(emptySet())
     var naming by remember { mutableStateOf(false) }
 
     // The title may be on the page only because of a list that gets locked now
@@ -66,7 +71,10 @@ internal fun AddToListPanel(card: TitleCard?, onDismiss: () -> Unit) {
                 TvPanelItem(
                     key = "list:${list.item.uuid}",
                     title = list.item.name,
-                    detail = titles(list.list.size),
+                    detail = titles(list.list.size).let {
+                        // Marked in place, because the rows must not move
+                        if (saved.isEmpty() && list.item.uuid in fitting) "✦ Fits this title, $it" else it
+                    },
                     icon = Icons.AutoMirrored.Filled.PlaylistPlay,
                     checked = saved.isNotEmpty(),
                     closes = false,
@@ -93,7 +101,7 @@ internal fun AddToListPanel(card: TitleCard?, onDismiss: () -> Unit) {
     )
 }
 
-/** Asks for the name of a list. [onName] never gets a blank one. */
+/** Asks for the name of a list. [onName] never gets a blank one. For [extra] see [TvTextPanel]. */
 @Composable
 internal fun ListNamePanel(
     visible: Boolean,
@@ -103,6 +111,7 @@ internal fun ListNamePanel(
     icon: ImageVector,
     onName: suspend (String) -> Unit,
     onDismiss: () -> Unit,
+    extra: (@Composable ColumnScope.(fill: (String) -> Unit) -> Unit)? = null,
 ) = TvTextPanel(
     visible = visible,
     title = title,
@@ -120,6 +129,7 @@ internal fun ListNamePanel(
     onDismiss = onDismiss,
     placeholder = "Name",
     icon = icon,
+    extra = extra,
 )
 
 /** By name, because the database puts the list that changed last first, and rows must not move away from under OK. */

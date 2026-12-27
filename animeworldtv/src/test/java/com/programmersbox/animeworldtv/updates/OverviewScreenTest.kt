@@ -317,12 +317,14 @@ class OverviewScreenTest {
         compose.onNodeWithText("You watched Ember and Harbor.").assertIsDisplayed()
         compose.onNodeWithContentDescription("2 episodes at 8 PM", substring = true).assertIsDisplayed()
 
-        compose.press(Key.DirectionRight, times = 2)
-        assertFocused("Lantern")
+        assertFocused("Keep going with Harbor")
+        val place = library.control("Keep going with Harbor").getBoundsInRoot()
         gate.complete(Unit)
         library.waitFor(hasText("An evening with Ember."))
-        compose.onNodeWithText("You watched Ember and Harbor.").assertDoesNotExist()
-        assertFocused("Lantern")
+        // The button would move without it
+        compose.onNodeWithText("You watched Ember and Harbor.").assertIsDisplayed()
+        assertEquals(place, library.control("Keep going with Harbor").getBoundsInRoot())
+        assertFocused("Keep going with Harbor")
     }
 
     @Test

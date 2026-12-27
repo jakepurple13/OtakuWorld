@@ -13,6 +13,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.LibraryFixture
@@ -24,10 +25,13 @@ import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.update
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotSame
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -445,5 +449,55 @@ class UpdatesScreenTest {
         compose.waitForIdle()
         control("Show 15").assert(isFocused()).assertIsDisplayed()
         compose.onNodeWithText("Today").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_summary_of_the_last_check() {
+        val ai = TestAi(AiFeature.UpdateSummary to "Ember has the most.")
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        library.lastReport.value = report()
+        library.hide("Harbor")
+        showThree()
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        assertTrue("Ember" in ai.prompts.single())
+        assertFalse("Harbor" in ai.prompts.single())
+        // Nothing changes until all of it is there
+        compose.press(Key.DirectionDown)
+        assertFocused("Ember")
+        val place = top("Ember")
+        ai.gate!!.complete(Unit)
+        compose.runUntil { ai.answered.get() == 1 }
+        compose.waitForIdle()
+        assertFocused("Ember")
+        assertEquals(place, top("Ember"))
+        compose.press(Key.DirectionUp)
+        library.waitFor(hasText("Ember has the most."))
+        assertTrue(top("Ember has the most.") < top("Ember"))
+    }
+
+    @Test
+    fun a_summary_that_was_there_before() {
+        library.aiText = TestAi(AiFeature.UpdateSummary to "Ember has the most.")
+        library.lastReport.value = report()
+        showThree()
+        library.waitFor(hasText("Ember has the most."))
+        assertFocused("Check now")
+        compose.press(Key.DirectionDown)
+        assertFocused("Ember")
+        compose.press(Key.DirectionUp)
+        compose.onNodeWithText("Ember has the most.").assertIsDisplayed()
+    }
+
+    @Test
+    fun leaving_the_page_stops_the_summary() {
+        val ai = TestAi()
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        library.lastReport.value = report()
+        showThree()
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        compose.runOnIdle { library.navigation.homeScreenNavigate(TvDestination.Library.key) }
+        compose.runUntil { ai.stopped.get() == 1 }
     }
 }

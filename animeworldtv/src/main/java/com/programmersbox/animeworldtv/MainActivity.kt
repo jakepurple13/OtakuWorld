@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv
 
+import android.content.Intent
 import android.os.Bundle
 import android.util.Log
 import androidx.activity.compose.setContent
@@ -13,12 +14,14 @@ import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.shell.TvRoot
+import com.programmersbox.animeworldtv.shell.goToDailyOverview
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
 import com.programmersbox.jsextensionloader.JSExtensionLoader
 import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SetupRepository
 import com.programmersbox.supabaseintegration.sync.SyncManager
@@ -80,8 +83,23 @@ class MainActivity : FragmentActivity() {
             }
         }
 
+        // The intent of a restored activity was followed before
+        if (savedInstanceState == null) follow(intent)
+
         setContent {
             TvRoot()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        follow(intent)
+    }
+
+    /** From the notification of the daily overview. */
+    private fun follow(intent: Intent) {
+        if (intent.data == genericInfo.deepLinkDailyOverviewUri()) {
+            get<SetupPages>().openOnTop { get<Navigation3Actions>().goToDailyOverview() }
         }
     }
 }

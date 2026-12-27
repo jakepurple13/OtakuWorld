@@ -9,17 +9,20 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.library.LibraryFixture
 import com.programmersbox.animeworldtv.library.TestWork
 import com.programmersbox.animeworldtv.link.readQrCode
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.updatecheck.FailureKind
 import com.programmersbox.kmpuiviews.domain.updatecheck.ItemFailure
 import com.programmersbox.kmpuiviews.domain.updatecheck.SourceFailure
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.presentation.Screen
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -216,5 +219,63 @@ class UpdateErrorsScreenTest {
         show(null)
         library.waitForFocus("Go back")
         compose.onNodeWithText("Nothing was checked yet").assertIsDisplayed()
+    }
+
+    /** One that nothing is known about, beside one with a fixed text. */
+    private val unknown = report(failure("Harbor"), failure("Ember", kind = FailureKind.Http, httpCode = 418))
+
+    private fun openHoshi() {
+        show(unknown)
+        library.waitForFocus("Retry")
+        compose.press(Key.DirectionDown)
+        assertFocused("Hoshi Stream")
+        ok()
+        assertFocused("Harbor")
+    }
+
+    @Test
+    fun a_model_explains_an_unknown_error() {
+        val ai = TestAi(AiFeature.ExplainError to "The site is a teapot.")
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        openHoshi()
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Explain the error")
+        ok()
+        waitForText("Writing…")
+        ai.gate!!.complete(Unit)
+        waitForText("The site is a teapot.")
+        waitForText("Written by AI on this TV")
+        assertEquals(1, ai.prompts.size)
+        assertTrue("Hoshi Stream" in ai.prompts.single())
+        compose.pressBack()
+        assertFocused("Hoshi Stream")
+    }
+
+    @Test
+    fun known_errors_need_no_model() {
+        library.aiText = TestAi()
+        show(fourErrors)
+        library.waitForFocus("Retry")
+        compose.press(Key.DirectionDown)
+        ok()
+        compose.press(Key.DirectionDown, times = 4)
+        assertFocused("Orchard")
+    }
+
+    @Test
+    fun an_incognito_title_is_not_explained() {
+        library.aiText = TestAi()
+        library.hide("Ember")
+        openHoshi()
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Ember")
+    }
+
+    @Test
+    fun an_unknown_error_without_a_model() {
+        openHoshi()
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Ember")
     }
 }

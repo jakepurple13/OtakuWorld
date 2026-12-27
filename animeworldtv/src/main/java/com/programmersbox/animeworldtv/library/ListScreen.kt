@@ -3,12 +3,16 @@ package com.programmersbox.animeworldtv.library
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -18,9 +22,11 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -38,6 +44,8 @@ import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.data.BackupPlace
 import com.programmersbox.animeworldtv.data.icon
 import com.programmersbox.animeworldtv.details.MoodPanel
+import com.programmersbox.animeworldtv.details.sayNoMoods
+import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToMenuPage
 import com.programmersbox.animeworldtv.titles.AddToListPanel
@@ -50,6 +58,7 @@ import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.animeworldtv.titles.toTitleCard
+import com.programmersbox.animeworldtv.ui.AiText
 import com.programmersbox.animeworldtv.ui.FocusFallback
 import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
@@ -61,21 +70,26 @@ import com.programmersbox.animeworldtv.ui.TvCoverGrid
 import com.programmersbox.animeworldtv.ui.TvMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
+import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
+import com.programmersbox.animeworldtv.ui.rememberBegun
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.settings.lists.ListSort
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuListState
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHandoff
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
@@ -174,6 +188,14 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
     val favorites by opener.favorites.collectAsState()
     val pinnedMoods = viewModel.listMoods.collectAsState().value?.pinned.orEmpty()
     val scope = rememberCoroutineScope()
+    val notifier = koinInject<InAppNotifier>()
+    val incognito = koinInject<FavoritesRepository>().stored { incognitoNames() }
+    // The prompts name every title of the list
+    val mayUseAi = remember(list, incognito) { incognito != null && list.list.none { incognito.hides(it.url, it.source) } }
+    val canSuggestNames by viewModel.suggestAvailable.collectAsState()
+    val canSuggestMoods by viewModel.canSuggestMoods.collectAsState()
+    val suggestingMoods by viewModel.suggestingMoods.collectAsState()
+    LaunchedEffect(viewModel, notifier) { viewModel.moodSuggestFailed.collect { notifier.sayNoMoods() } }
     val memory = rememberTvFocusMemory()
 
     val items = (viewModel.items as? OtakuListState.ByTitle)?.items.orEmpty()
@@ -282,6 +304,7 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                 icon = Icons.Default.Edit,
                 onName = editor::rename,
                 onDismiss = closePanel,
+                extra = if (mayUseAi && canSuggestNames) ({ fill -> NameSuggestions(viewModel, fill) }) else null,
             )
             TvPanel(
                 visible = panel == ListPanel.Sort,
@@ -299,6 +322,8 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                 custom = viewModel.customMoods.collectAsState().value,
                 onToggle = { scope.launch { editor.toggleMood(it) } },
                 onDismiss = closePanel,
+                onSuggest = viewModel::suggestMoods.takeIf { mayUseAi && (canSuggestMoods || suggestingMoods) },
+                suggesting = suggestingMoods,
             )
             ExportPanel(
                 visible = panel == ListPanel.Export,
@@ -359,6 +384,32 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
             )
         }
         TitleHost(opener.state, actions)
+    }
+}
+
+/** Names that a model makes from the titles, for as long as this shows. */
+@Composable
+private fun ColumnScope.NameSuggestions(viewModel: OtakuCustomListViewModel, onChoose: (String) -> Unit) {
+    DisposableEffect(viewModel) { onDispose(viewModel::clearDrafts) }
+    var run by remember { mutableIntStateOf(0) }
+    val state = if (run == 0) AiTextState.Idle else rememberBegun(viewModel.nameSuggestions.collectAsState().value, run)
+    val busy = run > 0 && state !is AiTextState.Done && state !is AiTextState.Error
+    Spacer(Modifier.height(10.dp))
+    TvButton(
+        text = if (busy) "Thinking…" else "Suggest names",
+        icon = Icons.Default.AutoAwesome,
+        onClick = {
+            if (!busy) {
+                run++
+                viewModel.suggestNames()
+            }
+        },
+    )
+    if (state is AiTextState.Error) AiText("No names came up this time.", Modifier.padding(top = 12.dp))
+    if (state is AiTextState.Done) {
+        Column(verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.padding(top = 12.dp)) {
+            state.text.lines().forEach { name -> TvRow(name, onClick = { onChoose(name) }, leading = Icons.Default.AutoAwesome) }
+        }
     }
 }
 

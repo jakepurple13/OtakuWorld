@@ -49,6 +49,7 @@ import com.programmersbox.animeworldtv.titles.ResumeState
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitleActions
 import com.programmersbox.animeworldtv.titles.TitleCard
+import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -161,6 +162,7 @@ class HomeScreenTest {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
             single { lists.repository }
+            single { noListFit() }
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {

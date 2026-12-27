@@ -37,6 +37,7 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.AppearanceSection
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.ColorVisionBox
 import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.LocalColorVision
@@ -396,6 +397,7 @@ class AppearanceSectionTest {
             modules(module {
                 single { SharedCoverBitmaps() }
                 single { lists.repository }
+                single { noListFit() }
             })
         }
         var coverColors by mutableStateOf(false)

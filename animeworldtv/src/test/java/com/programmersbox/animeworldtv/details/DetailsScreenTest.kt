@@ -44,6 +44,7 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -54,6 +55,8 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.domain.aitext.AiEngineInfo
+import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
 import com.programmersbox.kmpuiviews.presentation.components.QrCodeInfo
@@ -145,6 +148,18 @@ class DetailsScreenTest {
             calls += "incognito $on"
             ui = ui.copy(incognito = if (on) TitleIncognito.Title else TitleIncognito.No)
         },
+        summarize = {
+            calls += "summarize"
+            ui = ui.copy(summary = AiTextState.Loading)
+        },
+        stopSummary = {
+            calls += "stop summary"
+            ui = ui.copy(summary = AiTextState.Idle)
+        },
+        suggestMoods = {
+            calls += "suggest moods"
+            ui = ui.copy(canSuggestMoods = false, suggestingMoods = true)
+        },
     )
 
     private var colors by mutableStateOf(TvColors)
@@ -152,7 +167,7 @@ class DetailsScreenTest {
 
     private fun start(state: DetailsUi) {
         ui = state
-        val koin = koinApplication { modules(module { single { lists.repository } }) }
+        val koin = koinApplication { modules(module { single { lists.repository }; single { noListFit() } }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
                 val pages = rememberSaveableStateHolder()
@@ -1069,5 +1084,100 @@ class DetailsScreenTest {
         update(ui.copy(info = show(50), watched = watched(1..30)))
         assertFocused("Play episode 31")
         control("25–48").assertIsSelected()
+    }
+
+    private val model = AiEngineInfo("Model", onDevice = true, destination = null)
+
+    private fun openMore() {
+        goToIcon("More")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Read description")
+    }
+
+    @Test
+    fun a_short_summary() {
+        start(DetailsUi(item, show(3), description = "A long story", canSummarize = true))
+        openMore()
+        goDownTo("Short summary")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("summarize"), calls)
+        compose.onNodeWithText("Writing…").assertIsDisplayed()
+        update(ui.copy(summary = AiTextState.Streaming("- A road", model)))
+        compose.onNodeWithText("- A road").assertIsDisplayed()
+        compose.onNodeWithText("Written by AI on this TV").assertIsDisplayed()
+
+        update(ui.copy(summary = AiTextState.Error("no memory")))
+        compose.onNodeWithText("no memory").assertDoesNotExist()
+        compose.press(Key.DirectionDown)
+        assertFocused("Try again")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("summarize", "summarize"), calls)
+        update(ui.copy(summary = AiTextState.Done("- A road\n- A lantern", model)))
+        compose.onNodeWithText("- A road\n- A lantern").assertIsDisplayed()
+
+        compose.pressBack()
+        assertMoreFocused()
+        assertEquals("stop summary", calls.last())
+    }
+
+    @Test
+    fun leaving_the_page_stops_its_summary() {
+        start(DetailsUi(item, show(3), canSummarize = true))
+        openMore()
+        goDownTo("Short summary")
+        compose.press(Key.DirectionCenter)
+        onScreen = false
+        compose.waitForIdle()
+        assertEquals(listOf("summarize", "stop summary"), calls)
+    }
+
+    // While the engine is gone, the shared code does nothing and says nothing
+    @Test
+    fun a_summary_that_never_begins() {
+        start(DetailsUi(item, show(3), canSummarize = true))
+        openMore()
+        goDownTo("Short summary")
+        compose.press(Key.DirectionCenter)
+        update(ui.copy(summary = AiTextState.Idle))
+        compose.onNodeWithText("Writing…").assertIsDisplayed()
+        compose.mainClock.advanceTimeBy(11_000)
+        compose.press(Key.DirectionDown)
+        assertFocused("Try again")
+    }
+
+    @Test
+    fun moods_from_a_model() {
+        start(DetailsUi(item, show(3), favorite = true, updatesOff = false, canSuggestMoods = true))
+        openMore()
+        goDownTo("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Suggest moods")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("suggest moods"), calls)
+        assertFocused("Choosing moods…")
+        compose.press(Key.DirectionCenter)
+        assertEquals(1, calls.size)
+        update(ui.copy(moods = listOf("cozy"), suggestingMoods = false))
+        // The row before it takes over
+        assertFocused("New mood")
+    }
+
+    @Test
+    fun without_a_model_there_is_nothing_of_it() {
+        start(DetailsUi(item, show(3), description = "A long story", favorite = true, updatesOff = false))
+        openMore()
+        compose.press(Key.DirectionDown, times = 12)
+        control("Short summary").assertDoesNotExist()
+        goDownToFromTop("Moods")
+        compose.press(Key.DirectionCenter)
+        goDownTo("New mood")
+        compose.press(Key.DirectionDown)
+        assertFocused("New mood")
+        control("Suggest moods").assertDoesNotExist()
+    }
+
+    private fun goDownToFromTop(text: String) {
+        compose.press(Key.DirectionUp, times = 12)
+        goDownTo(text)
     }
 }

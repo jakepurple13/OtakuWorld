@@ -7,6 +7,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkRemove
 import androidx.compose.material.icons.filled.Close
@@ -135,6 +136,7 @@ internal fun MorePanel(
     episodes: List<KmpChapterModel>,
     actions: DetailsActions,
     onReadDescription: () -> Unit,
+    onSummarize: (() -> Unit)?,
     onMoods: () -> Unit,
     onOpenOnPhone: () -> Unit,
     onDismiss: () -> Unit,
@@ -178,6 +180,10 @@ internal fun MorePanel(
                         icon = if (on) Icons.Default.Visibility else Icons.Default.VisibilityOff,
                     ) { actions.setIncognito(!on) }
                 )
+            }
+            // Last, because it can come later than the others
+            if (onSummarize != null) {
+                add(TvPanelItem("summary", "Short summary", icon = Icons.Default.AutoAwesome, onClick = onSummarize))
             }
         },
         onDismiss = onDismiss,

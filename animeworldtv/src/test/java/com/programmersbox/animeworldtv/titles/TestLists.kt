@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.titles
 
 import android.content.Context
+import com.programmersbox.animeworldtv.ai.NoAiText
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.CustomListItem
@@ -13,6 +14,9 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import java.lang.reflect.Proxy
 
+/** For tests without a model. */
+fun noListFit() = ListFit(NoAiText, isIncognito = { error("unused") }, suggest = { error("unused") })
+
 /** The user's lists in memory, behind the real repository. Not signed in. */
 class TestLists(context: Context) {
     val all = MutableStateFlow(emptyList<CustomList>())
@@ -24,6 +28,7 @@ class TestLists(context: Context) {
         when (method) {
             "getAllLists" -> all
             "getCustomListItemFlow" -> all.map { lists -> lists.find { it.item.uuid == args[0] } }
+            "getCustomListItem" -> all.value.find { it.item.uuid == args[0] }
             "create" -> all.update { listOf(CustomList(CustomListItem(uuid = args[0] as String, name = args[0] as String), emptyList())) + it }
             "updateFullList" -> (args[0] as CustomListItem).let { item ->
                 all.update { lists -> lists.map { if (it.item.uuid == item.uuid) it.copy(item = item) else it } }

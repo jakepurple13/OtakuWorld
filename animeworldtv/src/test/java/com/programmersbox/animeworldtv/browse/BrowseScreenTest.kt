@@ -40,6 +40,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.CoverColumnGap
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.TvCardSize
@@ -120,6 +121,7 @@ class BrowseScreenTest {
         val koin = koinApplication { modules(module {
             single { SharedCoverBitmaps() }
             single { lists.repository }
+            single { noListFit() }
         }) }
         compose.setContent {
             val pages = rememberSaveableStateHolder()

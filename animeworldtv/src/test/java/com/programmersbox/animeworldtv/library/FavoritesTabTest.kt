@@ -17,7 +17,9 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.width
+import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
@@ -26,6 +28,8 @@ import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.favoritesdatabase.DbModel
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
+import kotlinx.coroutines.CompletableDeferred
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -423,5 +427,60 @@ class FavoritesTabTest {
         library.lists.put("Private", "https://hoshi.example/Show 00", locked = true)
         show(*library.shows(1).toTypedArray())
         control("Show 00").assertExists()
+    }
+
+    private val description = "the one about a rainy town"
+
+    /** Searches for [description], and opens the panel of that search. */
+    private fun describe() {
+        openChip(2)
+        search(description)
+        library.waitForFocus("Clear filters")
+        compose.press(Key.DirectionUp)
+        control(description).requestFocus()
+        compose.press(Key.DirectionCenter)
+        assertFocused("Change")
+    }
+
+    @Test
+    fun a_model_finds_what_is_described() {
+        val ai = TestAi(AiFeature.SearchKeywords to "harbor\nstorm")
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        show(library.favorite("Ember"), library.favorite("Harbor"))
+        describe()
+        goDownTo("Find by description")
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        assertEquals(listOf(description), ai.prompts)
+        assertFocused("Thinking…")
+        ai.gate!!.complete(Unit)
+        library.waitForFocus(description)
+        library.waitFor(hasText("Harbor"))
+        control("Ember").assertDoesNotExist()
+        compose.press(Key.DirectionCenter)
+        compose.onNodeWithText("✦ Finds: harbor, storm", substring = true).assertExists()
+    }
+
+    @Test
+    fun closing_the_panel_stops_the_model() {
+        val ai = TestAi()
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        show(library.favorite("Ember"))
+        describe()
+        goDownTo("Find by description")
+        compose.press(Key.DirectionCenter)
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        compose.pressBack()
+        compose.runUntil { ai.stopped.get() == 1 }
+    }
+
+    @Test
+    fun a_description_without_a_model() {
+        show(library.favorite("Ember"))
+        describe()
+        control("Clear").assertExists()
+        control("Find by description").assertDoesNotExist()
     }
 }

@@ -65,6 +65,8 @@ import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.account.TestSync
 import com.programmersbox.animeworldtv.account.testSignIn
+import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
@@ -111,6 +113,7 @@ import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.setup.isFinished
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
+import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvColors
@@ -157,8 +160,8 @@ import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
 import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aimodel.DeviceSpecs
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
-import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
@@ -410,15 +413,7 @@ class TvRootTest {
         }
     }
 
-    private val noAi: AiText by lazy {
-        proxy {
-            when {
-                it.startsWith("availab") -> flowOf(null)
-                it.startsWith("automatic") -> flowOf(AutomaticAi.Off)
-                else -> null
-            }
-        }
-    }
+    private var aiText: AiText = NoAiText
     private val noReport = proxy<UpdateCheckReportStore> { if (it == "getReport") flowOf(null) else error(it) }
 
     private val bookmarks = BookmarkRepository(
@@ -569,23 +564,24 @@ class TvRootTest {
         viewModel { UpdatesViewModel(itemDao, favorites, noReport, TestWork()) }
         viewModel {
             val repository = NotificationRepository(compose.activity, itemDao)
-            NotificationScreenViewModel(itemDao, repository, noAi, noReport, UpdateSummaryCache(), get())
+            NotificationScreenViewModel(itemDao, repository, aiText, noReport, UpdateSummaryCache(), get())
         }
         viewModel {
             FavoriteViewModel(
                 sourceRepository = sources,
                 favoritesRepository = favorites,
                 searchRepository = FavoritesSearchRepository(itemDao, unused()),
-                aiText = noAi,
-                moodRepository = MoodRepository(itemDao, noAi),
+                aiText = aiText,
+                moodRepository = MoodRepository(itemDao, aiText),
             )
         }
         single { covers }
         single { StorageHolder() }
         single { startEpisode }
         single { IncognitoRepository(itemDao, SystemAlerter(itemDao, compose.activity, "tv")) }
-        single { TitleEdits(bookmarks, MoodRepository(itemDao, noAi), favorites, get()) }
-        viewModel { DetailsNotesViewModel(it.get(0), it.get(1), get(), noAi, unused()) }
+        single { noListFit() }
+        single { TitleEdits(bookmarks, MoodRepository(itemDao, aiText), favorites, get()) }
+        viewModel { DetailsNotesViewModel(it.get(0), it.get(1), get(), aiText, unused()) }
         single<NotesDao> { notesDao }
         single<TranslationModelHandler> { proxy { if (it == "isAvailable") canTranslate else error(it) } }
         single<TranslationHandler> {
@@ -635,9 +631,9 @@ class TvRootTest {
                 imageModifier = ImageModifier(compose.activity),
                 bookmarkRepository = bookmarks,
                 sharedCoverBitmaps = get(),
-                aiText = noAi,
+                aiText = aiText,
                 tldrCache = TldrCache(),
-                moodRepository = MoodRepository(itemDao, noAi),
+                moodRepository = MoodRepository(itemDao, aiText),
                 crashReporter = unused(),
                 settings = settings,
             )
@@ -1392,6 +1388,34 @@ class TvRootTest {
     }
 
     @Test
+    fun a_model_sums_up_a_description_unless_it_is_incognito() {
+        val ai = TestAi(AiFeature.Tldr to "- A street\n- A lantern")
+        aiText = ai
+        hoshi.description = "A street with lanterns. ".repeat(20)
+        fun openMore() {
+            chooseIcon("More")
+            waitFor(isFocused() and hasText("Read description"))
+        }
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        openMore()
+        waitFor(hasText("Short summary"))
+        incognito.value = listOf(IncognitoSource("https://Hoshi.example/0", "Hoshi 0", isIncognito = true))
+        compose.runUntil { compose.onAllNodes(hasText("Short summary")).fetchSemanticsNodes().isEmpty() }
+        assertEquals(emptyList<String>(), ai.prompts)
+
+        incognito.value = emptyList()
+        waitFor(hasText("Short summary"))
+        repeat(8) {
+            if (compose.onAllNodes(isFocused() and hasText("Short summary")).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+        }
+        compose.press(Key.DirectionCenter)
+        waitFor(hasText("- A lantern", substring = true))
+        assertEquals(1, ai.prompts.size)
+    }
+
+    @Test
     fun a_title_becomes_incognito_and_back() {
         val says = hasText("Incognito", substring = true) and !hasClickAction()
         fun choose(text: String) {
@@ -1528,6 +1552,30 @@ class TvRootTest {
     private fun isSetUp() = runBlocking { DataStoreHandling().hasGoneThroughOnboarding.get() }
 
     /** The page that the next start of the app begins with. */
+    @Test
+    fun a_page_from_a_notification_waits_for_the_first_page() {
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        pages.openOnTop { navigation.goToDailyOverview() }
+        compose.runUntil { navigation.backStack.size == 2 }
+        assertTrue(pages.isReady.value)
+        assertEquals(listOf(TvHome, Screen.DailyOverview()), navigation.backStack.toList())
+    }
+
+    // Its pages lead to a TV that can be used
+    @Test
+    fun a_page_from_a_notification_does_not_cover_the_first_run() {
+        newTv()
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        pages.openOnTop { navigation.goToDailyOverview() }
+        compose.runUntil { pages.isReady.value }
+        compose.waitForIdle()
+        assertEquals(listOf<NavKey>(WelcomeKey), navigation.backStack.toList())
+    }
+
     private fun nextStart(): NavKey {
         val navigation = Navigation3Actions(TvHome)
         val front = TvFront(navigation, EpisodeLoader())

@@ -12,6 +12,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineStatus
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filterNotNull
@@ -52,6 +53,13 @@ object NoAiText : AiText {
     override fun availability(feature: AiFeature<*>, inputLength: Int, retry: Duration): Flow<AiEngineInfo?> = flowOf(null)
     override fun automatic(feature: AiFeature<*>, visible: Flow<Boolean>, retry: Duration): Flow<AutomaticAi> = flowOf(AutomaticAi.Off)
     override suspend fun userStarted() = Unit
+}
+
+/** What starts by itself on a page also ends when the page isn't on screen anymore. The shared code would finish it. */
+class OnScreenAiText(private val aiText: AiText) : AiText by aiText {
+    override fun automatic(feature: AiFeature<*>, visible: Flow<Boolean>, retry: Duration): Flow<AutomaticAi> =
+        combine(aiText.automatic(feature, visible, retry), visible) { ai, isVisible -> if (isVisible) ai else AutomaticAi.Off }
+            .distinctUntilChanged()
 }
 
 /** An [engine] that isn't there while an episode plays. An answer that has begun then fails, so its feature does without. */

@@ -54,6 +54,7 @@ import com.programmersbox.animeworldtv.titles.TitleHost
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.titles.updateText
+import com.programmersbox.animeworldtv.ui.AiText
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -187,7 +188,7 @@ fun OverviewScreen(
                             }
                         }
                     } else {
-                        Watched(facts, state.summary.written ?: facts.watchedTitles, Modifier.weight(1f)) {
+                        Watched(facts, state.summary.written, Modifier.weight(1f)) {
                             if (last == null) goBack() else TvButton(
                                 text = "Keep going with ${last.title}",
                                 icon = Icons.Default.PlayArrow,
@@ -224,7 +225,7 @@ fun OverviewScreen(
 }
 
 @Composable
-private fun Watched(facts: DailyFacts, text: String?, modifier: Modifier, buttons: @Composable RowScope.() -> Unit) {
+private fun Watched(facts: DailyFacts, written: String?, modifier: Modifier, buttons: @Composable RowScope.() -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = modifier.padding(bottom = TvSizes.SafeY),
@@ -234,9 +235,10 @@ private fun Watched(facts: DailyFacts, text: String?, modifier: Modifier, button
             style = MaterialTheme.typography.headlineLarge,
             fontWeight = FontWeight.Bold,
         )
-        if (text != null) {
+        // It stays when a model writes more, or the buttons would move
+        facts.watchedTitles?.let {
             Text(
-                text,
+                it,
                 style = MaterialTheme.typography.bodyLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 6,
@@ -244,6 +246,7 @@ private fun Watched(facts: DailyFacts, text: String?, modifier: Modifier, button
             )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
+        if (written != null) AiText(written)
         if (facts.readsByHour.any { it > 0 }) {
             HourGraph(facts.readsByHour, Modifier.weight(1f, fill = false).heightIn(max = 240.dp).fillMaxSize())
         }

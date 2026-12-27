@@ -73,6 +73,7 @@ import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleQrPanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
+import com.programmersbox.animeworldtv.ui.AiPanel
 import com.programmersbox.animeworldtv.ui.QrChoice
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -92,6 +93,7 @@ import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
+import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
 import com.programmersbox.kmpuiviews.presentation.details.DetailState
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
@@ -149,6 +151,8 @@ private const val SEARCH = "search"
  * @param ownMoods the moods that the user made, those of other titles too
  * @param downloads the downloads and saved files, by the URL of the episode. It changes several times a second, so read it
  * where it is shown.
+ * @param canSummarize whether a model can sum up the description
+ * @param summary what it has written
  * @param startEpisode the URL of the episode that has focus first
  */
 data class DetailsUi(
@@ -174,6 +178,10 @@ data class DetailsUi(
     val downloads: Map<String, ChapterDownloadUiState> = emptyMap(),
     val startEpisode: String? = null,
     val incognito: TitleIncognito = TitleIncognito.No,
+    val canSummarize: Boolean = false,
+    val summary: AiTextState = AiTextState.Idle,
+    val canSuggestMoods: Boolean = false,
+    val suggestingMoods: Boolean = false,
 )
 
 /** Whether nothing is kept of what is watched: of this title, or of anything from its source. */
@@ -202,6 +210,10 @@ class DetailsActions(
     val playDownload: (KmpChapterModel) -> Unit,
     val deleteDownload: (KmpChapterModel) -> Unit,
     val setIncognito: (Boolean) -> Unit,
+    val summarize: () -> Unit,
+    /** Also while there is nothing to stop. */
+    val stopSummary: () -> Unit,
+    val suggestMoods: () -> Unit,
 )
 
 /** One title and its episodes. */
@@ -258,6 +270,9 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             playDownload = { anime.playDownload(it, navActions) },
             deleteDownload = anime::deleteDownload,
             setIncognito = { on -> viewModel.info?.let { edits.setIncognito(it.url, it.title, on) } },
+            summarize = viewModel::showTldr,
+            stopSummary = viewModel::hideTldr,
+            suggestMoods = viewModel::suggestMoods,
         )
     }
     val watched by remember(viewModel) { derivedStateOf { viewModel.chapters.mapTo(mutableSetOf()) { it.url } } }
@@ -265,6 +280,16 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
     val incognito = koinInject<FavoritesRepository>().stored { incognitoNames() }
     // Not before it is known, or a page in the colors of the theme would start in others
     val coverColors = koinInject<NewSettingsHandling>().preferences.stored { data.map { it.usePalette } } == true
+    // Nothing of an incognito title goes to a model, and neither while that isn't known yet
+    val mayUseAi = info != null && incognito?.hides(info.url, info.source.serviceName) == false
+    val canSummarize by viewModel.tldrAvailable.collectAsState()
+    val summary by viewModel.tldr.collectAsState()
+    // It sums up the translation
+    val isTranslating by viewModel.tldrTranslating.collectAsState()
+    val canSuggestMoods by viewModel.moods.canSuggest.collectAsState()
+    val suggestingMoods by viewModel.moods.suggesting.collectAsState()
+    val notifier = koinInject<InAppNotifier>()
+    LaunchedEffect(viewModel, notifier) { viewModel.moods.suggestFailed.collect { notifier.sayNoMoods() } }
     DetailsContent(
         ui = DetailsUi(
             item = item,
@@ -295,6 +320,10 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
                 info.url in incognito.titles -> TitleIncognito.Title
                 else -> TitleIncognito.No
             },
+            canSummarize = mayUseAi && canSummarize,
+            summary = if (isTranslating) AiTextState.Loading else summary,
+            canSuggestMoods = mayUseAi && canSuggestMoods,
+            suggestingMoods = suggestingMoods,
         ),
         actions = actions,
     )
@@ -367,7 +396,7 @@ private fun rememberPositions(info: KmpInfoModel?): Map<String, Long> {
     }
 }
 
-private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, More, Description, Moods, OnPhone }
+private enum class DetailsPanel { AddToList, NoteOnceLoaded, Note, WriteNote, More, Description, Summary, Moods, OnPhone }
 
 private enum class Body { Loading, Episodes, NoEpisodes, Failed }
 
@@ -558,11 +587,21 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             episodes = episodes.episodes,
             actions = actions,
             onReadDescription = { panel = DetailsPanel.Description },
+            onSummarize = if (ui.canSummarize) ({ panel = DetailsPanel.Summary }) else null,
             onMoods = { panel = DetailsPanel.Moods },
             onOpenOnPhone = { panel = DetailsPanel.OnPhone },
             onDismiss = closePanel,
         )
         DescriptionPanel(panel == DetailsPanel.Description, ui.item.title, ui.description, closePanel)
+        AiPanel(
+            visible = panel == DetailsPanel.Summary,
+            title = "Short summary",
+            subtitle = ui.item.title,
+            state = ui.summary,
+            onStart = actions.summarize,
+            onStop = actions.stopSummary,
+            onDismiss = closePanel,
+        )
         AddToListPanel(if (panel == DetailsPanel.AddToList) ui.toTitleCard() else null, closePanel)
         TitleQrPanel(if (panel == DetailsPanel.OnPhone) ui.toTitleCard() else null, closePanel)
         NotePanel(
@@ -590,6 +629,8 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             onToggle = actions.toggleMood,
             onDismiss = closePanel,
             onNew = { namingMood = true },
+            onSuggest = actions.suggestMoods.takeIf { ui.canSuggestMoods || ui.suggestingMoods },
+            suggesting = ui.suggestingMoods,
         )
         // Over the panel above, which then shows the new mood
         NewMoodPanel(namingMood, actions.createMood, onDismiss = { namingMood = false })

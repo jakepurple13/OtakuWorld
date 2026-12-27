@@ -25,6 +25,8 @@ import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.ai.OnScreenAiText
 import com.programmersbox.animeworldtv.data.BackupPlace
 import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.details.DetailsContent
@@ -44,6 +46,7 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
+import com.programmersbox.animeworldtv.titles.ListFit
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -96,6 +99,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.domain.moodtags.ListSuggester
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
@@ -219,6 +223,9 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     /** How many episodes were started on the day before. */
     var startedYesterday = 0
     val episodesWatched = mutableListOf<ChapterWatched>()
+
+    /** Answers for everything but the day before. */
+    var aiText: AiText = NoAiText
 
     /** Writes the summary of the day before. Without one that is up to the template. */
     var summaryEngine: SummaryEngine? = null
@@ -377,11 +384,12 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         }
     }
 
-    /** As the real index: every word has to begin a word of the title or of the description. */
+    /** As the real index: every word, or one with OR, has to begin a word of the title or of the description. */
     private fun DbModel.hit(match: String): FavoriteFtsHit? {
         val words = Regex("\"([^\"]*)\"").findAll(match).map { it.groupValues[1].lowercase() }.toList()
         fun String.has(word: String) = lowercase().split(" ").any { it.startsWith(word) }
-        if (!words.all { title.has(it) || description.has(it) }) return null
+        fun isIn(word: String) = title.has(word) || description.has(word)
+        if (if (" OR " in match) words.none(::isIn) else !words.all(::isIn)) return null
         val inTitle = words.any { title.has(it) }
         return FavoriteFtsHit(
             url = url,
@@ -422,15 +430,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         }
     }
 
-    private val noAi = proxy<AiText> { method, _ ->
-        when {
-            method.startsWith("availab") -> flowOf(null)
-            method.startsWith("automatic") -> flowOf(AutomaticAi.Off)
-            else -> error(method)
-        }
-    }
-    private val moodRepository = MoodRepository(itemDao, noAi)
-    val moodsOfLists by lazy { ListMoodRepository(itemDao, lists.dao, noAi, moodRepository) }
+    private val moodRepository by lazy { MoodRepository(itemDao, aiText) }
+    val moodsOfLists by lazy { ListMoodRepository(itemDao, lists.dao, aiText, moodRepository) }
 
     fun show(page: TvDestination = TvDestination.Library) {
         // A TV keeps the focused item further from the edge than other devices do
@@ -481,21 +482,25 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                 )
             }
             single { moodsOfLists }
+            single {
+                val suggester = ListSuggester(moodRepository, moodsOfLists, aiText)
+                ListFit(aiText, { repository.incognitoNames().first().hides(it.url, it.sourceName) }, { suggester.suggestions(listOf(it), emptySet()) })
+            }
             single { startEpisode }
             single { DailyOverviewSettings(DataStoreHandling()) }
             viewModel { DailyOverviewSettingsViewModel(get()) }
             single { TitleEdits(bookmarkRepository, moodRepository, repository, IncognitoRepository(itemDao, alerter)) }
             viewModel { SavedViewModel(bookmarkRepository, notesDao, repository, historyDao, lists.repository) }
-            viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
+            viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, aiText, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }
             viewModel { ContinuingViewModel(historyDao, repository) }
             viewModel { DownloadsViewModel(get(), get(), DataStoreHandling(), repository, historyDao, sources, get()) }
             viewModel { UpdatesViewModel(itemDao, repository, reportStore, work) }
             viewModel {
                 NotificationScreenViewModel(
-                    db = itemDao,
+                    db = ShownUpdates(itemDao, repository),
                     notificationRepository = NotificationRepository(compose.activity, itemDao),
-                    aiText = noAi,
+                    aiText = OnScreenAiText(aiText),
                     reportStore = reportStore,
                     summaryCache = UpdateSummaryCache(),
                     genericInfo = get<GenericAnimeTv>(),
@@ -518,16 +523,16 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
                     template = template,
                 )
             }
-            viewModel { UpdateCheckErrorsViewModel(reportStore, work, unused(), sources, noAi) }
+            viewModel { UpdateCheckErrorsViewModel(reportStore, work, unused(), sources, aiText) }
             viewModel { HistoryViewModel(ShownHistory(historyDao, repository)).apply { addCloseable { historyModelsCleared++ } } }
             viewModel { OtakuListViewModel(lists.dao, get()) }
-            viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, noAi, get(), moodRepository) }
+            viewModel { OtakuCustomListViewModel(it.get(), lists.dao, lists.repository, aiText, get(), moodRepository) }
             viewModel {
                 FavoriteViewModel(
                     sourceRepository = sources,
                     favoritesRepository = repository,
                     searchRepository = FavoritesSearchRepository(itemDao, notesDao),
-                    aiText = noAi,
+                    aiText = aiText,
                     moodRepository = moodRepository,
                 )
             }

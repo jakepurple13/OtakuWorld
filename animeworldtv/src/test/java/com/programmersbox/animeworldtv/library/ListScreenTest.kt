@@ -17,6 +17,7 @@ import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.requestFocus
 import androidx.compose.ui.unit.dp
+import com.programmersbox.animeworldtv.ai.TestAi
 import com.programmersbox.animeworldtv.data.BackupPlace
 import com.programmersbox.animeworldtv.downloads.TestDrives
 import com.programmersbox.animeworldtv.hold
@@ -28,7 +29,10 @@ import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.CustomListItem
+import com.programmersbox.kmpuiviews.domain.aitext.AiFeature
+import com.programmersbox.kmpuiviews.domain.moodtags.Moods
 import com.programmersbox.kmpuiviews.presentation.Screen
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
@@ -437,5 +441,102 @@ class ListScreenTest {
         lists.delete("Rainy days")
         edit { rename("Other") }
         assertEquals(emptyList<CustomList>(), lists.all.value)
+    }
+
+    @Test
+    fun names_from_a_model() {
+        val ai = TestAi(AiFeature.ListNames to "Storm watch\nWet boots\nGrey skies")
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        open("Ember", "Harbor", "Lantern")
+        openAction("Rename")
+        assertTrue(ai.prompts.isEmpty())
+        goDownTo("Suggest names")
+        ok()
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        assertFocused("Thinking…")
+        ai.gate!!.complete(Unit)
+        library.waitFor(hasText("Wet boots"))
+        assertFocused("Suggest names")
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Wet boots")
+        ok()
+        compose.onNode(hasSetTextAction()).assert(hasText("Wet boots"))
+        assertEquals("Rainy days", lists.all.value.single().item.name)
+        compose.press(Key.DirectionUp, times = 3)
+        library.waitForFocus("Rename")
+        ok()
+        compose.runUntil { lists.all.value.single().item.name == "Wet boots" }
+    }
+
+    @Test
+    fun closing_the_panel_stops_the_names() {
+        val ai = TestAi()
+        ai.gate = CompletableDeferred()
+        library.aiText = ai
+        open("Ember", "Harbor", "Lantern")
+        openAction("Rename")
+        goDownTo("Suggest names")
+        ok()
+        compose.runUntil { ai.prompts.isNotEmpty() }
+        compose.pressBack()
+        compose.runUntil { ai.stopped.get() == 1 }
+        assertFocused("Rename")
+    }
+
+    @Test
+    fun moods_from_a_model() {
+        val ai = TestAi(AiFeature.ListMoods to Moods.builtIn.first())
+        library.aiText = ai
+        open("Ember", "Harbor", "Lantern")
+        openAction("Moods")
+        goDownTo("Suggest moods")
+        ok()
+        compose.runUntil { library.listMoods.value.isNotEmpty() }
+        assertTrue(Moods.builtIn.first() in library.listMoods.value.single().moods)
+        library.waitFor(hasText("Moods: 1"))
+        control("Suggest moods").assertDoesNotExist()
+    }
+
+    @Test
+    fun moods_that_a_model_does_not_find() {
+        library.aiText = TestAi(AiFeature.ListMoods to "nothing of the kind")
+        open("Ember", "Harbor", "Lantern")
+        openAction("Moods")
+        goDownTo("Suggest moods")
+        ok()
+        waitForBanner("Couldn't suggest moods")
+        assertFocused("Suggest moods")
+    }
+
+    @Test
+    fun a_list_with_an_incognito_title_is_not_sent_to_a_model() {
+        val ai = TestAi()
+        library.aiText = ai
+        library.hide("Harbor")
+        lists.put("Rainy days", *listOf("Ember", "Harbor", "Lantern").map { "https://hoshi.example/$it" }.toTypedArray())
+        library.install(library.hoshi, library.kitsune)
+        library.show()
+        library.openLists()
+        compose.press(Key.DirectionDown)
+        ok()
+        assertNoAiPanels()
+        assertEquals(emptyList<String>(), ai.prompts)
+    }
+
+    @Test
+    fun without_a_model_there_is_nothing_of_it() {
+        open("Ember", "Harbor", "Lantern")
+        assertNoAiPanels()
+    }
+
+    private fun assertNoAiPanels() {
+        openAction("Rename")
+        compose.waitForIdle()
+        assertNothingShows("Suggest names")
+        compose.pressBack()
+        openAction("Moods")
+        compose.press(Key.DirectionDown, times = 40)
+        assertNothingShows("Suggest moods")
     }
 }

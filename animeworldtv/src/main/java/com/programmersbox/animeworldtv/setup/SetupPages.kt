@@ -167,6 +167,15 @@ class SetupPages(
 
     // endregion
 
+    /** For a page that the user chose outside of the app. The first run comes before it. */
+    fun openOnTop(open: () -> Unit) {
+        scope.launch {
+            isReady.first { it }
+            front.awaitFree()
+            if (WelcomeKey !in navigation.backStack) open()
+        }
+    }
+
     // region What the user chooses
 
     /** A setup that has ended isn't what comes next. */

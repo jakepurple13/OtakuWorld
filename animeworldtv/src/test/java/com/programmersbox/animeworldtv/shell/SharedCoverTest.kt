@@ -25,6 +25,7 @@ import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -105,6 +106,7 @@ class SharedCoverTest {
             single<InAppNotifier> { DefaultInAppNotifier(MainScope()) }
             single { SharedCoverBitmaps() }
             single { TestLists(compose.activity).repository }
+            single { noListFit() }
         }) }
         compose.setContent { KoinIsolatedContext(koin) { TvTheme { TvShell(actions, EpisodeLoader(), pages) } } }
     }

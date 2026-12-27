@@ -5,6 +5,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -15,6 +16,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.OutputTransformation
 import androidx.compose.foundation.text.input.TextFieldLineLimits
 import androidx.compose.foundation.text.input.TextFieldState
+import androidx.compose.foundation.text.input.setTextAndPlaceCursorAtEnd
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -67,6 +69,7 @@ private class TextDraft(initial: String) {
  * panel or changing the text cancels it.
  * @param placeholder shows while there is no text
  * @param busyButton what the button says while [onDone] runs
+ * @param extra more below the button. It can put another text in the field.
  * @param closeKeyboard closes the on-screen keyboard. False if it wasn't open.
  */
 @Composable
@@ -84,6 +87,7 @@ fun TvTextPanel(
     icon: ImageVector? = null,
     busyButton: String = button,
     closeKeyboard: () -> Boolean = rememberCloseKeyboard(),
+    extra: (@Composable ColumnScope.(fill: (String) -> Unit) -> Unit)? = null,
 ) {
     val draft = remember(visible) { TextDraft(initial) }
 
@@ -142,6 +146,11 @@ fun TvTextPanel(
             primary = true,
             onClick = ::submit,
         )
+        extra?.invoke(this) {
+            draft.error = null
+            draft.submitted = null
+            draft.text.setTextAndPlaceCursorAtEnd(it)
+        }
         // Last, so that it moves nothing when it comes and goes
         PhoneHint()
     }

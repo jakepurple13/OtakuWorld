@@ -30,6 +30,7 @@ import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSup
 import com.programmersbox.animeworldtv.account.AccountWork
 import com.programmersbox.animeworldtv.account.TvConnectivity
 import com.programmersbox.animeworldtv.ai.NoAiText
+import com.programmersbox.animeworldtv.ai.OnScreenAiText
 import com.programmersbox.animeworldtv.ai.QuietEngine
 import com.programmersbox.animeworldtv.ai.TvAi
 import com.programmersbox.animeworldtv.ai.TvModelPicker
@@ -83,6 +84,7 @@ import com.programmersbox.animeworldtv.setup.credentialManager
 import com.programmersbox.animeworldtv.setup.hasAnimeExtension
 import com.programmersbox.animeworldtv.setup.installQueue
 import com.programmersbox.animeworldtv.setup.linksFromFirebase
+import com.programmersbox.animeworldtv.titles.ListFit
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
@@ -118,6 +120,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.EngineResolver
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngine
 import com.programmersbox.kmpuiviews.domain.dailyoverview.SummaryEngineId
 import com.programmersbox.kmpuiviews.domain.dailyoverview.TemplateEngine
+import com.programmersbox.kmpuiviews.domain.moodtags.ListSuggester
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
@@ -361,8 +364,13 @@ val tvAiModule = module {
             scope = scope,
         )
     }
+    single {
+        val favorites = get<FavoritesRepository>()
+        val suggester = get<ListSuggester>()
+        ListFit(get(), { favorites.incognitoNames().first().hides(it.url, it.sourceName) }, { suggester.suggestions(listOf(it), emptySet()) })
+    }
     // Its summary of the updates starts by itself
-    viewModel { NotificationScreenViewModel(ShownUpdates(get(), get()), get(), get(), get(), get(), get()) }
+    viewModel { NotificationScreenViewModel(ShownUpdates(get(), get()), get(), OnScreenAiText(get()), get(), get(), get()) }
 }
 
 class GenericAnimeTv(

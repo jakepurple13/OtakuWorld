@@ -57,6 +57,7 @@ import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -262,6 +263,7 @@ class SearchScreenTest {
             single { favoritesRepository }
             single { itemDao }
             single { lists.repository }
+            single { noListFit() }
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
