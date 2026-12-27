@@ -250,7 +250,7 @@ class GenericAnimeTv(
 
     /** The downloader can't put the pieces of these together. It would save their playlist as the video. */
     private val KmpStorage.isDash
-        get() = mimeType.equals("application/dash+xml", ignoreCase = true) ||
+        get() = mimeType?.substringBefore(';')?.trim().equals("application/dash+xml", ignoreCase = true) ||
             link.orEmpty().substringBefore('#').substringBefore('?').endsWith(".mpd", ignoreCase = true)
 
     /** By the episode's URL. One without an entry has no download. A negative fraction stands for an unknown length. */

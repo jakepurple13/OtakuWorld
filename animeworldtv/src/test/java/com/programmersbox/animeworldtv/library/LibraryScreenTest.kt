@@ -142,6 +142,18 @@ class LibraryScreenTest {
     }
 
     @Test
+    fun choosing_library_again_focuses_the_selected_tab() {
+        library.show()
+        library.openLists()
+        compose.press(Key.DirectionLeft)
+        library.assertFocused("Favorites")
+        compose.press(Key.DirectionLeft)
+        library.assertFocused("Library")
+        compose.press(Key.DirectionCenter)
+        library.control("Lists").assertIsFocused().assertIsSelected()
+    }
+
+    @Test
     fun coming_back_from_the_menu_focuses_the_card_that_had_focus() {
         library.lists.put("Rainy days", "Ember")
         library.show()

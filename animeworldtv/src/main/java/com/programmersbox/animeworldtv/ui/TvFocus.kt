@@ -68,7 +68,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     /** Where the last item was in [keys], to find a neighbor once it is gone. */
     private var lastIndex = 0
 
-    /** Which item a page that comes back starts on, given the one that had focus last. */
+    /** Which item gets focus when it comes back to the page, given the one that had it last. */
     internal var onReturn: (String?) -> String? = { it }
 
     internal val hasFocus get() = focusedKey != null
@@ -132,7 +132,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
 
     /** Focuses the item that had focus last, or the best one left. With none on screen, the next to arrive gets it. */
     internal fun focusAgain(): Boolean {
-        wanted = lastKey
+        wanted = onReturn(lastKey)
         val focused = focusBest()
         // What takes the place of a removed item may be new, and laid out only by the next frame
         if (focused && target() !in placed) pending = true

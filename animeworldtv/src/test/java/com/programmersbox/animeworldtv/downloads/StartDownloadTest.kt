@@ -41,7 +41,6 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
-import kotlinx.coroutines.yield
 import kotlinx.serialization.json.Json
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -225,6 +224,7 @@ class StartDownloadTest {
             KmpStorage(link = "https://videos.example/1/manifest.mpd"),
             KmpStorage(link = "https://videos.example/1/Manifest.MPD?token=a.mp4#t=1"),
             KmpStorage(link = "https://videos.example/1", mimeType = "application/dash+xml"),
+            KmpStorage(link = "https://videos.example/1", mimeType = "Application/dash+xml ; charset=utf-8"),
             // Only its name looks like one
             KmpStorage(link = "https://videos.example/1.mp4?from=manifest.mpd"),
         )
@@ -239,8 +239,8 @@ class StartDownloadTest {
                 banner = nextBanner().also { notifier.dismissAll() }.first
                 banner != "Another download is still starting"
             }
-            assertEquals(if (index < 3) "This source can't be downloaded" else "Download started", banner)
-            assertEquals(if (index < 3) 0 else 1, requests().size)
+            assertEquals(if (index < dash.lastIndex) "This source can't be downloaded" else "Download started", banner)
+            assertEquals(if (index < dash.lastIndex) 0 else 1, requests().size)
         }
     }
 
@@ -253,11 +253,14 @@ class StartDownloadTest {
         streams = CompletableDeferred(offered)
         fun pick(storage: KmpStorage): String {
             waitUntil { tv.episodeLoader.state == null }
+            fun isChoosing() = tv.episodeLoader.state?.step is EpisodeLoadStep.ChooseSource
+            // The loader is free a moment after its state is gone, and says so in a banner until then
             waitUntil {
                 download()
-                runBlocking { withTimeoutOrNull(500) { while (tv.episodeLoader.state?.step !is EpisodeLoadStep.ChooseSource) yield() } } != null
+                waitUntil { isChoosing() || notifier.banners.value.isNotEmpty() }
+                notifier.dismissAll()
+                isChoosing()
             }
-            notifier.dismissAll()
             tv.episodeLoader.decide(EpisodeLoadDecision.Pick(storage))
             return nextBanner().first.also { notifier.dismissAll() }
         }

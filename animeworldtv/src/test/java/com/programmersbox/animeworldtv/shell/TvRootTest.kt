@@ -923,7 +923,8 @@ class TvRootTest {
         // Its own search has the same title again
         chooseIcon("Find in other sources")
         val search = actions.backStack.last()
-        waitFor(hasText("Kitsune result"))
+        // Hoshi's, above any other result. Its text alone is in the search field too.
+        waitFor(hasText("Best match"))
         waitFor(isFocused() and hasText("a"))
         compose.press(Key.DirectionRight, times = 6)
         compose.press(Key.DirectionCenter)
@@ -999,6 +1000,8 @@ class TvRootTest {
 
     @Test
     fun browse_and_search_do_not_start_on_an_episode_that_was_meant_for_another_visit() {
+        // Or the first result would be from the source that answers first
+        sources.setSources(listOf(KmpSourceInformation(hoshi, hoshi.serviceName, null, hoshi.serviceName)))
         show()
         startEpisode.put("https://Hoshi.example/0", "https://Hoshi.example/0/2")
         compose.press(Key.DirectionCenter)
@@ -1006,7 +1009,7 @@ class TvRootTest {
 
         startEpisode.put("https://Hoshi.example/result", "https://Hoshi.example/result/2")
         chooseIcon("Find in other sources")
-        waitFor(hasText("Kitsune result"))
+        waitFor(hasText("Hoshi result"))
         waitFor(isFocused() and hasText("a"))
         compose.press(Key.DirectionRight, times = 6)
         compose.press(Key.DirectionCenter)
