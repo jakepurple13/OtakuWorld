@@ -287,15 +287,21 @@ internal class FocusFallback(private val whileEmpty: String) {
      * @param last the item that has focus or had it last
      * @param start the item to begin with. It is only followed until it isn't [whileEmpty], because focus that moves by
      * itself makes the user press OK on something else.
+     * @param instead gets the item that is gone and the one that took its place, and may choose another one
      */
-    fun update(newKeys: List<String>, last: String?, start: String): String {
+    fun update(
+        newKeys: List<String>,
+        last: String?,
+        start: String,
+        instead: (gone: String, next: String) -> String = { _, next -> next },
+    ): String {
         if (newKeys === keys) return key
         val left = newKeys.toSet()
         val goneFrom = if (last in left) -1 else keys.indexOf(last)
         if (goneFrom >= 0) {
             // What took its place: the item after the nearest one above it that is still there
             val above = (goneFrom - 1 downTo 0).firstOrNull { keys[it] in left }?.let { newKeys.indexOf(keys[it]) } ?: -1
-            key = newKeys[(above + 1).coerceAtMost(newKeys.lastIndex)]
+            key = instead(keys[goneFrom], newKeys[(above + 1).coerceAtMost(newKeys.lastIndex)])
         } else if (key == whileEmpty || key !in left) {
             key = start
         }

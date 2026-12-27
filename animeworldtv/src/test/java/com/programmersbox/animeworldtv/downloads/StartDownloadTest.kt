@@ -1,10 +1,15 @@
 package com.programmersbox.animeworldtv.downloads
 
 import android.app.Application
+import android.net.Uri
+import android.os.Looper
 import androidx.work.testing.WorkManagerTestInitHelper
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.downloads.EpisodeDownloadRequest
+import com.programmersbox.anime.shared.downloads.QueuedDownload
+import com.programmersbox.anime.shared.downloads.QueuedDownloadState
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.downloads.episodeDownloadsDir
 import com.programmersbox.anime.shared.hold
@@ -21,12 +26,15 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpuiviews.BuildType
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
+import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.serialization.json.Json
@@ -38,6 +46,7 @@ import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.lang.reflect.Proxy
 import java.util.concurrent.atomic.AtomicInteger
@@ -65,6 +74,7 @@ class StartDownloadTest {
     }
 
     private val drives = TestDrives()
+    private val queue = MutableStateFlow(emptyList<QueuedDownload>())
     private val notifier = DefaultInAppNotifier()
     private val holder = StorageHolder()
     private val actions = Navigation3Actions()
@@ -86,7 +96,8 @@ class StartDownloadTest {
             context = drives.context,
             storageHolder = holder,
             watchLog = WatchLog(unused<HistoryDao>(), unused<HeatMapDao>(), testFavorites(drives.context), settings),
-            episodeFiles = EpisodeFiles(drives.context) { flowOf(emptyList()) },
+            episodeFiles = EpisodeFiles(drives.context) { queue },
+            downloadQueue = DownloadQueueSource(drives.context),
             dataStoreHandling = settings,
             notifier = notifier,
             appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
@@ -199,6 +210,89 @@ class StartDownloadTest {
         streams.complete(answer)
         waitUntil { requests().isNotEmpty() }
         assertEquals(listOf("Lantern Road - Part 1"), requests().map { it.title })
+    }
+
+    private fun save(part: Int) = drives.write("Lantern Road - Part $part.mp4").also {
+        val sidecar = DownloadSidecar(1, episodes[part - 1].url, "Part $part", show.url, "hoshi")
+        DownloadSidecars.write(DownloadSidecars.videoFile(it), sidecar)
+    }
+
+    private fun states(vararg expected: Pair<Int, ChapterDownloadUiState>) = runBlocking {
+        val wanted = expected.associate { (part, state) -> episodes[part - 1].url to state }
+        withTimeout(5_000) { tv.observeChapterDownloadStates(episodes, show.title).first { it == wanted } }
+    }
+
+    @Test
+    fun the_state_of_each_episode() {
+        states()
+        save(2)
+        states(2 to ChapterDownloadUiState.Downloaded)
+
+        val answer = streams.getCompleted()
+        streams = CompletableDeferred()
+        download()
+        // Nothing here tells a snapshotFlow about later changes
+        waitUntil { tv.episodeLoader.state != null }
+        states(1 to ChapterDownloadUiState.Queued, 2 to ChapterDownloadUiState.Downloaded)
+        streams.complete(answer)
+        waitUntil { requests().isNotEmpty() && tv.episodeLoader.state == null }
+
+        fun row(state: QueuedDownloadState, progress: Float?) =
+            QueuedDownload("${drives.own}/Episodes/Lantern Road - Part 1", "Lantern Road - Part 1", state, progress)
+        queue.value = listOf(row(QueuedDownloadState.Waiting, 0f))
+        states(1 to ChapterDownloadUiState.Queued, 2 to ChapterDownloadUiState.Downloaded)
+        queue.value = listOf(row(QueuedDownloadState.Running, .4f))
+        states(1 to ChapterDownloadUiState.Downloading(.4f), 2 to ChapterDownloadUiState.Downloaded)
+        queue.value = listOf(row(QueuedDownloadState.Running, null))
+        states(1 to ChapterDownloadUiState.Downloading(-1f), 2 to ChapterDownloadUiState.Downloaded)
+        queue.value = listOf(row(QueuedDownloadState.Failed, null))
+        states(2 to ChapterDownloadUiState.Downloaded)
+    }
+
+    @Test
+    fun cancelling_a_download() {
+        // While the source is still asked
+        val answer = streams.getCompleted()
+        streams = CompletableDeferred()
+        download()
+        waitUntil { tv.episodeLoader.state != null }
+        tv.cancelDownload(episodes[1], show)
+        tv.cancelDownload(episodes[0], show)
+        waitUntil { tv.episodeLoader.state == null }
+
+        // In the queue
+        streams = CompletableDeferred(answer)
+        waitUntil {
+            download()
+            nextBanner().also { notifier.dismissAll() }.first == "Download started"
+        }
+        queue.value = listOf(
+            QueuedDownload("${drives.own}/Episodes/Lantern Road - Part 1", "Lantern Road - Part 1", QueuedDownloadState.Waiting)
+        )
+        assertEquals(1, requests().size)
+        tv.cancelDownload(episodes[0], show)
+        waitUntil { requests().isEmpty() }
+    }
+
+    @Test
+    fun playing_and_deleting_the_download_of_an_episode() {
+        val file = save(1)
+        val other = save(2)
+
+        tv.playDownload(episodes[0], actions)
+        waitUntil {
+            shadowOf(Looper.getMainLooper()).idle()
+            actions.backStack.lastOrNull() is VideoScreen
+        }
+        assertEquals(Uri.fromFile(file).toString(), (actions.backStack.last() as VideoScreen).showPath)
+        assertEquals(0, asked.get())
+
+        tv.deleteDownload(episodes[0])
+        waitUntil { !file.exists() }
+        assertEquals(true, other.exists())
+
+        tv.playDownload(episodes[0], actions)
+        assertEquals("The download isn't there anymore", nextBanner().first)
     }
 
     @Test

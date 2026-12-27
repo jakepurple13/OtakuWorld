@@ -6,6 +6,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.emptyPreferences
 import androidx.test.core.app.ApplicationProvider
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
@@ -33,6 +34,7 @@ import com.programmersbox.supabaseintegration.auth.AuthManager
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.resetMain
@@ -95,7 +97,8 @@ class WatchLogTest {
             context = ApplicationProvider.getApplicationContext(),
             storageHolder = StorageHolder(),
             watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
-            episodeFiles = EpisodeFiles(ApplicationProvider.getApplicationContext()),
+            episodeFiles = EpisodeFiles(ApplicationProvider.getApplicationContext()) { flowOf(emptyList()) },
+            downloadQueue = DownloadQueueSource(ApplicationProvider.getApplicationContext()),
             dataStoreHandling = DataStoreHandling(),
             notifier = notifier,
             appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),

@@ -38,6 +38,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.withFrameNanos
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -152,7 +153,13 @@ fun TvPanel(
                 }
             }
         }
-        RestoreFocus(memory, remember(items) { items.map { it.key } }, items.getOrNull(selected)?.key)
+        val keys = remember(items) { items.map { it.key } }
+        val fallback = remember { FocusFallback(whileEmpty = "") }
+        // When the row with focus goes, the one that took its place
+        val neighbor = if (keys.isEmpty()) "" else {
+            fallback.update(keys, last = Snapshot.withoutReadObservation { memory.lastKey }, start = "")
+        }
+        RestoreFocus(memory, keys, neighbor.ifEmpty { items.getOrNull(selected)?.key })
     }
 }
 

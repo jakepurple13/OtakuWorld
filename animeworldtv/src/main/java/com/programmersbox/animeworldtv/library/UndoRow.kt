@@ -154,8 +154,9 @@ internal fun SavedRow(
     Texts(title, detail)
 }
 
+/** The line itself, with any [content]. */
 @Composable
-private fun LineSurface(
+internal fun LineSurface(
     onClick: () -> Unit,
     onHold: (() -> Unit)?,
     modifier: Modifier,

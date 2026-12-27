@@ -3,6 +3,7 @@ package com.programmersbox.animeworldtv.details
 import android.app.Application
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
@@ -41,6 +42,7 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
 import org.junit.Assert.assertEquals
@@ -121,6 +123,10 @@ class DetailsScreenTest {
         },
         toggleMood = { mood -> ui = ui.copy(moods = if (mood in ui.moods) ui.moods - mood else ui.moods + mood) },
         createMood = { mood -> ui = ui.copy(moods = ui.moods + mood, ownMoods = ui.ownMoods + mood) },
+        download = { calls += "download ${it.name}" },
+        cancelDownload = { calls += "cancel ${it.name}" },
+        playDownload = { calls += "play file ${it.name}" },
+        deleteDownload = { calls += "delete file ${it.name}" },
     )
 
     private val lists by lazy { TestLists(compose.activity) }
@@ -431,7 +437,9 @@ class DetailsScreenTest {
         // Nothing is before the first episode
         compose.press(Key.DirectionDown)
         compose.hold(Key.DirectionCenter)
-        compose.press(Key.DirectionDown, times = 3)
+        compose.press(Key.DirectionDown, times = 4)
+        assertFocused("Download")
+        compose.press(Key.DirectionUp)
         assertFocused("Bookmark")
         compose.press(Key.DirectionUp)
         assertFocused("Mark as not watched")
@@ -829,6 +837,68 @@ class DetailsScreenTest {
         compose.press(Key.DirectionCenter)
         compose.onNode(isBookmarked).assertDoesNotExist()
         assertEquals(listOf("bookmark Part 1 true", "bookmark Part 1 false"), calls)
+    }
+
+    /** Holds OK on the focused episode and chooses [text]. */
+    private fun choose(text: String) {
+        compose.hold(Key.DirectionCenter)
+        goDownTo(text)
+        compose.press(Key.DirectionCenter)
+    }
+
+    @Test
+    fun details_shows_downloads() {
+        val downloads = mutableStateMapOf<String, ChapterDownloadUiState>()
+        start(DetailsUi(item, show(3), downloads = downloads))
+        goToTheEpisodes()
+        assertFocused("Part 1")
+        choose("Download")
+        assertEquals("download Part 1", calls.last())
+
+        downloads[url(1)] = ChapterDownloadUiState.Queued
+        compose.waitForIdle()
+        control("Part 1").assert(hasText("Waiting"))
+        downloads[url(1)] = ChapterDownloadUiState.Downloading(.456f)
+        compose.waitForIdle()
+        control("Part 1").assert(hasText("46%"))
+        // Its length isn't known
+        downloads[url(1)] = ChapterDownloadUiState.Downloading(-1f)
+        compose.waitForIdle()
+        control("Part 1").assert(hasText("Downloading"))
+        compose.hold(Key.DirectionCenter)
+        listOf("Download", "Play the download", "Delete the download").forEach { control(it).assertDoesNotExist() }
+        goDownTo("Cancel download")
+
+        // It is done just before OK
+        downloads[url(1)] = ChapterDownloadUiState.Downloaded
+        compose.waitForIdle()
+        assertFocused("Play the download")
+        control("Cancel download").assertDoesNotExist()
+        compose.press(Key.DirectionCenter)
+        assertEquals("play file Part 1", calls.last())
+        compose.onNode(hasContentDescription("Downloaded") and hasText("Part 1")).assertIsFocused()
+
+        val before = calls.size
+        choose("Delete the download")
+        assertFocused("Cancel")
+        compose.press(Key.DirectionCenter)
+        assertFocused("Part 1")
+        assertEquals(before, calls.size)
+        choose("Delete the download")
+        compose.press(Key.DirectionDown)
+        assertFocused("Delete")
+        compose.press(Key.DirectionCenter)
+        assertEquals("delete file Part 1", calls.last())
+        assertFocused("Part 1")
+    }
+
+    @Test
+    fun a_running_download_can_be_cancelled() {
+        start(DetailsUi(item, show(3), downloads = mapOf(url(1) to ChapterDownloadUiState.Downloading(.1f))))
+        goToTheEpisodes()
+        choose("Cancel download")
+        assertEquals(listOf("cancel Part 1"), calls)
+        assertFocused("Part 1")
     }
 
     @Test

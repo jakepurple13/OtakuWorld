@@ -10,23 +10,30 @@ import android.os.StatFs
 import android.os.storage.StorageManager
 import androidx.core.content.ContextCompat
 import com.programmersbox.anime.shared.VideoScreen
-import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.downloads.QueuedDownload
+import com.programmersbox.anime.shared.downloads.QueuedDownloadState
+import com.programmersbox.anime.shared.downloads.sanitizeFileName
 import com.programmersbox.anime.shared.downloads.splitEpisodeTitle
 import com.programmersbox.anime.shared.downloads.videoExtensions
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecar
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecars
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
+import kotlinx.coroutines.flow.transformLatest
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import java.io.File
@@ -34,6 +41,7 @@ import java.io.File
 /** @param id the volume's UUID, or "" for the TV's own storage */
 data class DownloadDrive(val id: String, val name: String, val folder: File, val freeBytes: Long, val totalBytes: Long)
 
+/** @param downloading its download is still in the queue. More files may be written for it, so it can't be deleted yet. */
 data class SavedEpisode(
     val file: File,
     val show: String,
@@ -42,7 +50,23 @@ data class SavedEpisode(
     val sizeBytes: Long,
     val savedAt: Long,
     val driveId: String,
+    val downloading: Boolean = false,
 )
+
+/** Whether the download with this [key] saved it. The folder and the name are all that the two have in common. */
+internal fun SavedEpisode.isFrom(key: String): Boolean {
+    val folder = "${file.parent}/"
+    if (!key.startsWith(folder)) return false
+    val name = Regex.escape(sanitizeFileName(key.removePrefix(folder)))
+    // The number is there when the name was taken
+    return Regex("""$name( \(\d+\))?""").matches(file.nameWithoutExtension)
+}
+
+/** @param queue the downloads when the drives were read. For how far they are, ask [EpisodeFiles.queue]. */
+data class DownloadsSnapshot(val drives: List<DownloadDrive>, val queue: List<QueuedDownload>, val saved: List<SavedEpisode>)
+
+/** How long a download that was cancelled may take to delete its files. */
+private const val CLEAN_UP_MILLIS = 2_000L
 
 /** Open it with `GenericAnimeTv.playSaved`. */
 fun SavedEpisode.toVideoScreen(): VideoScreen = VideoScreen(
@@ -59,7 +83,7 @@ fun SavedEpisode.toVideoScreen(): VideoScreen = VideoScreen(
  */
 class EpisodeFiles(
     private val context: Context,
-    private val queue: () -> Flow<List<QueuedDownload>> = DownloadQueueSource(context)::observe,
+    val queue: () -> Flow<List<QueuedDownload>>,
 ) {
     private val refreshes = MutableStateFlow(0)
 
@@ -87,14 +111,26 @@ class EpisodeFiles(
     }
 
     /** Newest first. */
-    fun observe(): Flow<List<SavedEpisode>> = merge(
-        refreshes,
-        driveChanges(),
-        // Not every percent of a download
-        queue().map { downloads -> downloads.map { it.key to it.state } }.distinctUntilChanged(),
-    )
+    fun observe(): Flow<List<SavedEpisode>> = observeAll().map { it.saved }.distinctUntilChanged()
+
+    /** In one flow, so that a finished download and its file change places at once. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeAll(): Flow<DownloadsSnapshot> = combine(
+        merge(refreshes, driveChanges()),
+        queue()
+            // Not every percent of a download
+            .distinctUntilChangedBy { downloads -> downloads.map { Triple(it.key, it.state, it.error) } }
+            .transformLatest {
+                emit(it)
+                delay(CLEAN_UP_MILLIS)
+                emit(it)
+            },
+    ) { _, queue -> queue }
         .conflate()
-        .map { read() }
+        .map { queue ->
+            val drives = drives()
+            DownloadsSnapshot(drives, queue, read(drives, queue.live()))
+        }
         .distinctUntilChanged()
         .flowOn(Dispatchers.IO)
 
@@ -102,12 +138,16 @@ class EpisodeFiles(
 
     /**
      * Deletes [episodes] with their subtitles, sidecars and saved positions. Only videos right in the folder of a connected
-     * drive are deleted, whatever the files beside them say. An episode that can't be deleted keeps everything.
+     * drive are deleted, whatever the files beside them say. An episode that can't be deleted keeps everything, and so does
+     * one that is still downloading: what is written after this would stay behind.
      */
     suspend fun delete(episodes: List<SavedEpisode>) = withContext(Dispatchers.IO) {
         val folders = drives().map { it.folder }
+        val live = queue().first().live()
         val positions = context.getSharedPreferences("videos", Context.MODE_PRIVATE).edit()
-        episodes.filter { it.file.parentFile in folders && it.file.isVideo() && !it.file.isDirectory }.forEach { episode ->
+        episodes.filter { episode ->
+            episode.file.parentFile in folders && episode.file.isVideo() && !episode.file.isDirectory && live.none(episode::isFrom)
+        }.forEach { episode ->
             val files = OfflineSubtitles.filesOf(episode.file)
             episode.file.delete()
             if (!episode.file.exists()) {
@@ -119,7 +159,10 @@ class EpisodeFiles(
         refresh()
     }
 
-    private fun read(): List<SavedEpisode> = drives().flatMap { drive ->
+    /** The keys of those that aren't over. */
+    private fun List<QueuedDownload>.live() = filter { it.state != QueuedDownloadState.Failed }.map { it.key }
+
+    private fun read(drives: List<DownloadDrive>, live: List<String>): List<SavedEpisode> = drives.flatMap { drive ->
         drive.folder.listFiles().orEmpty().filter { it.isVideo() && it.isFile }.map { file ->
             val title = splitEpisodeTitle(file.nameWithoutExtension)
             SavedEpisode(
@@ -132,7 +175,9 @@ class EpisodeFiles(
                 driveId = drive.id,
             )
         }
-    }.sortedByDescending { it.savedAt }
+    }
+        .map { episode -> episode.copy(downloading = live.any(episode::isFrom)) }
+        .sortedByDescending { it.savedAt }
 
     private fun File.isVideo() = extension.lowercase() in videoExtensions
 

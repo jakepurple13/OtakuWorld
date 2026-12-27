@@ -16,4 +16,8 @@ val IdleDetailsActions = DetailsActions(
     setUpdatesOff = {},
     toggleMood = {},
     createMood = {},
+    download = {},
+    cancelDownload = {},
+    playDownload = {},
+    deleteDownload = {},
 )

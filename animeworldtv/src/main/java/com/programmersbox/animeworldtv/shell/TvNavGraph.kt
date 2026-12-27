@@ -8,6 +8,8 @@ import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.browse.BrowseScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
+import com.programmersbox.animeworldtv.downloads.DownloadsScreen
+import com.programmersbox.animeworldtv.downloads.TvDownloads
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
 import com.programmersbox.animeworldtv.home.HomeScreen
 import com.programmersbox.animeworldtv.home.TvHome
@@ -44,6 +46,7 @@ fun tvNavGraph(): Module = module {
     navigation<Screen.FavoriteScreen> { LibraryScreen() }
     navigation<Screen.CustomListScreen.CustomListItem> { ListScreen(it.uuid, koinViewModel { parametersOf(it) }) }
     navigation<Screen.NotificationScreen> { UpdatesScreen() }
+    navigation<TvDownloads> { DownloadsScreen() }
     navigation<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
     navigation<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }

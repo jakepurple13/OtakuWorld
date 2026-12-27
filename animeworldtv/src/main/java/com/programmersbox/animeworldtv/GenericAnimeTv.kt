@@ -8,10 +8,12 @@ import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.downloads.DownloadQueueSource
+import com.programmersbox.anime.shared.downloads.QueuedDownloadState
 import com.programmersbox.anime.shared.downloads.enqueueEpisodeDownload
 import com.programmersbox.anime.shared.downloads.episodeDownloadRequest
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
@@ -19,6 +21,7 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
 import com.programmersbox.animeworldtv.downloads.DownloadDrive
+import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.downloads.SavedEpisode
 import com.programmersbox.animeworldtv.downloads.toVideoScreen
@@ -38,6 +41,7 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
@@ -61,7 +65,13 @@ import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
 import org.koin.core.module.dsl.viewModelOf
@@ -87,6 +97,7 @@ val tvAppModule = module {
     viewModelOf(::ContinuingViewModel)
     viewModelOf(::SavedViewModel)
     viewModelOf(::UpdatesViewModel)
+    viewModelOf(::DownloadsViewModel)
     singleOf(::StartEpisode)
     singleOf(::TitleEdits)
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
@@ -108,6 +119,7 @@ class GenericAnimeTv(
     private val storageHolder: StorageHolder,
     private val watchLog: WatchLog,
     private val episodeFiles: EpisodeFiles,
+    private val downloadQueue: DownloadQueueSource,
     private val dataStoreHandling: DataStoreHandling,
     private val notifier: InAppNotifier,
     appConfig: AppConfig,
@@ -218,6 +230,71 @@ class GenericAnimeTv(
         enqueueEpisodeDownload(context, episodeDownloadRequest(storage, model, infoModel, "${drive.folder.path}/"))
         notifier.success("Download started")
     }
+
+    /** By the episode's URL. One without an entry has no download. A negative fraction stands for an unknown length. */
+    override fun observeChapterDownloadStates(
+        chapters: List<KmpChapterModel>,
+        mangaTitle: String,
+    ): Flow<Map<String, ChapterDownloadUiState>> {
+        // A row of the queue has nothing else to know its episode by
+        val byTitle = chapters.groupBy { downloadTitle(mangaTitle, it) }
+        val urls = chapters.mapTo(HashSet()) { it.url }
+        return combine(
+            super<GenericSharedAnime>.observeChapterDownloadStates(chapters, mangaTitle),
+            episodeFiles.queue(),
+            episodeFiles.observe(),
+        ) { starting, queue, saved ->
+            buildMap {
+                saved.mapNotNull { it.sidecar?.chapterUrl }.filter { it in urls }.forEach { put(it, ChapterDownloadUiState.Downloaded) }
+                queue.forEach { row ->
+                    val state = when (row.state) {
+                        QueuedDownloadState.Running -> ChapterDownloadUiState.Downloading(row.progress ?: -1f)
+                        QueuedDownloadState.Waiting -> ChapterDownloadUiState.Queued
+                        QueuedDownloadState.Failed -> return@forEach
+                    }
+                    byTitle[row.title]?.forEach { put(it.url, state) }
+                }
+                putAll(starting.filterKeys { it in urls })
+            }
+        }.distinctUntilChanged().flowOn(Dispatchers.Default)
+    }
+
+    /** The one that [episodeDownloadRequest] gives a download. */
+    private fun downloadTitle(show: String, episode: KmpChapterModel) = "$show - ${episode.name}"
+
+    /** Also while its source is still asked for the link. */
+    fun cancelDownload(episode: KmpChapterModel, show: KmpInfoModel) {
+        val load = episodeLoader.state
+        if (load?.action == EpisodeAction.Download && load.episodeUrl == episode.url) {
+            episodeLoader.decide(EpisodeLoadDecision.Cancel)
+            return
+        }
+        scope.launch {
+            episodeFiles.queue().first()
+                .filter { it.title == downloadTitle(show.title, episode) && it.state != QueuedDownloadState.Failed }
+                .forEach { downloadQueue.cancel(it.key) }
+        }
+    }
+
+    /** Plays the newest file of [episode]. */
+    fun playDownload(episode: KmpChapterModel, navController: NavigationActions) {
+        scope.launch {
+            val saved = savedFiles(episode).firstOrNull()
+            if (saved == null) {
+                notifier.error("The download isn't there anymore")
+            } else {
+                withContext(Dispatchers.Main) { playSaved(saved, navController) }
+            }
+        }
+    }
+
+    /** Deletes [episode] from every drive that is connected. */
+    fun deleteDownload(episode: KmpChapterModel) {
+        scope.launch { episodeFiles.delete(savedFiles(episode)) }
+    }
+
+    private suspend fun savedFiles(episode: KmpChapterModel) =
+        episodeFiles.observe().first().filter { it.sidecar?.chapterUrl == episode.url }
 
     override fun onNoDownloadSources(model: KmpChapterModel) {
         notifier.error("No sources found for ${model.name}")

@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.wrapContentWidth
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
@@ -58,6 +59,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.downloads.TvDownloads
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.ui.BEHIND_PANEL_BRIGHTNESS
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
@@ -82,6 +84,7 @@ enum class TvDestination(val key: NavKey, val label: String, val icon: ImageVect
     Browse(Screen.RecentScreen, "Browse", Icons.Default.Explore),
     Library(Screen.FavoriteScreen, "Library", Icons.Default.Favorite),
     Updates(Screen.NotificationScreen, "Updates", Icons.Default.Notifications),
+    Downloads(TvDownloads, "Downloads", Icons.Default.Download),
     Extensions(Screen.ExtensionListScreen, "Extensions", Icons.Default.Extension),
 }
 

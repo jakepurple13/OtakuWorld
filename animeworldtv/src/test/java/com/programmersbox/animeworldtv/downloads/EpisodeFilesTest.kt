@@ -214,6 +214,54 @@ class EpisodeFilesTest {
         assertEquals(emptySet<String>(), positions.all.keys)
     }
 
+    private fun queued(title: String, state: QueuedDownloadState, folder: File = drives.own) =
+        QueuedDownload("$folder/Episodes/$title", title, state)
+
+    @Test
+    fun a_download_that_is_not_over_cannot_be_deleted() {
+        listOf(
+            // Two characters that files can't have, in the title only
+            "Show 1 - Episode 5.mp4", "Show 1 - Episode 5 (2).mp4", "Show 1 - Episode 50.mp4", "Tea - Episode 1.mp4", "Jam - Episode 1.mp4",
+        ).forEach { drives.write(it) }
+        drives.write("Show 1 - Episode 5.mp4", drives.usb)
+        queue.value = listOf(
+            queued("Show: 1 - Episode 5?", QueuedDownloadState.Running),
+            queued("Tea - Episode 1", QueuedDownloadState.Waiting),
+            queued("Jam - Episode 1", QueuedDownloadState.Failed),
+        )
+        val episodes = saved()
+        assertEquals(
+            setOf("Show 1 - Episode 5.mp4", "Show 1 - Episode 5 (2).mp4", "Tea - Episode 1.mp4"),
+            episodes.filter { it.downloading }.map { it.file.name }.toSet(),
+        )
+        assertEquals(setOf(""), episodes.filter { it.downloading }.map { it.driveId }.toSet())
+
+        // Whatever the caller knew
+        delete(*episodes.map { it.copy(downloading = false) }.toTypedArray())
+
+        assertEquals(setOf("Show 1 - Episode 5.mp4", "Show 1 - Episode 5 (2).mp4", "Tea - Episode 1.mp4"), drives.names())
+        assertEquals(emptySet<String>(), drives.names(drives.usb))
+        queue.value = emptyList()
+        delete(*episodes.toTypedArray())
+        assertEquals(emptySet<String>(), drives.names())
+    }
+
+    /** The worker deletes what it wrote a moment after its row is gone. */
+    @Test
+    fun a_cancelled_download_leaves_no_row() {
+        val seen = LinkedBlockingQueue<List<String>>()
+        val video = drives.write("Tea - Episode 1.mp4")
+        queue.value = listOf(queued("Tea - Episode 1", QueuedDownloadState.Running))
+        scope.launch { files.observe().collect { list -> seen.add(list.map { "${it.file.name} ${it.downloading}" }) } }
+        assertEquals(listOf("Tea - Episode 1.mp4 true"), seen.poll(5, TimeUnit.SECONDS))
+        queue.value = emptyList()
+        assertEquals(listOf("Tea - Episode 1.mp4 false"), seen.poll(5, TimeUnit.SECONDS))
+
+        video.delete()
+
+        assertEquals(emptyList<String>(), seen.poll(5, TimeUnit.SECONDS))
+    }
+
     @Test
     fun changes_are_seen() {
         val seen = LinkedBlockingQueue<List<String>>()

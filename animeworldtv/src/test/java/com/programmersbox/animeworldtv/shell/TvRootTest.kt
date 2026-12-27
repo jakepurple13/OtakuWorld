@@ -25,6 +25,7 @@ import androidx.startup.Initializer
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
@@ -32,6 +33,7 @@ import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
+import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
@@ -396,12 +398,19 @@ class TvRootTest {
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }
+        single { EpisodeFiles(compose.activity) { flowOf(emptyList()) } }
+        single { DownloadQueueSource(compose.activity) }
+        viewModel {
+            val history = proxy<HistoryDao> { if (it == "getRecentlyViewed") flowOf(emptyList<Any>()) else error(it) }
+            DownloadsViewModel(get(), get(), DataStoreHandling(), favorites, history, sources)
+        }
         single {
             GenericAnimeTv(
                 context = compose.activity,
                 storageHolder = get(),
                 watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
-                episodeFiles = EpisodeFiles(compose.activity),
+                episodeFiles = get(),
+                downloadQueue = get(),
                 dataStoreHandling = DataStoreHandling(),
                 notifier = get(),
                 appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
@@ -525,6 +534,12 @@ class TvRootTest {
         compose.press(Key.DirectionCenter)
         waitFor(isFocused() and hasText("Check now"))
         assertEquals(TvDestination.Updates.key, actions.backStack.last())
+
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Open Library"))
+        compose.press(Key.DirectionUp)
 
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)

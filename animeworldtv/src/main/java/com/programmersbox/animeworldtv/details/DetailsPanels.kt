@@ -9,7 +9,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Notes
 import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.BookmarkRemove
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.DoneAll
+import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Mood
 import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.NotificationsOff
@@ -18,6 +22,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Visibility
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.focusProperties
@@ -35,6 +42,7 @@ import com.programmersbox.animeworldtv.ui.TvPanelFrame
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.kmpmodels.KmpChapterModel
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import kotlinx.coroutines.launch
 
 /** What holding OK on an episode offers. Open while [held] isn't null, which is an index in [episodes]. */
@@ -44,9 +52,19 @@ internal fun EpisodePanel(
     episodes: List<KmpChapterModel>,
     ui: DetailsUi,
     actions: DetailsActions,
+    onDeleteDownload: (KmpChapterModel) -> Unit,
     onDismiss: () -> Unit,
 ) {
     val episode = held?.let(episodes::getOrNull)
+    // Not how far it is
+    val download by remember(episode, ui.downloads) {
+        derivedStateOf {
+            when (val state = ui.downloads[episode?.url]) {
+                is ChapterDownloadUiState.Downloading -> ChapterDownloadUiState.Queued
+                else -> state ?: ChapterDownloadUiState.None
+            }
+        }
+    }
     val watched = episode?.url in ui.watched
     TvPanel(
         visible = episode != null,
@@ -76,10 +94,36 @@ internal fun EpisodePanel(
                     }
                 )
             }
+            when (download) {
+                ChapterDownloadUiState.None ->
+                    add(TvPanelItem("download", "Download", icon = Icons.Default.Download) { actions.download(episode) })
+
+                ChapterDownloadUiState.Downloaded -> {
+                    // First, because focus goes there from "Cancel download" when the download finishes
+                    add(TvPanelItem("playDownload", "Play the download", icon = Icons.Default.DownloadDone) { actions.playDownload(episode) })
+                    add(TvPanelItem("deleteDownload", "Delete the download", icon = Icons.Default.Delete) { onDeleteDownload(episode) })
+                }
+
+                else ->
+                    add(TvPanelItem("cancelDownload", "Cancel download", icon = Icons.Default.Close) { actions.cancelDownload(episode) })
+            }
         },
         onDismiss = onDismiss,
     )
 }
+
+/** Asks once more. Open while [subtitle], which says what is deleted, isn't null. */
+@Composable
+internal fun DeleteDownloadPanel(subtitle: String?, onDelete: () -> Unit, onDismiss: () -> Unit) = TvPanel(
+    visible = subtitle != null,
+    title = "Delete this download?",
+    subtitle = subtitle,
+    items = listOf(
+        TvPanelItem("cancel", "Cancel", icon = Icons.Default.Close) {},
+        TvPanelItem("delete", "Delete", icon = Icons.Default.Delete, onClick = onDelete),
+    ),
+    onDismiss = onDismiss,
+)
 
 @Composable
 internal fun MorePanel(

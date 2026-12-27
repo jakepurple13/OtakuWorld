@@ -315,7 +315,12 @@ fun TvKey(onClick: () -> Unit, modifier: Modifier = Modifier, text: String? = nu
     }
 }
 
-/** One full-width line of a list. [onHold] runs when OK is held. */
+/**
+ * One full-width line of a list.
+ *
+ * @param onHold runs when OK is held
+ * @param end goes before [trailing]
+ */
 @Composable
 fun TvRow(
     title: String,
@@ -326,6 +331,7 @@ fun TvRow(
     trailing: ImageVector? = null,
     selected: Boolean = false,
     onHold: (() -> Unit)? = null,
+    end: (@Composable () -> Unit)? = null,
 ) {
     FocusSurface(
         onClick = onClick,
@@ -354,6 +360,7 @@ fun TvRow(
                 )
             }
         }
+        if (end != null) end()
         if (trailing != null) Icon(trailing, contentDescription = null, modifier = Modifier.size(20.dp))
     }
 }

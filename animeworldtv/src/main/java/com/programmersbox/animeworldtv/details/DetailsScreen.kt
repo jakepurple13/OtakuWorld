@@ -63,6 +63,7 @@ import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.videoplayer.streamPositions
+import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.shell.GoBackMessage
 import com.programmersbox.animeworldtv.titles.AddToListPanel
@@ -81,7 +82,7 @@ import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
-import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.domain.TranslationHandler
 import com.programmersbox.kmpuiviews.domain.TranslationModelHandler
 import com.programmersbox.kmpuiviews.presentation.details.DetailState
@@ -138,6 +139,8 @@ private const val SEARCH = "search"
  * @param updatesOff whether its new episodes are left out of the updates. Null when it isn't a favorite.
  * @param canTranslate whether there is a description, and something to translate it with
  * @param ownMoods the moods that the user made, those of other titles too
+ * @param downloads the downloads and saved files, by the URL of the episode. It changes several times a second, so read it
+ * where it is shown.
  * @param startEpisode the URL of the episode that has focus first
  */
 data class DetailsUi(
@@ -159,6 +162,7 @@ data class DetailsUi(
     val translating: Boolean = false,
     val moods: List<String> = emptyList(),
     val ownMoods: List<String> = emptyList(),
+    val downloads: Map<String, ChapterDownloadUiState> = emptyMap(),
     val startEpisode: String? = null,
 )
 
@@ -179,6 +183,11 @@ class DetailsActions(
     val setUpdatesOff: (Boolean) -> Unit,
     val toggleMood: (String) -> Unit,
     val createMood: (String) -> Unit,
+    val download: (KmpChapterModel) -> Unit,
+    val cancelDownload: (KmpChapterModel) -> Unit,
+    /** Plays the file. [play] asks the source. */
+    val playDownload: (KmpChapterModel) -> Unit,
+    val deleteDownload: (KmpChapterModel) -> Unit,
 )
 
 /** One title and its episodes. */
@@ -189,7 +198,7 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
         GoBackMessage("The extension for this title isn't installed")
         return
     }
-    val genericInfo = koinInject<KmpGenericInfo>()
+    val anime = koinInject<GenericAnimeTv>()
     val navActions = LocalNavActions.current
     val edits = koinInject<TitleEdits>()
     val startEpisodes = koinInject<StartEpisode>()
@@ -201,13 +210,13 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
     val notesDao = koinInject<NotesDao>()
     val savedNote = info?.let { viewModel(key = "note:${it.url}") { SavedNoteText(notesDao, it.url) } }?.state?.collectAsState()?.value
     val translation = rememberDescriptionTranslation(viewModel)
-    val actions = remember(viewModel, genericInfo, navActions, edits, notes, translation) {
+    val actions = remember(viewModel, anime, navActions, edits, notes, translation) {
         DetailsActions(
             play = { episode ->
                 val info = viewModel.info
                 // Not the page's own scope: the page may be gone before the player has everything
                 if (info != null) viewModel.viewModelScope.launch(Dispatchers.IO) {
-                    genericInfo.chapterOnClick(episode, info.chapters, info, navActions)
+                    anime.chapterOnClick(episode, info.chapters, info, navActions)
                 }
             },
             toggleFavorite = {
@@ -227,6 +236,10 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             setUpdatesOff = { off -> viewModel.dbModel?.let { edits.setUpdatesOff(it, off) } },
             toggleMood = { edits.toggleMood(item.url, it) },
             createMood = { edits.createMood(item.url, it) },
+            download = { episode -> viewModel.info?.let { anime.downloadChapter(episode, it.chapters, it, navActions) } },
+            cancelDownload = { episode -> viewModel.info?.let { anime.cancelDownload(episode, it) } },
+            playDownload = { anime.playDownload(it, navActions) },
+            deleteDownload = anime::deleteDownload,
         )
     }
     val watched by remember(viewModel) { derivedStateOf { viewModel.chapters.mapTo(mutableSetOf()) { it.url } } }
@@ -252,6 +265,7 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             translating = translation.isRunning,
             moods = viewModel.moods.moods.collectAsState().value,
             ownMoods = viewModel.moods.customMoods.collectAsState().value,
+            downloads = viewModel.downloadStates,
             startEpisode = startEpisode,
         ),
         actions = actions,
@@ -363,6 +377,7 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
     }
     var namingMood by remember { mutableStateOf(false) }
     var held by remember { mutableStateOf<Int?>(null) }
+    var deletingDownload by remember { mutableStateOf<KmpChapterModel?>(null) }
 
     fun toTheOtherColumn(): Boolean = when (body) {
         Body.Loading -> false
@@ -485,7 +500,21 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             }
         }
 
-        EpisodePanel(held, episodes.episodes, ui, actions, onDismiss = { held = null })
+        EpisodePanel(
+            held = held,
+            episodes = episodes.episodes,
+            ui = ui,
+            actions = actions,
+            onDeleteDownload = { deletingDownload = it },
+            onDismiss = { held = null },
+        )
+        // The panel closes before it deletes
+        val deleting = deletingDownload
+        DeleteDownloadPanel(
+            subtitle = deleting?.name,
+            onDelete = { if (deleting != null) actions.deleteDownload(deleting) },
+            onDismiss = { deletingDownload = null },
+        )
         val closePanel = { panel = null }
         MorePanel(
             visible = panel == DetailsPanel.More,

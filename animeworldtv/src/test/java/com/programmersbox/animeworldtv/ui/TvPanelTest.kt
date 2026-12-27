@@ -119,6 +119,23 @@ class TvPanelTest {
         assertRowFocused("row 45")
     }
 
+    /** The first row can be the one that does something, and the user is about to press OK. */
+    @Test
+    fun a_row_that_goes_away_hands_focus_to_its_neighbor() {
+        var names by mutableStateOf(listOf("a", "b", "c", "d"))
+        compose.setContent { Page { TvPanel(open, "Panel", null, names.map { item(it) }, onDismiss = { open = false }) } }
+        openPanel()
+        compose.press(Key.DirectionDown, times = 2)
+        assertRowFocused("c")
+
+        names = names - "c"
+        compose.waitForIdle()
+        assertRowFocused("d")
+        names = names - "d"
+        compose.waitForIdle()
+        assertRowFocused("b")
+    }
+
     @Test
     fun panel_keeps_focus_inside() {
         show(item("a"), item("b"))

@@ -227,6 +227,7 @@ fun testFavorites(
     val itemDao = proxy(ItemDao::class.java) {
         when (it) {
             "getAllChapters" -> watched
+            "getAllFavorites" -> flowOf(emptyList<Any>())
             "insertChapter" -> onWatched()
             else -> null
         }

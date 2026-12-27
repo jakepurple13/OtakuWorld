@@ -246,9 +246,14 @@ private fun rememberColumnFallback(rows: List<String>, memory: TvFocusMemory): S
     )
 }
 
-/** @param rows null while they load */
+/**
+ * One of two columns side by side.
+ *
+ * @param rows null while they load
+ * @param above the focus key that Up goes to from the first row
+ */
 @Composable
-private fun <T> SavedColumn(
+internal fun <T> SavedColumn(
     title: String,
     empty: String,
     hint: String,
@@ -256,6 +261,7 @@ private fun <T> SavedColumn(
     key: (T) -> String,
     memory: TvFocusMemory,
     modifier: Modifier,
+    above: String = LibraryTab.Saved.focusKey,
     row: @Composable (T, Modifier) -> Unit,
 ) = Column(
     modifier
@@ -263,7 +269,7 @@ private fun <T> SavedColumn(
         .focusProperties {
             onExit = {
                 when (requestedFocusDirection) {
-                    FocusDirection.Up -> memory.moveTo(LibraryTab.Saved.focusKey)
+                    FocusDirection.Up -> memory.moveTo(above)
                     FocusDirection.Down -> cancelFocusChange()
                 }
             }

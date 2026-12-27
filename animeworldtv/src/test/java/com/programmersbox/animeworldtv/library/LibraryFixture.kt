@@ -1,5 +1,6 @@
 package com.programmersbox.animeworldtv.library
 
+import android.content.Context
 import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -14,12 +15,12 @@ import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.AndroidComposeTestRule
-import androidx.datastore.core.DataStore
-import androidx.datastore.preferences.core.Preferences
-import androidx.datastore.preferences.core.emptyPreferences
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import com.programmersbox.anime.shared.StorageHolder
+import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.downloads.DownloadQueueSource
+import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.details.DetailsContent
@@ -27,8 +28,12 @@ import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.details.StartEpisode
 import com.programmersbox.animeworldtv.details.TitleEdits
+import com.programmersbox.animeworldtv.downloads.DownloadsScreen
+import com.programmersbox.animeworldtv.downloads.DownloadsViewModel
 import com.programmersbox.animeworldtv.downloads.EpisodeFiles
+import com.programmersbox.animeworldtv.downloads.TvDownloads
 import com.programmersbox.animeworldtv.home.TvHome
+import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
@@ -191,6 +196,14 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     /** Writes the summary of the day before. Without one that is up to the template. */
     var summaryEngine: SummaryEngine? = null
 
+    /** Where the downloads are. The activity has no drives of its own to test with. */
+    var storage: Context = compose.activity
+
+    /** The rows of the queue, unless there is a [downloadQueue]. */
+    val downloads = MutableStateFlow(emptyList<QueuedDownload>())
+    var downloadQueue: DownloadQueueSource? = null
+    val chaptersWatched = MutableStateFlow(emptyList<ChapterWatched>())
+
     private val startEpisode = StartEpisode()
 
     /** How many view models of the History tab ended with their page. */
@@ -268,6 +281,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             "getIncognitoSourceSync" -> null
             "getAllIncognitoSourcesSync" -> emptyList<Any>()
             "getChaptersWatchedBetween" -> episodesWatched.filter { it.createdAt in args[0] as Long..<args[1] as Long }
+            "getAllChapters" -> chaptersWatched.map { rows -> rows.filter { it.favoriteUrl == args[0] } }
             "getAllChaptersSync" -> episodesWatched.filter { it.favoriteUrl == args[0] }
             "getFavoritesByUrls" -> favorites.value.orEmpty().filter { it.url in args[0] as List<*> }
             "getNotificationsCreatedBetween" -> updates.value.filter { it.createdAt in args[0] as Long..<args[1] as Long }
@@ -348,6 +362,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         entry<Screen.ExtensionListScreen> { TvButton("Extensions page", onClick = {}) }
         entry<Screen.FavoriteScreen> { LibraryScreen() }
         entry<Screen.NotificationScreen> { UpdatesScreen() }
+        entry<TvDownloads> { DownloadsScreen() }
+        entry<VideoScreen>(metadata = FullScreenMetadata) { key -> TvButton("Player of ${key.showName}", onClick = {}) }
         entry<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
         entry<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
         entry<Screen.CustomListScreen.CustomListItem> { key -> ListScreen(key.uuid, koinViewModel { parametersOf(key) }) }
@@ -375,10 +391,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     fun show(page: TvDestination = TvDestination.Library) {
         // A TV keeps the focused item further from the edge than other devices do
         shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
-        otakuDataStore = object : DataStore<Preferences> {
-            override val data = flowOf(emptyPreferences())
-            override suspend fun updateData(transform: suspend (Preferences) -> Preferences) = error("unused")
-        }
+        otakuDataStore = TestPreferences()
         val signedOut = proxy<AuthManager> { method, _ -> if (method == "isLoggedIn") false else error(method) }
         val repository = FavoritesRepository(
             dao = itemDao,
@@ -393,12 +406,15 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             single { lists.repository }
             single { sources }
             single { repository }
+            single { EpisodeFiles(storage) { downloadQueue?.observe() ?: downloads } }
+            single { downloadQueue ?: DownloadQueueSource(storage) }
             single {
                 GenericAnimeTv(
                     context = compose.activity,
                     storageHolder = StorageHolder(),
                     watchLog = WatchLog(unused<HistoryDao>(), unused<HeatMapDao>(), repository, DataStoreHandling()),
-                    episodeFiles = EpisodeFiles(compose.activity),
+                    episodeFiles = get(),
+                    downloadQueue = get(),
                     dataStoreHandling = DataStoreHandling(),
                     notifier = get(),
                     appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
@@ -411,6 +427,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }
             viewModel { ContinuingViewModel(historyDao) }
+            viewModel { DownloadsViewModel(get(), get(), DataStoreHandling(), repository, historyDao, sources) }
             viewModel { UpdatesViewModel(itemDao, repository, reportStore, work) }
             viewModel {
                 NotificationScreenViewModel(

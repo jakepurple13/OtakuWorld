@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -20,12 +21,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.PlayCircle
 import androidx.compose.material.icons.filled.RadioButtonUnchecked
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
@@ -46,6 +49,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.tv.material3.Icon
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.ResumeTarget
@@ -62,9 +66,11 @@ import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 /** Room on both sides of a list, so that it doesn't cut off a focused row, which is wider than the others. */
 internal val RowGrowth = 10.dp
@@ -72,6 +78,8 @@ internal val RowGrowth = 10.dp
 private const val ORDER = "order"
 private const val RANGE = "range:"
 private const val EPISODE = "episode:"
+
+private const val DOWNLOADED = "Downloaded"
 
 private fun rangeKey(range: IntRange) = "$RANGE${range.first}"
 
@@ -265,6 +273,7 @@ internal fun EpisodeList(
                         trailing = Icons.Default.Bookmark.takeIf { bookmarked },
                         onClick = { onPlay(episode) },
                         onHold = { onHold(index) },
+                        end = { DownloadMark(episode.url, ui.downloads) },
                         modifier = Modifier
                             .animateItem()
                             .semantics { if (bookmarked) stateDescription = "Bookmarked" }
@@ -273,6 +282,27 @@ internal fun EpisodeList(
                 }
             }
         }
+    }
+}
+
+/** Whether the episode is saved, or how far its download is. On its own, so that only this changes with every percent. */
+@Composable
+private fun DownloadMark(url: String, downloads: Map<String, ChapterDownloadUiState>) {
+    val label by remember(url, downloads) {
+        derivedStateOf {
+            when (val state = downloads[url]) {
+                null, ChapterDownloadUiState.None -> null
+                ChapterDownloadUiState.Queued -> "Waiting"
+                is ChapterDownloadUiState.Downloading ->
+                    if (state.fraction < 0) "Downloading" else "${(state.fraction * 100).roundToInt()}%"
+                ChapterDownloadUiState.Downloaded -> DOWNLOADED
+            }
+        }
+    }
+    when (val text = label) {
+        null -> Unit
+        DOWNLOADED -> Icon(Icons.Default.DownloadDone, contentDescription = DOWNLOADED, modifier = Modifier.size(20.dp))
+        else -> Text(text, style = MaterialTheme.typography.bodySmall)
     }
 }
 
