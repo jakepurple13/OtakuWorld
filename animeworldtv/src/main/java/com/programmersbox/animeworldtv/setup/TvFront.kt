@@ -6,9 +6,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import com.programmersbox.anime.shared.VideoScreen
-import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -34,10 +33,8 @@ class TvFront(
     /** How many text panels are open. */
     var textPanels by mutableIntStateOf(0)
 
-    /** An episode plays, or is about to. A cancelled one can stay with the loader for a while. */
-    private val isWatching: Boolean
-        get() = navigation.backStack.lastOrNull() is VideoScreen ||
-            loader.state?.action == EpisodeAction.Play && loader.loadNumber != loader.cancelledLoad
+    /** An episode plays, or is about to. */
+    private val isWatching: Boolean get() = loader.isWatching(navigation.backStack.lastOrNull())
 
     /** No page may open by itself now. */
     val isBusy: Boolean get() = isWatching || textPanels > 0

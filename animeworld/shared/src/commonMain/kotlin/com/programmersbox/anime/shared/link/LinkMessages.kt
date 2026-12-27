@@ -58,8 +58,8 @@ enum class LinkAction { TogglePlay, SeekTo, SelectTrack, SetVolume, Stop }
 data class TypeText(
     /** [TypingField.id] of the field it is for. */
     val fieldId: Int,
-    /** All of the field's text from now on. */
-    val text: String,
+    /** All of the field's text from now on. Null leaves it as it is: of a password, the phone doesn't know what the TV has. */
+    val text: String?,
     val done: Boolean,
     /** Counts the messages of this phone about this field, from 1. */
     val change: Int = 0,
@@ -148,6 +148,8 @@ data class TypingField(
     val text: String,
     val isPassword: Boolean,
     val isSingleLine: Boolean = true,
+    /** It takes a web address. */
+    val isLink: Boolean = false,
 ) {
     override fun toString() = "TypingField(id=$id, label=$label, isPassword=$isPassword)"
 }
@@ -155,9 +157,13 @@ data class TypingField(
 /** The longest text that a phone types. */
 const val MAX_TYPED = 4_000
 
-/** What may go into a text field: no control characters, line breaks only if there is room for them, and not too much. */
+private val LineBreak = Regex("\r\n|[\r\u2028\u2029]")
+private val LineBreaks = Regex("\n+")
+
+/** What may go into a text field: no control characters, spaces for line breaks if there is only one line, and not too much. */
 fun cleanTyped(text: CharSequence, isSingleLine: Boolean): String {
-    val clean = text.filterNot { if (it == '\n') isSingleLine else it.isISOControl() || it in "\u2028\u2029" }.toString()
+    val lines = text.replace(LineBreak, "\n").filterNot { it != '\n' && it.isISOControl() }
+    val clean = if (isSingleLine) lines.trim('\n').replace(LineBreaks, " ") else lines
     val end = if (clean.length > MAX_TYPED && clean[MAX_TYPED - 1].isHighSurrogate()) MAX_TYPED - 1 else MAX_TYPED
     return clean.take(end)
 }

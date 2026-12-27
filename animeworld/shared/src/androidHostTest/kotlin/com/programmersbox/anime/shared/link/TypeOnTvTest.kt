@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.os.Bundle
 import android.os.Looper
 import androidx.activity.ComponentActivity
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.getValue
@@ -21,6 +22,8 @@ import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextInputSelection
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.test.platform.app.InstrumentationRegistry
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import kotlinx.coroutines.CoroutineScope
@@ -227,7 +230,7 @@ class TypeOnTvTest {
             Snapshot.sendApplyNotifications()
             shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(10))
         }
-        val all = generateSequence { awaitText() }.takeWhileInclusive { !it.text.endsWith("49,") }.toList()
+        val all = generateSequence { awaitText() }.takeWhileInclusive { !it.text!!.endsWith("49,") }.toList()
         assertTrue(all.size in 2..7, "${all.size} messages")
         assertEquals(all.map { it.change }.sorted(), all.map { it.change })
         settle()
@@ -241,10 +244,21 @@ class TypeOnTvTest {
         }
     }
 
-    private fun openSheetWithoutPage() {
+    private fun openSheetWithoutPage(): TvTextField {
         waitUntil { banners.isNotEmpty() }
         compose.runOnUiThread { notifier.performAction(banners.single().id) }
         waitUntil { typeOnTv.sheet.value != null }
+        return typeOnTv.sheet.value!!
+    }
+
+    private fun press(field: TvTextField) {
+        compose.runOnUiThread { field.done() }
+        Snapshot.sendApplyNotifications()
+    }
+
+    private fun type(field: TvTextField, text: String) {
+        compose.runOnUiThread { field.text.replaceText(text) }
+        Snapshot.sendApplyNotifications()
     }
 
     @Test
@@ -281,10 +295,10 @@ class TypeOnTvTest {
         say(field())
         openSheet()
         input().performTextInput("a\nb\u0007c")
-        assertEquals("abc", shown())
-        assertEquals("abc", awaitText().text)
+        assertEquals("a bc", shown())
+        assertEquals("a bc", awaitText().text)
         input().performTextInput("x".repeat(MAX_TYPED))
-        assertEquals("abc", shown())
+        assertEquals("a bc", shown())
 
         say(field(id = 2, isSingleLine = false))
         openSheet()
@@ -312,6 +326,89 @@ class TypeOnTvTest {
         assertFalse("hidden-password" in "$saved")
         assertFalse("hidden-password" in "${typeOnTv.sheet.value}")
         assertFalse(ShadowLog.getLogs().any { "hidden-password" in "${it.msg}${it.throwable}" })
+    }
+
+    @Test
+    fun done_leaves_a_password_that_nobody_typed_here() {
+        connect()
+        say(field(isPassword = true))
+        val field = openSheetWithoutPage()
+        press(field)
+        assertEquals(TypeText(1, null, done = true, change = 1), awaitText())
+        type(field, "hidden")
+        assertEquals(TypeText(1, "hidden", done = false, change = 2), awaitText())
+        // Deleted on purpose
+        type(field, "")
+        press(field)
+        assertEquals(TypeText(1, "", done = true, change = 3), awaitText())
+    }
+
+    @Test
+    fun a_second_press_does_not_wait_for_the_next_letter() {
+        connect()
+        say(field(text = "Rainy"))
+        val field = openSheetWithoutPage()
+        settle()
+        press(field)
+        idle(20)
+        press(field)
+        settle()
+        val presses = generateSequence(::received).toList()
+        assertTrue(presses.isNotEmpty() && presses.all { it.done && it.text == "Rainy" }, "$presses")
+        type(field, "Rainy days")
+        assertFalse(awaitText().done)
+        press(field)
+        assertTrue(awaitText().done)
+    }
+
+    @Test
+    fun a_letter_and_done_at_once() {
+        connect()
+        say(field())
+        val field = openSheetWithoutPage()
+        settle()
+        type(field, "a")
+        idle(20)
+        type(field, "ab")
+        press(field)
+        // The sheet has gone before the pause is over
+        compose.runOnUiThread { typeOnTv.close() }
+        assertEquals(TypeText(1, "a", done = false, change = 1), awaitText())
+        assertEquals(TypeText(1, "ab", done = true, change = 2), awaitText())
+        type(field, "abc")
+        assertEquals("abc", awaitText().text)
+    }
+
+    @Test
+    fun a_letter_that_is_taken_back_while_the_tv_types() {
+        connect()
+        say(field(text = "A"))
+        val field = openSheetWithoutPage()
+        settle()
+        // Starts the pause
+        type(field, "B")
+        type(field, "A")
+        waitUntil { typeOnTv.sheet.value === field && field.text.text.toString() == "A" }
+        settle()
+        val seen = generateSequence(::received).lastOrNull()?.change ?: 0
+        // Between two looks at the text
+        compose.runOnUiThread {
+            field.text.replaceText("AX")
+            field.update("T", seen)
+            field.text.replaceText("A")
+        }
+        assertEquals("A", awaitText().text)
+        assertEquals("A", field.text.text.toString())
+    }
+
+    @Test
+    fun a_link_is_not_corrected() {
+        val connection = LinkStatus.Connected(LinkedTv("tv", "Living room", "token", "secret"))
+        fun options(field: TypingField) = TvTextField(connection, field).keyboardOptions
+        val link = options(field().copy(isLink = true))
+        assertEquals(KeyboardOptions(autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done), link)
+        assertEquals(KeyboardOptions(imeAction = ImeAction.Done), options(field()))
+        assertEquals(KeyboardOptions(imeAction = ImeAction.Default), options(field(isSingleLine = false)))
     }
 
     // Such as to copy a link in the browser

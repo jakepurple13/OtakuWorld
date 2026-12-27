@@ -57,6 +57,7 @@ class LinkMessagesTest {
         Control(LinkAction.SetVolume, volume = 0.5f),
         Control(LinkAction.Stop),
         TypeText(4, "hidden-text", done = true, change = 3),
+        TypeText(4, null, done = true),
         SetupStart(offer),
         SetupStart(offer.copy(sync = null)),
         SetupData(ByteArray(SetupData.MAX_BYTES) { it.toByte() }),
@@ -158,8 +159,8 @@ class LinkMessagesTest {
 
     @Test
     fun typed_text_is_cleaned() {
-        assertEquals("ab c", cleanTyped("a\r\nb\u0000\u2028 c\u007f", isSingleLine = true))
-        assertEquals("a\nb", cleanTyped("a\r\nb\t", isSingleLine = false))
+        assertEquals("student council x", cleanTyped("\nstudent\r\n\u0000\ncouncil\u2028x\u007f\r\n", isSingleLine = true))
+        assertEquals("a\nb\n\nc", cleanTyped("a\r\nb\t\r\u2028c", isSingleLine = false))
         assertEquals("日本語 👩‍👩‍👧", cleanTyped("日本語 👩‍👩‍👧", isSingleLine = true))
         assertEquals("x".repeat(MAX_TYPED), cleanTyped("x".repeat(MAX_TYPED + 1), isSingleLine = true))
         // Not half of an emoji

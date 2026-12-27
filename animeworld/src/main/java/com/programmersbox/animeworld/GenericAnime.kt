@@ -102,8 +102,8 @@ import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRoute
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsScreen
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsViewModel
-import com.programmersbox.anime.shared.episodeload.EpisodeAction
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadHost
+import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.videoplayer.VideoPlayerUi
@@ -206,8 +206,7 @@ val appModule = module {
         val navigation = get<Navigation3Actions>()
         val loader = get<GenericAnime>().episodeLoader
         TypeOnTv(get(), get(), CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)) {
-            navigation.backStack.lastOrNull() is VideoScreen ||
-                loader.state?.action == EpisodeAction.Play && loader.loadNumber != loader.cancelledLoad
+            loader.isWatching(navigation.backStack.lastOrNull())
         }
     }
     single<PhoneContents> { PhoneData(get(), get(), get(), get(), get(), get(), get(), get()) { syncAccount(get(), get(), get()) } }

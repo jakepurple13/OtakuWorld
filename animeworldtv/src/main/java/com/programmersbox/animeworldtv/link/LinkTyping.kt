@@ -43,7 +43,7 @@ val LocalLinkTyping = staticCompositionLocalOf<LinkTyping?> { null }
  */
 class LinkTyping(private val server: LinkServer) {
     /** A field for as long as it has the focus. The next time it gets another [id], so that late text finds nothing. */
-    internal class Input(val id: Int, val onText: (String) -> Unit, val onDone: () -> Unit)
+    internal class Input(var id: Int, val onText: (String) -> Unit, val onDone: () -> Unit)
 
     private class Phone {
         /** What it shows, as far as the TV knows. */
@@ -90,10 +90,16 @@ class LinkTyping(private val server: LinkServer) {
 
     internal fun newInput(onText: (String) -> Unit, onDone: () -> Unit) = Input(++lastId, onText, onDone)
 
+    /** The ID of the [field] is that of the [input]. */
     internal fun show(input: Input, field: TypingField) {
         this.input = input
-        // The phone would cut the end off
-        _field.value = field.takeIf { it.text.length <= MAX_TYPED }?.withText(field.text)
+        if (field.text.length <= MAX_TYPED) {
+            _field.value = field.copy(id = input.id).withText(field.text)
+        } else if (_field.value != null) {
+            // The phone would cut the end off. Once it fits again, it is a new field.
+            input.id = ++lastId
+            _field.value = null
+        }
     }
 
     internal fun close(input: Input) {
@@ -107,18 +113,21 @@ class LinkTyping(private val server: LinkServer) {
     fun type(message: TypeText) {
         val input = input ?: return
         val field = _field.value?.takeIf { it.id == message.fieldId } ?: return
-        val text = cleanTyped(message.text, field.isSingleLine)
-        // At once, and not with the next frame, or the phone could get the old text back
-        _field.value = field.withText(text)
-        input.onText(text)
+        message.text?.let {
+            val text = cleanTyped(it, field.isSingleLine)
+            // At once, and not with the next frame, or the phone could get the old text back
+            _field.value = field.withText(text)
+            input.onText(text)
+        }
         if (message.done) input.onDone()
     }
 
     private fun receive(phoneId: String, message: TypeText) {
         val phone = phones.getOrPut(phoneId, ::Phone)
         phone.last = message
-        _field.value?.takeIf { it.id == message.fieldId }
-            ?.let { phone.told = it.withText(cleanTyped(message.text, it.isSingleLine)) }
+        val field = _field.value?.takeIf { it.id == message.fieldId }
+        val text = message.text
+        if (field != null && text != null) phone.told = field.withText(cleanTyped(text, field.isSingleLine))
         type(message)
     }
 
@@ -146,6 +155,7 @@ fun Modifier.typedFromPhone(
     text: String,
     isPassword: Boolean = false,
     isSingleLine: Boolean = true,
+    isLink: Boolean = false,
     onText: (String) -> Unit,
     onDone: () -> Unit,
 ): Modifier {
@@ -159,7 +169,7 @@ fun Modifier.typedFromPhone(
         if (isOpen) typing.newInput(onText = { currentOnText(it) }, onDone = { currentOnDone() }) else null
     }
     if (input != null) {
-        SideEffect { typing.show(input, TypingField(input.id, label, text, isPassword, isSingleLine)) }
+        SideEffect { typing.show(input, TypingField(input.id, label, text, isPassword, isSingleLine, isLink)) }
         DisposableEffect(input) { onDispose { typing.close(input) } }
     }
     return onFocusChanged { hasFocus = it.hasFocus }

@@ -1,6 +1,7 @@
 package com.programmersbox.anime.shared.episodeload
 
 import androidx.compose.runtime.snapshotFlow
+import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.telemetry.events.EpisodePlayRequested
 import com.programmersbox.telemetry.AnalyticsEvent
 import com.programmersbox.telemetry.Analytics
@@ -811,5 +812,27 @@ class EpisodeLoaderTest {
         override fun screen(name: String) = Unit
         override fun setUserProperty(name: String, value: String?) = Unit
         override fun setEnabled(enabled: Boolean) = Unit
+    }
+
+    @Test
+    fun a_video_is_in_front_or_about_to_be() = runTest {
+        val source = FakeSource(listOf(storage("720p")), gate = CompletableDeferred())
+        val h = harness(source)
+        val video = VideoScreen("http://v", "Ep 1", false, "")
+        assertFalse(h.loader.isWatching(null))
+        assertTrue(h.loader.isWatching(video))
+
+        val download = launch { h.load(EpisodeAction.Download) }
+        runCurrent()
+        assertFalse(h.loader.isWatching(null))
+        download.cancel()
+        runCurrent()
+
+        launch { h.load(EpisodeAction.Play) }
+        runCurrent()
+        assertTrue(h.loader.isWatching(null))
+        h.loader.decide(EpisodeLoadDecision.Cancel)
+        // A source can keep its state for a while
+        assertFalse(h.loader.isWatching(null))
     }
 }

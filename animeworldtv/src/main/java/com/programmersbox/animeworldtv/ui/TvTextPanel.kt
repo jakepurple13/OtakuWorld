@@ -162,8 +162,10 @@ private fun rememberCloseKeyboard(): () -> Boolean {
 
 @Composable
 private fun PhoneHint() {
-    val phones = LocalLinkTyping.current?.phoneIds?.collectAsState()?.value
-    if (phones.isNullOrEmpty()) return
+    val typing = LocalLinkTyping.current ?: return
+    val phones by typing.phoneIds.collectAsState()
+    val field by typing.field.collectAsState()
+    if (phones.isEmpty() || field == null) return
     Text(
         "Or type on your phone",
         style = MaterialTheme.typography.bodyMedium,
@@ -225,6 +227,7 @@ private fun TextInput(
                 text = state.text.toString(),
                 isPassword = keyboardType == KeyboardType.Password,
                 isSingleLine = singleLine,
+                isLink = keyboardType == KeyboardType.Uri,
                 onText = {
                     if (!state.text.contentEquals(it)) {
                         onChange()

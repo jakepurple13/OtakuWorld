@@ -107,7 +107,7 @@ class LinkTypingTest {
             waitUntil { typings.isNotEmpty() }
         }
 
-        fun type(id: Int, text: String, isDone: Boolean = false, change: Int = 0) = runBlocking {
+        fun type(id: Int, text: String?, isDone: Boolean = false, change: Int = 0) = runBlocking {
             assertTrue(link.send(TypeText(id, text, isDone, change)))
         }
     }
@@ -195,6 +195,7 @@ class LinkTypingTest {
     fun a_repo_link_offers_itself() {
         show { RepoLinkPanel(visible, addRepo = { null }, onDismiss = { visible = false }) }
         assertTrue(open.isSingleLine)
+        assertTrue(open.isLink)
         offersItself("Add a repo link")
     }
 
@@ -208,6 +209,7 @@ class LinkTypingTest {
     fun a_note_offers_itself() {
         show { WriteNotePanel(visible, "Show", "One\nTwo", onSave = {}, onDismiss = { visible = false }) }
         assertFalse(open.isSingleLine)
+        assertFalse(open.isLink)
         offersItself("Note", "One\nTwo")
     }
 
@@ -259,7 +261,7 @@ class LinkTypingTest {
     fun only_text_that_fits_the_field() {
         show { Panel() }
         type(open.id, "a\u0000b\r\nc\u001b\td\u2028e")
-        assertEquals("abcde", shown())
+        assertEquals("ab cd e", shown())
         type(open.id, "x".repeat(MAX_TYPED + 100))
         assertEquals(MAX_TYPED, shown()?.length)
     }
@@ -274,8 +276,24 @@ class LinkTypingTest {
     // The phone would cut the end off
     @Test
     fun a_text_that_is_too_long_for_the_phone_is_not_offered() {
-        show { Panel("x".repeat(MAX_TYPED + 1), singleLine = false) }
+        startServer()
+        val phone = Phone("Pixel 9")
+        show { Panel("x".repeat(MAX_TYPED), singleLine = false) }
+        waitUntil { isThere(HINT) }
+        val id = open.id
+        field().performTextInput("y")
+        compose.waitForIdle()
         assertNull(typing.field.value)
+        assertFalse(isThere(HINT))
+
+        compose.press(Key.Backspace)
+        // What was typed before may still come
+        assertNotEquals(id, open.id)
+        waitUntil { isThere(HINT) && phone.typings.last().field == open }
+        type(id, "late")
+        assertEquals(MAX_TYPED, shown()?.length)
+        type(open.id, "short")
+        assertEquals("short", shown())
     }
 
     @Test
@@ -296,17 +314,24 @@ class LinkTypingTest {
         startServer()
         show { Panel() }
         assertFalse(isThere(HINT))
-        compose.press(Key.DirectionDown)
         val place = control("Save").getBoundsInRoot()
 
         val phone = Phone("Pixel 9")
         waitUntil { isThere(HINT) }
-        control("Save").assertIsFocused()
+        field().assertIsFocused()
         assertEquals(place, control("Save").getBoundsInRoot())
+
+        // The button takes no text
+        compose.press(Key.DirectionDown)
+        control("Save").assertIsFocused()
+        waitUntil { !isThere(HINT) }
+        compose.press(Key.DirectionUp)
+        field().assertIsFocused()
+        waitUntil { isThere(HINT) }
 
         phone.link.setForeground(false)
         waitUntil { !isThere(HINT) }
-        control("Save").assertIsFocused()
+        field().assertIsFocused()
         assertEquals(place, control("Save").getBoundsInRoot())
     }
 
@@ -372,6 +397,17 @@ class LinkTypingTest {
         // In one second
         val messages = phone.typings.size - before
         assertTrue("$messages messages", messages in 5..12)
+    }
+
+    @Test
+    fun done_without_a_text_leaves_what_is_there() {
+        startServer()
+        show { Panel("hidden-old", keyboard = KeyboardType.Password) }
+        val phone = Phone("Pixel 9")
+        waitUntil { phone.typings.last().field != null }
+        phone.type(open.id, null, isDone = true, change = 1)
+        waitUntil { done.isNotEmpty() }
+        assertEquals(listOf("hidden-old"), done)
     }
 
     @Test

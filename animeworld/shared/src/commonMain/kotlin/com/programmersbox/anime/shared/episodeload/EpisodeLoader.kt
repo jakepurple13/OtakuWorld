@@ -7,6 +7,8 @@ import com.programmersbox.telemetry.Analytics
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.navigation3.runtime.NavKey
+import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
@@ -340,3 +342,8 @@ suspend fun resolveStream(model: KmpChapterModel, storage: KmpStorage): KmpStora
     if (resolved.link.isNullOrBlank()) throw IllegalStateException("No link")
     return resolved
 }
+
+/** Whether a video is in front, or about to be. [page] is the one on top. Reads snapshot state. */
+fun EpisodeLoader.isWatching(page: NavKey?): Boolean =
+    // A cancelled load can stay for a while
+    page is VideoScreen || state?.action == EpisodeAction.Play && loadNumber != cancelledLoad

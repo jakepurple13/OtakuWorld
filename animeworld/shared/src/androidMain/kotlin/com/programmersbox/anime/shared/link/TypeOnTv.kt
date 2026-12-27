@@ -27,6 +27,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,26 +66,35 @@ class TvTextField internal constructor(internal val connection: LinkStatus.Conne
     val label get() = field.label
     val isPassword get() = field.isPassword
     val isSingleLine get() = field.isSingleLine
+    val isLink get() = field.isLink
     val text = TextFieldState(field.text)
 
-    /** The text that the TV has too. Null if that isn't known. */
-    private var settled: String? = field.text
+    /** The text that the TV has too. Null if that isn't known, and then the TV gets the one from here. */
+    private var settled by mutableStateOf<String?>(field.text)
     private var changes = 0
-    private var wantsDone by mutableStateOf(false)
+
+    /** Counted, because a second press while the first one still waits must not look like nothing new. */
+    private var presses by mutableIntStateOf(0)
+    private var sentPresses = 0
 
     /** Does what the button on the TV does. */
     fun done() {
-        wantsDone = true
+        presses++
     }
 
-    internal val edits = snapshotFlow { text.text.toString() to wantsDone }
+    /** Emits when [nextMessage] may have something. */
+    internal val edits = snapshotFlow { Triple(text.text.toString(), presses, settled == null) }
 
     /** What the TV has to know. Null if there is nothing new. */
     internal fun nextMessage(): TypeText? {
         val now = text.text.toString()
-        if (now == settled && !wantsDone) return null
+        val isDone = presses != sentPresses
+        if (now == settled && !isDone) return null
+        // The phone doesn't know a password that was typed on the TV, and must not replace it with nothing
+        val new = now.takeUnless { isPassword && it == settled }
         settled = now
-        return TypeText(field.id, now, wantsDone, ++changes).also { wantsDone = false }
+        sentPresses = presses
+        return TypeText(field.id, new, isDone, ++changes)
     }
 
     /** Takes over what was typed on the TV, unless something was typed here since then. */
@@ -249,11 +259,7 @@ private fun TvInput(field: TvTextField, modifier: Modifier) {
             label = { Text(field.label) },
             singleLine = true,
             visualTransformation = PasswordVisualTransformation(),
-            keyboardOptions = KeyboardOptions(
-                autoCorrectEnabled = false,
-                keyboardType = KeyboardType.Password,
-                imeAction = ImeAction.Done,
-            ),
+            keyboardOptions = field.keyboardOptions,
             keyboardActions = KeyboardActions(onDone = { field.done() }),
             modifier = modifier,
         )
@@ -263,13 +269,24 @@ private fun TvInput(field: TvTextField, modifier: Modifier) {
             label = { Text(field.label) },
             inputTransformation = remember(field) { InputTransformation { keepWhatFits(field.isSingleLine) } },
             lineLimits = if (field.isSingleLine) TextFieldLineLimits.SingleLine else TextFieldLineLimits.MultiLine(maxHeightInLines = 8),
-            // With more lines this key starts a new one
-            keyboardOptions = KeyboardOptions(imeAction = if (field.isSingleLine) ImeAction.Done else ImeAction.Default),
+            keyboardOptions = field.keyboardOptions,
             onKeyboardAction = { default -> if (field.isSingleLine) field.done() else default() },
             modifier = modifier,
         )
     }
 }
+
+internal val TvTextField.keyboardOptions
+    get() = KeyboardOptions(
+        autoCorrectEnabled = if (isPassword || isLink) false else null,
+        keyboardType = when {
+            isPassword -> KeyboardType.Password
+            isLink -> KeyboardType.Uri
+            else -> KeyboardType.Unspecified
+        },
+        // With more lines this key starts a new one
+        imeAction = if (isSingleLine) ImeAction.Done else ImeAction.Default,
+    )
 
 /** The TV does the same to what it gets. */
 private fun TextFieldBuffer.keepWhatFits(isSingleLine: Boolean) =

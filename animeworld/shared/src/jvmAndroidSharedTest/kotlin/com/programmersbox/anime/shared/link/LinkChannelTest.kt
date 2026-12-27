@@ -224,7 +224,7 @@ class LinkChannelTest {
         val texts = mutableListOf<String>()
         tv.incoming.collect {
             yield()
-            if (it is TypeText) texts += it.text
+            if (it is TypeText) texts += it.text!!
         }
         assertEquals(List(200, Int::toString), texts)
     }
