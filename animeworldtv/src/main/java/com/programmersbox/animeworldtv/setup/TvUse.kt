@@ -2,16 +2,22 @@ package com.programmersbox.animeworldtv.setup
 
 import android.annotation.SuppressLint
 import android.content.pm.PackageManager
+import com.google.firebase.Firebase
+import com.google.firebase.remoteconfig.remoteConfig
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.kmpmodels.ExampleService
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.uiviews.datastore.RemoteConfigKeys
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.Json
+import java.util.UUID
 
 /** Debug builds come with these, on a new TV too. */
 private val KmpSourceInformation.isExample get() = apiService is ExampleService || packageName == "js.example_anime"
@@ -25,8 +31,20 @@ fun PackageManager.hasAnimeExtension() = getInstalledPackages(PackageManager.GET
     .any { app -> app.reqFeatures.orEmpty().any { it.name in EXTENSION_FEATURES } }
 
 /**
+ * The app makes "For Later" at every start, with the ID that its name gives, which may be in another language now. The lists of
+ * the user have random IDs.
+ */
+private val CustomListItem.isMadeByApp get() = uuid == UUID.nameUUIDFromBytes(name.toByteArray()).toString()
+
+/** The repo links that Firebase adds to every device by itself. None without Firebase. */
+fun linksFromFirebase(): List<String> = runCatching {
+    Json.decodeFromString<List<String>>(Firebase.remoteConfig.getString(RemoteConfigKeys.ExternalBridge.key))
+}.getOrDefault(emptyList())
+
+/**
  * Tells a TV that somebody has used from a new one.
  *
+ * @param givenLinks the repo links that nobody has typed
  * @param hasExtensionPackage whether Android has an extension, also one that doesn't load
  */
 class TvUse(
@@ -35,19 +53,21 @@ class TvUse(
     private val lists: ListDao,
     private val settings: NewSettingsHandling,
     private val sources: SourceRepository,
+    private val givenLinks: suspend () -> List<String>,
     private val hasExtensionPackage: suspend () -> Boolean,
 ) {
     /** Suspends until the extensions have loaded, if nothing else tells. */
     suspend fun isUsed(): Boolean = hasData() || hasExtensionPackage() || hasSource()
 
     /** Deleted and incognito rows tell as much as the others. */
-    private suspend fun hasData() = settings.customUrls.first().isNotEmpty() ||
+    private suspend fun hasData() = (settings.customUrls.first() - givenLinks().toSet()).isNotEmpty() ||
         items.getAllFavoritesSync().isNotEmpty() ||
         items.getAllChaptersSync().isNotEmpty() ||
         history.getAllRecentlyViewedSync().isNotEmpty() ||
         history.getAllHistorySync().isNotEmpty() ||
         history.getNewestContinueWatching(1).isNotEmpty() ||
-        lists.getAllCustomListItemsSync().isNotEmpty()
+        lists.getAllCustomListItemsSync().any { !it.isMadeByApp } ||
+        lists.getAllCustomListInfoSync().isNotEmpty()
 
     private suspend fun hasSource() = combine(sources.sources, sources.hasLoaded) { installed, hasLoaded ->
         // The list is set before it counts as loaded

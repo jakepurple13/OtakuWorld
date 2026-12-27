@@ -73,6 +73,7 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
+import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.SetupReceiver
 import com.programmersbox.animeworldtv.setup.SetupRestore
@@ -80,6 +81,7 @@ import com.programmersbox.animeworldtv.setup.SetupStepsKey
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.setup.TvUse
 import com.programmersbox.animeworldtv.setup.WelcomeKey
+import com.programmersbox.animeworldtv.setup.isFinished
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
@@ -433,7 +435,7 @@ class TvRootTest {
     private var favoriteCount = 0
 
     /** Of a TV without extensions that don't load. */
-    private fun use() = TvUse(itemDao, proxy { emptyList<Any>() }, proxy { emptyList<Any>() }, settings, sources) { false }
+    private fun use() = TvUse(itemDao, proxy { emptyList<Any>() }, proxy { emptyList<Any>() }, settings, sources, { emptyList() }) { false }
 
     private lateinit var setupReceiver: () -> SetupReceiver
     private lateinit var setupPages: () -> SetupPages
@@ -1539,6 +1541,31 @@ class TvRootTest {
         compose.runOnIdle { setupPages().openSteps() }
         waitForFocus("Show the code again")
         compose.onNodeWithText("Choose on your phone what to send").assertIsDisplayed()
+    }
+
+    // Whoever has gone on without the phone isn't pulled out of what they do
+    @Test
+    fun a_good_end_while_the_user_looks_for_extensions() {
+        newTv()
+        server.start("127.0.0.1")
+        showHome("Set up with phone")
+        pair()
+        sendSetup("a")
+        waitForFocus("a")
+        compose.pressBack()
+        waitForFocus("Continue setup")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForFocus("Add a repo link")
+        answer(DownloadAndInstallStatus.Installed)
+        compose.runUntil { setupPages().shown.value?.isFinished == true && isSetUp() }
+        compose.waitForIdle()
+        assertEquals(listOf(WelcomeKey, SetupExtensionsKey), actions.backStack.toList())
+        compose.onNode(isFocused() and hasText("Add a repo link")).assertExists()
+
+        // There is nothing left on Welcome
+        compose.pressBack()
+        compose.runUntil { actions.backStack.toList() == listOf(TvHome) }
     }
 
     // Not all went well, so Back goes back, and Welcome offers the result again

@@ -7,6 +7,7 @@ import androidx.datastore.core.DataStore
 import androidx.test.core.app.ApplicationProvider
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
+import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.ListDao
@@ -35,7 +36,11 @@ class TvUseTest {
     private val sources = SourceRepository()
 
     private inline fun <reified T> dao() = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, _ ->
-        if (method.name == hasRows) listOf(1) else emptyList<Any>()
+        when {
+            method.name != hasRows -> emptyList<Any>()
+            hasRows == "getAllCustomListItemsSync" -> listOf(CustomListItem("random", "Mine"))
+            else -> listOf(1)
+        }
     } as T
 
     private val use = TvUse(
@@ -47,6 +52,7 @@ class TvUseTest {
             }
         ),
         sources,
+        givenLinks = { listOf("https://given.example") },
     ) { packages.hasAnimeExtension() }
 
     private fun isUsed() = runBlocking { withTimeout(10.seconds) { use.isUsed() } }
@@ -63,7 +69,7 @@ class TvUseTest {
         sources.setSources(emptyList())
         val traces = listOf(
             "getAllFavoritesSync", "getAllChaptersSync", "getAllRecentlyViewedSync", "getAllHistorySync", "getNewestContinueWatching",
-            "getAllCustomListItemsSync",
+            "getAllCustomListItemsSync", "getAllCustomListInfoSync",
         )
         assertEquals(traces, traces.filter { hasRows = it; isUsed() })
     }
@@ -71,7 +77,9 @@ class TvUseTest {
     @Test
     fun only_a_repo_link() {
         sources.setSources(emptyList())
-        links = listOf("https://repo.example")
+        links = listOf("https://given.example")
+        assertEquals(false, isUsed())
+        links += "https://repo.example"
         assertEquals(true, isUsed())
     }
 

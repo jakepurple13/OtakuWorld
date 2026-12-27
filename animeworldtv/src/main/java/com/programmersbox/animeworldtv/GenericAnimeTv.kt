@@ -61,6 +61,7 @@ import com.programmersbox.animeworldtv.setup.ViewModelInstaller
 import com.programmersbox.animeworldtv.setup.credentialManager
 import com.programmersbox.animeworldtv.setup.hasAnimeExtension
 import com.programmersbox.animeworldtv.setup.installQueue
+import com.programmersbox.animeworldtv.setup.linksFromFirebase
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.updates.UpdatesViewModel
 import com.programmersbox.aniyomi.aniyomiModule
@@ -177,7 +178,11 @@ val tvAppModule = module {
     single { TvFront(get(), get<GenericAnimeTv>().episodeLoader) }
     single {
         val packages = get<Context>().packageManager
-        TvUse(get(), get(), get(), get(), get()) { withContext(Dispatchers.IO) { packages.hasAnimeExtension() } }
+        TvUse(
+            get(), get(), get(), get(), get(),
+            givenLinks = { withContext(Dispatchers.IO) { linksFromFirebase() } },
+            hasExtensionPackage = { withContext(Dispatchers.IO) { packages.hasAnimeExtension() } },
+        )
     }
     single { SetupPages(get(), get<SetupReceiver>().state, get(), get(), get(), get()) }
     singleOf(::Backup)

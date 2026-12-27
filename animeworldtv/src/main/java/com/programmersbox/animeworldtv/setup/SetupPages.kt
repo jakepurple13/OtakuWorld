@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.setup
 
 import android.util.Log
+import androidx.compose.runtime.snapshotFlow
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.animeworldtv.home.TvHome
@@ -138,11 +139,14 @@ class SetupPages(
         openSteps()
     }
 
-    /** The first run is over with a setup that went well, also for a user who isn't looking at its steps. */
+    /** The first run is over with a setup that went well, but nobody is pulled out of the page they are on. */
     private suspend fun endFirstRun(setup: Pair<String, Long>) {
-        front.awaitFree()
+        if (WelcomeKey !in navigation.backStack) return
+        saveAsSetUp()
+        snapshotFlow { WelcomeKey !in navigation.backStack || navigation.backStack.last() == WelcomeKey }.first { it }
+        // Another one can have come in since
         val isFinished = shown.value?.let { it.key == setup && it.isFinished } == true
-        if (isFinished && WelcomeKey in navigation.backStack && navigation.backStack.last() != SetupStepsKey) done()
+        if (isFinished && WelcomeKey in navigation.backStack) done()
     }
 
     /** On top of whatever is open. */
