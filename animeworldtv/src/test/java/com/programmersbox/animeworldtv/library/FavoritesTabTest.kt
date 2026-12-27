@@ -123,8 +123,6 @@ class FavoritesTabTest {
         // Its menu is about one of the copies too
         compose.hold(Key.DirectionCenter)
         compose.onNodeWithText("Choose a source").assertExists()
-        // It may still remember the last choice
-        compose.press(Key.DirectionUp)
         assertFocused("Hoshi Stream")
         compose.press(Key.DirectionCenter)
         goDownTo("Remove from favorites")

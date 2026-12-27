@@ -27,6 +27,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import org.junit.Assert.assertEquals
@@ -117,6 +118,37 @@ class TvPanelTest {
         show(*Array(60) { item("row $it", selected = it == 45) })
         openPanel()
         assertRowFocused("row 45")
+    }
+
+    @Test
+    fun a_panel_opened_again_starts_on_its_first_row_even_while_it_slides_away() {
+        show(*Array(30) { item("row $it") })
+        openPanel()
+        compose.press(Key.DirectionDown, times = 20)
+        assertRowFocused("row 20")
+
+        compose.mainClock.autoAdvance = false
+        compose.pressBack()
+        compose.passTime(100)
+        compose.onNodeWithText("Menu").assertExists()
+        compose.onNodeWithTag("cover 1").assertIsFocused()
+        open = true
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertRowFocused("row 0")
+    }
+
+    @Test
+    fun rows_that_go_as_the_panel_closes_stay_while_it_slides_away() {
+        compose.setContent {
+            Page { TvPanel(open, "Menu", null, if (open) listOf(item("a")) else emptyList(), onDismiss = { open = false }) }
+        }
+        openPanel()
+        compose.mainClock.autoAdvance = false
+        compose.pressBack()
+        compose.passTime(100)
+        compose.onNodeWithText("a").assertExists()
+        compose.onNodeWithTag("cover 1").assertIsFocused()
     }
 
     /** The first row can be the one that does something, and the user is about to press OK. */

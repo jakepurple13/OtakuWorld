@@ -25,8 +25,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.requiredWidth
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.runtime.Composable
@@ -104,7 +104,7 @@ data class TvPanelItem(
     val onClick: () -> Unit,
 )
 
-/** The right-side panel with a list of choices. Focus starts on the selected one. See [TvPanelFrame]. */
+/** The right-side panel with a list of choices. Focus starts on the selected one, or else on the first. See [TvPanelFrame]. */
 @Composable
 fun TvPanel(
     visible: Boolean,
@@ -115,11 +115,16 @@ fun TvPanel(
     ignoreOkMillis: Long = 0,
     dim: Float = 1f - BEHIND_PANEL_BRIGHTNESS,
 ) {
+    // The caller's rows often go as it closes. If the one with focus went while the page can't take focus back yet, Android
+    // would focus the first item of the page.
+    val shown = rememberWhile(visible, items)
+    val selected = shown.indexOfFirst { it.selected }.coerceAtLeast(0)
+    // New each time it opens, also while it still slides away and when the page was left in between
+    val memory = rememberWhile(visible, remember(visible) { TvFocusMemory(null) })
+    val listState = remember(memory) { LazyListState(firstVisibleItemIndex = selected) }
     TvPanelFrame(visible, title, subtitle, onDismiss, ignoreOkMillis, dim) {
-        val memory = rememberTvFocusMemory()
-        val selected = items.indexOfFirst { it.selected }.coerceAtLeast(0)
         LazyColumn(
-            state = rememberLazyListState(initialFirstVisibleItemIndex = selected),
+            state = listState,
             contentPadding = PaddingValues(start = PanelStart, end = PanelEnd, top = 4.dp, bottom = TvSizes.SafeY),
             verticalArrangement = Arrangement.spacedBy(6.dp),
             // As wide as the panel, or the list would cut the edges off the grown row. It is centered between
@@ -129,7 +134,7 @@ fun TvPanel(
                 .offset(x = (PanelEnd - PanelStart) / 2)
                 .requiredWidth(TvSizes.PanelWidth),
         ) {
-            items(items, key = { it.key }) { item ->
+            items(shown, key = { it.key }) { item ->
                 Column(Modifier.animateItem()) {
                     if (item.header != null) {
                         Text(
@@ -153,13 +158,13 @@ fun TvPanel(
                 }
             }
         }
-        val keys = remember(items) { items.map { it.key } }
-        val fallback = remember { FocusFallback(whileEmpty = "") }
+        val keys = remember(shown) { shown.map { it.key } }
+        val fallback = remember(memory) { FocusFallback(whileEmpty = "") }
         // When the row with focus goes, the one that took its place
         val neighbor = if (keys.isEmpty()) "" else {
             fallback.update(keys, last = Snapshot.withoutReadObservation { memory.lastKey }, start = "")
         }
-        RestoreFocus(memory, keys, neighbor.ifEmpty { items.getOrNull(selected)?.key })
+        RestoreFocus(memory, keys, neighbor.ifEmpty { shown.getOrNull(selected)?.key })
     }
 }
 

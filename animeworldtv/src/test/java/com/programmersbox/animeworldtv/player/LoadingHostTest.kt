@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -33,6 +34,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -48,6 +50,7 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
+import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -168,29 +171,35 @@ class LoadingHostTest {
         )
     }.also { lastLoad = it }
 
-    private val pages = entryProvider<NavKey> {
-        entry<TvHome> {
-            val memory = rememberTvFocusMemory()
-            Column(
-                verticalArrangement = Arrangement.spacedBy(8.dp),
-                modifier = Modifier.padding(start = TvSizes.ContentStart, top = 60.dp).width(300.dp),
-            ) {
-                episodes.forEach { episode ->
-                    TvRow(
-                        title = episode.name,
-                        onClick = {
-                            chosen += episode.name
-                            load(episode)
-                        },
-                        onHold = { held = episode },
-                        modifier = Modifier.focusMemory(memory, episode.url),
-                    )
-                }
+    @Composable
+    private fun EpisodesPage() {
+        val memory = rememberTvFocusMemory()
+        Column(
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.padding(start = TvSizes.ContentStart, top = 60.dp).width(300.dp),
+        ) {
+            TvButton("All 3", onClick = { chosen += "All 3" }, modifier = Modifier.focusMemory(memory, "all"))
+            episodes.forEach { episode ->
+                TvRow(
+                    title = episode.name,
+                    onClick = {
+                        chosen += episode.name
+                        load(episode)
+                    },
+                    onHold = { held = episode },
+                    modifier = Modifier.focusMemory(memory, episode.url),
+                )
             }
-            RestoreFocus(memory, episodes.map { it.url }, episodes.first().url)
-            val play = TvPanelItem("play", "Play") { load(episodes[1]) }
-            TvPanel(held != null, "Episode", null, listOf(play), onDismiss = { held = null })
         }
+        RestoreFocus(memory, listOf("all") + episodes.map { it.url }, episodes.first().url)
+        val play = TvPanelItem("play", "Play") { load(episodes[1]) }
+        TvPanel(held != null, "Episode", null, listOf(play), onDismiss = { held = null })
+    }
+
+    private val pages = entryProvider<NavKey> {
+        entry<TvHome> { EpisodesPage() }
+        // As Details, without the side menu
+        entry<Screen.AboutScreen>(metadata = FullScreenMetadata) { EpisodesPage() }
         entry<VideoScreen> {
             val memory = rememberTvFocusMemory()
             TvButton("Player", onClick = { chosen += "player" }, modifier = Modifier.focusMemory(memory, "player"))
@@ -964,6 +973,36 @@ class LoadingHostTest {
 
         waitForDownloadEnd()
         assertEquals(listOf<String?>("HTTP 503"), failures)
+        assertPageIsUsable()
+    }
+
+    /** When the item with focus goes away, Android focuses the first one on the page by itself. That is "All 3" here. */
+    @Test
+    fun focus_returns_to_the_episode_on_a_page_without_the_menu() {
+        actions.navigate(Screen.AboutScreen)
+        startDownload()
+        // In touch mode, where tests start, Android leaves the focus alone
+        compose.runOnIdle { compose.activity.window.decorView.findFocus().requestFocusFromTouch() }
+        chooseServer()
+        compose.press(Key.DirectionDown)
+        assertFocused("480p")
+        compose.pressBack()
+        waitForDownloadEnd()
+        assertPageIsUsable()
+
+        download(episodes[1])
+        chooseServer()
+        pressOk()
+        waitForStep { it is EpisodeLoadStep.Resolving }
+        assertPageIsUsable()
+        resolve(subbed)
+        waitForDownloadEnd()
+
+        compose.press(Key.DirectionCenter)
+        waitForFocus("Cancel")
+        chooseServer()
+        compose.pressBack()
+        waitForStep { it == null }
         assertPageIsUsable()
     }
 }
