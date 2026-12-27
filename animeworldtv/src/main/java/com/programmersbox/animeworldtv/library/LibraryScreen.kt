@@ -55,6 +55,8 @@ fun LibraryScreen(titlesViewModel: TitlesViewModel = koinViewModel()) {
     val actions = rememberTitleActions(opener)
     val memory = rememberTvFocusMemory()
     var current by rememberSaveable { mutableStateOf(LibraryTab.Favorites) }
+    // The way to the menu leads past the tabs before the current one
+    memory.onReturn = { if (it in LibraryTabKeys) current.focusKey else it }
 
     val covered by rememberUpdatedState(opener.state != null)
     val isTopPage = LocalIsTopPage.current

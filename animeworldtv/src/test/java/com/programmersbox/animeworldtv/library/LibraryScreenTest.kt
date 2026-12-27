@@ -118,4 +118,40 @@ class LibraryScreenTest {
         compose.press(Key.DirectionCenter)
         library.assertFocused("Show 00")
     }
+
+    /** To the page of [destination] from the menu, which is open on Library or Browse. */
+    private fun choose(destination: String, key: Key) {
+        compose.press(key)
+        library.assertFocused(destination)
+        compose.press(Key.DirectionCenter)
+    }
+
+    @Test
+    fun coming_back_from_the_menu_focuses_the_selected_tab() {
+        library.show()
+        library.openLists()
+        // Past the first tab, which is between the selected one and the menu
+        compose.press(Key.DirectionLeft)
+        library.assertFocused("Favorites")
+        compose.press(Key.DirectionLeft)
+        choose("Browse", Key.DirectionUp)
+        library.control("Browse page").assertExists()
+        compose.press(Key.DirectionLeft)
+        choose("Library", Key.DirectionDown)
+        library.control("Lists").assertIsFocused().assertIsSelected()
+    }
+
+    @Test
+    fun coming_back_from_the_menu_focuses_the_card_that_had_focus() {
+        library.lists.put("Rainy days", "Ember")
+        library.show()
+        library.openLists()
+        compose.press(Key.DirectionDown)
+        library.assertFocused("Rainy days")
+        compose.press(Key.DirectionLeft)
+        choose("Browse", Key.DirectionUp)
+        compose.press(Key.DirectionLeft)
+        choose("Library", Key.DirectionDown)
+        library.assertFocused("Rainy days")
+    }
 }
