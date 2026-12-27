@@ -165,7 +165,7 @@ firebaseDatabase = { group = "com.google.firebase", name = "firebase-database" }
 firebaseFirestore = { group = "com.google.firebase", name = "firebase-firestore" }
 firebasePlatform = { module = "com.google.firebase:firebase-bom", version.ref = "firebaseBom" }
 firebaseUiAuth = "com.firebaseui:firebase-ui-auth:9.1.1"
-playServices = "com.google.android.gms:play-services-auth:21.6.0"
+playServices = "com.google.android.gms:play-services-auth:22.0.0"
 
 # Glide
 glide = { module = "com.github.bumptech.glide:glide", version.ref = "glideVersion" }
