@@ -183,6 +183,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
@@ -1442,6 +1443,21 @@ class TvRootTest {
 
         sources.setSources(emptyList())
         waitForFocus("Set up with phone")
+    }
+
+    @Test
+    fun nothing_is_shown_before_the_stored_look_is_known() {
+        val saved = otakuDataStore
+        val disk = CompletableDeferred<Unit>()
+        otakuDataStore = object : DataStore<Preferences> by saved {
+            override val data = saved.data.onStart { disk.await() }
+        }
+        val koin = koinApplication { modules(surroundings, tvNavGraph()) }
+        compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
+        compose.waitForIdle()
+        compose.onAllNodes(hasClickAction()).assertCountEquals(0)
+        disk.complete(Unit)
+        waitForFocus("Hoshi 0")
     }
 
     // Many extensions can take long, and their owner has seen this TV before

@@ -1,0 +1,137 @@
+package com.programmersbox.animeworldtv.settings.sections
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccessibilityNew
+import androidx.compose.material.icons.filled.Colorize
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import com.programmersbox.animeworldtv.settings.ChoiceRow
+import com.programmersbox.animeworldtv.settings.SectionContent
+import com.programmersbox.animeworldtv.settings.SettingsRow
+import com.programmersbox.animeworldtv.settings.SettingsRows
+import com.programmersbox.animeworldtv.settings.StepRow
+import com.programmersbox.animeworldtv.settings.SwitchRow
+import com.programmersbox.animeworldtv.settings.rememberSave
+import com.programmersbox.animeworldtv.settings.stored
+import com.programmersbox.animeworldtv.ui.TvCardSize
+import com.programmersbox.animeworldtv.ui.TvCustomColor
+import com.programmersbox.animeworldtv.ui.TvThemeColor
+import com.programmersbox.animeworldtv.ui.tvCardSize
+import com.programmersbox.animeworldtv.ui.tvCustomColor
+import com.programmersbox.animeworldtv.ui.tvThemeColor
+import com.programmersbox.datastore.ColorBlindnessType
+import com.programmersbox.datastore.ColorVisionMode
+import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.NewSettingsHandling.Companion.COLOR_VISION_STRENGTH_DEFAULT
+import com.programmersbox.datastore.Settings
+import com.programmersbox.kmpuiviews.theme.colorvision.colorVisionSupported
+import org.koin.compose.koinInject
+import kotlin.math.roundToInt
+
+internal object AppearanceSection : SectionContent {
+    @Composable
+    override fun state(): String? = tvThemeColor.stored { asFlow() }?.name
+
+    @Composable
+    override fun Content(modifier: Modifier) {
+        val preferences = koinInject<NewSettingsHandling>().preferences
+        val save = rememberSave()
+        val theme = tvThemeColor.stored { asFlow() }
+        val custom = tvCustomColor.stored { asFlow() }
+        val cardSize = tvCardSize.stored { asFlow() }
+        // The phone's settings
+        val shared = preferences.stored { data }
+        fun change(update: Settings.() -> Settings) = save { preferences.updateData { it.update() } }
+
+        SettingsRows(
+            if (theme == null || custom == null || cardSize == null || shared == null) emptyList() else listOfNotNull(
+                ChoiceRow(
+                    key = "theme",
+                    title = "Theme",
+                    icon = Icons.Default.Palette,
+                    options = TvThemeColor.entries,
+                    selected = theme,
+                    label = { it.name },
+                ) { save { tvThemeColor.set(it) } },
+                ChoiceRow(
+                    key = "customColor",
+                    title = "Custom color",
+                    icon = Icons.Default.Palette,
+                    options = TvCustomColor.entries,
+                    selected = custom,
+                    label = { it.name },
+                ) { save { tvCustomColor.set(it) } }.takeIf { theme == TvThemeColor.Custom },
+                SwitchRow(
+                    key = "amoled",
+                    title = "AMOLED black",
+                    detail = "Pages and the menu are really black",
+                    icon = Icons.Default.DarkMode,
+                    on = shared.amoledMode,
+                ) { change { copy(amoledMode = it) } },
+                SwitchRow(
+                    key = "coverColors",
+                    title = "Color details from cover",
+                    detail = "Otherwise the page of a title has the colors of the theme",
+                    icon = Icons.Default.Colorize,
+                    on = shared.usePalette,
+                ) { change { copy(usePalette = it) } },
+                ChoiceRow(
+                    key = "cardSize",
+                    title = "Card size",
+                    icon = Icons.Default.ZoomIn,
+                    options = TvCardSize.entries,
+                    selected = cardSize,
+                    label = { it.name },
+                    optionDetail = { "${it.columns} covers in a row" },
+                ) { save { tvCardSize.set(it) } },
+            ) + if (colorVisionSupported()) colorVisionRows(shared, ::change) else emptyList(),
+            modifier,
+        )
+    }
+}
+
+private fun colorVisionRows(shared: Settings, change: (Settings.() -> Settings) -> Unit): List<SettingsRow> = listOfNotNull(
+    ChoiceRow(
+        key = "colorVision",
+        title = "Color vision correction",
+        detail = "Changes the colors of the app, not of videos",
+        icon = Icons.Default.AccessibilityNew,
+        options = ColorBlindnessType.entries,
+        selected = shared.colorBlindnessType,
+        label = { if (it == ColorBlindnessType.None) "Off" else it.name },
+        optionDetail = {
+            when (it) {
+                ColorBlindnessType.None -> null
+                ColorBlindnessType.Protanopia -> "Red looks dark or brown"
+                ColorBlindnessType.Deuteranopia -> "Green looks like red or brown"
+                ColorBlindnessType.Tritanopia -> "Blue looks like green"
+            }
+        },
+    ) { change { copy(colorBlindnessType = it) } },
+) + if (shared.colorBlindnessType == ColorBlindnessType.None) emptyList() else listOf(
+    ChoiceRow(
+        key = "colorVisionMode",
+        title = "Color vision mode",
+        icon = Icons.Default.AccessibilityNew,
+        options = ColorVisionMode.entries,
+        selected = shared.colorVisionMode,
+        label = { it.name },
+        optionDetail = {
+            when (it) {
+                ColorVisionMode.Correct -> "Makes colors easier to tell apart"
+                ColorVisionMode.Simulate -> "Shows colors as somebody with it sees them"
+            }
+        },
+    ) { change { copy(colorVisionMode = it) } },
+    StepRow(
+        key = "colorVisionStrength",
+        title = "Strength",
+        icon = Icons.Default.AccessibilityNew,
+        value = "${(shared.strength * 100).roundToInt()}%",
+    ) { up -> change { copy(colorVisionStrength = ((strength * 10).roundToInt() + if (up) 1 else -1).coerceIn(0, 10) / 10f) } },
+)
+
+private val Settings.strength get() = colorVisionStrength ?: COLOR_VISION_STRENGTH_DEFAULT

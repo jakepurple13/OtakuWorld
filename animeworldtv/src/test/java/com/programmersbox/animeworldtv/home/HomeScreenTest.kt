@@ -9,12 +9,14 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
@@ -24,9 +26,11 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
+import androidx.compose.ui.unit.size
 import androidx.compose.ui.unit.width
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
@@ -46,6 +50,7 @@ import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitleActions
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.favoritesdatabase.ContinueWatching
@@ -71,6 +76,7 @@ import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
 
 /** Home in the real shell, with Details as the only other page. */
 @RunWith(RobolectricTestRunner::class)
@@ -103,6 +109,9 @@ class HomeScreenTest {
 
     private val home = HomeUi(source = Hoshi, sourcesLoaded = true, hasSources = true)
     private var ui by mutableStateOf(home.copy(rows = listOf(watchingRow(), row("New"), row("Recent"), row("List"))))
+
+    private var cardSize by mutableStateOf(TvCardSize.Normal)
+    private var fontScale by mutableStateOf(1f)
 
     /** Every action, in order. */
     private val calls = mutableListOf<String>()
@@ -155,8 +164,12 @@ class HomeScreenTest {
         }) }
         compose.setContent {
             KoinIsolatedContext(koin) {
-                CompositionLocalProvider(LocalNavActions provides navigation, LocalNav3Actions provides navigation) {
-                    TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
+                CompositionLocalProvider(
+                    LocalNavActions provides navigation,
+                    LocalNav3Actions provides navigation,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale),
+                ) {
+                    TvTheme(cardSize = cardSize) { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
         }
@@ -465,6 +478,61 @@ class HomeScreenTest {
                 assertTrue("$heading ends at ${card.bottom}", card.bottom <= 540.dp - TvSizes.SafeY)
             }
         compose.onNodeWithText("Row Recent").assertIsNotDisplayed()
+    }
+
+    // Only then text has its real size
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    @Test
+    fun every_size_of_cards_fits_with_big_letters() {
+        fontScale = 1.3f
+        show()
+        TvCardSize.entries.forEach { size ->
+            cardSize = size
+            compose.waitForIdle()
+            assertFocused("Watching 0")
+            val wide = bounds(control("Watching 0"))
+            assertEquals(size.wide, wide.size)
+            // The text and the bar of what was watched are all inside
+            val bar = compose.onNode(
+                hasText("Part 0, 9 min left") and hasAnyAncestor(isFocused()),
+                useUnmergedTree = true,
+            ).getBoundsInRoot()
+            assertTrue("$size: $bar in $wide", bar.bottom <= wide.bottom - 12.dp - 4.dp)
+
+            compose.press(Key.DirectionDown)
+            assertFocused("New 0")
+            val card = bounds(control("New 0"))
+            assertEquals(size.cover.width, card.width)
+            assertTrue("$size ends at ${card.bottom}", card.bottom <= 540.dp - TvSizes.SafeY)
+            compose.press(Key.DirectionUp)
+        }
+    }
+
+    @Test
+    fun another_size_of_cards_keeps_the_title() {
+        show(ui.copy(rows = listOf(watchingRow(), row("New", 40), row("Recent"), row("List"))))
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 26)
+        fun check() {
+            assertFocused("New 26")
+            val card = bounds(control("New 26"))
+            assertEquals(cardSize.cover.width, card.width)
+            assertTrue("$cardSize: $card", card.left >= TvSizes.ContentStart && card.right <= 960.dp - TvSizes.SafeX)
+            assertEquals(rowsTop, bounds(compose.onNodeWithText("Row New")).top)
+        }
+        listOf(TvCardSize.Large, TvCardSize.Small, TvCardSize.Normal, TvCardSize.Small).forEach {
+            cardSize = it
+            compose.waitForIdle()
+            check()
+        }
+        // As in the app, where the size changes on another page
+        listOf(TvCardSize.Large, TvCardSize.Small, TvCardSize.Large).forEach {
+            compose.press(Key.DirectionCenter)
+            cardSize = it
+            compose.waitForIdle()
+            compose.pressBack()
+            check()
+        }
     }
 
     @Test

@@ -66,6 +66,7 @@ import androidx.tv.material3.Text
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.search.FindTitle
+import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.shell.GoBackMessage
 import com.programmersbox.animeworldtv.shell.goToOtherDetails
 import com.programmersbox.animeworldtv.titles.AddToListPanel
@@ -83,6 +84,7 @@ import com.programmersbox.animeworldtv.ui.TvQrPanel
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.favoritesdatabase.NotesDao
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -152,6 +154,7 @@ data class DetailsUi(
     val item: KmpItemModel,
     val info: KmpInfoModel? = null,
     val cover: ImageBitmap? = null,
+    val coverColors: Boolean = true,
     val description: String = "",
     val favorite: Boolean = false,
     val watched: Set<String> = emptySet(),
@@ -252,11 +255,14 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
     }
     val watched by remember(viewModel) { derivedStateOf { viewModel.chapters.mapTo(mutableSetOf()) { it.url } } }
     val bookmarks by remember(viewModel) { derivedStateOf { viewModel.bookmarkedChapterUrls.toSet() } }
+    // Not before it is known, or a page in the colors of the theme would start in others
+    val coverColors = koinInject<NewSettingsHandling>().preferences.stored { data.map { it.usePalette } } == true
     DetailsContent(
         ui = DetailsUi(
             item = item,
             info = info,
             cover = viewModel.handedOffCover,
+            coverColors = coverColors,
             description = viewModel.description,
             favorite = viewModel.favoriteListener,
             watched = watched,
@@ -397,7 +403,11 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
     }
 
     Box(Modifier.fillMaxSize()) {
-        TvCoverBackground(ui.item.imageUrl, ui.item.extras, image = ui.cover)
+        TvCoverBackground(
+            imageUrl = ui.item.imageUrl.takeIf { ui.coverColors },
+            headers = ui.item.extras,
+            image = ui.cover.takeIf { ui.coverColors },
+        )
         Row(
             // The gap and the end are smaller by what the lists need for a focused row to grow
             horizontalArrangement = Arrangement.spacedBy(36.dp - RowGrowth),

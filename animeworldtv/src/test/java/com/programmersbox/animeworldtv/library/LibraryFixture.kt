@@ -5,8 +5,10 @@ import android.content.pm.PackageManager
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsFocused
@@ -43,6 +45,7 @@ import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.titles.TestLists
 import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.animeworldtv.updates.OverviewScreen
 import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
@@ -186,6 +189,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     val incognito = MutableStateFlow<List<IncognitoSource>?>(emptyList())
 
     val updates = MutableStateFlow(emptyList<NotificationItem>())
+
+    var cardSize by mutableStateOf(TvCardSize.Normal)
 
     /** The pages don't hear about changes of [updates] while this is true. */
     @Volatile
@@ -496,7 +501,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         compose.setContent {
             KoinIsolatedContext(koin) {
                 CompositionLocalProvider(LocalNavActions provides navigation, LocalNav3Actions provides navigation) {
-                    TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
+                    TvTheme(cardSize = cardSize) { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
         }

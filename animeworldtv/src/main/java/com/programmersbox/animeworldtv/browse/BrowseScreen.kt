@@ -42,10 +42,10 @@ import com.programmersbox.animeworldtv.titles.AddToListPanel
 import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
-import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
 import com.programmersbox.animeworldtv.ui.CoverColumnGap
 import com.programmersbox.animeworldtv.ui.CoverRowGap
 import com.programmersbox.animeworldtv.ui.CoverShape
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -323,9 +323,10 @@ private fun CoverGrid(
     var askedAfter by remember { mutableStateOf<String?>(null) }
     // Whether focus was away from the last rows since then
     var leftTheEnd by remember { mutableStateOf(false) }
+    val columns = LocalCardSize.current.columns
 
     fun onFocused(index: Int) {
-        val nearEnd = index / COVER_COLUMNS >= covers.lastIndex / COVER_COLUMNS - 1
+        val nearEnd = index / columns >= covers.lastIndex / columns - 1
         if (!nearEnd) leftTheEnd = true
         if (!nearEnd || !ui.canLoadMore || ui.loading) return
         // Once per page, or every move at the end of the list would ask again. Going away and coming back retries a page
@@ -340,7 +341,7 @@ private fun CoverGrid(
     TvCoverGrid(
         state = ui.gridState,
         memory = memory,
-        rows = remember(covers) { covers.map(::coverKey).chunked(COVER_COLUMNS) },
+        rows = remember(covers, columns) { covers.map(::coverKey).chunked(columns) },
         // In a short list every row is one of the last, so leaving the grid counts too
         modifier = Modifier.onFocusChanged { if (!it.hasFocus) leftTheEnd = true },
     ) {
@@ -370,6 +371,7 @@ private fun CoverGrid(
 /** Where the covers will be. It stands still, because a slow TV is busy loading. */
 @Composable
 private fun LoadingCovers() {
+    val size = LocalCardSize.current
     Column(
         verticalArrangement = Arrangement.spacedBy(CoverRowGap),
         modifier = Modifier
@@ -382,10 +384,10 @@ private fun LoadingCovers() {
     ) {
         repeat(3) {
             Row(horizontalArrangement = Arrangement.spacedBy(CoverColumnGap)) {
-                repeat(COVER_COLUMNS) {
+                repeat(size.columns) {
                     // As tall as a cover with its title
-                    Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight + 23.dp)) {
-                        Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight).background(NoCover, CoverShape))
+                    Box(Modifier.size(size.cover.width, size.cover.height + 23.dp)) {
+                        Box(Modifier.size(size.cover).background(NoCover, CoverShape))
                     }
                 }
             }

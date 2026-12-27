@@ -20,6 +20,7 @@ import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
 import com.programmersbox.favoritesdatabase.CustomListItem
@@ -111,6 +112,22 @@ class ListScreenTest {
         assertFalse("Show 02" in lists.urls("Rainy days"))
         compose.onNodeWithText("24 titles").assertExists()
         assertFocused("Show 01")
+    }
+
+    @Test
+    fun a_list_with_covers_of_another_size() {
+        open(*Array(25) { "Show ${"%02d".format(it)}" })
+        compose.press(Key.DirectionDown, times = 2)
+        assertFocused("Show 10")
+        listOf(TvCardSize.Large to "Show 04", TvCardSize.Small to "Show 02").forEach { (size, below) ->
+            library.cardSize = size
+            compose.waitForIdle()
+            assertFocused("Show 10")
+            compose.press(Key.DirectionDown)
+            assertFocused(below)
+            compose.press(Key.DirectionUp)
+            assertFocused("Show 10")
+        }
     }
 
     @Test

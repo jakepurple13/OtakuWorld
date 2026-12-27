@@ -55,9 +55,9 @@ class TvCardBorderTest {
             }
         }
         compose.press(Key.DirectionRight)
-        val cover = borderWidth(TvSizes.CoverHeight.value)
+        val cover = borderWidth(TvCardSize.Normal.cover.height.value)
         compose.press(Key.DirectionRight)
-        val wide = borderWidth(TvSizes.WideCardHeight.value)
+        val wide = borderWidth(TvCardSize.Normal.wide.height.value)
 
         // 2.5 dp, which is 5 pixels, and what growing adds
         assertEquals("cover", 5f, cover.toFloat(), 1f)

@@ -67,6 +67,7 @@ import com.programmersbox.animeworldtv.titles.detail
 import com.programmersbox.animeworldtv.titles.progress
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.ui.CoverShape
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -454,6 +455,7 @@ private fun CoverCard(
 /** Where the first row will be. It stands still, because a slow TV is busy loading. */
 @Composable
 private fun LoadingCards() {
+    val size = LocalCardSize.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(CardGap),
         modifier = Modifier
@@ -462,7 +464,7 @@ private fun LoadingCards() {
             .padding(start = TvSizes.ContentStart, top = TvSizes.SafeY + SpotlightHeight + HeadingHeight)
             .semantics { contentDescription = "Loading" },
     ) {
-        repeat(7) { Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight).background(NoCover, CoverShape)) }
+        repeat(size.columns) { Box(Modifier.size(size.cover).background(NoCover, CoverShape)) }
     }
 }
 

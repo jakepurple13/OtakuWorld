@@ -17,11 +17,13 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
+import androidx.compose.ui.unit.width
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.favoritesdatabase.DbModel
 import org.junit.Assert.assertEquals
@@ -210,6 +212,36 @@ class FavoritesTabTest {
         compose.press(Key.DirectionCenter)
         compose.onNodeWithText("Under 100 episodes").assertIsDisplayed()
         control("Show 41").assertIsDisplayed()
+    }
+
+    @Test
+    fun another_size_of_covers_keeps_the_title_between_the_sections() {
+        fun titles(name: String, episodes: Int, count: Int) =
+            List(count) { library.favorite("$name ${"%02d".format(it)}", episodes = episodes - it) }
+        show(*(titles("Long", 600, 9) + titles("Middle", 300, 16) + titles("Short", 50, 10)).toTypedArray())
+        openChip(1)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown, times = 6)
+        assertFocused("Short 00")
+        compose.press(Key.DirectionRight, times = 5)
+        listOf(TvCardSize.Large to "Short 09", TvCardSize.Small to "Short 09").forEach { (size, below) ->
+            library.cardSize = size
+            compose.waitForIdle()
+            assertFocused("Short 05")
+            assertEquals(size.cover.width, control("Short 05").getBoundsInRoot().width)
+            compose.press(Key.DirectionDown)
+            assertFocused(below)
+            compose.press(Key.DirectionUp)
+            assertFocused("Short 05")
+        }
+        // While Details is open
+        compose.press(Key.DirectionCenter)
+        library.cardSize = TvCardSize.Large
+        compose.waitForIdle()
+        compose.pressBack()
+        assertFocused("Short 05")
     }
 
     @Test

@@ -13,8 +13,12 @@ import androidx.compose.runtime.Composer
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.CompositionTracer
 import androidx.compose.runtime.InternalComposeTracingApi
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
@@ -25,6 +29,7 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.width
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -51,6 +56,7 @@ import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.NewSettingsHandling
@@ -204,6 +210,8 @@ class SearchScreenTest {
     @After
     fun tearDown() = viewModelStore.clear()
 
+    private var cardSize by mutableStateOf(TvCardSize.Normal)
+
     private fun install(vararg installed: Source) =
         sources.setSources(installed.map { KmpSourceInformation(it, it.serviceName, null, it.serviceName) })
 
@@ -241,7 +249,7 @@ class SearchScreenTest {
         compose.setContent {
             KoinIsolatedContext(koin) {
                 CompositionLocalProvider(LocalNav3Actions provides navigation, LocalLinkTyping provides typing) {
-                    TvTheme { TvShell(navigation, EpisodeLoader(), pages) }
+                    TvTheme(cardSize = cardSize) { TvShell(navigation, EpisodeLoader(), pages) }
                 }
             }
         }
@@ -903,6 +911,39 @@ class SearchScreenTest {
     }
 
     @Test
+    fun another_size_of_cards_keeps_the_title() {
+        hoshi.titles = List(40) { "Show $it" }
+        kitsune.titles = List(40) { "Film $it" }
+        show()
+        search("na", shows = "Show 0")
+        awaitAnswers()
+        goToResults()
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionRight, times = 26)
+        val title = compose.onNode(isFocused()).fetchSemanticsNode().config[SemanticsProperties.Text].first().text
+        assertTrue(title, "26" in title)
+        fun check() {
+            val card = compose.onNode(isFocused() and hasText(title)).getBoundsInRoot()
+            assertEquals(cardSize.cover.width, card.width)
+            assertTrue("$cardSize: $card", card.left >= 390.dp && card.right <= 960.dp - TvSizes.SafeX)
+            assertTrue("$cardSize: $card", card.top >= 0.dp && card.bottom <= 540.dp)
+        }
+        listOf(TvCardSize.Large, TvCardSize.Small, TvCardSize.Normal, TvCardSize.Small).forEach {
+            cardSize = it
+            compose.waitForIdle()
+            check()
+        }
+        // As in the app, where the size changes on another page
+        listOf(TvCardSize.Large, TvCardSize.Small, TvCardSize.Large).forEach {
+            compose.press(Key.DirectionCenter)
+            cardSize = it
+            compose.waitForIdle()
+            compose.pressBack()
+            check()
+        }
+    }
+
+    @Test
     fun right_and_left() {
         show()
         search("na", shows = "Show 0")
@@ -913,7 +954,7 @@ class SearchScreenTest {
 
         compose.press(Key.DirectionRight)
         val first = compose.onNode(isFocused()).getBoundsInRoot()
-        assertEquals(TvSizes.CoverWidth, first.width)
+        assertEquals(TvCardSize.Normal.cover.width, first.width)
         compose.press(Key.DirectionRight, times = 2)
         // The rows are in the order in which their sources answered
         compose.press(Key.DirectionDown)

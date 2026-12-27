@@ -14,6 +14,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import com.programmersbox.animeworldtv.settings.sections.AccountSection
+import com.programmersbox.animeworldtv.settings.sections.AppearanceSection
 import com.programmersbox.animeworldtv.settings.sections.PlayerSection
 import com.programmersbox.animeworldtv.settings.sections.SourcesSection
 
@@ -52,4 +53,5 @@ internal val SettingsSections: Map<SettingsSection, SectionContent> = mapOf(
     SettingsSection.Account to AccountSection,
     SettingsSection.Sources to SourcesSection,
     SettingsSection.Player to PlayerSection,
+    SettingsSection.Appearance to AppearanceSection,
 )

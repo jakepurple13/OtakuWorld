@@ -49,11 +49,13 @@ import com.programmersbox.animeworldtv.player.LoadingHost
 import com.programmersbox.animeworldtv.player.rememberLoadingHostState
 import com.programmersbox.animeworldtv.setup.SetupPages
 import com.programmersbox.animeworldtv.setup.TvFront
+import com.programmersbox.animeworldtv.ui.ColorVisionBox
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.rememberTvAppearance
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpuiviews.notifier.InAppBannerHost
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -146,8 +148,9 @@ fun TvRoot() {
             LocalWindowSizeClass provides remember(window) { WindowSizeClass.calculateFromSize(window) },
         ) {
             val entryProvider = koinEntryProvider<NavKey>()
-            TvTheme {
-                if (!isReady) {
+            val appearance = rememberTvAppearance()
+            TvTheme(appearance.colors, appearance.cardSize, appearance.colorVision) {
+                if (!isReady || !appearance.isKnown) {
                     Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background))
                     return@TvTheme
                 }
@@ -157,12 +160,14 @@ fun TvRoot() {
                         onDispose { front.textPanels-- }
                     }
                 }
-                TvShell(actions, episodeLoader) { key ->
-                    // Shared code can open pages that only the other apps have
-                    try {
-                        entryProvider(key)
-                    } catch (_: IllegalStateException) {
-                        missingPageEntry(key)
+                ColorVisionBox(overVideo = false) {
+                    TvShell(actions, episodeLoader) { key ->
+                        // Shared code can open pages that only the other apps have
+                        try {
+                            entryProvider(key)
+                        } catch (_: IllegalStateException) {
+                            missingPageEntry(key)
+                        }
                     }
                 }
             }
@@ -232,15 +237,18 @@ internal fun TvShell(actions: Navigation3Actions, episodeLoader: EpisodeLoader, 
                 )
             }
         }
-        SideMenu(
-            state = menu,
-            // Hidden in the first run, which has no page of the menu
-            current = backStack.asReversed().firstNotNullOfOrNull { key -> TvDestination.entries.find { it.key == key } } ?: Home,
-            visible = FULL_SCREEN !in remember(page, entryProvider) { entryProvider(page).metadata },
-            onChoose = ::choose,
-        )
-        LoadingHost(loading)
-        TvBanners()
+        // A video can still be on the page below
+        ColorVisionBox(overVideo = true, modifier = Modifier.fillMaxSize()) {
+            SideMenu(
+                state = menu,
+                // Hidden in the first run, which has no page of the menu
+                current = backStack.asReversed().firstNotNullOfOrNull { key -> TvDestination.entries.find { it.key == key } } ?: Home,
+                visible = FULL_SCREEN !in remember(page, entryProvider) { entryProvider(page).metadata },
+                onChoose = ::choose,
+            )
+            LoadingHost(loading)
+            TvBanners()
+        }
     }
 }
 

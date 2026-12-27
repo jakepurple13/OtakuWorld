@@ -72,6 +72,8 @@ import com.programmersbox.anime.shared.videoplayer.SubtitleOverlay
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
 import com.programmersbox.animeworldtv.settings.SubtitleStylePage
 import com.programmersbox.animeworldtv.settings.stored
+import com.programmersbox.animeworldtv.ui.ColorVisionBox
+import com.programmersbox.animeworldtv.ui.LocalColorVision
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvPageOver
@@ -287,15 +289,17 @@ fun PlayerScreen(
         )
     }
     // Not another page: this one would lose its panel, and what a phone asks of the player would wait until the user is back
-    TvPageOver(
-        visible = stylesOpen,
-        title = "Subtitles",
-        onDismiss = {
-            stylesOpen = false
-            if (playsAfterStyles) viewModel.session.player?.play()
-        },
-    ) {
-        Box(Modifier.onPreviewKeyEvent(::onKeyOverStyles)) { SubtitleStylePage(viewModel.session.subtitleSettings) }
+    ColorVisionBox(overVideo = true) {
+        TvPageOver(
+            visible = stylesOpen,
+            title = "Subtitles",
+            onDismiss = {
+                stylesOpen = false
+                if (playsAfterStyles) viewModel.session.player?.play()
+            },
+        ) {
+            Box(Modifier.onPreviewKeyEvent(::onKeyOverStyles)) { SubtitleStylePage(viewModel.session.subtitleSettings) }
+        }
     }
 }
 
@@ -477,30 +481,33 @@ internal fun PlayerContent(
                 keepContentOnReset = true,
             )
         }
-        if (player != null) Subtitles(
-            player = player,
-            settings = subtitleSettings,
-            raised = barsShown,
-            end = if (panelOpen) TvSizes.PanelWidth else if (cardVisible) UpNextSpace else TvSizes.SafeX,
-        )
-        AnimatedVisibility(
-            visible = state.isWaiting,
-            // Not for the moment that a jump takes
-            enter = fadeIn(tween(200, delayMillis = 300)),
-            exit = fadeOut(tween(200)),
-            modifier = Modifier.align(Alignment.Center),
-        ) { ProgressRing() }
-        Badge(state, enabled = !barsShown)
-        if (style != null) PlayerBars(style, state, barsShown, episode, show, memory, ::openPanel, onPrevious, onNext)
-        UpNextCard(
-            episode = upNext.takeIf { cardVisible },
-            running = state.goesOn,
-            memory = memory,
-            onPlay = onPlayUpNext,
-            onStay = onStay,
-        )
-        // Inside this box, so that media keys and the release of every key still arrive here
-        panels()
+        LocalColorVision.current.LeaveOutVideo()
+        ColorVisionBox(overVideo = true, modifier = Modifier.fillMaxSize()) {
+            if (player != null) Subtitles(
+                player = player,
+                settings = subtitleSettings,
+                raised = barsShown,
+                end = if (panelOpen) TvSizes.PanelWidth else if (cardVisible) UpNextSpace else TvSizes.SafeX,
+            )
+            AnimatedVisibility(
+                visible = state.isWaiting,
+                // Not for the moment that a jump takes
+                enter = fadeIn(tween(200, delayMillis = 300)),
+                exit = fadeOut(tween(200)),
+                modifier = Modifier.align(Alignment.Center),
+            ) { ProgressRing() }
+            Badge(state, enabled = !barsShown)
+            if (style != null) PlayerBars(style, state, barsShown, episode, show, memory, ::openPanel, onPrevious, onNext)
+            UpNextCard(
+                episode = upNext.takeIf { cardVisible },
+                running = state.goesOn,
+                memory = memory,
+                onPlay = onPlayUpNext,
+                onStay = onStay,
+            )
+            // Inside this box, so that media keys and the release of every key still arrive here
+            panels()
+        }
     }
 
     val (focusKeys, firstKey) = when {

@@ -46,8 +46,8 @@ import com.programmersbox.animeworldtv.titles.TitleCard
 import com.programmersbox.animeworldtv.titles.TitleOpener
 import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.titles
-import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
 import com.programmersbox.animeworldtv.ui.FocusFallback
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvChip
@@ -90,6 +90,7 @@ private const val BROWSE = "browse"
 
 /** Favorites with one title share a cover. */
 private fun coverKey(group: FavoriteGroup) = "cover:${group.title}"
+private fun headerKey(label: String) = "header:$label"
 
 private val FavoriteSort.label
     get() = when (this) {
@@ -447,14 +448,16 @@ private fun Covers(
         if (sections.any { it.header.label != null }) sections.map { it.header.label to it.groups }
         else listOf(null to sections.flatMap { it.groups })
     }
+    val columns = LocalCardSize.current.columns
     TvCoverGrid(
         state = gridState,
         memory = memory,
-        rows = remember(blocks) { blocks.flatMap { (_, groups) -> groups.map(::coverKey).chunked(COVER_COLUMNS) } },
+        rows = remember(blocks, columns) { blocks.flatMap { (_, groups) -> groups.map(::coverKey).chunked(columns) } },
+        keys = remember(blocks) { blocks.flatMap { (header, groups) -> listOfNotNull(header?.let(::headerKey)) + groups.map(::coverKey) } },
     ) {
         blocks.forEach { (header, groups) ->
             if (header != null) {
-                item(key = "header:$header", span = { GridItemSpan(maxLineSpan) }) {
+                item(key = headerKey(header), span = { GridItemSpan(maxLineSpan) }) {
                     Text(
                         header,
                         style = MaterialTheme.typography.titleMedium,

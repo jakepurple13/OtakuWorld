@@ -51,6 +51,7 @@ dependencies {
     implementation(androidLibs.materialYou)
     implementation(androidLibs.materialWindow)
     implementation(commonLibs.kmpalette.core)
+    implementation(commonLibs.material.kolor)
     implementation(commonLibs.bundles.datastoreLibs)
 
     implementation(androidLibs.bundles.media3)

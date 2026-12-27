@@ -59,11 +59,16 @@ import com.programmersbox.animeworldtv.player.UP_NEXT_TAG
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.ui.TvColorVision
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.datastore.ColorBlindnessType
+import com.programmersbox.datastore.ColorVisionMode
 import kotlinx.coroutines.MainScope
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -106,12 +111,13 @@ class PlayerStylesTest {
     private var fontScale by mutableStateOf(1f)
     private var upNext by mutableStateOf<String?>(null)
     private var stays = 0
+    private val colorVision = TvColorVision()
     private val player = TestPlayer().also { it.positionMs = 270_000 }
 
     private fun show(episode: String = "Part 1", show: String = "Lantern Road") {
         compose.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
-                TvTheme {
+                TvTheme(colorVision = colorVision) {
                     PlayerContent(
                         player = player,
                         pendingJump = remember { PendingJump() },
@@ -303,6 +309,18 @@ class PlayerStylesTest {
             }
         }.maxBy { it.luminance() }
         return contrast(behind, lightest)
+    }
+
+    @Test
+    fun color_vision_changes_the_bars_and_leaves_the_video_out() {
+        show()
+        fun picture() = compose.onRoot().captureToImage().toPixelMap().buffer.toList()
+        val before = picture()
+        colorVision.update(ColorBlindnessType.Protanopia, ColorVisionMode.Simulate, 1f)
+        compose.waitForIdle()
+        assertNotEquals(before, picture())
+        // What the box around the whole app gets. It has the video in it.
+        assertNull(colorVision.effectFor(overVideo = false))
     }
 
     @Test

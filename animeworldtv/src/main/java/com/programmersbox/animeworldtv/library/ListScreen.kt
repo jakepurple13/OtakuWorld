@@ -47,8 +47,8 @@ import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.titles.rememberTitleActions
 import com.programmersbox.animeworldtv.titles.titles
 import com.programmersbox.animeworldtv.titles.toTitleCard
-import com.programmersbox.animeworldtv.ui.COVER_COLUMNS
 import com.programmersbox.animeworldtv.ui.FocusFallback
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
@@ -239,7 +239,8 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                         )
                     }
                 } else {
-                    TvCoverGrid(gridState, memory, rows = remember(cards) { cards.map { it.key }.chunked(COVER_COLUMNS) }) {
+                    val columns = LocalCardSize.current.columns
+                    TvCoverGrid(gridState, memory, rows = remember(cards, columns) { cards.map { it.key }.chunked(columns) }) {
                         items(cards, key = { it.key }) { card ->
                             val sharedKey = remember(card.url, card.sourceName) { SharedItemKey(card.url, card.sourceName) }
                             val handoff = rememberCoverHandoff(sharedKey)

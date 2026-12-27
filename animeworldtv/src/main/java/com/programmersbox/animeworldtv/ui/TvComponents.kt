@@ -111,16 +111,17 @@ fun TvCoverCard(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val scale = focusScale(focused, 1.08f)
+    val size = LocalCardSize.current
     Column(
         verticalArrangement = Arrangement.spacedBy(9.dp),
         modifier = modifier
-            .width(TvSizes.CoverWidth)
+            .width(size.cover.width)
             .remoteClickable(interactions, onClick, onHold)
     ) {
         Box(
             Modifier
                 .customSharedElement(sharedKey?.let(::OtakuImageElement))
-                .size(TvSizes.CoverWidth, TvSizes.CoverHeight)
+                .size(size.cover)
                 .graphicsLayer {
                     scaleX = scale.value
                     scaleY = scale.value
@@ -145,7 +146,7 @@ fun TvCoverCard(
         }
         Text(
             title,
-            style = MaterialTheme.typography.bodySmall,
+            style = if (size == TvCardSize.Large) MaterialTheme.typography.bodyMedium else MaterialTheme.typography.bodySmall,
             color = if (focused) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -173,9 +174,10 @@ fun TvWideCard(
     val interactions = remember { MutableInteractionSource() }
     val focused by interactions.collectIsFocusedAsState()
     val scale = focusScale(focused, 1.05f)
+    val size = LocalCardSize.current.wide
     Row(
         modifier
-            .size(TvSizes.WideCardWidth, TvSizes.WideCardHeight)
+            .size(size)
             .remoteClickable(interactions, onClick, onHold)
             .graphicsLayer {
                 scaleX = scale.value
@@ -185,7 +187,7 @@ fun TvWideCard(
             .clip(WideCardShape)
             .background(NoCover)
     ) {
-        TvCover(imageUrl, headers, Modifier.width(64.dp).fillMaxHeight())
+        TvCover(imageUrl, headers, Modifier.width(size.height * 2 / 3).fillMaxHeight())
         Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
             Text(
                 title,
@@ -217,7 +219,7 @@ fun TvMoreCard(text: String, icon: ImageVector, onClick: () -> Unit, modifier: M
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterVertically),
         modifier = modifier
-            .size(TvSizes.CoverWidth, TvSizes.CoverHeight)
+            .size(LocalCardSize.current.cover)
             .remoteClickable(interactions, onClick, onHold = null)
             .graphicsLayer {
                 scaleX = scale.value

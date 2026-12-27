@@ -68,7 +68,6 @@ private const val SLIDE_MILLIS = 450
 private const val HIDE_MILLIS = 250
 
 private val CardWidth = 360.dp
-private val CardColor = Color(0xFF201E28)
 
 /** How much of the end of the screen the card needs, with some space beside it. */
 internal val UpNextSpace = TvSizes.SafeX + CardWidth + 24.dp
@@ -170,7 +169,7 @@ internal fun BoxScope.UpNextCard(
             modifier = Modifier
                 .testTag(UP_NEXT_TAG)
                 .width(CardWidth)
-                .background(CardColor, RoundedCornerShape(20.dp))
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(20.dp))
                 .ignoreHeldOk(visible, IGNORE_OK_MILLIS)
                 // The bars may still be there for a moment
                 .focusProperties {

@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.lazy.grid.LazyGridState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.semantics.SemanticsProperties
@@ -29,10 +30,12 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.width
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.titles.TestLists
+import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.kmpmodels.KmpApiService
@@ -84,6 +87,9 @@ class BrowseScreenTest {
         BrowseUi(source = hoshi, sources = listOf(info(hoshi), info(kitsune)), sourcesLoaded = true, items = covers(28))
     )
 
+    private var cardSize by mutableStateOf(TvCardSize.Normal)
+    private var isOpen by mutableStateOf(true)
+
     /** Every action, in order. */
     private val calls = mutableListOf<String>()
 
@@ -106,7 +112,9 @@ class BrowseScreenTest {
             single { SharedCoverBitmaps() }
             single { lists.repository }
         }) }
-        compose.setContent { KoinIsolatedContext(koin) { TvTheme { BrowseContent(ui, actions) } } }
+        compose.setContent {
+            val pages = rememberSaveableStateHolder()
+            KoinIsolatedContext(koin) { TvTheme(cardSize = cardSize) { if (isOpen) pages.SaveableStateProvider("browse") { BrowseContent(ui, actions) } } } }
     }
 
     private fun update(state: BrowseUi) {
@@ -116,6 +124,61 @@ class BrowseScreenTest {
 
     private fun control(text: String) = compose.onNode(hasText(text) and hasClickAction())
     private fun assertFocused(text: String) = control(text).assertIsFocused()
+
+    /** Of the covers that are on screen, how many are as high up as the one with focus. */
+    private fun columns(): Int {
+        val top = compose.onNode(isFocused()).getBoundsInRoot().top
+        return ui.items.count { item ->
+            compose.onAllNodes(hasText(item.title) and hasClickAction()).fetchSemanticsNodes().isNotEmpty() &&
+                control(item.title).getBoundsInRoot().top == top
+        }
+    }
+
+    @Test
+    fun the_size_of_the_cards() {
+        show(ui.copy(items = covers(60), canLoadMore = false))
+        assertEquals(7, columns())
+        compose.press(Key.DirectionDown, times = 4)
+        compose.press(Key.DirectionRight, times = 3)
+        assertFocused("Show 31")
+
+        fun check(size: TvCardSize, columns: Int) {
+            assertFocused("Show 31")
+            val focused = control("Show 31").getBoundsInRoot()
+            assertEquals(size.cover.width, focused.width)
+            assertEquals("$size", columns, columns())
+            assertTrue("$focused", focused.top >= 80.dp && focused.bottom <= 540.dp - TvSizes.SafeY)
+            compose.press(Key.DirectionDown)
+            assertFocused("Show ${31 + columns}")
+            compose.press(Key.DirectionUp)
+            assertFocused("Show 31")
+        }
+        listOf(TvCardSize.Large to 6, TvCardSize.Small to 8, TvCardSize.Normal to 7).forEach { (size, columns) ->
+            cardSize = size
+            compose.waitForIdle()
+            check(size, columns)
+        }
+        // As in the app, where the size changes on another page
+        listOf(TvCardSize.Small to 8, TvCardSize.Large to 6).forEach { (size, columns) ->
+            isOpen = false
+            compose.waitForIdle()
+            cardSize = size
+            isOpen = true
+            compose.waitForIdle()
+            check(size, columns)
+        }
+    }
+
+    @Test
+    fun more_is_loaded_near_the_end_of_large_covers() {
+        cardSize = TvCardSize.Large
+        show(ui.copy(items = covers(24)))
+        compose.press(Key.DirectionDown)
+        assertEquals(emptyList<String>(), calls)
+        compose.press(Key.DirectionDown)
+        assertFocused("Show 12")
+        assertEquals(listOf("more"), calls)
+    }
 
     @Test
     fun first_cover_is_focused_once_items_load() {

@@ -47,6 +47,7 @@ import androidx.compose.ui.unit.sp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.ui.CoverShape
+import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.NoCover
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCover
@@ -412,6 +413,7 @@ internal class HeldCover(val result: Result, val handoff: CoverHandoff)
 /** Where the first covers will be. It stands still, because a slow TV is busy loading. */
 @Composable
 private fun LoadingRow() {
+    val size = LocalCardSize.current
     Row(
         horizontalArrangement = Arrangement.spacedBy(CardGap),
         modifier = Modifier
@@ -420,7 +422,8 @@ private fun LoadingRow() {
             .padding(start = CardGrowth, top = TvSizes.SafeY + 34.dp)
             .semantics { contentDescription = "Loading" },
     ) {
-        repeat(5) { Box(Modifier.size(TvSizes.CoverWidth, TvSizes.CoverHeight).background(NoCover, CoverShape)) }
+        // The keyboard takes the place of two
+        repeat(size.columns - 2) { Box(Modifier.size(size.cover).background(NoCover, CoverShape)) }
     }
 }
 
