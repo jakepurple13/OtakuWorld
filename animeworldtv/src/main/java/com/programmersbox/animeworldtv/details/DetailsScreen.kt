@@ -97,6 +97,7 @@ import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceRow
 import com.programmersbox.kmpuiviews.presentation.details.OtherSourceStatus
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
@@ -172,7 +173,11 @@ data class DetailsUi(
     val ownMoods: List<String> = emptyList(),
     val downloads: Map<String, ChapterDownloadUiState> = emptyMap(),
     val startEpisode: String? = null,
+    val incognito: TitleIncognito = TitleIncognito.No,
 )
+
+/** Whether nothing is kept of what is watched: of this title, or of anything from its source. */
+enum class TitleIncognito { No, Title, Source }
 
 class DetailsActions(
     val play: (KmpChapterModel) -> Unit,
@@ -196,6 +201,7 @@ class DetailsActions(
     /** Plays the file. [play] asks the source. */
     val playDownload: (KmpChapterModel) -> Unit,
     val deleteDownload: (KmpChapterModel) -> Unit,
+    val setIncognito: (Boolean) -> Unit,
 )
 
 /** One title and its episodes. */
@@ -251,10 +257,12 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             cancelDownload = { episode -> viewModel.info?.let { anime.cancelDownload(episode, it) } },
             playDownload = { anime.playDownload(it, navActions) },
             deleteDownload = anime::deleteDownload,
+            setIncognito = { on -> viewModel.info?.let { edits.setIncognito(it.url, it.title, on) } },
         )
     }
     val watched by remember(viewModel) { derivedStateOf { viewModel.chapters.mapTo(mutableSetOf()) { it.url } } }
     val bookmarks by remember(viewModel) { derivedStateOf { viewModel.bookmarkedChapterUrls.toSet() } }
+    val incognito = koinInject<FavoritesRepository>().stored { incognitoNames() }
     // Not before it is known, or a page in the colors of the theme would start in others
     val coverColors = koinInject<NewSettingsHandling>().preferences.stored { data.map { it.usePalette } } == true
     DetailsContent(
@@ -281,6 +289,12 @@ fun DetailsScreen(viewModel: DetailsViewModel) {
             ownMoods = viewModel.moods.customMoods.collectAsState().value,
             downloads = viewModel.downloadStates,
             startEpisode = startEpisode,
+            incognito = when {
+                info == null || incognito == null -> TitleIncognito.No
+                info.source.serviceName in incognito.sources -> TitleIncognito.Source
+                info.url in incognito.titles -> TitleIncognito.Title
+                else -> TitleIncognito.No
+            },
         ),
         actions = actions,
     )
@@ -540,6 +554,7 @@ internal fun DetailsContent(ui: DetailsUi, actions: DetailsActions) {
             visible = panel == DetailsPanel.More,
             title = ui.item.title,
             updatesOff = ui.updatesOff,
+            incognito = ui.incognito,
             episodes = episodes.episodes,
             actions = actions,
             onReadDescription = { panel = DetailsPanel.Description },
@@ -688,6 +703,10 @@ private fun Header(ui: DetailsUi) {
                     ui.refreshing -> "Refreshing from $source…"
                     count == 1 -> "$source, 1 episode"
                     else -> "$source, $count episodes"
+                } + when (ui.incognito) {
+                    TitleIncognito.No -> ""
+                    TitleIncognito.Title -> " · Incognito"
+                    TitleIncognito.Source -> " · Incognito source"
                 },
                 style = MaterialTheme.typography.bodyLarge,
                 color = dim,

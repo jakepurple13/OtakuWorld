@@ -126,6 +126,7 @@ import com.programmersbox.favoritesdatabase.BlurHashDao
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HistoryDao
+import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NoteItem
 import com.programmersbox.favoritesdatabase.NotesDao
@@ -174,6 +175,7 @@ import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
+import com.programmersbox.kmpuiviews.repository.IncognitoRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
@@ -552,7 +554,8 @@ class TvRootTest {
         single { covers }
         single { StorageHolder() }
         single { startEpisode }
-        single { TitleEdits(bookmarks, MoodRepository(itemDao, noAi), favorites) }
+        single { IncognitoRepository(itemDao, SystemAlerter(itemDao, compose.activity, "tv")) }
+        single { TitleEdits(bookmarks, MoodRepository(itemDao, noAi), favorites, get()) }
         viewModel { DetailsNotesViewModel(it.get(0), it.get(1), get(), noAi, unused()) }
         single<NotesDao> { notesDao }
         single<TranslationModelHandler> { proxy { if (it == "isAvailable") canTranslate else error(it) } }
@@ -650,12 +653,17 @@ class TvRootTest {
             if (method.name == "equals") self === args[0] else answer(method.name)
         } as T
 
+    private val incognito = MutableStateFlow(emptyList<IncognitoSource>())
     private val itemDao = proxy<ItemDao> {
         when (it) {
-            "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow", "getAllIncognitoSources" -> flowOf(emptyList<Any>())
+            "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow" -> flowOf(emptyList<Any>())
             "getAllNotificationCount" -> flowOf(0)
             "getAllFavoritesSync" -> List(favoriteCount) { it }
             "getAllChaptersSync" -> emptyList<Any>()
+            "getAllIncognitoSources" -> incognito
+            "insertIncognitoSource" -> incognito.value = listOf(IncognitoSource("https://Hoshi.example/0", "Hoshi 0", isIncognito = true))
+            "updateIncognitoSource" -> Unit
+            "deleteIncognitoSource" -> incognito.value = emptyList()
             "getIncognitoSourceByName" -> emptyFlow<Any>()
             "getIncognitoSourceSync" -> null
             "doesIncognitoSourceExistSync" -> false
@@ -1326,6 +1334,38 @@ class TvRootTest {
         waitFor(isFocused() and hasText("Play episode 1"))
         compose.onNode(hasContentDescription("Notes")).assertExists()
         compose.onNode(hasContentDescription("Translate")).assertDoesNotExist()
+    }
+
+    @Test
+    fun a_title_becomes_incognito_and_back() {
+        val says = hasText("Incognito", substring = true) and !hasClickAction()
+        fun choose(text: String) {
+            chooseIcon("More")
+            waitFor(isFocused() and hasText("Read description"))
+            repeat(8) {
+                if (compose.onAllNodes(isFocused() and hasText(text)).fetchSemanticsNodes().isEmpty()) compose.press(Key.DirectionDown)
+            }
+            compose.press(Key.DirectionCenter)
+        }
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        compose.onNode(says).assertDoesNotExist()
+        choose("Make incognito")
+        compose.runUntil { compose.onAllNodes(says).fetchSemanticsNodes().isNotEmpty() }
+        incognito.value = listOf(IncognitoSource("Hoshi", "Hoshi", isIncognito = true))
+        waitFor(hasText("Incognito source", substring = true))
+        incognito.value = listOf(IncognitoSource("https://Hoshi.example/1", "Hoshi 1", isIncognito = true))
+        // Another title
+        compose.runUntil { compose.onAllNodes(says).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun incognito_has_a_page() {
+        show()
+        compose.runOnIdle { actions.incognito() }
+        waitFor(isFocused() and hasText("Hoshi"))
+        compose.onNode(hasText("Kitsune") and hasClickAction()).assertExists()
     }
 
     @Test

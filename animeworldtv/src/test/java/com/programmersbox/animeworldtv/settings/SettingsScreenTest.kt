@@ -63,6 +63,7 @@ import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.SettingsSerializer
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
@@ -82,6 +83,7 @@ import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -97,6 +99,13 @@ class SettingsScreenTest {
     private val restoration = StateRestorationTester(compose)
     private val actions = Navigation3Actions(TvHome)
     private val phones = LinkedPhones(TestPreferences().let { store -> { store } })
+    private val itemDao = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(ItemDao::class.java)) { self, method, args ->
+        when (method.name) {
+            "getAllIncognitoSources" -> flowOf(emptyList<Any>())
+            "equals" -> self === args[0]
+            else -> error(method.name)
+        }
+    } as ItemDao
     private val koin by lazy {
         koinApplication {
             modules(
@@ -112,6 +121,7 @@ class SettingsScreenTest {
                         })
                     }
                     single { phones }
+                    single { itemDao }
                 }
             )
         }

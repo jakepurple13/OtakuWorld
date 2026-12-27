@@ -27,6 +27,7 @@ import com.programmersbox.animeworldtv.link.PairScreen
 import com.programmersbox.animeworldtv.player.PlayerScreen
 import com.programmersbox.animeworldtv.search.FindTitle
 import com.programmersbox.animeworldtv.search.SearchScreen
+import com.programmersbox.animeworldtv.settings.IncognitoPage
 import com.programmersbox.animeworldtv.settings.PlayerStyleKey
 import com.programmersbox.animeworldtv.settings.PlayerStyleScreen
 import com.programmersbox.animeworldtv.settings.SettingsScreen
@@ -86,6 +87,7 @@ fun tvNavGraph(): Module = module {
     navigation<ReposKey> { ReposScreen() }
     navigation<SourceOrderKey> { SourceOrderPage(koinInject(), koinInject()) }
     navigation<SkippedSourcesKey> { SkippedSourcesPage() }
+    navigation<Screen.IncognitoScreen> { IncognitoPage(koinInject(), koinInject(), koinInject(), koinInject()) }
     navigation<OverviewOptionsKey> { OverviewOptionsPage() }
     navigation<Screen.SourcePreferences> { SourcePreferencesScreen(it.serviceName) }
     navigation<LinkedPhonesKey> { LinkedPhonesScreen() }

@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.settings.sections
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DownloadDone
 import androidx.compose.material.icons.filled.Hd
 import androidx.compose.material.icons.filled.LockOpen
 import androidx.compose.material.icons.filled.SkipNext
@@ -29,6 +30,7 @@ import com.programmersbox.animeworldtv.settings.SwitchRow
 import com.programmersbox.animeworldtv.settings.rememberSave
 import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import org.koin.compose.koinInject
 
@@ -39,6 +41,7 @@ internal object PlayerSection : SectionContent {
     @Composable
     override fun Content(modifier: Modifier) {
         val navActions = checkNotNull(LocalNav3Actions.current)
+        val markDownloads = koinInject<NewSettingsHandling>().markReadOnDownload
         val autoplay = koinInject<DataStoreHandling>().autoplayNextEpisode
         val ignoreSsl = remember { ignoreSslSetting() }
         val save = rememberSave()
@@ -46,10 +49,11 @@ internal object PlayerSection : SectionContent {
         val autoplays = autoplay.stored { asFlow() }
         val ignoresSsl = ignoreSsl.stored { asFlow() }
         val upscaling = videoPlayerUpscaling.stored { asFlow() }
+        val marksDownloads = markDownloads.stored { asFlow() }
         val probe = koinInject<UpscalingProbe>()
         val upscalingSupport by produceState(UpscalingSupport.None, probe) { value = probe.support() }
         SettingsRows(
-            if (style == null || autoplays == null || ignoresSsl == null || upscaling == null) emptyList() else listOfNotNull(
+            if (style == null || autoplays == null || ignoresSsl == null || upscaling == null || marksDownloads == null) emptyList() else listOfNotNull(
                 OpenRow("style", "Player style", icon = Icons.Default.ViewCarousel, value = style.label) { navActions.navigate(PlayerStyleKey) },
                 OpenRow("subtitles", "Subtitles", "Size, color, edge and language", Icons.Default.Subtitles) { navActions.navigate(SubtitleStyleKey) },
                 ChoiceRow(
@@ -76,6 +80,13 @@ internal object PlayerSection : SectionContent {
                     icon = Icons.Default.LockOpen,
                     on = ignoresSsl,
                 ) { save { ignoreSsl.set(it) } },
+                SwitchRow(
+                    key = "markDownloads",
+                    title = "Mark as watched when downloaded",
+                    detail = "As soon as the download of an episode is done",
+                    icon = Icons.Default.DownloadDone,
+                    on = marksDownloads,
+                ) { save { markDownloads.set(it) } },
             ),
             modifier,
         )

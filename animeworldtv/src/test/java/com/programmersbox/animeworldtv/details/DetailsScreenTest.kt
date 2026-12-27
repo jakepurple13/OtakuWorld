@@ -141,6 +141,10 @@ class DetailsScreenTest {
         cancelDownload = { calls += "cancel ${it.name}" },
         playDownload = { calls += "play file ${it.name}" },
         deleteDownload = { calls += "delete file ${it.name}" },
+        setIncognito = { on ->
+            calls += "incognito $on"
+            ui = ui.copy(incognito = if (on) TitleIncognito.Title else TitleIncognito.No)
+        },
     )
 
     private var colors by mutableStateOf(TvColors)
@@ -923,6 +927,36 @@ class DetailsScreenTest {
         compose.press(Key.DirectionCenter)
         assertFocused("Hide from updates")
         assertEquals(listOf("updates off true", "updates off false"), calls)
+    }
+
+    @Test
+    fun a_title_can_be_incognito() {
+        start(DetailsUi(item, show(3)))
+        val says = hasText("Hoshi Stream, 3 episodes · Incognito")
+        compose.onNode(says).assertDoesNotExist()
+        goToIcon("More")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Make incognito")
+        compose.press(Key.DirectionCenter)
+        compose.onNode(says).assertExists()
+        assertMoreFocused()
+
+        compose.press(Key.DirectionCenter)
+        goDownTo("Turn off incognito")
+        compose.press(Key.DirectionCenter)
+        compose.onNode(says).assertDoesNotExist()
+        assertEquals(listOf("incognito true", "incognito false"), calls)
+    }
+
+    // The title alone can't be taken out of it
+    @Test
+    fun a_title_of_an_incognito_source() {
+        start(DetailsUi(item, show(3), incognito = TitleIncognito.Source))
+        compose.onNodeWithText("Hoshi Stream, 3 episodes · Incognito source").assertExists()
+        goToIcon("More")
+        compose.press(Key.DirectionCenter)
+        goDownTo("Mark all as watched")
+        listOf("Make incognito", "Turn off incognito").forEach { control(it).assertDoesNotExist() }
     }
 
     @Test

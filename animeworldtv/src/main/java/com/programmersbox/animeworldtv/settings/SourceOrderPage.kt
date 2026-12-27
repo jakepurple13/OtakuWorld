@@ -51,7 +51,7 @@ import kotlinx.serialization.Serializable
 data object SourceOrderKey : NavKey
 
 /** The order is stored for a package, so all of its sources are one row. */
-private fun name(sources: List<KmpSourceInformation>): String {
+internal fun extensionName(sources: List<KmpSourceInformation>): String {
     val source = sources.first().apiService
     return if (sources.size == 1) source.displayName else source.displayName.removeSuffix(" (${source.language})")
 }
@@ -156,7 +156,7 @@ fun SourceOrderPage(sourceRepository: SourceRepository, itemDao: ItemDao) {
                     val isPickedUp = source == pickedUp
                     val shift by animateDpAsState(if (isPickedUp) 24.dp else 0.dp)
                     TvRow(
-                        title = name(packages.getValue(source)),
+                        title = extensionName(packages.getValue(source)),
                         detail = if (isPickedUp) "Up and Down move it. OK puts it down, and Back leaves it where it was." else null,
                         leading = if (isPickedUp) Icons.Default.UnfoldMore else Icons.Default.DragHandle,
                         selected = isPickedUp,

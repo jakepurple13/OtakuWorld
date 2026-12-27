@@ -109,6 +109,7 @@ import com.programmersbox.kmpuiviews.presentation.updatecheck.UpdateCheckErrorsV
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.FavoritesSearchRepository
+import com.programmersbox.kmpuiviews.repository.IncognitoRepository
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository
@@ -424,9 +425,10 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         shadowOf(compose.activity.packageManager).setSystemFeature(PackageManager.FEATURE_LEANBACK, true)
         otakuDataStore = TestPreferences()
         val signedOut = proxy<AuthManager> { method, _ -> if (method == "isLoggedIn") false else error(method) }
+        val alerter = SystemAlerter(itemDao, compose.activity, "tv")
         val repository = FavoritesRepository(
             dao = itemDao,
-            systemAlerter = SystemAlerter(itemDao, compose.activity, "tv"),
+            systemAlerter = alerter,
             authManager = signedOut,
             sourceRepository = sources,
         )
@@ -455,7 +457,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             single { startEpisode }
             single { DailyOverviewSettings(DataStoreHandling()) }
             viewModel { DailyOverviewSettingsViewModel(get()) }
-            single { TitleEdits(bookmarkRepository, moodRepository, repository) }
+            single { TitleEdits(bookmarkRepository, moodRepository, repository, IncognitoRepository(itemDao, alerter)) }
             viewModel { SavedViewModel(bookmarkRepository, notesDao, repository, historyDao, lists.repository) }
             viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
             viewModel { TitlesViewModel(sources, repository) }

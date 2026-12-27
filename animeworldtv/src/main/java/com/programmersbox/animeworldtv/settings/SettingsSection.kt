@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import com.programmersbox.animeworldtv.settings.sections.AccountSection
 import com.programmersbox.animeworldtv.settings.sections.AppearanceSection
 import com.programmersbox.animeworldtv.settings.sections.PlayerSection
+import com.programmersbox.animeworldtv.settings.sections.PrivacySection
 import com.programmersbox.animeworldtv.settings.sections.SourcesSection
 import com.programmersbox.animeworldtv.settings.sections.UpdatesSection
 
@@ -27,7 +28,7 @@ enum class SettingsSection(val title: String, val icon: ImageVector) {
     Appearance("Appearance", Icons.Default.Palette),
     Updates("Updates", Icons.Default.Notifications),
     Ai("AI and translation", Icons.Default.AutoAwesome),
-    Privacy("Privacy and lock", Icons.Default.Shield),
+    Privacy("Privacy", Icons.Default.Shield),
     Data("Data", Icons.Default.Storage),
     About("About", Icons.Default.Info),
 }
@@ -56,4 +57,5 @@ internal val SettingsSections: Map<SettingsSection, SectionContent> = mapOf(
     SettingsSection.Player to PlayerSection,
     SettingsSection.Appearance to AppearanceSection,
     SettingsSection.Updates to UpdatesSection,
+    SettingsSection.Privacy to PrivacySection,
 )

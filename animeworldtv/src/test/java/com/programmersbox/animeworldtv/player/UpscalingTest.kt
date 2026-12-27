@@ -30,6 +30,7 @@ import androidx.compose.ui.test.onLast
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performKeyInput
+import androidx.datastore.core.DataStore
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.media3.common.C
 import androidx.media3.common.ColorInfo
@@ -63,6 +64,8 @@ import com.programmersbox.animeworldtv.settings.SettingsSection
 import com.programmersbox.animeworldtv.settings.sections.PlayerSection
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.datastore.DataStoreHandling
+import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.kmpmodels.KmpApiService
@@ -76,6 +79,7 @@ import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -126,8 +130,12 @@ class UpscalingTest {
 
     private val actions = Navigation3Actions()
     private val notifier = DefaultInAppNotifier()
+    private val settings = NewSettingsHandling(object : DataStore<Settings> {
+        override val data = flowOf(Settings())
+        override suspend fun updateData(transform: suspend (Settings) -> Settings) = error("unused")
+    })
     private val koin = koinApplication {
-        modules(module { single<InAppNotifier> { notifier }; single { DataStoreHandling() }; single { probe } })
+        modules(module { single<InAppNotifier> { notifier }; single { DataStoreHandling() }; single { settings }; single { probe } })
     }
 
     /** Every player that was built, and the renderers each was built with. Null for the normal ones. */

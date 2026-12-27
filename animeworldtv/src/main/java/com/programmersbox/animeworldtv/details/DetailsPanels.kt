@@ -131,6 +131,7 @@ internal fun MorePanel(
     visible: Boolean,
     title: String,
     updatesOff: Boolean?,
+    incognito: TitleIncognito,
     episodes: List<KmpChapterModel>,
     actions: DetailsActions,
     onReadDescription: () -> Unit,
@@ -164,6 +165,18 @@ internal fun MorePanel(
                     TvPanelItem("watched", "Mark all as watched", icon = Icons.Default.DoneAll) {
                         actions.markAllWatched(episodes)
                     }
+                )
+            }
+            // A title of an incognito source can't be taken out of it
+            if (incognito != TitleIncognito.Source) {
+                val on = incognito == TitleIncognito.Title
+                add(
+                    TvPanelItem(
+                        key = "incognito",
+                        title = if (on) "Turn off incognito" else "Make incognito",
+                        detail = if (on) null else "Not kept in History or Continue watching, and not marked as watched",
+                        icon = if (on) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                    ) { actions.setIncognito(!on) }
                 )
             }
         },
