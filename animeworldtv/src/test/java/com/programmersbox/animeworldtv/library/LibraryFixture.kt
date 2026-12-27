@@ -47,6 +47,8 @@ import com.programmersbox.animeworldtv.titles.TitlesViewModel
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
+import com.programmersbox.animeworldtv.updates.OverviewOptionsPage
 import com.programmersbox.animeworldtv.updates.OverviewScreen
 import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
 import com.programmersbox.animeworldtv.updates.UpdatesScreen
@@ -94,6 +96,7 @@ import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewViewModel
+import com.programmersbox.kmpuiviews.presentation.dailyoverview.settings.DailyOverviewSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.favorite.FavoriteViewModel
 import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
@@ -393,6 +396,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
         entry<VideoScreen>(metadata = FullScreenMetadata) { key -> TvButton("Player of ${key.showName}", onClick = {}) }
         entry<Screen.UpdateCheckErrors> { UpdateErrorsScreen() }
         entry<Screen.DailyOverview>(metadata = FullScreenMetadata) { OverviewScreen() }
+        entry<OverviewOptionsKey> { OverviewOptionsPage() }
         entry<Screen.CustomListScreen.CustomListItem> { key -> ListScreen(key.uuid, koinViewModel { parametersOf(key) }) }
         entry<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) { key ->
             val source = listOf(hoshi, kitsune).first { it.serviceName == key.source }
@@ -449,6 +453,8 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             }
             single { moodsOfLists }
             single { startEpisode }
+            single { DailyOverviewSettings(DataStoreHandling()) }
+            viewModel { DailyOverviewSettingsViewModel(get()) }
             single { TitleEdits(bookmarkRepository, moodRepository, repository) }
             viewModel { SavedViewModel(bookmarkRepository, notesDao, repository, historyDao, lists.repository) }
             viewModel { DetailsNotesViewModel(it.get(0), it.get(1), notesDao, noAi, signedOut) }
@@ -468,7 +474,7 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             }
             viewModel {
                 val template = TemplateEngine()
-                val overviewSettings = DailyOverviewSettings(DataStoreHandling())
+                val overviewSettings = get<DailyOverviewSettings>()
                 savedSummary?.let {
                     val yesterday = java.time.LocalDate.now().minusDays(1).toKotlinLocalDate()
                     runBlocking { overviewSettings.cache(DailySummary(yesterday, SummaryEngineId.Local, it)) }

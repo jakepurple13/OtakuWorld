@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
@@ -21,6 +22,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -77,6 +79,7 @@ import java.time.format.DateTimeFormatter
 // Focus keys. A row's begins with a prefix, so it can't be one of these.
 private const val KEEP_GOING = "keepGoing"
 private const val BACK = "back"
+private const val OPTIONS = "options"
 
 private const val GROW_MILLIS = 450
 
@@ -173,8 +176,16 @@ fun OverviewScreen(
                     val goBack = @Composable {
                         TvButton("Go back", { navActions.popBackStack() }, Modifier.focusMemory(memory, BACK))
                     }
+                    val options = @Composable {
+                        TvButton("Options", { navActions.navigate(OverviewOptionsKey) }, Modifier.focusMemory(memory, OPTIONS), icon = Icons.Default.Settings)
+                    }
                     if (facts.watchedCount == 0) {
-                        TvMessage("Nothing watched yesterday", text = null, Modifier.weight(1f), goBack)
+                        TvMessage("Nothing watched yesterday", text = null, Modifier.weight(1f)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                goBack()
+                                options()
+                            }
+                        }
                     } else {
                         Watched(facts, state.summary.written ?: facts.watchedTitles, Modifier.weight(1f)) {
                             if (last == null) goBack() else TvButton(
@@ -186,8 +197,9 @@ fun OverviewScreen(
                                         .copy(resume = continuing?.get(last.url))
                                     if (card.resume != null) actions.resume(card) else actions.open(card)
                                 },
-                                modifier = Modifier.focusMemory(memory, KEEP_GOING),
+                                modifier = Modifier.weight(1f, fill = false).focusMemory(memory, KEEP_GOING),
                             )
+                            options()
                         }
                     }
                     if (facts.updates.isNotEmpty()) {
@@ -203,7 +215,7 @@ fun OverviewScreen(
             }
             RestoreFocus(
                 memory = memory,
-                keys = remember(facts, button) { if (facts == null) emptyList() else listOf(button) + facts.updates.map(::rowKey) },
+                keys = remember(facts, button) { if (facts == null) emptyList() else listOf(button, OPTIONS) + facts.updates.map(::rowKey) },
                 first = button,
             )
         }
@@ -212,7 +224,7 @@ fun OverviewScreen(
 }
 
 @Composable
-private fun Watched(facts: DailyFacts, text: String?, modifier: Modifier, button: @Composable () -> Unit) {
+private fun Watched(facts: DailyFacts, text: String?, modifier: Modifier, buttons: @Composable RowScope.() -> Unit) {
     Column(
         verticalArrangement = Arrangement.spacedBy(16.dp),
         modifier = modifier.padding(bottom = TvSizes.SafeY),
@@ -231,7 +243,7 @@ private fun Watched(facts: DailyFacts, text: String?, modifier: Modifier, button
                 overflow = TextOverflow.Ellipsis,
             )
         }
-        button()
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp), content = buttons)
         if (facts.readsByHour.any { it > 0 }) {
             HourGraph(facts.readsByHour, Modifier.weight(1f, fill = false).heightIn(max = 240.dp).fillMaxSize())
         }

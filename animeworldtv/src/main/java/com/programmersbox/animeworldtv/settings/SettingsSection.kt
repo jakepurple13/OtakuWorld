@@ -17,6 +17,7 @@ import com.programmersbox.animeworldtv.settings.sections.AccountSection
 import com.programmersbox.animeworldtv.settings.sections.AppearanceSection
 import com.programmersbox.animeworldtv.settings.sections.PlayerSection
 import com.programmersbox.animeworldtv.settings.sections.SourcesSection
+import com.programmersbox.animeworldtv.settings.sections.UpdatesSection
 
 /** The left pane of Settings, in its order. */
 enum class SettingsSection(val title: String, val icon: ImageVector) {
@@ -54,4 +55,5 @@ internal val SettingsSections: Map<SettingsSection, SectionContent> = mapOf(
     SettingsSection.Sources to SourcesSection,
     SettingsSection.Player to PlayerSection,
     SettingsSection.Appearance to AppearanceSection,
+    SettingsSection.Updates to UpdatesSection,
 )

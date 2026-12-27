@@ -30,6 +30,10 @@ import com.programmersbox.animeworldtv.search.SearchScreen
 import com.programmersbox.animeworldtv.settings.PlayerStyleKey
 import com.programmersbox.animeworldtv.settings.PlayerStyleScreen
 import com.programmersbox.animeworldtv.settings.SettingsScreen
+import com.programmersbox.animeworldtv.settings.SkippedSourcesKey
+import com.programmersbox.animeworldtv.settings.SkippedSourcesPage
+import com.programmersbox.animeworldtv.settings.SourceOrderKey
+import com.programmersbox.animeworldtv.settings.SourceOrderPage
 import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
 import com.programmersbox.animeworldtv.settings.SubtitleStylePage
 import com.programmersbox.animeworldtv.setup.SetupExtensionsKey
@@ -47,6 +51,8 @@ import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
+import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
+import com.programmersbox.animeworldtv.updates.OverviewOptionsPage
 import com.programmersbox.animeworldtv.updates.OverviewScreen
 import com.programmersbox.animeworldtv.updates.UpdateErrorsScreen
 import com.programmersbox.animeworldtv.updates.UpdatesScreen
@@ -78,6 +84,9 @@ fun tvNavGraph(): Module = module {
     navigation<SubtitleStyleKey> { SubtitleStylePage(koinInject()) }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<ReposKey> { ReposScreen() }
+    navigation<SourceOrderKey> { SourceOrderPage(koinInject(), koinInject()) }
+    navigation<SkippedSourcesKey> { SkippedSourcesPage() }
+    navigation<OverviewOptionsKey> { OverviewOptionsPage() }
     navigation<Screen.SourcePreferences> { SourcePreferencesScreen(it.serviceName) }
     navigation<LinkedPhonesKey> { LinkedPhonesScreen() }
     navigation<PairPhone> {

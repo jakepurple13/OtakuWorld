@@ -420,7 +420,8 @@ class LinkTypingTest {
         assertEquals("", open.text)
         field().performTextInput("hidden-tv")
         phone.type(open.id, "hidden-phone")
-        waitUntil { shown() == "hidden-phone" }
+        // On the TV too
+        waitUntil { shown() == "•".repeat("hidden-phone".length) }
         assertEquals("", open.text)
         field().performTextInput("hidden-more")
         phone.type(open.id, "hidden-last", isDone = true)

@@ -10,11 +10,13 @@ import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isEnabled
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -278,14 +280,16 @@ class SourcePreferencesTest {
         }
         listOf("Hidden one", "Hidden group", "In hidden").forEach(::assertGone)
         control("More").assertExists()
+        compose.onNode(hasText("Address") and hasClickAction()).assertIsNotEnabled()
         down()
         ok()
         compose.onNode(hasSetTextAction()).assertDoesNotExist()
 
         compose.press(Key.DirectionUp)
         ok()
-        compose.runUntil { stored.getBoolean("own", false) }
-        compose.waitForIdle()
+        // The row follows the listener a moment after the value is stored
+        compose.runUntil { compose.onAllNodes(hasText("Address") and isEnabled()).fetchSemanticsNodes().isNotEmpty() }
+        assertTrue(stored.getBoolean("own", false))
         down()
         ok()
         compose.onNode(hasSetTextAction()).assertExists()

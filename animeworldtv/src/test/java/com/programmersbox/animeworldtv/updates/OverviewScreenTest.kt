@@ -233,7 +233,7 @@ class OverviewScreenTest {
         compose.onNode(hasContentDescription("episode", substring = true)).assertDoesNotExist()
         library.control("Harbor").assertDoesNotExist()
 
-        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionRight, times = 2)
         library.control("Ember").assertIsDisplayed()
         compose.onNode(hasText("1 new episode: Part 4")).assertIsDisplayed()
         assertFocused("Ember")
@@ -241,7 +241,7 @@ class OverviewScreenTest {
         assertEquals(listOf("Ember from Hoshi Stream"), library.opened)
         compose.pressBack()
         assertFocused("Ember")
-        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionLeft, times = 2)
         assertFocused("Go back")
         ok()
         assertFocused("Yesterday")
@@ -317,7 +317,7 @@ class OverviewScreenTest {
         compose.onNodeWithText("You watched Ember and Harbor.").assertIsDisplayed()
         compose.onNodeWithContentDescription("2 episodes at 8 PM", substring = true).assertIsDisplayed()
 
-        compose.press(Key.DirectionRight)
+        compose.press(Key.DirectionRight, times = 2)
         assertFocused("Lantern")
         gate.complete(Unit)
         library.waitFor(hasText("An evening with Ember."))
@@ -384,6 +384,24 @@ class OverviewScreenTest {
         shown = true
         compose.passTime(80)
         assertEquals(accent, top())
+    }
+
+    @Test
+    fun options_and_whether_there_is_an_overview() {
+        watchedFour()
+        show("Keep going with Harbor")
+        compose.press(Key.DirectionRight)
+        assertFocused("Options")
+        ok()
+        assertEquals(OverviewOptionsKey, library.navigation.backStack.last())
+        library.waitForFocus("Use daily overview")
+        ok()
+        compose.pressBack()
+        assertFocused("Options")
+        compose.pressBack()
+        // Nothing leads to it anymore
+        library.waitForFocus("Check now")
+        library.control("Yesterday").assertDoesNotExist()
     }
 
     @Test

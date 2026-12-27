@@ -153,6 +153,7 @@ import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
 import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -509,6 +510,7 @@ class TvRootTest {
         single { DateTimeFormatHandler(compose.activity) }
         single<ItemDao> { itemDao }
         single { DataStoreHandling() }
+        single { DailyOverviewSettings(get()) }
         single { testUpscaling() }
         viewModel {
             RecentViewModel(

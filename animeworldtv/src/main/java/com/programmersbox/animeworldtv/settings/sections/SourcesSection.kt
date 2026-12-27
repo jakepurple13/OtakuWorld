@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.settings.sections
 
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.Sort
 import androidx.compose.material.icons.filled.AddLink
 import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Tune
@@ -15,6 +16,7 @@ import com.programmersbox.animeworldtv.extensions.ReposKey
 import com.programmersbox.animeworldtv.settings.OpenRow
 import com.programmersbox.animeworldtv.settings.SectionContent
 import com.programmersbox.animeworldtv.settings.SettingsRows
+import com.programmersbox.animeworldtv.settings.SourceOrderKey
 import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
@@ -54,6 +56,12 @@ internal object SourcesSection : SectionContent {
                     detail = "Aniyomi and CloudStream",
                     icon = Icons.Default.AddLink,
                 ) { navActions.navigate(ReposKey) },
+                OpenRow(
+                    key = "order",
+                    title = "Source order",
+                    detail = "For Browse and Search",
+                    icon = Icons.AutoMirrored.Filled.Sort,
+                ) { navActions.navigate(SourceOrderKey) },
                 OpenRow(
                     key = "preferences",
                     title = "Source preferences",

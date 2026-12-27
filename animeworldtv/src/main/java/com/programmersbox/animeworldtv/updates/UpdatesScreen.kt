@@ -39,6 +39,7 @@ import com.programmersbox.animeworldtv.details.RowGrowth
 import com.programmersbox.animeworldtv.library.Removals
 import com.programmersbox.animeworldtv.library.RemovableRow
 import com.programmersbox.animeworldtv.library.rememberRemovals
+import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToDailyOverview
 import com.programmersbox.animeworldtv.shell.goToMenuPage
@@ -65,6 +66,7 @@ import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationDay
@@ -204,6 +206,7 @@ fun UpdatesScreen(
     val opener = titlesViewModel.opener
     val actions = rememberTitleActions(opener)
     val memory = rememberTvFocusMemory()
+    val hasOverview = koinInject<DailyOverviewSettings>().stored { prefs }?.enabled != false
     val removals = rememberRemovals<Update, _>(
         remove = { notificationsViewModel.deleteWithUndo(listOf(it.item)) },
         undo = notificationsViewModel::undoDeletion,
@@ -240,9 +243,9 @@ fun UpdatesScreen(
     val isOnTop = remember(isTopPage) { { isTopPage() && !covered } }
 
     val showsBrowse = saved?.hasFavorites == false && rows.isEmpty()
-    val keys = remember(days, errors != null, showsBrowse) {
+    val keys = remember(days, errors != null, showsBrowse, hasOverview) {
         buildList {
-            add(YESTERDAY)
+            if (hasOverview) add(YESTERDAY)
             // Before Check now, so that focus goes there when this one disappears
             if (errors != null) add(ERRORS)
             add(CHECK)
@@ -274,7 +277,7 @@ fun UpdatesScreen(
                         TvButton(errors, navActions::goToUpdateErrors, Modifier.focusMemory(memory, ERRORS))
                     }
                     // Before the button that comes and goes with the rows, so that it stays in place
-                    TvButton("Yesterday", navActions::goToDailyOverview, Modifier.focusMemory(memory, YESTERDAY))
+                    if (hasOverview) TvButton("Yesterday", navActions::goToDailyOverview, Modifier.focusMemory(memory, YESTERDAY))
                     if (days.isNotEmpty()) {
                         TvButton("Remove all", { askingToRemoveAll = true }, Modifier.focusMemory(memory, REMOVE_ALL))
                     }
