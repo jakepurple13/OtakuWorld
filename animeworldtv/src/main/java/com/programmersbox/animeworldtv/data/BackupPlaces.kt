@@ -91,7 +91,10 @@ class BackupPlaces(
     suspend fun backups(): List<SavedBackup> = saved("zip")
 
     /** [backups], again when a drive comes or goes. */
-    fun observeBackups(): Flow<List<SavedBackup>> = files.observeDrives().map { backups() }.distinctUntilChanged()
+    fun observeBackups(): Flow<List<SavedBackup>> = observeSaved("zip")
+
+    internal fun observeSaved(extension: String): Flow<List<SavedBackup>> =
+        files.observeDrives().map { saved(extension) }.distinctUntilChanged()
 
     /** The backup at this [path]. Null if it is gone, or was never one of the [backups]. */
     suspend fun find(path: String): SavedBackup? = backups().find { it.file?.path == path }

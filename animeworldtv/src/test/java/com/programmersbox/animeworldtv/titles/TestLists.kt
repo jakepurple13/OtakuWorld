@@ -25,6 +25,12 @@ class TestLists(context: Context) {
                 all.update { lists -> lists.map { if (it.item.uuid == item.uuid) it.copy(item = item) else it } }
             }
             "removeList" -> all.update { lists -> lists.filterNot { it.item.uuid == (args[0] as CustomList).item.uuid } }
+            "updateCoverImageUrl" -> all.update { lists ->
+                lists.map { if (it.item.uuid == args[0]) it.copy(item = it.item.copy(coverImageUrl = args[1] as String)) else it }
+            }
+            "addItem" -> all.update { lists ->
+                lists.map { if (it.item.uuid == (args[0] as CustomListInfo).uuid) it.copy(list = it.list + args[0] as CustomListInfo) else it }
+            }
             "createList" -> 1L.also { all.update { listOf(CustomList(args[0] as CustomListItem, emptyList())) + it } }
             "addToList" -> add(args.take(6).map { it as String })
             "removeItem" -> all.update { lists -> lists.map { it.copy(list = it.list - args[0] as CustomListInfo) } }

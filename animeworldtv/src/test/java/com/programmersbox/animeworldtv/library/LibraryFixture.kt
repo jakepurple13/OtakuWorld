@@ -25,6 +25,8 @@ import com.programmersbox.anime.shared.downloads.DownloadQueueSource
 import com.programmersbox.anime.shared.downloads.QueuedDownload
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.data.BackupPlace
+import com.programmersbox.animeworldtv.data.BackupPlaces
 import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
@@ -81,8 +83,11 @@ import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.domain.aimodel.AiNotices
+import com.programmersbox.kmpuiviews.domain.aimodel.AiSettingsMigration
 import com.programmersbox.kmpuiviews.domain.aitext.AiText
 import com.programmersbox.kmpuiviews.domain.aitext.AutomaticAi
+import com.programmersbox.kmpuiviews.domain.aitext.DataStoreAiSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewSettings
 import com.programmersbox.kmpuiviews.domain.dailyoverview.DailySummary
@@ -114,15 +119,14 @@ import com.programmersbox.kmpuiviews.repository.NotificationRepository
 import com.programmersbox.kmpuiviews.repository.WorkInfoKmp
 import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
+import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.LocalNav3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.Zipper
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCoverBitmaps
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.supabaseintegration.auth.AuthManager
-import java.lang.reflect.Proxy
-import java.util.concurrent.CopyOnWriteArrayList
-import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.awaitCancellation
@@ -136,8 +140,8 @@ import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.datetime.LocalDate
-import kotlinx.datetime.toKotlinLocalDate
 import kotlinx.datetime.LocalDateTime
+import kotlinx.datetime.toKotlinLocalDate
 import org.koin.compose.KoinIsolatedContext
 import org.koin.compose.viewmodel.koinViewModel
 import org.koin.core.module.dsl.viewModel
@@ -145,6 +149,10 @@ import org.koin.core.parameter.parametersOf
 import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import org.robolectric.Shadows.shadowOf
+import java.io.File
+import java.lang.reflect.Proxy
+import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
 
 /** Library in the real shell over databases in memory, with Details as the page a title opens. */
 class LibraryFixture(private val compose: AndroidComposeTestRule<*, out ComponentActivity>) {
@@ -225,6 +233,10 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
     val downloads = MutableStateFlow(emptyList<QueuedDownload>())
     val notifier = DefaultInAppNotifier(MainScope())
     var downloadQueue: DownloadQueueSource? = null
+
+    /** The connected phones, and what they got. */
+    val phones = MutableStateFlow(emptyList<BackupPlace.Phone>())
+    val sent = CopyOnWriteArrayList<Pair<String, String>>()
     val chaptersWatched = MutableStateFlow(emptyList<ChapterWatched>())
 
     private val startEpisode = StartEpisode()
@@ -441,6 +453,20 @@ class LibraryFixture(private val compose: AndroidComposeTestRule<*, out Componen
             single { repository }
             single { EpisodeFiles(storage) { downloadQueue?.observe() ?: downloads } }
             single { downloadQueue ?: DownloadQueueSource(storage) }
+            single {
+                val settingsMigration = DataStoreHandling().let {
+                    AiSettingsMigration(it, { error("no key store") }, DataStoreAiSettings(it), AiNotices(it))
+                }
+                val places = BackupPlaces(
+                    files = get(),
+                    backup = Backup(unused(), Zipper(compose.activity, emptyList(), unused()), settingsMigration, null),
+                    work = File(compose.activity.cacheDir, "places"),
+                    scope = MainScope(),
+                    phones = phones,
+                    sendToPhone = { file, name, _ -> sent += name to file.readText() },
+                )
+                ListFiles(places, lists.repository, notifier)
+            }
             single {
                 GenericAnimeTv(
                     context = compose.activity,

@@ -91,8 +91,8 @@ class PhoneBackupsTest {
 
     private fun receiver() = BackupFromTv(link, File(temporary.root, "backup"), scope)
     private fun sender(patience: Duration = 30.seconds, patienceWithUser: Duration = 30.seconds) = PhoneBackups(server, phones, patience, patienceWithUser)
-    private fun PhoneBackups.sendAsync(to: BackupPlace.Phone): Deferred<Result<Unit>> =
-        scope.async { runCatching { send(file, "animeworld-tv-2026-12-26.zip", to) } }
+    private fun PhoneBackups.sendAsync(to: BackupPlace.Phone, name: String = "animeworld-tv-2026-12-26.zip"): Deferred<Result<Unit>> =
+        scope.async { runCatching { send(file, name, to) } }
 
     private fun <T> run(block: suspend () -> T): T = runBlocking(Dispatchers.Default) { withTimeout(60.seconds) { block() } }
     private suspend fun PhoneBackups.phone() = phones.first { it.isNotEmpty() }.single()
@@ -161,6 +161,16 @@ class PhoneBackupsTest {
         // Without a choice it asks again
         shadowOf(compose.activity).receiveResult(picker, android.app.Activity.RESULT_CANCELED, null)
         waitFor("Save the backup of Living room?")
+        compose.onNodeWithText("Don't save").performClick()
+        run { second.await() }
+
+        // A list is another kind of file
+        sender.sendAsync(phone, "Rainy days.json")
+        waitFor("Save the list “Rainy days”?")
+        compose.onNodeWithText("Choose where").performClick()
+        val listPicker = shadowOf(compose.activity).nextStartedActivity
+        assertEquals("application/json", listPicker.type)
+        assertEquals("Rainy days.json", listPicker.getStringExtra(Intent.EXTRA_TITLE))
     }
 
     private fun isThere(text: String) = compose.onAllNodes(hasText(text, substring = true)).fetchSemanticsNodes().isNotEmpty()

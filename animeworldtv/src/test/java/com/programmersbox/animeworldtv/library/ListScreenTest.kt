@@ -16,9 +16,13 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.requestFocus
+import androidx.compose.ui.unit.dp
+import com.programmersbox.animeworldtv.data.BackupPlace
+import com.programmersbox.animeworldtv.downloads.TestDrives
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.favoritesdatabase.CustomList
@@ -27,6 +31,7 @@ import com.programmersbox.favoritesdatabase.CustomListItem
 import com.programmersbox.kmpuiviews.presentation.Screen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -35,6 +40,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import java.io.File
 
 @RunWith(RobolectricTestRunner::class)
 @Config(
@@ -78,6 +84,11 @@ class ListScreenTest {
         assertFocused(text)
     }
 
+    private val drives by lazy { TestDrives() }
+
+    private fun waitForBanner(title: String) =
+        compose.runUntil { library.notifier.banners.value.any { it.title == title } }
+
     private fun assertOnlyLibraryIsOpen() {
         assertEquals(TvDestination.Library.key, library.navigation.backStack.last())
         library.control("Lists").assertExists()
@@ -92,6 +103,7 @@ class ListScreenTest {
         open(*Array(25) { "Show ${"%02d".format(it)}" })
         compose.onNodeWithText("Rainy days").assertIsDisplayed()
         compose.onNodeWithText("25 titles").assertIsDisplayed()
+        assertTrue(compose.onNodeWithText("25 titles").getBoundsInRoot().right <= 912.dp)
         // The newest comes first
         assertFocused("Show 24")
         compose.press(Key.DirectionDown, times = 3)
@@ -141,6 +153,63 @@ class ListScreenTest {
         ok()
         assertEquals(listOf("Harbor"), lists.urls("Rainy days"))
         assertFocused("Harbor")
+    }
+
+    @Test
+    fun a_list_is_exported() {
+        library.storage = drives.context
+        library.phones.value = listOf(BackupPlace.Phone("a", "Pixel 9"))
+        open("Ember", "Harbor")
+        openAction("Export")
+        compose.onNodeWithText("Export “Rainy days”").assertExists()
+        goDownTo("SanDisk USB drive")
+        ok()
+        waitForBanner("The list was exported")
+        assertFocused("Export")
+        // As the phone's own files
+        val file = File(drives.usb, "Backups/Rainy days.json")
+        val exported = Json.decodeFromString<List<CustomList>>(file.readText()).single()
+        assertEquals("Rainy days" to listOf("Ember", "Harbor"), exported.item.name to exported.list.map { it.url })
+
+        openAction("Export")
+        goDownTo("Pixel 9")
+        ok()
+        compose.runUntil { library.sent.isNotEmpty() }
+        assertEquals("Rainy days.json", library.sent.single().first)
+
+        // Locked while the page still shows it: nothing of it leaves the TV
+        val before = File(drives.usb, "Backups").list()!!.toList()
+        lists.lock("Rainy days")
+        compose.waitForIdle()
+        assertOnlyLibraryIsOpen()
+        assertEquals(before, File(drives.usb, "Backups").list()!!.toList())
+    }
+
+    @Test
+    fun a_title_gives_the_list_its_cover() {
+        library.install(library.hoshi)
+        lists.all.update {
+            listOf(CustomList(CustomListItem("id", "Rainy days"), listOf("Ember", "Harbor").map {
+                CustomListInfo(uuid = "id", title = it, description = "", url = it, imageUrl = "https://hoshi.example/$it.jpg", source = "hoshi")
+            }))
+        }
+        library.show()
+        library.openLists()
+        compose.press(Key.DirectionDown)
+        ok()
+        control("Harbor").requestFocus()
+        compose.hold(Key.DirectionCenter)
+        goDownTo("Use as the list's cover")
+        ok()
+        compose.waitForIdle()
+        assertEquals("https://hoshi.example/Harbor.jpg", lists.all.value.single().item.coverImageUrl)
+        assertFocused("Harbor")
+
+        compose.hold(Key.DirectionCenter)
+        goDownTo("Don't use as the list's cover")
+        ok()
+        compose.waitForIdle()
+        assertEquals("", lists.all.value.single().item.coverImageUrl)
     }
 
     @Test

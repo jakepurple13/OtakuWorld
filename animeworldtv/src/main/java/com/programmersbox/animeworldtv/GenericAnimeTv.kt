@@ -47,6 +47,7 @@ import com.programmersbox.animeworldtv.extensions.ReposViewModel
 import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.ContinuingViewModel
+import com.programmersbox.animeworldtv.library.ListFiles
 import com.programmersbox.animeworldtv.library.SavedViewModel
 import com.programmersbox.animeworldtv.library.ShownHistory
 import com.programmersbox.animeworldtv.link.LinkHost
@@ -239,6 +240,7 @@ val tvAppModule = module {
             onRestored = get<AccountWork>()::syncChanges,
         )
     }
+    single { ListFiles(get(), get(), get()) }
     single { TvStorage(get(), get<Context>().cacheDir) }
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }

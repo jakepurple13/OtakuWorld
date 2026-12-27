@@ -46,6 +46,7 @@ import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "BackupFromTv"
+private const val LIST_EXTENSION = ".json"
 
 /** As much as a TV takes from a phone. */
 private const val MAX_BACKUP_BYTES = 200_000_000L
@@ -53,8 +54,13 @@ private const val MAX_BACKUP_BYTES = 200_000_000L
 /** What has to stay free. The user saves a second copy of it. */
 private const val MIN_FREE_BYTES = 100_000_000L
 
-/** A backup of the TV called [tvName] that is here, and that nobody has saved yet. [name] is without its extension. */
-class BackupOfTv internal constructor(val tvName: String, val name: String, internal val tvId: String, internal val id: Long, internal val file: File)
+/**
+ * A backup of the TV called [tvName] that is here, and that nobody has saved yet.
+ *
+ * @param name without its extension
+ * @param isList it is one of its lists, as a file for the import of lists
+ */
+class BackupOfTv internal constructor(val tvName: String, val name: String, val isList: Boolean, internal val tvId: String, internal val id: Long, internal val file: File)
 
 /**
  * Takes a backup that the connected TV sends, and keeps it until the user has said where to save it. Listens from the start.
@@ -163,7 +169,8 @@ class BackupFromTv(
         link.send(BackupReply(transfer.start.id, BackupStatus.Asking, transfer.start.bytes), transfer.connection)
         _state.value = BackupOfTv(
             tvName = tv.name,
-            name = sanitizeFileName(transfer.start.name.removeSuffix(".zip")),
+            name = sanitizeFileName(transfer.start.name.removeSuffix(".zip").removeSuffix(LIST_EXTENSION)),
+            isList = transfer.start.name.endsWith(LIST_EXTENSION),
             tvId = tv.deviceId,
             id = transfer.start.id,
             file = transfer.file,
@@ -213,7 +220,7 @@ class BackupFromTv(
         scope.launch {
             // "wt" also cuts off the rest of a longer file that was there
             if (save { resolver.openOutputStream(uri, "wt") ?: throw IOException() }) {
-                notifier.success("The backup of the TV was saved")
+                notifier.success("What the TV sent was saved")
             } else {
                 try {
                     DocumentsContract.deleteDocument(resolver, uri)
@@ -221,7 +228,7 @@ class BackupFromTv(
                     // Not every place lets the app do that
                     Log.w(TAG, "Not deleted: ${e::class.simpleName}")
                 }
-                notifier.error("Couldn't save the backup of the TV")
+                notifier.error("Couldn't save what the TV sent")
             }
         }
     }
@@ -249,7 +256,9 @@ fun BackupFromTvDialog(backups: BackupFromTv, notifier: InAppNotifier) {
     val context = LocalContext.current
     val backup by backups.state.collectAsStateWithLifecycle()
     var isChoosing by remember(backup) { mutableStateOf(false) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/zip")) { uri ->
+    val isList = backup?.isList == true
+    val contract = remember(isList) { ActivityResultContracts.CreateDocument(if (isList) "application/json" else "application/zip") }
+    val picker = rememberLauncherForActivityResult(contract) { uri ->
         if (uri == null) isChoosing = false else backups.saveTo(uri, context, notifier)
     }
     val asked = backup ?: return
@@ -257,13 +266,18 @@ fun BackupFromTvDialog(backups: BackupFromTv, notifier: InAppNotifier) {
         // Not by a touch beside it: it took a while to get here
         onDismissRequest = {},
         icon = { Icon(Icons.Default.Tv, contentDescription = null) },
-        title = { Text("Save the backup of ${asked.tvName}?") },
-        text = { Text("The TV has sent it to this phone. Anybody who can open the file sees your lists and what you watched.") },
+        title = { Text(if (asked.isList) "Save the list “${asked.name}”?" else "Save the backup of ${asked.tvName}?") },
+        text = {
+            Text(
+                if (asked.isList) "${asked.tvName} has sent it to this phone. You can import it here or on another device."
+                else "The TV has sent it to this phone. Anybody who can open the file sees your lists and what you watched."
+            )
+        },
         confirmButton = {
             TextButton(
                 onClick = {
                     try {
-                        picker.launch("${asked.name}.zip")
+                        picker.launch(asked.name + if (asked.isList) LIST_EXTENSION else ".zip")
                         isChoosing = true
                     } catch (_: ActivityNotFoundException) {
                         notifier.error("This phone has no app to choose a folder with")

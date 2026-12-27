@@ -14,6 +14,7 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Explore
 import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.PlaylistRemove
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
@@ -34,6 +35,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.data.BackupPlace
+import com.programmersbox.animeworldtv.data.icon
 import com.programmersbox.animeworldtv.details.MoodPanel
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToMenuPage
@@ -74,6 +77,7 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.CoverHando
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.rememberCoverHandoff
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -85,6 +89,7 @@ import org.koin.compose.viewmodel.koinViewModel
 private const val RENAME = "rename"
 private const val SORT = "sort"
 private const val MOODS = "moods"
+private const val EXPORT = "export"
 private const val DELETE = "delete"
 private const val BROWSE = "browse"
 
@@ -113,6 +118,9 @@ internal class ListEditor(
 
     /** Takes the title off the list, also when it is there twice. */
     suspend fun remove(url: String) = change { list -> list.list.filter { it.url == url }.forEach { lists.removeItem(it) } }
+
+    /** @param imageUrl of one of its titles, or empty for none */
+    suspend fun setCover(imageUrl: String) = change { lists.updateCoverImage(uuid, imageUrl) }
 
     suspend fun toggleMood(mood: String) = change { moods.toggle(uuid, mood) }
 
@@ -148,7 +156,7 @@ fun ListScreen(uuid: String, viewModel: OtakuCustomListViewModel, titlesViewMode
     if (list != null) ListPage(list, viewModel, opener)
 }
 
-private enum class ListPanel { Rename, Sort, Moods, Delete }
+private enum class ListPanel { Rename, Sort, Moods, Export, Delete }
 
 private class HeldTitle(val card: TitleCard, val handoff: CoverHandoff)
 
@@ -157,6 +165,7 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
     val uuid = list.item.uuid
     val repository = koinInject<ListRepository>()
     val listMoods = koinInject<ListMoodRepository>()
+    val files = koinInject<ListFiles>()
     val editor = remember(uuid, repository, listMoods) { ListEditor(uuid, repository, listMoods) }
     val sourceRepository = koinInject<SourceRepository>()
     val sources by sourceRepository.sources.collectAsState()
@@ -221,6 +230,7 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                         onClick = { panel = ListPanel.Moods },
                         modifier = Modifier.focusMemory(memory, MOODS),
                     )
+                    TvChip("Export", selected = false, { panel = ListPanel.Export }, Modifier.focusMemory(memory, EXPORT))
                     TvChip("Delete list", selected = false, { panel = ListPanel.Delete }, Modifier.focusMemory(memory, DELETE))
                     Text(
                         titles(cards.size),
@@ -290,6 +300,13 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                 onToggle = { scope.launch { editor.toggleMood(it) } },
                 onDismiss = closePanel,
             )
+            ExportPanel(
+                visible = panel == ListPanel.Export,
+                name = list.item.name,
+                files = files,
+                onPlace = { files.export(uuid, it) },
+                onDismiss = closePanel,
+            )
             TvPanel(
                 visible = panel == ListPanel.Delete,
                 title = "Delete “${list.item.name}”?",
@@ -306,18 +323,28 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
                 favorite = heldCard?.url in favorites,
                 actions = actions,
                 onAddToList = { addingToList = heldCard },
-                extra = if (heldCard == null) emptyList() else listOf(
-                    TvPanelItem("remove", "Remove from this list", icon = Icons.Default.PlaylistRemove) {
-                        scope.launch { editor.remove(heldCard.url) }
-                    }
-                ),
+                extra = if (heldCard == null) emptyList() else buildList {
+                    val isCover = heldCard.imageUrl == list.item.coverImageUrl
+                    if (heldCard.imageUrl.isNotEmpty()) add(
+                        TvPanelItem(
+                            key = "cover",
+                            title = if (isCover) "Don't use as the list's cover" else "Use as the list's cover",
+                            icon = Icons.Default.Image,
+                        ) { scope.launch { editor.setCover(if (isCover) "" else heldCard.imageUrl) } }
+                    )
+                    add(
+                        TvPanelItem("remove", "Remove from this list", icon = Icons.Default.PlaylistRemove) {
+                            scope.launch { editor.remove(heldCard.url) }
+                        }
+                    )
+                },
                 onDismiss = { held = null },
                 handoff = held?.handoff,
             )
             AddToListPanel(addingToList, onDismiss = { addingToList = null })
 
             val keys = remember(cards) {
-                listOf(RENAME, SORT, MOODS, DELETE) + cards.map { it.key }.ifEmpty { listOf(BROWSE) }
+                listOf(RENAME, SORT, MOODS, EXPORT, DELETE) + cards.map { it.key }.ifEmpty { listOf(BROWSE) }
             }
             val fallback = remember { FocusFallback(whileEmpty = RENAME) }
             RestoreFocus(
@@ -333,4 +360,18 @@ private fun ListPage(list: CustomList, viewModel: OtakuCustomListViewModel, open
         }
         TitleHost(opener.state, actions)
     }
+}
+
+@Composable
+private fun ExportPanel(visible: Boolean, name: String, files: ListFiles, onPlace: (BackupPlace) -> Unit, onDismiss: () -> Unit) {
+    // Looks for drives only while somebody chooses one
+    val places by remember(files, visible) { if (visible) files.exportPlaces else emptyFlow() }.collectAsState(emptyList())
+    TvPanel(
+        visible = visible,
+        title = "Export “$name”",
+        subtitle = if (places.any { it is BackupPlace.Phone }) null else "Open AnimeWorld on a linked phone to save it there.",
+        items = places.map { TvPanelItem(it.key, it.name, icon = it.icon) { onPlace(it) } }
+            .ifEmpty { listOf(TvPanelItem("none", "Looking for drives…") {}) },
+        onDismiss = onDismiss,
+    )
 }
