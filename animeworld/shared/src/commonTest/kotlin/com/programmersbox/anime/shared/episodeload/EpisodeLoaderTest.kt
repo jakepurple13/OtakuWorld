@@ -9,9 +9,13 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.Runnable
+import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
@@ -21,6 +25,8 @@ import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.yield
+import kotlin.coroutines.CoroutineContext
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -116,6 +122,65 @@ class EpisodeLoaderTest {
         assertEquals("http://v/720p?resolved", h.resolved[0].storage.link)
         assertTrue(h.steps.none { it is EpisodeLoadStep.ChooseSource })
         assertEquals(EpisodeLoadStep.OpeningPlayer, h.step())
+    }
+
+    /** Runs one step at a time, to look in between. */
+    private class Steps : CoroutineDispatcher() {
+        private val steps = ArrayDeque<Runnable>()
+        override fun dispatch(context: CoroutineContext, block: Runnable) {
+            steps += block
+        }
+
+        fun runUntil(condition: () -> Boolean) {
+            while (!condition()) steps.removeFirst().run()
+        }
+    }
+
+    // The player stops for the next episode when there is no state, so that one must not be refused then
+    @Test
+    fun aCancelledLoadLetsTheNextOneInAsSoonAsItsStateIsGone() {
+        val steps = Steps()
+        val scope = CoroutineScope(steps)
+        val h = Harness(FakeSource(listOf(storage("720p"), storage("1080p"))), scope)
+        scope.launch { h.load(EpisodeAction.Play) }
+        steps.runUntil { h.step() is EpisodeLoadStep.ChooseSource }
+
+        h.loader.decide(EpisodeLoadDecision.Cancel)
+        steps.runUntil { h.step() == null }
+        scope.launch(Dispatchers.Unconfined) { h.load(EpisodeAction.Play) }
+
+        assertEquals(2, h.loader.loadNumber)
+        scope.cancel()
+    }
+
+    // As when an episode replaces the player page that asked for it
+    @Test
+    fun theStreamIsKnownWhenOpeningThePlayerCancelsTheLoad() = runTest {
+        val h = harness(FakeSource(listOf(storage("720p"))))
+        lateinit var load: Job
+        load = launch {
+            h.loader.load(EpisodeAction.Play, h.chapter(), h.info(), onResolved = {
+                load.cancel()
+                yield()
+            })
+        }
+        load.join()
+
+        assertEquals("720p", h.loader.playedStream?.quality)
+        assertFalse(h.loader.isBusy)
+    }
+
+    @Test
+    fun aFinishedHandoffLetsTheNextLoadInAtOnce() = runTest {
+        val h = harness(FakeSource(listOf(storage("720p"))))
+        h.load(EpisodeAction.Play)
+        assertEquals(EpisodeLoadStep.OpeningPlayer, h.step())
+
+        h.loader.finishHandoff()
+        launch(UnconfinedTestDispatcher(testScheduler)) { h.load(EpisodeAction.Play) }
+
+        assertEquals(2, h.loader.loadNumber)
+        h.loader.finishHandoff()
     }
 
     @Test

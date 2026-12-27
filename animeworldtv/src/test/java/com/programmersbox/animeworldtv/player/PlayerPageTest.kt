@@ -30,6 +30,7 @@ import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.episodeVideoScreen
 import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
 import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.episodeload.StreamKey
@@ -40,6 +41,7 @@ import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
+import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvShell
 import com.programmersbox.animeworldtv.ui.RestoreFocus
@@ -57,6 +59,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.cancel
@@ -372,7 +375,7 @@ class PlayerPageTest {
         failure = "bad link"
         show()
         compose.press(Key.DirectionCenter)
-        compose.waitUntil(5_000) { notifier.banners.value.isNotEmpty() }
+        compose.runUntil { notifier.banners.value.isNotEmpty() }
 
         assertBackOnTheFirstPage()
         assertEquals(listOf<String?>("bad link"), notifier.banners.value.map { it.subtitle })
@@ -453,7 +456,7 @@ class PlayerPageTest {
             scope.launch { load(episodes[1]) }
         }
         waitFor(hasText("Part 2"))
-        compose.waitUntil(5_000) { "release" in players[0].calls }
+        compose.runUntil { "release" in players[0].calls }
         compose.waitForIdle()
 
         assertEquals(2, actions.backStack.size)
@@ -535,7 +538,7 @@ class PlayerPageTest {
 
     private fun cancelServers() {
         compose.pressBack()
-        compose.waitUntil(5_000) { loader.state == null }
+        compose.runUntil { loader.state == null }
         compose.waitForIdle()
     }
 
@@ -567,7 +570,7 @@ class PlayerPageTest {
         openServers()
 
         compose.pressBack()
-        compose.waitUntil(5_000) { loader.state == null }
+        compose.runUntil { loader.state == null }
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Picture and speed").assertIsFocused()
@@ -591,10 +594,10 @@ class PlayerPageTest {
                 compose.press(Key.DirectionUp)
                 compose.onNode(isFocused() and hasText("Part 2")).assertExists()
                 compose.press(Key.DirectionCenter)
-                compose.waitUntil(5_000) { asked.size == attempt + 1 }
+                compose.runUntil { asked.size == attempt + 1 }
                 if (attempt == 0) {
                     waitFor(isFocused() and hasText("Cancel"))
-                    compose.waitUntil(5_000) { loader.state?.step is EpisodeLoadStep.Resolving }
+                    compose.runUntil { loader.state?.step is EpisodeLoadStep.Resolving }
                     compose.pressBack()
                     assertNotNull(loader.state)
                     compose.press(Key.MediaPlay)
@@ -625,7 +628,7 @@ class PlayerPageTest {
         waitFor(isFocused() and hasText("Try again"))
 
         compose.pressBack()
-        compose.waitUntil(5_000) { loader.state == null }
+        compose.runUntil { loader.state == null }
         compose.waitForIdle()
 
         compose.onNodeWithContentDescription("Play").assertIsFocused()
@@ -639,7 +642,8 @@ class PlayerPageTest {
         compose.waitUntil(5_000) {
             // Tells Compose about the new page
             compose.waitForIdle()
-            (actions.backStack.last() as? VideoScreen)?.episodeName == "Part $number" && loader.state == null
+            // The loader ends on its own thread, and the page may be there before
+            (actions.backStack.last() as? VideoScreen)?.episodeName == "Part $number" && !loader.isBusy
         }
         waitFor(isFocused() and hasContentDescription("Pause"))
         compose.mainClock.advanceTimeBy(500)
@@ -714,6 +718,24 @@ class PlayerPageTest {
         assertEquals("https://cdn.example/Part 2-720p.mp4", (actions.backStack.last() as VideoScreen).showPath)
     }
 
+    // Its state is gone, but the loader refuses the next episode until the last one has opened
+    @Test
+    fun next_does_not_stop_the_video_while_the_loader_is_busy_without_showing_it() {
+        openReady()
+        val opens = CompletableDeferred<Unit>()
+        scope.launch { loader.load(EpisodeAction.Play, episodes[2], show, onResolved = { opens.await() }) }
+        compose.runUntil { loader.state?.step == EpisodeLoadStep.OpeningPlayer }
+        compose.runOnIdle { loader.decide(EpisodeLoadDecision.Cancel) }
+        assertNull(loader.state)
+
+        compose.press(Key.MediaNext)
+
+        compose.runUntil { asked.size == 1 }
+        assertEquals(true, players[0].isPlaying)
+        assertEquals(0, players[0].calls.count { it == "stop" })
+        opens.complete(Unit)
+    }
+
     /** Presses [key] twice before the UI gets a turn. */
     private fun pressTwiceAtOnce(key: Int) {
         compose.runOnUiThread {
@@ -748,7 +770,7 @@ class PlayerPageTest {
             compose.press(Key.DirectionCenter)
             waitFor(isFocused() and hasText("720p"))
             compose.pressBack()
-            compose.waitUntil(5_000) { loader.state == null }
+            compose.runUntil { loader.state == null }
             compose.waitForIdle()
         }
 
@@ -778,13 +800,13 @@ class PlayerPageTest {
         try {
             compose.press(Key.MediaNext)
             waitFor(isFocused() and hasText("Cancel"))
-            compose.waitUntil(5_000) { loader.state?.step is EpisodeLoadStep.Resolving }
+            compose.runUntil { loader.state?.step is EpisodeLoadStep.Resolving }
             compose.pressBack()
             assertNotNull(loader.state)
             compose.press(Key.MediaPlay)
 
             compose.press(Key.MediaNext)
-            compose.waitUntil(5_000) { asked.size == 2 }
+            compose.runUntil { asked.size == 2 }
             compose.waitForIdle()
 
             assertEquals(true, players[0].isPlaying)
@@ -1128,7 +1150,7 @@ class PlayerPageTest {
         pressInTime(Key.DirectionCenter)
         letTimePass()
         assertPlays(2)
-        compose.waitUntil(5_000) { "release" in players[0].calls }
+        compose.runUntil { "release" in players[0].calls }
 
         assertEquals(0L, saved(1))
     }
@@ -1139,7 +1161,7 @@ class PlayerPageTest {
         pressInTime(Key.MediaNext)
         letTimePass()
         assertPlays(2)
-        compose.waitUntil(5_000) { "release" in players[0].calls }
+        compose.runUntil { "release" in players[0].calls }
 
         assertEquals(0L, saved(1))
     }
@@ -1154,7 +1176,7 @@ class PlayerPageTest {
         assertEquals(0L, saved())
 
         backInTime()
-        compose.waitUntil(5_000) { loader.state == null }
+        compose.runUntil { loader.state == null }
         pass(60_000)
 
         assertNoCard()
@@ -1178,7 +1200,7 @@ class PlayerPageTest {
         pressInTime(Key.MediaNext)
         letTimePass()
         waitFor(isFocused() and hasText("Cancel"))
-        compose.waitUntil(5_000) { loader.state?.step is EpisodeLoadStep.Resolving }
+        compose.runUntil { loader.state?.step is EpisodeLoadStep.Resolving }
         backInTime()
         assertNotNull(loader.state)
         pressInTime(Key.MediaPlay)
@@ -1193,7 +1215,7 @@ class PlayerPageTest {
             playTo(570_000)
             assertCard()
             pass(10_100)
-            compose.waitUntil(5_000) { asked.size == 2 }
+            compose.runUntil { asked.size == 2 }
             pass(60_000)
 
             assertNoCard()
@@ -1214,7 +1236,7 @@ class PlayerPageTest {
             pass(500)
             assertCard()
             pass(10_100)
-            compose.waitUntil(5_000) { asked.size == 2 }
+            compose.runUntil { asked.size == 2 }
             pass(5_000)
 
             assertNoCard()
@@ -1234,7 +1256,7 @@ class PlayerPageTest {
         letTimePass()
         waitFor(isFocused() and hasText("720p"))
         compose.pressBack()
-        compose.waitUntil(5_000) { loader.state == null }
+        compose.runUntil { loader.state == null }
         pass(2_000)
         assertNoCard()
         compose.onNode(isFocused()).assertExists()
