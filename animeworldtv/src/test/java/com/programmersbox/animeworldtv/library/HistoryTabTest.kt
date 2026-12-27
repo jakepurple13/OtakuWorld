@@ -354,4 +354,68 @@ class HistoryTabTest {
         control("Show 33").assert(isFocused()).assertIsDisplayed()
         compose.onNodeWithText("Today").assertIsDisplayed()
     }
+
+    @Test
+    fun hidden_when_marked_later() {
+        showThree()
+        compose.onNodeWithText("3 titles").assertExists()
+        goDownTo("Ember")
+
+        library.hide("Ember")
+        compose.waitForIdle()
+        control("Ember").assertDoesNotExist()
+        compose.onNodeWithText("2 titles").assertExists()
+        // Focus goes on
+        assertFocused("Harbor")
+
+        library.hide(null)
+        compose.waitForIdle()
+        compose.onNodeWithText("Nothing watched yet").assertIsDisplayed()
+
+        library.incognito.value = emptyList()
+        compose.waitForIdle()
+        listOf("Ember", "Harbor", "Lantern").forEach { control(it).assertExists() }
+        assertEquals(3, library.history.value.size)
+    }
+
+    @Test
+    fun a_hidden_source_is_not_in_the_filter() {
+        library.watched("Ember", daysAgo(0, hour = 3))
+        library.watched("Lantern", daysAgo(0, hour = 1), library.kitsune)
+        show()
+        control("Source: All").assertExists()
+
+        library.hide(null, library.kitsune)
+        compose.waitForIdle()
+        control("Source: All").assertDoesNotExist()
+        control("Lantern").assertDoesNotExist()
+        control("Ember").assertExists()
+    }
+
+    @Test
+    fun nothing_is_shown_until_it_is_known_what_is_incognito() {
+        library.incognito.value = null
+        library.watched("Ember", daysAgo(0, hour = 3))
+        library.watched("Harbor", daysAgo(0, hour = 2))
+        show()
+        control("Harbor").assertDoesNotExist()
+        compose.onNodeWithText("Nothing watched yet").assertDoesNotExist()
+
+        library.hide("Ember")
+        compose.waitForIdle()
+        control("Ember").assertDoesNotExist()
+        control("Harbor").assertExists()
+    }
+
+    @Test
+    fun a_row_that_can_come_back_is_hidden_too() {
+        showThree()
+        goDownTo("Ember")
+        remove()
+        undoRow("Ember").assertExists()
+
+        library.hide("Ember")
+        compose.waitForIdle()
+        undoRow("Ember").assertDoesNotExist()
+    }
 }

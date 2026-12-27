@@ -166,6 +166,20 @@ interface HistoryDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun saveContinueWatching(row: ContinueWatching)
 
+    /** Keeps the [limit] shows that were watched last. The table isn't synced, so nothing hears of the others as deleted. */
+    @Transaction
+    suspend fun saveNewestContinueWatching(row: ContinueWatching, limit: Int) {
+        saveContinueWatching(row)
+        removeOldContinueWatching(limit, row.itemUrl)
+    }
+
+    /** Among equal times [justSaved] counts as the newest. */
+    @Query(
+        "DELETE FROM ContinueWatching WHERE itemUrl IN " +
+                "(SELECT itemUrl FROM ContinueWatching ORDER BY time DESC, itemUrl = :justSaved DESC LIMIT -1 OFFSET :limit)"
+    )
+    suspend fun removeOldContinueWatching(limit: Int, justSaved: String)
+
     @Query("DELETE FROM ContinueWatching WHERE itemUrl = :itemUrl")
     suspend fun deleteContinueWatching(itemUrl: String)
 

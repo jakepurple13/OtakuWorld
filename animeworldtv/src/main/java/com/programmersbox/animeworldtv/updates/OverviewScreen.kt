@@ -66,6 +66,7 @@ import com.programmersbox.kmpuiviews.domain.dailyoverview.TitleRead
 import com.programmersbox.kmpuiviews.domain.dailyoverview.UpdateItem
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.DailyOverviewViewModel
 import com.programmersbox.kmpuiviews.presentation.dailyoverview.SummaryState
+import com.programmersbox.kmpuiviews.repository.IncognitoNames
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.telemetry.events.OpenedFrom
 import org.koin.compose.koinInject
@@ -101,6 +102,10 @@ private val DailyFacts.watchedTitles: String?
         }
     }
 
+/** Whether anything in here is [incognito]. */
+private fun DailyFacts.shows(incognito: IncognitoNames) =
+    titles.any { incognito.hides(it.url, it.source) } || updates.any { incognito.hides(it.url, it.source) }
+
 /** What a model wrote. Null while there is nothing, and when it is only the template's text. */
 private val SummaryState.written: String?
     get() = when (this) {
@@ -126,6 +131,7 @@ fun OverviewScreen(
 ) {
     val state by viewModel.uiState.collectAsState()
     val continuing by continuingViewModel.shows.collectAsState()
+    val incognito by continuingViewModel.incognito.collectAsState()
     val sources by koinInject<SourceRepository>().sources.collectAsState()
     val navActions = LocalNavActions.current
     val opener = titlesViewModel.opener
@@ -148,8 +154,12 @@ fun OverviewScreen(
     // Under the loading page this one leaves focus alone, and takes it back afterwards
     val isOnTop = remember(isTopPage) { { isTopPage() && !covered } }
 
+    // The facts are from when the page opened
+    val isOutdated = remember(state.facts, incognito) { incognito?.let { state.facts?.shows(it) } == true }
+    LaunchedEffect(state.facts, incognito) { if (isOutdated) viewModel.regenerate() }
+
     // Until both are known, OK on Keep going could do the wrong thing
-    val facts = state.facts.takeIf { continuing != null }
+    val facts = state.facts.takeIf { continuing != null && !isOutdated }
     val last = facts?.lastRead?.takeIf { it.isKnown }
     val button = if (last != null) KEEP_GOING else BACK
 
@@ -166,7 +176,7 @@ fun OverviewScreen(
                     if (facts.watchedCount == 0) {
                         TvMessage("Nothing watched yesterday", text = null, Modifier.weight(1f), goBack)
                     } else {
-                        Watched(facts, state.summary.written ?: facts.watchedTitles, Modifier.weight(1f)) {
+                        Watched(facts, state.summary.written.takeUnless { facts.hidesTitles } ?: facts.watchedTitles, Modifier.weight(1f)) {
                             if (last == null) goBack() else TvButton(
                                 text = "Keep going with ${last.title}",
                                 icon = Icons.Default.PlayArrow,

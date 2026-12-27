@@ -158,4 +158,29 @@ class HistoryDaoTest {
         assertEquals(7L, dao.getContinueWatchingTime("show"))
         assertEquals(null, dao.getContinueWatchingTime("other"))
     }
+
+    @Test fun `saveNewestContinueWatching removes the oldest by time, in any order`() = runTest {
+        listOf(5L, 1L, 4L, 2L, 3L).forEach { dao.saveNewestContinueWatching(watching("show$it", time = it), limit = 3) }
+
+        assertEquals(listOf("show5", "show4", "show3"), dao.getContinueWatching().first().map { it.itemUrl })
+    }
+
+    @Test fun `saveNewestContinueWatching keeps the row it wrote among equal times`() = runTest {
+        // Whatever order the rows are found in
+        listOf("b", "c", "a", "d").forEach { url ->
+            dao.saveNewestContinueWatching(watching(url, time = 1L), limit = 2)
+
+            assertTrue(url in dao.getContinueWatching().first().map { it.itemUrl }, url)
+        }
+        assertEquals(2, dao.getContinueWatching().first().size)
+    }
+
+    @Test fun `saveNewestContinueWatching touches no other table`() = runTest {
+        dao.insertRecentlyViewed(recent("show1"))
+        dao.saveNewestContinueWatching(watching("show1", time = 1L), limit = 1)
+        dao.saveNewestContinueWatching(watching("show2", time = 2L), limit = 1)
+
+        assertEquals(listOf("show2"), dao.getContinueWatching().first().map { it.itemUrl })
+        assertEquals(listOf("show1"), dao.getRecentlyViewed().first().map { it.url })
+    }
 }

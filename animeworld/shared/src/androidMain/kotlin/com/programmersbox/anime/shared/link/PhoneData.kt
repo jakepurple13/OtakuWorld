@@ -15,7 +15,7 @@ import io.github.vinceglb.filekit.PlatformFile
 import kotlinx.coroutines.flow.first
 import java.io.File
 
-/** The TV shows no more. */
+/** The TV keeps no more. */
 const val MAX_CONTINUE_ROWS = 50
 
 /** For a [Backup]. It would ask a `FileProvider` for a [PlatformFile] made of a path, and there is none for the cache. */

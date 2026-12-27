@@ -2,7 +2,9 @@ package com.programmersbox.kmpuiviews.repository
 
 import com.programmersbox.favoritesdatabase.ChapterWatched
 import com.programmersbox.favoritesdatabase.DbModel
+import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.supabaseintegration.auth.AuthManager
@@ -13,6 +15,10 @@ import com.programmersbox.telemetry.events.FavoriteAdded
 import com.programmersbox.telemetry.events.FavoriteRemoved
 import com.programmersbox.telemetry.events.UpdateCheckToggled
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.launch
 import kotlin.time.Clock
 
@@ -35,6 +41,31 @@ class FavoritesRepository(
         if (dao.getIncognitoSourceSync(source)?.isIncognito == true) return true
         val packageName = sourceRepository.toSourceByApiServiceName(source)?.packageName ?: return false
         return dao.getIncognitoSourceSync(packageName)?.isIncognito == true
+    }
+
+    /**
+     * What [isIncognito] says yes to, for hiding what was saved before. It waits for the sources to load if one of them may be
+     * marked, because only they tell which names belong to a package.
+     */
+    fun incognitoNames(): Flow<IncognitoNames> = combine(
+        dao.getAllIncognitoSources(),
+        sourceRepository.sources,
+        sourceRepository.hasLoaded,
+    ) { rows, _, hasLoaded ->
+        val marked = rows.filter { it.isIncognito }
+        // The list is set before it counts as loaded, so it is read after that. An address has a slash, a package name doesn't.
+        if (hasLoaded || marked.all { '/' in it.source }) namesOf(marked, sourceRepository.list) else null
+    }.filterNotNull().distinctUntilChanged()
+
+    private fun namesOf(marked: List<IncognitoSource>, installed: List<KmpSourceInformation>): IncognitoNames {
+        val packages = installed.distinctBy { it.apiService.serviceName }.associate { it.apiService.serviceName to it.packageName }
+        val keys = marked.mapTo(mutableSetOf()) { it.source }
+        // The row of a package that isn't installed still has the name of its first source
+        val uninstalled = marked.filter { '/' !in it.source && it.source !in packages.values }.map { it.name } - packages.keys
+        return IncognitoNames(
+            titles = keys - packages.keys - packages.values.toSet(),
+            sources = keys + packages.filterValues { it in keys }.keys + uninstalled,
+        )
     }
 
     /** [from] is set only for user actions (OpenedFrom); restores and reader auto-saves pass null and send nothing. */

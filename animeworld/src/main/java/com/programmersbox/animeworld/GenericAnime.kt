@@ -194,7 +194,7 @@ val appModule = module {
     singleOf(::GenericAnime) { bindsGenericInfo() }
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
-    singleOf(::ContinueWatchingLog)
+    single { ContinueWatchingLog(get(), get()) }
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     includes(castModule())
     single { LinkStore(get<Context>()) }

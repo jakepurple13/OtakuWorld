@@ -5,16 +5,27 @@ import com.programmersbox.favoritesdatabase.DbModel
 import com.programmersbox.favoritesdatabase.IncognitoSource
 import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.kmpmodels.ExampleService
+import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.testing.FakeApiService
 import com.programmersbox.kmpuiviews.testing.FakeAuthManager
 import com.programmersbox.kmpuiviews.testing.FixedClock
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.Clock
 import kotlin.time.Instant
@@ -168,5 +179,72 @@ class FavoritesRepositoryTest {
         clock.instant = t2
         repo.addWatched(chapter)
         assertEquals(t2.toEpochMilliseconds(), database.itemDao().getChapterByUrl("c1")!!.createdAt)
+    }
+
+    private fun source(service: String, packageName: String) =
+        KmpSourceInformation(FakeApiService(service), service, null, packageName)
+
+    private suspend fun mark(source: String, name: String, isIncognito: Boolean = true) =
+        database.itemDao().insertIncognitoSource(IncognitoSource(source, name, isIncognito = isIncognito))
+
+    @Test fun `incognitoNames has the titles and every source of a package`() = runTest {
+        val sources = SourceRepository().apply {
+            setSources(listOf(source("hoshi", "com.hoshi"), source("hoshi-de", "com.hoshi"), source("kitsune", "com.kitsune")))
+        }
+        mark("com.hoshi", "hoshi")
+        mark("com.kitsune", "kitsune", isIncognito = false)
+        mark("https://example.com/1", "kitsune")
+
+        val names = repository(sourceRepository = sources).incognitoNames().first()
+
+        assertTrue(names.hides("other", "hoshi"))
+        assertTrue(names.hides("other", "hoshi-de"))
+        assertTrue(names.hides("https://example.com/1", "kitsune"))
+        // A title can have the name of a source
+        assertFalse(names.hides("https://example.com/2", "kitsune"))
+    }
+
+    @Test fun `incognitoNames hides no title with the address of a source`() = runTest {
+        val sources = SourceRepository().apply { setSources(listOf(source("hoshi", "com.hoshi"))) }
+        mark("com.hoshi", "hoshi")
+
+        val names = repository(sourceRepository = sources).incognitoNames().first()
+
+        assertFalse(names.hides("hoshi", "kitsune"))
+        assertFalse(names.hides("com.hoshi", "kitsune"))
+    }
+
+    @Test fun `incognitoNames still has a source that was uninstalled`() = runTest {
+        mark("com.hoshi", "hoshi")
+
+        assertTrue(repository(sourceRepository = SourceRepository().apply { markLoaded() }).incognitoNames().first().hides("a", "hoshi"))
+    }
+
+    @Test fun `incognitoNames waits for the sources only if one may be marked`() = runTest {
+        val sources = SourceRepository()
+        val repository = repository(sourceRepository = sources)
+        assertEquals(IncognitoNames(), repository.incognitoNames().first())
+        mark("https://example.com/1", "Title")
+        assertTrue(repository.incognitoNames().first().hides("https://example.com/1", "hoshi"))
+
+        mark("com.hoshi", "hoshi")
+        val names = async { repository.incognitoNames().first() }
+        // Answers of the database come from another thread
+        assertNull(withContext(Dispatchers.Default) { withTimeoutOrNull(200) { names.join() } })
+        sources.setSources(listOf(source("hoshi-de", "com.hoshi")))
+        assertTrue(names.await().hides("other", "hoshi-de"))
+    }
+
+    @Test fun `incognitoNames says nothing twice`() = runTest {
+        val heard = Channel<IncognitoNames>(Channel.UNLIMITED)
+        val sources = SourceRepository().apply { markLoaded() }
+        backgroundScope.launch { repository(sourceRepository = sources).incognitoNames().collect(heard::send) }
+        assertEquals(IncognitoNames(), heard.receive())
+
+        mark("https://example.com/1", "Title", isIncognito = false)
+        sources.setSources(listOf(source("hoshi", "com.hoshi")))
+        mark("https://example.com/2", "Title")
+
+        assertTrue(heard.receive().hides("https://example.com/2", "hoshi"))
     }
 }

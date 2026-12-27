@@ -358,4 +358,36 @@ class OverviewScreenTest {
         compose.passTime(80)
         assertEquals(accent, top())
     }
+
+    @Test
+    fun what_became_incognito_later_is_hidden() {
+        watchedFour()
+        library.hide("Ember")
+        // It may be the one from before
+        library.summaryEngine = Engine("An evening with Ember.", CompletableDeferred(Unit))
+        show("Keep going with Harbor")
+        compose.onNodeWithText("Yesterday you watched 1 episode").assertIsDisplayed()
+        compose.onNodeWithText("You watched Harbor.").assertIsDisplayed()
+        compose.onNodeWithContentDescription("1 episode at 10 PM").assertIsDisplayed()
+        compose.onNode(hasText("Ember", substring = true)).assertDoesNotExist()
+    }
+
+    @Test
+    fun a_day_of_nothing_else_was_quiet() {
+        library.startedYesterday = 1
+        library.watched("Ember", yesterdayAt(20))
+        library.hide("Ember")
+        show("Go back")
+        compose.onNodeWithText("Nothing watched yesterday").assertIsDisplayed()
+    }
+
+    @Test
+    fun a_title_that_becomes_incognito_while_the_page_is_open() {
+        watchedFour()
+        show("Keep going with Harbor")
+        library.hide("Harbor")
+        library.waitForFocus("Keep going with Ember")
+        compose.onNodeWithText("Yesterday you watched 3 episodes").assertIsDisplayed()
+        compose.onNode(hasText("Harbor", substring = true)).assertDoesNotExist()
+    }
 }

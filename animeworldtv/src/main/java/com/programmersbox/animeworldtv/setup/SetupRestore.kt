@@ -321,7 +321,7 @@ class SetupRestore(
             val time = row.time.coerceAtMost(now)
             historyDao.runInTransaction {
                 val timeHere = historyDao.getContinueWatchingTime(row.itemUrl)
-                if (timeHere == null || timeHere < time) historyDao.saveContinueWatching(
+                if (timeHere == null || timeHere < time) historyDao.saveNewestContinueWatching(
                     ContinueWatching(
                         itemUrl = row.itemUrl,
                         source = row.source,
@@ -332,7 +332,8 @@ class SetupRestore(
                         positionMs = row.positionMs.coerceAtLeast(0),
                         durationMs = row.durationMs.coerceAtLeast(0),
                         time = time,
-                    )
+                    ),
+                    MAX_CONTINUE_ROWS,
                 )
             }
         }

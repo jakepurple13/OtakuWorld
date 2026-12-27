@@ -22,6 +22,7 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.link.LinkStore
+import com.programmersbox.anime.shared.link.MAX_CONTINUE_ROWS
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.animeworldtv.details.StartEpisode
@@ -37,6 +38,7 @@ import com.programmersbox.animeworldtv.home.HomeViewModel
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.library.ContinuingViewModel
 import com.programmersbox.animeworldtv.library.SavedViewModel
+import com.programmersbox.animeworldtv.library.ShownHistory
 import com.programmersbox.animeworldtv.link.LinkHost
 import com.programmersbox.animeworldtv.link.LinkServer
 import com.programmersbox.animeworldtv.link.LinkTyping
@@ -80,11 +82,14 @@ import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.SystemAlerter
 import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
+import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.telemetry.koinAnalytics
 import com.programmersbox.kmpuiviews.telemetry.koinSourceName
 import com.programmersbox.kmpuiviews.utils.AppConfig
@@ -132,7 +137,7 @@ val tvAppModule = module {
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
     singleOf(::WatchLog)
-    singleOf(::ContinueWatchingLog)
+    single { ContinueWatchingLog(get(), get(), MAX_CONTINUE_ROWS) }
     viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get(), get()) }
     viewModelOf(::HomeViewModel)
     viewModelOf(::TitlesViewModel)
@@ -207,6 +212,17 @@ val tvSyncModule = module {
         PullFirstEngine(engine, get(), get(), getAll(), get())
     } bind SyncEngine::class
     singleOf(::SyncSignIn)
+}
+
+/** What shows the history, without what is incognito. In place of the phone's too, so it has to come after the shared modules. */
+val tvHistoryModule = module {
+    viewModel { HistoryViewModel(ShownHistory(get(), get()), get()) }
+    factory {
+        DailyFactsBuilder(
+            get(), get(), get(), get(), get(),
+            incognito = { get<FavoritesRepository>().incognitoNames().first() },
+        )
+    }
 }
 
 class GenericAnimeTv(

@@ -9,6 +9,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
 import androidx.lifecycle.SavedStateHandle
+import androidx.lifecycle.viewModelScope
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.test.core.app.ApplicationProvider
@@ -33,11 +34,18 @@ import com.programmersbox.animeworldtv.shell.FullScreenMetadata
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ChapterWatched
+import com.programmersbox.favoritesdatabase.HistoryDao
+import com.programmersbox.favoritesdatabase.IncognitoSource
+import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.RecentModel
 import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.aimodel.ExitReasons
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
+import com.programmersbox.kmpuiviews.domain.dailyoverview.DailyFactsBuilder
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.history.HistoryViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
@@ -62,8 +70,14 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.newSingleThreadContext
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
@@ -87,6 +101,7 @@ import org.koin.test.verify.verify
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.lang.reflect.Proxy
 
 @RunWith(RobolectricTestRunner::class)
 @Config(application = Application::class, sdk = [34])
@@ -104,6 +119,7 @@ class TvKoinTest {
                 kmpInterop,
                 androidTelemetryModule(printToConsole = false),
                 tvSyncModule,
+                tvHistoryModule,
             )
         }.verify(
             extraTypes = listOf(
@@ -201,14 +217,14 @@ class TvKoinTest {
     }
 
     /** The definitions of the app, on a device without a key store. */
-    private fun realKoin(): Koin {
+    private fun realKoin(vararg replaced: Module): Koin {
         val context = ApplicationProvider.getApplicationContext<Application>()
         WorkManagerTestInitHelper.initializeTestWorkManager(context)
         otakuDataStore = TestPreferences()
         val online = object : ConnectivityMonitor {
             override val isOnline = MutableStateFlow(Connectivity.Status.Disconnected)
         }
-        val app = module { includes(module { includes(tvAppModule) }, kmpModule, appModules, androidViewModels, tvNavGraph(), tvSyncModule) }
+        val app = module { includes(module { includes(tvAppModule) }, kmpModule, appModules, androidViewModels, tvNavGraph(), tvSyncModule, tvHistoryModule) }
         return koinApplication(createEagerInstances = false) {
             androidContext(context)
             modules(
@@ -218,6 +234,7 @@ class TvKoinTest {
                     single<Analytics> { NoOpAnalytics }
                     single { AppConfig("AnimeWorldTV", BuildType.NoFirebase, isDebug = true) }
                 },
+                *replaced,
             )
         }.koin
     }
@@ -231,6 +248,53 @@ class TvKoinTest {
         assertNotNull(koin.get<SyncManager>())
         val sync = LinkSync("https://project.example", "key", 1, 2, 3, 4, "me@example.com", "password")
         assertEquals("This TV can't keep a sign in safely, so it can't sync.", runBlocking { koin.get<SyncSignIn>().signIn(sync) })
+    }
+
+    /** Everything that shows what was watched, as the app makes it. */
+    @Test
+    fun the_history_is_without_what_is_incognito() {
+        val yesterday = System.currentTimeMillis() - 24 * 60 * 60 * 1_000L
+        val urls = listOf("/shown", "/hidden")
+        val recent = urls.map { RecentModel(it, "", it, "", "hoshi") }
+        // The files of the app would still be there for other tests
+        val history = proxy<HistoryDao> { method, args ->
+            when (method) {
+                "getRecentlyViewed" -> flowOf(recent)
+                "getAllRecentlyViewedSync" -> recent
+                "getRecentByUrl" -> recent.find { it.url == args[0] }
+                else -> error(method)
+            }
+        }
+        val items = proxy<ItemDao> { method, _ ->
+            when (method) {
+                "getAllIncognitoSources" -> flowOf(listOf(IncognitoSource("/hidden", "Hidden", isIncognito = true)))
+                "getChaptersWatchedBetween" -> urls.map { ChapterWatched("$it/1", "Part 1", it, createdAt = yesterday) }
+                "getFavoritesByUrls", "getAllChaptersSync", "getNotificationsCreatedBetween" -> emptyList<Any>()
+                else -> error(method)
+            }
+        }
+        val koin = realKoin(module {
+            single<HistoryDao> { history }
+            single<ItemDao> { items }
+        })
+        val dispatcher = newSingleThreadContext("main")
+        Dispatchers.setMain(dispatcher)
+        try {
+            runBlocking {
+                val viewModel = withContext(dispatcher) { koin.get<HistoryViewModel>() }
+                withTimeout(10_000) {
+                    withContext(dispatcher) { while (viewModel.isLoading) delay(5) }
+                    assertEquals(listOf("/shown"), withContext(dispatcher) { viewModel.items.map { it.url } })
+                    val facts = koin.get<DailyFactsBuilder>().yesterday()
+                    assertEquals(listOf("/shown"), facts.titles.map { it.url })
+                    assertTrue(facts.hidesTitles)
+                }
+                withContext(dispatcher) { viewModel.viewModelScope.cancel() }
+            }
+        } finally {
+            Dispatchers.resetMain()
+            dispatcher.close()
+        }
     }
 
     @Test
@@ -252,6 +316,11 @@ class TvKoinTest {
         assertTrue(runBlocking { withTimeout(10_000) { prompt.await() } })
         scope.cancel()
     }
+
+    private inline fun <reified T> proxy(crossinline answer: (String, Array<Any?>) -> Any?) =
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, args ->
+            answer(method.name, arrayOf(*args.orEmpty()))
+        } as T
 
     private fun isPhoneOnly(key: String) = "VideoViewerRoute" in key || "anime.shared.cast." in key
 

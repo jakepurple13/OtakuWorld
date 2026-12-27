@@ -5,6 +5,7 @@ import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpuiviews.KmpGenericInfo
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReportStore
+import com.programmersbox.kmpuiviews.repository.IncognitoNames
 import kotlinx.datetime.DateTimeUnit
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.TimeZone
@@ -14,7 +15,11 @@ import kotlinx.datetime.toLocalDateTime
 import kotlin.time.Clock
 import kotlin.time.Instant
 
-/** Collects everything the daily overview shows about one local day, straight from the DBs. */
+/**
+ * Collects everything the daily overview shows about one local day, straight from the DBs.
+ *
+ * @param incognito what to leave out, also from the count. Null to leave out what the table of incognito sources has.
+ */
 class DailyFactsBuilder(
     private val itemDao: ItemDao,
     private val heatMapDao: HeatMapDao,
@@ -23,6 +28,7 @@ class DailyFactsBuilder(
     private val genericInfo: KmpGenericInfo,
     private val clock: Clock = Clock.System,
     private val zone: () -> TimeZone = { TimeZone.currentSystemDefault() },
+    private val incognito: (suspend () -> IncognitoNames)? = null,
 ) {
     suspend fun yesterday(): DailyFacts {
         val today = clock.now().toLocalDateTime(zone()).date
@@ -35,13 +41,14 @@ class DailyFactsBuilder(
         val end = date.plus(1, DateTimeUnit.DAY).atStartOfDayIn(tz).toEpochMilliseconds()
         val now = clock.now().toEpochMilliseconds()
 
-        val incognito = itemDao.getAllIncognitoSourcesSync()
+        val given = incognito?.invoke()
+        val names = given ?: itemDao.getAllIncognitoSourcesSync()
             .filter { it.isIncognito }
             .flatMap { listOf(it.source, it.name) }
             .toSet()
+            .let { IncognitoNames(titles = it, sources = it) }
 
         val rows = itemDao.getChaptersWatchedBetween(start, end)
-            .filter { it.favoriteUrl !in incognito }
 
         val favorites = itemDao.getFavoritesByUrls(rows.map { it.favoriteUrl }.distinct())
             .associateBy { it.url }
@@ -51,7 +58,10 @@ class DailyFactsBuilder(
             .associateBy { it.url }
         fun sourceOf(favoriteUrl: String) = favorites[favoriteUrl]?.source ?: recents[favoriteUrl]?.source.orEmpty()
 
-        val watched = rows.filter { sourceOf(it.favoriteUrl) !in incognito }
+        val watched = rows.filterNot { names.hides(it.favoriteUrl, sourceOf(it.favoriteUrl)) }
+        val hidesTitles = given != null && (watched.size < rows.size || historyDao.getAllRecentlyViewedSync().any {
+            it.timestamp in start until end && given.hides(it.url, it.source)
+        })
 
         val readsByHour = IntArray(24)
         watched.forEach {
@@ -77,17 +87,19 @@ class DailyFactsBuilder(
         }.sortedByDescending { it.count }
 
         val updates = itemDao.getNotificationsCreatedBetween(start, maxOf(now, start))
-            .filter { it.source !in incognito && it.url !in incognito }
+            .filterNot { names.hides(it.url, it.source) }
             .map { UpdateItem(it.notiTitle, it.url, it.imageUrl, it.source, it.summaryText) }
 
         return DailyFacts(
             date = date,
             unit = genericInfo.updateUnit,
-            readCount = heatMapDao.getHeatMapByDate(date)?.count ?: 0,
+            // The heat map doesn't say which titles it counted
+            readCount = if (hidesTitles) watched.size else heatMapDao.getHeatMapByDate(date)?.count ?: 0,
             titles = titles,
             readsByHour = readsByHour.toList(),
             updates = updates,
             failedSources = reportStore.current()?.sourceFailures.orEmpty().map { it.source }.distinct(),
+            hidesTitles = hidesTitles,
         )
     }
 

@@ -1293,6 +1293,18 @@ class SetupReceiverTest {
         assertEquals((21L..70L).toList(), tv.history.getNewestContinueWatching(100).map { it.time }.sorted())
     }
 
+    @Test
+    fun the_newest_of_both_devices_stay() = test {
+        receiver()
+        (1..40).forEach { tv.history.saveContinueWatching(ContinueWatching("tv$it", "source", "", "", "e", "", 1, 2, it * 2L)) }
+        val connected = Phone().connect()
+        // Older ones come after newer ones
+        connected.link.send(SetupStart(offer(keys = emptySet(), rows = (1..40).map { row(it, time = it * 2L + 1) })))
+        connected.link.send(SetupEnd)
+        connected.over()
+        assertEquals((32L..81L).toList(), tv.history.getNewestContinueWatching(100).map { it.time }.sorted())
+    }
+
     // endregion
 
     @Test

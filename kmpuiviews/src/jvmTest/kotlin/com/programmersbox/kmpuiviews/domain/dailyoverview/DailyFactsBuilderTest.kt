@@ -19,6 +19,7 @@ import com.programmersbox.kmpuiviews.testing.FixedClock
 import com.programmersbox.kmpuiviews.testing.createTestHeatMapDatabase
 import com.programmersbox.kmpuiviews.testing.createTestHistoryDatabase
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
+import com.programmersbox.kmpuiviews.repository.IncognitoNames
 import kotlinx.coroutines.test.runTest
 import kotlinx.datetime.LocalDate
 import kotlinx.datetime.LocalDateTime
@@ -203,5 +204,44 @@ class DailyFactsBuilderTest {
         assertTrue(facts.isQuiet)
         assertEquals(UpdateUnit.Chapters, facts.unit)
         assertEquals(yesterday, facts.date)
+    }
+
+    private fun hiding(names: IncognitoNames) = DailyFactsBuilder(
+        itemDao = items.itemDao(),
+        heatMapDao = heatMap.heatMapDao(),
+        historyDao = history.historyDao(),
+        reportStore = FakeUpdateCheckReportStore(null),
+        genericInfo = FakeKmpGenericInfo(),
+        clock = clock,
+        zone = { zone },
+        incognito = { names },
+    )
+
+    @Test
+    fun `given names decide what is hidden, and the count goes with it`() = runTest {
+        heatMap.heatMapDao().insertHeatMap(HeatMapItem(yesterday, 5))
+        items.itemDao().insertFavorite(favorite("a", source = "Hidden"))
+        items.itemDao().insertFavorite(favorite("Hidden", source = "Src"))
+        watch("a1", "A", "a", at(9))
+        watch("b1", "B", "Hidden", at(10))
+
+        val facts = hiding(IncognitoNames(sources = setOf("Hidden"))).yesterday()
+
+        assertEquals(listOf("Hidden"), facts.titles.map { it.url })
+        assertEquals(1, facts.readsByHour.sum())
+        // The heat map doesn't say which titles it counted
+        assertEquals(1, facts.readCount)
+        assertTrue(facts.hidesTitles)
+    }
+
+    @Test
+    fun `a hidden title that was only started is not counted`() = runTest {
+        heatMap.heatMapDao().insertHeatMap(HeatMapItem(yesterday, 1))
+        history.historyDao().insertRecentlyViewed(RecentModel("A", "", "a", "", "Src", timestamp = at(9)))
+
+        assertEquals(0, hiding(IncognitoNames(titles = setOf("a"))).yesterday().readCount)
+        val other = hiding(IncognitoNames(titles = setOf("b"))).yesterday()
+        assertEquals(1, other.readCount)
+        assertFalse(other.hidesTitles)
     }
 }

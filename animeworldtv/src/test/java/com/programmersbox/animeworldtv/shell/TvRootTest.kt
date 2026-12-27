@@ -603,7 +603,7 @@ class TvRootTest {
 
     private val itemDao = proxy<ItemDao> {
         when (it) {
-            "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow" -> flowOf(emptyList<Any>())
+            "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow", "getAllIncognitoSources" -> flowOf(emptyList<Any>())
             "getAllNotificationCount" -> flowOf(0)
             "getAllFavoritesSync" -> List(favoriteCount) { it }
             "getAllChaptersSync" -> emptyList<Any>()
