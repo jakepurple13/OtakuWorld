@@ -148,7 +148,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
     internal fun isPlaced(key: String) = key in placed
 
     /** Focuses the item, as a move by the user. */
-    internal fun moveTo(key: String): Boolean = placed[key]?.requestFocus() == true
+    internal fun moveTo(key: String): Boolean = placed[key]?.takeFocus() == true
 
     /** Focuses the item as soon as the page may have focus. For what needs the user, which can also come before the page. */
     internal fun goTo(key: String) {
@@ -182,7 +182,7 @@ class TvFocusMemory internal constructor(lastKey: String?) {
         val node = placed[key] ?: return false
         // Set first, so that onFocused doesn't take this for a move by the user
         standIn = key
-        return node.requestFocus()
+        return node.takeFocus()
     }
 
     private fun rememberIndex(keys: List<String>) {
@@ -525,6 +525,9 @@ internal class FocusMemoryNode(private var memory: TvFocusMemory, private var ke
         if (isPlaced) memory.onPlaced(key, this)
         if (hasFocus) onFocused()
     }
+
+    /** Does nothing when something in it has focus already, or that could go to another thing in it. */
+    fun takeFocus() = hasFocus || requestFocus()
 
     private fun onFocused() {
         tracker?.memory = memory

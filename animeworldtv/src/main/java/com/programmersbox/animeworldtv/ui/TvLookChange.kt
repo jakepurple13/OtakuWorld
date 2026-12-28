@@ -54,7 +54,7 @@ internal fun rememberLookChange(): (TvLook) -> Unit {
     val save = rememberSave()
     val sweepFrom = LocalColorSweep.current.takeUnless { onboardingReducedMotion() }
     return remember(appearance, tracker, scope, save, sweepFrom) {
-        val sweep: ((Offset, () -> Unit) -> Unit)? = if (sweepFrom == null) null else { from, apply ->
+        fun sweep(hasPanel: Boolean): ((Offset, () -> Unit) -> Unit)? = if (sweepFrom == null) null else { from, apply ->
             // Starts at once, or a page that goes now would never apply it
             scope.launch(start = CoroutineStart.UNDISPATCHED) {
                 val isPanelGone = try {
@@ -63,9 +63,13 @@ internal fun rememberLookChange(): (TvLook) -> Unit {
                     apply()
                     throw e
                 }
-                if (isPanelGone) sweepFrom(tracker.control?.middle() ?: from, apply) else apply()
+                val origin = if (hasPanel) tracker.control?.middle() ?: from else from
+                if (isPanelGone) sweepFrom(origin, apply) else apply()
             }
         }
-        return@remember { look -> save { appearance.change(look, tracker.control?.middle(), sweep) } }
+        return@remember { look ->
+            val hasPanel = tracker.shownPanels > 0
+            save { appearance.change(look, tracker.control?.middle(), sweep(hasPanel)) }
+        }
     }
 }

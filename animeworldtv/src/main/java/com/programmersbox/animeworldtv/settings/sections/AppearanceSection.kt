@@ -54,72 +54,35 @@ internal object AppearanceSection : SectionContent {
 
     @Composable
     override fun Content(modifier: Modifier) {
-        val preferences = koinInject<NewSettingsHandling>().preferences
-        val appearance = koinInject<TvAppearance>()
-        val changeLook = rememberLookChange()
-        val save = rememberSave()
-        val theme = tvThemeColor.stored { asFlow() }
-        val custom = tvCustomColor.stored { asFlow() }
-        val cardSize = tvCardSize.stored { asFlow() }
-        // The phone's settings
-        val shared = preferences.stored { data }
+        val look = lookRows()
         val context = LocalContext.current
         val appName = stringResource(R.string.app_name)
         var hasNoPage by remember { mutableStateOf(false) }
-        fun change(update: Settings.() -> Settings) = save { preferences.updateData { it.update() } }
 
         SettingsRows(
-            if (theme == null || custom == null || cardSize == null || shared == null) emptyList() else listOfNotNull(
+            if (look == null) emptyList() else listOfNotNull(
                 ChoiceRow(
                     key = "theme",
                     title = "Theme",
                     icon = Icons.Default.Palette,
                     options = TvThemeColor.entries,
-                    selected = theme,
+                    selected = look.theme,
                     label = { it.name },
-                ) { changeLook(appearance.look.copy(theme = it)) },
-                ChoiceRow(
-                    key = "customColor",
-                    title = "Custom color",
-                    icon = Icons.Default.Palette,
-                    options = TvCustomColor.entries,
-                    selected = custom,
-                    label = { it.name },
-                ) { changeLook(appearance.look.copy(custom = it)) }.takeIf { theme == TvThemeColor.Custom },
-                SwitchRow(
-                    key = "amoled",
-                    title = "AMOLED black",
-                    detail = "Pages and the menu are really black",
-                    icon = Icons.Default.DarkMode,
-                    // Not what is stored, or a press during a slow write would ask for the same again
-                    on = appearance.look.amoled,
-                ) { changeLook(appearance.look.copy(amoled = it)) },
-                SwitchRow(
-                    key = "coverColors",
-                    title = "Color details from cover",
-                    detail = "Otherwise the page of a title has the colors of the theme",
-                    icon = Icons.Default.Colorize,
-                    on = shared.usePalette,
-                ) { change { copy(usePalette = it) } },
-                ChoiceRow(
-                    key = "cardSize",
-                    title = "Card size",
-                    icon = Icons.Default.ZoomIn,
-                    options = TvCardSize.entries,
-                    selected = cardSize,
-                    label = { it.name },
-                    optionDetail = { "${it.columns} covers in a row" },
-                ) { save { tvCardSize.set(it) } },
+                ) { look.onTheme(it) },
+                look.customColor,
+                look.amoled,
+                look.coverColors,
+                look.cardSize,
                 ChoiceRow(
                     key = "screensaver",
                     title = "Screensaver",
                     detail = "With a clock. Never shows what is incognito or in a locked list.",
                     icon = Icons.Default.Bedtime,
                     options = TvScreensaverKind.entries,
-                    selected = shared.tvScreensaver,
+                    selected = look.shared.tvScreensaver,
                     label = { it.label },
                     optionDetail = { it.detail },
-                ) { change { copy(screensaverType = it.stored) } },
+                ) { look.change { copy(screensaverType = it.stored) } },
                 OpenRow(
                     key = "setScreensaver",
                     title = "Set as this TV's screensaver",
@@ -132,10 +95,86 @@ internal object AppearanceSection : SectionContent {
                     icon = Icons.Default.Tv,
                     announces = true,
                 ) { hasNoPage = !context.openScreensaverSettings() },
-            ) + if (colorVisionSupported()) colorVisionRows(shared, ::change) else emptyList(),
+            ) + look.colorVision,
             modifier,
         )
     }
+}
+
+/**
+ * How the app looks, for Settings and for the setup. Each of them puts the rows in an order of its own.
+ *
+ * @param theme the stored one
+ * @param onTheme shows a theme and stores it
+ * @param customColor null unless it is the one that shows
+ * @param colorVision its kind, and what belongs to that. Empty where the TV can't do it.
+ * @param shared the phone's settings
+ */
+internal class LookRows(
+    val theme: TvThemeColor,
+    val onTheme: (TvThemeColor) -> Unit,
+    val customColor: SettingsRow?,
+    val amoled: SettingsRow,
+    val coverColors: SettingsRow,
+    val cardSize: SettingsRow,
+    val colorVision: List<SettingsRow>,
+    val shared: Settings,
+    val change: (Settings.() -> Settings) -> Unit,
+)
+
+/** Null until everything is read. */
+@Composable
+internal fun lookRows(): LookRows? {
+    val preferences = koinInject<NewSettingsHandling>().preferences
+    val appearance = koinInject<TvAppearance>()
+    val changeLook = rememberLookChange()
+    val save = rememberSave()
+    val theme = tvThemeColor.stored { asFlow() }
+    val custom = tvCustomColor.stored { asFlow() }
+    val cardSize = tvCardSize.stored { asFlow() }
+    val shared = preferences.stored { data }
+    fun change(update: Settings.() -> Settings) = save { preferences.updateData { it.update() } }
+
+    if (theme == null || custom == null || cardSize == null || shared == null) return null
+    return LookRows(
+        theme = theme,
+        onTheme = { changeLook(appearance.look.copy(theme = it)) },
+        customColor = ChoiceRow(
+            key = "customColor",
+            title = "Custom color",
+            icon = Icons.Default.Palette,
+            options = TvCustomColor.entries,
+            selected = custom,
+            label = { it.name },
+        ) { changeLook(appearance.look.copy(custom = it)) }.takeIf { theme == TvThemeColor.Custom },
+        amoled = SwitchRow(
+            key = "amoled",
+            title = "AMOLED black",
+            detail = "Pages and the menu are really black",
+            icon = Icons.Default.DarkMode,
+            // Not what is stored, or a press during a slow write would ask for the same again
+            on = appearance.look.amoled,
+        ) { changeLook(appearance.look.copy(amoled = it)) },
+        coverColors = SwitchRow(
+            key = "coverColors",
+            title = "Color details from cover",
+            detail = "Otherwise the page of a title has the colors of the theme",
+            icon = Icons.Default.Colorize,
+            on = shared.usePalette,
+        ) { change { copy(usePalette = it) } },
+        cardSize = ChoiceRow(
+            key = "cardSize",
+            title = "Card size",
+            icon = Icons.Default.ZoomIn,
+            options = TvCardSize.entries,
+            selected = cardSize,
+            label = { it.name },
+            optionDetail = { "${it.columns} covers in a row" },
+        ) { save { tvCardSize.set(it) } },
+        colorVision = if (colorVisionSupported()) colorVisionRows(shared, ::change) else emptyList(),
+        shared = shared,
+        change = ::change,
+    )
 }
 
 /** False if the TV has no such page, or keeps it to itself. */

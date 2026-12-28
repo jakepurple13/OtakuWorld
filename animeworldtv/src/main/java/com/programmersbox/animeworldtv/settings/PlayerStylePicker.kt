@@ -26,6 +26,8 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.MaterialTheme
@@ -84,15 +86,31 @@ internal fun PlayerStylePicker(selected: PlayerStyle, onSelect: (PlayerStyle) ->
             style = MaterialTheme.typography.headlineMedium,
             fontWeight = FontWeight.Bold,
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(22.dp), modifier = Modifier.padding(top = 22.dp)) {
-            PlayerStyle.entries.forEach { style ->
-                StyleCard(style, isSelected = style == selected, onClick = { onSelect(style) }, Modifier.weight(1f).focusMemory(memory, style.name))
-            }
-        }
+        PlayerStyleCards(
+            selected = selected,
+            onSelect = onSelect,
+            spacing = 22.dp,
+            modifier = Modifier.padding(top = 22.dp),
+            cardModifier = { Modifier.focusMemory(memory, it.name) },
+        )
     }
     // Another one from sync doesn't move the focus
     val first = remember { selected.name }
     RestoreFocus(memory, Keys, first)
+}
+
+/** @param onSelect only for OK */
+@Composable
+internal fun PlayerStyleCards(
+    selected: PlayerStyle,
+    onSelect: (PlayerStyle) -> Unit,
+    spacing: Dp,
+    modifier: Modifier = Modifier,
+    cardModifier: (PlayerStyle) -> Modifier,
+) = Row(horizontalArrangement = Arrangement.spacedBy(spacing), modifier = modifier) {
+    PlayerStyle.entries.forEach { style ->
+        StyleCard(style, isSelected = style == selected, onClick = { onSelect(style) }, Modifier.weight(1f).then(cardModifier(style)))
+    }
 }
 
 /** The shared descriptions are about blur, which the TV doesn't have. */
@@ -158,7 +176,13 @@ private fun DrawScope.drawPicture() {
     drawOval(Color(0xFF452F52), Offset(size.width * .35f, size.height * .68f), Size(size.width, size.height * .8f))
 }
 
-private fun DrawScope.drawBars(style: PlayerStyle, shown: Float, progress: Color, floating: Color) {
+/** What the sizes of the bars are made for: a card on the page behind "Player style". */
+private val DrawnWidth = 260.dp
+
+// In a smaller card every dp is smaller
+private fun DrawScope.drawBars(style: PlayerStyle, shown: Float, progress: Color, floating: Color) = with(
+    Density(density * size.width / DrawnWidth.toPx())
+) {
     val hidden = 1 - shown
     fun box(color: Color, x: Float, y: Float, width: Float, height: Float, corner: Float) = drawRoundRect(
         color = color.copy(alpha = color.alpha * shown),

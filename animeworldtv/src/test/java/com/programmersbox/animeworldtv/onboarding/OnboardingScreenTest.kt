@@ -5,6 +5,7 @@ import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.mutableStateListOf
@@ -43,10 +44,14 @@ import com.programmersbox.animeworldtv.player.TestPreferences
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
+import com.programmersbox.animeworldtv.settings.ItemsRow
+import com.programmersbox.animeworldtv.settings.OpenRow
+import com.programmersbox.animeworldtv.settings.SettingsRows
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.WelcomeKey
 import com.programmersbox.animeworldtv.ui.TvCardSize
+import com.programmersbox.animeworldtv.ui.TvChip
 import com.programmersbox.animeworldtv.ui.TvColors
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.TvTheme
@@ -248,6 +253,35 @@ class OnboardingScreenTest {
         // The row that had focus
         compose.press(Key.DirectionUp)
         assertFocused("Look 2")
+    }
+
+    @Test
+    fun left_moves_within_a_row_first() {
+        contents = contents + (Look to object : StepContent by TestStep(Look) {
+            @Composable
+            override fun Rows(modifier: Modifier) = SettingsRows(
+                listOf(
+                    ItemsRow("items", "Numbers", start = "two") { items ->
+                        Row { listOf("one", "two").forEach { TvChip(it, selected = false, onClick = {}, items.place(it)) } }
+                    },
+                    OpenRow("below", "Look 1") {},
+                ),
+                modifier,
+            )
+        })
+        show()
+        compose.press(Key.DirectionUp)
+        assertFocused("two")
+        compose.press(Key.DirectionLeft)
+        assertFocused("one")
+        compose.press(Key.DirectionLeft)
+        assertFocused("Next")
+        compose.press(Key.DirectionUp)
+        assertFocused("two")
+        compose.press(Key.DirectionDown)
+        assertFocused("Look 1")
+        compose.press(Key.DirectionLeft)
+        assertFocused("Next")
     }
 
     @Test

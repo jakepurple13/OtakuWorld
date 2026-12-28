@@ -2,7 +2,9 @@ package com.programmersbox.animeworldtv.settings
 
 import android.os.SystemClock
 import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,12 +27,16 @@ import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -41,6 +47,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.disabled
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
@@ -169,6 +176,44 @@ class InfoRow(
     override val icon: ImageVector? = null,
 ) : SettingsRow
 
+/**
+ * Things beside each other that can each have focus, such as cards, with whatever belongs to them. For the list it is one row:
+ * coming to it always leads to the thing at [start].
+ *
+ * @param title only for screen readers
+ * @param start the one that is chosen now, as [RowItems.place] knows it
+ */
+internal class ItemsRow(
+    override val key: String,
+    override val title: String,
+    val start: String,
+    val content: @Composable (RowItems) -> Unit,
+) : SettingsRow {
+    override val detail: String? get() = null
+    override val icon: ImageVector? get() = null
+}
+
+/** The things of an [ItemsRow]. */
+@Stable
+internal class RowItems(private val onPress: () -> Unit) {
+    private val places = HashMap<String, FocusRequester>()
+    internal var start = ""
+
+    /** Marks the thing at [key]. Goes before what gives it focus. */
+    fun place(key: String): Modifier = Modifier.focusRequester(places.getOrPut(key) { FocusRequester() })
+
+    /** Call it when the thing at [key] is pressed. An air mouse can press one that has no focus. */
+    fun press(key: String) {
+        onPress()
+        places[key]?.requestFocus()
+    }
+
+    /** Moves focus to the one that is chosen now. */
+    fun goToStart() {
+        places[start]?.requestFocus()
+    }
+}
+
 /** The pane that [SettingsRows] are in, when they share the page with something else that has focus. */
 @Stable
 internal class RowsPane(val canFocus: () -> Boolean, val enter: () -> Unit)
@@ -256,12 +301,50 @@ internal fun SettingsRows(rows: List<SettingsRow>, modifier: Modifier = Modifier
 
 /** Open while [row] isn't null. */
 @Composable
-private fun <T> ChoicePanel(row: ChoiceRow<T>?, onDismiss: () -> Unit) = TvPanel(
+private fun ChoicePanel(row: ChoiceRow<*>?, onDismiss: () -> Unit) = TvPanel(
     visible = row != null,
     title = row?.title.orEmpty(),
     subtitle = row?.detail,
-    items = row?.options.orEmpty().mapIndexed { index, option ->
-        TvPanelItem("$index", row!!.label(option), row.optionDetail(option), selected = option == row.selected) { row.onSelect(option) }
+    items = row?.items().orEmpty(),
+    onDismiss = onDismiss,
+)
+
+private fun <T> ChoiceRow<T>.items(header: String? = null, closes: Boolean = true) = options.mapIndexed { index, option ->
+    TvPanelItem(
+        key = "$key $index",
+        title = label(option),
+        detail = optionDetail(option),
+        header = header.takeIf { index == 0 },
+        selected = option == selected,
+        closes = closes,
+    ) { onSelect(option) }
+}
+
+/**
+ * Several rows in one panel, which stays open until Back. The first one gives it its title.
+ *
+ * @param rows only [ChoiceRow]s and [StepRow]s
+ */
+@Composable
+internal fun RowsPanel(visible: Boolean, rows: List<SettingsRow>, onDismiss: () -> Unit) = TvPanel(
+    visible = visible,
+    title = rows.firstOrNull()?.title.orEmpty(),
+    subtitle = rows.firstOrNull()?.detail,
+    items = rows.flatMapIndexed { index, row ->
+        when (row) {
+            is ChoiceRow<*> -> row.items(header = row.title.takeIf { index > 0 }, closes = false)
+            is StepRow -> listOf(
+                TvPanelItem(
+                    key = row.key,
+                    title = row.title,
+                    detail = "${row.value}. Left and Right change it.",
+                    closes = false,
+                    onLeftRight = { row.onStep(it > 0) },
+                ) {}
+            )
+
+            else -> error("${row.key} has nothing to choose")
+        }
     },
     onDismiss = onDismiss,
 )
@@ -307,10 +390,26 @@ private fun SettingsLine(row: SettingsRow, onPress: () -> Unit, onChoose: () -> 
         }
 
         is InfoRow -> Line(row, onPress, {}, modifier)
+
+        is ItemsRow -> Items(row, onPress, modifier)
     }
 }
 
-private fun <T> ChoiceRow<T>.selectedLabel() = label(selected)
+internal fun <T> ChoiceRow<T>.selectedLabel() = label(selected)
+
+@Composable
+private fun Items(row: ItemsRow, onPress: () -> Unit, modifier: Modifier) {
+    val currentOnPress by rememberUpdatedState(onPress)
+    val items = remember { RowItems { currentOnPress() } }
+    items.start = row.start
+    Box(
+        modifier
+            .fillMaxWidth()
+            .semantics { contentDescription = row.title }
+            .focusProperties { onEnter = { items.goToStart() } }
+            .focusGroup()
+    ) { row.content(items) }
+}
 
 /**
  * @param onPress also while the row can't be used

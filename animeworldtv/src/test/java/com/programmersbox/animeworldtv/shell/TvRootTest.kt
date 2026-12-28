@@ -63,6 +63,7 @@ import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
+import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.PlayerStyle
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.anime.shared.videoplayer.videoPlayerStyle
@@ -97,6 +98,7 @@ import com.programmersbox.animeworldtv.link.PlayerRemote
 import com.programmersbox.animeworldtv.link.readInvite
 import com.programmersbox.animeworldtv.onboarding.OnboardingKey
 import com.programmersbox.animeworldtv.onboarding.OnboardingStep
+import com.programmersbox.animeworldtv.onboarding.OnboardingSteps
 import com.programmersbox.animeworldtv.onboarding.TvOnboarding
 import com.programmersbox.animeworldtv.passTime
 import com.programmersbox.animeworldtv.player.TestPlayer
@@ -111,6 +113,7 @@ import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.PlayerStyleKey
 import com.programmersbox.animeworldtv.settings.SettingsSection
+import com.programmersbox.animeworldtv.settings.SubtitleStyleKey
 import com.programmersbox.animeworldtv.setup.ExtensionInstaller
 import com.programmersbox.animeworldtv.setup.ExtensionSetup
 import com.programmersbox.animeworldtv.setup.SetupPages
@@ -517,6 +520,11 @@ class TvRootTest {
         }.let { }
     }
 
+    private val subtitles = InMemorySubtitleSettingsRepository()
+
+    /** The steps of the setup. One is enough for most of these tests. */
+    private var steps = setOf(OnboardingStep.Sources)
+
     /** New on each use, because a module keeps what it has made. */
     private val surroundings get() = module {
         single { actions }
@@ -544,7 +552,8 @@ class TvRootTest {
             )
         }
         single { TvFront(actions, get<GenericAnimeTv>().episodeLoader) }
-        single { TvOnboarding(actions, get(), get<SetupReceiver>().state, get(), get(), sources) }
+        single { TvOnboarding(actions, get(), get<SetupReceiver>().state, get(), get(), sources, steps) }
+        single<SubtitleSettingsRepository> { subtitles }
         single { SetupPages(actions, get<SetupReceiver>().state, get(), get(), get(), use(), get()) }
         single<InAppNotifier> { DefaultInAppNotifier() }
         single { settings }
@@ -1968,15 +1977,17 @@ class TvRootTest {
         assertEquals(TvHome, nextStart())
     }
 
-    /** The step for the extensions, whose buttons work by then. */
-    private fun waitForSources() {
+    private fun waitForSources() = waitForStep("Plug in sources")
+
+    /** Until its buttons work. */
+    private fun waitForStep(title: String) {
         waitForFocus("Next")
-        compose.onNodeWithText("Plug in sources").assertIsDisplayed()
+        compose.onNodeWithText(title).assertIsDisplayed()
         assertEquals(listOf(WelcomeKey, OnboardingKey), actions.backStack.toList())
         compose.passTime(500)
     }
 
-    /** The only one that there is so far. */
+    /** The only one of most of these tests. */
     private fun toTheLastStep(disk: CompletableDeferred<Unit>? = null) {
         newTv()
         disk?.let(::slowDisk)
@@ -2285,15 +2296,45 @@ class TvRootTest {
 
     @Test
     fun with_the_remote() {
-        toTheLastStep()
+        steps = OnboardingSteps.keys
+        newTv()
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        goThrough("Make it yours", "Plug in sources", "Set up the player")
+        waitForHome()
+    }
+
+    /** With nothing but Next. */
+    private fun goThrough(vararg steps: String) = steps.forEach {
+        waitForStep(it)
         assertFalse(isSetUp())
         ok()
-        waitForHome()
+    }
+
+    @Test
+    fun the_subtitle_page_leads_back_to_its_row() {
+        steps = setOf(OnboardingStep.Player)
+        newTv()
+        showHome("Set up with phone")
+        compose.press(Key.DirectionRight)
+        ok()
+        waitForStep("Set up the player")
+        compose.press(Key.DirectionUp)
+        waitForFocus("Classic (selected)")
+        compose.press(Key.DirectionDown, times = 3)
+        waitForFocus("Size, font and color")
+        ok()
+        waitForFocus("Size")
+        assertEquals(SubtitleStyleKey, actions.backStack.last())
+        compose.pressBack()
+        waitForFocus("Size, font and color")
     }
 
     @Test
     @GraphicsMode(GraphicsMode.Mode.NATIVE)
     fun with_the_phone() {
+        steps = OnboardingSteps.keys
         newTv()
         server.start("127.0.0.1")
         showHome("Set up with phone")
@@ -2317,14 +2358,13 @@ class TvRootTest {
         compose.passTime(500)
         ok()
         // The test's installer adds no source
-        waitForSources()
-        assertFalse(isSetUp())
-        ok()
+        goThrough("Make it yours", "Plug in sources", "Set up the player")
         waitForHome()
     }
 
     @Test
-    fun a_phone_that_brought_all_leaves_nothing_to_do() {
+    fun a_phone_that_brought_all_leaves_only_what_is_of_the_tv() {
+        steps = OnboardingSteps.keys
         newTv()
         server.start("127.0.0.1")
         showHome("Set up with phone")
@@ -2336,6 +2376,7 @@ class TvRootTest {
         waitForFocus("Done")
         compose.passTime(500)
         ok()
+        goThrough("Make it yours", "Set up the player")
         waitForHome()
     }
 
