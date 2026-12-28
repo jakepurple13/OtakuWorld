@@ -35,6 +35,7 @@ kotlin {
             implementation(projects.kmpmodels)
             implementation(projects.sourceUtilities.lnreader)
             implementation(commonLibs.bundles.datastoreLibs)
+            implementation(commonLibs.ksoup)
 
             implementation(commonLibs.androidx.navigation3.runtime)
         }

@@ -22,6 +22,7 @@ humanReadable = "1.13.1"
 kamelImage = "1.0.9"
 kfswatch = "1.5.2"
 koin-bom = "4.2.2"
+ksoup = "0.2.6"
 kotlinTest = "2.5.0"
 kotlinx-coroutines = "1.11.0"
 kotlinxDatetime = "0.8.0"
@@ -131,6 +132,7 @@ kotlin-test = { group = "org.jetbrains.kotlin", name = "kotlin-test", version.re
 turbine = { module = "app.cash.turbine:turbine", version.ref = "turbine" }
 
 # Ktor
+ksoup = { module = "com.fleeksoft.ksoup:ksoup", version.ref = "ksoup" }
 ktorCore = { module = "io.ktor:ktor-client-core", version.ref = "ktorVersion" }
 ktorMock = { module = "io.ktor:ktor-client-mock", version.ref = "ktorVersion" }
 ktorAuth = { module = "io.ktor:ktor-client-auth", version.ref = "ktorVersion" }
