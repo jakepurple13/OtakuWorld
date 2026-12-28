@@ -186,6 +186,7 @@ val xrSurroundings: DataStoreHandlerObject<String, Surroundings>    // key "xr_s
 - Create: `XrSpatialRoot.kt`, `ProvideSpatialLayout.kt`, `XrSpaceController.kt`
 - Create: `kmpuiviews/designsystem/src/commonMain/.../presentation/components/SpaceSwitch.kt`
 - Modify: `{mangaworld,animeworld,novelworld}/build.gradle.kts` and each `MainActivity.kt` (override `SpatialHost`)
+- Modify: `.github/workflows/unit_tests.yaml`, `scripts/ci/affected_targets.py`, `buildSrc/src/main/kotlin/CiModuleGraph.kt`, `ci/module-graph.json`, `docs/CI.md`
 - Test: `kmpuiviews/designsystem/src/jvmTest/.../presentation/components/SpaceSwitchTest.kt`, `kmpuiviews/xr/src/test/java/com/programmersbox/kmpuiviews/xr/XrSpaceControllerTest.kt`
 
 **Interfaces:**
@@ -222,7 +223,8 @@ internal class XrSpaceController(
 - [ ] **Step 6: Animate.** Side panels fade and turn in from the window's edge, over the theme's default spatial spec, and fade when their screen closes. On entering Full Space the rail and side panels move out from the window; leaving reverses it. With system animations off, they appear at once.
 - [ ] **Step 7: Wire the apps.** Each `MainActivity` overrides `SpatialHost` with `ProvideSpatialLayout`.
 - [ ] **Step 8: Run the tests, then confirm the TV app is clean.** `./gradlew :animeworldtv:dependencies --configuration noFirebaseDebugRuntimeClasspath | grep androidx.xr`. Expected: tests PASS, no output from grep.
-- [ ] **Step 9: Commit.** `feat: draw floating bars and side panels in Full Space`
+- [ ] **Step 9: Run the module's tests on CI.** Add `:kmpuiviews:xr:testDebugUnitTest` to the default tasks in `.github/workflows/unit_tests.yaml` (the input's default and the run step) and to `FULL_TEST_TASKS` in `scripts/ci/affected_targets.py`. PRs pick tasks from the graph, so also record it for this module in `buildSrc/src/main/kotlin/CiModuleGraph.kt`, then run `CI=true ./gradlew ciModuleGraph`. Update `docs/CI.md`. Check: `python3 scripts/ci/test_affected_targets.py` passes, and `affected_targets.py --explain` lists the task for a change in `kmpuiviews/xr`.
+- [ ] **Step 10: Commit.** `feat: draw floating bars and side panels in Full Space`
 
 ### Task 5: The shell floats
 
@@ -336,28 +338,36 @@ internal class XrSpaceController(
 
 ## Findings from Task 1
 
-Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore`, API 34). The registry works as designed: moving forward, back, and starting back then cancelling it always show the right window size, panels and bars.
+Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore`, API 34). The registry works as designed: after going forward, going back, and starting back then cancelling it, the window size, panels and bars were right each time. Starting and cancelling back was tried with synthetic events only. The system back key works; the system back gesture is untested.
 
 **For Task 2**
 
-- `rememberSaveable` inside a side panel or bar is lost when the panel leaves, both on a space switch and on navigation. State that matters stays in the screen or its view model.
-- During a back gesture, the screen being revealed registers at once, so the window takes its size before the gesture is finished and changes back on cancel.
+- `rememberSaveable` inside a side panel is lost when the panel leaves, both on a space switch and on navigation. Bars were not tested. State that matters stays in the screen or its view model.
+- With synthetic predictive back events, the screen being revealed registers at once, so the window takes its size before back is finished and changes back on cancel.
 
 **For Task 3**
 
-- Resizing without `configChanges` neither crashed nor restarted the activity on this image. Keep the attribute anyway: Google documents the crash.
+- Resizing without `configChanges` neither crashed nor restarted the activity on this image. Keep the attribute anyway: the KDoc of `SpatialMainPanel` (XR Compose 1.1.0-alpha01) says resizing the main panel crashes without it.
 
 **For Task 4**
 
 - **Empty a side panel's content yourself when it leaves.** XR Compose 1.1.0-alpha01 only detaches a removed `SpatialPanel`; its content keeps running, and its menus and tooltips still open. Hold a `present` state, set it to false in `onDispose`, and draw nothing when it is false.
 - **Wrap slot content in `key(registration)`.** Otherwise the next screen's panel inherits the last one's remembered state, and for a moment its view model.
 - **Give the `SpatialCurvedRow` a `requiredWidth`** of the window plus its side panels. The `Subspace` is only about 1384 dp wide by default and squeezes the last panel.
+- Set `requiredWidth` on the row, not on the panels: on the panels it made the end panel overlap the window.
 - **Keep the window centered.** With one side panel, put a `SpatialSpacer` of the same size on the other side. Without it the window sits off center, and moves further with every switch between the spaces.
-- **Locals that come from the panel:** `LocalView` (or menus and tooltips open in the app window), `LocalFocusManager` (or clearing focus does nothing) and `LocalWindowInfo` (or the panel never counts as focused). Do not take `LocalConfiguration` from the panel: its value is out of date.
+- **Locals that come from the panel:** `LocalView` (or menus and tooltips open in the app window), `LocalFocusManager` (or clearing focus does nothing) and `LocalWindowInfo` (or `isWindowFocused` is false in the panel while its field has focus and takes text). Do not take `LocalConfiguration` from the panel: its value is out of date.
 - Neither `LocalConfiguration` nor `LocalWindowInfo.containerSize` gives a side panel's size. Content that needs it must measure itself.
 - Dialogs opened from a side panel appear in the app window whatever the locals, which is what the design wants.
 - **Never pass a stored lambda straight to `Orbiter(content = …)`.** It keeps the first one it gets. Pass a lambda that reads the registry.
-- A bar can't be wider than the window. A start bar is hidden behind a start panel, so a screen with a start panel needs another place for the rail's actions.
+- Next to a 220 dp wide window, the top bar was also 220 dp wide and its buttons wrapped. A start bar is hidden behind a start panel, so a screen with a start panel needs another place for the rail's actions.
 - Side panels change about 0.3 s before the system finishes resizing the window, and overlap it meanwhile. Fade new panels in once the window has its new size.
 - `requestFullSpace()` can return `Success` at once while the app is still leaving Full Space. Run one request at a time and trust only `isSpatialUiEnabled`.
 - Compose the `Subspace` and the `Orbiter`s only while `isSpatialUiEnabled` is true, next to the content and not around it. The window's remembered state then survives the switch, and Home Space gets its old window size back.
+- CI doesn't run `:kmpuiviews:xr:testDebugUnitTest` today, only `jvmTest` and `testAndroidHostTest`. Task 4 adds it.
+
+**Not tested or not explained**
+
+- Two screenshots taken 3 s after re-entering Full Space were fully white. Not explained; five more cycles didn't show it.
+- Typing in a side panel sometimes got no text, while the system's home window held focus. Not explained.
+- Not tested: the system back gesture, pointer clicks inside side panels, process death and restore, right-to-left layout, a second density, and the system's own Full Space button.
