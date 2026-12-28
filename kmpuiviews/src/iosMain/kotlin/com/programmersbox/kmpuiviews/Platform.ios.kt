@@ -1,8 +1,6 @@
 package com.programmersbox.kmpuiviews
 
 import androidx.compose.foundation.lazy.LazyListState
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.AcUnit
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.ExperimentalMaterial3ExpressiveApi
 import androidx.compose.material3.darkColorScheme
@@ -15,18 +13,23 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.UriHandler
 import androidx.navigation.NavHostController
 import com.mikepenz.aboutlibraries.Libs
 import com.programmersbox.favoritesdatabase.DatabaseBuilder
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpuiviews.utils.IosAppLogo
 import io.github.vinceglb.filekit.PlatformFile
 import io.kamel.core.ExperimentalKamelApi
 import io.kamel.core.config.KamelConfig
+import io.kamel.core.config.Core
 import io.kamel.core.config.takeFrom
-import io.kamel.image.config.Default
 import io.kamel.image.config.animatedImageDecoder
+import io.kamel.image.config.imageBitmapDecoder
+import io.kamel.image.config.imageVectorDecoder
+import io.kamel.image.config.svgDecoder
+import org.jetbrains.compose.resources.painterResource
+import org.koin.compose.koinInject
 import org.koin.core.module.Module
 import org.koin.dsl.module
 import platform.UIKit.UIDevice
@@ -69,7 +72,11 @@ actual val databaseBuilder: Module = module {
 actual fun customKamelConfig(): KamelConfig {
     return remember {
         KamelConfig {
-            takeFrom(KamelConfig.Default)
+            // What KamelConfig.Default has. iOS can't use it: see kamel-image-default in the root build file.
+            takeFrom(KamelConfig.Core)
+            imageBitmapDecoder()
+            imageVectorDecoder()
+            svgDecoder()
             animatedImageDecoder()
         }
     }
@@ -162,7 +169,7 @@ actual fun currentAppVersion(): String = BuildKonfig.VERSION_NAME_KMP
 actual fun selfUpdateSupported(): Boolean = false
 
 @Composable
-actual fun painterLogo(): Painter = rememberVectorPainter(Icons.Default.AcUnit)
+actual fun painterLogo(): Painter = painterResource(koinInject<IosAppLogo>().drawable)
 actual class AboutLibraryBuilder {
     @Composable
     actual fun buildLibs(): State<Libs?> = mutableStateOf(null)

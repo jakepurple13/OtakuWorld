@@ -155,6 +155,19 @@ kotlin {
             }
         }
 
+        if (AppInfo.includeIos(project)) {
+            // The test program's folder is its bundle, so this gives the tests a bundled example script.
+            // The root build disables every task with "iosTest" in its name.
+            val copyBundledExampleForTests by tasks.registering(Copy::class) {
+                from("$rootDir/sharedutils/jsextensionloader/src/androidMain/res/raw/example_manga.js")
+                into(layout.buildDirectory.dir("bin/iosSimulatorArm64/debugTest/js_extensions"))
+                mustRunAfter("linkDebugTestIosSimulatorArm64")
+            }
+            tasks.withType<org.jetbrains.kotlin.gradle.targets.native.tasks.KotlinNativeSimulatorTest>().configureEach {
+                dependsOn(copyBundledExampleForTests)
+            }
+        }
+
         val usesJvmMain by creating {
             dependsOn(commonMain.get())
             androidMain.get().dependsOn(this)
