@@ -23,6 +23,7 @@ import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.launchIn
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
@@ -79,7 +80,8 @@ class SetupRepositoryTest {
 
     @AfterTest
     fun tearDown() {
-        job.cancel()
+        // A write that is still going would find the database closed, and fail the next test
+        runBlocking { job.cancelAndJoin() }
         database.close()
     }
 

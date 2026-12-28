@@ -300,7 +300,7 @@ class DetailsViewModelTest {
     }
 
     private val controlled = ControlledService()
-    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default))
+    private val notifier = DefaultInAppNotifier(CoroutineScope(SupervisorJob() + Dispatchers.Default.limitedParallelism(1)))
 
     private val crashReporter = FakeCrashReporter()
 
