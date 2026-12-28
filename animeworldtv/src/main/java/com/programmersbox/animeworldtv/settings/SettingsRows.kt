@@ -50,7 +50,6 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
-import androidx.tv.material3.Switch
 import androidx.tv.material3.Text
 import com.programmersbox.animeworldtv.player.ProgressRing
 import com.programmersbox.animeworldtv.ui.FocusFallback
@@ -61,6 +60,7 @@ import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
+import com.programmersbox.animeworldtv.ui.TvSwitch
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 
@@ -262,7 +262,7 @@ private fun SettingsLine(row: SettingsRow, onPress: () -> Unit, onChoose: () -> 
                 onClick = { row.onChange(presses.next(row.on, SystemClock.uptimeMillis())) },
                 modifier = modifier.semantics { toggleableState = ToggleableState(row.on) },
             ) {
-                Switch(checked = row.on, onCheckedChange = null, enabled = row.enabled)
+                TvSwitch(checked = row.on, enabled = row.enabled)
             }
         }
 

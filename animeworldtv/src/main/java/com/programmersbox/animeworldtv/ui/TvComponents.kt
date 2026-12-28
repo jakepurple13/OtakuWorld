@@ -35,6 +35,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
@@ -49,6 +50,8 @@ import androidx.compose.ui.unit.dp
 import androidx.tv.material3.Icon
 import androidx.tv.material3.LocalContentColor
 import androidx.tv.material3.MaterialTheme
+import androidx.tv.material3.Switch
+import androidx.tv.material3.SwitchDefaults
 import androidx.tv.material3.Text
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.OtakuImageElement
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItemKey
@@ -409,6 +412,35 @@ fun TvMessage(title: String, text: String?, modifier: Modifier = Modifier, butto
 @Composable
 fun TvPageMessage(title: String, text: String?, button: @Composable () -> Unit) =
     TvMessage(title, text, Modifier.padding(start = TvSizes.ContentStart, top = TvSizes.SafeY), button)
+
+/**
+ * Shows whether something is on. What it is in reacts to the press.
+ *
+ * The colors are the library's own, but made here: it makes its default ones only once, and [MaterialTheme] keeps them when
+ * the theme changes. `Checkbox` and `RadioButton` have the same fault.
+ */
+@Composable
+internal fun TvSwitch(checked: Boolean, enabled: Boolean = true) {
+    val colors = MaterialTheme.colorScheme
+    fun Color.disabled(alpha: Float) = copy(alpha = alpha).compositeOver(colors.surface)
+    Switch(
+        checked = checked,
+        onCheckedChange = null,
+        enabled = enabled,
+        colors = SwitchDefaults.colors(
+            checkedThumbColor = colors.onPrimary,
+            checkedTrackColor = colors.primary,
+            uncheckedThumbColor = colors.border,
+            uncheckedTrackColor = colors.surfaceVariant,
+            uncheckedBorderColor = colors.border,
+            disabledCheckedThumbColor = colors.surface,
+            disabledCheckedTrackColor = colors.onSurface.disabled(.12f),
+            disabledUncheckedThumbColor = colors.onSurface.disabled(.38f),
+            disabledUncheckedTrackColor = colors.surfaceVariant.disabled(.12f),
+            disabledUncheckedBorderColor = colors.onSurface.disabled(.12f),
+        ),
+    )
+}
 
 /** What buttons, chips and rows share: near-white with dark content while focused. */
 @Composable

@@ -149,7 +149,8 @@ class TvAppearance(private val settings: NewSettingsHandling) {
             if (number != lastChange) return
             val shown = CompletableDeferred<Unit>()
             val apply = {
-                if (number == lastChange) show(look, colors)
+                // A sweep can also begin after the limit, when something else may show already
+                if (!shown.isCompleted && number == lastChange) show(look, colors)
                 shown.complete(Unit)
                 Unit
             }
@@ -164,20 +165,24 @@ class TvAppearance(private val settings: NewSettingsHandling) {
         }
     }
 
-    /** Only what is new, so that nothing is overwritten that the phone's sync changes. */
+    /** Only what is new, so that nothing is overwritten that the phone's sync changes. One that fails doesn't stop the others. */
     private suspend fun store(look: TvLook) {
-        if (look.theme != storedLook.theme) {
-            tvThemeColor.set(look.theme)
-            storedLook = storedLook.copy(theme = look.theme)
-        }
-        if (look.custom != storedLook.custom) {
-            tvCustomColor.set(look.custom)
-            storedLook = storedLook.copy(custom = look.custom)
-        }
-        if (look.amoled != storedLook.amoled) {
-            settings.preferences.updateData { it.copy(amoledMode = look.amoled) }
-            storedLook = storedLook.copy(amoled = look.amoled)
-        }
+        val stored = storedLook
+        val results = listOf(
+            runCatching {
+                if (look.theme != stored.theme) tvThemeColor.set(look.theme)
+                storedLook = storedLook.copy(theme = look.theme)
+            },
+            runCatching {
+                if (look.custom != stored.custom) tvCustomColor.set(look.custom)
+                storedLook = storedLook.copy(custom = look.custom)
+            },
+            runCatching {
+                if (look.amoled != stored.amoled) settings.preferences.updateData { it.copy(amoledMode = look.amoled) }
+                storedLook = storedLook.copy(amoled = look.amoled)
+            },
+        )
+        results.firstNotNullOfOrNull { it.exceptionOrNull() }?.let { throw it }
     }
 }
 

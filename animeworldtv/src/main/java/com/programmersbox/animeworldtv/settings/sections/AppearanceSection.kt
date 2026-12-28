@@ -91,7 +91,8 @@ internal object AppearanceSection : SectionContent {
                     title = "AMOLED black",
                     detail = "Pages and the menu are really black",
                     icon = Icons.Default.DarkMode,
-                    on = shared.amoledMode,
+                    // Not what is stored, or a press during a slow write would ask for the same again
+                    on = appearance.look.amoled,
                 ) { changeLook(appearance.look.copy(amoled = it)) },
                 SwitchRow(
                     key = "coverColors",

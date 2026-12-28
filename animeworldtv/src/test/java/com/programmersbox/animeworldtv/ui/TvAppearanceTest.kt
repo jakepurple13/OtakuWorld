@@ -267,6 +267,74 @@ class TvAppearanceTest {
         assertEquals(green, storedLook())
     }
 
+    @Test
+    fun a_sweep_that_starts_after_the_limit_changes_nothing() {
+        var applyGreen: (() -> Unit)? = null
+        val change = change(start.copy(theme = TvThemeColor.Green)) { _, apply -> applyGreen = apply }
+        compose.runUntil { applyGreen != null }
+        compose.waitUntil(5_000) {
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            change.isCompleted
+        }
+        val stored = start.copy(theme = TvThemeColor.Blue)
+        runBlocking { tvThemeColor.set(TvThemeColor.Blue) }
+        compose.runUntil { appearance.look == stored && appearance.colors.primary == colorsOf(stored).primary }
+        compose.runOnUiThread { applyGreen!!() }
+        settle()
+        assertShown(stored)
+    }
+
+    @Test
+    fun one_store_that_fails_does_not_keep_the_others_from_storing() {
+        disk.isFull = true
+        assertTrue(change(TvLook(TvThemeColor.Custom, TvCustomColor.Sky, amoled = true)).result().exceptionOrNull() is IOException)
+        val rest = start.copy(amoled = true)
+        assertEquals(rest, storedLook())
+        compose.runUntil { appearance.look == rest && appearance.colors.primary == TvColors.primary }
+        assertShown(rest)
+    }
+
+    @Test
+    fun a_failed_write_while_a_newer_look_waits() {
+        val firstWrite = CompletableDeferred<Unit>()
+        disk.gate = firstWrite
+        val first = change(start.copy(theme = TvThemeColor.Green))
+        compose.runUntil { appearance.colors !== TvColors }
+        val blue = start.copy(theme = TvThemeColor.Blue)
+        val second = change(blue)
+        compose.runUntil { appearance.colors.primary == colorsOf(blue).primary }
+
+        disk.gate = CompletableDeferred()
+        disk.isFull = true
+        firstWrite.complete(Unit)
+        assertTrue(first.result().isFailure)
+        settle()
+        assertShown(blue)
+        disk.isFull = false
+        disk.gate.complete(Unit)
+        assertTrue(second.result().isSuccess)
+        settle()
+        assertShown(blue)
+        assertEquals(blue, storedLook())
+    }
+
+    @Test
+    fun a_value_that_is_restored_during_a_write_shows_after_it() {
+        disk.gate = CompletableDeferred()
+        val green = start.copy(theme = TvThemeColor.Green)
+        val change = change(green)
+        compose.runUntil { appearance.colors !== TvColors }
+        stored.value = stored.value.copy(amoledMode = true)
+        settle()
+        assertShown(green)
+        disk.gate.complete(Unit)
+        assertTrue(change.result().isSuccess)
+        val both = green.copy(amoled = true)
+        compose.runUntil { appearance.colors.background == Color.Black }
+        assertShown(both)
+        assertEquals(both, storedLook())
+    }
+
     private lateinit var changeLook: (TvLook) -> Unit
 
     private fun show(content: @Composable () -> Unit) {

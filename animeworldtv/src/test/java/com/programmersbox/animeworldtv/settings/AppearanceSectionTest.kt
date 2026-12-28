@@ -7,6 +7,7 @@ import androidx.activity.ComponentActivity
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.toPixelMap
 import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
@@ -47,6 +49,7 @@ import com.programmersbox.animeworldtv.titles.noListFit
 import com.programmersbox.animeworldtv.ui.ColorVisionBox
 import com.programmersbox.animeworldtv.ui.LocalCardSize
 import com.programmersbox.animeworldtv.ui.LocalColorVision
+import com.programmersbox.animeworldtv.ui.LookSweepHost
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvColorVision
@@ -101,6 +104,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import org.robolectric.shadows.ShadowSystemClock
 
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -115,10 +119,14 @@ class AppearanceSectionTest {
     val compose = createAndroidComposeRule<ComponentActivity>()
 
     private val stored = MutableStateFlow(SettingsSerializer().defaultValue)
+    private var writeGate = CompletableDeferred(Unit)
     private val sharedStore = Shaky(
         object : DataStore<Settings> {
             override val data = stored
-            override suspend fun updateData(transform: suspend (Settings) -> Settings) = transform(stored.value).also { stored.value = it }
+            override suspend fun updateData(transform: suspend (Settings) -> Settings): Settings {
+                writeGate.await()
+                return transform(stored.value).also { stored.value = it }
+            }
         },
         isBroken = false,
     )
@@ -135,7 +143,8 @@ class AppearanceSectionTest {
         otakuDataStore = TestPreferences()
     }
 
-    private fun show() {
+    /** @param sweeps with the real sweep, instead of [sweep] */
+    private fun show(sweeps: Boolean = false) {
         val koin = koinApplication {
             modules(module {
                 single { settings }
@@ -154,9 +163,10 @@ class AppearanceSectionTest {
                         colors = nowColors
                         size = nowSize
                     }
-                    CompositionLocalProvider(LocalColorSweep provides sweep) {
-                        if (isShown) SettingsScreen(mapOf(SettingsSection.Appearance to AppearanceSection))
-                    }
+                    val page = @Composable { if (isShown) SettingsScreen(mapOf(SettingsSection.Appearance to AppearanceSection)) }
+                    if (sweeps) LookSweepHost({ true }) {
+                        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) { page() }
+                    } else CompositionLocalProvider(LocalColorSweep provides sweep, content = page)
                 }
             }
         }
@@ -305,6 +315,56 @@ class AppearanceSectionTest {
         compose.pressBack()
         waitForFocus("Theme")
         assertEquals(0, sweeps)
+    }
+
+    @Test
+    fun two_presses_on_amoled_during_a_slow_write() {
+        show()
+        goTo("AMOLED black")
+        writeGate = CompletableDeferred()
+        compose.press(Key.DirectionCenter)
+        row("AMOLED black").assertIsOn()
+        // The row only counts quick presses itself
+        ShadowSystemClock.advanceBy(Duration.ofSeconds(2))
+        compose.press(Key.DirectionCenter)
+        row("AMOLED black").assertIsOff()
+        writeGate.complete(Unit)
+        compose.waitForIdle()
+        row("AMOLED black").assertIsOff().assertIsFocused()
+        compose.runUntil { !stored.value.amoledMode }
+        assertShown(tvColors(TvThemeColor.Crimson, Color.Black, amoled = false))
+    }
+
+    @Test
+    fun keys_reach_the_page_during_a_sweep() {
+        show(sweeps = true)
+        fun corner() = compose.onNode(isRoot()).captureToImage().toPixelMap()[2, 2]
+        goTo("AMOLED black")
+        val before = corner()
+        assertNotEquals(Color.Black, before)
+        compose.mainClock.autoAdvance = false
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) {
+            compose.passTime(16)
+            corner()
+            appearance.colors.background == Color.Black
+        }
+        fun assertSweeping() {
+            compose.passTime(16)
+            assertEquals(before, corner())
+        }
+        assertSweeping()
+        compose.press(Key.DirectionDown)
+        row("Color details from cover").assertIsFocused()
+        assertSweeping()
+        compose.pressBack()
+        assertSweeping()
+        compose.onNode(isFocused()).assert(hasText("Appearance"))
+
+        compose.mainClock.autoAdvance = true
+        compose.waitForIdle()
+        assertEquals(Color.Black, corner())
+        compose.onNode(isFocused()).assert(hasText("Appearance"))
     }
 
     private fun startWith(preferences: DataStore<Preferences>) {
