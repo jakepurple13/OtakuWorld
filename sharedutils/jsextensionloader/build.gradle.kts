@@ -53,6 +53,13 @@ kotlin {
             }
         }
 
+        iosTest {
+            dependencies {
+                implementation(kotlin("test"))
+                implementation(commonLibs.coroutinesTest)
+            }
+        }
+
         jvmTest {
             dependencies {
                 implementation(kotlin("test"))

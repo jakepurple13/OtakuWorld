@@ -45,6 +45,12 @@ kotlin {
             // Room on native needs a driver, and FTS5 needs the bundled one.
             // api: DatabaseBuilder.build is inline, so callers reference the driver too.
             api(commonLibs.androidx.room.sqlite)
+            implementation(projects.datastore)
+        }
+
+        iosTest.dependencies {
+            implementation(commonLibs.kotlin.test)
+            implementation(commonLibs.coroutinesTest)
         }
     }
 }
