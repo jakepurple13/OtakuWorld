@@ -132,6 +132,10 @@ include(":showcase:processor")
 include(":navgraph")
 include(":telemetry")
 include(":telemetry:android")
+// The iOS apps have no other target, so they are left out with the rest of iOS. See AppInfo.includeIos.
+if (providers.gradleProperty("otaku.includeIos").orNull?.toBoolean() == true) {
+    include(":mangaworld:ios")
+}
 includeIfLocal {
     include(":showcase")
 }

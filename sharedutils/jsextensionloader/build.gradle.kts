@@ -58,6 +58,7 @@ kotlin {
                 dependencies {
                     implementation(kotlin("test"))
                     implementation(commonLibs.coroutinesTest)
+                    implementation(commonLibs.ktorMock)
                 }
             }
 

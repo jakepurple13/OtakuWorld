@@ -1,0 +1,319 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {
+	};
+	objectVersion = 77;
+	objects = {
+
+/* Begin PBXContainerItemProxy section */
+		07A000000000000000000301 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 07A000000000000000000001 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 07A000000000000000000100;
+			remoteInfo = MangaWorld;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXFileReference section */
+		07A000000000000000000101 /* MangaWorld.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = MangaWorld.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		07A000000000000000000201 /* OtakuWorldUITests.xctest */ = {isa = PBXFileReference; explicitFileType = wrapper.cfbundle; includeInIndex = 0; path = OtakuWorldUITests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
+/* End PBXFileReference section */
+
+/* Begin PBXFileSystemSynchronizedBuildFileExceptionSet section */
+		07A000000000000000000102 /* Exceptions for "MangaWorld" folder in "MangaWorld" target */ = {
+			isa = PBXFileSystemSynchronizedBuildFileExceptionSet;
+			membershipExceptions = (
+				Info.plist,
+			);
+			target = 07A000000000000000000100 /* MangaWorld */;
+		};
+/* End PBXFileSystemSynchronizedBuildFileExceptionSet section */
+
+/* Begin PBXFileSystemSynchronizedRootGroup section */
+		07A000000000000000000010 /* Config */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Config; sourceTree = "<group>"; };
+		07A000000000000000000011 /* Scripts */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Scripts; sourceTree = "<group>"; };
+		07A000000000000000000012 /* Shared */ = {isa = PBXFileSystemSynchronizedRootGroup; path = Shared; sourceTree = "<group>"; };
+		07A000000000000000000103 /* MangaWorld */ = {
+			isa = PBXFileSystemSynchronizedRootGroup;
+			exceptions = (
+				07A000000000000000000102 /* Exceptions for "MangaWorld" folder in "MangaWorld" target */,
+			);
+			path = MangaWorld;
+			sourceTree = "<group>";
+		};
+		07A000000000000000000203 /* OtakuWorldUITests */ = {isa = PBXFileSystemSynchronizedRootGroup; path = OtakuWorldUITests; sourceTree = "<group>"; };
+/* End PBXFileSystemSynchronizedRootGroup section */
+
+/* Begin PBXGroup section */
+		07A000000000000000000002 = {
+			isa = PBXGroup;
+			children = (
+				07A000000000000000000010 /* Config */,
+				07A000000000000000000011 /* Scripts */,
+				07A000000000000000000012 /* Shared */,
+				07A000000000000000000103 /* MangaWorld */,
+				07A000000000000000000203 /* OtakuWorldUITests */,
+				07A000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		07A000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				07A000000000000000000101 /* MangaWorld.app */,
+				07A000000000000000000201 /* OtakuWorldUITests.xctest */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+/* End PBXGroup section */
+
+/* Begin PBXNativeTarget section */
+		07A000000000000000000100 /* MangaWorld */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07A000000000000000000108 /* Build configuration list for PBXNativeTarget "MangaWorld" */;
+			buildPhases = (
+				07A000000000000000000104 /* Build Kotlin */,
+				07A000000000000000000105 /* Sources */,
+				07A000000000000000000106 /* Frameworks */,
+				07A000000000000000000107 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			fileSystemSynchronizedGroups = (
+				07A000000000000000000012 /* Shared */,
+				07A000000000000000000103 /* MangaWorld */,
+			);
+			name = MangaWorld;
+			productName = MangaWorld;
+			productReference = 07A000000000000000000101 /* MangaWorld.app */;
+			productType = "com.apple.product-type.application";
+		};
+		07A000000000000000000200 /* OtakuWorldUITests */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 07A000000000000000000208 /* Build configuration list for PBXNativeTarget "OtakuWorldUITests" */;
+			buildPhases = (
+				07A000000000000000000205 /* Sources */,
+				07A000000000000000000206 /* Frameworks */,
+				07A000000000000000000207 /* Resources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				07A000000000000000000302 /* PBXTargetDependency */,
+			);
+			fileSystemSynchronizedGroups = (
+				07A000000000000000000203 /* OtakuWorldUITests */,
+			);
+			name = OtakuWorldUITests;
+			productName = OtakuWorldUITests;
+			productReference = 07A000000000000000000201 /* OtakuWorldUITests.xctest */;
+			productType = "com.apple.product-type.bundle.ui-testing";
+		};
+/* End PBXNativeTarget section */
+
+/* Begin PBXProject section */
+		07A000000000000000000001 /* Project object */ = {
+			isa = PBXProject;
+			attributes = {
+				BuildIndependentTargetsInParallel = 1;
+				LastSwiftUpdateCheck = 2660;
+				LastUpgradeCheck = 2660;
+				TargetAttributes = {
+					07A000000000000000000200 = {
+						TestTargetID = 07A000000000000000000100;
+					};
+				};
+			};
+			buildConfigurationList = 07A000000000000000000004 /* Build configuration list for PBXProject "OtakuWorld" */;
+			developmentRegion = en;
+			hasScannedForEncodings = 0;
+			knownRegions = (
+				en,
+				Base,
+			);
+			mainGroup = 07A000000000000000000002;
+			minimizedProjectReferenceProxies = 1;
+			preferredProjectObjectVersion = 77;
+			productRefGroup = 07A000000000000000000003 /* Products */;
+			projectDirPath = "";
+			projectRoot = "";
+			targets = (
+				07A000000000000000000100 /* MangaWorld */,
+				07A000000000000000000200 /* OtakuWorldUITests */,
+			);
+		};
+/* End PBXProject section */
+
+/* Begin PBXFrameworksBuildPhase section */
+		07A000000000000000000106 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000206 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXFrameworksBuildPhase section */
+
+/* Begin PBXResourcesBuildPhase section */
+		07A000000000000000000107 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000207 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXResourcesBuildPhase section */
+
+/* Begin PBXShellScriptBuildPhase section */
+		07A000000000000000000104 /* Build Kotlin */ = {
+			isa = PBXShellScriptBuildPhase;
+			alwaysOutOfDate = 1;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			inputFileListPaths = (
+			);
+			inputPaths = (
+			);
+			name = "Build Kotlin";
+			outputFileListPaths = (
+			);
+			outputPaths = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+			shellPath = /bin/sh;
+			shellScript = "\"$SRCROOT/Scripts/build-kotlin.sh\"\n";
+		};
+/* End PBXShellScriptBuildPhase section */
+
+/* Begin PBXSourcesBuildPhase section */
+		07A000000000000000000105 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		07A000000000000000000205 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		07A000000000000000000302 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 07A000000000000000000100 /* MangaWorld */;
+			targetProxy = 07A000000000000000000301 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
+
+/* Begin XCBuildConfiguration section */
+		07A000000000000000000005 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 07A000000000000000000010 /* Config */;
+			baseConfigurationReferenceRelativePath = Debug.xcconfig;
+			buildSettings = {
+			};
+			name = Debug;
+		};
+		07A000000000000000000006 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReferenceAnchor = 07A000000000000000000010 /* Config */;
+			baseConfigurationReferenceRelativePath = Release.xcconfig;
+			buildSettings = {
+			};
+			name = Release;
+		};
+		07A000000000000000000109 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTAKU_APP = mangaworld;
+			};
+			name = Debug;
+		};
+		07A00000000000000000010A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				OTAKU_APP = mangaworld;
+			};
+			name = Release;
+		};
+		07A000000000000000000209 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				FRAMEWORK_SEARCH_PATHS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.otakuworld.uitests;
+				TEST_TARGET_NAME = MangaWorld;
+			};
+			name = Debug;
+		};
+		07A00000000000000000020A /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				FRAMEWORK_SEARCH_PATHS = "";
+				GENERATE_INFOPLIST_FILE = YES;
+				INFOPLIST_FILE = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.programmersbox.otakuworld.uitests;
+				TEST_TARGET_NAME = MangaWorld;
+			};
+			name = Release;
+		};
+/* End XCBuildConfiguration section */
+
+/* Begin XCConfigurationList section */
+		07A000000000000000000004 /* Build configuration list for PBXProject "OtakuWorld" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07A000000000000000000005 /* Debug */,
+				07A000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		07A000000000000000000108 /* Build configuration list for PBXNativeTarget "MangaWorld" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07A000000000000000000109 /* Debug */,
+				07A00000000000000000010A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		07A000000000000000000208 /* Build configuration list for PBXNativeTarget "OtakuWorldUITests" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				07A000000000000000000209 /* Debug */,
+				07A00000000000000000020A /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+/* End XCConfigurationList section */
+	};
+	rootObject = 07A000000000000000000001 /* Project object */;
+}

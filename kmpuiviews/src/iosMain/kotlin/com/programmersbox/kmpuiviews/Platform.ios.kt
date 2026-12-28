@@ -183,7 +183,7 @@ actual class AboutLibraryBuilder {
 }
 
 @Composable
-actual fun Modifier.zoomOverlay(): Modifier = Modifier
+actual fun Modifier.zoomOverlay(): Modifier = this
 
 @Composable
 actual fun HideScreen(shouldHide: Boolean) {

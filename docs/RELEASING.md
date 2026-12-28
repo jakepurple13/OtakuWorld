@@ -22,7 +22,8 @@ uploads to the GitHub release. They need no manual step.
 
 1. Decide which merged PRs are in the release. Anything merged after the tag commit goes into the
    next release.
-2. Set `otakuVersionName` in `buildSrc/src/main/kotlin/AppInfo.kt` to `X.Y.Z`.
+2. Set `otakuVersionName` in `buildSrc/src/main/kotlin/AppInfo.kt` to `X.Y.Z`. Set `OTAKU_VERSION` in
+   `iosApp/Config/Base.xcconfig` to the same.
 3. In `CHANGELOG.md`, rename `[Unreleased]` to `[X.Y.Z] - YYYY-MM-DD`. Set the compare link to
    `vPREVIOUS...vX.Y.Z`. Check that every PR in the release is listed, and that no excluded PR is.
 4. Open a PR with these changes (for example `chore(release): X.Y.Z`) and merge it into `develop`.
