@@ -9,7 +9,7 @@ affect.
 |--------------------------------------|----------------------------------------------|------------------------------------------------------|-------------------------|
 | PR to `develop` or `master`          | `build_check.yaml`                           | Only affected app targets (noFirebase, Linux desktop) | Only affected test tasks |
 | Manual run of `build_check.yaml`     | `build_check.yaml`                           | Apps whose checkbox is ticked                        | None                    |
-| Push or merge to `develop`           | `push_check.yaml`                            | Everything, all flavors                              | All                     |
+| Push or merge to `develop`           | `push_check.yaml`                            | Everything but AnimeWorld TV, all flavors            | All                     |
 | Nightly, `vX.Y.Z` tag                | `nightly_release.yaml`, `main_release.yml`   | Everything                                           | All                     |
 
 PRs that only touch `**.md`, `docs/**` or `misc/**` don't start `build_check.yaml` at all.
@@ -25,9 +25,11 @@ and runs every *P* test task whose classpath contains *M*. Code shared by both p
 | `mangaworld/src/main/…`                            | MangaWorld Android                                       |
 | `mangaworld/desktop/src/jvmMain/…`                 | MangaWorld Desktop                                       |
 | `mangaworld/shared/src/commonMain/…`               | MangaWorld Android and Desktop                           |
-| `kmpuiviews/src/androidMain/…`                     | All three Android apps                                   |
+| `animeworldtv/src/main/…`                          | AnimeWorld TV                                            |
+| `animeworld/shared/src/androidMain/…`              | AnimeWorld Android and AnimeWorld TV                     |
+| `kmpuiviews/src/androidMain/…`                     | All four Android apps                                    |
 | `kmpuiviews/src/httpMain/…`                        | All three Desktop apps (`httpMain` only feeds `jvmMain`) |
-| `kmpuiviews/src/commonMain/…`                      | All six apps                                             |
+| `kmpuiviews/src/commonMain/…`                      | All seven apps                                           |
 | `mihonsupport/src/jvmTest/…`                       | No apps; `:mihonsupport:jvmTest` only                    |
 | `buildSrc/**`, `gradle/**`, any `*.gradle.kts`     | Everything, all tests                                    |
 
@@ -59,6 +61,7 @@ Example output for a change in `mangaworld/shared`:
 mangaworld/shared/src/commonMain/kotlin/Reader.kt: :mangaworld:shared (android, desktop) -> mangaworld, mangaworld_desktop
 animeworld=false
 animeworld_desktop=false
+animeworldtv=false
 mangaworld=true
 mangaworld_desktop=true
 novelworld=false
@@ -86,7 +89,7 @@ Pass either `--base` or `--files`.
 
 | Key                                                        | Values                                              | Used by                      |
 |------------------------------------------------------------|-----------------------------------------------------|------------------------------|
-| `mangaworld`, `animeworld`, `novelworld`                   | `true` / `false`                                    | Android build jobs           |
+| `mangaworld`, `animeworld`, `animeworldtv`, `novelworld`   | `true` / `false`                                    | Android build jobs           |
 | `mangaworld_desktop`, `animeworld_desktop`, `novelworld_desktop` | `true` / `false`                              | Desktop build jobs           |
 | `test_tasks`                                               | Space-separated Gradle tasks, e.g. `:kmpuiviews:jvmTest` | `unit_tests` (`TASKS` input) |
 | `run_tests`                                                | `true` / `false`                                    | Whether `unit_tests` runs    |
@@ -108,6 +111,14 @@ python3 scripts/ci/affected_targets.py --base 474ea379d --head HEAD
 python3 scripts/ci/test_affected_targets.py
 ```
 
+## AnimeWorld TV
+
+`animeworldtv_build.yaml` builds the `full` flavor only if the secret `ANIME_SERVICES_TWO` has a client for
+`com.programmersbox.animeworldtv`. Without one it builds `noFirebase` only, and says so in its summary.
+
+A nightly or a release waits for this job but doesn't need it: if it fails, the other apps are released without the TV
+app. The TV app's unit tests are Android ones (`:animeworldtv:testNoFirebaseDebugUnitTest`), which CI doesn't run.
+
 ## Rules
 
 The script checks each changed file against these in order. The first match wins.
@@ -120,7 +131,7 @@ The script checks each changed file against these in order. The first match wins
 | `.github/workflows/<app>_build.yaml`                                                   | That app only                         |
 | `.github/workflows/unit_tests.yaml`                                                    | All unit tests                        |
 | A file inside a module                                                                 | Classified by source set (below)      |
-| Anything else (root files, `app/`, `animeworldtv/`)                                    | Ignored: CI doesn't build them        |
+| Anything else (root files, `app/`)                                                     | Ignored: CI doesn't build them        |
 
 Inside a module, the source set decides:
 
