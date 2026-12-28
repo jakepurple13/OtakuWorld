@@ -46,6 +46,10 @@ import kotlin.time.TimeSource
 
 private val MOVE_EVERY = 500.milliseconds
 
+/** How long the TV may take to jump, and how far from it the TV can say it is by then. */
+private val JUMP_TIME = 2.seconds
+private const val NEAR_MS = 1_500L
+
 internal const val DISCONNECTED_FROM_TV = "Disconnected from TV"
 internal const val NOT_CONNECTED = "The TV isn't connected"
 internal const val NOT_PLAYED = "Couldn't play on TV"
@@ -136,6 +140,9 @@ class TvLinkPlayer(
 
     private var positionMs = 0L
     private var positionSince = TimeSource.Monotonic.markNow()
+
+    /** Runs while the TV hasn't answered a jump. What it says until then can be from before. */
+    private var jump: Job? = null
 
     init {
         scope.launch { link.status.collect(::follow) }
@@ -314,14 +321,19 @@ class TvLinkPlayer(
         // The TV keeps the names of an incognito title to itself, also from the phone that sent it. What it goes on to is of
         // the same show, but which episode it is stays unknown.
         val own = session.sent?.request
-        startPosition(tv.positionMs)
+        val episodeName = tv.episodeName ?: own?.episodeName?.takeUnless { tv.isNext }
+        val expectedMs = positionNow(tv.durationMs)
+        val isBeforeJump = jump?.isActive == true && episodeName == state.value.episodeName &&
+            tv.durationMs == state.value.durationMs && tv.positionMs !in positionMs - NEAR_MS..expectedMs + NEAR_MS
+        if (!isBeforeJump) jump?.cancel()
+        startPosition(if (isBeforeJump) expectedMs else tv.positionMs)
         _state.value = CastUiState(
             connection = CastConnection.Connected,
             deviceName = state.value.deviceName,
             showTitle = tv.showTitle ?: own?.showTitle?.ifBlank { null },
-            episodeName = tv.episodeName ?: own?.episodeName?.takeUnless { tv.isNext },
+            episodeName = episodeName,
             posterUrl = tv.posterUrl ?: own?.posterUrl,
-            positionMs = tv.positionMs,
+            positionMs = positionMs,
             durationMs = tv.durationMs,
             playing = tv.playing,
             tracks = tv.tracks,
@@ -508,6 +520,13 @@ class TvLinkPlayer(
         // The next jump starts from there, also before the TV has answered
         startPosition(target)
         _state.update { it.copy(positionMs = target) }
+        jump?.cancel()
+        jump = scope.launch {
+            delay(JUMP_TIME)
+            jump = null
+            // It didn't
+            if (isConnected) session?.let(::showWhatIsTold)
+        }
     }
 
     override fun selectTrack(id: Long?) = control(LinkAction.SelectTrack, trackId = id)

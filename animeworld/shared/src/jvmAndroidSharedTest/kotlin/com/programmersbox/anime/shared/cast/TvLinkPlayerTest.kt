@@ -191,6 +191,41 @@ internal class TvLinkPlayerTest : TvLinkPlayerHarness() {
         player.untilEnded()
     }
 
+    /** What it says every second can have been on its way already. */
+    @Test
+    fun a_jump_is_kept_until_the_tv_answers() = test {
+        val phone = connect()
+        val paused = playing.copy(playing = false)
+        phone.send(PlayerState(paused))
+        player.until { it.durationMs > 0 }
+        player.onMain { seekTo(600_000) }
+        phone.send(PlayerState(paused.copy(positionMs = 32_000, volume = 0.6f)))
+        assertEquals(600_000, player.until { it.volume == 0.6f }.positionMs)
+        // The next jump starts from there too
+        player.onMain { seekBy(10_000) }
+        assertEquals(Control(LinkAction.SeekTo, positionMs = 600_000), receive())
+        assertEquals(Control(LinkAction.SeekTo, positionMs = 610_000), receive())
+        phone.send(PlayerState(paused.copy(positionMs = 610_200)))
+        player.until { it.positionMs == 610_200L }
+        // Somebody uses the TV's own remote
+        phone.send(PlayerState(paused.copy(positionMs = 5_000)))
+        player.until { it.positionMs == 5_000L }
+        // Another episode has a position of its own
+        player.onMain { seekTo(600_000) }
+        phone.send(PlayerState(paused.copy(positionMs = 0, episodeName = "Episode 2")))
+        assertEquals(0, player.until { it.episodeName == "Episode 2" }.positionMs)
+    }
+
+    @Test
+    fun a_jump_that_the_tv_does_not_do() = test {
+        val phone = connect()
+        phone.send(PlayerState(playing.copy(playing = false)))
+        player.until { it.durationMs > 0 }
+        player.onMain { seekTo(600_000) }
+        player.until { it.positionMs == 600_000L }
+        player.until { it.positionMs == 31_000L }
+    }
+
     // endregion
 
     // region Following
