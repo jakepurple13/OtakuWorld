@@ -3,6 +3,8 @@ package com.programmersbox.animeworldtv.player
 import android.content.Context
 import android.os.Looper
 import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.emptyPreferences
 import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.PlaybackException
@@ -17,9 +19,12 @@ import androidx.media3.common.VideoSize
 import androidx.media3.exoplayer.ExoPlayer
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.favoritesdatabase.ChapterWatched
+import com.programmersbox.favoritesdatabase.ContinueWatching
+import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.SystemAlerter
@@ -27,6 +32,7 @@ import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
 import java.lang.reflect.InvocationTargetException
 import java.lang.reflect.Proxy
@@ -202,6 +208,13 @@ class TestPlayer(
         } as ExoPlayer
 }
 
+/** Settings that last as long as the test. */
+class TestPreferences : DataStore<Preferences> {
+    override val data = MutableStateFlow(emptyPreferences())
+    override suspend fun updateData(transform: suspend (Preferences) -> Preferences) =
+        transform(data.value).also { data.value = it }
+}
+
 /** Knows only what is [watched]. [onWatched] is called on another thread for each episode marked as watched. */
 fun testFavorites(
     context: Context,
@@ -224,6 +237,14 @@ fun testFavorites(
         authManager = proxy(AuthManager::class.java) { error(it) },
         sourceRepository = SourceRepository(),
     )
+}
+
+/** [onSave] is called on another thread for each row that is written. */
+fun testContinueWatchingLog(context: Context, onSave: (ContinueWatching) -> Unit = {}): ContinueWatchingLog {
+    val historyDao = Proxy.newProxyInstance(HistoryDao::class.java.classLoader, arrayOf(HistoryDao::class.java)) { _, method, args ->
+        if (method.name == "saveContinueWatching") onSave(args[0] as ContinueWatching) else error(method.name)
+    } as HistoryDao
+    return ContinueWatchingLog(historyDao, testFavorites(context))
 }
 
 /** Saves nothing. [onWatched] is called on another thread for each episode marked as watched. */

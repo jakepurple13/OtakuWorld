@@ -19,6 +19,7 @@ import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -41,6 +42,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import java.time.Duration
+import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.Semaphore
 import java.util.concurrent.TimeUnit
 
@@ -60,6 +62,7 @@ class TvPlayerViewModelTest {
     private val subtitles = InMemorySubtitleSettingsRepository()
     private val preferences = MutableSharedFlow<Preferences>(replay = 1)
     private val watched = Semaphore(0)
+    private val rows = LinkedBlockingQueue<ContinueWatching>()
     private val stores = mutableListOf<ViewModelStore>()
 
     private val episodes = (1..2).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", Hoshi) }
@@ -95,6 +98,7 @@ class TvPlayerViewModelTest {
                 subtitleSettings = subtitles,
                 downloadReadMarker = idleReadMarker(context) { watched.release() },
                 favoritesRepository = testFavorites(context),
+                continueWatching = testContinueWatchingLog(context, onSave = rows::add),
                 buildPlayer = { player.asExoPlayer() },
             )
             store.put("player", viewModel)
@@ -244,6 +248,109 @@ class TvPlayerViewModelTest {
         player.positionMs = 570_000
         shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
         return watched.tryAcquire(500, TimeUnit.MILLISECONDS)
+    }
+
+    @Test
+    fun closing_the_player_saves_where_to_continue() {
+        val opened = Opened()
+        opened.player.positionMs = 1_000
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        opened.player.positionMs = 14_000
+        opened.store.clear()
+
+        val row = rows.poll(5, TimeUnit.SECONDS)!!
+        assertEquals(listOf(show.url, episodes[0].url), listOf(row.itemUrl, row.episodeUrl))
+        assertEquals(14_000L to 600_000L, row.positionMs to row.durationMs)
+    }
+
+    @Test
+    fun an_episode_that_is_left_at_its_end_starts_over() {
+        val ways = mapOf<String, (Opened) -> Unit>(
+            "Back" to { it.viewModel.close() },
+            "Home" to { it.viewModel.pause() },
+            "another episode" to { it.viewModel.prepareToSwitch() },
+            "a load that was cancelled" to { it.viewModel.prepareToSwitch(); it.store.clear() },
+        )
+        ways.forEach { (way, leave) ->
+            val opened = Opened()
+            opened.player.positionMs = 569_999
+            leave(opened)
+            assertEquals(way, 569_999L, saved())
+
+            opened.store.clear()
+            val atItsEnd = Opened()
+            atItsEnd.player.positionMs = 570_000
+            leave(atItsEnd)
+            assertEquals(way, 0L, saved())
+            atItsEnd.store.clear()
+        }
+    }
+
+    @Test
+    fun an_episode_that_ended_before_a_cancelled_load_starts_over() {
+        val opened = Opened()
+        opened.player.positionMs = 600_000
+        opened.player.changeTo(Player.STATE_ENDED)
+
+        opened.viewModel.prepareToSwitch()
+        assertEquals(Player.STATE_IDLE, opened.player.playbackState)
+        opened.store.clear()
+
+        assertEquals(0L, saved())
+    }
+
+    // The jump of a held key, which the player doesn't know yet
+    @Test
+    fun a_jump_to_the_end_that_waits_starts_the_episode_over() {
+        val opened = Opened()
+        opened.player.positionMs = 500_000
+        opened.viewModel.pendingJump.targetMs = 599_000
+
+        opened.viewModel.prepareToSwitch()
+        opened.store.clear()
+
+        assertEquals(0L, saved())
+    }
+
+    @Test
+    fun an_episode_that_starts_over_still_reports_where_it_was() {
+        // The other one is newer
+        val opened = Opened(episodes[1])
+        shadowOf(Looper.getMainLooper()).idleFor(Duration.ofMillis(600))
+        opened.player.positionMs = 570_000
+
+        opened.store.clear()
+
+        assertEquals(0L, saved(episodes[1]))
+        // From the beginning of the episode it would be this one
+        assertEquals(episodes[0].url, rows.poll(5, TimeUnit.SECONDS)?.episodeUrl)
+    }
+
+    @Test
+    fun another_server_goes_on_near_the_end_too() {
+        val opened = Opened()
+        opened.player.positionMs = 575_000
+
+        opened.viewModel.prepareToSwitch(changesServer = true)
+        assertEquals(575_000L, saved())
+        // Home while it loads
+        opened.viewModel.pause()
+        assertEquals(575_000L, saved())
+        // The new page is there
+        opened.store.clear()
+        assertEquals(575_000L, saved())
+    }
+
+    @Test
+    fun another_server_after_the_end_starts_over() {
+        val opened = Opened()
+        opened.player.positionMs = 600_000
+        opened.player.changeTo(Player.STATE_ENDED)
+
+        opened.viewModel.prepareToSwitch(changesServer = true)
+        opened.store.clear()
+
+        assertEquals(0L, saved())
     }
 
     @Test

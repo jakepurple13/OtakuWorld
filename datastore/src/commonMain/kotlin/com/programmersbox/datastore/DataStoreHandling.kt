@@ -191,6 +191,12 @@ class DataStoreHandling {
         defaultValue = -1L
     )
 
+    /** AnimeWorld TV: whether the next episode plays by itself after this one. */
+    val autoplayNextEpisode = DataStoreHandler(
+        key = booleanPreferencesKey("autoplayNextEpisode"),
+        defaultValue = true
+    )
+
     companion object {
         private const val AI_MODEL = "aiModel"
         private const val AI_OWN_MODEL_FILE = "aiOwnModelFile"

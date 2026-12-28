@@ -30,6 +30,8 @@ import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.Subtitles
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.runtime.Composable
@@ -79,15 +81,21 @@ private val BarColor = Color(0xD90B0A0F)
 // Focus keys
 private const val TIMELINE = "timeline"
 private const val EPISODES = "episodes"
+private const val PREVIOUS = "previous"
 private const val BACK = "back"
 internal const val PLAY = "play"
 private const val FORWARD = "forward"
 private const val SKIP = "skip"
+private const val NEXT = "next"
 private const val SUBTITLES = "subtitles"
 private const val PICTURE = "picture"
-internal val BarKeys = listOf(TIMELINE, EPISODES, BACK, PLAY, FORWARD, SKIP, SUBTITLES, PICTURE)
+internal val BarKeys = listOf(TIMELINE, EPISODES, PREVIOUS, BACK, PLAY, FORWARD, SKIP, NEXT, SUBTITLES, PICTURE)
 
-/** The Classic bars: what plays at the top, and the timeline with the buttons at the bottom. */
+/**
+ * The Classic bars: what plays at the top, and the timeline with the buttons at the bottom.
+ *
+ * @param onPrevious null when there is no such episode, and then it has no button. [onNext] too.
+ */
 @Composable
 internal fun BoxScope.PlayerBars(
     visible: Boolean,
@@ -96,6 +104,8 @@ internal fun BoxScope.PlayerBars(
     state: PlayerUiState,
     memory: TvFocusMemory,
     onOpenPanel: (PlayerPanel) -> Unit,
+    onPrevious: (() -> Unit)?,
+    onNext: (() -> Unit)?,
 ) {
     AnimatedVisibility(
         visible = visible,
@@ -153,6 +163,11 @@ internal fun BoxScope.PlayerBars(
                         onClick = { onOpenPanel(PlayerPanel.Episodes) },
                         modifier = Modifier.focusMemory(memory, EPISODES),
                     )
+                    if (onPrevious != null) BarButton(
+                        Icons.Default.SkipPrevious, "Previous episode",
+                        onClick = onPrevious,
+                        modifier = Modifier.focusMemory(memory, PREVIOUS),
+                    )
                 }
                 ButtonGroup(Alignment.CenterHorizontally) {
                     BarButton(
@@ -179,6 +194,11 @@ internal fun BoxScope.PlayerBars(
                     )
                 }
                 ButtonGroup(Alignment.End, Modifier.weight(1f)) {
+                    if (onNext != null) BarButton(
+                        Icons.Default.SkipNext, "Next episode",
+                        onClick = onNext,
+                        modifier = Modifier.focusMemory(memory, NEXT),
+                    )
                     BarButton(
                         Icons.Default.Subtitles, "Subtitles",
                         onClick = { onOpenPanel(PlayerPanel.Subtitles) },

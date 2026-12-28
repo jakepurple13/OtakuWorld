@@ -44,6 +44,8 @@ class PlayerKeysTest {
             Key.MediaPause to PlayerAction.Pause,
             Key.MediaRewind to PlayerAction.JumpBack,
             Key.MediaFastForward to PlayerAction.JumpForward,
+            Key.MediaNext to PlayerAction.Next,
+            Key.MediaPrevious to PlayerAction.Previous,
             Key.MediaStop to PlayerAction.Leave,
         )
     }

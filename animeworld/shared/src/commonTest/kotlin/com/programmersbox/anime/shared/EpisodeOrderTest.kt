@@ -1,5 +1,6 @@
 package com.programmersbox.anime.shared
 
+import com.programmersbox.kmpmodels.CHAPTER_GROUP
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
@@ -57,4 +58,40 @@ class EpisodeOrderTest {
 
     @Test
     fun nothing_to_resume_without_episodes() = assertNull(resumeTarget(emptyList(), emptySet()) { 0 })
+
+    /** A show with [urls], oldest first. */
+    private fun showOf(vararg urls: String) =
+        KmpInfoModel("", "", "", "", urls.map { KmpChapterModel(it, it, "", "", Source) }.reversed(), emptyList(), emptyList(), Source)
+
+    @Test
+    fun the_neighbors_of_an_episode() {
+        val show = showOf("e0", "e1", "e2", "e3", "e4")
+
+        assertEquals("e3", show.nextEpisode("e2")?.url)
+        assertEquals("e1", show.previousEpisode("e2")?.url)
+        assertNull(show.nextEpisode("e4"))
+        assertNull(show.previousEpisode("e0"))
+        assertNull(show.nextEpisode("gone"))
+        assertNull(show.previousEpisode("gone"))
+    }
+
+    @Test
+    fun an_episode_that_is_listed_twice_is_not_its_own_neighbor() {
+        val show = showOf("e0", "e1", "e1", "e2")
+
+        assertEquals("e2", show.nextEpisode("e1")?.url)
+        assertEquals("e0", show.previousEpisode("e1")?.url)
+    }
+
+    @Test
+    fun the_dubbed_episodes_do_not_go_on_with_the_subbed_ones() {
+        // The order that a CloudStream show has
+        val show = showOf("dub1", "dub2", "sub1", "sub2")
+        show.chapters.forEach { it.extras[CHAPTER_GROUP] = it.url.take(3) }
+
+        assertEquals("dub2", show.nextEpisode("dub1")?.url)
+        assertNull(show.nextEpisode("dub2"))
+        assertNull(show.previousEpisode("sub1"))
+        assertEquals("sub1", show.previousEpisode("sub2")?.url)
+    }
 }

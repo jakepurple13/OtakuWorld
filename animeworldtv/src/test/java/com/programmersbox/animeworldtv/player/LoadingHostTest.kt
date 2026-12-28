@@ -30,6 +30,7 @@ import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.hold
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.shell.TvShell
@@ -47,7 +48,6 @@ import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpmodels.KmpSubtitle
-import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
@@ -117,7 +117,7 @@ class LoadingHostTest {
 
     private val scope = MainScope()
     private val loader = EpisodeLoader(handoffScope = scope)
-    private val actions = Navigation3Actions()
+    private val actions = Navigation3Actions(TvHome)
     private val koin = koinApplication { modules(module { single<InAppNotifier> { DefaultInAppNotifier(scope) } }) }
 
     private val episodes = (1..3).map { KmpChapterModel("Part $it", "https://hoshi.example/lantern/$it", "", "", Hoshi) }
@@ -158,7 +158,7 @@ class LoadingHostTest {
     }.also { lastLoad = it }
 
     private val pages = entryProvider<NavKey> {
-        entry<Screen.RecentScreen> {
+        entry<TvHome> {
             val memory = rememberTvFocusMemory()
             Column(
                 verticalArrangement = Arrangement.spacedBy(8.dp),
@@ -272,7 +272,7 @@ class LoadingHostTest {
         listOf("Cancel", "Back", "Try again", "Choose a stream").forEach(::assertGone)
     }
 
-    private fun assertMenuClosed() = compose.onNode(hasText("Browse") and isFocused()).assertDoesNotExist()
+    private fun assertMenuClosed() = compose.onNode(hasText("Home") and isFocused()).assertDoesNotExist()
 
     @Test
     fun one_stream_goes_to_the_player_without_a_choice() {
@@ -303,7 +303,7 @@ class LoadingHostTest {
 
         compose.pressBack()
 
-        assertEquals(listOf<NavKey>(Screen.RecentScreen), actions.backStack.toList())
+        assertEquals(listOf<NavKey>(TvHome), actions.backStack.toList())
         assertEquals(EpisodeLoadStep.OpeningPlayer, loader.state?.step)
         assertNothingOverThePage()
         assertFocused("Part 2")
@@ -378,7 +378,7 @@ class LoadingHostTest {
 
         compose.pressBack()
 
-        compose.onNode(hasText("Browse") and isFocused()).assertExists()
+        compose.onNode(hasText("Home") and isFocused()).assertExists()
     }
 
     @Test
@@ -559,7 +559,7 @@ class LoadingHostTest {
         assertFocused("Part 3")
         compose.press(Key.DirectionUp)
         compose.pressBack()
-        compose.onNode(hasText("Browse") and isFocused()).assertExists()
+        compose.onNode(hasText("Home") and isFocused()).assertExists()
         compose.press(Key.DirectionRight)
         assertFocused("Part 2")
 
@@ -578,7 +578,7 @@ class LoadingHostTest {
         assertNothingOverThePage()
         assertFocused("Part 2")
         assertEquals(emptyList<KmpStorage>(), opened)
-        assertEquals(listOf<NavKey>(Screen.RecentScreen), actions.backStack.toList())
+        assertEquals(listOf<NavKey>(TvHome), actions.backStack.toList())
 
         Hoshi.blocked = null
         load(episodes[2])

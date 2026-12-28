@@ -2,6 +2,7 @@ package com.programmersbox.animeworldtv.shell
 
 import android.app.Application
 import android.content.pm.PackageInfo
+import android.os.Looper
 import android.view.KeyEvent
 import androidx.activity.ComponentActivity
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
@@ -21,23 +22,32 @@ import androidx.startup.AppInitializer
 import androidx.startup.Initializer
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.episodeload.EpisodeAction
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadDecision
+import com.programmersbox.anime.shared.episodeload.EpisodeLoadStep
 import com.programmersbox.anime.shared.subtitles.InMemorySubtitleSettingsRepository
 import com.programmersbox.anime.shared.videoplayer.streamPositions
 import com.programmersbox.animeworldtv.GenericAnimeTv
+import com.programmersbox.animeworldtv.home.HomeViewModel
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TestPlayer
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.animeworldtv.player.idleReadMarker
+import com.programmersbox.animeworldtv.player.testContinueWatchingLog
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.PlatformDataStoreHandling
 import com.programmersbox.datastore.Settings
 import com.programmersbox.datastore.otakuDataStore
 import com.programmersbox.favoritesdatabase.BlurHashDao
+import com.programmersbox.favoritesdatabase.ContinueWatching
 import com.programmersbox.favoritesdatabase.HeatMapDao
 import com.programmersbox.favoritesdatabase.HistoryDao
 import com.programmersbox.favoritesdatabase.ItemDao
+import com.programmersbox.favoritesdatabase.ListDao
 import com.programmersbox.kmpextensionloader.SourceLoader
 import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpChapterModel
@@ -59,6 +69,7 @@ import com.programmersbox.kmpuiviews.domain.moodtags.MoodRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.details.TldrCache
+import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
@@ -68,6 +79,7 @@ import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
 import com.programmersbox.kmpuiviews.repository.DownloadAndInstallState
 import com.programmersbox.kmpuiviews.repository.FavoritesRepository
 import com.programmersbox.kmpuiviews.repository.InstallStatusRepository
+import com.programmersbox.kmpuiviews.repository.ListRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
@@ -83,11 +95,15 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedCove
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.telemetry.events.OpenedFrom
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -112,7 +128,9 @@ import java.net.InetSocketAddress
 import java.net.ProxySelector
 import java.net.SocketAddress
 import java.net.URI
+import java.time.Duration
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
 import java.net.Proxy as NetworkProxy
 
 /** The real root with the real navigation graph. */
@@ -127,7 +145,7 @@ class TvRootTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val actions = Navigation3Actions()
+    private val actions = Navigation3Actions(TvHome)
     private val settings = NewSettingsHandling(
         object : DataStore<Settings> {
             override val data = flowOf(Settings())
@@ -154,8 +172,23 @@ class TvRootTest {
             return KmpInfoModel(model.title, "", model.url, "", episodes, emptyList(), emptyList(), this)
         }
 
+        /** The streams of every episode. */
+        var qualities: List<String?> = listOf(null)
+
+        /** While set, a stream is resolved only once this is open, and nothing can cancel that. */
+        var gate: CountDownLatch? = null
+
+        /** Fails as an extension does that was made for another version of the app. */
+        var isOutdated = false
+
         override suspend fun chapterInfo(chapterModel: KmpChapterModel) =
-            listOf(KmpStorage(link = "https://videos.example/video.mp4"))
+            qualities.map { KmpStorage(link = "https://videos.example/${it ?: "video"}.mp4", quality = it) }
+
+        override suspend fun resolve(storage: KmpStorage): KmpStorage {
+            gate?.await()
+            if (isOutdated) throw NoSuchMethodError("resolve")
+            return storage
+        }
 
         override suspend fun search(searchText: CharSequence, page: Int, list: List<KmpItemModel>) =
             listOf(KmpItemModel("$serviceName result", "", "$baseUrl/result", "", this))
@@ -209,6 +242,13 @@ class TvRootTest {
     private val historyDao = proxy<HistoryDao> { watched += it }
     private val heatMapDao = proxy<HeatMapDao> { watched += it }
 
+    private val continuing = MutableStateFlow(emptyList<ContinueWatching>())
+
+    private fun watching(title: String, source: String = "Hoshi") = ContinueWatching(
+        itemUrl = "https://$source.example/$title", source = source, title = title, imageUrl = "",
+        episodeUrl = "https://$source.example/$title/2", episodeName = "Part 2", positionMs = 60_000, durationMs = 600_000, time = 0,
+    )
+
     private var catalogs = emptyList<KmpExternalCustomApiServicesCatalog>()
 
     /** Every install that was started. */
@@ -232,6 +272,8 @@ class TvRootTest {
 
     private val noAi: AiText by lazy { proxy { if (it.startsWith("availab")) flowOf(null) else null } }
 
+    private lateinit var anime: GenericAnimeTv
+
     private val surroundings = module {
         single { actions }
         single<InAppNotifier> { DefaultInAppNotifier() }
@@ -253,6 +295,15 @@ class TvRootTest {
                 crashReporter = unused(),
             )
         }
+        viewModel {
+            HomeViewModel(
+                historyDao = proxy { if (it == "getContinueWatching") continuing else error(it) },
+                itemDao = itemDao,
+                listRepository = ListRepository(proxy<ListDao> { flowOf(emptyList<Any>()) }, SystemAlerter(itemDao, compose.activity, "tv"), unused()),
+                favoritesRepository = favorites,
+                sourceRepository = sources,
+            )
+        }
         single { SharedCoverBitmaps() }
         single { StorageHolder() }
         viewModel {
@@ -263,6 +314,7 @@ class TvRootTest {
                 subtitleSettings = InMemorySubtitleSettingsRepository(),
                 downloadReadMarker = idleReadMarker(compose.activity),
                 favoritesRepository = favorites,
+                continueWatching = testContinueWatchingLog(compose.activity),
                 buildPlayer = { TestPlayer().asExoPlayer() },
             )
         }
@@ -272,7 +324,7 @@ class TvRootTest {
                 watchLog = WatchLog(historyDao, heatMapDao, favorites, DataStoreHandling()),
                 notifier = get(),
                 appConfig = AppConfig("AnimeWorld", BuildType.NoFirebase, isDebug = true),
-            )
+            ).also { anime = it }
         } bind KmpGenericInfo::class
         viewModel { parameters ->
             DetailsViewModel(
@@ -320,19 +372,28 @@ class TvRootTest {
             )
         }
         single<BlurHashDao> { unused() }
-        single<HistoryDao> { unused() }
+        single<HistoryDao> { proxy { if (it == "getAllHistory") flowOf(emptyList<Any>()) else Unit } }
+        single { favorites }
+        single { PlatformDataStoreHandling() }
+        viewModel {
+            GlobalSearchViewModel(it.get(), sources, get(), favorites, proxy { }, settings, connected = flowOf(true))
+        }
     }
 
     private inline fun <reified T> unused() = proxy<T> { error(it) }
 
     private inline fun <reified T> proxy(crossinline answer: (String) -> Any?) =
-        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, method, _ -> answer(method.name) } as T
+        Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { self, method, args ->
+            // Compose compares what it remembers
+            if (method.name == "equals") self === args[0] else answer(method.name)
+        } as T
 
     private val itemDao = proxy<ItemDao> {
         when (it) {
-            "getSourceOrder", "getAllFavorites" -> flowOf(emptyList<Any>())
+            "getSourceOrder", "getAllFavorites", "getAllNotificationsFlow" -> flowOf(emptyList<Any>())
             "getIncognitoSourceByName" -> emptyFlow<Any>()
             "getIncognitoSourceSync" -> null
+            "doesIncognitoSourceExistSync" -> false
             "containsItem" -> flowOf(false)
             "getAllChapters", "favoriteMoodRows", "listMoodsFlow" -> flowOf(emptyList<Any>())
             "getDbModel", "moodsFlow" -> flowOf(null)
@@ -340,10 +401,16 @@ class TvRootTest {
         }
     }
 
-    private fun show(firstCover: String = "Hoshi 0") {
+    private fun showHome(focused: String) {
         val koin = koinApplication { modules(surroundings, tvNavGraph()) }
         compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
-        waitFor(isFocused() and hasText(firstCover))
+        waitFor(isFocused() and hasText(focused))
+    }
+
+    /** Browse, on its first cover. */
+    private fun show(firstCover: String = "Hoshi 0") {
+        actions.homeScreenNavigate(TvDestination.Browse.key)
+        showHome(firstCover)
     }
 
     /** Sources load on another thread. */
@@ -351,15 +418,177 @@ class TvRootTest {
         compose.waitUntil(5_000) { compose.onAllNodes(matcher).fetchSemanticsNodes().isNotEmpty() }
 
     @Test
-    fun the_app_starts_on_browse_and_the_menu_reaches_every_destination() {
-        show()
+    fun the_app_starts_on_home_and_the_menu_reaches_every_destination() {
+        showHome("Hoshi 0")
+        compose.onNodeWithText("Recent on Hoshi").assertExists()
 
         compose.press(Key.DirectionLeft)
         compose.press(Key.DirectionDown)
         compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("a"))
+        assertEquals(listOf(TvHome, Screen.GlobalSearchScreen()), actions.backStack.toList())
 
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Hoshi 0"))
+        assertEquals(listOf(TvHome, Screen.GlobalSearchScreen(), Screen.RecentScreen), actions.backStack.toList())
+        compose.onNodeWithText("All").assertExists()
+
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
         compose.onNodeWithText("Add a repo link").assertExists()
         waitFor(isFocused() and hasText("Hoshi"))
+
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Hoshi 0"))
+        assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun a_search_from_browse_opens_a_title_and_back_returns_through_it() {
+        show()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 3)
+        compose.onNode(isFocused() and hasText("Search")).assertExists()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("a"))
+        assertEquals(listOf(TvHome, Screen.RecentScreen, Screen.GlobalSearchScreen()), actions.backStack.toList())
+
+        // A real keyboard
+        compose.press(Key.H)
+        compose.press(Key.O)
+        compose.mainClock.advanceTimeBy(600)
+        waitFor(hasText("Hoshi result"))
+        compose.press(Key.DirectionRight, times = 6)
+        compose.press(Key.DirectionCenter)
+        compose.waitUntil(5_000) { actions.backStack.last() is Screen.DetailsScreen.Details }
+        assertEquals(OpenedFrom.SEARCH, (actions.backStack.last() as Screen.DetailsScreen.Details).from)
+        compose.pressBack()
+        waitFor(hasText("Hoshi result"))
+
+        compose.pressBack()
+        waitFor(isFocused() and hasText("Search"))
+        assertEquals(listOf(TvHome, Screen.RecentScreen), actions.backStack.toList())
+    }
+
+    @Test
+    fun the_search_chip_goes_back_to_a_search_that_is_open() {
+        actions.homeScreenNavigate(TvDestination.Search.key)
+        show()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 3)
+
+        compose.press(Key.DirectionCenter)
+
+        // Never twice on the stack
+        assertEquals(listOf(TvHome, Screen.GlobalSearchScreen()), actions.backStack.toList())
+        waitFor(isFocused() and hasText("a"))
+    }
+
+    @Test
+    fun home_goes_on_with_an_episode_and_back_returns_to_its_card() {
+        continuing.value = listOf(watching("0"), watching("1"))
+        showHome("0")
+        compose.press(Key.DirectionRight)
+
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        assertEquals("https://Hoshi.example/1/2", (actions.backStack.last() as VideoScreen).episodeUrl)
+        // The database has the show that was watched last first
+        continuing.value = continuing.value.reversed()
+
+        // The first one hides the bars
+        compose.pressBack()
+        compose.pressBack()
+        waitFor(isFocused() and hasText("1"))
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
+    }
+
+    @Test
+    fun back_cancels_an_episode_from_home_while_its_source_holds_its_thread() {
+        continuing.value = listOf(watching("0"))
+        val answer = CountDownLatch(1).also { hoshi.gate = it }
+        try {
+            showHome("0")
+            compose.press(Key.DirectionCenter)
+            compose.waitUntil(5_000) {
+                compose.waitForIdle()
+                anime.episodeLoader.state?.step is EpisodeLoadStep.Resolving
+            }
+            // The loading screen covers the page by now, which counts on the looper's clock
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+
+            compose.pressBack()
+
+            compose.onNodeWithText("Cancel").assertDoesNotExist()
+            compose.onNode(isFocused() and hasText("0")).assertExists()
+            assertEquals(listOf(TvHome), actions.backStack.toList())
+
+            // The loader still waits for that source, so it takes no other episode
+            compose.press(Key.DirectionCenter)
+            waitFor(hasText("The last episode is still stopping"))
+            shadowOf(Looper.getMainLooper()).idleFor(Duration.ofSeconds(1))
+            compose.onNode(isFocused() and hasText("0")).assertExists()
+            compose.onNodeWithText("Cancel").assertDoesNotExist()
+        } finally {
+            answer.countDown()
+        }
+    }
+
+    @Test
+    fun home_explains_a_loader_that_is_busy_without_showing_anything() {
+        continuing.value = listOf(watching("0"))
+        showHome("0")
+        val show = runBlocking { hoshi.itemInfo(KmpItemModel("1", "", "https://Hoshi.example/1", "", hoshi)) }
+        val playerOpens = CompletableDeferred<Unit>()
+        val last = CoroutineScope(Dispatchers.IO).launch {
+            anime.episodeLoader.load(EpisodeAction.Play, show.chapters.first(), show, onResolved = { playerOpens.await() })
+        }
+        try {
+            compose.waitUntil(5_000) { anime.episodeLoader.state?.step == EpisodeLoadStep.OpeningPlayer }
+            // The state is gone at once, but the loader is taken until the player is there
+            anime.episodeLoader.decide(EpisodeLoadDecision.Cancel)
+            waitFor(isFocused() and hasText("0"))
+
+            compose.press(Key.DirectionCenter)
+
+            waitFor(hasText("The last episode is still stopping"))
+            waitFor(isFocused() and hasText("0"))
+            assertEquals(listOf(TvHome), actions.backStack.toList())
+        } finally {
+            playerOpens.complete(Unit)
+            runBlocking { last.join() }
+        }
+    }
+
+    @Test
+    fun home_explains_a_card_whose_extension_is_gone() {
+        continuing.value = listOf(watching("Lantern", source = "Old"))
+        showHome("Lantern")
+
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Get extensions"))
+        compose.onNodeWithText("The extension for Lantern isn't installed").assertExists()
+
+        compose.pressBack()
+        compose.onNode(isFocused() and hasText("Lantern")).assertExists()
+        assertEquals(listOf(TvHome), actions.backStack.toList())
+    }
+
+    @Test
+    fun an_episode_that_crashes_leaves_home_as_it_was() {
+        continuing.value = listOf(watching("0"))
+        // The loader catches only exceptions
+        hoshi.isOutdated = true
+        showHome("0")
+
+        compose.press(Key.DirectionCenter)
+
+        waitFor(hasText("Couldn't play Part 2"))
+        waitFor(isFocused() and hasText("0"))
+        compose.onNodeWithText("Cancel").assertDoesNotExist()
     }
 
     @Test
@@ -427,6 +656,42 @@ class TvRootTest {
         compose.onNode(isFocused() and hasText("Part 3")).assertExists()
         compose.pressBack()
         compose.onNodeWithText("Hoshi 1").assertIsFocused()
+    }
+
+    @Test
+    fun next_plays_from_the_same_server_and_says_when_it_cannot_yet() {
+        hoshi.qualities = listOf("1080p", "720p")
+        show()
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("Play episode 1"))
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasText("1080p"))
+        // The panel ignores a quick second OK
+        compose.mainClock.advanceTimeBy(500)
+        compose.press(Key.DirectionDown)
+        compose.press(Key.DirectionCenter)
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.mainClock.advanceTimeBy(500)
+
+        compose.press(Key.MediaNext)
+        compose.waitUntil(5_000) {
+            compose.waitForIdle()
+            (actions.backStack.last() as? VideoScreen)?.episodeName == "Part 2"
+        }
+        assertEquals("https://videos.example/720p.mp4", (actions.backStack.last() as VideoScreen).showPath)
+        waitFor(isFocused() and hasContentDescription("Pause"))
+        compose.mainClock.advanceTimeBy(500)
+
+        val answer = CountDownLatch(1).also { hoshi.gate = it }
+        try {
+            compose.press(Key.MediaNext)
+            waitFor(isFocused() and hasText("Cancel"))
+            compose.pressBack()
+            compose.press(Key.MediaNext)
+            waitFor(hasText("The last episode is still stopping"))
+        } finally {
+            answer.countDown()
+        }
     }
 
     @Test
@@ -521,7 +786,7 @@ class TvRootTest {
     fun screens_get_what_shared_code_reads() {
         var checked = false
         val screen = module {
-            navigation<Screen.RecentScreen> {
+            navigation<TvHome> {
                 assertSame(actions, LocalNavActions.current)
                 assertSame(actions, LocalNav3Actions.current)
                 assertSame(settings, LocalSettingsHandling.current)

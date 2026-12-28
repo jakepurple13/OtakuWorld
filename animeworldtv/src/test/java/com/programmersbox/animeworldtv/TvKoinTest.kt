@@ -5,12 +5,14 @@ import android.content.Context
 import android.graphics.drawable.Drawable
 import androidx.datastore.core.DataStore
 import androidx.lifecycle.SavedStateHandle
+import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastMediaServer
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.tvNavGraph
 import com.programmersbox.kmpuiviews.BuildType
@@ -18,7 +20,10 @@ import com.programmersbox.kmpuiviews.di.kmpModule
 import com.programmersbox.kmpuiviews.domain.aimodel.ExitReasons
 import com.programmersbox.kmpuiviews.domain.aimodel.LlmRuntime
 import com.programmersbox.kmpuiviews.presentation.Screen
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
+import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.workers.WorkerIcon
+import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.telemetry.android.androidTelemetryModule
 import com.programmersbox.uiviews.di.androidViewModels
 import com.programmersbox.uiviews.di.appModules
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.Flow
 import okhttp3.OkHttpClient
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertSame
 import org.junit.Test
 import org.koin.compose.navigation3.EntryProviderInstaller
 import org.koin.core.annotation.KoinExperimentalAPI
@@ -112,6 +118,19 @@ class TvKoinTest {
         val screens = entryProvider<Any> { installers.forEach { it() } }
         // Throws for a key it doesn't know
         TvDestination.entries.forEach { assertNotNull(screens(it.key)) }
+    }
+
+    @Test
+    fun navigation_starts_on_home_and_is_one_object() {
+        // Included in the order of KmpOtakuApp
+        val app = module { includes(module { includes(tvAppModule) }, kmpModule, tvNavGraph()) }
+        val koin = koinApplication(createEagerInstances = false) { modules(app) }.koin
+
+        val actions = koin.get<Navigation3Actions>()
+        assertSame(actions, koin.get<NavigationActions>())
+        assertSame(actions, koin.get<Navigator>())
+        assertEquals(listOf<NavKey>(TvHome), actions.backStack.toList())
+        assertEquals(TvDestination.entries.first().key, actions.backStack.single())
     }
 
     private fun isPhoneOnly(key: String) = "VideoViewerRoute" in key || "anime.shared.cast." in key

@@ -113,6 +113,7 @@ import androidx.media3.ui.AspectRatioFrameLayout
 import androidx.media3.ui.PlayerView
 import androidx.media3.ui.SubtitleView
 import com.programmersbox.anime.shared.R
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastButton
@@ -223,7 +224,10 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val subtitleSettings = koinInject<SubtitleSettingsRepository>()
     // Application context: the ViewModel outlives the Activity across the forced rotation.
     val downloadReadMarker = koinInject<DownloadReadMarker>()
-    val viewModel: VideoViewModel = viewModel { VideoViewModel(videoScreen, context.applicationContext, storageHolder, subtitleSettings, downloadReadMarker) }
+    val continueWatching = koinInject<ContinueWatchingLog>()
+    val viewModel: VideoViewModel = viewModel {
+        VideoViewModel(videoScreen, context.applicationContext, storageHolder, subtitleSettings, downloadReadMarker, continueWatching)
+    }
     val activity = LocalActivity.current
     val navController = LocalNavActions.current
 

@@ -6,9 +6,9 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithTag
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
-import com.programmersbox.kmpuiviews.presentation.Screen
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -48,8 +48,8 @@ class LeavingPageTest {
 
     private fun chooseLoadingExtensions() {
         shell.covers["extensions"] = 0
-        compose.press(Key.DirectionDown)
-        pressOkAndStopHalfway(leaving = "browse")
+        compose.press(Key.DirectionDown, times = 3)
+        pressOkAndStopHalfway(leaving = "home")
         assertExtensionsIconFocused()
     }
 
@@ -59,7 +59,7 @@ class LeavingPageTest {
         advance()
         assertExtensionsIconFocused()
         finish()
-        compose.onNodeWithTag("browse").assertDoesNotExist()
+        compose.onNodeWithTag("home").assertDoesNotExist()
         assertExtensionsIconFocused()
 
         shell.covers["extensions"] = 3
@@ -91,10 +91,10 @@ class LeavingPageTest {
 
     @Test
     fun a_page_that_loaded_behind_the_menu_does_not_take_focus_while_it_leaves() {
-        shell.covers["browse"] = 0
+        shell.covers["home"] = 0
         shell.show()
         compose.pressBack()
-        shell.covers["browse"] = 3
+        shell.covers["home"] = 3
         compose.waitForIdle()
 
         chooseLoadingExtensions()
@@ -107,18 +107,18 @@ class LeavingPageTest {
         shell.covers["details"] = 0
         shell.show()
         compose.press(Key.DirectionRight)
-        pressOkAndStopHalfway(leaving = "browse")
+        pressOkAndStopHalfway(leaving = "home")
 
         compose.press(Key.DirectionCenter)
         finish()
 
-        assertEquals(listOf(Screen.RecentScreen, TvShellFixture.Details), shell.actions.backStack.toList())
+        assertEquals(listOf(TvHome, TvShellFixture.Details), shell.actions.backStack.toList())
         shell.covers["details"] = 3
         compose.waitForIdle()
         shell.assertFocused("details 0")
 
         compose.pressBack()
-        shell.assertFocused("browse 1")
+        shell.assertFocused("home 1")
     }
 
     @Test
@@ -126,7 +126,7 @@ class LeavingPageTest {
         shell.covers["details"] = 0
         shell.show()
         compose.press(Key.DirectionRight)
-        pressOkAndStopHalfway(leaving = "browse")
+        pressOkAndStopHalfway(leaving = "home")
 
         compose.press(Key.DirectionRight)
         finish()
@@ -134,34 +134,34 @@ class LeavingPageTest {
         compose.waitForIdle()
         compose.pressBack()
 
-        shell.assertFocused("browse 1")
+        shell.assertFocused("home 1")
     }
 
     @Test
     fun back_during_the_transition_restores_focus() {
         shell.show()
         compose.press(Key.DirectionRight, times = 2)
-        pressOkAndStopHalfway(leaving = "browse")
+        pressOkAndStopHalfway(leaving = "home")
         shell.assertFocused("details 0")
 
         compose.pressBack()
         finish()
 
-        shell.assertFocused("browse 2")
+        shell.assertFocused("home 2")
     }
 
     @Test
     fun back_during_the_transition_restores_focus_to_a_page_that_loaded_behind_the_menu() {
-        shell.covers["browse"] = 0
+        shell.covers["home"] = 0
         shell.show()
         compose.pressBack()
-        shell.covers["browse"] = 3
+        shell.covers["home"] = 3
         compose.waitForIdle()
         chooseLoadingExtensions()
 
         compose.pressBack()
         finish()
 
-        shell.assertFocused("browse 0")
+        shell.assertFocused("home 0")
     }
 }

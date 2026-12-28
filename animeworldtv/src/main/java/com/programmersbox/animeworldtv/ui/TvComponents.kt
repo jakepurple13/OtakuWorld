@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +32,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
@@ -53,6 +55,9 @@ import com.programmersbox.kmpuiviews.utils.composables.sharedelements.SharedItem
 import com.programmersbox.kmpuiviews.utils.composables.sharedelements.customSharedElement
 
 internal val CoverShape = RoundedCornerShape(9.dp)
+private val WideCardShape = RoundedCornerShape(12.dp)
+
+private fun Modifier.cardBorder(focused: Boolean, shape: Shape) = if (focused) border(2.5.dp, Color.White, shape) else this
 
 /** Grows to [focusedScale] with a small overshoot. Read it in a graphics layer, so growing only redraws. */
 @Composable
@@ -120,7 +125,7 @@ fun TvCoverCard(
                     scaleX = scale.value
                     scaleY = scale.value
                 }
-                .then(if (focused) Modifier.border(2.5.dp, Color.White, CoverShape) else Modifier)
+                .cardBorder(focused, CoverShape)
                 .clip(CoverShape)
         ) {
             TvCover(imageUrl, headers, Modifier.fillMaxSize(), onImage)
@@ -146,6 +151,74 @@ fun TvCoverCard(
             overflow = TextOverflow.Ellipsis,
         )
     }
+}
+
+/**
+ * A flat card with a small cover, for going on with an episode.
+ *
+ * @param progress how much of it was watched, from 0 to 1. Null while unknown.
+ * @param onHold runs when OK is held
+ */
+@Composable
+fun TvWideCard(
+    title: String,
+    detail: String,
+    imageUrl: String,
+    headers: Map<String, Any>,
+    progress: Float?,
+    onClick: () -> Unit,
+    onHold: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interactions = remember { MutableInteractionSource() }
+    val focused by interactions.collectIsFocusedAsState()
+    val scale = focusScale(focused, 1.05f)
+    Row(
+        modifier
+            .size(TvSizes.WideCardWidth, TvSizes.WideCardHeight)
+            .remoteClickable(interactions, onClick, onHold)
+            .graphicsLayer {
+                scaleX = scale.value
+                scaleY = scale.value
+            }
+            .cardBorder(focused, WideCardShape)
+            .clip(WideCardShape)
+            .background(NoCover)
+    ) {
+        TvCover(imageUrl, headers, Modifier.width(64.dp).fillMaxHeight())
+        Column(Modifier.padding(horizontal = 14.dp, vertical = 12.dp)) {
+            Text(
+                title,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                detail,
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(Modifier.weight(1f))
+            if (progress != null) WatchedBar(progress)
+        }
+    }
+}
+
+/** @param progress from 0 to 1 */
+@Composable
+internal fun WatchedBar(progress: Float, modifier: Modifier = Modifier) {
+    val color = MaterialTheme.colorScheme.tertiary
+    Box(
+        modifier
+            .fillMaxWidth()
+            .height(4.dp)
+            .clip(CircleShape)
+            .background(Color.White.copy(alpha = .19f))
+            .drawBehind { drawRect(color, size = size.copy(width = size.width * progress)) }
+    )
 }
 
 /** With no [text] this is a round icon button; describe it with `Modifier.semantics { contentDescription = ... }`. */
@@ -195,6 +268,25 @@ fun TvChip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modif
         modifier = modifier.semantics { this.selected = selected },
     ) {
         Text(text, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+    }
+}
+
+/** A key of an on-screen keyboard. For one with an [icon], describe it with `Modifier.semantics`. It is as wide as [modifier] says. */
+@Composable
+fun TvKey(onClick: () -> Unit, modifier: Modifier = Modifier, text: String? = null, icon: ImageVector? = null) {
+    FocusSurface(
+        onClick = onClick,
+        shape = RoundedCornerShape(8.dp),
+        color = Color.White.copy(alpha = .1f),
+        contentColor = MaterialTheme.colorScheme.onSurface,
+        focusedScale = 1.12f,
+        minHeight = 38.dp,
+        padding = PaddingValues(),
+        spacing = 0.dp,
+        modifier = modifier,
+    ) {
+        if (icon != null) Icon(icon, contentDescription = null, modifier = Modifier.size(20.dp))
+        if (text != null) Text(text, style = MaterialTheme.typography.bodyLarge, maxLines = 1)
     }
 }
 

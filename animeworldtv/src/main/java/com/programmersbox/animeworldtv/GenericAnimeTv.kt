@@ -3,12 +3,16 @@ package com.programmersbox.animeworldtv
 import android.app.PendingIntent
 import android.content.Context
 import android.net.Uri
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.episodeVideoScreen
+import com.programmersbox.anime.shared.episodeload.StreamKey
 import com.programmersbox.anime.shared.hold
 import com.programmersbox.anime.shared.subtitles.DataStoreSubtitleSettingsRepository
 import com.programmersbox.anime.shared.subtitles.SubtitleSettingsRepository
+import com.programmersbox.animeworldtv.home.HomeViewModel
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.TvPlayerViewModel
 import com.programmersbox.animeworldtv.player.WatchLog
 import com.programmersbox.aniyomi.aniyomiModule
@@ -18,34 +22,47 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpStorage
 import com.programmersbox.kmpuiviews.SystemAlerter
+import com.programmersbox.kmpuiviews.di.navigationModule
 import com.programmersbox.kmpuiviews.domain.AppUpdate
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateUnit
 import com.programmersbox.kmpuiviews.downloads.DownloadSidecarRoots
+import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.Backup
 import com.programmersbox.kmpuiviews.utils.NotificationLogo
 import com.programmersbox.kmpuiviews.utils.Zipper
+import com.programmersbox.sharedcomponents.Navigator
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.sharedtools.BackupProcessor
 import com.programmersbox.uiviews.GenericInfo
 import com.programmersbox.uiviews.utils.bindsGenericInfo
 import org.koin.core.module.dsl.singleOf
 import org.koin.core.module.dsl.viewModel
+import org.koin.core.module.dsl.viewModelOf
+import org.koin.dsl.binds
 import org.koin.dsl.module
+
+private val tvNavigationModule = module {
+    single { Navigation3Actions(TvHome) } binds arrayOf(NavigationActions::class, Navigator::class)
+}
 
 val tvAppModule = module {
     singleOf(::GenericAnimeTv) { bindsGenericInfo() }
     single { NotificationLogo(R.mipmap.ic_launcher_foreground) }
     single { StorageHolder() }
     singleOf(::WatchLog)
-    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get()) }
+    singleOf(::ContinueWatchingLog)
+    viewModel { TvPlayerViewModel(it.get(), get<Context>(), get(), get(), get(), get(), get()) }
+    viewModelOf(::HomeViewModel)
     single<SubtitleSettingsRepository> { DataStoreSubtitleSettingsRepository(get<Context>()) }
     single { DownloadSidecarRoots { listOfNotNull(get<Context>().getExternalFilesDir(null)?.path) } }
     singleOf(::Backup)
     factory { Zipper(get(), getAll<BackupProcessor>(), get()) }
     single { SystemAlerter(get(), get(), BuildConfig.APPLICATION_ID) }
 
+    // The shared one starts on Browse. Koin loads a module once, at its first mention, and what comes later wins.
+    includes(navigationModule, tvNavigationModule)
     includes(aniyomiModule)
     includes(cloudstreamModule)
 }
@@ -66,19 +83,23 @@ class GenericAnimeTv(
     // No TV APK is published yet, and the shared answer is the phone's
     override val apkString: AppUpdate.AppUpdates.() -> String? get() = { null }
 
-    override suspend fun chapterOnClick(
+    /** Plays [episode] from the same server as the one before it, if it is offered. */
+    suspend fun playFromSameServer(episode: KmpChapterModel, show: KmpInfoModel, navController: NavigationActions) =
+        loadToPlay(episode, show, navController, seedColor = null, preferredStream = episodeLoader.playedStream)
+
+    override suspend fun loadToPlay(
         model: KmpChapterModel,
-        allChapters: List<KmpChapterModel>,
         infoModel: KmpInfoModel,
         navController: NavigationActions,
         seedColor: Int?,
+        preferredStream: StreamKey?,
     ) {
-        // The loader ignores this one then. Mostly it still waits for a source that doesn't notice the cancelling.
-        if (episodeLoader.state != null) {
+        val loads = episodeLoader.loadNumber
+        super.loadToPlay(model, infoModel, navController, seedColor, preferredStream)
+        // The loader was busy and ignored this one. Mostly it still waits for a source that doesn't notice the cancelling.
+        if (episodeLoader.loadNumber == loads) {
             notifier.info("The last episode is still stopping", "Try again in a moment", key = "episodeStopping")
-            return
         }
-        super.chapterOnClick(model, allChapters, infoModel, navController, seedColor)
     }
 
     override fun playOrCast(

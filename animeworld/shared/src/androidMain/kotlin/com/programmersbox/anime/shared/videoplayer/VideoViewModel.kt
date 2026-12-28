@@ -30,6 +30,7 @@ import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.exoplayer.source.MediaSource
 import androidx.media3.exoplayer.upstream.BandwidthMeter
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
 import com.programmersbox.anime.shared.cast.CastRequest
@@ -55,6 +56,7 @@ class VideoViewModel(
     private val storageHolder: StorageHolder,
     val subtitleSettings: SubtitleSettingsRepository,
     downloadReadMarker: DownloadReadMarker,
+    continueWatching: ContinueWatchingLog,
 ) : ViewModel() {
 
     private val session = PlaybackSession(
@@ -64,6 +66,8 @@ class VideoViewModel(
         subtitleSettings,
         downloadReadMarker,
         viewModelScope,
+        storageHolder.nowPlaying,
+        continueWatching,
     )
 
     val showPath get() = session.showPath

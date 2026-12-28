@@ -10,7 +10,10 @@ import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.browse.BrowseScreen
 import com.programmersbox.animeworldtv.details.DetailsScreen
 import com.programmersbox.animeworldtv.extensions.ExtensionsScreen
+import com.programmersbox.animeworldtv.home.HomeScreen
+import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.player.PlayerScreen
+import com.programmersbox.animeworldtv.search.SearchScreen
 import com.programmersbox.animeworldtv.ui.RestoreFocus
 import com.programmersbox.animeworldtv.ui.TvButton
 import com.programmersbox.animeworldtv.ui.TvMessage
@@ -30,6 +33,8 @@ import org.koin.dsl.navigation3.navigation
 /** The TV's own screens, in place of the phone's `buildKmpGraph()`. */
 @OptIn(KoinExperimentalAPI::class)
 fun tvNavGraph(): Module = module {
+    navigation<TvHome> { HomeScreen() }
+    navigation<Screen.GlobalSearchScreen> { SearchScreen(koinViewModel { parametersOf(it) }) }
     navigation<Screen.RecentScreen> { BrowseScreen() }
     navigation<Screen.ExtensionListScreen> { ExtensionsScreen() }
     navigation<Screen.DetailsScreen.Details>(metadata = FullScreenMetadata) {
@@ -42,7 +47,13 @@ fun tvNavGraph(): Module = module {
             videoScreen = it,
             viewModel = koinViewModel { parametersOf(it) },
             episodeLoader = anime.episodeLoader,
-            loadEpisode = { episode, show -> anime.chapterOnClick(episode, show.chapters, show, navActions) },
+            loadEpisode = { episode, show, fromSameServer ->
+                if (fromSameServer) {
+                    anime.playFromSameServer(episode, show, navActions)
+                } else {
+                    anime.chapterOnClick(episode, show.chapters, show, navActions)
+                }
+            },
         )
     }
 }

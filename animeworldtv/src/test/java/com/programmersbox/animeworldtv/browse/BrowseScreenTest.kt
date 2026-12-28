@@ -91,6 +91,7 @@ class BrowseScreenTest {
         chooseSource = { calls += "source ${it.serviceName}" },
         chooseList = { calls += "list $it" },
         loadMore = { calls += "more" },
+        search = { calls += "search" },
         reset = { calls += "reset" },
         getExtensions = { calls += "extensions" },
     )
@@ -286,6 +287,26 @@ class BrowseScreenTest {
     }
 
     @Test
+    fun the_last_chip_opens_search() {
+        show()
+        compose.press(Key.DirectionUp)
+        compose.press(Key.DirectionRight, times = 3)
+        assertFocused("Search")
+
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("search"), calls)
+
+        // Also for a source with one list, and focus stays
+        update(ui.copy(source = Source("b", "B", secondList = SecondList.SameAsRecent)))
+        assertFocused("Search")
+        update(ui.copy(items = emptyList(), loading = true))
+        update(ui.copy(items = covers(28), loading = false))
+        assertFocused("Search")
+        compose.press(Key.DirectionLeft)
+        assertFocused("B")
+    }
+
+    @Test
     fun each_list_loads_more_of_its_own() {
         show(ui.copy(items = covers(14)))
         assertEquals(listOf("more"), calls)
@@ -471,8 +492,8 @@ class BrowseScreenTest {
         assertFocused("Show 4")
 
         compose.press(Key.DirectionUp)
-        assertFocused("Popular")
-        compose.press(Key.DirectionLeft, times = 2)
+        assertFocused("Search")
+        compose.press(Key.DirectionLeft, times = 3)
         compose.press(Key.DirectionCenter)
         compose.press(Key.DirectionDown)
         assertFocused("Get more extensions")

@@ -15,6 +15,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.Tracks
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.exoplayer.ExoPlayer
+import com.programmersbox.anime.shared.ContinueWatchingLog
 import com.programmersbox.anime.shared.NowPlaying
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
@@ -51,6 +52,7 @@ class TvPlayerViewModel(
     subtitleSettings: SubtitleSettingsRepository,
     downloadReadMarker: DownloadReadMarker,
     favoritesRepository: FavoritesRepository,
+    continueWatching: ContinueWatchingLog,
     private val buildPlayer: (Context) -> ExoPlayer = ::buildExoPlayer,
 ) : ViewModel() {
 
@@ -61,7 +63,9 @@ class TvPlayerViewModel(
     val nowPlaying: NowPlaying? = storageHolder.nowPlaying
 
     /** Its player is null until the settings are read, and after [close]. */
-    val session = PlaybackSession(videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope)
+    val session = PlaybackSession(
+        videoScreen, context, storage, subtitleSettings, downloadReadMarker, viewModelScope, nowPlaying, continueWatching,
+    )
 
     val pendingJump = PendingJump()
 
@@ -77,6 +81,12 @@ class TvPlayerViewModel(
         .ifEmpty { null }
 
     var pictureSize by mutableStateOf(TvPictureSize.Fit)
+
+    /** Whether the next episode may still be offered here. False once the user has answered, or the time for that was over. */
+    var offersNext by mutableStateOf(true)
+
+    /** Another server was chosen for this episode, which goes on where it was, even near its end. Until the user leaves it. */
+    var changesServer = false
 
     /** Whether the player starts by itself when it is ready. */
     private var autoPlay = true
@@ -143,8 +153,11 @@ class TvPlayerViewModel(
      *
      * The old player stays until its page is gone, so this also frees its decoder: a TV may have only one. If the load is
      * cancelled, playing again continues from the same position.
+     *
+     * @param changesServer the same episode is loaded again. One that has ended starts over all the same.
      */
-    fun prepareToSwitch() {
+    fun prepareToSwitch(changesServer: Boolean = false) {
+        this.changesServer = changesServer && session.player?.playbackState != Player.STATE_ENDED
         autoLoad = false
         pause()
         session.player?.let {
@@ -180,10 +193,11 @@ class TvPlayerViewModel(
         if (!player.isCurrentMediaItemLive) session.onPlaybackProgress(player.currentPosition, player.duration)
     }
 
-    /** What is over, or live, starts from the beginning next time. */
+    /** What is live or near its end starts from the beginning next time. There, the next episode would soon take its place. */
     private fun savePosition(player: Player) {
-        val startsOver = player.playbackState == Player.STATE_ENDED || player.isCurrentMediaItemLive
-        session.savePosition(if (startsOver) 0 else player.currentPosition)
+        val position = player.currentPosition
+        val isAtEnd = player.playbackState == Player.STATE_ENDED || isUpNext(position, player.duration)
+        session.savePosition(if (player.isCurrentMediaItemLive || (isAtEnd && !changesServer)) 0 else position)
     }
 }
 

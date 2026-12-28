@@ -50,6 +50,9 @@ internal class PlayerUiState(
         private set
     var isWaiting by mutableStateOf(true)
         private set
+    /** The video is over. It isn't playing then, although nobody paused it. */
+    var hasEnded by mutableStateOf(false)
+        private set
     val keepsScreenOn get() = player != null && wantsToPlay
 
     /** Changes twice a second, so read this only where it is shown. It is the target of a jump that the player doesn't know yet. */
@@ -61,6 +64,12 @@ internal class PlayerUiState(
         private set
     var isLive by mutableStateOf(false)
         private set
+
+    /** Whether it is time to offer the next episode. Changes rarely, but reads the position. */
+    val isNearEnd get() = !isLive && (hasEnded || isUpNext(positionMs, durationMs))
+
+    /** Whether nobody paused or stopped the video. */
+    val goesOn get() = wantsToPlay || hasEnded
 
     /** The jumps just made, for when the timeline isn't on screen. */
     var badge by mutableStateOf<JumpBadge?>(null)
@@ -80,6 +89,11 @@ internal class PlayerUiState(
     fun observe(): () -> Unit {
         val listener = object : Player.Listener {
             override fun onEvents(player: Player, events: Player.Events) = update()
+
+            // onEvents comes a little later. A video that is stopped for another episode must not close the page or offer the
+            // next one until then.
+            override fun onPlaybackStateChanged(playbackState: Int) = update()
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) = update()
         }
         player?.addListener(listener)
         update()
@@ -89,6 +103,7 @@ internal class PlayerUiState(
     private fun update() {
         if (player == null) return
         wantsToPlay = !Util.shouldShowPlayButton(player)
+        hasEnded = player.playbackState == Player.STATE_ENDED
         isPlaying = player.isPlaying
         isWaiting = wantsToPlay && player.playbackState == Player.STATE_BUFFERING
         updatePosition()
@@ -155,6 +170,13 @@ internal class PlayerUiState(
         settling?.cancel()
         pending.finish(player ?: return)
         updatePosition()
+    }
+
+    /** Returns once no key is held and the player knows about every jump. */
+    suspend fun awaitJump() {
+        heldKey.awaitRelease()
+        // Another jump may take the place of this one
+        while (settling?.isActive == true) settling?.join()
     }
 
     private fun showBadge(badge: JumpBadge) {

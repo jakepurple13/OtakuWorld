@@ -79,6 +79,11 @@ class EpisodeLoader(
     var loadNumber by mutableIntStateOf(0)
         private set
 
+    /** The stream that was last handed to the player. Null when it says nothing about itself. */
+    @Volatile
+    var playedStream: StreamKey? = null
+        private set
+
     private val decisions = Channel<EpisodeLoadDecision>(Channel.CONFLATED)
 
     // decide/finishHandoff run on Main while load runs on IO.
@@ -117,6 +122,7 @@ class EpisodeLoader(
      * Only one load runs at a time; a call while another is active (including a Play's player hand-off) returns
      * immediately. A Play returns right after [onResolved]; the overlay is held until [finishHandoff] or a timeout.
      * [onDownloadFailed]'s `storage == null` means no sources were found.
+     * [preferredStream] is played without asking if the episode has it. Without one, or with no match, the user chooses as before.
      */
     suspend fun load(
         action: EpisodeAction,
@@ -124,6 +130,7 @@ class EpisodeLoader(
         infoModel: KmpInfoModel,
         onResolved: suspend (KmpStorage) -> Unit,
         onDownloadFailed: suspend (KmpStorage?, Throwable?) -> Unit = { _, _ -> },
+        preferredStream: StreamKey? = null,
     ) {
         if (!busy.tryLock()) return
         // The last load has cleared its state by now, so no state is ever seen with another load's number
@@ -133,7 +140,7 @@ class EpisodeLoader(
             coroutineScope {
                 // Lazy so a Cancel that arrives as soon as the first step shows still finds the job.
                 val job = launch(start = CoroutineStart.LAZY) {
-                    handedOff = run(action, model, infoModel, onResolved, onDownloadFailed)
+                    handedOff = run(action, model, infoModel, onResolved, onDownloadFailed, preferredStream)
                 }
                 activeJob = job
                 job.start()
@@ -171,6 +178,7 @@ class EpisodeLoader(
         infoModel: KmpInfoModel,
         onResolved: suspend (KmpStorage) -> Unit,
         onDownloadFailed: suspend (KmpStorage?, Throwable?) -> Unit,
+        preferredStream: StreamKey?,
     ): Boolean {
         drainDecisions()
 
@@ -233,15 +241,20 @@ class EpisodeLoader(
 
             var storage: KmpStorage? = sources.singleOrNull()
             var label: String? = null
+            // Taken early, as the label is, because a source may change the storage while it resolves it
+            var key = storage?.key()
+            if (storage == null && preferredStream != null) {
+                storage = sources.firstOrNull { it.key() == preferredStream }
+                label = storage?.label()
+                key = storage?.key()
+            }
             while (true) {
                 val current = storage ?: run {
                     drainDecisions()
                     show(EpisodeLoadStep.ChooseSource(sources))
                     val picked = (awaitDecision { it is EpisodeLoadDecision.Pick } as EpisodeLoadDecision.Pick).storage
-                    label = listOfNotNull(picked.source, picked.quality)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" ")
-                        .ifBlank { null }
+                    label = picked.label()
+                    key = picked.key()
                     picked
                 }
                 storage = current
@@ -274,6 +287,7 @@ class EpisodeLoader(
                 val wait = CompletableDeferred<Unit>().also { handoff = it }
                 show(EpisodeLoadStep.OpeningPlayer)
                 onResolved(resolved)
+                playedStream = key
                 // No suspension from here on: the hand-off job takes over the state and the lock.
                 owned = false
                 holdHandoff(wait)
@@ -284,6 +298,21 @@ class EpisodeLoader(
         }
     }
 }
+
+/** Tells the streams of an episode apart, and finds the same one in another episode. */
+data class StreamKey(val server: String?, val source: String?, val quality: String?)
+
+private fun KmpStorage.key(): StreamKey? = StreamKey(
+    server = server?.ifBlank { null },
+    source = source?.ifBlank { null },
+    quality = quality?.ifBlank { null },
+).takeIf { it != StreamKey(null, null, null) }
+
+/** What the user sees while it resolves. */
+private fun KmpStorage.label(): String? = listOfNotNull(source, quality)
+    .filter { it.isNotBlank() }
+    .joinToString(" ")
+    .ifBlank { null }
 
 /** Resolves [storage] via its source, carrying headers/extras over; a blank link throws. */
 suspend fun resolveStream(model: KmpChapterModel, storage: KmpStorage): KmpStorage {
