@@ -116,6 +116,8 @@ class LinkHost(
             LifecycleEventObserver { _, event ->
                 when (event) {
                     Lifecycle.Event.ON_START -> if (activitiesInFront++ == 0) {
+                        // Not in start: a network that comes back starts the server too
+                        server.forgetFailures()
                         val request = NetworkRequest.Builder()
                             .addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                             .addTransportType(NetworkCapabilities.TRANSPORT_ETHERNET)

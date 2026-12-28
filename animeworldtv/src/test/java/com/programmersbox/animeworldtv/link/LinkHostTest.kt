@@ -11,7 +11,20 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.LifecycleRegistry
+import com.programmersbox.anime.shared.link.LINK_PATH
+import com.programmersbox.anime.shared.link.LinkMode
+import com.programmersbox.anime.shared.link.LinkRefusal
+import com.programmersbox.anime.shared.link.LinkTransport
+import com.programmersbox.anime.shared.link.OpenResult
+import com.programmersbox.anime.shared.link.openAsPhone
 import com.programmersbox.animeworldtv.player.TestPreferences
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.plugins.websocket.WebSockets
+import io.ktor.client.plugins.websocket.webSocketSession
+import io.ktor.websocket.Frame
+import io.ktor.websocket.close
+import io.ktor.websocket.readBytes
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -185,6 +198,48 @@ class LinkHostTest {
         }
         until("127.0.0.1")
         assertFalse(before in announced)
+    }
+
+    /** A computer that hangs up after the exchange of keys. */
+    private suspend fun HttpClient.compare(): OpenResult? {
+        val session = webSocketSession(host = "127.0.0.1", port = server.port!!, path = LINK_PATH)
+        val transport = object : LinkTransport {
+            override suspend fun send(frame: ByteArray) = session.send(Frame.Binary(true, frame))
+            override suspend fun receive() = (session.incoming.receiveCatching().getOrNull() as? Frame.Binary)?.readBytes()
+            override suspend fun close() = session.close()
+        }
+        return openAsPhone(transport, "computer", LinkMode.Match, null).also { transport.close() }
+    }
+
+    // Or somebody who can interrupt the network could go on trying
+    @Test
+    fun only_opening_the_app_forgets_the_computers_that_failed() {
+        server.mayAsk = { true }
+        host.follow(owner.lifecycle)
+        owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+        networkChanged("127.0.0.1")
+        until("127.0.0.1")
+        HttpClient(CIO) { install(WebSockets) }.use { client ->
+            fun compare() = runBlocking(Dispatchers.Default) { withTimeout(30.seconds) { client.compare() } }
+            // Busy until the TV is done with the one before
+            repeat(3) { while (compare() !is OpenResult.Open) Thread.yield() }
+
+            // The new server has nobody else, so it can only be the count
+            networkChanged(null)
+            until(null)
+            networkChanged("127.0.0.1")
+            until("127.0.0.1")
+            // After the dialog for the permission
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+            assertEquals(LinkRefusal.Busy, (compare() as OpenResult.Refused).why)
+
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_STOP)
+            until(null)
+            owner.lifecycle.handleLifecycleEvent(Lifecycle.Event.ON_START)
+            networkChanged("127.0.0.1")
+            until("127.0.0.1")
+            assertTrue(compare() is OpenResult.Open)
+        }
     }
 
     private val time = TestCoroutineScheduler()

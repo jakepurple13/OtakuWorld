@@ -305,7 +305,7 @@ class LinkServerTest {
     fun a_phones_name_is_cut_and_cleaned() = test {
         startServer()
         val invite = server.invite()!!
-        enter("pixel", pairingKey(invite.secret), PairRequest(invite.code, "  Pixel\n\u0000 9" + "x".repeat(3_000)))!!
+        enter("pixel", pairingKey(invite.secret), PairRequest(invite.code, "\u202E  Pixel\n\u0000 9" + "x".repeat(3_000)))!!
         val name = phones.find("pixel")!!.name
         assertTrue(name, name.startsWith("Pixel 9x"))
         assertEquals(40, name.length)
@@ -646,24 +646,49 @@ class LinkServerTest {
         assertRefused(LinkRefusal.Busy, exchangeAndLeave())
     }
 
+    // Such as after a network change, which somebody else can cause
     @Test
-    fun a_restart_forgets_them() = test {
+    fun a_restart_keeps_them() = test {
         startForComputers()
-        repeat(3) { assertStarted(exchangeAndLeave()) }
-        assertRefused(LinkRefusal.Busy, compare())
+        repeat(2) { assertStarted(exchangeAndLeave()) }
+        // Still under way when the server stops
+        assertStarted(compare())
         server.stop()
         startForComputers()
+        assertRefused(LinkRefusal.Busy, compare())
 
         // Also the address that has to wait
+        server.forgetFailures()
         ask().run { question.answer(link = false); assertNotLinked() }
-        assertRefused(LinkRefusal.Busy, compare())
         server.stop()
         startForComputers()
+        assertRefused(LinkRefusal.Busy, compare())
+        now += 1.minutes
         val asking = ask()
         server.stop()
         assertNull(server.question.value)
         asking.question.answer(link = true)
         asking.assertNotLinked()
+    }
+
+    @Test
+    fun opening_the_app_forgets_them() = test {
+        startForComputers()
+        ask().run { question.answer(link = false); assertNotLinked() }
+        assertRefused(LinkRefusal.Busy, compare())
+        server.forgetFailures()
+        repeat(3) { assertStarted(exchangeAndLeave()) }
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave())
+
+        // One that is under way still counts
+        server.forgetFailures()
+        val asking = ask()
+        server.forgetFailures()
+        asking.question.answer(link = false)
+        asking.assertNotLinked()
+        now += 1.minutes
+        repeat(2) { assertStarted(exchangeAndLeave()) }
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave())
     }
 
     @Test
@@ -686,7 +711,7 @@ class LinkServerTest {
     @Test
     fun a_computers_name_is_cut_and_cleaned() = test {
         startForComputers()
-        val asking = ask(name = "  Mac\n\u0000 9" + "x".repeat(3_000))
+        val asking = ask(name = "  \u202EMac\n\u0000 9" + "x".repeat(3_000))
         assertTrue(asking.question.name, asking.question.name.startsWith("Mac 9x"))
         assertEquals(40, asking.question.name.length)
         asking.question.toString().let { assertFalse(it, "Mac" in it || asking.question.number in it) }
@@ -695,7 +720,7 @@ class LinkServerTest {
 
         server.stop()
         startForComputers()
-        assertEquals("Computer", ask(name = " \n").question.name)
+        assertEquals("Computer", ask(name = " \n\u202E").question.name)
     }
 
     @Test

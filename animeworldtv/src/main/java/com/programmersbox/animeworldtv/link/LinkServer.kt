@@ -124,16 +124,8 @@ class LinkServer(
     private val answerTime: Duration = 60.seconds,
 ) {
     private class Run(val address: String, val port: Int, val tvId: String, val socket: ServerSocket, val scope: CoroutineScope) {
-        // What limits the computers that want to be linked
-
-        /** The one that has an exchange or its question, from the start of the exchange. */
+        /** The computer that has an exchange or its question, from the start of the exchange. There is only one at a time. */
         var matching: Stranger? = null
-
-        /** In a row. Each counts from its start, so it doesn't matter how it ends. Only a link sets it back. */
-        var failedMatches = 0
-
-        /** Until when an address has to wait. */
-        val waits = mutableMapOf<List<Byte>?, Instant>()
     }
 
     private class Invite(val code: String, val secret: String, val until: Instant) {
@@ -162,6 +154,14 @@ class LinkServer(
     private val lock = Any()
     private val strangers = mutableListOf<Stranger>()
     private val connections = mutableMapOf<String, Connection>()
+
+    // These two stay when the server stops: whoever can interrupt the network could otherwise go on trying
+
+    /** Exchanges in a row. Each counts from its start, so it doesn't matter how it ends. */
+    private var failedMatches = 0
+
+    /** Until when an address has to wait. */
+    private val waits = mutableMapOf<List<Byte>?, Instant>()
     private val _hasInvite = MutableStateFlow(false)
     private var invite: Invite? = null
         set(value) {
@@ -249,6 +249,13 @@ class LinkServer(
             }
         }
         started.scope.launch { phones.phones.collect { dropRemoved() } }
+    }
+
+    /** Computers may ask again, whatever failed before. Only for when the user opens the app. */
+    fun forgetFailures() = synchronized(lock) {
+        // One that is under way still counts
+        failedMatches = if (run?.matching == null) 0 else 1
+        waits.clear()
     }
 
     fun stop() {
@@ -386,10 +393,10 @@ class LinkServer(
 
     /** Takes the only place for a computer. Every exchange has to come through here, or somebody could repeat it unseen. */
     private fun startMatching(run: Run, stranger: Stranger): Boolean = synchronized(lock) {
-        val hasToWait = run.waits[stranger.address]?.let { clock.now() < it } == true
-        if (run.matching != null || hasToWait || run.failedMatches >= MAX_FAILED_MATCHES) return false
+        val hasToWait = waits[stranger.address]?.let { clock.now() < it } == true
+        if (run.matching != null || hasToWait || failedMatches >= MAX_FAILED_MATCHES) return false
         run.matching = stranger
-        run.failedMatches++
+        failedMatches++
         true
     }
 
@@ -411,11 +418,11 @@ class LinkServer(
         } finally {
             _question.compareAndSet(question, null)
         }
-        if (outcome == Outcome.Declined || outcome == null) synchronized(lock) { run.waits[stranger.address] = clock.now() + WAIT_AFTER_NO }
+        if (outcome == Outcome.Declined || outcome == null) synchronized(lock) { waits[stranger.address] = clock.now() + WAIT_AFTER_NO }
         if (outcome != Outcome.BothSure) return null
 
         val phone = withTimeoutOrNull(patience) { link(computer.phone, computer.channel) } ?: return null
-        synchronized(lock) { run.failedMatches = 0 }
+        synchronized(lock) { failedMatches = 0 }
         return Guest(phone, computer.channel, takesBackups = false)
     }
 
@@ -462,7 +469,9 @@ class LinkServer(
     /** Takes as long for a wrong one as for the right one, so nobody can find it letter by letter. */
     private fun isSame(one: String, other: String) = MessageDigest.isEqual(one.toByteArray(), other.toByteArray())
 
-    private fun cleanName(name: String, fallback: String) = name.filterNot(Char::isISOControl).trim().take(MAX_NAME).ifEmpty { fallback }
+    /** Without format characters too: some of them turn around the text that follows. */
+    private fun cleanName(name: String, fallback: String) =
+        name.filterNot { it.isISOControl() || it.category == CharCategory.FORMAT }.trim().take(MAX_NAME).ifEmpty { fallback }
 
     // endregion
 
