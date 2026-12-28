@@ -11,7 +11,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   [How to install it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
   ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
   [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
-  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
+  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831), [#2833](https://github.com/jakepurple13/OtakuWorld/pull/2833))
 - **Browse replaces Recent and All.** One tab shows a source's recent and popular titles and
   searches it
   ([#2820](https://github.com/jakepurple13/OtakuWorld/pull/2820))
@@ -193,7 +193,7 @@ _Compare: https://github.com/jakepurple13/OtakuWorld/compare/v34.0.0...develop_
   [How to install and use it](https://jakepurple13.github.io/OtakuWorld/setup/animeworld-tv/)
   ([#2825](https://github.com/jakepurple13/OtakuWorld/pull/2825), [#2826](https://github.com/jakepurple13/OtakuWorld/pull/2826),
   [#2827](https://github.com/jakepurple13/OtakuWorld/pull/2827), [#2830](https://github.com/jakepurple13/OtakuWorld/pull/2830),
-  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831))
+  [#2831](https://github.com/jakepurple13/OtakuWorld/pull/2831), [#2833](https://github.com/jakepurple13/OtakuWorld/pull/2833))
 - **A first setup in a few steps:** pick your look, add sources, set up the player, bring your data,
   and try the remote. Use only the remote, or let your phone send what it has. To go through it again,
   choose **Settings › About › Run setup again**
