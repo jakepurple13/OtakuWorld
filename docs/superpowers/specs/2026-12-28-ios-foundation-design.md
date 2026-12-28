@@ -1,6 +1,6 @@
 # iOS apps, step 1: foundation
 
-Date: 2026-12-28. Status: awaiting approval.
+Date: 2026-12-28. Status: approved, with the simulator as the test bar.
 
 ## Intent
 
@@ -28,7 +28,7 @@ keeps the app entry point free of anything that would block adding Firebase at l
 
 ## Goals
 
-1. Each app installs and launches on an iPhone or iPad and shows the shared home screen,
+1. Each app installs and launches on iPhone and iPad simulators and shows the shared home screen,
    navigation, settings and theme.
 2. The example JS source for each app works: browse, search, open Details, open a chapter. In
    MangaWorld the page image shows. In NovelWorld the text shows. It is bundled in debug builds and
@@ -179,12 +179,16 @@ SwiftUI screens were ruled out because they would work against parity.
   and desktop tests still pass.
 - Simulator walk-through of every reachable screen in all three apps, on iPhone and iPad.
 - CI's IPA is checked for layout, bundle ID, version and arm64.
-- **Needs the user:** installing a CI IPA on a real iPhone through AltStore or SideStore. The
-  simulator can't prove this. The example script is imported by its GitHub raw URL for this check.
+- **No real-device check.** The user has no iPhone, so the simulator is the bar for step 1. The IPA
+  gets structural checks only. Release notes and the help page say sideloading is untested on a
+  real device, until someone confirms it.
+- The import check on the simulator uses the example script's GitHub raw URL and a local file. It
+  also runs on a release-configuration simulator build, which has no bundled example.
 
 ## Risks
 
 - The unchecked modules may hold more compile errors. The plan starts there.
+- Device-only problems (signing, entitlements, arm64 device behavior) can go unnoticed.
 - A library may compile for iOS but fail at runtime. The walk-through is there to find these.
 - Compose Multiplatform is on an alpha version. An iOS-only bug may need a version change that
   affects every platform. Raise it before changing versions.
