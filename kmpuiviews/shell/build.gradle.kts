@@ -156,6 +156,10 @@ kotlin {
         }
 
         if (AppInfo.includeIos(project)) {
+            getByName("iosTest").dependencies {
+                implementation(commonLibs.ktorMock)
+            }
+
             // The test program's folder is its bundle, so this gives the tests a bundled example script.
             // The root build disables every task with "iosTest" in its name.
             val copyBundledExampleForTests by tasks.registering(Copy::class) {

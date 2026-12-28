@@ -26,6 +26,7 @@ import com.programmersbox.kmpuiviews.utils.deleteSavedRecommendations
 import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
 import com.programmersbox.telemetry.noOpTelemetryModule
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.IO
@@ -63,7 +64,10 @@ data class IosAppSetup(
  */
 class OtakuIosApp(private val setup: IosAppSetup) {
     // Setup that isn't needed for the first frame. Nothing here may block the main thread.
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    // The handler is for what the repositories launch in it: an unhandled exception ends the process here.
+    internal val scope = CoroutineScope(
+        SupervisorJob() + Dispatchers.IO + CoroutineExceptionHandler { _, e -> e.printStackTrace() }
+    )
 
     val koin: Koin
 

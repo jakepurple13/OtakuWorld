@@ -19,6 +19,7 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.AppUpdate
+import com.programmersbox.kmpuiviews.domain.AppUpdateRepository
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.details.DetailsViewModel
 import com.programmersbox.kmpuiviews.presentation.dictionary.DictionaryDetailViewModel
@@ -33,15 +34,35 @@ import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateV
 import com.programmersbox.kmpuiviews.presentation.settings.lists.OtakuCustomListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportFullListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.lists.imports.ImportListViewModel
+import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesRepository
+import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
+import com.programmersbox.kmpuiviews.repository.PrereleaseRepository
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
+import com.programmersbox.kmpuiviews.repository.WorkRepository
 import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.ComponentState
 import com.programmersbox.kmpuiviews.utils.bindsPlatformGenericInfo
+import com.programmersbox.sharedcomponents.backup.ItemResult
+import com.programmersbox.sharedcomponents.notifier.BannerKind
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.supabaseintegration.Res
 import com.programmersbox.supabaseintegration.supabase_logo_icon
+import io.github.vinceglb.filekit.PlatformFile
 import io.kamel.image.config.detectedKamelConfig
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.mock.MockEngine
+import io.ktor.client.engine.mock.respond
+import io.ktor.client.engine.mock.respondError
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.headersOf
 import kotlinx.cinterop.ExperimentalForeignApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import org.koin.core.Koin
 import org.koin.core.annotation.KoinInternalApi
 import org.koin.core.definition.BeanDefinition
 import org.koin.core.parameter.ParametersHolder
@@ -61,6 +82,7 @@ import kotlin.test.AfterTest
 import kotlin.test.BeforeClass
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -119,6 +141,19 @@ private val sampleParameters: Map<KClass<*>, () -> ParametersHolder> = mapOf(
     DictionaryFormViewModel::class to { parametersOf(Screen.DictionaryScreen.Form()) },
 )
 
+/** Answers the pre-release list, and 404 for everything else. */
+private val offline = MockEngine { request ->
+    if (request.url.encodedPath.endsWith("/releases")) {
+        respond(
+            """[{"url":"","prerelease":true,"assets":[],"created_at":"2026-01-01T00:00:00Z",
+                "published_at":"2026-01-01T00:00:00Z","name":"1.0"}]""",
+            headers = headersOf(HttpHeaders.ContentType, "application/json"),
+        )
+    } else {
+        respondError(HttpStatusCode.NotFound)
+    }
+}
+
 /** UUID.nameUUIDFromBytes("For Later".toByteArray()) on Java 21. */
 private const val FOR_LATER_UUID = "57fe5e8b-37d4-308e-b3cc-3a169c897c7a"
 
@@ -138,6 +173,11 @@ class IosKoinGraphTest {
                 logo = Res.drawable.supabase_logo_icon,
                 appModule = module {
                     single { FakeGenericInfo(sourceType) }.bindsPlatformGenericInfo()
+                    // The real ones with nothing but the network replaced.
+                    single { AppUpdateRepository(get(), get(), fetch = { null }, client = HttpClient(offline)) }
+                    single { ReleaseNotesRepository(get(), HttpClient(offline)) }
+                    single { PrereleaseRepository(offline) }
+                    single { OtakuWorldCatalog(sourceType, offline) }
                 },
             )
         ).also { app = it }
@@ -226,14 +266,23 @@ class IosKoinGraphTest {
 
     @Test
     fun forLaterListIsCreatedOnce() {
-        fun lists() = runBlocking { app!!.koin.get<ListDao>().getAllListsSync() }.map { it.item.uuid to it.item.name }
+        fun dao() = app!!.koin.get<ListDao>()
+        fun lists() = runBlocking { dao().getAllListsSync() }.map { it.item.uuid to it.item.name }
+        fun startAndLoad() {
+            start()
+            waitUntil("it has loaded") { app!!.koin.get<SourceRepository>().hasLoaded.value }
+            runMain(seconds = 0.5)
+        }
+
+        // The other tests share this database, so the list may be there already.
+        startAndLoad()
+        runBlocking { dao().getAllCustomListItemsSync().forEach { dao().removeList(it) } }
+        assertEquals(emptyList(), lists())
 
         start()
         waitUntil("the list exists") { lists().isNotEmpty() }
-        start()
+        startAndLoad()
         assertEquals(FOR_LATER_UUID, AppConfig.forLaterUuid)
-        waitUntil("the second start has loaded") { app!!.koin.get<SourceRepository>().hasLoaded.value }
-        runMain(seconds = 0.5)
 
         assertEquals(listOf(FOR_LATER_UUID to "For Later"), lists())
     }
@@ -274,6 +323,58 @@ class IosKoinGraphTest {
         runMain(seconds = 0.5)
         assertEquals(emptyList(), koin.get<JsExtensionRepository>().extensions.value)
         assertEquals(emptyList(), koin.get<SourceRepository>().list)
+    }
+
+    @Test
+    fun aRepeatedBackupOrRestoreGivesANewResult() {
+        val koin = start().koin
+        val handler = koin.get<BackgroundWorkHandler>()
+        val file = PlatformFile("/backup.zip")
+        val keys = setOf("favorites", "lists")
+
+        fun check(name: String, results: Flow<List<ItemResult>>, run: () -> Unit) {
+            koin.get<InAppNotifier>().dismissAll()
+            // The wizards skip a result that equals the one from before they started the run.
+            val runs = List(3) {
+                run()
+                runBlocking { results.first() }
+            }
+            assertEquals(3, runs.distinct().size, "$name repeated a result: $runs")
+            runs.flatten().forEach { assertFalse(it.success) }
+            runs.forEach { result -> assertEquals(keys, result.map { it.key }.toSet()) }
+            assertErrorBanner(koin, "$name isn't available on iOS yet")
+        }
+
+        check("Backup", handler.backupResultsFlow()) { handler.startBackup(file, keys) }
+        check("Restore", handler.restoreResultsFlow()) { handler.startRestore(file, keys) }
+    }
+
+    @Test
+    fun updateChecksSayTheyAreUnavailable() {
+        val koin = start().koin
+
+        koin.get<WorkRepository>().checkManually()
+        assertErrorBanner(koin, "Checking for updates isn't available on iOS yet")
+
+        koin.get<InAppNotifier>().dismissAll()
+        koin.get<BackgroundWorkHandler>().sourceUpdate()
+        assertErrorBanner(koin, "Checking for source updates isn't available on iOS yet")
+    }
+
+    private fun assertErrorBanner(koin: Koin, title: String) = assertTrue(
+        koin.get<InAppNotifier>().banners.value.any { it.kind == BannerKind.Error && it.title == title },
+        "No banner says \"$title\": ${koin.get<InAppNotifier>().banners.value.map { it.title }}",
+    )
+
+    // Kotlin/Native ends the process when nothing handles an exception. What setup starts runs in this scope.
+    @Test
+    fun aFailureInTheStartupScopeDoesNotEndTheApp() {
+        val app = start()
+
+        val job = app.scope.launch { error("Expected by aFailureInTheStartupScopeDoesNotEndTheApp") }
+
+        waitUntil("the job has failed") { job.isCompleted }
+        assertTrue(app.scope.isActive)
     }
 
     // kamel-image-default sets this while the program loads, which crashes at random. See the root build file.
