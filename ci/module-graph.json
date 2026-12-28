@@ -3005,6 +3005,7 @@
                     "platform": "desktop",
                     "modules": [
                         ":datastore",
+                        ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":sharedutils:jsextensionloader",
                         ":source_utilities:lnreader"
@@ -3013,7 +3014,9 @@
                 "testAndroidHostTest": {
                     "platform": "android",
                     "modules": [
+                        ":Models",
                         ":datastore",
+                        ":kmpmodels",
                         ":kmpmodels:extensioninterfaces",
                         ":sharedutils:jsextensionloader",
                         ":source_utilities:lnreader"

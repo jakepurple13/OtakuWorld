@@ -143,6 +143,9 @@ ktorOkHttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktorVersion
 ktorGson = { module = "io.ktor:ktor-serialization-gson", version.ref = "ktorVersion" }
 ktorJsoup = "com.tfowl.ktor:ktor-jsoup:2.3.0"
 
+# Okio
+okio = { module = "com.squareup.okio:okio", version = "3.18.2" }
+
 # Zipline
 zipline = { module = "app.cash.zipline:zipline", version.ref = "ziplineCoreVersion" }
 

@@ -181,6 +181,12 @@ class NewSettingsHandling(
         if (url in it.trustedCloudstreamRepos) it else it.copy(trustedCloudstreamRepos = it.trustedCloudstreamRepos + url)
     }
 
+    val trustedLnReaderRepos = all.map { it.trustedLnReaderRepos }
+
+    suspend fun addTrustedLnReaderRepo(key: String) = preferences.updateData {
+        if (key in it.trustedLnReaderRepos) it else it.copy(trustedLnReaderRepos = it.trustedLnReaderRepos + key)
+    }
+
     val globalSearchLanguages = all.map { it.globalSearchLanguages }
 
     suspend fun setGlobalSearchLanguages(languages: List<String>) = preferences.updateData {

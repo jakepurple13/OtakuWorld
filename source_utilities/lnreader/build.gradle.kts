@@ -19,6 +19,18 @@ kotlin {
                 implementation(libs.kotlinStLib)
                 implementation(commonLibs.coroutinesCore)
                 implementation(commonLibs.kotlinxSerialization)
+                implementation(commonLibs.ktorCore)
+                implementation(commonLibs.okio)
+                implementation(projects.kmpmodels)
+                implementation(projects.sharedutils.jsextensionloader)
+            }
+        }
+
+        commonTest {
+            dependencies {
+                implementation(commonLibs.kotlin.test)
+                implementation(commonLibs.coroutinesTest)
+                implementation(commonLibs.ktorMock)
             }
         }
 
@@ -28,7 +40,6 @@ kotlin {
             dependencies {
                 implementation(commonLibs.zipline)
                 implementation(androidLibs.okhttpLib)
-                implementation(projects.sharedutils.jsextensionloader)
             }
         }
 
@@ -38,7 +49,6 @@ kotlin {
             dependencies {
                 implementation(commonLibs.zipline)
                 implementation(androidLibs.okhttpLib)
-                implementation(projects.sharedutils.jsextensionloader)
             }
         }
 
