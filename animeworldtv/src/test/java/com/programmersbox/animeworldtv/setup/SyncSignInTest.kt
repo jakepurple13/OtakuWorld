@@ -78,6 +78,7 @@ import kotlinx.coroutines.flow.emptyFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.job
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -387,9 +388,16 @@ class SyncSignInTest {
     fun tearDown() {
         System.setOut(out)
         System.setErr(err)
-        managers.forEach { it.stop() }
+        managers.forEach { it.stopAndWait() }
         runBlocking { providers.forEach { it.close() } }
         listOf(itemDatabase, notesDatabase, listDatabase).forEach { it.close() }
+    }
+
+    // stop() only cancels. What runs at that moment would go on to read a closed database, which fails a later test
+    private fun SyncManager.stopAndWait() {
+        val scope = SyncManager::class.java.getDeclaredField("scope").apply { isAccessible = true }.get(this) as CoroutineScope
+        stop()
+        runBlocking { scope.coroutineContext.job.join() }
     }
 
     private fun test(block: suspend CoroutineScope.() -> Unit) = runBlocking(Dispatchers.Default) { withTimeout(60.seconds, block) }
