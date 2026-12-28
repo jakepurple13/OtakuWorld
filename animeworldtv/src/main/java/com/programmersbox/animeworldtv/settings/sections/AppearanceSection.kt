@@ -31,9 +31,11 @@ import com.programmersbox.animeworldtv.settings.StepRow
 import com.programmersbox.animeworldtv.settings.SwitchRow
 import com.programmersbox.animeworldtv.settings.rememberSave
 import com.programmersbox.animeworldtv.settings.stored
+import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvCardSize
 import com.programmersbox.animeworldtv.ui.TvCustomColor
 import com.programmersbox.animeworldtv.ui.TvThemeColor
+import com.programmersbox.animeworldtv.ui.rememberLookChange
 import com.programmersbox.animeworldtv.ui.tvCardSize
 import com.programmersbox.animeworldtv.ui.tvCustomColor
 import com.programmersbox.animeworldtv.ui.tvThemeColor
@@ -53,6 +55,8 @@ internal object AppearanceSection : SectionContent {
     @Composable
     override fun Content(modifier: Modifier) {
         val preferences = koinInject<NewSettingsHandling>().preferences
+        val appearance = koinInject<TvAppearance>()
+        val changeLook = rememberLookChange()
         val save = rememberSave()
         val theme = tvThemeColor.stored { asFlow() }
         val custom = tvCustomColor.stored { asFlow() }
@@ -73,7 +77,7 @@ internal object AppearanceSection : SectionContent {
                     options = TvThemeColor.entries,
                     selected = theme,
                     label = { it.name },
-                ) { save { tvThemeColor.set(it) } },
+                ) { changeLook(appearance.look.copy(theme = it)) },
                 ChoiceRow(
                     key = "customColor",
                     title = "Custom color",
@@ -81,14 +85,14 @@ internal object AppearanceSection : SectionContent {
                     options = TvCustomColor.entries,
                     selected = custom,
                     label = { it.name },
-                ) { save { tvCustomColor.set(it) } }.takeIf { theme == TvThemeColor.Custom },
+                ) { changeLook(appearance.look.copy(custom = it)) }.takeIf { theme == TvThemeColor.Custom },
                 SwitchRow(
                     key = "amoled",
                     title = "AMOLED black",
                     detail = "Pages and the menu are really black",
                     icon = Icons.Default.DarkMode,
                     on = shared.amoledMode,
-                ) { change { copy(amoledMode = it) } },
+                ) { changeLook(appearance.look.copy(amoled = it)) },
                 SwitchRow(
                     key = "coverColors",
                     title = "Color details from cover",

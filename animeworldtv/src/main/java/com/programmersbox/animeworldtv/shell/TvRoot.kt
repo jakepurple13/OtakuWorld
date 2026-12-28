@@ -42,6 +42,7 @@ import androidx.navigation3.ui.LocalNavAnimatedContentScope
 import androidx.navigation3.ui.NavDisplay
 import androidx.tv.material3.MaterialTheme
 import com.programmersbox.anime.shared.episodeload.EpisodeLoader
+import com.programmersbox.anime.shared.episodeload.isWatching
 import com.programmersbox.animeworldtv.GenericAnimeTv
 import com.programmersbox.animeworldtv.link.LinkTyping
 import com.programmersbox.animeworldtv.link.LocalLinkTyping
@@ -52,6 +53,7 @@ import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.ui.ColorVisionBox
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.LocalTvFocusTracker
+import com.programmersbox.animeworldtv.ui.LookSweepHost
 import com.programmersbox.animeworldtv.ui.OkKeys
 import com.programmersbox.animeworldtv.ui.TvAppearance
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -164,12 +166,17 @@ fun TvRoot() {
                     }
                 }
                 ColorVisionBox(overVideo = false) {
-                    TvShell(actions, episodeLoader) { key ->
-                        // Shared code can open pages that only the other apps have
-                        try {
-                            entryProvider(key)
-                        } catch (_: IllegalStateException) {
-                            missingPageEntry(key)
+                    // Inside the effect, or the picture of the old look would be corrected twice
+                    LookSweepHost(
+                        canSweep = { !episodeLoader.isWatching(actions.backStack.lastOrNull()) && !appearance.colorVision.hasVideo }
+                    ) {
+                        TvShell(actions, episodeLoader) { key ->
+                            // Shared code can open pages that only the other apps have
+                            try {
+                                entryProvider(key)
+                            } catch (_: IllegalStateException) {
+                                missingPageEntry(key)
+                            }
                         }
                     }
                 }

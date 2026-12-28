@@ -24,12 +24,16 @@ import androidx.compose.ui.focus.FocusEventModifierNode
 import androidx.compose.ui.focus.FocusRequesterModifierNode
 import androidx.compose.ui.focus.FocusState
 import androidx.compose.ui.focus.requestFocus
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.node.CompositionLocalConsumerModifierNode
 import androidx.compose.ui.node.LayoutAwareModifierNode
 import androidx.compose.ui.node.ModifierNodeElement
 import androidx.compose.ui.node.currentValueOf
+import androidx.compose.ui.node.requireLayoutCoordinates
 import androidx.compose.ui.platform.InspectorInfo
+import androidx.compose.ui.unit.center
+import androidx.compose.ui.unit.toOffset
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.first
@@ -384,6 +388,9 @@ internal class TvFocusTracker {
     var panelOpen by mutableStateOf(false)
         private set
 
+    /** How many panels are on the screen, also while they slide away. */
+    var shownPanels by mutableIntStateOf(0)
+
     /** The open panels with a text field, whose text is gone when another page opens. */
     var textPanels by mutableIntStateOf(0)
 
@@ -456,6 +463,9 @@ internal class FocusTrackerNode :
     }
 
     fun focus() = isAttached && requestFocus()
+
+    /** In root coordinates. */
+    fun middle(): Offset? = if (isAttached) requireLayoutCoordinates().let { it.localToRoot(it.size.center.toOffset()) } else null
 
     private fun untrack() {
         tracker?.let { if (it.control === this) it.control = null }

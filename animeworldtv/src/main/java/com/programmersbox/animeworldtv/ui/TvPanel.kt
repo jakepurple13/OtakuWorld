@@ -219,6 +219,11 @@ fun TvPanelFrame(
             exit = slideOutHorizontally(tween(SLIDE_MILLIS, easing = PanelEasing)) { it },
             modifier = Modifier.align(Alignment.CenterEnd),
         ) {
+            val tracker = LocalTvFocusTracker.current
+            DisposableEffect(tracker) {
+                tracker.shownPanels++
+                onDispose { tracker.shownPanels-- }
+            }
             val panel = remember { FocusRequester() }
             val heading = remember { FocusRequester() }
             var hasFocus by remember { mutableStateOf(false) }

@@ -11,6 +11,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PixelMap
 import androidx.compose.ui.graphics.asImageBitmap
@@ -183,6 +184,7 @@ import com.programmersbox.kmpuiviews.presentation.navactions.Navigation3Actions
 import com.programmersbox.kmpuiviews.presentation.notes.DetailsNotesViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.NotificationScreenViewModel
 import com.programmersbox.kmpuiviews.presentation.notifications.UpdateSummaryCache
+import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalColorSweep
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
 import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
@@ -1758,6 +1760,53 @@ class TvRootTest {
             colorBlindnessType = ColorBlindnessType.Protanopia, colorVisionMode = ColorVisionMode.Simulate, colorVisionStrength = 1f,
         )
         compose.runUntil { !picture().has(green) }
+    }
+
+    private data object LookPage : NavKey
+
+    /** In the middle of the change, outside of the circle: the old picture, with its color vision correction made once. */
+    @Test
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun a_new_theme_sweeps_over_the_whole_app_but_not_over_a_video() {
+        storedSettings = flowOf(
+            Settings(colorBlindnessType = ColorBlindnessType.Protanopia, colorVisionMode = ColorVisionMode.Simulate, colorVisionStrength = 1f)
+        )
+        lateinit var sweep: (Offset, () -> Unit) -> Unit
+        val page = module { navigation<LookPage> { sweep = LocalColorSweep.current!! } }
+        val koin = koinApplication { modules(surroundings, tvNavGraph(), page) }
+        val appearance = koin.koin.get<TvAppearance>()
+        compose.setContent { KoinIsolatedContext(koin) { TvRoot() } }
+        waitForFocus("Hoshi 0")
+        actions.navigate(LookPage)
+        compose.waitForIdle()
+        // The closed menu is over the page on this side
+        fun left() = picture().let { picture -> (4 until picture.height step 8).map { picture[32, it] } }
+        val before = left()
+        assertTrue(before.toSet().size > 1)
+
+        fun change(theme: TvThemeColor) = compose.runOnUiThread {
+            CoroutineScope(Dispatchers.Main).launch { appearance.change(appearance.look.copy(theme = theme), Offset(900f, 270f), sweep) }
+        }
+        compose.mainClock.autoAdvance = false
+        change(TvThemeColor.Green)
+        compose.waitUntil(5_000) {
+            compose.passTime(16)
+            // The sweep waits for the app to be drawn, which only this does here
+            picture()
+            appearance.colors !== TvColors
+        }
+        compose.passTime(160)
+        assertEquals(before, left())
+        compose.passTime(1_000)
+        assertFalse(before == left())
+        compose.mainClock.autoAdvance = true
+
+        actions.navigate(VideoScreen("https://videos.example/1.mp4", "Part 1", true, ""))
+        var applied = false
+        compose.runOnUiThread {
+            sweep(Offset.Zero) { applied = true }
+            assertTrue(applied)
+        }
     }
 
     @Test
