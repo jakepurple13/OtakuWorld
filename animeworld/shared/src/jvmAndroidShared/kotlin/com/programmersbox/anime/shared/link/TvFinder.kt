@@ -14,8 +14,10 @@ private const val MAX_TV_NAME = 40
 private val NotInNames = setOf(CharCategory.FORMAT, CharCategory.LINE_SEPARATOR, CharCategory.PARAGRAPH_SEPARATOR)
 
 /** On one line, not too long, and without format characters: some of them turn around the text that follows. */
-internal fun cleanTvName(name: String) =
-    name.filterNot { it.isISOControl() || it.category in NotInNames }.trim().take(MAX_TV_NAME).ifEmpty { "TV" }
+internal fun cleanTvName(name: String) = cleanDeviceName(name).ifEmpty { "TV" }
+
+internal fun cleanDeviceName(name: String) =
+    name.filterNot { it.isISOControl() || it.category in NotInNames }.trim().take(MAX_TV_NAME)
 
 /** Whether its ID and port can be those of a TV. Says nothing about the address. */
 internal fun OpenTv.isWellFormed() = linkIds.matches(deviceId) && port in 1..65535

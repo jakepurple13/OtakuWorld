@@ -107,6 +107,8 @@ kotlin {
             implementation(androidLibs.okhttpLib)
             // The connection to a linked TV
             implementation(commonLibs.ktorCio)
+            implementation(commonLibs.datastoreTink)
+            implementation(desktopLibs.jmdns)
         }
 
         jvmTest {
@@ -126,4 +128,6 @@ kotlin {
 // Lets `-Dupscaling.generate=true` reach the test JVM (see UpscalingSamplesTest).
 tasks.named<Test>("jvmTest") {
     systemProperty("upscaling.generate", providers.systemProperty("upscaling.generate").getOrElse("false"))
+    // JmdnsTvFinderTest: on macOS, Java's IPv6 sockets can't send IPv4 multicast on loopback. Other networks don't need it.
+    systemProperty("java.net.preferIPv4Stack", "true")
 }
