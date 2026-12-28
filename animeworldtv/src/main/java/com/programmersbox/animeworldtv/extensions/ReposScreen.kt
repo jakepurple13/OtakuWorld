@@ -48,12 +48,14 @@ import com.programmersbox.kmpuiviews.presentation.settings.extensions.CustomRepo
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CustomRepoStatus
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.shortMessage
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.unsupportedText
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import org.koin.compose.koinInject
 import org.koin.compose.viewmodel.koinViewModel
@@ -98,7 +100,8 @@ class ReposViewModel(
     fun status(url: String) = checker.statuses[url] ?: CustomRepoStatus.Checking
 
     suspend fun add(link: String) = addRepoLink(link, settings.customUrls.first(), customCatalogs()) {
-        viewModelScope.launch { settings.addCustomUrl(it) }
+        // The user can leave the page right after the check
+        withContext(NonCancellable) { settings.addCustomUrl(it) }
     }
 
     fun remove(url: String) {

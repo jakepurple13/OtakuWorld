@@ -1172,4 +1172,16 @@ class SetupReceiverTest {
         while (folder.exists()) yield()
         assertNull(receiver.state.value)
     }
+
+    // An older phone app can still have it. Here it would end the app.
+    @Test
+    fun the_old_bridge_of_a_phone() = test {
+        offered = listOf("a")
+        val receiver = receiver()
+        val connected = Phone().connect()
+        val bridge = LinkExtension("com.programmersbox.aniyomibridge", "Aniyomi Bridge")
+        connected.sendAll(offer(keys = emptySet(), extensions = listOf(bridge, extension("a"))))
+        assertEquals(listOf(SetupStep(SetupKind.Extensions, SetupStatus.Done)), connected.over())
+        assertEquals(listOf(extension("a")), receiver.state.value!!.extensions)
+    }
 }

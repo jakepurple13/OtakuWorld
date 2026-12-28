@@ -190,4 +190,41 @@ class ExtensionRowsTest {
         ).values.flatten()
         assertEquals(rows.size, rows.distinctBy { it.key }.size)
     }
+
+    private val bridge = remote("Aniyomi Bridge", "2").copy(packageName = "com.programmersbox.aniyomibridge")
+
+    @Test
+    fun the_old_bridge_is_never_offered() {
+        assertEquals(
+            listOf("# Aniyomi (No extensions in this catalog)", "# AnimeWorld", "available A"),
+            rows(
+                catalogs = arrayOf(
+                    "Aniyomi" to loaded(remoteItem("Aniyomi Bridge", remote = bridge)),
+                    "AnimeWorld" to loaded(remoteItem("Aniyomi Bridge", remote = bridge), remoteItem("A")),
+                ),
+            ),
+        )
+    }
+
+    // It is still there, or nobody could uninstall it
+    @Test
+    fun an_installed_old_bridge_gets_no_update() {
+        val row = extensionRows(
+            listOf(installedItem("Aniyomi Bridge", update = bridge, packageName = bridge.packageName)), emptyMap(),
+        ).getValue(ExtensionTab.Installed).single() as ExtensionRow.Installed
+        assertEquals(null, row.item.startableUpdate)
+    }
+
+    @Test
+    fun what_waits_for_the_user_comes_first() = assertEquals(
+        listOf("installed C", "installed B", "installed A", "installed D"),
+        rows(
+            listOf(
+                installedItem("A"),
+                installedItem("B", update = remote("B", version = "2")),
+                installedItem("C", source = UntrustedSource("C", "Untrusted", canTrust = true)),
+                installedItem("D", source = UntrustedSource("D", "Unsigned", canTrust = false)),
+            ),
+        ),
+    )
 }

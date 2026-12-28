@@ -16,18 +16,32 @@ import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performImeAction
 import androidx.compose.ui.test.performTextInput
+import androidx.datastore.core.DataStore
+import androidx.lifecycle.viewModelScope
 import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.datastore.NewSettingsHandling
+import com.programmersbox.datastore.Settings
+import com.programmersbox.kmpmodels.KmpExternalCustomApiServicesCatalog
+import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.RepoCheck
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CustomRepoStatus
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
 
 @RunWith(RobolectricTestRunner::class)
@@ -212,5 +226,38 @@ class ReposScreenTest {
 
         ok()
         field().assertIsFocused().assert(hasText(""))
+    }
+
+    // Android clears the view model of a page that was left
+    @Test
+    fun a_checked_link_is_saved_although_the_user_has_left() = runBlocking {
+        val stored = MutableStateFlow(Settings())
+        val isSaving = CompletableDeferred<Unit>()
+        val goOn = CompletableDeferred<Unit>()
+        val settings = NewSettingsHandling(
+            object : DataStore<Settings> {
+                override val data = stored
+                override suspend fun updateData(transform: suspend (Settings) -> Settings): Settings {
+                    isSaving.complete(Unit)
+                    goOn.await()
+                    return transform(stored.value).also { stored.value = it }
+                }
+            }
+        )
+        val catalog = object : KmpExternalCustomApiServicesCatalog {
+            override val name = "Aniyomi"
+            override val hasRemoteSources = true
+            override suspend fun initialize() = Unit
+            override fun getSources() = emptyList<KmpSourceInformation>()
+            override suspend fun checkRepo(url: String) = RepoCheck.Found("Repo", emptyList())
+        }
+        val viewModel = ReposViewModel(settings) { listOf(catalog) }
+        val adding = launch(Dispatchers.Default) { viewModel.add("https://repo.example") }
+        withTimeout(10.seconds) { isSaving.await() }
+        viewModel.viewModelScope.cancel()
+        adding.cancel()
+        goOn.complete(Unit)
+        withTimeout(10.seconds) { adding.join() }
+        assertEquals(listOf("https://repo.example"), stored.value.customUrls)
     }
 }

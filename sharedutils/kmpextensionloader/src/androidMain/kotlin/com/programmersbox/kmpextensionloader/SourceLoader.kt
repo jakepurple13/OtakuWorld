@@ -5,9 +5,11 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
+import android.content.pm.ApplicationInfo
 import android.content.pm.PackageManager
 import android.os.Build
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpUntrustedApiService
 import com.programmersbox.kmpmodels.ModelMapper
 import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
@@ -31,11 +33,25 @@ private const val METADATA_NAME = "programmersbox.otaku.name"
 private const val METADATA_CLASS = "programmersbox.otaku.class"
 private const val EXTENSION_FEATURE = "programmersbox.otaku.extension"
 
-// Legacy bridges register their own Injekt bindings (e.g. NetworkHelper) that clash with the app's native Mihon runtime.
-private val LEGACY_TACHIYOMI_BRIDGES = setOf(
+/** The old bridge to Aniyomi extensions, which the app runs itself now. */
+const val ANIYOMI_BRIDGE = "com.programmersbox.aniyomibridge"
+
+// Legacy bridges register their own Injekt bindings (e.g. NetworkHelper) that clash with the app's native runtimes.
+private val LEGACY_BRIDGES = setOf(
     "com.programmersbox.tachiyomibridge",
     "com.programmersbox.customtachiyomibridge",
+    ANIYOMI_BRIDGE,
 )
+
+/** Keeps the bridge among the installed extensions, so that it can be uninstalled there. */
+private class ReplacedBridge(packageName: String, override val displayName: String) : KmpUntrustedApiService {
+    override val baseUrl = ""
+    override val serviceName = "replaced-bridge:$packageName"
+    override val notWorking = true
+    override val reason = "The app does this itself now"
+    override val canTrust = false
+    override suspend fun trust() = Unit
+}
 
 //TODO: Abstract this out to a kmp library
 // expect/actual class
@@ -55,10 +71,15 @@ actual class SourceLoader(
         context,
         "$EXTENSION_FEATURE.$sourceType",
         METADATA_CLASS,
+        // Before any of their code runs
+        instead = { a, p ->
+            when {
+                nativeCatalogs.catalogs.isEmpty() || p.packageName !in LEGACY_BRIDGES -> null
+                p.packageName == ANIYOMI_BRIDGE -> listOf(replacedBridge(a))
+                else -> emptyList()
+            }
+        },
     ) { t, a, p ->
-        if (nativeCatalogs.catalogs.isNotEmpty() && p.packageName in LEGACY_TACHIYOMI_BRIDGES) {
-            return@ExtensionLoader emptyList()
-        }
         when (t) {
             is ApiService -> listOf(
                 SourceInformation(
@@ -91,6 +112,11 @@ actual class SourceLoader(
 
             else -> emptyList()
         }.map { modelMapper.mapSourceInformation(it) }
+    }
+
+    private fun replacedBridge(app: ApplicationInfo): KmpSourceInformation {
+        val name = app.metaData?.getString(METADATA_NAME) ?: context.packageManager.getApplicationLabel(app).toString()
+        return KmpSourceInformation(ReplacedBridge(app.packageName, name), name, icon = null, app.packageName)
     }
 
     private val PACKAGE_FLAGS = PackageManager.GET_CONFIGURATIONS or PackageManager.GET_SIGNING_CERTIFICATES

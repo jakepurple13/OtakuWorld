@@ -442,7 +442,7 @@ private fun ExtensionLine(row: ExtensionRow, icons: AppIcons, onClick: () -> Uni
     when (row) {
         is ExtensionRow.Header -> Unit
         is ExtensionRow.Installed -> TvRow(
-            title = row.item.info.name,
+            title = row.item.info.plainName,
             detail = row.item.detail(),
             image = { InstalledIcon(AppId(row.item.info.packageName, row.item.version), row.iconUrl, icons) },
             trailing = when {

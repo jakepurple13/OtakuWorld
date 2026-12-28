@@ -16,6 +16,7 @@ internal class FakeSource(name: String) : KmpApiService {
 
 internal class UntrustedSource(name: String, override val reason: String, override val canTrust: Boolean) :
     KmpUntrustedApiService, KmpApiService by FakeSource(name) {
+    override val notWorking = true
     override suspend fun trust() = error("Only the view model may call this")
 }
 

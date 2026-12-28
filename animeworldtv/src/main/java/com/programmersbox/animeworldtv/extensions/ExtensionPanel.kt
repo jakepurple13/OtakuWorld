@@ -67,9 +67,9 @@ internal fun ExtensionPanel(
     val untrusted = installed?.untrusted
     TvPanel(
         visible = row != null,
-        title = installed?.info?.name ?: available?.remote?.name.orEmpty(),
+        title = installed?.info?.plainName ?: available?.remote?.name.orEmpty(),
         subtitle = if (untrusted?.canTrust == true) {
-            "This extension is untrusted (${untrusted.reason}). It doesn't run until you trust it."
+            "This extension is untrusted. It doesn't run until you trust it."
         } else {
             installed?.detail() ?: available?.detail()
         },
@@ -134,8 +134,8 @@ private fun installedItems(
         TvPanelItem("uninstall", "Uninstall", icon = Icons.Default.Delete) {
             onAsk(
                 Question(
-                    title = "Uninstall ${info.name}?",
-                    text = "Its titles can't be watched until you install it again.",
+                    title = "Uninstall ${info.plainName}?",
+                    text = if (isBuiltIn(packageName)) "The app doesn't need it." else "Its titles can't be watched until you install it again.",
                     yes = "Uninstall",
                     icon = Icons.Default.Delete,
                     onYes = { actions.uninstall(info) },
@@ -149,7 +149,7 @@ private fun trustQuestion(info: KmpSourceInformation, actions: ExtensionsActions
     // CloudStream trusts repos, not single extensions
     val repo = (info.apiService as? UntrustedCloudstreamApiService)?.repoUrl
     return Question(
-        title = if (repo == null) "Trust ${info.name}?" else "Trust this repo?",
+        title = if (repo == null) "Trust ${info.plainName}?" else "Trust this repo?",
         text = if (repo == null) {
             "Extensions run their own code on this TV. Only trust ones whose maker you know."
         } else {
@@ -205,9 +205,18 @@ internal fun RemoteItem.detail(): String {
     }
 }
 
+/** Why it can't be used, for people. What the loaders say can have an exception, a path or a link in it. */
+private fun plainReason(info: KmpSourceInformation, reason: String) = when {
+    isBuiltIn(info.packageName) -> "the app does this itself now"
+    reason.startsWith("Unsupported lib") -> "it was made for another version of the app"
+    reason.startsWith("Untrusted repo") -> "its repo isn't known anymore. Install it again"
+    reason == "Unsigned" -> "nobody has signed it"
+    else -> "it couldn't be loaded"
+}
+
 internal fun InstalledItem.detail(): String? {
     val trust = untrusted?.let {
-        if (it.canTrust) "Untrusted, so it doesn't run. Press OK to decide" else "Can't be used: ${it.reason}"
+        if (it.canTrust) "Untrusted, so it doesn't run. Press OK to decide" else "Can't be used: ${plainReason(info, it.reason)}"
     }
     val newVersion = update?.version
     val state = when {

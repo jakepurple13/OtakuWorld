@@ -22,7 +22,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.SystemUpdate
@@ -57,6 +56,8 @@ import androidx.compose.ui.unit.dp
 import androidx.navigation3.runtime.NavKey
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
+import com.programmersbox.animeworldtv.extensions.NoExtensionsMessage
+import com.programmersbox.animeworldtv.extensions.waitForTrust
 import com.programmersbox.animeworldtv.shell.goToAppUpdate
 import com.programmersbox.animeworldtv.shell.goToList
 import com.programmersbox.animeworldtv.titles.AddToListPanel
@@ -126,6 +127,7 @@ private const val EXTENSIONS = "extensions"
  * @param favorites the URLs of all favorites
  * @param source the one the recent titles are from
  * @param sourcesLoaded whether [hasSources] is final
+ * @param extensionsWait whether some are installed that don't run until the user trusts them
  * @param loading the recent titles are on their way
  * @param failed the recent titles didn't load
  * @param resuming how far going on with an episode is
@@ -136,6 +138,7 @@ data class HomeUi(
     val source: KmpApiService? = null,
     val sourcesLoaded: Boolean = false,
     val hasSources: Boolean = false,
+    val extensionsWait: Boolean = false,
     val loading: Boolean = false,
     val failed: Boolean = false,
     val resuming: ResumeState? = null,
@@ -184,6 +187,7 @@ fun HomeScreen(viewModel: HomeViewModel = koinViewModel(), recentViewModel: Rece
             source = source,
             sourcesLoaded = recentViewModel.sourcesLoaded,
             hasSources = recentViewModel.sources.isNotEmpty(),
+            extensionsWait = sources.waitForTrust(),
             loading = feed.isRefreshing || !feed.hasStarted,
             failed = feed.lastLoadFailed,
             resuming = viewModel.opener.state,
@@ -245,18 +249,13 @@ internal fun HomeContent(ui: HomeUi, actions: HomeActions) {
                         if (ui.rows != null || isLong) LoadingCards()
                     }
 
-                    Body.NoSources -> TvPageMessage(
+                    Body.NoSources -> NoExtensionsMessage(
                         title = "Nothing to watch yet",
-                        text = "Extensions connect the app to sites. Add one and its titles fill this page.",
-                    ) {
-                        TvButton(
-                            text = "Get extensions",
-                            icon = Icons.Default.Extension,
-                            primary = true,
-                            onClick = actions.titles.getExtensions,
-                            modifier = Modifier.focusMemory(memory, EXTENSIONS),
-                        )
-                    }
+                        wait = ui.extensionsWait,
+                        then = "and its titles fill this page.",
+                        onClick = actions.titles.getExtensions,
+                        modifier = Modifier.focusMemory(memory, EXTENSIONS),
+                    )
 
                     Body.Failed, Body.Empty -> TvPageMessage(
                         title = ui.source?.displayName.orEmpty().let {

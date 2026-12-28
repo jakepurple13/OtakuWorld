@@ -710,7 +710,7 @@ class ExtensionsScreenTest {
     @Test
     fun an_extension_that_cannot_be_trusted_says_why_and_offers_no_trust() {
         show(listOf(installedItem("A", source = UntrustedSource("A", "Unsupported lib 9", canTrust = false))))
-        compose.onNodeWithText("Can't be used: Unsupported lib 9", substring = true, useUnmergedTree = true).assertExists()
+        compose.onNodeWithText("Can't be used: it was made for another version of the app", substring = true, useUnmergedTree = true).assertExists()
         ok()
         assertFocused("Skip in update checks")
         control("Trust").assertDoesNotExist()
@@ -740,5 +740,35 @@ class ExtensionsScreenTest {
         assertFocused("Trust the repo")
         ok()
         assertEquals(listOf("trust A"), calls)
+    }
+
+    // The loaders put the reason behind the name
+    @Test
+    fun a_broken_plugin_has_a_plain_name_and_a_short_reason() {
+        val reason = "Failed to load: java.lang.NoSuchFieldError: \$stable in /data/user/0/app/files/a.jar"
+        val item = installedItem("Anichi", source = UntrustedSource("Anichi", reason, canTrust = false))
+        show(listOf(item.copy(info = item.info.copy(name = "Anichi ($reason)"))))
+        assertFocused("Anichi")
+        compose.onNodeWithText("Can't be used: it couldn't be loaded · Version 1", useUnmergedTree = true).assertExists()
+        ok()
+        down()
+        assertFocused("Uninstall")
+        ok()
+        compose.onNodeWithText("Uninstall Anichi?").assertExists()
+        listOf("java", "/data", "stable").forEach {
+            compose.onNodeWithText(it, substring = true, useUnmergedTree = true).assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun an_untrusted_plugin_shows_no_link_in_the_list() {
+        val reason = "Untrusted repo: https://repo.example/repo.json"
+        val item = installedItem("A", source = UntrustedSource("A", reason, canTrust = true))
+        show(listOf(item.copy(info = item.info.copy(name = "A ($reason)"))))
+        assertFocused("A")
+        ok()
+        compose.onNodeWithText("repo.example", substring = true, useUnmergedTree = true).assertDoesNotExist()
+        ok()
+        compose.onNodeWithText("Trust A?").assertExists()
     }
 }

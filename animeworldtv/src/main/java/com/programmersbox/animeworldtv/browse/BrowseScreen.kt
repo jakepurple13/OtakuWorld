@@ -17,6 +17,7 @@ import androidx.compose.material.icons.filled.Extension
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -32,6 +33,8 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.extensions.NoExtensionsMessage
+import com.programmersbox.animeworldtv.extensions.waitForTrust
 import com.programmersbox.animeworldtv.shell.TvDestination
 import com.programmersbox.animeworldtv.shell.goToDetails
 import com.programmersbox.animeworldtv.shell.goToExtensions
@@ -51,7 +54,6 @@ import com.programmersbox.animeworldtv.ui.TvCoverGrid
 import com.programmersbox.animeworldtv.ui.TvCoverPlace
 import com.programmersbox.animeworldtv.ui.TvFocusMemory
 import com.programmersbox.animeworldtv.ui.TvMessage
-import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -62,6 +64,7 @@ import com.programmersbox.kmpmodels.KmpApiService
 import com.programmersbox.kmpmodels.KmpItemModel
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.SecondList
+import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.domain.SearchLanguages
 import com.programmersbox.kmpuiviews.presentation.recent.BrowseList
 import com.programmersbox.kmpuiviews.presentation.recent.RecentViewModel
@@ -88,6 +91,7 @@ private fun coverKey(item: KmpItemModel) = "cover:${item.url}"
 /**
  * What Browse shows.
  *
+ * @param extensionsWait whether some are installed that don't run until the user trusts them
  * @param items the loaded part of [list]
  * @param favorites the URLs of all favorites
  * @param loading the first page or another one is on its way
@@ -97,6 +101,7 @@ data class BrowseUi(
     val source: KmpApiService? = null,
     val sources: List<KmpSourceInformation> = emptyList(),
     val sourcesLoaded: Boolean = false,
+    val extensionsWait: Boolean = false,
     val list: BrowseList = BrowseList.Recent,
     val items: List<KmpItemModel> = emptyList(),
     val favorites: Set<String> = emptySet(),
@@ -146,6 +151,7 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             getExtensions = navActions::goToExtensions,
         )
     }
+    val installed by koinInject<SourceRepository>().sources.collectAsState()
     val source = viewModel.currentSource
     val list = viewModel.visibleList
     val feed = viewModel.feed
@@ -154,6 +160,7 @@ fun BrowseScreen(viewModel: RecentViewModel = koinViewModel()) {
             source = source,
             sources = viewModel.sources.toList(),
             sourcesLoaded = viewModel.sourcesLoaded,
+            extensionsWait = installed.waitForTrust(),
             list = list,
             items = feed.items,
             favorites = favorites,
@@ -253,18 +260,13 @@ internal fun BrowseContent(ui: BrowseUi, actions: BrowseActions) {
 
         // On its own, because there is no top row to be below
         if (body == Body.NoSources) {
-            TvPageMessage(
+            NoExtensionsMessage(
                 title = "Nothing to watch yet",
-                text = "Extensions connect the app to sites. Add one and its titles fill this page.",
-            ) {
-                TvButton(
-                    text = "Get extensions",
-                    icon = Icons.Default.Extension,
-                    primary = true,
-                    onClick = actions.getExtensions,
-                    modifier = Modifier.focusMemory(memory, EXTENSIONS),
-                )
-            }
+                wait = ui.extensionsWait,
+                then = "and its titles fill this page.",
+                onClick = actions.getExtensions,
+                modifier = Modifier.focusMemory(memory, EXTENSIONS),
+            )
         }
 
         SourcePanel(sourcesOpen, ui, actions, onDismiss = { sourcesOpen = false })

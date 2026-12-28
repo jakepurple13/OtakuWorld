@@ -669,4 +669,13 @@ class BrowseScreenTest {
         assertEquals(20f, (control("Show 7").getBoundsInRoot().top - control("Show 0").getBoundsInRoot().bottom).value, .5f)
         control("Hoshi Stream").assertTopPositionInRootIsEqualTo(TvSizes.SafeY)
     }
+
+    @Test
+    fun extensions_that_wait_for_the_user_are_not_called_missing() {
+        show(BrowseUi(sourcesLoaded = true, extensionsWait = true))
+        compose.onNodeWithText("they don't run until you trust them", substring = true).assertExists()
+        assertFocused("Trust extensions")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("extensions"), calls)
+    }
 }

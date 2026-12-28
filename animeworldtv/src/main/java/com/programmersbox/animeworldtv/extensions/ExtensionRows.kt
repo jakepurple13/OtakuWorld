@@ -1,7 +1,9 @@
 package com.programmersbox.animeworldtv.extensions
 
+import com.programmersbox.kmpextensionloader.ANIYOMI_BRIDGE
 import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
+import com.programmersbox.kmpmodels.KmpUntrustedApiService
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.InstalledItem
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.RemoteItem
@@ -43,6 +45,16 @@ sealed interface ExtensionRow {
     }
 }
 
+/** Whether the app does by itself what the package [packageName] is for, so that nobody should install it. */
+internal fun isBuiltIn(packageName: String) = packageName == ANIYOMI_BRIDGE
+
+/** One that doesn't run has the reason at the end of its name, which can be a whole exception. */
+internal val KmpSourceInformation.plainName: String
+    get() = (apiService as? KmpUntrustedApiService)?.let { name.removeSuffix(" (${it.reason})") } ?: name
+
+/** Whether one is installed that doesn't run until the user trusts it. */
+internal fun List<KmpSourceInformation>.waitForTrust() = any { (it.apiService as? KmpUntrustedApiService)?.canTrust == true }
+
 private val byName = compareBy<ExtensionRow.Available, String>(String.CASE_INSENSITIVE_ORDER) { it.item.remote.name }
     .thenBy { it.key }
 
@@ -50,7 +62,8 @@ private val byName = compareBy<ExtensionRow.Available, String>(String.CASE_INSEN
 private fun statusKey(catalog: String) = "status:$catalog"
 
 /**
- * What each chip shows: everything installed, updates first, and what the catalogs have besides that.
+ * What each chip shows: everything installed, first what waits for the user and then updates, and what the catalogs have
+ * besides that.
  *
  * @param installs what is being installed or wasn't, by download link
  */
@@ -63,7 +76,13 @@ fun extensionRows(
     val infos = installed.map { it.info }
     val offered = catalogs.mapNotNull { (name, catalog) -> (catalog as? CatalogUi.Loaded)?.let { name to it.items.map(RemoteItem::remote) } }
     return mapOf(
-        ExtensionTab.Installed to installed.sortedBy { it.update == null }.map {
+        ExtensionTab.Installed to installed.map { if (isBuiltIn(it.info.packageName)) it.copy(update = null) else it }.sortedBy {
+            when {
+                it.untrusted?.canTrust == true -> 0
+                it.update != null -> 1
+                else -> 2
+            }
+        }.map {
             val status = installs[it.update?.downloadLink]
             ExtensionRow.Installed(if (status == null) it else it.copy(installing = status), iconUrl = it.info.iconUrl(offered))
         },
@@ -92,9 +111,10 @@ private fun catalogRows(
         CatalogUi.Loading -> listOf(ExtensionRow.Loading(name))
         is CatalogUi.Error -> listOf(ExtensionRow.Failed(name, catalog.message))
         is CatalogUi.Loaded -> {
-            val available = catalog.items.filterNot { it.isInstalled() }
+            val items = catalog.items.filterNot { isBuiltIn(it.remote.packageName) }
+            val available = items.filterNot { it.isInstalled() }
             when {
-                catalog.items.isEmpty() -> listOf(ExtensionRow.Header("header:catalog:$name", name, "No extensions in this catalog"))
+                items.isEmpty() -> listOf(ExtensionRow.Header("header:catalog:$name", name, "No extensions in this catalog"))
                 available.isEmpty() -> emptyList()
                 else -> listOf(ExtensionRow.Header("header:catalog:$name", name)) + available
                     .map {

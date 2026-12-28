@@ -12,12 +12,14 @@ import androidx.compose.runtime.produceState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.vector.RenderVectorGroup
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.core.graphics.drawable.toBitmap
 import androidx.tv.material3.Icon
+import androidx.tv.material3.LocalContentColor
 import com.programmersbox.kmpuiviews.utils.composables.imageloaders.ImageLoaderChoice
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -65,10 +67,14 @@ internal fun InstalledIcon(id: AppId, iconUrl: String, icons: AppIcons) {
 /** Has a size of its own, because the image is loaded no larger than it is drawn. */
 @Composable
 internal fun ExtensionIcon(url: String) {
-    val placeHolder = rememberVectorPainter(Icons.Default.Extension)
+    val icon = Icons.Default.Extension
+    // An image has no color of its own to give it
+    val placeHolder = rememberVectorPainter(
+        icon.defaultWidth, icon.defaultHeight, icon.viewportWidth, icon.viewportHeight, icon.name, LocalContentColor.current, autoMirror = false,
+    ) { _, _ -> RenderVectorGroup(icon.root) }
     val size = Modifier.size(IconSize)
     if (url.isBlank()) {
-        Icon(Icons.Default.Extension, contentDescription = null, modifier = size)
+        Icon(icon, contentDescription = null, modifier = size)
     } else {
         ImageLoaderChoice(url, name = "", placeHolder = { placeHolder }, contentScale = ContentScale.Fit, modifier = size)
     }

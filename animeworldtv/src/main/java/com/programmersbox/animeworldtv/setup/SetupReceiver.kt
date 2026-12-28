@@ -15,6 +15,7 @@ import com.programmersbox.anime.shared.link.SetupStart
 import com.programmersbox.anime.shared.link.SetupStatus
 import com.programmersbox.anime.shared.link.SetupStep
 import com.programmersbox.animeworldtv.link.FromPhone
+import com.programmersbox.animeworldtv.extensions.isBuiltIn
 import com.programmersbox.animeworldtv.link.LinkServer
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -273,6 +274,7 @@ class SetupReceiver(
     }
 
     private fun List<LinkExtension>.usable() = filter { it.packageName.isNotBlank() && it.packageName.length <= MAX_PACKAGE_NAME }
+        .filterNot { isBuiltIn(it.packageName) }
         .distinctBy { it.packageName }
         .take(MAX_EXTENSIONS)
         .map { it.copy(name = it.name.take(MAX_NAME)) }

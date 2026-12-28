@@ -11,7 +11,6 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.text.input.TextFieldState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Extension
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -32,6 +31,8 @@ import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation3.runtime.NavKey
 import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.extensions.NoExtensionsMessage
+import com.programmersbox.animeworldtv.extensions.waitForTrust
 import com.programmersbox.animeworldtv.shell.goToDetails
 import com.programmersbox.animeworldtv.shell.goToExtensions
 import com.programmersbox.animeworldtv.titles.AddToListPanel
@@ -40,8 +41,6 @@ import com.programmersbox.animeworldtv.titles.TitlePanel
 import com.programmersbox.animeworldtv.titles.toTitleCard
 import com.programmersbox.animeworldtv.ui.LocalIsTopPage
 import com.programmersbox.animeworldtv.ui.RestoreFocus
-import com.programmersbox.animeworldtv.ui.TvButton
-import com.programmersbox.animeworldtv.ui.TvPageMessage
 import com.programmersbox.animeworldtv.ui.TvPanel
 import com.programmersbox.animeworldtv.ui.TvPanelItem
 import com.programmersbox.animeworldtv.ui.TvSizes
@@ -52,6 +51,7 @@ import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.SourceOrder
 import com.programmersbox.favoritesdatabase.toDbModel
 import com.programmersbox.kmpmodels.KmpItemModel
+import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchUiState
 import com.programmersbox.kmpuiviews.presentation.globalsearch.GlobalSearchViewModel
 import com.programmersbox.kmpuiviews.presentation.globalsearch.SourceOutcome
@@ -90,6 +90,7 @@ private const val EXTENSIONS = "extensions"
  * @param favorites the URLs of all favorites
  * @param more what was loaded beyond the first page, by [rowKey]
  * @param order the place of each package among the sources
+ * @param extensionsWait whether some are installed that don't run until the user trusts them
  */
 internal data class SearchUi(
     val results: GlobalSearchUiState,
@@ -98,6 +99,7 @@ internal data class SearchUi(
     val favorites: Set<String>,
     val more: Map<String, More> = emptyMap(),
     val order: Map<String, Int> = emptyMap(),
+    val extensionsWait: Boolean = false,
 )
 
 class SearchActions(
@@ -256,6 +258,7 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     val favorites by viewModel.favoriteUrls.collectAsState()
     val more by moreResults.state.collectAsState()
     val order by shownResults.order.collectAsState()
+    val installed by koinInject<SourceRepository>().sources.collectAsState()
     // The state changes with every letter, and this doesn't
     val progress by remember(state, shownState) {
         derivedStateOf {
@@ -269,8 +272,10 @@ fun SearchScreen(viewModel: GlobalSearchViewModel) {
     }
     SearchContent(
         text = viewModel.searchText,
-        ui = remember(shown, progress, recent, favorites, more, order) {
-            SearchUi(shown, progress, recent, favorites, more, order)
+        ui = remember(shown, progress, recent, favorites, more, order, installed) {
+            // The search also asks those that don't run
+            val results = if (installed.isNotEmpty() && installed.all { it.apiService.notWorking }) GlobalSearchUiState.NoSources else shown
+            SearchUi(results, progress, recent, favorites, more, order, installed.waitForTrust())
         },
         actions = actions,
         onVoice = onVoice,
@@ -300,18 +305,13 @@ internal fun SearchContent(text: TextFieldState, ui: SearchUi, actions: SearchAc
 
     Box(Modifier.fillMaxSize()) {
         if (noSources) {
-            TvPageMessage(
+            NoExtensionsMessage(
                 title = "Nothing to search yet",
-                text = "Extensions connect the app to sites. Add one to search it.",
-            ) {
-                TvButton(
-                    text = "Get extensions",
-                    icon = Icons.Default.Extension,
-                    primary = true,
-                    onClick = actions.getExtensions,
-                    modifier = Modifier.focusMemory(memory, EXTENSIONS),
-                )
-            }
+                wait = ui.extensionsWait,
+                then = "to search it.",
+                onClick = actions.getExtensions,
+                modifier = Modifier.focusMemory(memory, EXTENSIONS),
+            )
         } else {
             Row(Modifier.padding(start = TvSizes.ContentStart).typeInto(text, LocalIsTopPage.current)) {
                 TypedFromPhone(text, onDone = actions.searchTyped) {

@@ -44,6 +44,7 @@ import com.programmersbox.animeworldtv.details.DetailsContent
 import com.programmersbox.animeworldtv.details.DetailsUi
 import com.programmersbox.animeworldtv.details.IdleDetailsActions
 import com.programmersbox.animeworldtv.details.StartEpisode
+import com.programmersbox.animeworldtv.extensions.UntrustedSource
 import com.programmersbox.animeworldtv.hold
 import com.programmersbox.animeworldtv.home.TvHome
 import com.programmersbox.animeworldtv.link.LinkServer
@@ -262,6 +263,7 @@ class SearchScreenTest {
             single { PlatformDataStoreHandling() }
             single { favoritesRepository }
             single { itemDao }
+            single { sources }
             single { lists.repository }
             single { noListFit() }
         }) }
@@ -1340,5 +1342,15 @@ class SearchScreenTest {
         } finally {
             Composer.setTracer(null)
         }
+    }
+
+    @Test
+    fun extensions_that_wait_for_the_user_are_not_called_missing() {
+        install()
+        sources.setSources(listOf(KmpSourceInformation(UntrustedSource("A", "Untrusted", canTrust = true), "A", null, "package.A")))
+        show()
+        waitForText("Trust extensions")
+        compose.waitForIdle()
+        assertFocused("Trust extensions")
     }
 }

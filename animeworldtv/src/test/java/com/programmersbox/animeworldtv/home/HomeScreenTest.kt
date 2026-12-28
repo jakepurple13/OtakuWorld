@@ -1109,4 +1109,14 @@ class HomeScreenTest {
         compose.press(Key.DirectionLeft, times = 5)
         control(TvDestination.Home.label).assertIsFocused()
     }
+
+    @Test
+    fun extensions_that_wait_for_the_user_are_not_called_missing() {
+        show(home.copy(rows = emptyList(), source = null, hasSources = false, extensionsWait = true))
+        compose.onNodeWithText("they don't run until you trust them", substring = true).assertExists()
+        compose.onNodeWithText("Extensions connect the app", substring = true).assertDoesNotExist()
+        assertFocused("Trust extensions")
+        compose.press(Key.DirectionCenter)
+        assertEquals(listOf("extensions"), calls)
+    }
 }
