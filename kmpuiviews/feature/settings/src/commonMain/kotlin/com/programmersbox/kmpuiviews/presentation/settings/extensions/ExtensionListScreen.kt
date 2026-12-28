@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.settings.extensions
 
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.RegisterPageRefresh
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.fillMaxSize
@@ -78,6 +80,7 @@ import kotlin.time.Duration.Companion.minutes
 fun ExtensionList(
     backgroundWorkHandler: BackgroundWorkHandler = koinInject(),
     viewModel: ExtensionListViewModel = koinViewModel(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     // The reload reports no progress, so the button is never shown as loading here.
     RegisterPageRefresh(refreshing = false, onRefresh = viewModel::refreshExtensions)
@@ -164,20 +167,22 @@ fun ExtensionList(
                         expanded = showDropDown,
                         onDismissRequest = { showDropDown = false }
                     ) {
-                        DropdownMenuItem(
-                            text = { Text("Check for Source Updates") },
-                            onClick = {
-                                showDropDown = false
-                                if (!checked) backgroundWorkHandler.sourceUpdate()
-                                scope.launch {
-                                    checked = true
-                                    delay(10.minutes)
-                                    checked = false
-                                }
-                            },
-                            leadingIcon = { Icon(Icons.Default.Update, null) },
-                            enabled = !checked
-                        )
+                        if (features.packageCatalogs) {
+                            DropdownMenuItem(
+                                text = { Text("Check for Source Updates") },
+                                onClick = {
+                                    showDropDown = false
+                                    if (!checked) backgroundWorkHandler.sourceUpdate()
+                                    scope.launch {
+                                        checked = true
+                                        delay(10.minutes)
+                                        checked = false
+                                    }
+                                },
+                                leadingIcon = { Icon(Icons.Default.Update, null) },
+                                enabled = !checked
+                            )
+                        }
 
                         DropdownMenuItem(
                             text = { Text("Refresh Extensions") },
@@ -215,16 +220,18 @@ fun ExtensionList(
                             leadingIcon = { Icon(Icons.AutoMirrored.Filled.Sort, null) }
                         )
 
-                        DropdownMenuItem(
-                            text = { Text("Share Extensions") },
-                            onClick = {
-                                showDropDown = false
-                                createZip.launch("${appName}_extensions", "zip")
-                            },
-                            leadingIcon = { Icon(Icons.Default.Share, null) }
-                        )
+                        if (features.packageCatalogs) {
+                            DropdownMenuItem(
+                                text = { Text("Share Extensions") },
+                                onClick = {
+                                    showDropDown = false
+                                    createZip.launch("${appName}_extensions", "zip")
+                                },
+                                leadingIcon = { Icon(Icons.Default.Share, null) }
+                            )
+                        }
 
-                        if (viewModel.hasCustomBridge) {
+                        if (features.packageCatalogs && viewModel.hasCustomBridge) {
                             DropdownMenuItem(
                                 text = { Text("Custom repos") },
                                 onClick = {
@@ -240,7 +247,7 @@ fun ExtensionList(
             )
         },
         floatingActionButton = {
-            if (!detailVisible) {
+            if (features.packageCatalogs && !detailVisible) {
                 ExtendedFloatingActionButton(
                     text = { Text("Get extensions") },
                     icon = { Icon(Icons.Default.Add, null) },
@@ -250,6 +257,14 @@ fun ExtensionList(
             }
         },
     ) { paddingValues ->
+        // The second pane browses the catalogs, so without them the installed list has the screen to itself.
+        if (!features.packageCatalogs) {
+            Surface(Modifier.padding(paddingValues)) {
+                InstalledPane(viewModel, onImportFile = pickImport::launch, onImportUrl = { showImportUrl = true })
+            }
+            return@OtakuScaffold
+        }
+
         ListDetailPaneScaffold(
             directive = navigator.scaffoldDirective,
             value = navigator.scaffoldValue,

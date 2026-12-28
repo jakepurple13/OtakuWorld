@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.repository
 
+import androidx.compose.ui.ExperimentalComposeUiApi
+import androidx.compose.ui.platform.ClipEntry
 import androidx.compose.ui.platform.Clipboard
 import com.programmersbox.jsextensionloader.JsExtensionRepository
 import com.programmersbox.kmpmodels.KmpSourceInformation
@@ -18,6 +20,8 @@ actual class SourceInfoRepository(
     actual fun uninstall(kmpSourceInformation: KmpSourceInformation) {
     }
 
+    @OptIn(ExperimentalComposeUiApi::class)
     actual suspend fun copyUrl(clipboard: Clipboard, url: String) {
+        clipboard.setClipEntry(ClipEntry.withPlainText(url))
     }
 }

@@ -4,7 +4,10 @@ import androidx.compose.runtime.Composable
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.telemetry.events.QuickActionUsed
 import com.programmersbox.telemetry.AnalyticsEvent
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
 import com.programmersbox.kmpuiviews.testing.FakeAnalytics
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.navigation3.runtime.NavKey
 import app.cash.turbine.test
@@ -267,8 +270,11 @@ class QuickActionsViewModelTest {
 
     private val viewModelStore = ViewModelStore()
 
-    private fun vm(work: FakeWork = FakeWork().also { fakeWork = it }) =
-        QuickActionsViewModel(controller, work, fakeReports, fakeHandler, nav, counts, dailyOverviewEnabled, analytics)
+    private fun vm(
+        work: FakeWork = FakeWork().also { fakeWork = it },
+        features: PlatformFeatures = EveryPlatformFeature,
+    ) =
+        QuickActionsViewModel(controller, work, fakeReports, fakeHandler, nav, counts, dailyOverviewEnabled, analytics, features)
             .also { viewModelStore.put(System.identityHashCode(it).toString(), it) }
 
     @Test
@@ -662,5 +668,19 @@ class QuickActionsViewModelTest {
         runCurrent()
         vm.run(QuickAction.GlobalSearch)
         assertEquals<List<AnalyticsEvent>>(listOf(QuickActionUsed("globalsearch", "bolt")), analytics.events)
+    }
+
+    @Test
+    fun checksForUpdatesAreLeftOutWithoutChapterNotifications() = runTest {
+        val checks = setOf(QuickAction.CheckForUpdates, QuickAction.BackgroundTasks, QuickAction.UpdateErrors)
+        val without = vm(features = NoPlatformFeature)
+        // The list the card opens with, before the Daily overview setting has been read
+        assertEquals(emptySet(), without.visibleActions.value intersect checks)
+        runCurrent()
+        assertEquals(QuickAction.entries - checks, without.visibleActions.value)
+
+        val with = vm()
+        runCurrent()
+        assertEquals(QuickAction.entries.toList(), with.visibleActions.value)
     }
 }

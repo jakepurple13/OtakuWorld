@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.behavior
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
@@ -37,6 +39,7 @@ import otakuworld.kmpuiviews.generated.resources.do_settings_title
 fun BehaviorScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
     settings: NewSettingsHandling = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navActions = LocalNavActions.current
 
@@ -56,11 +59,13 @@ fun BehaviorScreen(
                 leadingContent = { Icon(Icons.Default.MenuBook, null) },
                 onClick = navActions::contentReading,
             )
-            segmentedListItem(
-                content = { Text("Notifications") },
-                leadingContent = { Icon(Icons.Default.Notifications, null) },
-                onClick = navActions::notificationsSettings,
-            )
+            if (features.chapterNotifications) {
+                segmentedListItem(
+                    content = { Text("Notifications") },
+                    leadingContent = { Icon(Icons.Default.Notifications, null) },
+                    onClick = navActions::notificationsSettings,
+                )
+            }
             segmentedListItem(
                 content = { Text(stringResource(Res.string.do_settings_title)) },
                 leadingContent = { Icon(Icons.Default.Today, null) },

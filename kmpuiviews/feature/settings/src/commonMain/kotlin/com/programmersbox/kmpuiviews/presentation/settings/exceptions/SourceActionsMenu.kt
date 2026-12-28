@@ -13,7 +13,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionKind
+import com.programmersbox.kmpuiviews.platformFeatures
 import org.jetbrains.compose.resources.stringResource
 import otakuworld.kmpuiviews.generated.resources.Res
 import otakuworld.kmpuiviews.generated.resources.exc_browse
@@ -37,11 +39,12 @@ fun suggestedAction(kind: ExceptionKind): SourceAction? = when (kind) {
 }
 
 /** Menu items for [row], suggested first. Without an installed source only the update check makes sense. */
-fun availableActions(row: ExceptionRow): List<SourceAction> {
+fun availableActions(row: ExceptionRow, features: PlatformFeatures = platformFeatures): List<SourceAction> {
     if (row.parsed.kind == ExceptionKind.App) return emptyList()
-    if (row.source == null) return listOf(SourceAction.CheckUpdate)
     val suggested = suggestedAction(row.parsed.kind)
-    return SourceAction.entries.sortedByDescending { it == suggested }
+    val actions = if (row.source == null) listOf(SourceAction.CheckUpdate) else SourceAction.entries.sortedByDescending { it == suggested }
+    // Updates come from the catalogs
+    return if (features.packageCatalogs) actions else actions - SourceAction.CheckUpdate
 }
 
 @Composable

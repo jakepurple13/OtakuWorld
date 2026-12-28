@@ -10,6 +10,8 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.components.plus
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -118,6 +120,7 @@ fun DetailsView(
     canTranslate: Boolean,
     tldr: TldrUi,
     moods: MoodUi,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val readUrls = remember(chapters) { chapters.mapTo(HashSet()) { it.url } }
     val dao = LocalItemDao.current
@@ -353,7 +356,7 @@ fun DetailsView(
                                     interactionSource = null,
                                     indication = ripple(),
                                     onClick = { descriptionVisibility = !descriptionVisibility },
-                                    onLongClick = { onTranslateDescription(progress) }
+                                    onLongClick = { onTranslateDescription(progress) }.takeIf { features.translation }
                                 )
                                 .padding(horizontal = 16.dp)
                                 .fillMaxWidth()

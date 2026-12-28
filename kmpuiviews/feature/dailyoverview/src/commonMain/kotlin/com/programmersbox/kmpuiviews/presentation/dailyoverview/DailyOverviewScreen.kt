@@ -3,6 +3,7 @@ package com.programmersbox.kmpuiviews.presentation.dailyoverview
 import androidx.compose.animation.BoundsTransform
 import com.programmersbox.kmpuiviews.motion.DailyOverviewSharedKey
 import com.programmersbox.kmpuiviews.motion.dailyOverviewBoundsTransform
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.DailyOverviewOpened
 import com.programmersbox.telemetry.events.OpenedFrom
 import com.programmersbox.telemetry.Analytics
@@ -227,7 +228,7 @@ fun DailyOverviewScreen(
                     state = state,
                     animateIn = !firstLoadDone,
                     onRegenerate = viewModel::regenerate,
-                    onSetUp = { navActions.navigate(Screen.Settings.Ai) },
+                    onSetUp = { navActions.navigate(Screen.Settings.Ai) }.takeIf { platformFeatures.aiModels },
                     onHistory = { navActions.history() },
                     onAllUpdates = { navActions.notifications() },
                     onOpen = { title, url, imageUrl, source ->
@@ -250,7 +251,7 @@ private fun LazyListScope.overview(
     state: DailyOverviewUiState,
     animateIn: Boolean,
     onRegenerate: () -> Unit,
-    onSetUp: () -> Unit,
+    onSetUp: (() -> Unit)?,
     onHistory: () -> Unit,
     onAllUpdates: () -> Unit,
     onOpen: (title: String, url: String, imageUrl: String, source: String) -> Unit,

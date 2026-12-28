@@ -35,7 +35,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.platform
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.utils.HeroShape
 import com.programmersbox.kmpuiviews.utils.OnboardingScope
@@ -84,14 +86,20 @@ private val DefaultSignedIn: @Composable () -> Boolean = {
  * Sync "On" follows [signedIn] (the real Supabase auth state), so backing out of sign-in leaves it
  * off. Restore only reports a started state: `importFullBackup` launches a background restore and
  * exposes no result, so the step says "Restoring" rather than claiming success.
+ *
+ * Rows for things [features] lacks are left out, and so is the whole step when none are left.
  */
 fun OnboardingScope.syncStep(
     navController: NavigationActions,
-    showBiometric: Boolean = platform() == "Android",
+    showBiometric: Boolean = platform() == "Android" && platformFeatures.biometrics,
     backupPicker: BackupPicker = DefaultBackupPicker,
     backupImporter: @Composable () -> (PlatformFile) -> Unit = DefaultBackupImporter,
     signedIn: @Composable () -> Boolean = DefaultSignedIn,
+    features: PlatformFeatures = platformFeatures,
 ) {
+    // With no row to show there is no step.
+    if (!features.cloudSync && !features.backup && !showBiometric) return
+
     var restoring by mutableStateOf(false)
     val spec = OnboardingStepSpec(
         id = "sync",
@@ -101,7 +109,7 @@ fun OnboardingScope.syncStep(
         shape = HeroShape.Bun,
         summaryLabel = "Sync & privacy",
         summary = {
-            val syncOn = signedIn()
+            val syncOn = features.cloudSync && signedIn()
             listOfNotNull(
                 "Sync on".takeIf { syncOn },
                 "Backup restoring".takeIf { restoring },
@@ -109,30 +117,34 @@ fun OnboardingScope.syncStep(
         },
     )
     step(spec) {
-        val import = backupImporter()
-        val syncOn = signedIn()
-        val launchPicker = backupPicker { file ->
-            if (file != null) {
-                import(file)
-                restoring = true
-            }
-        }
         Box(Modifier.fillMaxSize().testTag(OnboardingTags.step(spec.id))) {
             StepLayout(spec) {
-                SyncRow(
-                    icon = Icons.Default.CloudSync,
-                    title = "Sync with Supabase",
-                    sub = "Favorites on every device",
-                    trailing = { StatePill("Set up", "On", syncOn) },
-                    onClick = { navController.navigate(SupabaseRoutes) },
-                )
-                SyncRow(
-                    icon = Icons.Default.Restore,
-                    title = "Restore from backup",
-                    sub = "Import a .zip backup",
-                    trailing = { StatePill("Choose", "Restoring…", restoring) },
-                    onClick = launchPicker,
-                )
+                if (features.cloudSync) {
+                    val syncOn = signedIn()
+                    SyncRow(
+                        icon = Icons.Default.CloudSync,
+                        title = "Sync with Supabase",
+                        sub = "Favorites on every device",
+                        trailing = { StatePill("Set up", "On", syncOn) },
+                        onClick = { navController.navigate(SupabaseRoutes) },
+                    )
+                }
+                if (features.backup) {
+                    val import = backupImporter()
+                    val launchPicker = backupPicker { file ->
+                        if (file != null) {
+                            import(file)
+                            restoring = true
+                        }
+                    }
+                    SyncRow(
+                        icon = Icons.Default.Restore,
+                        title = "Restore from backup",
+                        sub = "Import a .zip backup",
+                        trailing = { StatePill("Choose", "Restoring…", restoring) },
+                        onClick = launchPicker,
+                    )
+                }
                 if (showBiometric) {
                     SyncRow(
                         icon = Icons.Default.Lock,

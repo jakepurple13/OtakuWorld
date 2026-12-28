@@ -10,6 +10,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
 import com.programmersbox.kmpuiviews.presentation.components.settings.SettingsScaffold
@@ -17,7 +19,7 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DiagnosticsScreen() {
+fun DiagnosticsScreen(features: PlatformFeatures = platformFeatures) {
     val navActions = LocalNavActions.current
 
     SettingsScaffold(
@@ -25,11 +27,13 @@ fun DiagnosticsScreen() {
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
-            segmentedListItem(
-                content = { Text("Background Worker Info") },
-                leadingContent = { Icon(Icons.Default.Engineering, null) },
-                onClick = navActions::workerInfo,
-            )
+            if (features.chapterNotifications) {
+                segmentedListItem(
+                    content = { Text("Background Worker Info") },
+                    leadingContent = { Icon(Icons.Default.Engineering, null) },
+                    onClick = navActions::workerInfo,
+                )
+            }
             segmentedListItem(
                 content = { Text("Exceptions") },
                 leadingContent = { Icon(Icons.Default.Error, null) },

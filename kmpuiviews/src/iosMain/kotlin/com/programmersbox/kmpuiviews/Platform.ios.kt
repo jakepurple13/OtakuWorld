@@ -32,7 +32,14 @@ import org.jetbrains.compose.resources.painterResource
 import org.koin.compose.koinInject
 import org.koin.core.module.Module
 import org.koin.dsl.module
+import platform.Foundation.NSDateFormatter
+import platform.Foundation.NSLocale
+import platform.Foundation.NSURL
+import platform.Foundation.currentLocale
+import platform.UIKit.UIApplication
 import platform.UIKit.UIDevice
+import platform.darwin.dispatch_async
+import platform.darwin.dispatch_get_main_queue
 
 actual fun platform() = UIDevice.currentDevice.systemName() + " " + UIDevice.currentDevice.systemVersion
 
@@ -52,16 +59,16 @@ actual fun createColorScheme(darkTheme: Boolean, isExpressive: Boolean): ColorSc
 }
 
 actual class CustomUriHandler : UriHandler {
+    /** Does nothing for text that isn't a URL, and for a scheme no installed app handles. */
     actual override fun openUri(uri: String) {
-        TODO("Not yet implemented")
+        val url = NSURL.URLWithString(uri) ?: return
+        dispatch_async(dispatch_get_main_queue()) {
+            UIApplication.sharedApplication.openURL(url, options = emptyMap<Any?, Any>(), completionHandler = null)
+        }
     }
 }
 
-actual fun customUriHandler(navController: NavHostController): UriHandler = object : UriHandler {
-    override fun openUri(uri: String) {
-        error("No iOS implementation")
-    }
-}
+actual fun customUriHandler(navController: NavHostController): UriHandler = CustomUriHandler()
 
 actual val databaseBuilder: Module = module {
     single { DatabaseBuilder() }
@@ -89,12 +96,12 @@ actual class IconLoader {
 }
 
 actual class DateTimeFormatHandler {
-    actual fun is24HourTime() = true
+    /** "j" becomes the user's own hour format, which only holds an AM/PM marker ("a") on a 12-hour clock. */
+    actual fun is24HourTime() =
+        NSDateFormatter.dateFormatFromTemplate("j", options = 0u, locale = NSLocale.currentLocale)?.contains('a') != true
 
     @Composable
-    actual fun is24Time(): Boolean {
-        return true
-    }
+    actual fun is24Time(): Boolean = remember { is24HourTime() }
 }
 
 actual fun readPlatformFile(uri: String): PlatformFile = PlatformFile(uri)
@@ -157,7 +164,7 @@ fun provideBiometricAuthenticator(): BiometricAuthenticator {
     }
 }*/
 @Composable
-actual fun rememberCustomUriHandler(): CustomUriHandler = CustomUriHandler()
+actual fun rememberCustomUriHandler(): CustomUriHandler = remember { CustomUriHandler() }
 @Composable
 actual fun versionCode(): String = BuildKonfig.VERSION_CODE_KMP
 
@@ -172,7 +179,7 @@ actual fun selfUpdateSupported(): Boolean = false
 actual fun painterLogo(): Painter = painterResource(koinInject<IosAppLogo>().drawable)
 actual class AboutLibraryBuilder {
     @Composable
-    actual fun buildLibs(): State<Libs?> = mutableStateOf(null)
+    actual fun buildLibs(): State<Libs?> = remember { mutableStateOf(null) }
 }
 
 @Composable

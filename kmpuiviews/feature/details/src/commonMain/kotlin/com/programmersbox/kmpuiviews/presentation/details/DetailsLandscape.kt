@@ -78,6 +78,8 @@ import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.ChapterDownloadUiState
 import com.programmersbox.kmpuiviews.ChapterTranslationUiState
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.presentation.components.NormalOtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
@@ -305,6 +307,7 @@ private fun DetailsLandscapeContent(
     moods: MoodUi,
     modifier: Modifier = Modifier,
     notificationRepository: NotificationRepository = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val scope = rememberCoroutineScope()
     val readUrls = remember(chapters) { chapters.mapTo(HashSet()) { it.url } }
@@ -432,7 +435,7 @@ private fun DetailsLandscapeContent(
                                                     interactionSource = null,
                                                     indication = ripple(),
                                                     onClick = { descriptionVisibility = !descriptionVisibility },
-                                                    onLongClick = { onTranslateDescription(progress) }
+                                                    onLongClick = { onTranslateDescription(progress) }.takeIf { features.translation }
                                                 )
                                                 .padding(horizontal = 4.dp)
                                                 .fillMaxWidth()

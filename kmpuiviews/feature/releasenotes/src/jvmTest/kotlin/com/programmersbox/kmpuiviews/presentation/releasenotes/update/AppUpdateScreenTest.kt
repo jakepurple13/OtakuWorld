@@ -7,6 +7,9 @@ import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.runComposeUiTest
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.releasenotes.ChangeKind
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogApp
 import com.programmersbox.kmpuiviews.releasenotes.ChangelogEntry
@@ -52,6 +55,7 @@ class AppUpdateScreenTest {
         actions: AppUpdateActions = noActions,
         installGranted: Boolean = true,
         freeBytes: Long = 500_000_000L,
+        features: PlatformFeatures = EveryPlatformFeature,
     ) = setContent {
         MaterialTheme {
             CompositionLocalProvider(LocalNavHostPadding provides PaddingValues()) {
@@ -61,6 +65,7 @@ class AppUpdateScreenTest {
                     alertsPermission = AlertsPermission(true) {},
                     freeBytes = freeBytes,
                     actions = actions,
+                    features = features,
                 )
             }
         }
@@ -121,5 +126,24 @@ class AppUpdateScreenTest {
         show(state(UpdatePhase.Downloading(0.5f)))
         onNodeWithText("14.2 MB / 28.4 MB").assertExists()
         onNodeWithText("Downloading… 50%").assertExists()
+    }
+
+    @Test
+    fun withoutSelfUpdateTheReleasePageIsOffered() = runComposeUiTest {
+        var opened = 0
+        show(state(), noActions.copy(onOpenGithub = { opened++ }), features = NoPlatformFeature)
+
+        onNodeWithText("Download and install", substring = true).assertDoesNotExist()
+        onNodeWithText("Before installing").assertDoesNotExist()
+        onNodeWithText("28.4 MB").assertDoesNotExist()
+        onNodeWithText("Open release page").performClick()
+        assertEquals(1, opened)
+    }
+
+    @Test
+    fun withSelfUpdateTheReleasePageButtonIsNotShown() = runComposeUiTest {
+        show(state())
+        onNodeWithText("Before installing").assertExists()
+        onNodeWithText("Open release page").assertDoesNotExist()
     }
 }

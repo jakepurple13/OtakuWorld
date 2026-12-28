@@ -82,7 +82,9 @@ import androidx.compose.ui.input.nestedscroll.nestedScroll
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.CustomListInfo
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.painterLogo
+import com.programmersbox.kmpuiviews.platformFeatures
 import otakuworld.kmpuiviews.generated.resources.banner_couldnt_import
 import com.programmersbox.kmpuiviews.notifier.rememberScreenProgressBanner
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
@@ -274,6 +276,7 @@ private fun InfoSheet(
     onDeleteListAction: () -> Unit,
     onRemoveItemsAction: () -> Unit,
     onUseBiometricAction: (Boolean) -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val scope = rememberCoroutineScope()
 
@@ -337,16 +340,18 @@ private fun InfoSheet(
                 },
                 supportingContent = {
                     Column {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text("Require Biometrics?")
-                            Checkbox(
-                                checked = customItem.item.useBiometric,
-                                onCheckedChange = onUseBiometricAction
-                            )
+                        if (features.biometrics) {
+                            Row(
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("Require Biometrics?")
+                                Checkbox(
+                                    checked = customItem.item.useBiometric,
+                                    onCheckedChange = onUseBiometricAction
+                                )
+                            }
                         }
                     }
                 },

@@ -33,7 +33,9 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.SuggestionChip
 import androidx.compose.material3.SuggestionChipDefaults
 import androidx.compose.runtime.key
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.aitext.AiTextState
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.ai.Spark
 import com.programmersbox.kmpuiviews.presentation.components.ai.rememberReducedMotion
 import com.programmersbox.kmpuiviews.presentation.components.ai.generatingBorder
@@ -756,6 +758,7 @@ internal fun EditListSheet(
     onDraftDescription: () -> Unit = {},
     onClearDrafts: () -> Unit = {},
     autoDraftDescription: Boolean = false,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val biometric = rememberBiometricPrompting()
     var showSecurityDialog by remember { mutableStateOf(false) }
@@ -986,18 +989,20 @@ internal fun EditListSheet(
                     )
             )
 
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text("Require biometrics", modifier = Modifier.weight(1f))
-                Switch(
-                    checked = customList.item.useBiometric,
-                    onCheckedChange = {
-                        if (it) showSecurityDialog = true
-                        else showRemoveSecurityDialog = true
-                    }
-                )
+            if (features.biometrics) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Require biometrics", modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = customList.item.useBiometric,
+                        onCheckedChange = {
+                            if (it) showSecurityDialog = true
+                            else showRemoveSecurityDialog = true
+                        }
+                    )
+                }
             }
 
             Button(

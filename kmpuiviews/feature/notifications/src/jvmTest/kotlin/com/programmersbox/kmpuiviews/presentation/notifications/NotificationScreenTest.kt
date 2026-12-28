@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.SemanticsActions
@@ -15,24 +16,32 @@ import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isDisplayed
+import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.test.swipeRight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.SourceRepository
 import com.programmersbox.kmpuiviews.DateTimeFormatHandler
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import com.programmersbox.kmpuiviews.domain.updatecheck.UpdateCheckReport
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.repository.NotificationRepository
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
 import com.programmersbox.kmpuiviews.testing.FakeAiText
 import com.programmersbox.kmpuiviews.testing.FakeKmpGenericInfo
 import com.programmersbox.kmpuiviews.testing.FakeUpdateCheckReportStore
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import com.programmersbox.kmpuiviews.testing.createTestItemDatabase
 import com.programmersbox.kmpuiviews.utils.JvmAppLogo
@@ -40,13 +49,15 @@ import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.kmpuiviews.utils.LocalSourcesRepository
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
+import com.programmersbox.sharedcomponents.repository.ChangingSettingsRepository
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import org.jetbrains.compose.resources.DrawableResource
 import org.jetbrains.compose.resources.InternalResourceApi
 import org.jetbrains.compose.resources.ResourceItem
-import org.koin.compose.KoinApplication
+import org.koin.compose.KoinIsolatedContext
+import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import java.lang.reflect.Proxy
 import kotlin.test.AfterTest
@@ -67,13 +78,17 @@ class NotificationScreenTest {
     private var open by mutableStateOf(true)
     private lateinit var vm: NotificationScreenViewModel
 
-    private inline fun <reified T> proxy() = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { _, _, _ -> null } as T
+    /** Does nothing, except compare by identity, which recomposition asks of remembered objects. */
+    private inline fun <reified T> proxy() = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(T::class.java)) { self, method, args ->
+        if (method.name == "equals") self === args[0] else null
+    } as T
 
     private val koinModule = module {
         single<ItemDao> { database.itemDao() }
         single { NotificationRepository(get()) }
         single<InAppNotifier> { proxy() }
         single { DateTimeFormatHandler() }
+        single { ChangingSettingsRepository() }
         single { JvmAppLogo(DrawableResource("drawable:test_logo", setOf(ResourceItem(emptySet(), "test_logo.xml", -1, -1)))) }
         single<NotificationScreenInterface> {
             object : NotificationScreenInterface {
@@ -90,7 +105,12 @@ class NotificationScreenTest {
     }
 
     /** Opens the screen with 30 rows, "Row 1" on top, and waits for them. */
-    private fun screen(width: Int = 412, height: Int = 800, check: ComposeUiTest.() -> Unit) {
+    private fun screen(
+        width: Int = 412,
+        height: Int = 800,
+        features: PlatformFeatures = EveryPlatformFeature,
+        check: ComposeUiTest.() -> Unit,
+    ) {
         runBlocking {
             (1..30).forEach {
                 database.itemDao().insertNotification(
@@ -129,7 +149,7 @@ class NotificationScreenTest {
             }
             viewModelStore.put("vm", vm)
             setContent {
-                KoinApplication(application = { modules(koinModule) }) {
+                KoinIsolatedContext(remember { koinApplication { modules(koinModule) } }) {
                     CompositionLocalProvider(
                         LocalNavHostPadding provides PaddingValues(0.dp),
                         LocalNavActions provides proxy<NavigationActions>(),
@@ -137,7 +157,7 @@ class NotificationScreenTest {
                     ) {
                         MaterialTheme {
                             val saved = rememberSaveableStateHolder()
-                            if (open) saved.SaveableStateProvider("screen") { NotificationScreen(vm = vm) }
+                            if (open) saved.SaveableStateProvider("screen") { NotificationScreen(vm = vm, features = features) }
                         }
                     }
                 }
@@ -258,5 +278,84 @@ class NotificationScreenTest {
         val before = topOf("Row 2")
         reopen()
         assertEquals(before, topOf("Row 2"))
+    }
+
+    private fun ComposeUiTest.select(row: String) {
+        onNodeWithText(row).performTouchInput { longClick() }
+        waitUntil(timeoutMillis = 5_000) { onAllNodesWithContentDescription("Delete").fetchSemanticsNodes().isNotEmpty() }
+    }
+
+    @Test
+    fun `without notifications a selection can only be deleted`() = screen(features = NoPlatformFeature) {
+        select("Row 1")
+        onNodeWithContentDescription("Notify").assertDoesNotExist()
+        onNodeWithContentDescription("Notify At…").assertDoesNotExist()
+    }
+
+    @Test
+    fun `with notifications a selection can be sent or scheduled`() = screen {
+        select("Row 1")
+        onNodeWithContentDescription("Notify").assertExists()
+        onNodeWithContentDescription("Notify At…").assertExists()
+    }
+
+    private fun ComposeUiTest.swipeToRemind() {
+        onNodeWithText("Row 1").performTouchInput { swipeRight(startX = left, endX = left + 350f) }
+        waitForIdle()
+    }
+
+    @Test
+    fun `swiping to be reminded needs notifications`() {
+        screen(features = NoPlatformFeature) {
+            swipeToRemind()
+            onNodeWithText("Select Date to be Notified At").assertDoesNotExist()
+        }
+    }
+
+    @Test
+    fun `swiping to be reminded asks for a date`() = screen {
+        swipeToRemind()
+        waitFor("Select Date to be Notified At")
+    }
+
+    private fun ComposeUiTest.showDeck(features: PlatformFeatures) = setContent {
+        KoinIsolatedContext(remember { koinApplication { modules(koinModule) } }) {
+            CompositionLocalProvider(LocalSourcesRepository provides SourceRepository()) {
+                MaterialTheme {
+                    CatchUpDeck(
+                        remaining = listOf(
+                            NotificationItem(
+                                id = 1, url = "https://example.com/1", summaryText = "", notiTitle = "Row 1", imageUrl = null, source = "Odd", contentTitle = "Row 1",
+                            )
+                        ),
+                        index = 0,
+                        total = 1,
+                        title = "Catch up",
+                        notificationScreenInterface = proxy(),
+                        swipeDeletes = false,
+                        onSwipeDeletesChange = {},
+                        confirmDeletes = true,
+                        onStopConfirmingDeletes = {},
+                        onClose = {},
+                        onSkip = {},
+                        onDelete = {},
+                        onRead = {},
+                        onReminded = {},
+                        features = features,
+                    )
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `the catch up deck reminds only with notifications`() {
+        listOf(NoPlatformFeature to 0, EveryPlatformFeature to 1).forEach { (features, count) ->
+            runDesktopComposeUiTest(412, 800) {
+                showDeck(features)
+                onNodeWithContentDescription("Read").assertExists()
+                assertEquals(count, onAllNodesWithContentDescription("Remind").fetchSemanticsNodes().size)
+            }
+        }
     }
 }

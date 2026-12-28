@@ -3,6 +3,8 @@
 package com.programmersbox.kmpuiviews.presentation.components
 
 import androidx.compose.animation.Crossfade
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.layout.Arrangement
@@ -535,6 +537,7 @@ private fun <T : OptionsSheetValues> OptionsSheetScope.NewOptionsItems(
     notificationRepository: NotificationRepository = koinInject(),
     favoritesRepository: FavoritesRepository = koinInject(),
     scope: CoroutineScope = rememberCoroutineScope(),
+    features: PlatformFeatures = platformFeatures,
     utilities: @Composable FlowRowScopeOptionsSheet.(T) -> Unit = {
         Spacer(modifier = Modifier.weight(1f))
     },
@@ -809,31 +812,33 @@ private fun <T : OptionsSheetValues> OptionsSheetScope.NewOptionsItems(
                 modifier = Modifier.weight(1f)
             )
 
-            UtilityCard(
-                onClick = {
-                    scope.launch {
-                        dbModel
-                            ?.let { it.copy(shouldCheckForUpdate = !it.shouldCheckForUpdate) }
-                            ?.let { favoritesRepository.toggleNotify(it) }
-                    }
-                },
-                enabled = updateParams.isFavorite && updateParams.deviceCheckForUpdate,
-                additionalIcon = {
-                    if (!(updateParams.isFavorite && updateParams.deviceCheckForUpdate)) {
-                        Icon(
-                            Icons.Default.Lock,
-                            null,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                },
-                icon = if (updateParams.shouldCheckForUpdate)
-                    Icons.Default.NotificationsActive
-                else
-                    Icons.Default.NotificationsOff,
-                title = if (updateParams.shouldCheckForUpdate) "Will check for updates" else "Will not check for updates",
-                modifier = Modifier.weight(1f)
-            )
+            if (features.chapterNotifications) {
+                UtilityCard(
+                    onClick = {
+                        scope.launch {
+                            dbModel
+                                ?.let { it.copy(shouldCheckForUpdate = !it.shouldCheckForUpdate) }
+                                ?.let { favoritesRepository.toggleNotify(it) }
+                        }
+                    },
+                    enabled = updateParams.isFavorite && updateParams.deviceCheckForUpdate,
+                    additionalIcon = {
+                        if (!(updateParams.isFavorite && updateParams.deviceCheckForUpdate)) {
+                            Icon(
+                                Icons.Default.Lock,
+                                null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    },
+                    icon = if (updateParams.shouldCheckForUpdate)
+                        Icons.Default.NotificationsActive
+                    else
+                        Icons.Default.NotificationsOff,
+                    title = if (updateParams.shouldCheckForUpdate) "Will check for updates" else "Will not check for updates",
+                    modifier = Modifier.weight(1f)
+                )
+            }
 
             if (remember { platformRepository.hasBiometric() }) {
                 Crossfade(isIncognito) { target ->

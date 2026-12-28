@@ -179,3 +179,13 @@ kotlin {
         }
     }
 }
+
+// NoTodoInIosMainTest reads these sources, so an edit to one has to run the test again.
+tasks.named<Test>("jvmTest") {
+    inputs.files(
+        fileTree(rootDir) {
+            include("**/src/iosMain/**/*.kt")
+            exclude("**/build/**", "**/.*/**")
+        }
+    ).withPathSensitivity(PathSensitivity.RELATIVE).withPropertyName("iosMainSources")
+}

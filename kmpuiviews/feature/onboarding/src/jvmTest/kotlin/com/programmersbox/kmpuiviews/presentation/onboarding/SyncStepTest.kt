@@ -20,6 +20,9 @@ import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.onboarding.motion.LocalReducedMotionOverride
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.BackupPicker
 import com.programmersbox.kmpuiviews.presentation.onboarding.steps.syncStep
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.supabaseintegration.ui.SupabaseRoutes
 import io.github.vinceglb.filekit.PlatformFile
@@ -53,9 +56,9 @@ class SyncStepTest {
 
     private val signedIn = mutableStateOf(false)
 
-    private fun ComposeUiTest.show(showBiometric: Boolean) {
+    private fun ComposeUiTest.show(showBiometric: Boolean, features: PlatformFeatures = EveryPlatformFeature) {
         val scope = buildOnboardingScope {
-            syncStep(nav, showBiometric, picker, { { imported += it } }, { signedIn.value })
+            syncStep(nav, showBiometric, picker, { { imported += it } }, { signedIn.value }, features)
         }
         setContent {
             MaterialExpressiveTheme {
@@ -129,5 +132,28 @@ class SyncStepTest {
     fun biometric_hidden_off_android() = runComposeUiTest {
         show(showBiometric = false)
         onAllNodesWithText("Biometric lock").assertCountEquals(0)
+    }
+
+    @Test
+    fun rows_follow_the_features() = runComposeUiTest {
+        show(showBiometric = false, features = NoPlatformFeature.copy(cloudSync = true))
+        onNodeWithText("Sync with Supabase").assertExists()
+        onAllNodesWithText("Restore from backup").assertCountEquals(0)
+    }
+
+    @Test
+    fun restore_stays_without_cloud_sync() = runComposeUiTest {
+        show(showBiometric = false, features = NoPlatformFeature.copy(backup = true))
+        onNodeWithText("Restore from backup").assertExists()
+        onAllNodesWithText("Sync with Supabase").assertCountEquals(0)
+    }
+
+    @Test
+    fun step_is_left_out_when_it_has_no_rows() {
+        fun steps(showBiometric: Boolean) = buildOnboardingScope {
+            syncStep(nav, showBiometric, picker, { {} }, { false }, NoPlatformFeature)
+        }.size
+        assertEquals(0, steps(showBiometric = false))
+        assertEquals(1, steps(showBiometric = true))
     }
 }

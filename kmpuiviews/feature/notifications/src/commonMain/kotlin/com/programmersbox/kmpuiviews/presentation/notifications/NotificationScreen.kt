@@ -1,7 +1,9 @@
 package com.programmersbox.kmpuiviews.presentation.notifications
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.NotificationScreenInterface
 import androidx.compose.animation.AnimatedContent
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.OpenedFrom
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.programmersbox.kmpuiviews.presentation.components.ai.AiCard
@@ -199,6 +201,7 @@ fun NotificationScreen(
     vm: NotificationScreenViewModel = koinViewModel(),
     notificationRepository: NotificationRepository = koinInject(),
     itemDao: ItemDao = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val notificationScreenInterface: NotificationScreenInterface = koinInject()
 
@@ -317,7 +320,8 @@ fun NotificationScreen(
         },
         navToCatch = {
             navController.navigate(Screen.NotificationScreen.CatchUp)
-        }
+        },
+        canNotify = features.chapterNotifications,
     )
 }
 
@@ -336,6 +340,7 @@ private fun NotificationTimeline(
     deleteWithUndo: (List<NotificationItem>) -> Unit,
     notifySelected: (List<NotificationItem>) -> Unit,
     navToCatch: () -> Unit,
+    canNotify: Boolean,
 ) {
     val scope = rememberCoroutineScope()
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -467,8 +472,10 @@ private fun NotificationTimeline(
                                     itemDao = itemDao,
                                     onError = onError,
                                     onLoadingChange = onLoadingChange,
+                                    canNotify = canNotify,
                                 )
                                 NotificationRow(
+                                    canNotify = canNotify,
                                     item = item,
                                     timeLabel = timeLabel(item.createdAt, day, is24Hour),
                                     isSelected = item.url in vm.selected,
@@ -499,16 +506,18 @@ private fun NotificationTimeline(
             ) {
                 val selected = vm.selectedItems()
                 HorizontalFloatingToolbar(expanded = true) {
-                    IconButton(onClick = { notifySelected(selected.filterNot { it.isShowing }) }) {
-                        Icon(Icons.Default.Notifications, stringResource(Res.string.notify))
-                    }
-                    NotifyAt(
-                        items = selected,
-                        notificationScreenInterface = notificationScreenInterface,
-                        onScheduled = vm::clearSelection,
-                    ) { showDatePicker ->
-                        IconButton(onClick = showDatePicker) {
-                            Icon(Icons.Default.Schedule, stringResource(Res.string.notifyAtTime))
+                    if (canNotify) {
+                        IconButton(onClick = { notifySelected(selected.filterNot { it.isShowing }) }) {
+                            Icon(Icons.Default.Notifications, stringResource(Res.string.notify))
+                        }
+                        NotifyAt(
+                            items = selected,
+                            notificationScreenInterface = notificationScreenInterface,
+                            onScheduled = vm::clearSelection,
+                        ) { showDatePicker ->
+                            IconButton(onClick = showDatePicker) {
+                                Icon(Icons.Default.Schedule, stringResource(Res.string.notifyAtTime))
+                            }
                         }
                     }
                     FilledIconButton(
@@ -600,6 +609,7 @@ private fun DayHeader(
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun NotificationRow(
+    canNotify: Boolean,
     item: NotificationItem,
     timeLabel: String,
     isSelected: Boolean,
@@ -651,7 +661,7 @@ private fun NotificationRow(
 
         SwipeToDismissBox(
             state = dismissState,
-            enableDismissFromStartToEnd = !selectionMode,
+            enableDismissFromStartToEnd = !selectionMode && canNotify,
             enableDismissFromEndToStart = !selectionMode,
             modifier = modifier,
             backgroundContent = {
@@ -879,6 +889,7 @@ private fun notificationOptionsSheet(
     notificationRepository: NotificationRepository = koinInject(),
     itemDao: ItemDao,
     onError: (NotificationItem) -> Unit,
+    canNotify: Boolean,
 ) = optionsSheet<NotificationItemOptionsSheet>(
     onOpen = {
         toSource(i.source)?.let { source ->
@@ -903,27 +914,29 @@ private fun notificationOptionsSheet(
 ) {
     val notificationScreenInterface: NotificationScreenInterface = koinInject()
     if (!it.item.isShowing) {
-        UtilityCard(
-            title = stringResource(Res.string.notify),
-            onClick = {
-                scope.launch(Dispatchers.IO) {
-                    notificationScreenInterface.notifyItem(i)
-                }.invokeOnCompletion { dismiss() }
-            },
-            icon = Icons.Default.NotificationsActive,
-            modifier = Modifier.weight(1f)
-        )
-
-        NotifyAt(
-            items = listOf(i),
-            notificationScreenInterface = notificationScreenInterface
-        ) { dateShow ->
+        if (canNotify) {
             UtilityCard(
-                onClick = dateShow,
-                icon = Icons.Default.NotificationAdd,
-                title = stringResource(Res.string.notifyAtTime),
+                title = stringResource(Res.string.notify),
+                onClick = {
+                    scope.launch(Dispatchers.IO) {
+                        notificationScreenInterface.notifyItem(i)
+                    }.invokeOnCompletion { dismiss() }
+                },
+                icon = Icons.Default.NotificationsActive,
                 modifier = Modifier.weight(1f)
             )
+
+            NotifyAt(
+                items = listOf(i),
+                notificationScreenInterface = notificationScreenInterface
+            ) { dateShow ->
+                UtilityCard(
+                    onClick = dateShow,
+                    icon = Icons.Default.NotificationAdd,
+                    title = stringResource(Res.string.notifyAtTime),
+                    modifier = Modifier.weight(1f)
+                )
+            }
         }
 
         Spacer(Modifier.weight(1f))

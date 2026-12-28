@@ -1,6 +1,7 @@
 package com.programmersbox.manga.shared
 
 import androidx.compose.ui.platform.testTag
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.ProfileTags
 import com.programmersbox.kmpuiviews.utils.OnboardingAppConfig
 import androidx.compose.animation.ExperimentalAnimationApi
@@ -200,7 +201,7 @@ abstract class GenericSharedManga(
         mangaDownloadManager.downloadChapter(model, infoModel.title.ifBlank { infoModel.url }, infoModel.url)
     }
 
-    override val supportsBatchDownload: Boolean get() = true
+    override val supportsBatchDownload: Boolean get() = platformFeatures.downloads
 
     override fun batchDownloadChapters(
         chapters: List<KmpChapterModel>,
@@ -278,11 +279,13 @@ abstract class GenericSharedManga(
     @OptIn(ExperimentalAnimationApi::class, ExperimentalMaterial3ExpressiveApi::class)
     override fun composeCustomPreferences(): ComposeSettingsDsl.() -> Unit = {
         viewSettings {
-            segmentedListItem(
-                content = { Text("Downloads") },
-                leadingContent = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, null) },
-                onClick = { navigationActions.navigate(DownloadRoute) }
-            )
+            if (platformFeatures.downloads) {
+                segmentedListItem(
+                    content = { Text("Downloads") },
+                    leadingContent = { Icon(Icons.AutoMirrored.Filled.LibraryBooks, null) },
+                    onClick = { navigationActions.navigate(DownloadRoute) }
+                )
+            }
 
             segmentedListItem(
                 content = { Text("Manga Reader Settings") },
@@ -415,11 +418,13 @@ abstract class GenericSharedManga(
                 description = "Opens the chapter list, when edge swipe is turned on in reader settings.",
                 gesture = TipGesture.Swipe,
             )
-            tip(
-                title = "Swipe a download",
-                description = "Swipe left on a downloaded chapter to delete it.",
-                gesture = TipGesture.Swipe,
-            )
+            if (platformFeatures.downloads) {
+                tip(
+                    title = "Swipe a download",
+                    description = "Swipe left on a downloaded chapter to delete it.",
+                    gesture = TipGesture.Swipe,
+                )
+            }
         }
     }
 

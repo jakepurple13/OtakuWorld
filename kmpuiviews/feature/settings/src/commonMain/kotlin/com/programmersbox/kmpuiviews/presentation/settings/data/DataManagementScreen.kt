@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.data
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -23,6 +25,7 @@ import org.koin.compose.koinInject
 @Composable
 fun DataManagementScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navActions = LocalNavActions.current
 
@@ -32,11 +35,13 @@ fun DataManagementScreen(
         verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         CategoryGroupListItem {
-            segmentedListItem(
-                content = { Text("Backup & Restore") },
-                leadingContent = { Icon(Icons.Default.Backup, null) },
-                onClick = navActions::moreSettings,
-            )
+            if (features.backup) {
+                segmentedListItem(
+                    content = { Text("Backup & Restore") },
+                    leadingContent = { Icon(Icons.Default.Backup, null) },
+                    onClick = navActions::moreSettings,
+                )
+            }
             segmentedListItem(
                 content = { Text("Account") },
                 leadingContent = { Icon(Icons.Default.AccountCircle, null) },

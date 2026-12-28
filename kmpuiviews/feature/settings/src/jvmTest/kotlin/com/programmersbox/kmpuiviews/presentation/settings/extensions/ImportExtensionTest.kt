@@ -1,12 +1,15 @@
 package com.programmersbox.kmpuiviews.presentation.settings.extensions
 
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.remember
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertCountEquals
 import androidx.compose.ui.test.assertIsEnabled
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasSetTextAction
 import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.onAllNodesWithText
@@ -16,6 +19,8 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextInput
 import androidx.compose.ui.test.performTextReplacement
 import androidx.compose.ui.test.runComposeUiTest
+import androidx.compose.ui.test.runDesktopComposeUiTest
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelStore
 import ca.gosyer.appdirs.AppDirs
 import com.programmersbox.jsextensionloader.ExtensionDiscovery
@@ -30,16 +35,23 @@ import com.programmersbox.kmpmodels.KmpRemoteSources
 import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpmodels.NativeCatalogs
 import com.programmersbox.kmpmodels.SourceRepository
+import com.programmersbox.kmpuiviews.BuildType
 import com.programmersbox.kmpuiviews.IconLoader
 import com.programmersbox.kmpuiviews.OtakuWorldCatalog
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
+import com.programmersbox.kmpuiviews.repository.BackgroundWorkHandler
 import com.programmersbox.kmpuiviews.repository.JsExtensionSourceBridge
 import com.programmersbox.kmpuiviews.repository.SourceInfoRepository
+import com.programmersbox.kmpuiviews.testing.EveryPlatformFeature
 import com.programmersbox.kmpuiviews.testing.FakeDownloadStateInterface
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import com.programmersbox.kmpuiviews.testing.clearAndJoin
 import com.programmersbox.kmpuiviews.testing.createTestNewSettingsHandling
+import com.programmersbox.kmpuiviews.utils.AppConfig
 import com.programmersbox.kmpuiviews.utils.DownloadAndInstaller
 import com.programmersbox.kmpuiviews.utils.LocalNavActions
+import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
 import com.programmersbox.sharedcomponents.notifier.Banner
 import com.programmersbox.sharedcomponents.notifier.BannerKind
 import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
@@ -62,8 +74,8 @@ import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
-import org.koin.compose.KoinApplication
-import org.koin.dsl.koinConfiguration
+import org.koin.compose.KoinIsolatedContext
+import org.koin.dsl.koinApplication
 import org.koin.dsl.module
 import java.io.File
 import java.lang.reflect.Proxy
@@ -428,7 +440,7 @@ class ImportExtensionUiTest {
         val viewModel = fixture.viewModel()
         val actions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(NavigationActions::class.java)) { _, _, _ -> null } as NavigationActions
         setContent {
-            KoinApplication(koinConfiguration { modules(module { single { IconLoader() } }) }) {
+            KoinIsolatedContext(remember { koinApplication { modules(module { single { IconLoader() } }) } }) {
                 CompositionLocalProvider(LocalNavActions provides actions) {
                     MaterialTheme {
                         InstalledPane(viewModel, onImportFile = { pickedFile++ }, onImportUrl = { enteredUrl++ })
@@ -536,5 +548,53 @@ class ImportExtensionUiTest {
         onNode(hasSetTextAction()).performTextReplacement("https://example.com/a.js")
         onNodeWithText("Import").assertIsEnabled().performClick()
         assertEquals(listOf("https://example.com/a.js"), imported)
+    }
+
+    private fun ComposeUiTest.showScreen(features: PlatformFeatures) {
+        val viewModel = fixture.viewModel()
+        val actions = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(NavigationActions::class.java)) { _, _, _ -> null } as NavigationActions
+        val work = Proxy.newProxyInstance(javaClass.classLoader, arrayOf(BackgroundWorkHandler::class.java)) { _, _, _ -> null } as BackgroundWorkHandler
+        val koinModule = module {
+            single { IconLoader() }
+            single { AppConfig("Test", BuildType.NoFirebase, isDebug = false) }
+        }
+        setContent {
+            KoinIsolatedContext(remember { koinApplication { modules(koinModule) } }) {
+                CompositionLocalProvider(
+                    LocalNavActions provides actions,
+                    LocalNavHostPadding provides PaddingValues(0.dp),
+                ) {
+                    MaterialTheme { ExtensionList(work, viewModel, features) }
+                }
+            }
+        }
+    }
+
+    /** The menu button has no description. It is the last button of the top bar. */
+    private fun ComposeUiTest.openMenu() {
+        val buttons = onAllNodes(hasClickAction())
+        val bounds = buttons.fetchSemanticsNodes().map { it.boundsInRoot }
+        val top = bounds.minOf { it.top }
+        buttons[bounds.indices.filter { bounds[it].top == top }.maxBy { bounds[it].right }].performClick()
+    }
+
+    private val catalogEntries = listOf("Check for Source Updates", "Share Extensions", "Get extensions")
+
+    @Test
+    fun `without catalogs only importing is offered`() = runDesktopComposeUiTest(412, 900) {
+        showScreen(NoPlatformFeature)
+        openMenu()
+
+        onNodeWithText("Refresh Extensions").assertExists()
+        catalogEntries.forEach { onNodeWithText(it, useUnmergedTree = true).assertDoesNotExist() }
+        onNodeWithText("Import extension").assertExists()
+    }
+
+    @Test
+    fun `with catalogs every entry is offered`() = runDesktopComposeUiTest(412, 900) {
+        showScreen(EveryPlatformFeature)
+        openMenu()
+
+        catalogEntries.forEach { onNodeWithText(it, useUnmergedTree = true).assertExists() }
     }
 }

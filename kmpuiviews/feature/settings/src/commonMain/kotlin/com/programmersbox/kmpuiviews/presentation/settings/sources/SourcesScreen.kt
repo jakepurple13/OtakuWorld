@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.sources
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import androidx.compose.foundation.layout.Arrangement
@@ -44,6 +46,7 @@ import otakuworld.kmpuiviews.generated.resources.view_source_in_browser
 fun SourcesScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
     itemDao: ItemDao = koinInject(),
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navActions = LocalNavActions.current
     val uriHandler = LocalUriHandler.current
@@ -74,16 +77,18 @@ fun SourcesScreen(
                 leadingContent = { Icon(Icons.Default.Extension, null) },
                 onClick = navActions::extensionList,
             )
-            segmentedListItem(
-                content = { Text(stringResource(Res.string.us_title)) },
-                supportingContent = {
-                    updateSourcesCount?.let { (checked, total) ->
-                        Text(stringResource(Res.string.us_summary, checked, total))
-                    }
-                },
-                leadingContent = { Icon(Icons.Default.FilterList, null) },
-                onClick = { navActions.navigate(Screen.UpdateSourcesSettings) },
-            )
+            if (features.chapterNotifications) {
+                segmentedListItem(
+                    content = { Text(stringResource(Res.string.us_title)) },
+                    supportingContent = {
+                        updateSourcesCount?.let { (checked, total) ->
+                            Text(stringResource(Res.string.us_summary, checked, total))
+                        }
+                    },
+                    leadingContent = { Icon(Icons.Default.FilterList, null) },
+                    onClick = { navActions.navigate(Screen.UpdateSourcesSettings) },
+                )
+            }
             segmentedListItem(
                 content = { Text(stringResource(Res.string.view_source_in_browser)) },
                 leadingContent = { Icon(Icons.Default.OpenInBrowser, null) },

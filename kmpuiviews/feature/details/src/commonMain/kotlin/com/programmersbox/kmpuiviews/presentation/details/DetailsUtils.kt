@@ -77,7 +77,9 @@ import com.programmersbox.favoritesdatabase.NotificationItem
 import com.programmersbox.kmpmodels.KmpChapterModel
 import com.programmersbox.kmpmodels.KmpInfoModel
 import com.programmersbox.kmpuiviews.KmpGenericInfo
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.moodtags.TitleRef
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.ToolTipWrapper
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.components.ListChoiceScreen
@@ -173,6 +175,7 @@ internal fun DetailActions(
     isRefreshing: Boolean = false,
     onRefresh: () -> Unit = {},
     customActions: @Composable () -> Unit = {},
+    features: PlatformFeatures = platformFeatures,
 ) {
     val uriHandler = LocalUriHandler.current
 
@@ -257,7 +260,7 @@ internal fun DetailActions(
             )
         }
 
-        if (isFavorite && shouldCheck.shouldRun) {
+        if (isFavorite && shouldCheck.shouldRun && features.chapterNotifications) {
             DropdownMenuItem(
                 onClick = {
                     dropDownDismiss()
@@ -348,6 +351,7 @@ fun DetailBottomBar(
     onFavoriteClick: (Boolean) -> Unit,
     bottomAppBarScrollBehavior: BottomAppBarScrollBehavior? = null,
     windowInsets: WindowInsets = WindowInsets(0.dp),
+    features: PlatformFeatures = platformFeatures,
 ) {
     BottomAppBar(
         actions = {
@@ -383,7 +387,7 @@ fun DetailBottomBar(
             }
 
             AnimatedVisibility(
-                visible = isFavorite && shouldCheck.shouldRun,
+                visible = isFavorite && shouldCheck.shouldRun && features.chapterNotifications,
                 enter = fadeIn() + slideInHorizontally(),
                 exit = slideOutHorizontally() + fadeOut()
             ) {
@@ -438,6 +442,7 @@ fun DetailFloatingActionButtonMenu(
     modifier: Modifier = Modifier,
     isFavorite: Boolean,
     onFavoriteClick: (Boolean) -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     BackHandler(fabMenuExpanded) { onFabMenuExpandedChange(false) }
 
@@ -527,7 +532,7 @@ fun DetailFloatingActionButtonMenu(
             .mediaCheckerSettings
             .rememberPreference()
 
-        if (isFavorite && shouldCheck.shouldRun) {
+        if (isFavorite && shouldCheck.shouldRun && features.chapterNotifications) {
             FloatingActionButtonMenuItem(
                 onClick = notifyAction,
                 icon = {

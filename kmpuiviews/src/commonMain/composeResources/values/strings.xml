@@ -297,6 +297,8 @@
     <string name="skip">Skip</string>
     <string name="catch_up_swipe_hint_skip">← Skip · ↑ Read · Remind →</string>
     <string name="catch_up_swipe_hint_delete">← Delete · ↑ Read · Remind →</string>
+    <string name="catch_up_swipe_hint_skip_no_remind">← Skip · ↑ Read</string>
+    <string name="catch_up_swipe_hint_delete_no_remind">← Delete · ↑ Read</string>
     <string name="catch_up_delete_title">Delete %1$s?</string>
     <string name="catch_up_delete_body">It will be removed from your saved notifications.</string>
     <string name="catch_up_dont_ask_again">Don\'t ask again during this catch-up</string>
@@ -1325,6 +1327,7 @@
     <string name="app_update_whats_new">What's new</string>
     <string name="app_update_notes_missing">Release notes aren't available yet</string>
     <string name="app_update_open_github">Open release on GitHub</string>
+    <string name="app_update_open_release">Open release page</string>
     <string name="app_update_all_notes">All release notes</string>
     <string name="whats_new_youre_on">You're on %1$s</string>
     <string name="whats_new_got_it">Got it</string>
@@ -1363,6 +1366,7 @@
     <string name="browse_empty_title_watch">Nothing to watch yet</string>
     <string name="browse_empty_body">Extensions connect the app to sites. Add one and its titles fill this page.</string>
     <string name="browse_get_extensions">Get extensions</string>
+    <string name="browse_add_extensions">Add extensions</string>
     <string name="browse_add_repo_link">Add a repo link</string>
     <string name="browse_change_list">Change list</string>
     <string name="popular">Popular</string>

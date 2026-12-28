@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.lists.imports
 
 import androidx.compose.runtime.getValue
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.ListImported
 import com.programmersbox.telemetry.Buckets
 import com.programmersbox.telemetry.NoOpAnalytics
@@ -49,7 +50,7 @@ class ImportListViewModel(
                     .let { Json.decodeFromString<CustomList>(it) }
                     .let { requireNotNull(it) }
             }.fold(
-                onSuccess = { ImportListStatus.Success(it) },
+                onSuccess = { ImportListStatus.Success(it.unlockedWithout(platformFeatures)) },
                 onFailure = { ImportListStatus.Error(it) }
             )
         }

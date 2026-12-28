@@ -1,5 +1,7 @@
 package com.programmersbox.kmpuiviews.presentation.settings.about
 
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.kmpuiviews.presentation.components.settings.settingsTitleKey
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -67,6 +69,7 @@ fun AboutScreen(
     composeSettingsDsl: ComposeSettingsDsl = koinInject(),
     usedLibraryClick: () -> Unit,
     onViewAccountInfoClick: () -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navActions = LocalNavActions.current
     val uriHandler = LocalUriHandler.current
@@ -79,7 +82,8 @@ fun AboutScreen(
     val isChecking by appUpdateRepository.isChecking.collectAsStateWithLifecycle()
     val lastCheckFailed by appUpdateRepository.lastCheckFailed.collectAsStateWithLifecycle()
     val lastCheckedMillis by appUpdateRepository.lastCheckedMillis.collectAsStateWithLifecycle()
-    val selfUpdate = selfUpdateSupported()
+    // Desktop updates from its toolbar. Everyone else uses the Update screen, which links to the release where it can't install.
+    val usesUpdateScreen = selfUpdateSupported() || !features.selfUpdate
     val appVersion = appVersion()
 
     val releaseNotesRepository: ReleaseNotesRepository = koinInject()
@@ -90,7 +94,7 @@ fun AboutScreen(
     val showUpdateRow = AppUpdate.checkForUpdate(appVersion, updateVersion.orEmpty())
     val skipped = updateVersion == skippedVersion
     val checkStatus = when {
-        selfUpdate -> null
+        usesUpdateScreen -> null
         isChecking -> Res.string.app_update_checking
         lastCheckFailed -> Res.string.app_update_check_failed
         lastCheckedMillis != null && appUpdate == null -> Res.string.app_update_up_to_date
@@ -120,7 +124,7 @@ fun AboutScreen(
                     leadingContent = {
                         Icon(Icons.Default.SystemUpdateAlt, null, tint = Color(0xFF00E676))
                     },
-                    onClick = { if (selfUpdate) navActions.appUpdate() else openWhatsNew() },
+                    onClick = { if (usesUpdateScreen) navActions.appUpdate() else openWhatsNew() },
                     trailingContent = { TextButton(onClick = { openWhatsNew() }) { Text(stringResource(Res.string.whats_new)) } },
                 )
             }
@@ -130,7 +134,7 @@ fun AboutScreen(
                 // Desktop checks in place, so the row itself reports the result
                 supportingContent = checkStatus?.let { res -> @Composable { Text(stringResource(res)) } },
                 leadingContent = { Icon(Icons.Default.Refresh, null) },
-                onClick = { if (selfUpdate) navActions.appUpdate() else scope.launch { appUpdateRepository.check() } },
+                onClick = { if (usesUpdateScreen) navActions.appUpdate() else scope.launch { appUpdateRepository.check() } },
             )
 
             segmentedListItem(

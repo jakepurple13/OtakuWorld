@@ -53,7 +53,9 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.ui.unit.dp
 import com.programmersbox.favoritesdatabase.CustomList
 import com.programmersbox.favoritesdatabase.resolvedCoverImageUrl
+import com.programmersbox.kmpuiviews.PlatformFeatures
 import com.programmersbox.kmpuiviews.domain.moodtags.ListMoodRepository
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.components.BackButton
 import com.programmersbox.kmpuiviews.presentation.components.OtakuScaffold
 import com.programmersbox.kmpuiviews.presentation.components.optionsSheet
@@ -133,6 +135,7 @@ fun OtakuListView(
     customItem: CustomList? = null,
     moods: Map<String, ListMoods> = emptyMap(),
     navigateDetail: (CustomList) -> Unit,
+    features: PlatformFeatures = platformFeatures,
 ) {
     val navController = LocalNavActions.current
     val scrollBehavior = TopAppBarDefaults.pinnedScrollBehavior(rememberTopAppBarState())
@@ -300,16 +303,18 @@ fun OtakuListView(
                             )
                         }
 
-                        OptionsItem(
-                            "Requires Biometric",
-                            onClick = { updateBiometric(!it.item.useBiometric) },
-                            trailingContent = {
-                                Switch(
-                                    checked = it.item.useBiometric,
-                                    onCheckedChange = { useBiometric -> updateBiometric(useBiometric) }
-                                )
-                            }
-                        )
+                        if (features.biometrics) {
+                            OptionsItem(
+                                "Requires Biometric",
+                                onClick = { updateBiometric(!it.item.useBiometric) },
+                                trailingContent = {
+                                    Switch(
+                                        checked = it.item.useBiometric,
+                                        onCheckedChange = { useBiometric -> updateBiometric(useBiometric) }
+                                    )
+                                }
+                            )
+                        }
 
                         fun writeToFile(document: PlatformFile) {
                             runCatching {

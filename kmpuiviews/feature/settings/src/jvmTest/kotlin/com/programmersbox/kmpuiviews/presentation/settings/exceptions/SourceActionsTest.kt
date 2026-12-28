@@ -6,6 +6,7 @@ import com.programmersbox.kmpmodels.KmpSourceInformation
 import com.programmersbox.kmpuiviews.testing.ExceptionFixtures
 import com.programmersbox.kmpuiviews.domain.exceptions.ExceptionKind
 import com.programmersbox.kmpuiviews.domain.exceptions.parseException
+import com.programmersbox.kmpuiviews.testing.NoPlatformFeature
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -48,5 +49,12 @@ class SourceActionsTest {
         assertEquals(SourceAction.CheckUpdate, sourceError.first())
         assertEquals(4, sourceError.size)
         assertEquals(SourceAction.OpenWebsite, availableActions(row(ExceptionFixtures.asura403, installed = true)).first())
+    }
+
+    @Test
+    fun noUpdateCheckWithoutCatalogs() {
+        assertTrue(availableActions(row(ExceptionFixtures.mangaDexTimeout, installed = false), NoPlatformFeature).isEmpty())
+        val installed = availableActions(row(ExceptionFixtures.weebCentral, installed = true), NoPlatformFeature)
+        assertEquals(SourceAction.entries - SourceAction.CheckUpdate, installed)
     }
 }

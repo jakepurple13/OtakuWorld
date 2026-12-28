@@ -1,6 +1,8 @@
 package com.programmersbox.kmpuiviews.presentation.quickactions
 
 import androidx.lifecycle.ViewModel
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.telemetry.events.QuickActionUsed
 import com.programmersbox.telemetry.NoOpAnalytics
 import com.programmersbox.telemetry.Analytics
@@ -51,12 +53,17 @@ class QuickActionsViewModel(
     /** [com.programmersbox.kmpuiviews.domain.dailyoverview.DailyOverviewPrefs.enabled]. */
     dailyOverviewEnabled: Flow<Boolean>,
     private val analytics: Analytics = NoOpAnalytics,
+    features: PlatformFeatures = platformFeatures,
 ) : ViewModel() {
+    private val supportedActions =
+        if (features.chapterNotifications) QuickAction.entries
+        else QuickAction.entries - setOf(QuickAction.CheckForUpdates, QuickAction.BackgroundTasks, QuickAction.UpdateErrors)
+
     /** Every surface (card, ⌘K, Actions menu) lists these; the Daily overview row leaves when the feature is off. */
     val visibleActions: StateFlow<List<QuickAction>> = dailyOverviewEnabled
-        .map { enabled -> if (enabled) QuickAction.entries else QuickAction.entries - QuickAction.DailyOverview }
+        .map { enabled -> if (enabled) supportedActions else supportedActions - QuickAction.DailyOverview }
         // Eager so the list is settled before the card opens; starts hidden so a disabled row never flashes
-        .stateIn(viewModelScope, SharingStarted.Eagerly, QuickAction.entries - QuickAction.DailyOverview)
+        .stateIn(viewModelScope, SharingStarted.Eagerly, supportedActions - QuickAction.DailyOverview)
 
     // Set by run(); null until a check is requested. sawRunning flips once work is actually active,
     // so stale finished work and reports from earlier runs never show as this run's result.

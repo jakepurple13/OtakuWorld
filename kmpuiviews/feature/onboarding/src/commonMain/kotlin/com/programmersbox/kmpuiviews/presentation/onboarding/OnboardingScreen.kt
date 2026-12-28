@@ -20,6 +20,8 @@ import androidx.compose.ui.layout.positionInRoot
 import com.programmersbox.datastore.DataStoreHandling
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.datastore.asState
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.navactions.NavigationActions
 import com.programmersbox.kmpuiviews.presentation.onboarding.frame.StoryStepsScaffold
 import com.programmersbox.kmpuiviews.utils.OnboardingScope
@@ -79,7 +81,8 @@ internal fun OnboardingContent(
     appName: String,
     handling: NewSettingsHandling,
     catalogs: @Composable () -> List<CatalogInfo>,
-    sync: OnboardingScope.() -> Unit = { syncStep(navController) },
+    features: PlatformFeatures = platformFeatures,
+    sync: OnboardingScope.() -> Unit = { syncStep(navController, features = features) },
     tips: List<Tip>? = null,
     analytics: Analytics? = null,
 ) {
@@ -93,10 +96,10 @@ internal fun OnboardingContent(
         val middle = buildOnboardingScope {
             lookStep(handling)
             layoutStep(handling, appName = appName)
-            sourcesStep(appName, catalogs)
+            sourcesStep(appName, catalogs, features)
             apply(customPreferences.onboardingSettings)
             sync()
-            updatesStep(handling, config.updateNoun)
+            if (features.chapterNotifications) updatesStep(handling, config.updateNoun)
         }
         val specs = (0 until middle.size).map { middle[it].spec }
         val chipLabels = mapOf(

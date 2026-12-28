@@ -152,4 +152,19 @@ class ReaderBarEditorTest {
             readerBarDevice(WindowWidthSizeClass.Compact, WindowHeightSizeClass.Compact, listOf(ReaderBarDevice.Desktop))
         )
     }
+
+    @Test
+    fun translateIsNotOfferedWhereItCannotRun() {
+        val empty = ReaderBarLayout(items = listOf(Previous, Next))
+        fun offered(translate: Boolean) =
+            ReaderBarEditor.available(empty, editPageSupported = false, translateToolsSupported = false, translateSupported = translate)
+        assertTrue(Translate in offered(translate = true))
+        assertFalse(Translate in offered(translate = false))
+
+        val holding = ReaderBarLayout(items = listOf(Previous, Translate, Next))
+        assertEquals(
+            listOf(Previous, Next),
+            ReaderBarEditor.supportedOnly(holding, editPageSupported = false, translateToolsSupported = false, translateSupported = false).items,
+        )
+    }
 }

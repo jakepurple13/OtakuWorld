@@ -12,6 +12,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.unit.dp
+import com.programmersbox.kmpuiviews.PlatformFeatures
+import com.programmersbox.kmpuiviews.platformFeatures
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.domain.NavGraphSource
 import com.programmersbox.kmpuiviews.presentation.components.settings.CategoryGroupListItem
@@ -22,7 +24,7 @@ import org.koin.compose.koinInject
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalMaterial3ExpressiveApi::class)
 @Composable
-fun DeveloperScreen() {
+fun DeveloperScreen(features: PlatformFeatures = platformFeatures) {
     val navActions = LocalNavActions.current
     val appConfig: AppConfig = koinInject()
     val navGraphSource: NavGraphSource = koinInject()
@@ -47,11 +49,13 @@ fun DeveloperScreen() {
                     onClick = { navActions.navigate(Screen.DebugScreen.NavMap) },
                 )
             }
-            segmentedListItem(
-                content = { Text("Pre-release Builds") },
-                leadingContent = { Icon(Icons.Default.Bento, null) },
-                onClick = navActions::prerelease,
-            )
+            if (features.selfUpdate) {
+                segmentedListItem(
+                    content = { Text("Pre-release Builds") },
+                    leadingContent = { Icon(Icons.Default.Bento, null) },
+                    onClick = navActions::prerelease,
+                )
+            }
             segmentedListItem(
                 content = { Text("Color Helper") },
                 leadingContent = { Icon(Icons.Default.Colorize, null) },
