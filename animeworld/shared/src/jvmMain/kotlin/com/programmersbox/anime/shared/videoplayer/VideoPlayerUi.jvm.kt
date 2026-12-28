@@ -100,6 +100,7 @@ private fun PlayerHost(
     val tab = LocalTabId.current
     val tabs = if (tab == null) null else koinInject<TabsController>()
     val navActions = LocalNavActions.current
+    val miniPlayers = if (tab == null) null else koinInject<MiniPlayerRegistry>()
     val player = if (tab == null) rememberScreenPlayer(factory, source) else rememberTabPlayer(tab, factory, source, videoScreen)
     MarkWatchedAtNinetyPercent(player, videoScreen)
     DesktopPlayerScreen(
@@ -111,7 +112,9 @@ private fun PlayerHost(
         streamHeaders = streamHeaders,
         castRequest = castRequest,
         onClose = {
-            if (tab != null) tabs?.closePlayer(tab, videoScreen, player::close) else if (navActions.isOnTop(videoScreen)) navActions.popBackStack()
+            if (tab == null) {
+                if (navActions.isOnTop(videoScreen)) navActions.popBackStack()
+            } else if (miniPlayers != null) tabs?.closePlayer(tab, videoScreen, miniPlayers, player::close)
         },
     )
 }
@@ -120,11 +123,15 @@ private fun PlayerHost(
  * Back if [tab] has an earlier page, otherwise the tab closes. Nothing if the user has left [screen] meanwhile. The player goes
  * with its page, but in a tab that isn't shown that is only noticed when it is shown again, so [release] closes it now.
  */
-internal fun TabsController.closePlayer(tab: TabId, screen: VideoScreen, release: () -> Unit) {
+internal fun TabsController.closePlayer(tab: TabId, screen: VideoScreen, miniPlayers: MiniPlayerRegistry, release: () -> Unit) {
     val state = windows.flatMap { it.tabs }.find { it.id == tab }?.takeIf { it.current == screen } ?: return
     if (!state.nav.history.canGoBack) return close(tab)
     state.nav.popBackStack()
-    if (windows.none { it.activeId.value == tab }) release()
+    if (windows.none { it.activeId.value == tab }) {
+        // Before the mini player would show nothing
+        miniPlayers.unregister(tab)
+        release()
+    }
 }
 
 /** Marks the episode watched once playback passes 90%; runs on the UI thread, which the tracker needs. */

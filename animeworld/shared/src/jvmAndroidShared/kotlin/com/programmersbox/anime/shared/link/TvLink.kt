@@ -449,6 +449,8 @@ class TvLink(
                     continue
                 }
                 if (untried == null && null !in failed.values) refusal = failed[at]
+                // Also if another entry of it leads nowhere
+                if (LinkRefusal.NotPaired in failed.values) forgotten.update { it + tv.deviceId }
                 if (!failedTvs.add(tv.deviceId)) {
                     failedTvs.clear()
                     failedTvs += tv.deviceId
@@ -457,7 +459,6 @@ class TvLink(
             if (refusal != null) {
                 // Nobody can vouch for a refusal, so the TV stays linked
                 refused.update { it + tv.deviceId }
-                if (refusal == LinkRefusal.NotPaired) forgotten.update { it + tv.deviceId }
                 show(LinkStatus.Refused(tv, refusal), linked)
             } else show(LinkStatus.Lost(tv), linked)
             // The TV may have a new address

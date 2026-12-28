@@ -9,6 +9,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
@@ -56,6 +57,8 @@ import com.programmersbox.anime.shared.link.Welcome
 import com.programmersbox.anime.shared.videoplayer.closePlayer
 import com.programmersbox.kmpuiviews.presentation.Screen
 import com.programmersbox.kmpuiviews.tabs.CoreTabKeyProvider
+import com.programmersbox.kmpuiviews.tabs.MiniPlayerRegistry
+import com.programmersbox.kmpuiviews.tabs.MiniPlayerSource
 import com.programmersbox.kmpuiviews.tabs.TabKeys
 import com.programmersbox.kmpuiviews.tabs.TabNavigation3Actions
 import com.programmersbox.kmpuiviews.tabs.TabOpenMode
@@ -724,16 +727,26 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         prefs = TabPrefsSnapshot(clickOpensNewTab = false),
     )
     private val home = tabs.windows.single().tabs.single()
+    private val miniPlayers = MiniPlayerRegistry(tabs, mainScope)
     private var releases = 0
     private val screen = VideoScreen("https://hoshi.example/1.m3u8", "Episode 1", false, "")
+
+    private object PlayingSource : MiniPlayerSource {
+        override val frame = MutableStateFlow<ImageBitmap?>(null)
+        override val title = "Episode 1"
+        override val playing = MutableStateFlow(true)
+        override fun pause() = Unit
+        override fun resume() = Unit
+        override fun stop() = Unit
+    }
 
     @Test
     fun theOnlyPageOfATabClosesTheTab() {
         val tab = tabs.open(screen, TabOpenMode.Foreground, home.id)
-        tabs.closePlayer(tab, screen) { releases++ }
+        tabs.closePlayer(tab, screen, miniPlayers) { releases++ }
         assertEquals(listOf(home), tabs.windows.single().tabs.toList())
         // And again, when it is gone
-        tabs.closePlayer(tab, screen) { releases++ }
+        tabs.closePlayer(tab, screen, miniPlayers) { releases++ }
         assertEquals(Screen.RecentScreen, home.current)
         assertEquals(0, releases)
     }
@@ -743,13 +756,13 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         val tab = tabs.open(Screen.HistoryScreen, TabOpenMode.Foreground, home.id)
         val state = tabs.windows.single().tabs.single { it.id == tab }
         state.nav.navigate(screen)
-        tabs.closePlayer(tab, screen) { releases++ }
+        tabs.closePlayer(tab, screen, miniPlayers) { releases++ }
         assertEquals(Screen.HistoryScreen, state.current)
         assertEquals(2, tabs.windows.single().tabs.size)
         // The user went on while the TV opened the episode
         state.nav.navigate(screen)
         state.nav.navigate(Screen.FavoriteScreen)
-        tabs.closePlayer(tab, screen) { releases++ }
+        tabs.closePlayer(tab, screen, miniPlayers) { releases++ }
         assertEquals(Screen.FavoriteScreen, state.current)
         assertEquals(0, releases)
     }
@@ -760,14 +773,19 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         val tab = tabs.open(Screen.HistoryScreen, TabOpenMode.Foreground, home.id)
         val state = tabs.windows.single().tabs.single { it.id == tab }
         state.nav.navigate(screen)
+        miniPlayers.register(tab, PlayingSource)
         tabs.activate(home.id)
-        tabs.closePlayer(tab, screen) { releases++ }
+        assertEquals(tab, miniPlayers.showing.value)
+        tabs.closePlayer(tab, screen, miniPlayers) { releases++ }
         assertEquals(Screen.HistoryScreen, state.current)
         assertEquals(1, releases)
+        // Its mini player would be empty
+        assertNull(miniPlayers.showing.value)
+        assertNull(miniPlayers.sourceOf(tab))
         // Nothing of it is closed if the user went on
         state.nav.navigate(screen)
         state.nav.navigate(Screen.FavoriteScreen)
-        tabs.closePlayer(tab, screen) { releases++ }
+        tabs.closePlayer(tab, screen, miniPlayers) { releases++ }
         assertEquals(1, releases)
     }
 

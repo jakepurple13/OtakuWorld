@@ -1262,6 +1262,19 @@ class TvLinkTest {
         assertEquals(listOf(other.open), link.newTvs.first { it.isNotEmpty() })
     }
 
+    /** The network can still have an old address of it. */
+    @Test
+    fun aTvThatForgotThisComputerAndIsAnnouncedTwiceIsNew() = test {
+        val tv = TestTv().start()
+        tvs.add(tv.linked)
+        tv.refusal = LinkRefusal.NotPaired
+        finder.tvs.value = listOf(dead(tv), tv.open)
+        val looking = link.newTvs.launchIn(scope)
+        link.setForeground(true)
+        assertEquals(listOf(tv.open), link.newTvs.first { it.isNotEmpty() })
+        looking.cancel()
+    }
+
     @Test
     fun aTvThatRefusesForAnotherReasonIsNotNew() = test {
         val tv = TestTv().start()
