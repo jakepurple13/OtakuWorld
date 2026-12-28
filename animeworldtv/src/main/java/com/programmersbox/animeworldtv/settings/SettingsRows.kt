@@ -94,7 +94,7 @@ sealed interface SettingsRow {
  * Opens or starts something.
  *
  * @param value what is set now
- * @param busy while what it started is running. OK does nothing then.
+ * @param busy while what it started is running. OK only calls [onBusy] then.
  * @param announces whether a screen reader says it when [detail] changes, for an answer that comes later
  */
 class OpenRow(
@@ -106,6 +106,7 @@ class OpenRow(
     override val enabled: Boolean = true,
     val busy: Boolean = false,
     val announces: Boolean = false,
+    val onBusy: () -> Unit = {},
     val onClick: () -> Unit,
 ) : SettingsRow
 
@@ -242,7 +243,7 @@ private fun <T> ChoicePanel(row: ChoiceRow<T>?, onDismiss: () -> Unit) = TvPanel
 @Composable
 private fun SettingsLine(row: SettingsRow, onPress: () -> Unit, onChoose: () -> Unit, modifier: Modifier) {
     when (row) {
-        is OpenRow -> Line(row, onPress, { if (!row.busy) row.onClick() }, modifier, row.value, row.announces) { color ->
+        is OpenRow -> Line(row, onPress, { if (row.busy) row.onBusy() else row.onClick() }, modifier, row.value, row.announces) { color ->
             if (row.busy) {
                 ProgressRing(20.dp, width = 2.dp, color = color, track = color.copy(alpha = .19f))
             } else {

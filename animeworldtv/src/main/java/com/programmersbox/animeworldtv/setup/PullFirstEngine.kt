@@ -14,6 +14,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.exceptions.RestException
 import io.github.jan.supabase.postgrest.exception.PostgrestRestException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +23,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /** @param table the name of the only one that is affected. Null if it isn't about one. */
@@ -176,7 +178,8 @@ class PullFirstEngine(
         if (preferences.getString(OWNER, null) != user) {
             // They were meant for the rows of whoever was signed in before
             tables.forEach { it.dropDeletions() }
-            preferences.edit { putString(OWNER, user) }
+            // Before anything is sent. If only this got lost, the next start would drop what was deleted since.
+            withContext(Dispatchers.IO) { preferences.edit(commit = true) { putString(OWNER, user) } }
         }
         return Account(client, user).also { account = it }
     }

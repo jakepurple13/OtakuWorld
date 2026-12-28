@@ -3,6 +3,7 @@ package com.programmersbox.animeworldtv.account
 import android.util.Log
 import com.programmersbox.animeworldtv.setup.SyncProblem
 import com.programmersbox.animeworldtv.setup.SyncSignIn
+import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import com.programmersbox.supabaseintegration.sync.ConnectivityMonitor
 import com.programmersbox.supabaseintegration.sync.SyncManager
 import com.programmersbox.supabaseintegration.sync.SyncState
@@ -25,7 +26,10 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.util.concurrent.atomic.AtomicBoolean
 
-enum class AccountTask { Check, SignIn, CreateAccount, SignOut }
+/** @param row what the pages call it */
+enum class AccountTask(internal val row: String) {
+    Check("Test connection"), SignIn("Sign in"), CreateAccount("Create account"), SignOut("Sign out")
+}
 
 /**
  * @param running what is being done now
@@ -42,6 +46,7 @@ class AccountWork(
     private val signIn: SyncSignIn,
     private val sync: SyncManager,
     private val online: ConnectivityMonitor,
+    private val notifier: InAppNotifier,
     restored: Flow<Unit>,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -78,9 +83,18 @@ class AccountWork(
     /** The user has changed something, so the last answer is out of date. */
     fun forgetLast() = _state.update { AccountWorkState(running = it.running) }
 
-    /** Does nothing while a sync runs. How it went is in `PullFirstEngine.outcome`. */
+    /** How it went is in `PullFirstEngine.outcome`. */
     fun syncNow() {
-        if (sync.syncState.value is SyncState.Syncing || !isAsked.compareAndSet(expect = false, update = true)) return
+        if (!startSync()) sayWait("the sync")
+    }
+
+    private fun sayWait(until: String) {
+        notifier.info("Wait until $until is done", key = "account")
+    }
+
+    /** False while a sync runs. */
+    private fun startSync(): Boolean {
+        if (sync.syncState.value is SyncState.Syncing || !isAsked.compareAndSet(expect = false, update = true)) return false
         scope.launch {
             try {
                 // Catches what goes wrong
@@ -89,6 +103,7 @@ class AccountWork(
                 isAsked.value = false
             }
         }
+        return true
     }
 
     /** Runs after the sync that is running, which may have begun too early to know of the change. */
@@ -110,12 +125,13 @@ class AccountWork(
 
     /** Elsewhere the manager does it by itself. On a metered network it waits first, for as long as between two looks. */
     private fun syncAfterSignIn() {
-        if ((online.isOnline.value as? Connectivity.Status.Connected)?.metered == true) syncNow()
+        if ((online.isOnline.value as? Connectivity.Status.Connected)?.metered == true) startSync()
     }
 
     private fun start(task: AccountTask, work: suspend () -> SyncProblem?) {
         val before = _state.value
-        if (before.running != null || !_state.compareAndSet(before, AccountWorkState(running = task))) return
+        if (before.running != null) return sayWait("“${before.running.row}”")
+        if (!_state.compareAndSet(before, AccountWorkState(running = task))) return
         scope.launch {
             val problem = try {
                 work()

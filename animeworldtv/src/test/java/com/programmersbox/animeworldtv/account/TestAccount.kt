@@ -10,6 +10,7 @@ import com.programmersbox.animeworldtv.setup.SyncSignIn
 import com.programmersbox.favoritesdatabase.BackupPreferenceDao
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.NotesDao
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.supabaseintegration.auth.AuthManager
 import com.programmersbox.supabaseintegration.auth.AuthState
 import com.programmersbox.supabaseintegration.client.SupabaseClientEngine
@@ -94,7 +95,8 @@ internal class TestSync(credentials: CredentialManager = NoKeyStore) {
         proxy<AuthManager> { method, _ -> if (method == "getAuthState") MutableStateFlow(AuthState.Unauthenticated) else error(method) },
         online, FullSyncHandler(context),
     )
-    val work = AccountWork(signIn, manager, online, emptyFlow())
+    val notifier = DefaultInAppNotifier()
+    val work = AccountWork(signIn, manager, online, notifier, emptyFlow())
 
     /** The library only says this once the app is in front, which it never is here. */
     @OptIn(SupabaseInternal::class)

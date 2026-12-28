@@ -2,6 +2,8 @@ package com.programmersbox.animeworldtv.setup
 
 import android.content.Context
 import android.content.ContextWrapper
+import android.content.SharedPreferences
+import android.os.Looper
 import androidx.startup.Initializer
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.testing.WorkManagerTestInitHelper
@@ -20,6 +22,7 @@ import com.programmersbox.favoritesdatabase.ItemDatabase
 import com.programmersbox.favoritesdatabase.ListDatabase
 import com.programmersbox.favoritesdatabase.NoteItem
 import com.programmersbox.favoritesdatabase.NotesDatabase
+import com.programmersbox.sharedcomponents.notifier.DefaultInAppNotifier
 import com.programmersbox.supabaseintegration.auth.AuthManagerImpl
 import com.programmersbox.supabaseintegration.auth.AuthState
 import com.programmersbox.supabaseintegration.client.SupabaseClientEngine
@@ -292,6 +295,20 @@ class SyncSignInTest {
     private val network = MutableStateFlow<Connectivity.Status>(Connectivity.Status.Connected(false))
     private val config = MutableStateFlow(listOf(0L, 0L, 0L, 0L))
 
+    /** On which threads something was stored at once. What is stored later can be lost with the process. */
+    private val commits = CopyOnWriteArrayList<Thread>()
+    private val preferences by lazy {
+        val stored = context.getSharedPreferences("sync", Context.MODE_PRIVATE)
+        object : SharedPreferences by stored {
+            override fun edit(): SharedPreferences.Editor {
+                val editor = stored.edit()
+                return object : SharedPreferences.Editor by editor {
+                    override fun commit(): Boolean = editor.commit().also { commits += Thread.currentThread() }
+                }
+            }
+        }
+    }
+
     /** The parts of the app that one process has. */
     private inner class App {
         val clients = SupabaseClientProvider(credentials, SupabaseClientEngine(project.engine)).also { providers += it }
@@ -311,10 +328,12 @@ class SyncSignInTest {
         val online = object : ConnectivityMonitor {
             override val isOnline = network
         }
+        val notifier = DefaultInAppNotifier()
+        fun messages() = notifier.banners.value.map { it.title }
         private val appId = SupabaseAppId("animeworld")
         val engine = PullFirstEngine(
             SyncEngineImpl(clients, auth, online, appId, MigrationManager(tables, migration), tables, logChanges = false),
-            clients, appId, tables, migration, now = { clock }, preferences = context.getSharedPreferences("sync", Context.MODE_PRIVATE),
+            clients, appId, tables, migration, now = { clock }, preferences = preferences,
         )
         val manager = SyncManager(engine, auth, online, FullSyncHandler(ApplicationProvider.getApplicationContext()), flowOf(SyncConfig(60_000, 2, 1, 1))).also { managers += it }
         private val settings = SyncConfigRepository(
@@ -1083,6 +1102,15 @@ class SyncSignInTest {
     }
 
     @Test
+    fun whose_data_it_is_is_stored_at_once_and_off_the_main_thread() = runBlocking {
+        val app = App()
+        assertNull(app.signIn.type())
+        app.engine.firstSync()
+        assertTrue(commits.isNotEmpty())
+        assertFalse(Looper.getMainLooper().thread in commits)
+    }
+
+    @Test
     fun a_deletion_reaches_the_same_account_later() = test {
         project.add("both", chapters = 3, updatedAt = 10)
         val app = App()
@@ -1119,7 +1147,7 @@ class SyncSignInTest {
         val gate = CompletableDeferred<Unit>()
         project.before = { if (it == "GET favorite_items") gate.await() }
         val before = requests("GET favorite_items")
-        val work = AccountWork(app.signIn, app.manager, app.online, emptyFlow())
+        val work = AccountWork(app.signIn, app.manager, app.online, app.notifier, emptyFlow())
         work.syncNow()
         while (requests("GET favorite_items") == before) delay(5.milliseconds)
         disabled.value = setOf("custom_list_items")
@@ -1137,7 +1165,7 @@ class SyncSignInTest {
         app.engine.firstSync()
         val before = requests("GET favorite_items")
         val restored = MutableSharedFlow<Unit>()
-        val work = AccountWork(app.signIn, app.manager, app.online, restored)
+        val work = AccountWork(app.signIn, app.manager, app.online, app.notifier, restored)
         withTimeout(10.seconds) {
             restored.subscriptionCount.first { it == 1 }
             restored.emit(Unit)
@@ -1152,7 +1180,7 @@ class SyncSignInTest {
         network.value = Connectivity.Status.Connected(true)
         val app = App()
         app.manager.start()
-        AccountWork(app.signIn, app.manager, app.online, emptyFlow()).signIn(PROJECT, "key", "me@example.com", PASSWORD)
+        AccountWork(app.signIn, app.manager, app.online, app.notifier, emptyFlow()).signIn(PROJECT, "key", "me@example.com", PASSWORD)
         app.engine.outcome.first { it.lastSync != null }
     }
 
@@ -1160,12 +1188,13 @@ class SyncSignInTest {
     @Test
     fun what_the_pages_start_runs_once() = test {
         val app = App()
-        val work = AccountWork(app.signIn, app.manager, app.online, emptyFlow())
+        val work = AccountWork(app.signIn, app.manager, app.online, app.notifier, emptyFlow())
         app.manager.start()
         val gate = CompletableDeferred<Unit>()
         project.before = { if (it == "POST token" || it == "GET favorite_items") gate.await() }
         repeat(2) { work.signIn(PROJECT, "key", "me@example.com", PASSWORD) }
         work.signOut()
+        assertEquals(listOf("Wait until “Sign in” is done"), app.messages())
         assertEquals(AccountWorkState(running = AccountTask.SignIn), work.state.value)
         gate.complete(Unit)
         assertEquals(AccountWorkState(last = AccountTask.SignIn), work.state.first { it.running == null })
@@ -1186,7 +1215,9 @@ class SyncSignInTest {
         while (project.requests.count { it == "GET favorite_items" } == before) delay(5.milliseconds)
         // Also when the app itself started it
         app.manager.syncState.first { it is SyncState.Syncing }
+        app.notifier.dismissAll()
         work.syncNow()
+        assertEquals(listOf("Wait until the sync is done"), app.messages())
         second.complete(Unit)
         work.isSyncing.first { !it }
         assertEquals(before + 1, project.requests.count { it == "GET favorite_items" })

@@ -55,10 +55,12 @@ import kotlin.time.Duration.Companion.seconds
 
 private const val TAG = "SetupRestore"
 
+private const val LISTS_KEY = "lists.json"
+
 /** The parts of a backup that a phone may restore here, with their names for the user. */
 internal val SetupParts = mapOf(
     "favorites.json" to "Favorites",
-    "lists.json" to "Lists",
+    LISTS_KEY to "Lists",
     "notes.json" to "Notes",
     "bookmarks.json" to "Bookmarks",
     "notifications.json" to "Saved notifications",
@@ -127,9 +129,11 @@ class SetupRestore(
         val checked = mutableSetOf<String>()
         val revival = if (onPurpose) Revival(System.currentTimeMillis(), isSignedIn()) else null
         ZipOutputStream(checkedFile.outputStream().buffered()).use { out ->
-            // Two times, because the order in the file is up to the phone
-            for (part in listOf(allowed intersect setOf(INCOGNITO_KEY), allowed - INCOGNITO_KEY)) {
-                if (part.isNotEmpty()) check(file, part, out, checked, revival)
+            // More than once, because the order in the file is up to the phone. The lists come first: what is incognito has
+            // the names of titles, and which of them may be shown depends on the locks. The lists themselves show the same
+            // titles with it as without. Everything else comes after it, so that nothing incognito gets into it.
+            for (part in listOf(setOf(LISTS_KEY), setOf(INCOGNITO_KEY), allowed - LISTS_KEY - INCOGNITO_KEY)) {
+                (part intersect allowed).let { if (it.isNotEmpty()) check(file, it, out, checked, revival) }
             }
         }
         val restored = mutableSetOf<String>()
@@ -185,7 +189,7 @@ class SetupRestore(
             val isRead = canRead(name) {
                 val changes = Changes()
                 copyNewRows(name, part, out, revival, changes)
-                changes.make(if (name == "lists.json") listDao::runInTransaction else itemDao::runInTransaction)
+                changes.make(if (name == LISTS_KEY) listDao::runInTransaction else itemDao::runInTransaction)
             }
             if (isRead) checked += name
         }

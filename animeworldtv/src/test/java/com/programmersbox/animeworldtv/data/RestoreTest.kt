@@ -36,6 +36,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import java.io.File
+import java.util.zip.ZipInputStream
 
 /** A backup that the user restores on purpose. What a phone sends in a setup is in `SetupReceiverTest`. */
 @RunWith(RobolectricTestRunner::class)
@@ -104,6 +105,20 @@ class RestoreTest {
         assertTrue(list.item.useBiometric)
         assertEquals(setOf("two", "three"), tv.lists.getCustomListItem("here")!!.list.map { it.url }.toSet())
         assertTrue(tv.lists.getCustomListInfoByUniqueId("b")!!.updatedAt >= began)
+    }
+
+    // The incognito rows have names of titles, and the locks say which of them may be shown
+    @Test
+    fun the_lists_come_before_what_is_incognito_and_that_before_the_rest() = runBlocking {
+        val keys = listOf("favorites.json", "incognito_sources.json", "history.json", "lists.json")
+        val file = test.write("mine.zip", *keys.map { it to "[]" }.toTypedArray())
+        val work = File(test.cache, "restore").apply { mkdirs() }
+        listOf(true, false).forEach { onPurpose ->
+            assertEquals(emptyList<String>(), test.restore.backup(file, keys.toSet(), work, onPurpose))
+            // They are restored in the order of this file
+            val order = ZipInputStream(File(work, "checked.zip").inputStream()).use { zip -> generateSequence { zip.nextEntry?.name }.toList() }
+            assertEquals(listOf("lists.json", "incognito_sources.json", "favorites.json", "history.json"), order)
+        }
     }
 
     // Restoring only adds rows to these tables

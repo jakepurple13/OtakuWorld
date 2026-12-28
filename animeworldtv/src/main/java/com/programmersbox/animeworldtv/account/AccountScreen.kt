@@ -255,6 +255,8 @@ internal fun AccountContent(ui: AccountUi, actions: AccountActions) {
                 enabled = ui.status != SyncConnectedStatus.Offline,
                 busy = ui.isSyncing,
                 announces = true,
+                // It tells to wait
+                onBusy = actions.syncNow,
                 onClick = actions.syncNow,
             ),
             // Offline says it already

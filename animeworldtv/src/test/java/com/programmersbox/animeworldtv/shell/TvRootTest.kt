@@ -1627,6 +1627,23 @@ class TvRootTest {
         assertEquals(listOf(TvHome, Screen.Settings), navigation.backStack.toList())
     }
 
+    @Test
+    fun a_page_from_a_notification_waits_until_nothing_is_typed() {
+        val navigation = Navigation3Actions(TvHome)
+        val front = TvFront(navigation, EpisodeLoader())
+        val pages = SetupPages(navigation, MutableStateFlow(null), DataStoreHandling(), ExtensionSetup(installer), front, use())
+        compose.runUntil { pages.isReady.value }
+        front.textPanels++
+        var isDropped = false
+        pages.openOnTop(onDropped = { isDropped = true }) { navigation.goToDailyOverview() }
+        compose.waitForIdle()
+        assertEquals(listOf<NavKey>(TvHome), navigation.backStack.toList())
+        front.textPanels--
+        compose.runUntil { navigation.backStack.size == 2 }
+        assertEquals(listOf(TvHome, Screen.DailyOverview()), navigation.backStack.toList())
+        assertFalse(isDropped)
+    }
+
     // Its pages lead to a TV that can be used
     @Test
     fun a_page_from_a_notification_does_not_cover_the_first_run() {

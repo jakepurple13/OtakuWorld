@@ -61,6 +61,11 @@ class TvFront(
         snapshotFlow { isBusy }.first { !it }
     }
 
+    /** Suspends while the user types something. An episode ends that. */
+    suspend fun awaitTyped() {
+        snapshotFlow { textPanels == 0 || isWatching }.first { it }
+    }
+
     /**
      * Returns when a prompt of Android may open: this app is in front, and no video plays. False if the app stays away for too
      * long. Only paused is away too: Android's settings open as a panel at the side, and the Back that is meant for them would

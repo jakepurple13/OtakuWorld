@@ -314,7 +314,7 @@ val tvSyncModule = module {
         PullFirstEngine(engine, get(), get(), getAll(), get(), get<Context>().getSharedPreferences("sync", Context.MODE_PRIVATE))
     } bind SyncEngine::class
     singleOf(::SyncSignIn)
-    single { AccountWork(get(), get(), get(), get<TvConnectivity>().restored) }
+    single { AccountWork(get(), get(), get(), get(), get<TvConnectivity>().restored) }
     singleOf(::TvConnectivity) bind ConnectivityMonitor::class
 }
 

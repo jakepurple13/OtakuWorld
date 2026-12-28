@@ -168,12 +168,13 @@ class SetupPages(
     // endregion
 
     /**
-     * For a page that the user chose outside of the app. Not over the first run or an episode, and not after them either:
-     * [onDropped] runs then.
+     * For a page that the user chose outside of the app. After what the user types now. Not over the first run or an episode,
+     * and not after them either: [onDropped] runs then.
      */
     fun openOnTop(onDropped: () -> Unit = {}, open: () -> Unit) {
         scope.launch {
             isReady.first { it }
+            front.awaitTyped()
             if (!front.isBusy && WelcomeKey !in navigation.backStack) open() else onDropped()
         }
     }

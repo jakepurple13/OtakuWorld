@@ -152,11 +152,11 @@ class AccountScreenTest {
         ok()
         assertEquals(listOf("sync"), calls)
 
-        // Not twice, and focus stays where it is
+        // Focus stays where it is, and a press gets an answer: AccountWork says to wait
         ui = signedIn(isSyncing = true)
         waitForFocus("Syncing…")
         ok()
-        assertEquals(listOf("sync"), calls)
+        assertEquals(listOf("sync", "sync"), calls)
         ui = signedIn(SyncConnectedStatus.Polling, SyncOutcome(lastSync = System.currentTimeMillis()))
         compose.runUntil { shows("Last sync at ") }
         assertTrue(isFocused("Sync now"))
@@ -169,7 +169,7 @@ class AccountScreenTest {
         compose.runUntil { shows("Offline") }
         assertFalse(shows("The last sync didn't work"))
         ok()
-        assertEquals(listOf("sync"), calls)
+        assertEquals(listOf("sync", "sync"), calls)
 
         ui = signedIn(outcome = SyncOutcome(reading = SyncFailure(SyncProblem.NoAnswer)))
         compose.runUntil { shows("The last sync didn't work") }
