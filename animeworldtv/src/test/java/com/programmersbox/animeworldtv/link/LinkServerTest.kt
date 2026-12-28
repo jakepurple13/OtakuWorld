@@ -476,6 +476,47 @@ class LinkServerTest {
     }
 
     @Test
+    fun a_yes_can_be_taken_back_until_the_computer_confirms() = test {
+        startForComputers()
+        val asking = ask()
+        asking.question.answer(link = true)
+        asking.question.answer(link = false)
+        // Not again
+        asking.question.answer(link = true)
+        asking.assertNotLinked()
+        // As after "Don't link"
+        assertRefused(LinkRefusal.Busy, compare())
+        now += 1.minutes
+
+        // Its confirmation is already under way. The TV may have closed the connection by then.
+        val late = ask()
+        late.question.answer(link = true)
+        late.question.answer(link = false)
+        runCatching { late.channel.send(MatchConfirmed) }
+        late.assertNotLinked()
+        now += 1.minutes
+
+        // Both count as failed ones
+        assertStarted(exchangeAndLeave())
+        assertRefused(LinkRefusal.Busy, exchangeAndLeave())
+    }
+
+    @Test
+    fun a_question_has_one_outcome() = test {
+        fun outcome(vararg steps: LinkQuestion.() -> Unit) = LinkQuestion("Mac", "482 913").let { question ->
+            steps.forEach { question.it() }
+            if (question.decision.isCompleted) question.decision.getCompleted() else null
+        }
+        val yes: LinkQuestion.() -> Unit = { answer(link = true) }
+        val no: LinkQuestion.() -> Unit = { answer(link = false) }
+        val confirm: LinkQuestion.() -> Unit = { confirm() }
+        assertEquals(listOf(null, null), listOf(outcome(yes), outcome(confirm)))
+        assertFalse(LinkQuestion("Mac", "482 913").apply { yes(); no(); yes() }.isAccepted)
+        assertEquals(listOf(true, true), listOf(outcome(yes, confirm, no), outcome(confirm, yes, no)))
+        assertEquals(listOf(false, false, false), listOf(outcome(yes, no, confirm), outcome(no, yes, confirm), outcome(confirm, no, yes)))
+    }
+
+    @Test
     fun the_question_goes_when_the_computer_hangs_up() = test {
         startForComputers()
         val asking = ask()

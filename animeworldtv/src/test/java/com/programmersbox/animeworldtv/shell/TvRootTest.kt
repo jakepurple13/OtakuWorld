@@ -3115,15 +3115,12 @@ class TvRootTest {
 
     // endregion
 
-    // The open menu holds on to its focus, and everything else has to wait for it
-    @Test
-    fun a_computer_asks_over_the_open_menu() {
+    // region The question about a computer
+
+    /** Runs [block] with the first second of the question over. Its channel is the computer's. */
+    private fun whileAComputerAsks(block: (OpenResult.Open) -> Unit) {
         server.mayAsk = { true }
         server.start("127.0.0.1")
-        showHome("Hoshi 0")
-        compose.press(Key.DirectionLeft)
-        compose.press(Key.DirectionDown)
-        waitForFocus("Search")
         val client = HttpClient(CIO) { install(WebSockets) }
         try {
             val computer = phoneScope.async {
@@ -3132,23 +3129,84 @@ class TvRootTest {
                 opened.also { it.channel.send(MatchRequest("MacBook")) }
             }
             waitForFocus("Don't link")
-            val opened = computer.getCompleted()
+            compose.passTime(1_000)
+            block(computer.getCompleted())
+        } finally {
+            client.close()
+        }
+    }
+
+    private fun awaitNoQuestion() = compose.runUntil {
+        server.question.value == null && compose.onAllNodes(hasText("Link this computer?")).fetchSemanticsNodes().isEmpty()
+    }
+
+    // The open menu holds on to its focus, and everything else has to wait for it
+    @Test
+    fun a_computer_asks_over_the_open_menu() {
+        showHome("Hoshi 0")
+        compose.press(Key.DirectionLeft)
+        compose.press(Key.DirectionDown)
+        waitForFocus("Search")
+        whileAComputerAsks { opened ->
             compose.onNodeWithText(opened.match!!.number).assertIsDisplayed()
             compose.onNodeWithText("“MacBook”").assertIsDisplayed()
-
-            compose.passTime(1_000)
             compose.press(Key.DirectionRight)
             waitForFocus("Link")
             ok()
             waitFor(hasText("Now confirm on the computer."))
             runBlocking { opened.channel.send(MatchConfirmed) }
             compose.runUntil { server.connected.value == setOf("mac") }
+            awaitNoQuestion()
             waitForFocus("Search")
             assertEquals(listOf(TvHome), actions.backStack.toList())
-        } finally {
-            client.close()
         }
     }
+
+    // The source of a download can answer at any time
+    @Test
+    fun the_choice_of_a_server_waits_under_the_question() {
+        hoshi.qualities = listOf("1080p", "720p")
+        showHome("Hoshi 0")
+        whileAComputerAsks {
+            val show = runBlocking { hoshi.itemInfo(hoshi.recent(1).first()) }
+            phoneScope.launch { anime.episodeLoader.load(EpisodeAction.Download, show.chapters.first(), show, onResolved = {}) }
+            compose.runUntil { anime.episodeLoader.state?.step is EpisodeLoadStep.ChooseSource }
+            waitFor(hasText("1080p"))
+            compose.passTime(1_000)
+            waitForFocus("Don't link")
+            compose.press(Key.DirectionDown)
+            waitForFocus("Don't link")
+            compose.press(Key.DirectionRight)
+            waitForFocus("Link")
+
+            compose.pressBack()
+            awaitNoQuestion()
+            assertTrue(anime.episodeLoader.state?.step is EpisodeLoadStep.ChooseSource)
+            waitForFocus("1080p")
+            compose.pressBack()
+            waitForFocus("Hoshi 0")
+            compose.runUntil { anime.episodeLoader.state == null }
+        }
+    }
+
+    @Test
+    fun a_page_that_opens_under_the_question_gets_its_focus_afterwards() {
+        showHome("Hoshi 0")
+        whileAComputerAsks {
+            compose.runOnUiThread { actions.navigate(LinkedPhonesKey) }
+            waitFor(hasText("Link a phone"))
+            compose.passTime(1_000)
+            waitForFocus("Don't link")
+            ok()
+            awaitNoQuestion()
+            waitForFocus("Link a phone")
+            assertEquals(listOf(TvHome, LinkedPhonesKey), actions.backStack.toList())
+            compose.pressBack()
+            waitForFocus("Hoshi 0")
+        }
+    }
+
+    // endregion
 
     @OptIn(KoinExperimentalAPI::class)
     @Test

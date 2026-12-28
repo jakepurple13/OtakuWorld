@@ -173,15 +173,16 @@ fun TvRoot() {
                     LookSweepHost(
                         canSweep = { !episodeLoader.isWatching(actions.backStack.lastOrNull()) && !appearance.colorVision.hasVideo }
                     ) {
-                        TvShell(actions, episodeLoader) { key ->
-                            // Shared code can open pages that only the other apps have
-                            try {
-                                entryProvider(key)
-                            } catch (_: IllegalStateException) {
-                                missingPageEntry(key)
+                        LinkQuestionHost(koinInject<LinkServer>().question, front) {
+                            TvShell(actions, episodeLoader) { key ->
+                                // Shared code can open pages that only the other apps have
+                                try {
+                                    entryProvider(key)
+                                } catch (_: IllegalStateException) {
+                                    missingPageEntry(key)
+                                }
                             }
                         }
-                        LinkQuestionHost(koinInject<LinkServer>().question, front)
                     }
                 }
             }

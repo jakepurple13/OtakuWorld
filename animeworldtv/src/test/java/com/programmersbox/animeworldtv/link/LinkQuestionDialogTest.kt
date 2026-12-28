@@ -9,6 +9,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.snapshots.Snapshot
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.Key
@@ -17,11 +18,15 @@ import androidx.compose.ui.test.SemanticsNodeInteraction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsFocused
 import androidx.compose.ui.test.getBoundsInRoot
+import androidx.compose.ui.test.click
+import androidx.compose.ui.test.hasAnyDescendant
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isFocused
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.Lifecycle
@@ -36,7 +41,11 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.pressBack
 import com.programmersbox.animeworldtv.setup.TvFront
 import com.programmersbox.animeworldtv.ui.RestoreFocus
+import com.programmersbox.animeworldtv.player.LoadingButton
+import com.programmersbox.animeworldtv.player.LoadingLayout
+import com.programmersbox.animeworldtv.player.LoadingPage
 import com.programmersbox.animeworldtv.ui.TvButton
+import com.programmersbox.animeworldtv.ui.TvPanelFrame
 import com.programmersbox.animeworldtv.ui.TvTheme
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
@@ -79,24 +88,46 @@ class LinkQuestionDialogTest {
     private val pageFocus = mutableListOf<String>()
     private var isRecreated by mutableStateOf(false)
 
+    /** One that the page opens by itself. */
+    private var isPanelOpen by mutableStateOf(false)
+
+    /** As while a title from a phone opens. */
+    private var isLoading by mutableStateOf(false)
+
     private fun question(name: String = "MacBook", number: String = "482 913") = LinkQuestion(name, number)
 
     /** What the user said, or null. */
-    private val LinkQuestion.said get() = if (decision.isCompleted) decision.getCompleted() else null
+    private val LinkQuestion.said get() = if (decision.isCompleted) decision.getCompleted() else true.takeIf { isAccepted }
 
     /** A page with three buttons, on the second one. */
     private fun showPage() {
         activity.lifecycle.currentState = Lifecycle.State.RESUMED
         compose.setContent {
-            TvTheme {
-                Box {
-                    val memory = rememberTvFocusMemory()
-                    val keys = listOf("one", "two", "three")
-                    Row {
-                        keys.forEach { TvButton(it, onClick = { pagePresses++ }, modifier = Modifier.focusMemory(memory, it).onFocusChanged { state -> if (state.hasFocus) pageFocus += it }) }
+            // Android keeps this one
+            val memory = rememberTvFocusMemory()
+            key(isRecreated) {
+                TvTheme {
+                    LinkQuestionHost(questions, front) {
+                        Box {
+                            val keys = listOf("one", "two", "three")
+                            Row {
+                                keys.forEach {
+                                    TvButton(
+                                        text = it,
+                                        onClick = { pagePresses++ },
+                                        modifier = Modifier.focusMemory(memory, it).onFocusChanged { state -> if (state.hasFocus) pageFocus += it },
+                                    )
+                                }
+                            }
+                            RestoreFocus(memory, keys, "one")
+                            TvPanelFrame(isPanelOpen, "Panel", null, onDismiss = { isPanelOpen = false }) {
+                                TvButton("in the panel", onClick = { pagePresses++ })
+                            }
+                            LoadingPage(Unit.takeIf { isLoading }) {
+                                LoadingLayout(null, emptyMap(), "Hoshi", null, null, true, listOf(LoadingButton("Cancel") { pagePresses++ }))
+                            }
+                        }
                     }
-                    RestoreFocus(memory, keys, "one")
-                    key(isRecreated) { LinkQuestionHost(questions, front) }
                 }
             }
         }
@@ -203,21 +234,26 @@ class LinkQuestionDialogTest {
         val question = askAndWait()
         press(Key.DirectionRight)
         assertFalse(isShown(WAITING))
-        press(Key.DirectionCenter)
+        compose.press(Key.DirectionCenter)
         assertEquals(true, question.said)
+        // In every frame, or a press could go elsewhere right after the buttons are gone
+        repeat(10) {
+            compose.onNode(isFocused() and hasAnyDescendant(hasText("482 913"))).assertExists()
+            compose.mainClock.advanceTimeByFrame()
+        }
         compose.passTime(400)
         fun assertWaiting() {
             compose.onNode(hasText(WAITING)).assertIsDisplayed()
             compose.onNode(hasText("482 913")).assertIsDisplayed()
             assertFalse(isShown("Link"))
             assertFalse(isShown("Don't link"))
+            // Not the title, which only gets it once nothing else has it
+            compose.onNode(hasAnyDescendant(hasText(WAITING)) and isFocused()).assertExists()
         }
         assertWaiting()
 
-        // Nothing that is pressed now reaches the page, nor does it take the answer back
+        // Nothing that is pressed now reaches the page
         listOf(Key.DirectionCenter, Key.DirectionLeft, Key.DirectionCenter).forEach(::press)
-        compose.pressBack()
-        compose.passTime(400)
         assertEquals(0, pagePresses)
         assertEquals(listOf("one", "two"), pageFocus)
         assertWaiting()
@@ -231,6 +267,116 @@ class LinkQuestionDialogTest {
         compose.passTime(800)
         assertFalse(isShown(WAITING))
         button("two").assertIsFocused()
+    }
+
+    @Test
+    fun backTakesTheLinkBack() {
+        showPage()
+        val question = askAndWait()
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        assertEquals(true, question.said)
+        compose.pressBack()
+        assertEquals(false, question.said)
+        compose.passTime(800)
+        assertFalse(isShown(WAITING))
+        button("two").assertIsFocused()
+
+        // The link is being made already
+        questions.value = null
+        val late = askAndWait()
+        press(Key.DirectionRight)
+        press(Key.DirectionCenter)
+        late.confirm()
+        compose.pressBack()
+        assertEquals(true, late.said)
+        compose.passTime(800)
+        assertFalse(isShown(WAITING))
+        button("two").assertIsFocused()
+    }
+
+    @Test
+    fun aPanelThatOpensUnderItWaits() {
+        showPage()
+        askAndWait()
+        compose.runOnUiThread { isPanelOpen = true }
+        compose.passTime(800)
+        button("Don't link").assertIsFocused()
+        press(Key.DirectionRight)
+        button("Link").assertIsFocused()
+
+        // Back is for the question, although the panel came later
+        compose.pressBack()
+        questions.value = null
+        compose.passTime(800)
+        assertTrue(isPanelOpen)
+        button("in the panel").assertIsFocused()
+        assertEquals(0, pagePresses)
+        compose.pressBack()
+        compose.passTime(800)
+        assertFalse(isPanelOpen)
+        button("two").assertIsFocused()
+    }
+
+    @Test
+    fun anOpenPanelGetsItsFocusBack() {
+        showPage()
+        compose.runOnUiThread { isPanelOpen = true }
+        compose.waitForIdle()
+        button("in the panel").assertIsFocused()
+        askAndWait()
+        button("Don't link").assertIsFocused()
+        // An air mouse
+        button("one").performTouchInput { click() }
+        press(Key.DirectionCenter)
+        questions.value = null
+        compose.passTime(800)
+        button("in the panel").assertIsFocused()
+        assertEquals(0, pagePresses)
+    }
+
+    @Test
+    fun noPressReachesThePageOnceItIsThere() {
+        showPage()
+        compose.mainClock.autoAdvance = false
+        questions.value = question()
+        var shownFrames = 0
+        repeat(12) {
+            compose.runOnUiThread { Snapshot.sendApplyNotifications() }
+            compose.mainClock.advanceTimeByFrame()
+            val before = pagePresses
+            val isThere = isShown("Don't link")
+            compose.press(Key.DirectionCenter)
+            if (isThere) {
+                shownFrames++
+                assertEquals(before, pagePresses)
+            }
+        }
+        assertTrue(shownFrames > 0)
+    }
+
+    @Test
+    fun nothingUnderItCanTakeFocus() {
+        showPage()
+        askAndWait()
+        compose.onNode(hasText("three") and hasClickAction()).performSemanticsAction(SemanticsActions.RequestFocus)
+        compose.passTime(80)
+        button("Don't link").assertIsFocused()
+    }
+
+    @Test
+    fun aLoadingPageGetsItsFocusBack() {
+        showPage()
+        compose.runOnUiThread { isLoading = true }
+        compose.waitForIdle()
+        button("Cancel").assertIsFocused()
+        askAndWait()
+        button("Don't link").assertIsFocused()
+        press(Key.DirectionCenter)
+        questions.value = null
+        compose.passTime(800)
+        button("Cancel").assertIsFocused()
+        assertEquals(0, pagePresses)
     }
 
     @Test

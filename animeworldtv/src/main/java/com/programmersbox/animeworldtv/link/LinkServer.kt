@@ -93,15 +93,29 @@ class LinkQuestion(val name: String, val number: String) {
     /** False until the computer said that the numbers match. */
     val isConfirmed: StateFlow<Boolean> = _isConfirmed.asStateFlow()
 
+    /** Whether the user has said yes, and not taken it back. */
+    @get:Synchronized
+    internal var isAccepted = false
+        private set
+
+    /** True once both have said yes, or false after the user's no. Only decided here, so that no two answers can both count. */
     internal val decision = CompletableDeferred<Boolean>()
 
-    /** Only the first answer counts, and none after the question is gone. */
+    /** A no is final. A yes can be taken back until the computer has confirmed too. Nothing counts once the question is gone. */
+    @Synchronized
     fun answer(link: Boolean) {
-        decision.complete(link)
+        if (decision.isCompleted) return
+        isAccepted = link
+        if (link) decideIfBothAgree() else decision.complete(false)
     }
 
     /** False if it had said so already. */
-    internal fun confirm() = _isConfirmed.compareAndSet(expect = false, update = true)
+    @Synchronized
+    internal fun confirm(): Boolean = _isConfirmed.compareAndSet(expect = false, update = true).also { decideIfBothAgree() }
+
+    private fun decideIfBothAgree() {
+        if (isAccepted && isConfirmed.value) decision.complete(true)
+    }
 
     override fun toString() = "LinkQuestion(…)"
 }
@@ -432,7 +446,7 @@ class LinkServer(
         launch { keepPinging(link) }
         // Ends when the computer hangs up, or says anything but one MatchConfirmed
         val listening = launch { channel.incoming.takeWhile { it is MatchConfirmed && question.confirm() }.collect() }
-        val answer = async { question.decision.await() && question.isConfirmed.first { it } }
+        val answer = async { question.decision.await() }
         select {
             // The first one wins if both are there
             listening.onJoin { Outcome.Left }
