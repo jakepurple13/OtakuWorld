@@ -242,6 +242,8 @@ class DesktopPlayerTest {
         awaitTrue("opened") { player.state.value.durationMs > 0 && !player.state.value.buffering }
         awaitTrue("paused") { !player.state.value.playing }
         val pausedAt = player.state.value.positionMs
+        // The clip also stops at its end
+        assertTrue(pausedAt < 500, "it played until $pausedAt ms")
         Thread.sleep(400)
         assertFalse(player.state.value.playing)
         assertTrue(player.state.value.positionMs - pausedAt < 100, "position moved while paused")
