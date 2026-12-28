@@ -8,6 +8,7 @@ import com.programmersbox.anime.shared.link.LINK_PATH
 import com.programmersbox.anime.shared.link.LinkChannel
 import com.programmersbox.anime.shared.link.LinkInvite
 import com.programmersbox.anime.shared.link.LinkMessage
+import com.programmersbox.anime.shared.link.LinkMode
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.LinkTransport
 import com.programmersbox.anime.shared.link.Login
@@ -111,7 +112,7 @@ class LinkServerTest {
 
     private suspend fun open(id: String, key: ByteArray, pairing: Boolean, server: LinkServer = this.server): Pair<OpenResult?, KtorTransport> {
         val transport = transport(server)
-        return openAsPhone(transport, id, pairing, key) to transport
+        return openAsPhone(transport, id, if (pairing) LinkMode.Pair else LinkMode.Login, key) to transport
     }
 
     /** Null if the TV doesn't let it in. */
@@ -413,6 +414,14 @@ class LinkServerTest {
     }
 
     @Test
+    fun a_computer_that_wants_to_compare_a_number_is_hung_up_on() = test {
+        startServer()
+        server.invite()
+        assertNull(openAsPhone(transport(), "computer", LinkMode.Match, null))
+        assertNotNull(pair("good"))
+    }
+
+    @Test
     fun who_never_speaks_is_closed() = test {
         val impatient = LinkServer(phones, "Living room", clock, patience = 300.milliseconds)
         impatient.start("127.0.0.1")
@@ -508,7 +517,7 @@ class LinkServerTest {
         untilConnected("good")
         val key = loginKey(phones.find("stuck")!!.secret, token)
         val stuck = StuckPhone(rawSocket().apply { receiveBufferSize = 4_096; upgrade() })
-        val channel = (openAsPhone(stuck, "stuck", false, key) as OpenResult.Open).channel
+        val channel = (openAsPhone(stuck, "stuck", LinkMode.Login, key) as OpenResult.Open).channel
         channel.send(Login(token))
         untilConnected("good", "stuck")
         // From here on nobody reads from this connection
@@ -550,7 +559,7 @@ class LinkServerTest {
             val alive = pair("alive", quick.invite()!!, quick)!!
             val invite = quick.invite()!!
             // It never answers a ping, like a phone that left the Wi-Fi
-            val gone = (openAsPhone(StuckPhone(rawSocket(quick).apply { upgrade() }), "gone", true, pairingKey(invite.secret)) as OpenResult.Open).channel
+            val gone = (openAsPhone(StuckPhone(rawSocket(quick).apply { upgrade() }), "gone", LinkMode.Pair, pairingKey(invite.secret)) as OpenResult.Open).channel
             gone.send(PairRequest(invite.code, "Gone"))
             untilConnected("alive", "gone", server = quick)
             untilConnected("alive", server = quick)

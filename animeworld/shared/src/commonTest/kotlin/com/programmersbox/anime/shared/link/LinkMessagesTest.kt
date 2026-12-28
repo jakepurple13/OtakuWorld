@@ -51,6 +51,8 @@ class LinkMessagesTest {
         PairRequest("hidden-code", "Pixel", takesBackups = true),
         Login("hidden-token"),
         Login("hidden-token", takesBackups = true),
+        MatchRequest("MacBook"),
+        MatchConfirmed,
         Play(request),
         Control(LinkAction.TogglePlay),
         Control(LinkAction.SeekTo, positionMs = 90_000),
@@ -97,6 +99,12 @@ class LinkMessagesTest {
     @Test
     fun every_message_survives_the_trip() {
         everyKind.forEach { assertEquals(it, decodeLinkMessage(it.encode())) }
+    }
+
+    // It goes over the network as its ordinal
+    @Test
+    fun the_order_of_the_refusals_stays() {
+        assertEquals(listOf("PhoneTooOld", "TvTooOld", "NotPaired", "CodeExpired", "Busy", "InUse"), LinkRefusal.entries.map { it.name })
     }
 
     @Test

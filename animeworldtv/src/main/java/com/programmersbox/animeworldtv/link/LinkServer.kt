@@ -4,6 +4,7 @@ import android.util.Log
 import com.programmersbox.anime.shared.link.LinkChannel
 import com.programmersbox.anime.shared.link.LinkInvite
 import com.programmersbox.anime.shared.link.LinkMessage
+import com.programmersbox.anime.shared.link.LinkMode
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.Login
 import com.programmersbox.anime.shared.link.OpenResult
@@ -270,13 +271,20 @@ class LinkServer(
     private suspend fun letIn(link: LinkSocket): Guest? {
         var invited: Invite? = null
         var known: LinkedPhone? = null
-        val opened = openAsTv(link) { phoneId, pairing ->
-            if (pairing) {
-                invited = synchronized(lock) { usableInvite() }
-                invited?.let { TvAnswer.Accept(pairingKey(it.secret)) } ?: TvAnswer.Refuse(LinkRefusal.CodeExpired)
-            } else {
-                known = phones.find(phoneId)
-                known?.let { TvAnswer.Accept(loginKey(it.secret, it.token)) } ?: TvAnswer.Refuse(LinkRefusal.NotPaired)
+        val opened = openAsTv(link) { phoneId, mode ->
+            when (mode) {
+                LinkMode.Pair -> {
+                    invited = synchronized(lock) { usableInvite() }
+                    invited?.let { TvAnswer.Accept(pairingKey(it.secret)) } ?: TvAnswer.Refuse(LinkRefusal.CodeExpired)
+                }
+
+                LinkMode.Login -> {
+                    known = phones.find(phoneId)
+                    known?.let { TvAnswer.Accept(loginKey(it.secret, it.token)) } ?: TvAnswer.Refuse(LinkRefusal.NotPaired)
+                }
+
+                // Hangs up without a word, as on a mode it doesn't know
+                LinkMode.Match -> throw IOException("This TV can't compare a number yet")
             }
         } as? OpenResult.Open ?: return null
 

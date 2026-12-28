@@ -231,7 +231,7 @@ class TvLink(
 
     private suspend fun link(invite: LinkInvite): LinkedTv {
         val address = localAddress(invite.address) ?: throw LinkException("This code isn't from a TV in your network.")
-        return dial(address, invite.port, pairing = true, pairingKey(invite.secret), PairRequest(invite.code, phoneName, takesBackups = true)) { answer ->
+        return dial(address, invite.port, LinkMode.Pair, pairingKey(invite.secret), PairRequest(invite.code, phoneName, takesBackups = true)) { answer ->
             val welcome = when (answer) {
                 is Answer.Welcomed -> answer.welcome
                 is Answer.Refused -> throw LinkException(answer.why.explain(), answer.why)
@@ -381,7 +381,7 @@ class TvLink(
     /** Returns when the connection has ended, or with the reason why there was none. */
     private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Answer {
         show(LinkStatus.Connecting(tv), linked)
-        return dial(at.address, at.port, pairing = false, loginKey(tv.secret, tv.token), Login(tv.token, takesBackups = true)) { answer ->
+        return dial(at.address, at.port, LinkMode.Login, loginKey(tv.secret, tv.token), Login(tv.token, takesBackups = true)) { answer ->
             if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), answer.channel, linked)
             answer
         }
@@ -428,7 +428,7 @@ class TvLink(
     private suspend fun <T> dial(
         address: String,
         port: Int,
-        pairing: Boolean,
+        mode: LinkMode,
         baseKey: ByteArray,
         first: LinkMessage,
         talk: suspend (Answer) -> T,
@@ -442,7 +442,7 @@ class TvLink(
                     client.webSocket(host = if (':' in address) "[$address]" else address, port = port, path = LINK_PATH) {
                         val transport = SocketTransport(this)
                         try {
-                            answer.complete(introduce(transport, phoneId, pairing, baseKey, first))
+                            answer.complete(introduce(transport, phoneId, mode, baseKey, first))
                             awaitCancellation()
                         } finally {
                             withContext(NonCancellable) { transport.finish() }
@@ -465,10 +465,10 @@ class TvLink(
     private suspend fun introduce(
         transport: LinkTransport,
         phoneId: String,
-        pairing: Boolean,
+        mode: LinkMode,
         baseKey: ByteArray,
         first: LinkMessage,
-    ): Answer = when (val opened = openAsPhone(transport, phoneId, pairing, baseKey)) {
+    ): Answer = when (val opened = openAsPhone(transport, phoneId, mode, baseKey)) {
         null -> Answer.Ended
         is OpenResult.Refused -> Answer.Refused(opened.why)
         is OpenResult.Open -> {
@@ -520,5 +520,6 @@ internal fun LinkRefusal.explain(): String = when (this) {
     LinkRefusal.PhoneTooOld -> "Update AnimeWorld on this phone first."
     LinkRefusal.TvTooOld -> "Update AnimeWorld on the TV first."
     LinkRefusal.Busy -> "The TV is busy. Try again in a moment."
+    LinkRefusal.InUse -> "The TV is busy. Go to its home screen, then try again."
     LinkRefusal.NotPaired, LinkRefusal.CodeExpired -> OLD_CODE
 }

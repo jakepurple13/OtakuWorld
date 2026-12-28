@@ -80,9 +80,13 @@ internal class TestTv(private val scope: CoroutineScope, val id: String = "livin
 
     private suspend fun serve(transport: OkTransport) {
         if (version != LINK_VERSION) return transport.send(byteArrayOf(version.toByte()) + ByteArray(32))
-        val opened = openAsTv(transport) { _, pairing ->
+        val opened = openAsTv(transport) { _, mode ->
             opening()
-            refusal?.let(TvAnswer::Refuse) ?: TvAnswer.Accept(if (pairing) pairingKey(secret) else loginKey(secret, token!!))
+            refusal?.let(TvAnswer::Refuse) ?: when (mode) {
+                LinkMode.Login -> TvAnswer.Accept(loginKey(secret, token!!))
+                LinkMode.Pair -> TvAnswer.Accept(pairingKey(secret))
+                LinkMode.Match -> error("This TV has no number to compare")
+            }
         }
         val channel = (opened as? OpenResult.Open)?.channel ?: return
         val first = channel.incoming.firstOrNull() ?: return
