@@ -17,6 +17,13 @@ const number = value => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
+const integer = value => {
+  const parsed = number(value);
+  return parsed !== null && parsed >= 0 && parsed <= 0x7FFFFFFF ? Math.trunc(parsed) : null;
+};
+
+const plainObject = value => (value && typeof value === 'object' && !Array.isArray(value) ? value : {});
+
 function resolveUrl(path, isNovel) {
   if (!plugin.resolveUrl) return null;
   try {
@@ -46,13 +53,14 @@ const chapterItems = chapters => (chapters || []).filter(chapter => chapter && c
 const call = (method, ...args) => Promise.resolve(plugin[method](...args));
 
 const methods = {
-  info: () => ({
+  info: hasLatest => ({
     id: text(plugin.id) || '',
     name: text(plugin.name) || '',
     site: text(plugin.site) || '',
     version: text(plugin.version) || '',
-    settings: plugin.pluginSettings || {},
+    settings: plainObject(plugin.pluginSettings),
     imageHeaders: Object.fromEntries(new Headers((plugin.imageRequestInit || {}).headers)._entries.values()),
+    hasLatest,
     hasParsePage: typeof plugin.parsePage === 'function',
   }),
   popularNovels: (page, showLatestNovels) => (
@@ -69,7 +77,7 @@ const methods = {
     status: text(novel.status),
     genres: text(novel.genres),
     chapters: chapterItems(novel.chapters),
-    totalPages: number(novel.totalPages),
+    totalPages: integer(novel.totalPages),
     url: resolveUrl(novel.path || path, true),
   })),
   parsePage: (path, page) => call('parsePage', path, page).then(result => chapterItems(result.chapters)),
@@ -88,6 +96,7 @@ globalThis.__ln = {
     beginCall(callId);
     new Promise(resolve => resolve(methods[method](...JSON.parse(argsJson)))).then(
       value => settleCall(callId, { value }),
+    ).catch(
       error => {
         console.warn(`${method} failed:`, error);
         settleCall(callId, {

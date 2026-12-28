@@ -1,9 +1,11 @@
 package com.programmersbox.lnreader.runtime
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
@@ -11,9 +13,13 @@ import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertIs
+import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
+import kotlin.time.measureTime
 
 /** The parts of the runtime that the real plugins do not reach, with tiny inline plugins. */
 class LnPluginRuntimeTest {
@@ -118,11 +124,143 @@ class LnPluginRuntimeTest {
         assertFailsWith<LnPluginException> { closing.info() }
     }
 
-    private fun runtime(parseChapter: String, callTimeout: Duration = 60.seconds) = LnPluginRuntime(
+    @Test
+    fun `odd values from a plugin are normalised`() = runTest {
+        val rt = plugin(
+            """
+            exports.default = {
+                pluginSettings: ['not', 'an', 'object'],
+                parseNovel: function (path) {
+                    return Promise.resolve({ name: 5, path: path, totalPages: path === 'big' ? 1e20 : 2.5, chapters: [{ path: 'c', chapterNumber: 'x' }] });
+                },
+                parseChapter: function () {
+                    var s = require('@libs/storage').storage;
+                    s.set(7, 'seven');
+                    return new Promise(function (r) { setTimeout(function () { r(s.get('7')); }, Infinity); });
+                },
+            };
+            """,
+        )
+        assertEquals(emptyMap(), rt.info().settings)
+        assertEquals(LnNovel(name = "5", path = "n", totalPages = 2, chapters = listOf(LnChapter(path = "c"))), rt.parseNovel("n"))
+        assertEquals(null, rt.parseNovel("big").totalPages)
+        assertEquals("seven", rt.parseChapter(""))
+        assertEquals(setOf("7"), storage.values.keys)
+    }
+
+    @Test
+    fun `output that cannot be read fails the call with a plugin error`() = runTest {
+        val cyclic = plugin("var s = {}; s.self = s; exports.default = { pluginSettings: s };")
+        assertFailsWith<LnPluginException> { cyclic.info() }
+
+        val wrongType = runtime("__ln.takeEvents = function () { return 1; };")
+        assertFailsWith<LnPluginException> { wrongType.parseChapter("") }
+
+        val notJson = runtime("__ln.takeEvents = function () { return 'nope'; };")
+        assertFailsWith<LnPluginException> { notJson.parseChapter("") }
+
+        val wrongValue = plugin(
+            changeEvents("events.forEach(function (e) { if (e.type === 'settled') e.value = [1]; });") +
+                "exports.default = { parseNovel: function () { return Promise.resolve({}); } };",
+        )
+        assertFailsWith<LnPluginException> { wrongValue.info() }
+        assertFailsWith<LnPluginException> { wrongValue.parseNovel("") }
+    }
+
+    @Test
+    fun `a bad event fails its own call and keeps the rest of the batch`() = runTest {
+        // Without its result, a call would only end after the 60 second limit.
+        val rt = plugin(
+            changeEvents(
+                """
+                events.forEach(function (e) { if (e.type === 'settled' && e.value === 'bad') e.error = 5; });
+                events.unshift({ type: 'unknown' }, { type: 'timer', id: 'x' }, 3);
+                """,
+            ) + """
+                var release;
+                exports.default = { parseChapter: function (path) {
+                    if (path === 'good') return new Promise(function (r) { release = r; });
+                    release('good');
+                    return Promise.resolve('bad');
+                } };
+            """,
+        )
+        val good = async { rt.parseChapter("good") }
+        testScheduler.runCurrent()
+        val error = assertFailsWith<LnPluginException> { rt.parseChapter("bad") }
+        assertFalse("took longer" in error.message!!, error.message)
+        assertEquals("good", good.await())
+    }
+
+    @Test
+    fun `a failed storage write does not lose the result`() = runTest {
+        val rt = plugin(
+            "exports.default = { parseChapter: function () { require('@libs/storage').storage.set('k', 1); return Promise.resolve('ok'); } };",
+            object : LnStorage by storage {
+                override fun set(key: String, value: String) = error("disk full")
+            },
+        )
+        assertEquals("ok", rt.parseChapter(""))
+    }
+
+    @Test
+    fun `a failure while ending a call keeps its outcome`() = runTest {
+        val started = Channel<Unit>(Channel.UNLIMITED)
+        fetcher = LnFetcher {
+            started.send(Unit)
+            awaitCancellation()
+        }
+        // Ending the call rejects the open fetch, and its handler then never returns.
+        val hangOnEnd = "fetch('https://a.com').catch(function () { while (true) {} });"
+
+        assertEquals("ok", runtime("$hangOnEnd return Promise.resolve('ok');", evalTimeout = 1.seconds).parseChapter(""))
+
+        val failing = runtime("$hangOnEnd return Promise.reject(new Error('mine'));", evalTimeout = 1.seconds)
+        assertEquals("mine", assertFailsWith<LnPluginException> { failing.parseChapter("") }.message)
+
+        while (started.tryReceive().isSuccess) { // forget the calls above
+        }
+        val waiting = runtime("$hangOnEnd return new Promise(function () {});", evalTimeout = 1.seconds)
+        var outcome: Throwable? = null
+        val job = launch { outcome = runCatching { waiting.parseChapter("") }.exceptionOrNull() }
+        started.receive()
+        job.cancelAndJoin()
+        assertIs<CancellationException>(outcome)
+    }
+
+    @Test
+    fun `endless promise chains are stopped once`() = runTest {
+        val rt = runtime(
+            // The interrupt ends the chain it hits, so the others are what a second evaluation would carry on with.
+            "var loop = function () { Promise.resolve().then(loop); }; loop(); loop(); loop(); return new Promise(function () {});",
+            evalTimeout = 1.seconds,
+        )
+        rt.info()
+        val time = measureTime { assertFailsWith<LnPluginException> { rt.parseChapter("") } }
+        assertTrue(time < 1.9.seconds, "took $time")
+    }
+
+    /** Plugin code that runs [change] on every batch of `events` before Kotlin reads it. */
+    private fun changeEvents(change: String) =
+        "var take = __ln.takeEvents; __ln.takeEvents = function () { var events = JSON.parse(take()); $change return JSON.stringify(events); };\n"
+
+    private fun runtime(parseChapter: String, callTimeout: Duration = 60.seconds, evalTimeout: Duration = 30.seconds) = plugin(
+        "exports.default = { parseChapter: function (path) { $parseChapter } };",
+        callTimeout = callTimeout,
+        evalTimeout = evalTimeout,
+    )
+
+    private fun plugin(
+        code: String,
+        storage: LnStorage = this.storage,
+        callTimeout: Duration = 60.seconds,
+        evalTimeout: Duration = 30.seconds,
+    ) = LnPluginRuntime(
         pluginId = "inline",
-        code = "exports.default = { parseChapter: function (path) { $parseChapter } };",
+        code = code,
         fetcher = { fetcher.fetch(it) },
         storage = storage,
         callTimeout = callTimeout,
+        evalTimeout = evalTimeout,
     ).also { runtimes += it }
 }

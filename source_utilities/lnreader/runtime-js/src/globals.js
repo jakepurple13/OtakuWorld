@@ -48,7 +48,8 @@ globalThis.btoa = text => {
 };
 
 globalThis.setTimeout = (run, delay, ...args) => ask(
-  { type: 'timer', delay: Math.max(0, Math.floor(delay) || 0) },
+  // Browsers run a timer whose delay is not finite at once.
+  { type: 'timer', delay: Number.isFinite(+delay) ? Math.min(Math.max(0, Math.floor(delay)), 0x7FFFFFFF) : 0 },
   result => {
     if (result.error) return;
     try {

@@ -14,11 +14,17 @@ export const getCurrentCall = () => currentCall;
 
 export const enqueue = (call, run) => jobs.push({ call, run });
 
-const emit = event => events.push(event);
+// Each event is turned into JSON on its own, so one that cannot be does not take the others with it.
+const emit = event => events.push(JSON.stringify(event));
 
 export function takeEvents() {
   while (nextJob < jobs.length) {
     const job = jobs[nextJob++];
+    // Free finished jobs, or an endless promise chain fills the heap before the time limit stops it.
+    if (nextJob === 1000) {
+      jobs.splice(0, nextJob);
+      nextJob = 0;
+    }
     currentCall = job.call;
     job.run();
   }
@@ -27,7 +33,7 @@ export function takeEvents() {
   currentCall = 0;
   const taken = events;
   events = [];
-  return JSON.stringify(taken);
+  return `[${taken.join()}]`;
 }
 
 /** Queues work for Kotlin. `done` gets its result, or `{ error }` when the call ends first. */

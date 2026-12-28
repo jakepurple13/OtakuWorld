@@ -12,12 +12,12 @@ export const storage = {
       value,
       expires: expires instanceof Date ? expires.getTime() : expires,
     });
-    items.set(key, item);
-    store(key, item);
+    items.set(String(key), item);
+    store(String(key), item);
   },
 
   get(key, raw) {
-    const stored = items.get(key);
+    const stored = items.get(String(key));
     if (!stored) return undefined;
     const item = JSON.parse(stored);
     if (item.expires && Date.now() > item.expires) {
@@ -28,7 +28,7 @@ export const storage = {
   },
 
   delete(key) {
-    if (items.delete(key)) store(key, null);
+    if (items.delete(String(key))) store(String(key), null);
   },
 
   clearAll() {

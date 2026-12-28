@@ -1,6 +1,7 @@
 package com.programmersbox.lnreader.runtime
 
 import app.cash.zipline.EngineApi
+import app.cash.zipline.InterruptHandler
 import app.cash.zipline.QuickJs
 import app.cash.zipline.QuickJsException
 import com.programmersbox.jsextensionloader.JsEvalDeadline
@@ -28,7 +29,8 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.decodeFromJsonElement
-import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.intOrNull
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.put
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.io.encoding.Base64
@@ -38,14 +40,13 @@ import kotlin.time.Duration.Companion.seconds
 /** Caps one plugin's QuickJs heap. */
 private const val JS_MEMORY_LIMIT = 128L * 1024 * 1024
 
-/** Longest a single evaluate() may run before QuickJs interrupts it. */
-private val JS_EVAL_TIMEOUT = 30.seconds
-
 /**
  * Runs one LNReader plugin in its own QuickJs context and thread, both made on the first call.
  *
  * Zipline can only evaluate text, so the bundled script queues [LnEvent]s for what it needs from Kotlin. After each
  * evaluation the events are read and the work is done in the scope of the plugin call that asked for it.
+ *
+ * @param evalTimeout longest a single evaluate() may run before QuickJs interrupts it
  */
 @OptIn(EngineApi::class)
 class LnPluginRuntime(
@@ -54,12 +55,13 @@ class LnPluginRuntime(
     private val fetcher: LnFetcher,
     private val storage: LnStorage,
     private val callTimeout: Duration = 60.seconds,
+    evalTimeout: Duration = 30.seconds,
 ) {
     private class Call(val scope: CoroutineScope, val result: CompletableDeferred<JsonElement>)
 
     private val json = Json { ignoreUnknownKeys = true }
     private val dispatcher = lazy { singleThreadQuickJsDispatcher("lnreader-$pluginId") }
-    private val deadline = JsEvalDeadline(JS_EVAL_TIMEOUT)
+    private val deadline = JsEvalDeadline(evalTimeout)
     private val closed = AtomicBoolean(false)
 
     // Only touched on the dispatcher's thread.
@@ -67,26 +69,22 @@ class LnPluginRuntime(
     private val calls = mutableMapOf<Int, Call>()
     private val work = mutableMapOf<Int, Job>()
     private var nextCallId = 1
+    private var interrupted = false
 
-    suspend fun info(): LnPluginInfo {
-        val info = call("info").jsonObject + ("hasLatest" to JsonPrimitive("showLatestNovels" in code))
-        return json.decodeFromJsonElement(JsonObject(info))
-    }
+    suspend fun info(): LnPluginInfo = call("info", JsonPrimitive("showLatestNovels" in code))
 
     suspend fun popularNovels(page: Int, latest: Boolean): List<LnNovelItem> =
-        json.decodeFromJsonElement(call("popularNovels", JsonPrimitive(page), JsonPrimitive(latest)))
+        call("popularNovels", JsonPrimitive(page), JsonPrimitive(latest))
 
     suspend fun searchNovels(term: String, page: Int): List<LnNovelItem> =
-        json.decodeFromJsonElement(call("searchNovels", JsonPrimitive(term), JsonPrimitive(page)))
+        call("searchNovels", JsonPrimitive(term), JsonPrimitive(page))
 
-    suspend fun parseNovel(path: String): LnNovel =
-        json.decodeFromJsonElement(call("parseNovel", JsonPrimitive(path)))
+    suspend fun parseNovel(path: String): LnNovel = call("parseNovel", JsonPrimitive(path))
 
     suspend fun parsePage(path: String, page: String): List<LnChapter> =
-        json.decodeFromJsonElement(call("parsePage", JsonPrimitive(path), JsonPrimitive(page)))
+        call("parsePage", JsonPrimitive(path), JsonPrimitive(page))
 
-    suspend fun parseChapter(path: String): String =
-        json.decodeFromJsonElement(call("parseChapter", JsonPrimitive(path)))
+    suspend fun parseChapter(path: String): String = call("parseChapter", JsonPrimitive(path))
 
     /** Fails the running calls and frees the context. The runtime cannot be used again. */
     suspend fun close() {
@@ -102,12 +100,22 @@ class LnPluginRuntime(
         closeQuickJsDispatcher(dispatcher.value)
     }
 
-    private suspend fun call(method: String, vararg args: JsonElement): JsonElement {
+    private suspend inline fun <reified T> call(method: String, vararg args: JsonElement): T =
+        callForJson(method, JsonArray(args.toList())).decode()
+
+    /** Reads what the plugin's context handed over, which can be anything. */
+    private inline fun <reified T> JsonElement.decode(): T = try {
+        json.decodeFromJsonElement(this)
+    } catch (e: IllegalArgumentException) { // SerializationException is one
+        throw unreadable(e)
+    }
+
+    private suspend fun callForJson(method: String, args: JsonArray): JsonElement {
         if (closed.get()) throw closedError()
         // The time limit starts on the plugin's thread, so it uses real time whatever the caller's dispatcher is.
         return try {
             withContext(dispatcher.value) {
-                withTimeoutOrNull(callTimeout) { callOnThread(method, JsonArray(args.toList())) }
+                withTimeoutOrNull(callTimeout) { callOnThread(method, args) }
                     ?: throw LnPluginException("$pluginId took longer than $callTimeout")
             }
         } catch (e: CancellationException) {
@@ -129,7 +137,18 @@ class LnPluginRuntime(
         } finally {
             calls -= id
             coroutineContext.cancelChildren()
+            endCall(quickJs, id)
+        }
+    }
+
+    /** Runs in a `finally`, so it must not throw and replace the outcome of the call. */
+    private fun endCall(quickJs: QuickJs, id: Int) {
+        // The script would carry on with the work that was interrupted.
+        if (interrupted) return
+        try {
             quickJs.run("__ln.endCall($id)")
+        } catch (e: LnPluginException) {
+            log("could not end a call: ${e.message}")
         }
     }
 
@@ -137,7 +156,7 @@ class LnPluginRuntime(
         val quickJs = QuickJs.create()
         try {
             quickJs.memoryLimit = JS_MEMORY_LIMIT
-            quickJs.interruptHandler = deadline
+            quickJs.interruptHandler = InterruptHandler { deadline.poll().also { if (it) interrupted = true } }
             quickJs.eval(LnRuntimeScript.source, LnRuntimeScript.FILE_NAME)
             val stored = buildJsonObject { storage.keys().forEach { put(it, storage.get(it)) } }
             // LNReader builds this function with `Function(…)`, which Zipline's QuickJs does not support.
@@ -158,8 +177,22 @@ class LnPluginRuntime(
 
     /** Evaluates [script], lets the plugin run until it waits for something, and starts the work it asked for. */
     private fun QuickJs.run(script: String) {
-        val events = eval("$script; __ln.takeEvents()") as String
-        json.decodeFromString<List<LnEvent>>(events).forEach { handle(it) }
+        val events = eval("$script; __ln.takeEvents()")
+        val batch = try {
+            json.parseToJsonElement(events as? String ?: "").jsonArray
+        } catch (e: IllegalArgumentException) {
+            throw unreadable(e)
+        }
+        // One bad event must not lose the others, which can belong to other calls.
+        batch.forEach { event ->
+            try {
+                handle(event.decode())
+            } catch (e: LnPluginException) {
+                log("dropped an event: ${e.message}")
+                val call = ((event as? JsonObject)?.get("call") as? JsonPrimitive)?.intOrNull
+                calls[call]?.result?.completeExceptionally(e)
+            }
+        }
     }
 
     private fun QuickJs.handle(event: LnEvent) {
@@ -171,8 +204,13 @@ class LnPluginRuntime(
             }
 
             is LnEvent.Abort -> work.remove(event.id)?.cancel()
-            is LnEvent.Store -> if (event.value == null) storage.remove(event.key) else storage.set(event.key, event.value)
-            is LnEvent.Log -> println("LNReader $pluginId ${event.level}: ${event.message}")
+            is LnEvent.Store -> try {
+                if (event.value == null) storage.remove(event.key) else storage.set(event.key, event.value)
+            } catch (e: Exception) {
+                log("could not save ${event.key}: $e")
+            }
+
+            is LnEvent.Log -> log("${event.level}: ${event.message}")
             is LnEvent.Settled -> calls[event.call]?.result?.run {
                 if (event.error == null) complete(event.value)
                 else completeExceptionally(LnPluginException(event.error.message, event.error.code))
@@ -217,6 +255,11 @@ class LnPluginRuntime(
     }
 
     private fun quote(text: String): String = json.encodeToString(text)
+
+    private fun log(message: String) = println("LNReader $pluginId $message")
+
+    private fun unreadable(cause: Throwable) =
+        LnPluginException("$pluginId returned something that could not be read").apply { initCause(cause) }
 
     private fun closedError() = LnPluginException("$pluginId was closed")
 }
