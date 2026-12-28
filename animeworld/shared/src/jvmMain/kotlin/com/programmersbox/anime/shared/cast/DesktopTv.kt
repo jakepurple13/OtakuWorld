@@ -2,9 +2,13 @@ package com.programmersbox.anime.shared.cast
 
 import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkAction
+import com.programmersbox.anime.shared.link.LinkException
 import com.programmersbox.anime.shared.link.LinkStatus
+import com.programmersbox.anime.shared.link.LinkedTv
+import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.PlayerState
 import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.anime.shared.link.lanAddresses
 import com.programmersbox.anime.shared.logWarning
 import com.programmersbox.sharedcomponents.notifier.InAppNotifier
 import kotlinx.coroutines.CancellationException
@@ -13,12 +17,18 @@ import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
+import java.net.InetAddress
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.time.Duration.Companion.seconds
 
@@ -31,12 +41,14 @@ private val STOP_PATIENCE = 1.seconds
  *
  * @param player only used here and by the remote
  * @param scope of the main thread, for as long as the app runs
+ * @param addresses this computer's in networks that can have a TV
  */
 open class DesktopTv(
     val link: TvLink,
     val player: TvLinkPlayer,
     private val notifier: InAppNotifier,
     private val scope: CoroutineScope,
+    val addresses: Flow<List<InetAddress>> = lanAddresses(),
 ) {
     val state: StateFlow<CastUiState> = player.state
 
@@ -47,6 +59,14 @@ open class DesktopTv(
                 (it.playing || it.durationMs > 0 || it.showTitle != null || it.episodeName != null)
         }
 
+    /** Whether an episode can go to the TV without asking which one. */
+    val isConnected: Boolean get() = link.status.value is LinkStatus.Connected
+
+    private var matching: Job? = null
+
+    /** Held until a try has hung up, because the TV takes one computer at a time. */
+    private val onLine = Mutex()
+
     private val isStarting = AtomicBoolean(false)
     private val focusedWindows = mutableSetOf<Any>()
     private var leaving: Job? = null
@@ -54,6 +74,35 @@ open class DesktopTv(
     init {
         scope.launch { player.playbackErrors.collect { notifier.error(it) } }
     }
+
+    /**
+     * [TvLink.match], but cancelling it returns at once, and hanging up goes on here. Another try ends this one, and starts once
+     * this one has hung up.
+     */
+    suspend fun match(tv: OpenTv, compare: suspend (number: String) -> Boolean): Result<LinkedTv> {
+        matching?.cancel()
+        val job = scope.async { onLine.withLock { link.match(tv, compare) } }
+        matching = job
+        return try {
+            job.await()
+        } catch (_: CancellationException) {
+            currentCoroutineContext().ensureActive()
+            // By the panel of another window
+            Result.failure(LinkException("The TV wasn't linked."))
+        } finally {
+            job.cancel()
+        }
+    }
+
+    /**
+     * As [play], for what the player here plays: that pauses first, and closes only when the TV has the episode. This also goes on
+     * if the caller goes away.
+     */
+    suspend fun takeOver(tvId: String?, pause: () -> Unit, close: () -> Unit, request: suspend () -> CastRequest): Boolean =
+        scope.async {
+            pause()
+            play(tvId, request).also { if (it) close() }
+        }.await()
 
     /**
      * Plays on this TV, or on the one in use. True once the TV has it. Says why if not. A second call while one is under way

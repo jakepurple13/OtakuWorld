@@ -46,6 +46,7 @@ internal fun PlayerContextMenu(
     onFullscreen: () -> Unit,
     onPictureSize: () -> Unit,
     onUpscaling: (Upscaling) -> Unit,
+    onCast: () -> Unit,
     onSubtitles: () -> Unit,
     onShortcuts: () -> Unit,
 ) {
@@ -84,6 +85,7 @@ internal fun PlayerContextMenu(
                     }
                 }
             }
+            MenuRow("Play on TV…", "") { act(onCast) }
             MenuRow("Subtitles…", "Shift + C") { act(onSubtitles) }
             MenuRow("Keyboard shortcuts", "?") { act(onShortcuts) }
         }

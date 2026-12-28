@@ -19,6 +19,8 @@ import androidx.compose.ui.graphics.Color
 import com.programmersbox.anime.shared.GenericSharedAnime
 import com.programmersbox.anime.shared.StorageHolder
 import com.programmersbox.anime.shared.VideoScreen
+import com.programmersbox.anime.shared.cast.CastRequest
+import com.programmersbox.anime.shared.cast.playerCastRequest
 import com.programmersbox.anime.shared.downloads.OfflineSubtitles
 import com.programmersbox.anime.shared.subtitlegen.SubtitleFallbackDirs
 import com.programmersbox.kmpmodels.KmpSubtitle
@@ -27,6 +29,7 @@ import com.programmersbox.kmpuiviews.tabs.LocalTabId
 import com.programmersbox.kmpuiviews.tabs.MiniPlayerRegistry
 import com.programmersbox.kmpuiviews.tabs.TabId
 import com.programmersbox.kmpuiviews.tabs.TabsController
+import com.programmersbox.kmpuiviews.utils.LocalNavActions
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.programmersbox.kmpuiviews.downloads.DownloadReadMarker
 import com.programmersbox.kmpuiviews.downloads.WatchProgressTracker
@@ -75,7 +78,8 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
                     // The show is read once per source: another tab taking over StorageHolder must not rekey this one.
                     val (source, showUrl) = remember(videoScreen) { playerSource(videoScreen, storageHolder) to storageHolder.showUrl }
                     val subtitles = remember(source) { externalSubtitles(source, storageHolder, subtitleFallback) }
-                    PlayerHost(it, videoScreen, source, showUrl, subtitles, storageHolder.storageModel?.headers.orEmpty())
+                    val castRequest = remember(source) { playerCastRequest(videoScreen, storageHolder, subtitleFallback) }
+                    PlayerHost(it, videoScreen, source, showUrl, subtitles, storageHolder.storageModel?.headers.orEmpty(), castRequest)
                 },
                 onFailure = { PlayerUnavailable("The video player couldn't start: libVLC failed to load (${it.message}).") },
             )
@@ -91,8 +95,11 @@ private fun PlayerHost(
     showUrl: String?,
     subtitles: List<KmpSubtitle>,
     streamHeaders: Map<String, String>,
+    castRequest: suspend (positionMs: Long, subtitle: KmpSubtitle?) -> CastRequest,
 ) {
     val tab = LocalTabId.current
+    val tabs = if (tab == null) null else koinInject<TabsController>()
+    val navActions = LocalNavActions.current
     val player = if (tab == null) rememberScreenPlayer(factory, source) else rememberTabPlayer(tab, factory, source, videoScreen)
     MarkWatchedAtNinetyPercent(player, videoScreen)
     DesktopPlayerScreen(
@@ -102,7 +109,17 @@ private fun PlayerHost(
         externalSubtitles = subtitles,
         referer = videoScreen.referer,
         streamHeaders = streamHeaders,
+        castRequest = castRequest,
+        onClose = {
+            if (tab != null) tabs?.closePlayer(tab, videoScreen) else if (navActions.isOnTop(videoScreen)) navActions.popBackStack()
+        },
     )
+}
+
+/** Back if [tab] has an earlier page, otherwise the tab closes. Nothing if the user has left [screen] meanwhile. */
+internal fun TabsController.closePlayer(tab: TabId, screen: VideoScreen) {
+    val state = windows.flatMap { it.tabs }.find { it.id == tab }?.takeIf { it.current == screen } ?: return
+    if (state.nav.history.canGoBack) state.nav.popBackStack() else close(tab)
 }
 
 /** Marks the episode watched once playback passes 90%; runs on the UI thread, which the tracker needs. */
