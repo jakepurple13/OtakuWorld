@@ -23,14 +23,17 @@ abstract class InlinePluginTest {
     protected fun plugin(
         code: String,
         storage: LnStorage = this.storage,
+        pluginId: String = "inline",
         callTimeout: Duration = 60.seconds,
         evalTimeout: Duration = 30.seconds,
+        gracePeriod: Duration = 2.seconds,
     ) = LnPluginRuntime(
-        pluginId = "inline",
+        pluginId = pluginId,
         code = code,
         fetcher = { fetcher.fetch(it) },
         storage = storage,
         callTimeout = callTimeout,
         evalTimeout = evalTimeout,
+        gracePeriod = gracePeriod,
     ).also { runtimes += it }
 }

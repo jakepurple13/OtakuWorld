@@ -55,6 +55,8 @@ private const val JS_STOP_HEADROOM = 8L * 1024 * 1024
  * Zipline can only evaluate text, so the bundled script queues [LnEvent]s for what it needs from Kotlin. After each
  * evaluation the events are read and the work is done in the scope of the plugin call that asked for it.
  *
+ * Each evaluation runs in [watch], which fails when nobody waits for its result any more.
+ *
  * Errors of the plugin itself settle the call. An evaluation only fails when it was stopped or the script broke, so
  * the context is closed then.
  */
@@ -66,6 +68,7 @@ internal class LnPluginContext(
     private val storage: LnStorage,
     private val evalTimeout: Duration,
     private val json: Json,
+    private val watch: (evaluate: () -> Any?) -> Any?,
 ) {
     /** [work] holds the running requests and timers by their event id. */
     private class Call(val scope: CoroutineScope, val result: CompletableDeferred<JsonElement>) {
@@ -134,12 +137,15 @@ internal class LnPluginContext(
     }
 
     private fun eval(script: String, fileName: String = pluginId): Any? = try {
-        deadline.guard { quickJs.evaluate(script, fileName) }
+        watch { deadline.guard { quickJs.evaluate(script, fileName) } }
     } catch (e: QuickJsException) {
         val error = LnPluginException(stopReason ?: e.message?.ifBlank { null } ?: "$pluginId failed")
         error.initCause(e)
         close(error)
         throw error
+    } catch (e: LnPluginException) {
+        close(e)
+        throw e
     }
 
     /** QuickJs asks this every few thousand steps. */

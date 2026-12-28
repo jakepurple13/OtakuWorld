@@ -7,6 +7,7 @@ import okhttp3.Cookie
 import okhttp3.CookieJar
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
+import okhttp3.Interceptor
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
@@ -30,7 +31,10 @@ private val METHODS_WITH_BODY = setOf("POST", "PUT", "PATCH")
  * cookies in memory, so use one per plugin.
  */
 class OkHttpLnFetcher(client: OkHttpClient, userAgent: String) : LnFetcher {
-    private val client = client.newBuilder().cookieJar(MemoryCookieJar()).build()
+    private val client = client.newBuilder()
+        .cookieJar(MemoryCookieJar())
+        .addNetworkInterceptor(::addPluginCookies)
+        .build()
 
     private val defaultHeaders = mapOf(
         "Accept" to "*/*",
@@ -48,8 +52,26 @@ class OkHttpLnFetcher(client: OkHttpClient, userAgent: String) : LnFetcher {
         (defaultHeaders + request.headers).forEach { (name, value) ->
             if (name.lowercase() !in OKHTTP_HEADERS) builder.header(name, value)
         }
-        return client.newCall(builder.build()).await()
+        val built = builder.build()
+        val cookies = built.header("Cookie") ?: return client.newCall(built).await()
+        val withoutCookies = built.newBuilder().removeHeader("Cookie").tag(PluginCookies::class.java, PluginCookies(url, cookies))
+        return client.newCall(withoutCookies.build()).await()
     }
+
+    /**
+     * OkHttp would replace the plugin's `Cookie` header with the stored cookies, and send it on after a redirect. This
+     * runs for each request of a redirect chain, after the stored cookies were added.
+     */
+    private fun addPluginCookies(chain: Interceptor.Chain): Response {
+        val request = chain.request()
+        val own = request.tag(PluginCookies::class.java)
+        if (own == null || request.url.host != own.url.host || (own.url.isHttps && !request.url.isHttps)) return chain.proceed(request)
+        val names = own.header.split(';').map { it.cookieName() }
+        val stored = request.header("Cookie")?.split(';').orEmpty().map { it.trim() }.filter { it.cookieName() !in names }
+        return chain.proceed(request.newBuilder().header("Cookie", (stored + own.header).joinToString("; ")).build())
+    }
+
+    private fun String.cookieName() = substringBefore('=').trim()
 
     private suspend fun Call.await(): LnResponse = suspendCancellableCoroutine { continuation ->
         continuation.invokeOnCancellation { cancel() }
@@ -78,6 +100,9 @@ class OkHttpLnFetcher(client: OkHttpClient, userAgent: String) : LnFetcher {
         return source.buffer.readByteArray()
     }
 }
+
+/** The `Cookie` [header] that a plugin sent with its request to [url]. */
+private class PluginCookies(val url: HttpUrl, val header: String)
 
 private class MemoryCookieJar : CookieJar {
     private val cookies = mutableListOf<Cookie>()

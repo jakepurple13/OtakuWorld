@@ -2,11 +2,13 @@ package com.programmersbox.lnreader.runtime
 
 import com.programmersbox.jsextensionloader.closeQuickJsDispatcher
 import com.programmersbox.jsextensionloader.singleThreadQuickJsDispatcher
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.serialization.json.Json
@@ -22,6 +24,7 @@ import kotlin.time.Duration.Companion.seconds
  * is replaced on the next call.
  *
  * @param evalTimeout longest a single evaluate() may run before QuickJs interrupts it
+ * @param gracePeriod how much longer callers wait for an evaluation that could not be interrupted
  */
 class LnPluginRuntime(
     private val pluginId: String,
@@ -30,12 +33,20 @@ class LnPluginRuntime(
     private val storage: LnStorage,
     private val callTimeout: Duration = 60.seconds,
     private val evalTimeout: Duration = 30.seconds,
+    private val gracePeriod: Duration = 2.seconds,
 ) {
     private val json = Json { ignoreUnknownKeys = true }
 
-    // Both only change under the lock, so that close() cannot miss a thread that a call is making.
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    // All of these change only under the lock.
     private val lock = Any()
     private var dispatcher: CoroutineDispatcher? = null
+    private val waiting = mutableSetOf<CompletableDeferred<JsonElement>>()
+    /** Identifies the evaluation that holds the thread. */
+    private var running: Any? = null
+    /** Whether [running] outlasted its limit. */
+    private var stuck = false
     @Volatile
     private var closed = false
 
@@ -57,21 +68,25 @@ class LnPluginRuntime(
 
     suspend fun parseChapter(path: String): String = call("parseChapter", JsonPrimitive(path))
 
-    /** Fails the running calls and frees the context. The runtime cannot be used again. */
+    /**
+     * Fails the running calls and frees the context. The runtime cannot be used again. If native work holds the thread,
+     * this returns after [gracePeriod], and the context and thread are freed when the work ends.
+     */
     suspend fun close() {
-        val dispatcher = synchronized(lock) {
+        val failed: List<CompletableDeferred<JsonElement>>
+        val cleanUp = synchronized(lock) {
             if (closed) return
             closed = true
-            dispatcher
-        } ?: return
-        try {
-            withContext(NonCancellable + dispatcher) {
+            val dispatcher = dispatcher ?: return
+            failed = waiting.toList()
+            scope.launch(dispatcher) {
                 context?.close(closedError())
                 context?.joinCalls()
-            }
-        } finally {
-            closeQuickJsDispatcher(dispatcher)
+            }.also { it.invokeOnCompletion { closeQuickJsDispatcher(dispatcher) } }
         }
+        failed.forEach { it.completeExceptionally(closedError()) }
+        // On a real dispatcher, so that the grace period is real time whatever the caller's dispatcher is.
+        withContext(Dispatchers.Default) { withTimeoutOrNull(gracePeriod) { cleanUp.join() } }
     }
 
     private suspend inline fun <reified T> call(method: String, vararg args: JsonElement): T {
@@ -83,31 +98,78 @@ class LnPluginRuntime(
         }
     }
 
+    /** The call runs in [scope], because its caller must not wait for a thread that native work holds. */
     private suspend fun callForJson(method: String, args: JsonArray): JsonElement {
-        val dispatcher = openDispatcher()
-        // The time limit starts on the plugin's thread, so it uses real time whatever the caller's dispatcher is.
-        return try {
-            withContext(dispatcher) {
-                withTimeoutOrNull(callTimeout) { openContext().call(method, args) }
-                    ?: throw LnPluginException("$pluginId took longer than $callTimeout")
+        val result = CompletableDeferred<JsonElement>()
+        val job = synchronized(lock) {
+            if (closed) throw closedError()
+            if (stuck) throw stuckError()
+            val dispatcher = dispatcher ?: singleThreadQuickJsDispatcher("lnreader-$pluginId").also { dispatcher = it }
+            waiting += result
+            scope.launch(dispatcher) {
+                try {
+                    result.complete(callOnThread(method, args))
+                } catch (t: Throwable) {
+                    result.completeExceptionally(t)
+                }
             }
-        } catch (e: CancellationException) {
-            // A dispatcher closed just before the call cancels it, which the caller would not notice.
-            currentCoroutineContext().ensureActive()
-            throw if (closed) closedError() else e
+        }
+        try {
+            return result.await()
+        } finally {
+            synchronized(lock) { waiting -= result }
+            job.cancel()
         }
     }
 
-    private fun openDispatcher(): CoroutineDispatcher = synchronized(lock) {
-        if (closed) throw closedError()
-        dispatcher ?: singleThreadQuickJsDispatcher("lnreader-$pluginId").also { dispatcher = it }
-    }
+    // The time limit starts on the plugin's thread, so it uses real time whatever the caller's dispatcher is.
+    private suspend fun callOnThread(method: String, args: JsonArray): JsonElement =
+        withTimeoutOrNull(callTimeout) { openContext().call(method, args) }
+            ?: throw LnPluginException("$pluginId took longer than $callTimeout")
 
     private fun openContext(): LnPluginContext {
         if (closed) throw closedError()
         return context?.takeIf { it.isOpen }
-            ?: LnPluginContext(pluginId, code, fetcher, storage, evalTimeout, json).also { context = it }
+            ?: LnPluginContext(pluginId, code, fetcher, storage, evalTimeout, json, ::watch).also { context = it }
     }
+
+    /**
+     * Runs one evaluation. QuickJs cannot interrupt native work such as a regular expression, so when it outlasts the
+     * limit, everyone who waits is let go. Fails when the result comes too late for them.
+     */
+    private fun watch(evaluate: () -> Any?): Any? {
+        val evaluation = Any()
+        synchronized(lock) { running = evaluation }
+        val watchdog = scope.launch {
+            delay(evalTimeout + gracePeriod)
+            giveUp(evaluation)
+        }
+        var late: LnPluginException? = null
+        val result = try {
+            evaluate()
+        } finally {
+            watchdog.cancel()
+            synchronized(lock) {
+                running = null
+                late = if (closed) closedError() else if (stuck) stuckError() else null
+                // A new call can only start when this thread is free, and the context is closed before that.
+                stuck = false
+            }
+        }
+        late?.let { throw it }
+        return result
+    }
+
+    private fun giveUp(evaluation: Any) {
+        val failed = synchronized(lock) {
+            if (running !== evaluation) return
+            stuck = true
+            waiting.toList()
+        }
+        failed.forEach { it.completeExceptionally(stuckError()) }
+    }
+
+    private fun stuckError() = LnPluginException("$pluginId stopped responding")
 
     private fun closedError() = LnPluginException("$pluginId was closed")
 }

@@ -103,6 +103,37 @@ class OkHttpLnFetcherTest {
     }
 
     @Test
+    fun `cookies of the plugin are merged with the stored ones`() = runBlocking {
+        server.enqueue(MockResponse.Builder().addHeader("Set-Cookie", "a=1").addHeader("Set-Cookie", "b=2").build())
+        repeat(3) { server.enqueue(MockResponse()) }
+
+        fetcher.fetch(get(headers = mapOf("Cookie" to "x=0")))
+        fetcher.fetch(get(headers = mapOf("cookie" to "b=mine; c=3=4")))
+        fetcher.fetch(get())
+        assertFailsWith<IllegalArgumentException> { fetcher.fetch(get(headers = mapOf("Cookie" to "a=\n"))) }
+
+        assertEquals(listOf("x=0", "a=1; b=mine; c=3=4", "a=1; b=2"), List(3) { server.takeRequest().headers["Cookie"] })
+    }
+
+    @Test
+    fun `a redirect to another host does not get the cookies of the plugin`() = runBlocking {
+        val other = MockWebServer()
+        other.start()
+        try {
+            // The same address under another name, so that it is another host.
+            val otherUrl = other.url("/").newBuilder().host(if (server.hostName == "127.0.0.1") "localhost" else "127.0.0.1").build()
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", "/same").build())
+            server.enqueue(MockResponse.Builder().code(302).addHeader("Location", otherUrl.toString()).build())
+            other.enqueue(MockResponse())
+            assertEquals(200, fetcher.fetch(get(headers = mapOf("Cookie" to "login=1"))).status)
+            assertEquals(listOf("login=1", "login=1"), List(2) { server.takeRequest().headers["Cookie"] })
+            assertEquals(null, other.takeRequest().headers["Cookie"])
+        } finally {
+            other.close()
+        }
+    }
+
+    @Test
     fun `only http and https are fetched`() = runBlocking<Unit> {
         listOf("file:///etc/hosts", "content://a/b", "data:text/plain,hi", "/relative").forEach {
             assertFailsWith<IOException>(it) { fetcher.fetch(LnRequest(it, "GET", emptyMap(), null)) }
