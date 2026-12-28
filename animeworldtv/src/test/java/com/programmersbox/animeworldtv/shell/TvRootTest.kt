@@ -198,6 +198,7 @@ import com.programmersbox.kmpuiviews.presentation.releasenotes.update.AppUpdateV
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.CatalogUi
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionListViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.extensions.ExtensionShareHandler
+import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.releasenotes.ReleaseNotesBuildInfo
 import com.programmersbox.kmpuiviews.repository.BookmarkRepository
 import com.programmersbox.kmpuiviews.repository.CurrentSourceRepository
@@ -561,6 +562,7 @@ class TvRootTest {
             })
         }
         viewModel { ReposViewModel(settings) { emptyList() } }
+        viewModel { NotificationSettingsViewModel(get(), settings, get(), TestWork(), noReport) }
         single {
             SetupReceiver(
                 server, setupRestore(), get(),
@@ -2318,7 +2320,7 @@ class TvRootTest {
         showHome("Set up with phone")
         compose.press(Key.DirectionRight)
         ok()
-        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data")
+        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data", "Never miss an episode")
         waitForHome()
     }
 
@@ -2400,7 +2402,7 @@ class TvRootTest {
         compose.passTime(500)
         ok()
         // The test's installer adds no source
-        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data")
+        goThrough("Make it yours", "Plug in sources", "Set up the player", "Bring your data", "Never miss an episode")
         waitForHome()
     }
 
@@ -2418,7 +2420,7 @@ class TvRootTest {
         waitForFocus("Done")
         compose.passTime(500)
         ok()
-        goThrough("Make it yours", "Set up the player", "Bring your data")
+        goThrough("Make it yours", "Set up the player", "Bring your data", "Never miss an episode")
         waitForHome()
     }
 

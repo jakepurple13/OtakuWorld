@@ -66,6 +66,7 @@ private data class SavedWay(
     val withPhone: Boolean,
     val hasData: Boolean,
     val isRestoring: Boolean = false,
+    val hasAskedToNotify: Boolean = false,
 )
 
 /** Those that are being installed, and those that don't go on before the user allows installs. */
@@ -118,6 +119,10 @@ class TvOnboarding(
     var wasRestoring = false
         private set
 
+    /** Whether the user was asked about notifications during this setup, whatever the answer. */
+    var hasAskedToNotify = false
+        private set
+
     private var isRestored = false
     private var saved: SavedWay? = null
 
@@ -157,6 +162,7 @@ class TvOnboarding(
         if (isEnding) return
         this.withPhone.value = withPhone
         wasRestoring = false
+        hasAskedToNotify = false
         reached.value = emptySet()
         val first = nextStep(after = null) ?: return finish()
         go(first)
@@ -182,6 +188,11 @@ class TvOnboarding(
         if (isEnding) return
         val before = reached.value.filter { it < step.value }.maxOrNull()
         if (before != null) _step.value = before else navigation.remove(OnboardingKey)
+    }
+
+    /** Call it before the question opens, because Android can end the app during it. */
+    fun askedToNotify() {
+        hasAskedToNotify = true
     }
 
     /** What the user hasn't chosen keeps its default. */
@@ -232,7 +243,7 @@ class TvOnboarding(
     /** For [restoreFrom]. Nothing while the user isn't on the way. */
     fun saveTo(state: Bundle) {
         if (OnboardingKey !in navigation.backStack) return
-        val way = SavedWay(step.value, reached.value, withPhone.value, hasArrived, isRestoring() || wasRestoring)
+        val way = SavedWay(step.value, reached.value, withPhone.value, hasArrived, isRestoring() || wasRestoring, hasAskedToNotify)
         state.putString(SAVED_WAY, Json.encodeToString(way))
     }
 
@@ -254,6 +265,7 @@ class TvOnboarding(
         withPhone.value = way.withPhone
         hasData.value = way.hasData
         wasRestoring = way.isRestoring
+        hasAskedToNotify = way.hasAskedToNotify
         _step.value = way.step
         return true
     }

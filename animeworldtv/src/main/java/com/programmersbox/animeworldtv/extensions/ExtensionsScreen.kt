@@ -1,6 +1,5 @@
 package com.programmersbox.animeworldtv.extensions
 
-import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.provider.Settings
@@ -64,6 +63,7 @@ import com.programmersbox.animeworldtv.ui.TvRow
 import com.programmersbox.animeworldtv.ui.TvSizes
 import com.programmersbox.animeworldtv.ui.focusMemory
 import com.programmersbox.animeworldtv.ui.keepColumn
+import com.programmersbox.animeworldtv.ui.openFirst
 import com.programmersbox.animeworldtv.ui.rememberTvFocusMemory
 import com.programmersbox.favoritesdatabase.ItemDao
 import com.programmersbox.favoritesdatabase.SkippedUpdateSource
@@ -154,16 +154,7 @@ fun ExtensionsScreen(viewModel: ExtensionListViewModel = koinViewModel()) {
 internal fun Context.openInstallPage(): Boolean {
     val allApps = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES)
     val thisApp = Intent(allApps).setData("package:$packageName".toUri())
-    return listOf(thisApp, allApps).any {
-        try {
-            startActivity(it)
-            true
-        } catch (_: ActivityNotFoundException) {
-            false
-        } catch (_: SecurityException) {
-            false
-        }
-    }
+    return openFirst(thisApp, allApps)
 }
 
 /**

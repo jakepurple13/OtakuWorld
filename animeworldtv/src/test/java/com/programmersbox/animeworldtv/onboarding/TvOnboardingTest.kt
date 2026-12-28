@@ -357,6 +357,20 @@ class TvOnboardingTest {
     }
 
     @Test
+    fun a_new_process_knows_that_it_has_asked() {
+        onboarding.start(withPhone = false)
+        assertFalse(onboarding.hasAskedToNotify)
+        onboarding.askedToNotify()
+        newProcess(Bundle().also(onboarding::saveTo))
+        assertTrue(onboarding.goOn())
+        assertTrue(onboarding.hasAskedToNotify)
+        // Another setup asks again
+        navigation.navBackStack.replaceStack(listOf(WelcomeKey))
+        onboarding.start(withPhone = false)
+        assertFalse(onboarding.hasAskedToNotify)
+    }
+
+    @Test
     fun only_a_new_process_goes_on_and_only_with_a_step() {
         assertFalse(onboarding.goOn())
         val none = Bundle().also(onboarding::saveTo)

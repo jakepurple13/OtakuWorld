@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Application
 import android.app.NotificationManager
 import android.content.pm.PackageManager
+import android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS
 import android.provider.Settings.System
 import androidx.activity.ComponentActivity
 import androidx.compose.runtime.CompositionLocalProvider
@@ -24,6 +25,9 @@ import com.programmersbox.animeworldtv.press
 import com.programmersbox.animeworldtv.runUntil
 import com.programmersbox.animeworldtv.settings.sections.UpdatesSection
 import com.programmersbox.animeworldtv.ui.TvTheme
+import com.programmersbox.animeworldtv.ui.allowNotifications
+import com.programmersbox.animeworldtv.ui.answerNotifications
+import com.programmersbox.animeworldtv.ui.whileAway
 import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
 import com.programmersbox.animeworldtv.updates.OverviewOptionsPage
 import com.programmersbox.animeworldtv.updates.stepTime
@@ -192,7 +196,7 @@ class UpdatesSectionTest {
         runBlocking { settings.mediaCheckerSettings.set(checks().copy(shouldRun = true, interval = 4, networkType = MediaCheckerNetworkType.Connected)) }
         show()
         compose.onAllNodes(hasText("Every 4 hours")).fetchSemanticsNodes().also { assertEquals(1, it.size) }
-        down()
+        down(2)
         waitForFocus("Check every")
         compose.press(Key.DirectionRight)
         waitForRow("Check every", "6 hours")
@@ -215,7 +219,7 @@ class UpdatesSectionTest {
         waitForRow("Network", "On Wi-Fi or Ethernet")
         assertEquals(MediaCheckerNetworkType.Unmetered, checks().networkType)
 
-        compose.press(Key.DirectionUp, times = 2)
+        compose.press(Key.DirectionUp, times = 3)
         waitForFocus("Check for new episodes")
         row("Check for new episodes").assertIsOn()
         ok()
@@ -230,12 +234,41 @@ class UpdatesSectionTest {
     }
 
     @Test
+    fun also_in_settings() {
+        runBlocking { settings.mediaCheckerSettings.set(checks().copy(shouldRun = true)) }
+        compose.allowNotifications(false)
+        show()
+        down()
+        waitForFocus("Show notifications")
+        row("Show notifications").assert(hasText("Not allowed"))
+        ok()
+        compose.answerNotifications(isAllowed = false)
+        ok()
+        assertEquals(ACTION_APP_NOTIFICATION_SETTINGS, shadowOf(compose.activity).nextStartedActivity.action)
+        compose.whileAway { compose.allowNotifications(true) }
+        waitForRow("Show notifications", "Allowed")
+        waitForFocus("Show notifications")
+
+        // A TV without its page
+        shadowOf(compose.activity.application).checkActivities(true)
+        ok()
+        waitForFocus("Close")
+        ok()
+        waitForFocus("Show notifications")
+
+        compose.press(Key.DirectionUp)
+        ok()
+        compose.runUntil { !exists("Show notifications") }
+        waitForFocus("Check for new episodes")
+    }
+
+    @Test
     fun the_pages_behind_the_rows() {
         skipped.value = setOf("package.Cha", "package.of another app")
         show()
         waitForRow("Skipped sources", "1")
         fun open(title: String) {
-            repeat(8) { if (compose.onAllNodes(hasText(title) and isFocused()).fetchSemanticsNodes().isEmpty()) down() }
+            repeat(9) { if (compose.onAllNodes(hasText(title) and isFocused()).fetchSemanticsNodes().isEmpty()) down() }
             waitForFocus(title)
             ok()
         }
@@ -251,7 +284,7 @@ class UpdatesSectionTest {
     fun a_reset_says_that_it_is_done() {
         runBlocking { settings.mediaCheckerSettings.set(checks().copy(shouldRun = true)) }
         show()
-        down(6)
+        down(7)
         waitForFocus("Reset update checks")
         onChecksOn = CompletableDeferred()
         ok()
@@ -273,7 +306,7 @@ class UpdatesSectionTest {
     fun a_reset_that_does_not_end_can_be_pressed_again() {
         runBlocking { settings.mediaCheckerSettings.set(checks().copy(shouldRun = true)) }
         show()
-        down(6)
+        down(7)
         waitForFocus("Reset update checks")
         onChecksOn = CompletableDeferred()
         ok()

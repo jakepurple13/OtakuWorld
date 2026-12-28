@@ -3,6 +3,7 @@ package com.programmersbox.animeworldtv.settings.sections
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ErrorOutline
 import androidx.compose.material.icons.filled.NetworkCheck
+import androidx.compose.material.icons.filled.Notifications
 import androidx.compose.material.icons.filled.RestartAlt
 import androidx.compose.material.icons.filled.Rule
 import androidx.compose.material.icons.filled.Schedule
@@ -28,8 +29,12 @@ import com.programmersbox.animeworldtv.settings.SwitchRow
 import com.programmersbox.animeworldtv.settings.rememberSave
 import com.programmersbox.animeworldtv.settings.stored
 import com.programmersbox.animeworldtv.shell.goToUpdateErrors
+import com.programmersbox.animeworldtv.ui.NotificationAccess
+import com.programmersbox.animeworldtv.ui.NotificationPagePanel
+import com.programmersbox.animeworldtv.ui.rememberNotificationAccess
 import com.programmersbox.animeworldtv.updates.OverviewOptionsKey
 import com.programmersbox.datastore.MediaCheckerNetworkType
+import com.programmersbox.datastore.MediaCheckerSettings
 import com.programmersbox.datastore.NewSettingsHandling
 import com.programmersbox.kmpuiviews.presentation.settings.notifications.NotificationSettingsViewModel
 import com.programmersbox.kmpuiviews.presentation.settings.updatesources.UpdateSourcesViewModel
@@ -53,6 +58,35 @@ private val MediaCheckerNetworkType.label
         MediaCheckerNetworkType.Unmetered -> "On Wi-Fi or Ethernet"
         MediaCheckerNetworkType.Metered -> "On mobile data"
     }
+
+/** Turning it on or off is all: what plans the checks follows the setting. */
+internal fun checksRow(isOn: Boolean, onChange: (Boolean) -> Unit) = SwitchRow(
+    key = "checks",
+    title = "Check for new episodes",
+    detail = "Looks for new episodes of your favorites, also while the app is closed",
+    icon = Icons.Default.Update,
+    on = isOn,
+    onChange = onChange,
+)
+
+internal fun intervalRow(title: String, checks: MediaCheckerSettings, onStep: (up: Boolean) -> Unit) = StepRow(
+    key = "interval",
+    title = title,
+    icon = Icons.Default.Schedule,
+    value = hours(checks.interval),
+    onStep = onStep,
+)
+
+/** Goes with a `NotificationPagePanel`. */
+internal fun notificationsRow(access: NotificationAccess, onClick: () -> Unit = { access.ask() }) = OpenRow(
+    key = "notifications",
+    title = "Show notifications",
+    detail = access.hint ?: "On TVs that show those of apps. New episodes are in Updates either way.",
+    icon = Icons.Default.Notifications,
+    value = if (access.isAllowed) "Allowed" else "Not allowed",
+    announces = true,
+    onClick = onClick,
+)
 
 internal object UpdatesSection : SectionContent {
     @Composable
@@ -81,27 +115,16 @@ internal object UpdatesSection : SectionContent {
         val scope = rememberCoroutineScope()
         val notifier = koinInject<InAppNotifier>()
         val skipped = sources?.count { it.skipped }
+        val access = rememberNotificationAccess()
         SettingsRows(
             if (checks == null) emptyList() else listOfNotNull(
-                SwitchRow(
-                    key = "checks",
-                    title = "Check for new episodes",
-                    detail = "Looks for new episodes of your favorites, also while the app is closed",
-                    icon = Icons.Default.Update,
-                    on = isOn,
-                    onChange = {
-                        isResetting = false
-                        hasFailed = false
-                        viewModel.updateShouldCheck(it)
-                    },
-                ),
-                StepRow(
-                    key = "interval",
-                    title = "Check every",
-                    icon = Icons.Default.Schedule,
-                    value = hours(checks.interval),
-                    onStep = { up -> viewModel.stepInterval(up) },
-                ).takeIf { isOn },
+                checksRow(isOn) {
+                    isResetting = false
+                    hasFailed = false
+                    viewModel.updateShouldCheck(it)
+                },
+                notificationsRow(access).takeIf { isOn },
+                intervalRow("Check every", checks, viewModel::stepInterval).takeIf { isOn },
                 ChoiceRow(
                     key = "network",
                     title = "Network",
@@ -165,5 +188,6 @@ internal object UpdatesSection : SectionContent {
             ),
             modifier,
         )
+        NotificationPagePanel(access)
     }
 }
