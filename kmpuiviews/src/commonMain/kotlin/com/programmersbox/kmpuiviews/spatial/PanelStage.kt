@@ -14,6 +14,8 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
@@ -112,9 +114,9 @@ fun rememberPanelStage(
     return stage
 }
 
-/** Keeps pointers and keys away from everything inside while [ignored]. */
+/** Keeps pointers and keys away from everything inside while [ignored]. Back and Escape still pass, for the app. */
 fun Modifier.ignoreInput(ignored: Boolean): Modifier = if (!ignored) this else this
-    .onPreviewKeyEvent { true }
+    .onPreviewKeyEvent { it.key != Key.Back && it.key != Key.Escape }
     .pointerInput(Unit) {
         awaitPointerEventScope {
             while (true) awaitPointerEvent(PointerEventPass.Initial).changes.forEach { it.consume() }

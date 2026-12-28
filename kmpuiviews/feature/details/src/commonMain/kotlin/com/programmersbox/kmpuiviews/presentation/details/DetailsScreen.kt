@@ -595,7 +595,7 @@ private fun DetailContent(
     ExperimentalMaterial3ExpressiveApi::class
 )
 @Composable
-private fun DetailLoading(
+internal fun DetailLoading(
     details: DetailsViewModel,
     windowSize: WindowSizeClass,
     uriHandler: UriHandler = LocalUriHandler.current,

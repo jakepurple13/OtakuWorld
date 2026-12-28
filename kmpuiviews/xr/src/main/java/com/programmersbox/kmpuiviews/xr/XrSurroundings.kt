@@ -15,9 +15,6 @@ import androidx.xr.scenecore.scene
 import com.programmersbox.kmpuiviews.spatial.SurroundingsEnvironment
 import com.programmersbox.kmpuiviews.spatial.applySurroundings
 import com.programmersbox.kmpuiviews.spatial.xrSurroundings
-import com.programmersbox.kmpuiviews.utils.OtakuLogger
-import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.ensureActive
 import kotlin.io.path.Path
 
 /** Each app has its own scene here, in its assets. `scripts/xr/make_scenes.py` writes them. */
@@ -41,14 +38,7 @@ private class SceneCoreEnvironment(
     private val environment = session.scene.spatialEnvironment
 
     // SceneCore has to be called on the main thread, and reads the file on its own.
-    override suspend fun load(): GltfModel? = try {
-        GltfModel.create(session, Path(ScenePath))
-    } catch (e: Exception) {
-        // SceneCore also throws a CancellationException when it gives up by itself.
-        currentCoroutineContext().ensureActive()
-        OtakuLogger.w("XrSurroundings", "Can't load $ScenePath, showing the system's environment", e)
-        null
-    }
+    override suspend fun load(): GltfModel = GltfModel.create(session, Path(ScenePath))
 
     /**
      * A scene that was up stays, fully hidden behind the room. Taking it down here would show the system's own

@@ -31,14 +31,14 @@ fun SpaceSwitch(controller: SpaceController, modifier: Modifier = Modifier, comp
     val inFullSpace = controller.space == Space.Full
     val icon = if (inFullSpace) Icons.Default.FullscreenExit else Icons.Default.Fullscreen
     val onClick = { if (inFullSpace) controller.exitFullSpace() else controller.enterFullSpace() }
-    if (compact) {
-        FilledTonalButton(
-            onClick = onClick,
-            enabled = !controller.switching,
-            shape = MaterialTheme.shapes.large,
-            contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-            modifier = modifier.heightIn(min = 56.dp),
-        ) {
+    FilledTonalButton(
+        onClick = onClick,
+        enabled = !controller.switching,
+        shape = if (compact) MaterialTheme.shapes.large else ButtonDefaults.filledTonalShape,
+        contentPadding = if (compact) PaddingValues(horizontal = 4.dp, vertical = 8.dp) else ButtonDefaults.ContentPadding,
+        modifier = modifier.heightIn(min = 56.dp),
+    ) {
+        if (compact) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Icon(icon, contentDescription = null)
                 Text(
@@ -47,13 +47,7 @@ fun SpaceSwitch(controller: SpaceController, modifier: Modifier = Modifier, comp
                     maxLines = 1,
                 )
             }
-        }
-    } else {
-        FilledTonalButton(
-            onClick = onClick,
-            enabled = !controller.switching,
-            modifier = modifier.heightIn(min = 56.dp),
-        ) {
+        } else {
             Icon(
                 icon,
                 contentDescription = null,

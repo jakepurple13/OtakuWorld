@@ -1,10 +1,13 @@
 package com.programmersbox.kmpuiviews.spatial
 
+import com.programmersbox.kmpuiviews.utils.OtakuLogger
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
@@ -12,8 +15,8 @@ import kotlin.time.Duration.Companion.seconds
 
 /** What the headset can show around the app. Everything it is asked to show is a preference the system may ignore. */
 interface SurroundingsEnvironment<Scene : Any> {
-    /** Null if the scene can't be loaded. */
-    suspend fun load(): Scene?
+    /** Throws if the scene can't be loaded. */
+    suspend fun load(): Scene
 
     /** A scene that was shown may stay behind the room until [clear]. */
     fun showRoom()
@@ -40,7 +43,7 @@ suspend fun <Scene : Any> applySurroundings(choices: Flow<Surroundings>, environ
     try {
         coroutineScope {
             // Outside collectLatest, so that a new choice doesn't start the loading over.
-            val scene = async(start = CoroutineStart.LAZY) { environment.load().also { loaded = it } }
+            val scene = async(start = CoroutineStart.LAZY) { environment.loadOrNull().also { loaded = it } }
             var shown: Surroundings? = null
             var fade: Job? = null
             choices.collectLatest { choice ->
@@ -58,4 +61,13 @@ suspend fun <Scene : Any> applySurroundings(choices: Flow<Surroundings>, environ
         environment.clear()
         loaded?.let(environment::release)
     }
+}
+
+private suspend fun <Scene : Any> SurroundingsEnvironment<Scene>.loadOrNull(): Scene? = try {
+    load()
+} catch (e: Exception) {
+    // SceneCore also throws a CancellationException when it gives up by itself.
+    currentCoroutineContext().ensureActive()
+    OtakuLogger.w("Surroundings", "Can't load the scene, showing the system's environment", e)
+    null
 }

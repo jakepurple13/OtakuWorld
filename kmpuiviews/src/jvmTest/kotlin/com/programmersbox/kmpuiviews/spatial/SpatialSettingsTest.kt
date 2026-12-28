@@ -7,14 +7,11 @@ import androidx.compose.material3.windowsizeclass.WindowSizeClass
 import androidx.compose.material3.windowsizeclass.WindowWidthSizeClass
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
-import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import com.programmersbox.datastore.otakuDataStore
+import com.programmersbox.kmpuiviews.testing.createTestDataStoreHandling
 import kotlinx.coroutines.test.runTest
-import okio.Path.Companion.toOkioPath
-import java.io.File
-import kotlin.io.path.createTempDirectory
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -37,9 +34,7 @@ class SpatialSettingsTest {
 
     @Test
     fun unknown_saved_values_fall_back() = runTest {
-        otakuDataStore = PreferenceDataStoreFactory.createWithPath(
-            produceFile = { File(createTempDirectory("spatial").toFile(), "otaku.preferences_pb").toOkioPath() },
-        )
+        createTestDataStoreHandling()
         assertEquals(Space.Home, xrOpenIn.get())
         assertEquals(Surroundings.MyRoom, xrSurroundings.get())
 

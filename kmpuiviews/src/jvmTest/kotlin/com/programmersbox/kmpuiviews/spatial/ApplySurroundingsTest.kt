@@ -1,10 +1,12 @@
 package com.programmersbox.kmpuiviews.spatial
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -17,8 +19,8 @@ class ApplySurroundingsTest {
     /** Says in [calls] what it was told. A load waits for [loaded]. */
     private class FakeEnvironment : SurroundingsEnvironment<String> {
         val calls = mutableListOf<String>()
-        val loaded = CompletableDeferred<String?>()
-        override suspend fun load(): String? {
+        val loaded = CompletableDeferred<String>()
+        override suspend fun load(): String {
             calls += "load"
             return loaded.await()
         }
@@ -136,17 +138,6 @@ class ApplySurroundingsTest {
     }
 
     @Test
-    fun a_file_that_cannot_be_loaded_shows_the_systems_environment() = runTest {
-        environment.loaded.complete(null)
-        val job = launch { applySurroundings(MutableStateFlow(Surroundings.Virtual), environment) }
-        runCurrent()
-        job.cancel()
-        runCurrent()
-
-        assertEquals(listOf("load", "scene null", "clear"), environment.calls)
-    }
-
-    @Test
     fun leaving_while_loading_shows_no_scene() = runTest {
         val job = launch { applySurroundings(MutableStateFlow(Surroundings.Virtual), environment) }
         runCurrent()
@@ -155,5 +146,62 @@ class ApplySurroundingsTest {
         runCurrent()
 
         assertEquals(listOf("load", "clear"), environment.calls)
+    }
+
+    @Test
+    fun a_load_that_throws_shows_the_systems_environment() = runTest {
+        environment.loaded.completeExceptionally(IllegalStateException("broken file"))
+        val job = launch { applySurroundings(MutableStateFlow(Surroundings.Virtual), environment) }
+        runCurrent()
+        assertEquals(listOf("load", "scene null"), environment.calls)
+
+        job.cancel()
+        runCurrent()
+        assertEquals(listOf("load", "scene null", "clear"), environment.calls)
+    }
+
+    /** SceneCore does this when it gives up by itself. It must not look like leaving Full Space. */
+    @Test
+    fun a_load_that_cancels_itself_shows_the_systems_environment() = runTest {
+        environment.loaded.completeExceptionally(CancellationException("gave up"))
+        val choices = MutableStateFlow(Surroundings.Virtual)
+        val job = launch { applySurroundings(choices, environment) }
+        runCurrent()
+        assertEquals(listOf("load", "scene null"), environment.calls)
+
+        choices.value = Surroundings.MyRoom
+        advanceUntilIdle()
+        assertEquals("room", environment.calls.last())
+        job.cancel()
+    }
+
+    @Test
+    fun leaving_during_the_fade_drops_the_waiting_change() = runTest {
+        val choices = MutableStateFlow(Surroundings.MyRoom)
+        val job = launch { applySurroundings(choices, environment) }
+        runCurrent()
+        choices.value = Surroundings.Virtual
+        advanceTimeBy(500)
+        job.cancel()
+        advanceUntilIdle()
+
+        assertEquals(listOf("room", "clear"), environment.calls)
+    }
+
+    @Test
+    fun the_next_change_waits_for_the_systems_fade() = runTest {
+        val choices = MutableStateFlow(Surroundings.MyRoom)
+        environment.loaded.complete("lake")
+        val job = launch { applySurroundings(choices, environment) }
+        runCurrent()
+        choices.value = Surroundings.Virtual
+        advanceTimeBy(1_499)
+        runCurrent()
+        assertEquals(listOf("room"), environment.calls)
+
+        advanceTimeBy(2)
+        runCurrent()
+        assertEquals(listOf("room", "load", "scene lake"), environment.calls)
+        job.cancel()
     }
 }

@@ -160,7 +160,7 @@ class SpatialSlotsTest {
     }
 
     @Test
-    fun null_panels_are_not_registered() = runComposeUiTest {
+    fun a_window_size_alone_registers_no_side_panels() = runComposeUiTest {
         host { it.Panels(screenSize, start = null, end = null) }
 
         val panels = assertNotNull(slots.panels)

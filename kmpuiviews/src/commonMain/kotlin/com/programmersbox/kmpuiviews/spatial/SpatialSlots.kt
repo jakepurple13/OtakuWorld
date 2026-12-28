@@ -27,7 +27,10 @@ class PanelRequest(main: DpSize, start: SlotContent?, end: SlotContent?, sideWid
         internal set
 }
 
-/** Registered content and the locals of the screen it came from. Lasts as long as its registration. */
+/**
+ * Registered content and the locals of the screen it came from. Lasts as long as the screen keeps passing content: a side
+ * that goes null and comes back gets a new instance.
+ */
 @Stable
 class SlotContent(locals: CompositionLocalContext, content: @Composable () -> Unit) {
     var locals by mutableStateOf(locals)

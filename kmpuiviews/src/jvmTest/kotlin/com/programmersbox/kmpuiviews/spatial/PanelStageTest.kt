@@ -1,6 +1,7 @@
 package com.programmersbox.kmpuiviews.spatial
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.focusable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.currentCompositionLocalContext
@@ -9,13 +10,22 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -190,5 +200,32 @@ class PanelStageTest {
         onNodeWithTag("button").performMouseInput { click() }
         onNodeWithTag("button").performTouchInput { click() }
         assertEquals(2, clicks)
+    }
+
+    /** A person who presses back right after a panel starts to fade still means the app. */
+    @Test
+    fun ignored_input_lets_back_and_escape_out() = runComposeUiTest {
+        val inside = mutableListOf<Key>()
+        val outside = mutableListOf<Key>()
+        val focus = FocusRequester()
+        fun Modifier.record(keys: MutableList<Key>) = onKeyEvent {
+            if (it.type == KeyEventType.KeyDown) keys += it.key
+            false
+        }
+        setContent {
+            Box(Modifier.record(outside).ignoreInput(true)) {
+                Box(Modifier.size(50.dp).testTag("field").record(inside).focusRequester(focus).focusable())
+            }
+        }
+        runOnIdle { focus.requestFocus() }
+
+        onNodeWithTag("field").performKeyInput {
+            pressKey(Key.A)
+            pressKey(Key.Enter)
+            pressKey(Key.Escape)
+            pressKey(Key.Back)
+        }
+        assertEquals(listOf(Key.Escape, Key.Back), outside)
+        assertEquals(listOf(Key.Escape, Key.Back), inside)
     }
 }
