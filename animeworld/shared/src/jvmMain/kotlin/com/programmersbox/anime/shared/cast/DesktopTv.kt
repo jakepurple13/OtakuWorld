@@ -96,10 +96,11 @@ open class DesktopTv(
 
     /**
      * As [play], for what the player here plays: that pauses first, and closes only when the TV has the episode. This also goes on
-     * if the caller goes away.
+     * if the caller goes away. While another call is under way it does nothing, also to the player.
      */
     suspend fun takeOver(tvId: String?, pause: () -> Unit, close: () -> Unit, request: suspend () -> CastRequest): Boolean =
         scope.async {
+            if (isStarting.get()) return@async false
             pause()
             play(tvId, request).also { if (it) close() }
         }.await()

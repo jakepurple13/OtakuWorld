@@ -139,6 +139,9 @@ class TvLink(
     private val searches = MutableStateFlow(0)
     private val refused = MutableStateFlow(emptySet<String>())
 
+    /** The linked TVs that said they don't know this device, until they let it in again. */
+    private val forgotten = MutableStateFlow(emptySet<String>())
+
     private class Connection(val status: LinkStatus.Connected, val channel: LinkChannel)
 
     @Volatile
@@ -146,7 +149,10 @@ class TvLink(
 
     private val _openTvs = MutableStateFlow(emptyList<LinkedTv>())
 
-    /** The linked TVs that are open now. While one is connected, others are only looked for if somebody collects this. */
+    /**
+     * The linked TVs that are open now. While one is connected, others are only looked for if somebody collects this. While
+     * somebody collects [newTvs], a TV that doesn't know this device anymore is in there instead.
+     */
     val openTvs: StateFlow<List<LinkedTv>> = _openTvs.asStateFlow()
 
     private val _knownTvs = MutableStateFlow(emptyList<LinkedTv>())
@@ -157,10 +163,16 @@ class TvLink(
     private val _newTvs = MutableStateFlow(emptyList<OpenTv>())
 
     /**
-     * TVs that are open and not linked yet. Whoever collects it keeps a search going, also in the background. Then a linked TV
-     * is connected too. Anybody in the network can be in here under any name: only [match] shows who it is.
+     * TVs that are open and not linked yet, or that don't know this device anymore. Whoever collects it keeps a search going,
+     * also in the background. Then a linked TV is connected too. Anybody in the network can be in here under any name: only
+     * [match] shows who it is.
      */
     val newTvs: StateFlow<List<OpenTv>> = _newTvs.asStateFlow()
+
+    private val _isUnreadable = MutableStateFlow(false)
+
+    /** Whether the linked TVs couldn't be read the last time. Then nothing is searched until [readAgain]. */
+    val isUnreadable: StateFlow<Boolean> = _isUnreadable.asStateFlow()
 
     private val _chosen = MutableStateFlow<String?>(null)
 
@@ -188,6 +200,7 @@ class TvLink(
                     throw e
                 } catch (e: Exception) {
                     // Such as a key store that doesn't work. The next run tries again.
+                    _isUnreadable.value = true
                     logWarning(TAG, "The linked TVs can't be read", e)
                 } finally {
                     // Also if the next run follows at once: it has to start from here
@@ -230,6 +243,12 @@ class TvLink(
 
     /** A search doesn't notice when it is allowed on the local network. */
     fun searchAgain() = searches.update { it + 1 }
+
+    /** Tries it again if [isUnreadable]. */
+    @Synchronized
+    fun readAgain() {
+        if (_isUnreadable.value && run.value != null) run.value = Run()
+    }
 
     private fun follow() {
         if (!_inForeground.value && !keepOn && !looksForNew) run.value = null else if (run.value == null) run.value = Run()
@@ -340,6 +359,7 @@ class TvLink(
     /** The TV has let this device in, so this is done to the end even if nobody waits for the answer anymore. */
     private suspend fun remember(tv: LinkedTv, address: String, port: Int) = withContext(NonCancellable) {
         tvs.add(tv)
+        forgotten.update { it - tv.deviceId }
         connectNow(OpenTv(tv.deviceId, tv.name, address, port))
     }
 
@@ -349,20 +369,24 @@ class TvLink(
 
     private suspend fun stayConnected(first: OpenTv?): Unit = coroutineScope {
         val linked = tvs.tvs.stateIn(this)
+        _isUnreadable.value = false
         launch { search(linked) }
+        // Only where they can be linked again: a phone can't, and still lists them
+        val movedTvs = combine(forgotten, _newTvs.subscriptionCount) { tvs, lookers -> if (lookers > 0) tvs else emptySet() }
         launch {
             combine(linked, found, foundBefore, _status) { tvs, found, before, status ->
                 val connected = (status as? LinkStatus.Connected)?.tv?.deviceId
                 tvs.filter { tv -> tv.deviceId == connected || (found + before).any { it.deviceId == tv.deviceId } }
-            }.collect {
-                _openTvs.value = it
-                _knownTvs.value = it
+            }.combine(movedTvs) { open, moved -> open to open.filter { it.deviceId !in moved } }.collect { (known, open) ->
+                _openTvs.value = open
+                _knownTvs.value = known
             }
         }
         launch {
-            combine(linked, found, foundBefore) { tvs, found, before ->
+            combine(linked, found, foundBefore, forgotten) { tvs, found, before, forgotten ->
+                val known = tvs.map { it.deviceId } - forgotten
                 // Of several entries of one TV, the last one is the newest
-                (before + found).filter { tv -> tv.isWellFormed() && tvs.none { it.deviceId == tv.deviceId } }
+                (before + found).filter { tv -> tv.isWellFormed() && tv.deviceId !in known }
                     .associateBy { it.deviceId }.values.take(MAX_NEW_TVS).map { it.copy(name = cleanTvName(it.name)) }
             }.collect { _newTvs.value = it }
         }
@@ -431,6 +455,7 @@ class TvLink(
             if (refusal != null) {
                 // Nobody can vouch for a refusal, so the TV stays linked
                 refused.update { it + tv.deviceId }
+                if (refusal == LinkRefusal.NotPaired) forgotten.update { it + tv.deviceId }
                 show(LinkStatus.Refused(tv, refusal), linked)
             } else show(LinkStatus.Lost(tv), linked)
             // The TV may have a new address
@@ -488,7 +513,10 @@ class TvLink(
     private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Answer {
         show(LinkStatus.Connecting(tv), linked)
         return dial(at.address, at.port, LinkMode.Login, loginKey(tv.secret, tv.token), Login(tv.token, takesBackups)) { answer ->
-            if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), at.address, answer.channel, linked)
+            if (answer is Answer.Welcomed) {
+                forgotten.update { it - tv.deviceId }
+                talk(tv.copy(name = answer.welcome.tvName), at.address, answer.channel, linked)
+            }
             answer
         }
     }

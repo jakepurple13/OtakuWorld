@@ -17,6 +17,8 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -43,6 +45,13 @@ fun CastButton(tv: DesktopTv, onPlay: suspend (tvId: String?) -> Boolean, onOpen
     val scope = rememberCoroutineScope()
     val visibleState = remember { MutableTransitionState(false) }
     visibleState.targetState = isOpen
+    // Each opening has a panel of its own, also while the last one is still fading out
+    var opening by remember { mutableIntStateOf(0) }
+    var wasOpen by remember { mutableStateOf(false) }
+    if (isOpen != wasOpen) {
+        wasOpen = isOpen
+        if (isOpen) opening++
+    }
     var origin by remember { mutableStateOf(TransformOrigin(1f, 0f)) }
     val positionProvider = remember { AnchoredPositionProvider(below = true) { origin = it } }
 
@@ -85,17 +94,20 @@ fun CastButton(tv: DesktopTv, onPlay: suspend (tvId: String?) -> Boolean, onOpen
                         slideInVertically(spatial.defaultSpatialSpec()) { -it / 20 },
                     exit = fadeOut(spatial.fastEffectsSpec()) + scaleOut(spatial.fastSpatialSpec(), targetScale = .95f, transformOrigin = origin),
                 ) {
-                    TvPicker(
-                        tv = tv,
-                        onPick = {
-                            // Not while it is fading out
-                            if (isOpen) {
-                                onOpenChange(false)
-                                scope.launch { onPlay(it.deviceId) }
-                            }
-                        },
-                        onDismiss = { onOpenChange(false) },
-                    )
+                    key(opening) {
+                        TvPicker(
+                            tv = tv,
+                            onPick = {
+                                // Not while it is fading out
+                                if (isOpen) {
+                                    onOpenChange(false)
+                                    scope.launch { onPlay(it.deviceId) }
+                                }
+                            },
+                            onDismiss = { onOpenChange(false) },
+                            isOpen = isOpen,
+                        )
+                    }
                 }
             }
         }

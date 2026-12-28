@@ -111,15 +111,20 @@ private fun PlayerHost(
         streamHeaders = streamHeaders,
         castRequest = castRequest,
         onClose = {
-            if (tab != null) tabs?.closePlayer(tab, videoScreen) else if (navActions.isOnTop(videoScreen)) navActions.popBackStack()
+            if (tab != null) tabs?.closePlayer(tab, videoScreen, player::close) else if (navActions.isOnTop(videoScreen)) navActions.popBackStack()
         },
     )
 }
 
-/** Back if [tab] has an earlier page, otherwise the tab closes. Nothing if the user has left [screen] meanwhile. */
-internal fun TabsController.closePlayer(tab: TabId, screen: VideoScreen) {
+/**
+ * Back if [tab] has an earlier page, otherwise the tab closes. Nothing if the user has left [screen] meanwhile. The player goes
+ * with its page, but in a tab that isn't shown that is only noticed when it is shown again, so [release] closes it now.
+ */
+internal fun TabsController.closePlayer(tab: TabId, screen: VideoScreen, release: () -> Unit) {
     val state = windows.flatMap { it.tabs }.find { it.id == tab }?.takeIf { it.current == screen } ?: return
-    if (state.nav.history.canGoBack) state.nav.popBackStack() else close(tab)
+    if (!state.nav.history.canGoBack) return close(tab)
+    state.nav.popBackStack()
+    if (windows.none { it.activeId.value == tab }) release()
 }
 
 /** Marks the episode watched once playback passes 90%; runs on the UI thread, which the tracker needs. */

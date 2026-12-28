@@ -13,6 +13,8 @@ import mockwebserver3.RecordedRequest
 import okio.Buffer
 import java.io.File
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.concurrent.thread
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -206,6 +208,55 @@ class DesktopPlayerTest {
             assertTrue(requests.isNotEmpty())
             requests.forEach { assertEquals("1", it.headers["X-Test"], "request ${it.url} lacked X-Test") }
         }
+    }
+
+    /** Opens a stream whose server says nothing before [whileOpening] is done. */
+    private fun openSlowly(whileOpening: (DesktopPlayer) -> Unit, test: (DesktopPlayer) -> Unit) {
+        val bytes = fixture.readBytes()
+        val isAsked = CountDownLatch(1)
+        val mayAnswer = CountDownLatch(1)
+        MockWebServer().use { server ->
+            server.dispatcher = object : Dispatcher() {
+                override fun dispatch(request: RecordedRequest): MockResponse {
+                    isAsked.countDown()
+                    mayAnswer.await()
+                    return rangeResponse(bytes, request.headers["Range"])
+                }
+            }
+            server.start()
+            val player = newPlayer()
+            try {
+                player.open(PlayerSource.Stream(server.url("/clip.mp4").toString(), emptyMap(), "video/mp4"))
+                assertTrue(isAsked.await(5, TimeUnit.SECONDS), "the stream wasn't asked for")
+                whileOpening(player)
+            } finally {
+                mayAnswer.countDown()
+            }
+            test(player)
+        }
+    }
+
+    /** Casting pauses the player, also one that has just been opened. libVLC keeps the pause until the video could play. */
+    @Test
+    fun aPauseWhileOpeningIsNotLost() = openSlowly({ it.pause() }) { player ->
+        awaitTrue("opened") { player.state.value.durationMs > 0 && !player.state.value.buffering }
+        awaitTrue("paused") { !player.state.value.playing }
+        val pausedAt = player.state.value.positionMs
+        Thread.sleep(400)
+        assertFalse(player.state.value.playing)
+        assertTrue(player.state.value.positionMs - pausedAt < 100, "position moved while paused")
+
+        player.playPause()
+        awaitTrue("playing") { player.state.value.playing && player.frame.value != null }
+    }
+
+    @Test
+    fun playingAgainWhileOpeningWins() = openSlowly({
+        it.pause()
+        it.playPause()
+    }) { player ->
+        awaitTrue("playing") { player.state.value.playing && player.state.value.positionMs > 400 }
+        assertTrue(player.state.value.playing)
     }
 
     /**

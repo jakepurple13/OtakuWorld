@@ -14,6 +14,7 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.ComposeUiTest
 import androidx.compose.ui.test.ExperimentalTestApi
 import androidx.compose.ui.test.assertHeightIsEqualTo
@@ -32,6 +33,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performKeyInput
 import androidx.compose.ui.test.performMouseInput
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.pressKey
 import androidx.compose.ui.test.runComposeUiTest
 import androidx.compose.ui.unit.dp
@@ -43,10 +45,13 @@ import com.programmersbox.anime.shared.link.LinkPlayerState
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTv
+import com.programmersbox.anime.shared.link.LinkedTvs
 import com.programmersbox.anime.shared.link.MatchConfirmed
 import com.programmersbox.anime.shared.link.OpenTv
 import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.PlayerState
+import com.programmersbox.anime.shared.link.TestPreferences
+import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.link.Welcome
 import com.programmersbox.anime.shared.videoplayer.closePlayer
 import com.programmersbox.kmpuiviews.presentation.Screen
@@ -72,11 +77,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
+import java.io.IOException
 import java.net.InetAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -243,6 +250,79 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         onNodeWithText("Try again").performClick()
         waitFor("It matches")
         onNodeWithText(shownNumber()).assertExists()
+    }
+
+    @Test
+    fun tryingAgainUsesTheNewestAddress() = runComposeUiTest {
+        startTv()
+        openTvs(tv.open.copy(port = 1))
+        showPicker()
+        waitFor("Living room")
+        onNodeWithText("Living room").performClick()
+        waitFor("Couldn't reach the TV. Are both on the same network?")
+        openTvs()
+        waitUntil("the new address", WAIT) { link.newTvs.value == listOf(tv.open) }
+        waitForIdle()
+        onNodeWithText("Try again").performClick()
+        waitFor("It matches")
+        assertEquals(1, tv.attempts.value)
+    }
+
+    @Test
+    fun aTvThatForgotThisComputerIsLinkedAgain() = runComposeUiTest {
+        startTv()
+        val old = tv.linked.copy(secret = "an-old-secret")
+        tv.refusal = LinkRefusal.NotPaired
+        runBlocking { tvs.add(old) }
+        link.setForeground(true)
+        waitUntil("it refuses", WAIT) { link.status.value is LinkStatus.Refused }
+        tv.refusal = null
+        showPicker()
+        waitFor("AnimeWorld TV, not linked yet")
+        val number = openNumber()
+        onNodeWithText(number).assertExists()
+        onNodeWithText("It matches").performClick()
+        pressedLink.complete(Unit)
+        waitUntil("it is linked", WAIT) { picked.isNotEmpty() }
+        assertNotEquals(old.secret, picked.single().secret)
+        assertEquals(picked.toList(), runBlocking { tvs.tvs.first() })
+    }
+
+    @Test
+    fun linkedTvsThatCanNotBeRead() = runComposeUiTest {
+        startTv()
+        var isBroken = true
+        val store = TestPreferences()
+        val link = TvLink(
+            LinkedTvs({ if (isBroken) throw IOException("No key") else store }), finder, scope, { "Pixel 9" }, localAddress = { it },
+        )
+        val desktop = DesktopTv(link, player, notifier, mainScope, addresses)
+        var isOpen by mutableStateOf(true)
+        setContent { MaterialTheme { if (isOpen) TvPicker(desktop, { picked += it }, { isOpen = false }) } }
+        waitFor("The linked TVs on this computer can't be read.")
+        mainClock.advanceTimeBy(9_000)
+        onNodeWithText("The linked TVs on this computer can't be read.").assertExists()
+        listOf("No TV found", "Searching…", "Still searching…").forEach { onNodeWithText(it).assertDoesNotExist() }
+        isOpen = false
+        waitForIdle()
+        isBroken = false
+        isOpen = true
+        waitFor("Living room")
+    }
+
+    @Test
+    fun theSearchTimeCountsAnewWhenTheListIsEmpty() = runComposeUiTest {
+        startTv()
+        showPicker()
+        waitFor("Living room")
+        mainClock.advanceTimeBy(9_000)
+        finder.tvs.value = emptyList()
+        waitUntil("the list is empty", WAIT) { !isShown("Living room") }
+        onNodeWithText("Searching…").assertExists()
+        mainClock.advanceTimeBy(5_000)
+        onNodeWithText("Searching…").assertExists()
+        mainClock.advanceTimeBy(4_000)
+        onNodeWithText("No TV found").assertExists()
     }
 
     @Test
@@ -437,8 +517,9 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
     private val opens = CopyOnWriteArrayList<Boolean>()
     private val keysOutside = CopyOnWriteArrayList<Key>()
 
+    private var isListOpen by mutableStateOf(false)
+
     private fun ComposeUiTest.showButton() {
-        var isOpen by mutableStateOf(false)
         setContent {
             MaterialTheme {
                 Box(Modifier.fillMaxSize().onPreviewKeyEvent { if (it.type == KeyEventType.KeyDown) keysOutside += it.key; false }.focusable()) {
@@ -446,8 +527,8 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
                         CastButton(
                             desktop,
                             onPlay = { asked.add(it) },
-                            onOpenChange = { isOpen = it; opens += it },
-                            isOpen = isOpen,
+                            onOpenChange = { isListOpen = it; opens += it },
+                            isOpen = isListOpen,
                         )
                     }
                 }
@@ -502,6 +583,69 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         onNodeWithText("Now press Link on the TV.").assertDoesNotExist()
     }
 
+    /** Until the panel fades out. The clock stands still from then on. */
+    private fun ComposeUiTest.startClosing(text: String, close: ComposeUiTest.() -> Unit) {
+        mainClock.autoAdvance = false
+        close()
+        mainClock.advanceTimeBy(50)
+        assertEquals(false, opens.last())
+        onNodeWithText(text).assertExists()
+    }
+
+    @Test
+    fun fadingOutEndsTheTryAndTheSearch() = runComposeUiTest {
+        startTv()
+        showButton()
+        press()
+        openNumber()
+        startClosing("Link Living room") { onNodeWithText("Cancel").performClick() }
+        assertNull(waitForAnswer())
+        waitUntil("the search ends", WAIT) { finder.searches.value == 0 }
+        onNodeWithText("Link Living room").assertExists()
+        // The next one starts with the list
+        isListOpen = true
+        mainClock.autoAdvance = true
+        waitFor("AnimeWorld TV, not linked yet")
+        mainClock.advanceTimeBy(1_000)
+        onNodeWithText("Link Living room").assertDoesNotExist()
+        assertEquals(1, tv.attempts.value)
+    }
+
+    @Test
+    fun fadingOutPlaysNothing() = runComposeUiTest {
+        startTv()
+        showButton()
+        press()
+        openNumber()
+        onNodeWithText("It matches").performClick()
+        waitFor("Now press Link on the TV.")
+        waitForAnswer()
+        mainClock.advanceTimeBy(1_000)
+        startClosing("Link Living room") { onNodeWithText("Cancel").performClick() }
+        pressedLink.complete(Unit)
+        waitUntil("the search ends", WAIT) { finder.searches.value == 0 }
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(asked.isEmpty())
+    }
+
+    @Test
+    fun aClickWhileFadingOutPlaysNothing() = runComposeUiTest {
+        tv.start()
+        openTvs()
+        runBlocking { tvs.add(tv.linked) }
+        showButton()
+        press()
+        waitFor("AnimeWorld TV")
+        startClosing("Living room") { press() }
+        // Before the next frame, because the panel is almost gone
+        onNodeWithText("Living room").performSemanticsAction(SemanticsActions.OnClick)
+        mainClock.autoAdvance = true
+        waitForIdle()
+        assertTrue(asked.isEmpty())
+        assertEquals(listOf(true, false), opens.toList())
+    }
+
     @Test
     fun aConnectedTvPlaysWithoutTheList() = runComposeUiTest {
         tv.start()
@@ -554,22 +698,44 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         assertEquals(listOf("paused", "asked", "closed"), seen.toList())
     }
 
+    @Test
+    fun aSecondCastDoesNotPauseThePlayer() = test {
+        val isPrepared = CompletableDeferred<Unit>()
+        val asked = CompletableDeferred<Unit>()
+        val first = scope.async {
+            desktop.takeOver("living-room", pause = {}, close = {}) {
+                asked.complete(Unit)
+                isPrepared.await()
+                throw IOException("Gone")
+            }
+        }
+        asked.await()
+        // The user has started the player again meanwhile
+        var pauses = 0
+        assertFalse(desktop.takeOver("living-room", pause = { pauses++ }, close = {}) { stream })
+        assertEquals(0, pauses)
+        isPrepared.complete(Unit)
+        assertFalse(first.await())
+    }
+
     private val tabs = TabsController(
         homeNav = TabNavigation3Actions(Screen.RecentScreen),
         keys = TabKeys(listOf(CoreTabKeyProvider)),
         prefs = TabPrefsSnapshot(clickOpensNewTab = false),
     )
     private val home = tabs.windows.single().tabs.single()
+    private var releases = 0
     private val screen = VideoScreen("https://hoshi.example/1.m3u8", "Episode 1", false, "")
 
     @Test
     fun theOnlyPageOfATabClosesTheTab() {
         val tab = tabs.open(screen, TabOpenMode.Foreground, home.id)
-        tabs.closePlayer(tab, screen)
+        tabs.closePlayer(tab, screen) { releases++ }
         assertEquals(listOf(home), tabs.windows.single().tabs.toList())
         // And again, when it is gone
-        tabs.closePlayer(tab, screen)
+        tabs.closePlayer(tab, screen) { releases++ }
         assertEquals(Screen.RecentScreen, home.current)
+        assertEquals(0, releases)
     }
 
     @Test
@@ -577,14 +743,32 @@ internal class TvPickerTest : TvLinkPlayerHarness() {
         val tab = tabs.open(Screen.HistoryScreen, TabOpenMode.Foreground, home.id)
         val state = tabs.windows.single().tabs.single { it.id == tab }
         state.nav.navigate(screen)
-        tabs.closePlayer(tab, screen)
+        tabs.closePlayer(tab, screen) { releases++ }
         assertEquals(Screen.HistoryScreen, state.current)
         assertEquals(2, tabs.windows.single().tabs.size)
         // The user went on while the TV opened the episode
         state.nav.navigate(screen)
         state.nav.navigate(Screen.FavoriteScreen)
-        tabs.closePlayer(tab, screen)
+        tabs.closePlayer(tab, screen) { releases++ }
         assertEquals(Screen.FavoriteScreen, state.current)
+        assertEquals(0, releases)
+    }
+
+    /** Its ViewModels are only cleared once it is shown again. */
+    @Test
+    fun aTabThatIsNotShownReleasesItsPlayerAtOnce() {
+        val tab = tabs.open(Screen.HistoryScreen, TabOpenMode.Foreground, home.id)
+        val state = tabs.windows.single().tabs.single { it.id == tab }
+        state.nav.navigate(screen)
+        tabs.activate(home.id)
+        tabs.closePlayer(tab, screen) { releases++ }
+        assertEquals(Screen.HistoryScreen, state.current)
+        assertEquals(1, releases)
+        // Nothing of it is closed if the user went on
+        state.nav.navigate(screen)
+        state.nav.navigate(Screen.FavoriteScreen)
+        tabs.closePlayer(tab, screen) { releases++ }
+        assertEquals(1, releases)
     }
 
     // endregion

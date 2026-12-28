@@ -1195,4 +1195,89 @@ class TvLinkTest {
     }
 
     // endregion
+
+    // region A TV that forgot this device
+
+    @Test
+    fun aTvThatForgotThisComputerCanBeLinkedAgain() = test {
+        val tv = TestTv().start()
+        val old = tv.linked.copy(secret = "an-old-secret")
+        tvs.add(old)
+        finder.tvs.value = listOf(tv.open)
+        tv.refusal = LinkRefusal.NotPaired
+        link.setForeground(true)
+        until<LinkStatus.Refused>()
+        // For a phone, which can't compare numbers, it stays where it was
+        assertEquals(listOf(old), link.openTvs.first { it.isNotEmpty() })
+
+        val looking = link.newTvs.launchIn(scope)
+        assertEquals(listOf(tv.open), link.newTvs.first { it.isNotEmpty() })
+        link.openTvs.first { it.isEmpty() }
+        assertEquals(listOf(old), link.knownTvs.first { it.isNotEmpty() })
+        // Anybody can refuse
+        assertEquals(listOf(old), tvs.tvs.first())
+
+        tv.refusal = null
+        val new = link.match(tv.open) { true }.getOrThrow()
+        assertTrue(new.secret != old.secret)
+        until<LinkStatus.Connected>()
+        assertEquals(listOf(new), tvs.tvs.first())
+        link.newTvs.first { it.isEmpty() }
+        link.openTvs.first { it.isNotEmpty() }
+        looking.cancel()
+    }
+
+    @Test
+    fun aTvThatKnowsThisComputerAfterAllIsNotNew() = test {
+        val tv = TestTv().start()
+        val other = TestTv("new", "New").start()
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open, other.open)
+        val looking = link.newTvs.launchIn(scope)
+        tv.refusal = LinkRefusal.NotPaired
+        link.setForeground(true)
+        link.newTvs.first { it.size == 2 }
+        // It is remembered between two runs
+        link.setForeground(false)
+        looking.cancel()
+        until<LinkStatus.Off>()
+        assertEquals(listOf(tv.open, other.open), link.newTvs.first { it.isNotEmpty() })
+        tv.refusal = null
+        link.setForeground(true)
+        until<LinkStatus.Connected>()
+        assertEquals(listOf(other.open), link.newTvs.first { it.isNotEmpty() })
+    }
+
+    @Test
+    fun aTvThatRefusesForAnotherReasonIsNotNew() = test {
+        val tv = TestTv().start()
+        val other = TestTv("new", "New").start()
+        tvs.add(tv.linked)
+        finder.tvs.value = listOf(tv.open, other.open)
+        tv.refusal = LinkRefusal.Busy
+        link.setForeground(true)
+        until<LinkStatus.Refused>()
+        assertEquals(listOf(other.open), link.newTvs.first { it.isNotEmpty() })
+    }
+
+    // endregion
+
+    @Test
+    fun linkedTvsThatCanNotBeReadAreReadAgain() = test {
+        var isBroken = true
+        val link = TvLink(
+            LinkedTvs({ if (isBroken) throw IOException("No key") else store }), finder, scope, { "Pixel 9" }, localAddress = { it },
+        )
+        val tv = TestTv().start()
+        finder.tvs.value = listOf(tv.open)
+        assertFalse(link.isUnreadable.value)
+        link.setForeground(true)
+        link.isUnreadable.first { it }
+        val looking = link.newTvs.launchIn(scope)
+        isBroken = false
+        link.readAgain()
+        assertEquals(listOf(tv.open), link.newTvs.first { it.isNotEmpty() })
+        assertFalse(link.isUnreadable.value)
+        looking.cancel()
+    }
 }

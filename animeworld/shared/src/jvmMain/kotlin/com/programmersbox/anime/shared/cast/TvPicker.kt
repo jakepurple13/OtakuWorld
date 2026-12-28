@@ -28,9 +28,10 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -53,6 +54,7 @@ import com.programmersbox.anime.shared.link.LinkedTv
 import com.programmersbox.anime.shared.link.OpenTv
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 
@@ -65,28 +67,33 @@ private val COMPARE_TIME = 1.seconds
 private val DOUBLE_CLICK = 500.milliseconds
 
 /**
- * The panel that lists the open TVs, and links a new one by its number. It searches the network for as long as it is there, and
- * going away hangs up.
+ * The panel that lists the open TVs, and links a new one by its number. It searches the network for as long as it [isOpen], and
+ * closing hangs up.
  *
  * @param onPick with a linked TV that was clicked, or with one that was just linked
  * @param onDismiss the user has cancelled
+ * @param isOpen false while it fades out: it still shows what it did, but does nothing anymore. It can't be opened again
  */
 @Composable
-fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit) {
-    val linkedTvs by tv.link.openTvs.collectAsState()
+fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit, isOpen: Boolean = true) {
+    LaunchedEffect(Unit) { tv.link.readAgain() }
+    val linkedTvs by tv.link.openTvs.collectWhile(isOpen, tv.link.openTvs.value)
     // Until the link has noticed it, a TV that was just linked is in both
-    val newTvs = tv.link.newTvs.collectAsState().value.filter { new -> linkedTvs.none { it.deviceId == new.deviceId } }
-    val hasNetwork = tv.addresses.collectAsState(null).value?.isNotEmpty()
-    var isLate by remember(hasNetwork == false) { mutableStateOf(false) }
-    LaunchedEffect(hasNetwork == false) {
+    val newTvs = tv.link.newTvs.collectWhile(isOpen, tv.link.newTvs.value).value
+        .filter { new -> linkedTvs.none { it.deviceId == new.deviceId } }
+    val isUnreadable by tv.link.isUnreadable.collectWhile(isOpen, tv.link.isUnreadable.value)
+    val hasNetwork = tv.addresses.collectWhile(isOpen, null).value?.isNotEmpty()
+    val isSearching = hasNetwork != false && linkedTvs.isEmpty() && newTvs.isEmpty()
+    var isLate by remember(isSearching) { mutableStateOf(false) }
+    LaunchedEffect(isSearching) {
         delay(SEARCH_TIME)
         isLate = true
     }
 
     var linking by remember { mutableStateOf<Linking?>(null) }
     val currentOnPick by rememberUpdatedState(onPick)
-    LaunchedEffect(linking) {
-        val current = linking ?: return@LaunchedEffect
+    LaunchedEffect(linking, isOpen) {
+        val current = linking?.takeIf { isOpen } ?: return@LaunchedEffect
         tv.match(current.tv, current::compare).fold(
             onSuccess = { currentOnPick(it) },
             onFailure = { current.step = LinkStep.Failed(it.message.orEmpty()) },
@@ -125,6 +132,7 @@ fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit) {
                 )
 
                 hasNetwork == false -> Heading("No local network", "Connect this computer to the same network as your TV.")
+                isUnreadable -> Heading("Play on", "The linked TVs on this computer can't be read.")
                 linkedTvs.isNotEmpty() || newTvs.isNotEmpty() -> {
                     Heading("Play on", "TVs with AnimeWorld open")
                     TvList(linkedTvs, newTvs, onPick, onLink = { linking = Linking(it) })
@@ -145,6 +153,12 @@ fun TvPicker(tv: DesktopTv, onPick: (LinkedTv) -> Unit, onDismiss: () -> Unit) {
             }
         }
     }
+}
+
+/** Keeps the last value once the panel closes. */
+@Composable
+private fun <T> Flow<T>.collectWhile(isOpen: Boolean, initial: T): State<T> = produceState(initial, this, isOpen) {
+    if (isOpen) collect { value = it }
 }
 
 /** One try to link [tv]. */
