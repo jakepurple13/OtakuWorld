@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OtakuWorld on Android XR</title>
+<meta name="claude:search" content="Interactive mockup of the MangaWorld, AnimeWorld and NovelWorld apps on an Android XR headset. Drag to look around a 3D room, switch app, screen, Home Space or Full Space, and surroundings. Below it is a work estimate per app, a build order and the open questions.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17110f);--ink:light-dark(#1d1411,#f6ebe6);--soft:light-dark(#66544d,#c2aea6);--line:light-dark(#e6dad5,#3b2d28);--hot:light-dark(#c8401f,#ff9273);--tint:light-dark(#ffe9e1,#33201a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,42px)}h2{font-size:clamp(24px,3vw,34px);margin-bottom:14px}h3{margin:0 0 4px;font-size:18px}
+p{margin:0 0 12px;max-width:68ch}code{font-size:.9em;overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1240px;margin:auto}
+header.band{padding-block:22px 16px}header p{margin:8px 0 0;color:var(--soft)}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+/* stage */
+#stage{position:relative;overflow:hidden;background:#3a2620;perspective:1100px;touch-action:pan-y;cursor:grab;user-select:none;-webkit-user-select:none;color:#f5ece8}
+#stage.drag{cursor:grabbing}
+.sky{position:absolute;left:50%;top:50%;width:3400px;height:1300px;margin:-650px 0 0 -1700px;transition:opacity .7s}
+.sky svg{width:100%;height:100%;display:block}
+#world{position:absolute;left:50%;top:50%;width:0;height:0;transform-style:preserve-3d}
+.slot{position:absolute;transform-style:preserve-3d;transition:transform .75s cubic-bezier(.2,.9,.25,1.04),opacity .45s,width .6s,height .6s}
+.face{position:absolute;inset:0;border-radius:30px;background:var(--panel);overflow:hidden;box-shadow:0 30px 60px #0006;font-size:18px;line-height:1.45;transition:background .5s}
+.orb .face{border-radius:44px;background:var(--orb);box-shadow:0 14px 30px #0007}
+.face>div{position:absolute;inset:0;animation:in .45s both}
+@keyframes in{from{opacity:0}to{opacity:1}}
+.off{pointer-events:none}
+#stage button{border:0;background:none;padding:0;text-align:left}
+#stage :focus-visible{outline-color:#fff}
+.pad{padding:26px 30px;height:100%;display:flex;flex-direction:column;gap:16px}
+.row{display:flex;align-items:center;gap:14px}.grow{flex:1}
+.t{font-size:28px;font-weight:700;line-height:1.15}.s{opacity:.72;font-size:16px}
+.grid{display:grid;grid-template-columns:repeat(6,1fr);gap:18px}
+.grid button{display:block}.cv{border-radius:16px;overflow:hidden;aspect-ratio:12/17;display:block;transition:transform .25s}
+.cv svg,.fill svg{width:100%;height:100%;display:block}
+.grid button:hover .cv{transform:scale(1.05)}.grid b{display:block;font-size:16px;margin-top:8px;font-weight:500;line-height:1.25}
+#stage .pill{display:inline-flex;align-items:center;justify-content:center;min-height:52px;padding:0 24px;border-radius:26px;background:var(--acc);color:#201512;font-weight:700}
+#stage .ghost{background:#ffffff1c;color:inherit}
+#stage .ic{width:56px;height:56px;border-radius:28px;display:grid;place-items:center;flex:none}
+#stage .ic:hover,#stage .li:hover{background:#ffffff1f}#stage .ic.on{background:var(--acc);color:#201512}
+.ic svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.v{flex-direction:column;justify-content:center;height:100%;gap:8px}.h{height:100%;padding:0 16px;justify-content:center}
+#stage .li{display:flex;gap:14px;align-items:center;width:100%;min-height:60px;padding:8px 14px;border-radius:18px}
+#stage .li.on{background:var(--acc);color:#201512}
+.list{display:flex;flex-direction:column;gap:4px;overflow:hidden}
+.th{width:104px;height:58px;border-radius:10px;overflow:hidden;flex:none}
+.bar{height:6px;border-radius:3px;background:#ffffff35;position:relative;flex:1}.bar i{position:absolute;inset:0 auto 0 0;border-radius:3px;background:var(--acc);transition:width .4s}
+.fill{position:absolute;inset:0}.white{background:#f8f6f2}
+.turn{animation:turn .55s both}@keyframes turn{from{transform:perspective(1200px) rotateY(var(--d));opacity:.2}to{transform:none;opacity:1}}
+.cloud{animation:cl 26s linear infinite alternate}@keyframes cl{to{transform:translateX(240px)}}
+.paused .cloud{animation-play-state:paused}
+/* controls */
+#ctl{background:var(--tint);padding:14px max(5vw,16px)}
+#ctl .in{display:flex;flex-wrap:wrap;gap:12px 26px}
+fieldset{border:0;margin:0;padding:0}legend{font-size:14px;color:var(--soft);padding:0 0 4px}
+.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button{min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:22px;background:var(--bg);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#cap{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:12px 40px}
+#cap p{margin:0}
+.big{font-size:clamp(20px,2.4vw,26px);font-weight:500;line-height:1.4;max-width:40ch}
+.job{display:grid;grid-template-columns:minmax(0,210px) minmax(0,1fr);gap:6px 28px;padding:18px 0;border-top:1px solid var(--line)}
+.job>div:last-child p{margin:8px 0 0}
+.meter{height:30px;display:flex}.meter i{background:var(--hot)}.meter u{background:repeating-linear-gradient(115deg,var(--hot) 0 4px,transparent 4px 9px)}
+.job strong{display:block;font-size:24px;line-height:1.2}.job span{color:var(--soft);font-size:15px}
+.tintb{background:var(--tint)}
+ol,ul{margin:0;padding-left:22px;max-width:74ch}li{margin-bottom:10px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:32px 56px}
+@media(max-width:600px){.job{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style></head><body>
+<header class="band"><div class="in"><h1>OtakuWorld on Android XR</h1>
+<p>Drag the room, or use the arrow keys, to look around. Open a title, then switch between Home Space and Full Space to see the panels come apart. Titles and art are samples.</p></div></header>
+<div id="stage" tabindex="0" role="group" aria-label="Headset view. Arrow keys look around.">
+<div class="sky" id="room"></div><div class="sky" id="virt"></div><div id="world"></div></div>
+<div id="ctl"><div class="in" id="segs"></div></div>
+<section class="band"><div class="in" id="cap" aria-live="polite"></div></section>
+
+<section class="band tintb"><div class="in"><h2>All three apps: about 9 to 13 hours of Claude's working time</h2>
+<p class="big">Around 5,400 new lines of app code, plus tests. AnimeWorld TV is about 33,000 by comparison, because it needed its own screens. XR mostly rearranges screens you already have.</p>
+<p>The time is mostly Gradle builds, tests and emulator checks. Your reviews and any headset checks come on top. Solid is the low end, striped is the high end.</p>
+<div id="jobs"></div></div></section>
+
+<section class="band"><div class="in two"><div><h2>Why it is this small</h2><ul>
+<li><b>One APK per app.</b> The XR libraries need Android 7 (API 24). Your apps need API 28, so phones can carry the code unused.</li>
+<li><b>The build is ready.</b> The version catalog already lists XR Compose <code>1.0.0-rc02</code> and SceneCore <code>1.0.1</code>, and compileSdk is 37.2.</li>
+<li><b>The tablet layout carries over.</b> A headset opens apps at 1024 × 720 dp. That is wide enough for your side rail and two-pane Details.</li>
+<li><b>Sources, downloads, sync and settings stay as they are.</b> Only the arrangement on screen changes.</li></ul></div>
+<div><h2>What could make it bigger</h2><ul>
+<li><b>The anime player.</b> Video in space uses a different surface from today's <code>PlayerView</code>. Subtitles, pinch zoom and the upscaling wipe are attached to that view and need new homes.</li>
+<li><b>Two-page manga.</b> The reader has no two-page mode today. Wide pages, right-to-left order and chapter ends all need rules. Tablets and desktop could use it too.</li>
+<li><b>Dialogs and sheets.</b> There are about 140 call sites. They should work inside a panel, but each kind needs a look.</li>
+<li><b>XR Compose is a release candidate.</b> It isn't stable yet, so small API changes are possible.</li></ul></div></div></section>
+
+<section class="band tintb"><div class="in two"><div><h2>Build order</h2><ol>
+<li><b>Home Space check.</b> Run all three apps on the XR emulator and fix what breaks. This alone makes them usable on a headset.</li>
+<li><b>Shared Full Space.</b> Floating rail, separate list and detail panels, the space switch and surroundings, for all three apps at once.</li>
+<li><b>AnimeWorld player.</b> The biggest gain from a headset, and the riskiest part.</li>
+<li><b>MangaWorld spread.</b></li><li><b>NovelWorld reader.</b></li></ol><p>You can stop after any step and still ship.</p></div>
+<div><h2>Not checked yet</h2><ul>
+<li>Nothing has run on a headset or the XR emulator. The estimate comes from reading your code and Google's docs.</li>
+<li>Whether the XR emulator runs well on your Mac. No XR system image is installed.</li>
+<li>Whether FSR and Anime4K upscaling hold 72 to 90 frames a second on a headset.</li>
+<li>Whether extension APKs install on a headset the way they do on a phone.</li>
+<li>AI glasses with small displays are a separate kind of app and are not included.</li></ul></div></div></section>
+<script>{
+const $=q=>document.querySelector(q),still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+const A={
+manga:{n:'MangaWorld',acc:'#ff9a80',panel:'#231815',orb:'#38251f',verb:'Read',unit:'Chapter',third:'Reader',
+ t:['Paper Lantern Row','Tidebreaker','Ninth Peak','Alley Cat Ronin','Moon Courier','Blade of Reeds','Night Tram 6','Salt & Thunder','Hill of Bells','Copper Skyline','Quiet Harbor','Ink Season']},
+anime:{n:'AnimeWorld',acc:'#8fd0f5',panel:'#13202a',orb:'#1f3441',verb:'Play',unit:'Episode',third:'Player',
+ t:['Last Train to Summer','Ninth Peak','Harbor Lights','Moon Courier','Tidebreaker','City of Kites','Alley Cat Ronin','Lantern Year','Reed Song','Copper Skyline','Sky Rail','Bell Hill']},
+novel:{n:'NovelWorld',acc:'#e9d07a',panel:'#211f16',orb:'#363223',verb:'Read',unit:'Chapter',third:'Reader',
+ t:['The Lamplighter’s Debt','A Map of Tides','Ninth Peak','The Cat Who Kept Time','Moon Courier','Reeds in Winter','The Night Tram','Salt and Thunder','Bell Hill','Copper Skyline','The Quiet Harbor','Season of Ink']}};
+const S={app:'anime',scr:2,sp:'full',env:'virt',pick:0,page:1,play:true,fs:22};
+const M=['lantern','wave','peak','cat','moon','reed','train','wave','peak','city','moon','reed'],P=[['#e8643c','#ffd9a0','#5a1f1a'],['#2e7f95','#d9f0e6','#123c4a'],['#e9b44c','#fff1cf','#7a3b2a'],['#c9483f','#f6cdb0','#2b1a22'],['#33507d','#f7e3a6','#16233d'],['#7f9a4d','#f0edc6','#2f4224'],['#d9785a','#ffe2b8','#3d2636'],['#4b6a8c','#e6eef0','#1d2d3f']];
+const shape={
+lantern:(a,b,c)=>`<path d="M60 0v44" stroke="${c}" stroke-width="3"/><ellipse cx="60" cy="82" rx="34" ry="40" fill="${b}"/><path d="M60 42c16 8 24 22 24 40s-8 32-24 40c34 0 34-80 0-80z" fill="${c}" opacity=".18"/><path d="M44 42h32v8H44zM44 114h32v8H44z" fill="${c}"/><path d="M0 150l30-16 30 12 30-14 30 12v26H0z" fill="${c}"/>`,
+wave:(a,b,c)=>`<circle cx="86" cy="38" r="16" fill="${b}"/><path d="M0 100c30-50 70-40 78-8 4 18-14 24-20 12 10 2 12-10 2-12-20-4-24 30 10 34 20 2 36-8 50-18v62H0z" fill="${b}"/><path d="M0 134c30-18 46 12 70 6s34-10 50-4v34H0z" fill="${c}"/>`,
+peak:(a,b,c)=>`<circle cx="34" cy="40" r="17" fill="${b}"/><path d="M10 170L66 50l54 120z" fill="${c}"/><path d="M66 50l-20 43 12-6 8 10 10-10 9 6z" fill="${b}"/><path d="M0 170v-22l40-16 80 26v12z" fill="${c}" opacity=".6"/>`,
+cat:(a,b,c)=>`<circle cx="60" cy="66" r="46" fill="${b}"/><path d="M34 170c-6-46 4-62 12-70l-4-34 16 12h10l14-12-2 34c16 14 18 40 14 70z" fill="${c}"/><circle cx="54" cy="90" r="3" fill="${b}"/><circle cx="70" cy="90" r="3" fill="${b}"/><path d="M84 150c22 0 22-34 12-44" fill="none" stroke="${c}" stroke-width="8" stroke-linecap="round"/>`,
+moon:(a,b,c)=>`<circle cx="64" cy="62" r="38" fill="${b}"/><circle cx="50" cy="54" r="34" fill="${a}"/><path d="M0 128c30-20 90-20 120 0v42H0z" fill="${c}"/><path d="M58 122l8-20 8 20z" fill="${b}"/><circle cx="66" cy="98" r="6" fill="${b}"/>`,
+reed:(a,b,c)=>`<circle cx="60" cy="58" r="28" fill="${b}"/><path d="M20 170C24 120 20 80 34 40M44 170c0-50 6-70 2-104M78 170c2-60 14-80 12-120M100 170c0-40-8-60-4-84" stroke="${c}" stroke-width="5" fill="none"/><path d="M0 150h120v20H0z" fill="${c}"/>`,
+train:(a,b,c)=>`<circle cx="90" cy="36" r="14" fill="${b}"/><rect x="26" y="60" width="68" height="84" rx="14" fill="${c}"/><rect x="34" y="72" width="52" height="30" rx="5" fill="${b}"/><circle cx="42" cy="124" r="6" fill="${b}"/><circle cx="78" cy="124" r="6" fill="${b}"/><path d="M36 144L12 170M84 144l24 26" stroke="${c}" stroke-width="5"/>`,
+city:(a,b,c)=>`<circle cx="60" cy="60" r="32" fill="${b}"/><path d="M0 170V96h22V74h20v38h16V60h22v44h16V84h24v86z" fill="${c}"/><path d="M8 108h6M30 86h6M66 74h6M66 90h6M102 98h8" stroke="${b}" stroke-width="5"/>`};
+const cover=i=>{const p=P[(i*3+i%2)%8];return `<svg viewBox="0 0 120 170" preserveAspectRatio="xMidYMid slice"><rect width="120" height="170" fill="${p[0]}"/>${shape[M[i]](...p)}</svg>`};
+const scene=`<svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice"><defs><linearGradient id="g1" x2="0" y2="1"><stop stop-color="#4a6fa5"/><stop offset=".55" stop-color="#f4a77c"/><stop offset="1" stop-color="#ffe0a3"/></linearGradient></defs><rect width="1600" height="900" fill="url(#g1)"/><circle cx="1080" cy="470" r="120" fill="#fff3cf"/><g class="cloud" fill="#ffd6bd"><path d="M120 250q60-80 150-40 70-70 160 0 90-10 100 60H80q0-20 40-20zM900 170q40-50 110-30 60-50 120 10 70 0 70 40H870q0-20 30-20z"/></g><path d="M0 620q240-120 520-40t560-20 520 0v340H0z" fill="#7d6a8e"/><path d="M0 720q400-140 800-40t800-40v260H0z" fill="#3c3d5c"/><path d="M0 800q500-120 1600-20v120H0z" fill="#232540"/><path d="M240 380v440M200 420h80M210 455h60M1330 340v480M1285 385h90M1295 425h70" stroke="#232540" stroke-width="10"/><path d="M200 420Q800 560 1285 385M280 455Q820 600 1295 425" stroke="#232540" stroke-width="3" fill="none"/><g fill="#1a1b30"><circle cx="720" cy="664" r="26"/><path d="M692 780l8-76q20-22 42 0l10 76zM694 660q2-34 30-32 30 2 24 40l8 30-20-20z"/><circle cx="812" cy="654" r="27"/><path d="M782 784l8-82q22-24 46 0l8 82z"/></g></svg>`;
+const mpage=k=>{const face=(x,y,r)=>`<path d="M${x-r*1.3} ${y+r*.2}l${r*.2}-${r}l${r*.4} ${r*.3}l${r*.5}-${r*.8}l${r*.4} ${r*.6}l${r*.6}-${r*.3}l${r*.3} ${r*1.3}z" fill="#1b1b1b"/><ellipse cx="${x}" cy="${y+r*.35}" rx="${r}" ry="${r*1.05}" fill="#fff" stroke="#1b1b1b" stroke-width="2.5"/><path d="M${x-r} ${y}l${r*.5} ${r*.35}l${r*.4}-${r*.5}l${r*.5} ${r*.5}l${r*.6}-${r*.4}l-${r*.5}-${r*.8}h-${r}z" fill="#1b1b1b"/><circle cx="${x-r*.38}" cy="${y+r*.55}" r="${r*.13}"/><circle cx="${x+r*.38}" cy="${y+r*.55}" r="${r*.13}"/><path d="M${x-r*.2} ${y+r}h${r*.4}" stroke="#1b1b1b" stroke-width="2.5"/>`,
+bub=(x,y,w,s)=>`<ellipse cx="${x}" cy="${y}" rx="${w}" ry="24" fill="#fff" stroke="#1b1b1b" stroke-width="2.5"/><text x="${x}" y="${y+5}" text-anchor="middle" font-size="13" font-weight="700" font-family="Zen Kaku Gothic New,sans-serif">${s}</text>`,
+rays=(x,y)=>Array.from({length:28},(_,i)=>{const a=i*.2244;return `<path d="M${x+Math.cos(a)*50} ${y+Math.sin(a)*42}L${x+Math.cos(a)*420} ${y+Math.sin(a)*420}" stroke="#1b1b1b" stroke-width="${i%3+1}"/>`}).join(''),
+bx=(i,x,y,w,h,c)=>`<svg x="${x}" y="${y}" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="#fff"/>${c}<rect x="1.5" y="1.5" width="${w-3}" height="${h-3}" fill="none" stroke="#1b1b1b" stroke-width="3"/></svg>`;
+const sky='<path d="M0 170V90h30V60h34v50h26V40h40v70h30V70h44v60h36V50h30v120z" fill="#8a8a8a"/><circle cx="220" cy="36" r="22" fill="#d6d6d6"/>';
+const L=[[bx(0,16,16,368,170,sky+bub(300,120,58,'It’s quiet…')),bx(1,16,198,178,190,face(90,84,42)+bub(100,34,64,'Too quiet.')),bx(2,206,198,178,190,rays(90,95)+face(90,80,34)),bx(3,16,400,368,154,face(90,60,38)+bub(262,60,82,'Someone lit the row.'))],
+[bx(0,16,16,368,250,rays(184,120)+face(184,96,58)+bub(76,46,52,'Run!')),bx(1,16,278,240,276,sky+face(120,180,40)+bub(150,40,76,'Don’t look back.')),bx(2,268,278,116,130,rays(58,65)),bx(3,268,420,116,134,face(58,56,32))],
+[bx(0,16,16,178,260,face(88,130,44)+bub(92,42,70,'You came.')),bx(1,206,16,178,260,face(90,126,44)+bub(88,226,70,'You called.')),bx(2,16,288,368,266,sky+'<path d="M0 266v-70h368v70z" fill="#2a2a2a"/><circle cx="184" cy="130" r="34" fill="#fff" stroke="#1b1b1b" stroke-width="4"/>'+bub(90,40,62,'Then we go.'))]];
+return `<svg viewBox="0 0 400 570" preserveAspectRatio="xMidYMid meet" style="background:#f8f6f2">${L[k%3].join('')}</svg>`};
+const I={home:'<path d="M12 3l9 8v10H3V11z"/>',bell:'<path d="M6 17V11a6 6 0 0 1 12 0v6l2 2H4zM10 22h4"/>',list:'<path d="M4 6h16M4 12h16M4 18h10"/>',find:'<circle cx="11" cy="11" r="7"/><path d="M16 16l5 5"/>',star:'<path d="M12 3l3 6 6 1-4.500 4.500 1 6.500-5.500-3-5.500 3 1-6.500L3 10l6-1z"/>',ext:'<path d="M4 8h5a2.500 2.500 0 1 1 5 0h5v5a2.500 2.500 0 1 0 0 5v3H4z"/>',set:'<circle cx="12" cy="12" r="3.500"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4M5 5l3 3M16 16l3 3M19 5l-3 3M8 16l-3 3"/>',back:'<path d="M15 5l-7 7 7 7"/>',next:'<path d="M9 5l7 7-7 7"/>',play:'<path d="M7 4l13 8-13 8z"/>',pause:'<path d="M8 5v14M16 5v14"/>',cc:'<rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 14h4M13 14h4"/>',vol:'<path d="M4 9v6h4l5 4V5L8 9zM17 9a4 4 0 0 1 0 6"/>',up:'<path d="M12 20V6M5 12l7-7 7 7"/>',tr:'<path d="M3 6h10M8 3v3M5 14c4-2 6-5 6-8M6 9c1 2 3 4 5 5M13 21l4-10 4 10M14.500 18h5"/>'};
+const ic=(k,l,x='')=>`<button class="ic ${x.includes('on')?'on':''}" aria-label="${l}" ${x.replace('on','')}><svg viewBox="0 0 24 24">${I[k]}</svg></button>`;
+const nav=v=>`<div class="row ${v?'v':'h'}">${[['home','Browse'],['bell','Notifications'],['list','Lists'],['find','Search'],['star','Favorites'],['ext','Extensions'],['set','Settings']].map((n,i)=>ic(n[0],n[1],i?'':'on data-go="0"')).join('')}</div>`;
+const a=()=>A[S.app],ttl=()=>a().t[S.pick],num=i=>`${a().unit} ${24-i}`;
+const browse=(n=12)=>`<div class="pad"><div class="row"><span class="t grow">Browse</span><span class="s">Recent</span></div><div class="grid">${a().t.slice(0,n).map((t,i)=>`<button data-pick="${i}"><span class="cv">${cover(i)}</span><b>${t}</b></button>`).join('')}</div></div>`;
+const info=()=>`<div class="pad"><div class="row" style="align-items:flex-start;gap:24px"><span class="cv" style="width:200px;flex:none">${cover(S.pick)}</span><div><div class="t">${ttl()}</div><p class="s" style="margin:10px 0">Ongoing · 24 ${a().unit.toLowerCase()}s</p><button class="pill" data-go="2">${a().verb} ${num(3).toLowerCase()}</button></div></div><p style="margin:0">A courier takes one last job across the old harbor. The parcel hums, the map is wrong, and everyone on the route already knows her name.</p><div class="row" style="flex-wrap:wrap;gap:8px"><span class="pill ghost">Favorite</span><span class="pill ghost">Add to list</span><span class="pill ghost">Notes</span></div></div>`;
+const chaps=(n,on=3)=>`<div class="pad" style="gap:10px"><span class="t" style="font-size:22px">${a().unit}s</span><div class="list">${Array.from({length:n},(_,i)=>`<button class="li ${i==on?'on':''}" data-go="2">${S.app=='anime'?`<span class="th">${cover((i+S.pick)%12)}</span>`:''}<span class="grow">${num(i)}</span><span class="s">${i<on?'New':i==on?'Now':'Done'}</span></button>`).join('')}</div></div>`;
+const prose=()=>`<div style="padding:44px 64px;overflow:hidden;font-size:${S.fs}px;line-height:1.7"><p class="s" style="font-size:18px">Chapter 21</p><p>The lamps along the canal were lit by hand, and tonight the hand was hers. Mira climbed the ninth post with the pole across her back and counted the steps the way her father had, under her breath, so the river wouldn’t hear.</p><p>At the top she found the wick already burning.</p><p>It was a small flame, blue at the root, and it leaned toward her as if she had spoken. Below, the water had gone still. Nobody lit the ninth lamp. Nobody was meant to need it.</p><p>“You’re late,” said the dark on the far bank, quite kindly.</p></div>`;
+const recap=`<div class="pad"><span class="t" style="font-size:22px">Last time</span><p style="margin:0">Mira took over her father’s round and was told to skip the ninth lamp.</p><span class="t" style="font-size:22px">Notes</span><p style="margin:0" class="s">Who paid for the oil in chapter 12?</p></div>`;
+const other=`<div class="pad" style="opacity:.75"><span class="t" style="font-size:22px">Another app</span>${[90,70,84,60,76].map(w=>`<div style="height:18px;width:${w}%;border-radius:9px;background:#ffffff2a"></div>`).join('')}<p class="s">Other apps stay open beside yours in Home Space.</p></div>`;
+const spread=()=>`<div class="white"><div class="row turn" style="--d:${S.d||0}deg;gap:0;height:100%"><div style="flex:1;height:100%;border-right:2px solid #cfc8bd">${mpage(S.page*2)}</div><div style="flex:1;height:100%">${mpage(S.page*2+1)}</div></div></div>`;
+const pct=()=>S.app=='anime'?38:(S.page%8+1)*12;
+const ctrl=()=>S.app=='anime'?`<div class="row h" style="padding:0 26px">${ic(S.play?'pause':'play',S.play?'Pause':'Play','on data-act="play"')}<span>9:12</span><span class="bar"><i style="width:38%"></i></span><span>23:40</span>${ic('cc','Subtitles')}${ic('vol','Volume')}${ic('up','Upscaling')}</div>`
+:S.app=='manga'?`<div class="row h" style="padding:0 20px">${ic('next','Next pages','data-act="nextp" style="transform:scaleX(-1)"')}<span class="bar" style="transform:scaleX(-1)"><i style="width:${pct()}%"></i></span><span>Pages ${S.page*2+1}–${S.page*2+2}</span>${ic('next','Previous pages','data-act="prevp"')}${ic('tr','Translate')}</div>`
+:`<div class="row h" style="padding:0 20px">${ic('back','Previous chapter')}<button class="ic" data-act="less" aria-label="Smaller text">A−</button><span>${S.fs} sp</span><button class="ic" data-act="more" aria-label="Larger text">A+</button>${ic('next','Next chapter')}</div>`;
+const topb=()=>`<div class="row h" style="padding:0 14px">${ic('back','Back',`data-go="${Math.max(0,S.scr-1)}"`)}<b class="grow" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${S.scr?ttl():a().n}</b><button class="pill ghost" data-act="home" style="min-height:48px">Home Space</button></div>`;
+/* w,h,x,y,z,rotY,html */
+const lay=()=>{const an=S.app=='anime',H=S.sp=='home',main=[1024,720,0,0,0,0];
+if(H){const inner=S.scr==0?browse():S.scr==1?`<div class="row" style="height:100%;gap:0;align-items:stretch"><div style="flex:1.1">${info()}</div><div style="flex:1;background:#ffffff0a">${chaps(9)}</div></div>`:an?`<div class="fill">${scene}</div><div style="position:absolute;left:0;right:0;bottom:0;height:96px;background:#0009">${ctrl()}</div>`:S.app=='manga'?`<div class="white fill">${mpage(S.page*2)}</div><div style="position:absolute;left:180px;right:180px;bottom:20px;height:76px;border-radius:38px;background:var(--orb)">${ctrl()}</div>`:`${prose()}<div style="position:absolute;left:240px;right:240px;bottom:20px;height:76px;border-radius:38px;background:var(--orb)">${ctrl()}</div>`;
+return{main:[...main,S.scr==2?inner:`<div style="position:absolute;inset:0 auto 0 0;width:88px;background:#ffffff0a">${nav(1)}</div><div style="position:absolute;inset:0 0 0 88px">${inner}</div>`],right:[420,560,790,20,-60,-28,other]}}
+if(S.scr==0)return{main:[1080,700,0,20,0,0,browse()],nav:[84,480,-612,20,50,8,nav(1)],top:[560,76,0,-398,40,0,topb()]};
+if(S.scr==1)return{main:[620,620,-330,10,0,14,info()],right:[560,680,330,10,0,-14,chaps(9)],nav:[84,480,-740,10,60,24,nav(1)],top:[560,76,-330,-370,50,14,topb()]};
+if(an)return{main:[1500,844,0,-60,-260,0,`<div class="fill">${scene}</div>`],right:[340,560,850,30,60,-36,chaps(6)],bottom:[820,88,0,372,90,0,ctrl()],top:[480,76,-740,372,60,20,topb()],sub:[560,64,0,250,10,0,`<div class="row h" style="font-size:24px;font-weight:700">“We could just stay on until the sea.”</div>`]};
+if(S.app=='manga')return{main:[960,684,0,0,30,0,spread()],left:[300,560,-700,0,0,30,chaps(7)],right:[300,560,700,0,0,-30,`<div class="pad"><span class="t" style="font-size:22px">Translation</span><p style="margin:0">It’s quiet…</p><p style="margin:0">Too quiet.</p><p style="margin:0">Someone lit the row.</p><p class="s">Point at a bubble to highlight its line.</p></div>`],bottom:[680,84,0,408,80,0,ctrl()],top:[520,76,0,-400,50,0,topb()]};
+return{main:[800,700,0,0,20,0,prose()],left:[300,540,-610,0,0,26,chaps(7)],right:[320,440,620,0,0,-26,recap],bottom:[480,84,0,412,80,0,ctrl()],top:[520,76,0,-408,50,0,topb()]}};
+const slots={};for(const k of['main','left','right','nav','top','bottom','sub']){const e=document.createElement('div');e.className='slot'+(/main|left|right/.test(k)?'':' orb');e.innerHTML='<div class="face"></div>';$('#world').append(e);slots[k]=[e,e.firstChild,'']}
+const lamp='<path d="M2560 1000V560" stroke="#3a2620" stroke-width="14"/><path d="M2470 560l40-130h100l40 130z" fill="#ffd9a0"/>';
+$('#room').innerHTML=`<svg viewBox="0 0 3400 1300" preserveAspectRatio="none"><rect width="3400" height="1300" fill="#a9684c"/><path d="M0 0h3400v520L0 700z" fill="#b87658"/><rect y="960" width="3400" height="340" fill="#6b4030"/><path d="M0 960h3400v18H0z" fill="#8a533e"/><g><rect x="1250" y="180" width="900" height="560" fill="#5c3527"/><rect x="1280" y="210" width="840" height="500" fill="#e99a72"/><path d="M1280 560q200-120 420-30t420-60v240h-840z" fill="#8b5a6b"/><circle cx="1880" cy="400" r="60" fill="#ffe3b0"/><path d="M1700 210v500M1280 460h840" stroke="#5c3527" stroke-width="16"/></g><rect x="300" y="300" width="560" height="660" fill="#5c3527"/><g fill="#d98a5f"><path d="M330 340h40v170h-40zM380 360h30v150h-30zM470 340h50v170h-50zM330 560h30v170h-30zM420 580h46v150h-46zM620 560h36v170h-36z"/></g><g fill="#efc58f"><path d="M420 350h34v160h-34zM540 380h40v130h-40zM370 570h36v160h-36zM670 590h40v140h-40z"/></g><path d="M300 520h560v16H300zM300 740h560v16H300z" fill="#472719"/><path d="M1150 1000q0-90 90-90h940q90 0 90 90v150H1150z" fill="#4d6a63"/><path d="M1100 1010q60-40 110 20v150h-110zM2220 1030q50-60 110-20v170h-110z" fill="#3c544e"/>${lamp}</svg>`;
+const virt={
+anime:'<rect width="3400" height="1300" fill="#0d1318"/><path d="M0 0h3400L2500 240H900z" fill="#161f27"/><path d="M0 0l700 300v620L0 1200zM3400 0l-700 300v620l700 280z" fill="#1b2630"/><path d="M700 930h2000l700 370H0z" fill="#22303b"/><path d="M1000 930h1400l200 220H800z" fill="#3b4a55"/>'+[0,1,2].map(r=>Array.from({length:16},(_,i)=>`<path d="M${120+i*205-r*30} ${1300-0}v-${90-r*24}q0-30 30-30h${120}q30 0 30 30v${90-r*24}z" fill="${['#5c2f35','#4a262d','#3a1f26'][r]}"/>`).join('')).reverse().join(''),
+manga:'<rect width="3400" height="1300" fill="#e98a63"/><path d="M0 0h3400v420H0z" fill="#c9635a"/><circle cx="2150" cy="520" r="170" fill="#ffe0a8"/><path d="M0 760V560h180v-90h150v130h170V430h190v200h210V500h160v110h220V470h170v160h230V520h200v90h190V440h200v170h220V500h190v120h200V460h180v300z" fill="#9a4a55"/><path d="M0 900V700h260V600h220v150h300V660h260v110h360V640h240v130h330V670h280v110h350V620h260v140h540v140z" fill="#5f2f41"/><rect y="900" width="3400" height="400" fill="#3a2230"/><path d="M0 890h3400v24H0zM0 820h3400v12H0z" fill="#27151f"/>'+Array.from({length:34},(_,i)=>`<path d="M${i*100+20} 820v80" stroke="#27151f" stroke-width="8"/>`).join(''),
+novel:'<rect width="3400" height="1300" fill="#2e4a52"/><path d="M0 0h3400v380H0z" fill="#243b46"/><circle cx="1250" cy="300" r="80" fill="#f6ecc4"/><path d="M0 720l420-300 380 220 460-340 520 360 440-280 480 260 700-330v410z" fill="#3f646a"/><path d="M0 740h3400v560H0z" fill="#345860"/><path d="M1170 760h160l-20 30h90l-60 40h60l-90 60h-90l40-50h-80l50-40h-70z" fill="#d9d5a9" opacity=".6"/><path d="M0 1300V900q500-60 900 60t1500 0 1000-40v380z" fill="#1c3036"/>'+Array.from({length:22},(_,i)=>{const x=i<11?i*95:2350+(i-11)*98,h=260+i*83%180;return `<path d="M${x} 960l70-${h} 70 ${h}z" fill="${i%2?'#182a2f':'#213940'}"/>`}).join('')};
+const cap={home:['Home Space: the tablet app on one floating panel. This is where the apps already are, or very close.','Your existing wide layout. The player still asks for landscape and changes screen brightness, so both are skipped here.','Panel grows and shrinks with the system’s own resize handle.'],
+s0:['Browse: the rail and title bar float off the edges, leaving the whole panel for covers.','<code>Subspace</code> with a <code>SpatialPanel</code>, and an <code>Orbiter</code> on the start and top edges.','Rail lifts off the panel as it enters Full Space. Covers grow when you point at them.'],
+s1:['Details: the two panes you have on a tablet become two panels turned toward you.','Same Details content in two <code>SpatialPanel</code>s inside a <code>SpatialRow</code>.','The panes slide apart and turn in, driven by one <code>animateFloatAsState</code>.'],
+manga2:['Reader: two pages at once, read right to left. Chapters sit on one side, translations on the other.','New two-page mode in the shared reader, then side panels. The page bar is your reader bar in an <code>Orbiter</code>.','Pages turn from the spine. Flip and Curl stay as options.'],
+anime2:['Player: a big screen across the room. Controls and episodes sit off the picture. Subtitles float just in front of it.','<code>SpatialExternalSurface</code> fed by the same ExoPlayer, with a panel each for controls and subtitles.','Screen glides back and grows from the Details panel while the room dims.'],
+novel2:['Reader: one tall page at a comfortable size, with chapters on the left and recap and notes on the right.','Same text column in a <code>SpatialPanel</code>. Text size sits within reach under the page.','Chapter changes keep the slide and fade you already have.']};
+const segs=[['app','App',[['manga','MangaWorld'],['anime','AnimeWorld'],['novel','NovelWorld']]],['scr','Screen',[[0,'Browse'],[1,'Details'],[2,'']]],['sp','Space',[['home','Home Space'],['full','Full Space']]],['env','Surroundings',[['room','My room'],['virt','Virtual']]]];
+$('#segs').innerHTML=segs.map(([k,l,o])=>`<fieldset><legend>${l}</legend><div class="seg">${o.map(([v,t])=>`<button id="b-${k}-${v}" data-k="${k}" data-v="${v}">${t}</button>`).join('')}</div></fieldset>`).join('')+'<fieldset><legend>View</legend><div class="seg"><button id="b-center">Recenter</button></div></fieldset>';
+let sc=.7,yaw=0,pit=0,lastV='';
+const cam=()=>{$('#world').style.transform=`translateZ(1100px) rotateX(${pit}deg) rotateY(${yaw}deg) translateZ(-1100px) scale3d(${sc},${sc},${sc})`;const t=`translate(${Math.tan(yaw*Math.PI/180)*1100}px,${-Math.tan(pit*Math.PI/180)*1100}px)`;$('#room').style.transform=$('#virt').style.transform=t};
+function draw(){const L=lay(),A0=a(),st=$('#stage');st.style.setProperty('--acc',A0.acc);st.style.setProperty('--panel',A0.panel);st.style.setProperty('--orb',A0.orb);st.classList.toggle('paused',!S.play);
+for(const k in slots){const s=slots[k],e=s[0],l=L[k];if(!l){e.style.opacity=0;e.classList.add('off');e.inert=true;continue}
+const[w,h,x,y,z,r,html]=l;e.inert=false;e.classList.remove('off');Object.assign(e.style,{opacity:1,width:w+'px',height:h+'px',transform:`translate3d(${x-w/2}px,${y-h/2}px,${z}px) rotateY(${r}deg)`});
+if(s[2]!==html){s[1].innerHTML=`<div>${html}</div>`;s[2]=html}}
+const v=S.env=='virt'&&S.sp=='full';if(lastV!=S.app){$('#virt').innerHTML=`<svg viewBox="0 0 3400 1300" preserveAspectRatio="none">${virt[S.app]}</svg>`;lastV=S.app}
+$('#virt').style.opacity=v?1:0;$('#b-scr-2').textContent=A0.third;
+document.querySelectorAll('#segs [data-k]').forEach(b=>b.setAttribute('aria-pressed',String(S[b.dataset.k])==b.dataset.v));
+const c=cap[S.sp=='home'?'home':S.scr==2?S.app+'2':'s'+S.scr];$('#cap').innerHTML=`<p class="big">${c[0]}</p><p><b>How</b><br>${c[1]}</p><p><b>Motion</b><br>${c[2]}</p>`}
+function size(){const w=$('#stage').clientWidth;sc=w<520?.36:Math.min(.86,Math.max(.44,w/1720));$('#stage').style.height=Math.round(Math.max(360,sc*960))+'px';cam()}
+$('#segs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.id=='b-center'){yaw=pit=0;return cam()}const k=b.dataset.k;S[k]=k=='scr'?+b.dataset.v:b.dataset.v;if(k=='env'&&S.env=='virt')S.sp='full';if(k=='sp'&&S.sp=='home')S.env='room';draw()};
+let d=null,moved=false;const st=$('#stage'),cl=(v,m)=>Math.max(-m,Math.min(m,v));
+st.onpointerdown=e=>{d=[e.clientX,e.clientY,yaw,pit];moved=false};
+addEventListener('pointermove',e=>{if(!d)return;const dx=e.clientX-d[0],dy=e.clientY-d[1];if(!moved&&Math.hypot(dx,dy)<7)return;moved=true;st.classList.add('drag');yaw=cl(d[2]+dx*.06,32);if(e.pointerType=='mouse')pit=cl(d[3]-dy*.04,9);cam()});
+for(const n of['pointerup','pointercancel'])addEventListener(n,()=>{d=null;st.classList.remove('drag')});
+st.onkeydown=e=>{const k={ArrowLeft:[4,0],ArrowRight:[-4,0],ArrowUp:[0,-2],ArrowDown:[0,2]}[e.key];if(!k)return;e.preventDefault();yaw=cl(yaw+k[0],32);pit=cl(pit+k[1],9);cam()};
+st.onclick=e=>{if(moved){moved=false;return}const b=e.target.closest('button');if(!b)return;const q=b.dataset;if(q.pick){S.pick=+q.pick;S.scr=1}else if(q.go)S.scr=+q.go;else if(q.act){({play(){S.play=!S.play},nextp(){S.page++;S.d=still?0:70},prevp(){S.page=Math.max(0,S.page-1);S.d=still?0:-70},less(){S.fs=Math.max(16,S.fs-2)},more(){S.fs=Math.min(32,S.fs+2)},home(){S.sp='home';S.env='room'}})[q.act]()}else return;draw()};
+const jobs=[['Home Space check',1,1.5,200,'Skip the landscape request and brightness changes, mark XR as optional in three manifests, look at every main screen at headset size.'],
+['Shared Full Space',2,3,1500,'Floating rail and title bar, Details as two panels, dialogs, space switch, surroundings, one setting. All three apps get it.'],
+['AnimeWorld',3,4,1800,'Reuses ExoPlayer, sources, episode list, casting and resume. New: spatial video surface, control panel, subtitle panel, screen size, upscaling without the wipe.'],
+['MangaWorld',2,3,1400,'Reuses page loading, reader bar and translation. New: two-page mode, side panels for chapters and translation, page turn across the spine.'],
+['NovelWorld',1,1.5,500,'Reuses the reader almost whole. New: reading panel, chapter and recap panels, text size control.']];
+$('#jobs').innerHTML=jobs.map(([n,lo,hi,l,t])=>`<div class="job"><div><h3>${n}</h3><strong>${lo} to ${hi} h</strong><span>about ${l.toLocaleString('en')} lines</span></div><div><div class="meter" role="img" aria-label="${lo} to ${hi} hours"><i style="width:${lo*25}%"></i><u style="width:${(hi-lo)*25}%"></u></div><p>${t}</p></div></div>`).join('');
+const ro=new ResizeObserver(size);ro.observe(st);size();draw();
+}</script></body></html>

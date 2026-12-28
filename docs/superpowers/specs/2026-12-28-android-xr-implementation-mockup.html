@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Android XR layer plan</title>
+<meta name="claude:search" content="Interactive exploded view of how an Android XR layer fits into the OtakuWorld apps. Pick a screen, flip between tablet and Full Space, and select a piece to see which composable it is, where it lives and whether it is reused, moved or new. Includes code sketches and a file map.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=Zen+Kaku+Gothic+New:wght@400;500;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17110f);--ink:light-dark(#1d1411,#f6ebe6);--soft:light-dark(#66544d,#c2aea6);--line:light-dark(#e6dad5,#3b2d28);--hot:light-dark(#c8401f,#ff9273);--tint:light-dark(#ffe9e1,#33201a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Zen Kaku Gothic New",system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Dela Gothic One","Zen Kaku Gothic New",sans-serif;font-weight:400;line-height:1.1;margin:0;text-wrap:balance}
+h1{font-size:clamp(28px,4vw,42px)}h2{font-size:clamp(24px,3vw,34px);margin-bottom:14px}h3{margin:0 0 6px;font-size:18px}
+p{margin:0 0 12px;max-width:68ch}code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:14px}code{overflow-wrap:anywhere}
+.band{padding:clamp(28px,4vw,60px) max(5vw,16px)}.in{max-width:1240px;margin:auto}.tintb{background:var(--tint)}
+header.band{padding-block:22px 16px}header p{margin:8px 0 0;color:var(--soft)}
+button{font:inherit;color:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+.ctl{padding:12px max(5vw,16px);background:var(--tint)}.ctl .in{display:flex;flex-wrap:wrap;gap:10px 26px}
+fieldset{border:0;margin:0;padding:0}legend{font-size:14px;color:var(--soft);padding:0 0 4px}.seg{display:flex;flex-wrap:wrap;gap:4px}
+.seg button,.copy{min-height:44px;padding:0 16px;border:1.5px solid var(--line);border-radius:22px;background:var(--bg);font-weight:500}
+.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+#stage{position:relative;overflow:hidden;background:#3a241c;perspective:1200px}
+#stage::before{content:"";position:absolute;inset:62% 0 0;background:#2c1a14}
+#world{position:absolute;left:50%;top:50%;transform-style:preserve-3d}
+.pc{position:absolute;border:0;border-radius:26px;padding:18px 20px;text-align:center;align-items:center;color:#22150f;display:flex;flex-direction:column;justify-content:center;gap:2px;overflow:hidden;box-shadow:0 18px 36px #0005;transition:transform .8s cubic-bezier(.2,.9,.25,1.04),width .7s,height .7s,opacity .4s,border-radius .5s;line-height:1.25}
+.flat .pc{border-radius:6px;box-shadow:inset 0 0 0 2px #3a241c}
+.pc b{font:600 22px/1.25 "JetBrains Mono",monospace;overflow-wrap:anywhere}.pc span{font-size:19px;font-weight:500}
+.reused{background:#f4e8e1}.moved{background:#ff9d80}.new{background:#f7d774}
+.pc.bar{align-items:center;text-align:center;padding:6px 14px}.pc.sel{outline:6px solid #fff;outline-offset:4px}
+#info{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,400px),1fr));gap:24px 48px}
+#info .big{font-size:clamp(20px,2.4vw,26px);font-weight:500;line-height:1.35;margin-bottom:10px}
+.codeh{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:8px}
+pre{margin:0;padding:18px 20px;border-radius:14px;background:#241712;color:#f4e8e1;overflow-x:auto;line-height:1.55;tab-size:4}
+pre i{font-style:normal;color:#b99d91}pre em{font-style:normal;color:#f7d774}
+.path{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:0 36px;margin:20px 0 0}
+.path>div{border-top:4px solid var(--hot);padding:14px 0}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr));gap:36px 56px}
+dl{margin:0}dl>div{display:grid;grid-template-columns:86px minmax(0,1fr);gap:4px 16px;padding:12px 0;border-top:1px solid var(--line)}
+dt{font-weight:700}dt.n{color:var(--hot)}dd{margin:0}dd small{display:block;font-size:15px;color:var(--soft)}
+ul{margin:0;padding-left:22px;max-width:74ch}li{margin-bottom:10px}
+@media(max-width:600px){pre{padding:14px}code,pre{font-size:13px}}
+@media(prefers-reduced-motion:reduce){*{transition:none!important}}
+</style></head><body>
+<header class="band"><div class="in"><h1>How the XR layer fits in</h1><p>Flip between Tablet and Full Space to see your own composables come apart. Select any piece to see where it lives.</p></div></header>
+<div id="stage"><div id="world"></div></div>
+<div class="ctl"><div class="in" id="segs"></div></div>
+<section class="band"><div class="in" id="info">
+<div aria-live="polite"><p class="big" id="what"></p><p id="where"></p><p id="note"></p></div>
+<div><div class="codeh"><h3 id="cfile"></h3><button class="copy" id="copy">Copy</button></div><pre id="code"></pre></div></div></section>
+
+<section class="band tintb"><div class="in"><h2>Phones never enter the XR code</h2>
+<p>Screens ask one question: is there a spatial layout? On phones, tablets, desktop and in Home Space the answer is no, and today’s code runs.</p>
+<div class="path">
+<div><h3>Core defines the slot</h3><code>LocalSpatialLayout</code> is empty by default. It lives in shared code and knows nothing about Android XR.</div>
+<div><h3>The activity fills it</h3>In Full Space, <code>BaseMainActivity</code> provides <code>XrSpatialLayout</code>. Leaving Full Space empties it again.</div>
+<div><h3>Screens use it</h3>Each screen hands over the parts that can float. The app’s own window stays as the middle panel.</div></div></div></section>
+
+<section class="band"><div class="in two"><div><h2>The slot, in core</h2><pre id="c1"></pre></div><div><h2>The XR side, in a new module</h2><pre id="c2"></pre></div></div></section>
+
+<section class="band tintb"><div class="in two"><div><h2>Files</h2><dl id="files"></dl></div>
+<div><h2>What to know before saying yes</h2><ul>
+<li><b>One change reaches phones.</b> Google’s docs say resizing the main panel crashes unless <code>MainActivity</code> handles size changes itself. Rotating a phone would then resize the app instead of restarting it. That is usually smoother, but all three apps need a rotation check.</li>
+<li><b>Swipe for volume and brightness goes away in Full Space.</b> The video surface isn’t part of the app window, so <code>MediaControlGestures</code> has nothing to sit on. Pinch zoom becomes a screen size control.</li>
+<li><b>Only one screen can own the middle panel at a time.</b> During a transition two screens overlap, and the second waits its turn. This gets tested first, because every layout depends on it.</li>
+<li><b>Player pop-ups need room.</b> The app window shrinks to the control bar, so the upscaling and picture size menus open as floating pop-ups.</li>
+<li><b>Library versions.</b> XR Compose <code>1.1.0-alpha01</code>, which brings SceneCore <code>1.1.0-alpha03</code> and XR Runtime <code>1.1.0-alpha04</code>. All still allow your minimum Android version.</li></ul>
+<p>Code here is a sketch checked against the published XR sources. It has not been compiled.</p></div></div></section>
+<script>{
+const $=q=>document.querySelector(q),E=s=>s.replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+const hl=s=>E(s).replace(/(\/\/[^\n]*)/g,'<i>$1</i>').replace(/\b(LocalSpatialLayout|SpatialLayout|XrSpatialLayout|Subspace|SpatialPanel|SpatialMainPanel|SpatialCurvedRow|Orbiter|SpatialExternalSurface|FloatingBar|Panels|SpreadPager|SubtitlePanel|EpisodePanel)\b(?![^<]*<\/i>)/g,'<em>$1</em>');
+/* piece: name, kind, what it is, file, note, flat[x,y,w,h] from the window's top left, full[x,y,z,ry,w,h] centred, bar */
+const rail=['Rail','moved','Side rail','kmpuiviews/shell · HomeNav.kt','Same rail, lifted off the window as a floating bar.',[0,0,120,720],[-640,0,60,16,130,500],1];
+const V={
+shell:{n:'Browse',c:'HomeNav.kt, shared code',p:[rail,
+['Nav3','reused','Every screen','kmpuiviews/shell · Nav3View.kt','Untouched. It gets the full width once the rail leaves.',[120,0,904,720],[0,10,0,0,1024,680]],
+['SpaceSwitch','new','Home / Full switch','kmpuiviews/xr · SpaceSwitch.kt','Calls requestFullSpace() and requestHomeSpace(). In Home Space it sits in Settings and on the rail.',0,[0,-400,50,0,420,84],1]],
+s:`val spatial = LocalSpatialLayout.current
+val rail = @Composable {
+    Rail(navigationActions, showNavBar, navType)
+}
+
+if (spatial == null) {
+    rail()                                  // today
+} else {
+    spatial.FloatingBar(SpatialEdge.Start) { rail() }
+}`},
+details:{n:'Details',c:'DetailsLandscape.kt, shared code',p:[rail,
+['DetailsHeader','reused','Cover, title, description','kmpuiviews/feature/details · DetailsLandscape.kt','Already its own pane on tablets. It stays in the app window.',[120,0,440,620],[-240,-40,0,12,600,600]],
+['DetailBottomBar','reused','Favorite, lists, notify','kmpuiviews/feature/details · DetailsLandscape.kt','Stays attached under the header.',[120,620,440,100],[-240,320,0,12,600,96],1],
+['Chapter list','moved','Chapters or episodes','kmpuiviews/feature/details · DetailsLandscape.kt','The detail pane becomes its own panel, turned toward you.',[560,0,464,720],[400,10,20,-16,540,700]]],
+s:`val header = @Composable { /* today's listPane */ }
+val chapters = @Composable { /* today's detailPane */ }
+
+val spatial = LocalSpatialLayout.current
+if (spatial == null) {
+    ListDetailPaneScaffold(/* as today */)
+} else {
+    spatial.Panels(
+        main = DpSize(620.dp, 700.dp),
+        end = chapters,
+    )
+    header()                                // app window
+}`},
+manga:{n:'Manga reader',c:'ReaderCompose.kt, MangaWorld shared code',p:[
+['SpreadPager','new','Two pages, right to left','mangaworld/shared · SpreadPager.kt','New reader type. Pairs pages, keeps wide pages alone and restarts pairs at each chapter. In shared code, so tablets and desktop can get it later.',[0,0,1024,720],[0,0,30,0,900,640]],
+['DrawerView','moved','Chapter drawer','mangaworld/shared · Drawer.kt','Today it slides over the page. In Full Space it stays open at the side.',[0,0,290,720],[-640,0,20,30,330,600]],
+['BubblePanel','moved','Translation','mangaworld/shared · BubblePanel.kt','Today it covers part of the page. In Full Space it sits beside it.',[734,130,290,440],[640,0,20,-30,330,600]],
+['ReaderTopBar','moved','Title and settings','mangaworld/shared · AppBars.kt','Floats above the page.',[290,0,444,90],[0,-385,50,0,520,84],1],
+['ReaderBar','moved','Your custom reader bar','mangaworld/shared · ReaderBar.kt','Keeps the buttons and order set in the reader bar editor.',[290,625,444,95],[0,385,80,0,620,88],1]],
+s:`val spatial = LocalSpatialLayout.current
+if (spatial == null) {
+    ModalNavigationDrawer(/* reader as today */)
+} else {
+    spatial.Panels(
+        main = DpSize(960.dp, 684.dp),
+        start = { DrawerView(/* ... */) },
+        end = translationPanel,             // null when off
+    )
+    spatial.FloatingBar(SpatialEdge.Top) { ReaderTopBar(/* ... */) }
+    spatial.FloatingBar(SpatialEdge.Bottom) { ReaderBar(/* ... */) }
+    SpreadPager(pages, pagerState)          // app window
+}`},
+anime:{n:'Anime player',c:'XrPlayer.kt, AnimeWorld Android code',p:[
+['SpatialExternalSurface','new','Video, 1500 dp wide','kmpuiviews/xr · XrVideoSurface.kt','Same ExoPlayer, new surface. The player lives in VideoViewModel, so it can keep its position when the space changes.',[0,0,1024,720],[0,-60,-220,0,1150,647]],
+['SubtitlePanel','moved','Subtitles','animeworld/shared · SubtitlePanel.kt','Same SubtitleView and style settings, on a see-through panel just in front of the picture.',[232,500,560,74],[0,215,20,0,620,80],1],
+['PlayerChrome','moved','Controls','animeworld/shared · PlayerChrome.kt','Classic, Floating and Theater all share it. In Full Space it fills the app window below the screen.',[0,600,1024,120],[0,375,90,0,820,110],1],
+['EpisodePanel','new','Episodes','animeworld/shared · EpisodePanel.kt','A new list beside the screen. Picks go through the usual episode loading.',0,[680,20,40,-34,320,540]]],
+s:`Subspace {
+    SpatialExternalSurface(
+        stereoMode = StereoMode.MONO,
+        modifier = SubspaceModifier
+            .width(1500.dp).height(844.dp).offset(z = (-260).dp),
+    ) {
+        onSurfaceCreated { player.setVideoSurface(it) }
+        onSurfaceDestroyed { player.clearVideoSurface() }
+    }
+    SpatialPanel(SubspaceModifier.width(560.dp).height(64.dp)
+        .offset(y = (-250).dp)) { SubtitlePanel(player) }
+    SpatialMainPanel(SubspaceModifier.width(820.dp).height(110.dp)
+        .offset(y = (-372).dp, z = 90.dp))  // PlayerChrome
+}`},
+novel:{n:'Novel reader',c:'ReaderCompose.kt, NovelWorld shared code',p:[
+['Chapter text','reused','The reading column','novelworld/shared · ReaderCompose.kt','Same text, size setting and chapter slide. Only the panel is narrower.',[0,0,1024,720],[0,0,30,0,760,650]],
+['DrawerView','moved','Chapter drawer','novelworld/shared · Drawer.kt','Stays open at the side.',[0,0,290,720],[-560,0,20,28,330,560]],
+['ChapterRecapBar','moved','Recap','novelworld/shared · ChapterRecapBar.kt','Moves off the top of the text. Shown only when a recap is available.',[330,100,650,90],[560,0,20,-28,330,420]],
+['ReaderTopBar','moved','Title','novelworld/shared · AppBars.kt','Floats above the text.',[290,0,734,86],[0,-390,50,0,480,84],1],
+['FloatingBottomBar','moved','Chapter controls','novelworld/shared · AppBars.kt','Gains smaller and larger text buttons that write the existing setting.',[330,615,650,90],[0,390,80,0,560,88],1]],
+s:`val spatial = LocalSpatialLayout.current
+if (spatial == null) {
+    ModalNavigationDrawer(/* reader as today */)
+} else {
+    spatial.Panels(
+        main = DpSize(800.dp, 700.dp),
+        start = { DrawerView(/* ... */) },
+        end = recapPanel,                   // null when there is none
+    )
+    spatial.FloatingBar(SpatialEdge.Top) { ReaderTopBar(/* ... */) }
+    spatial.FloatingBar(SpatialEdge.Bottom) { FloatingBottomBar(/* ... */) }
+    ChapterText(/* ... */)                  // app window
+}`}};
+$('#c1').innerHTML=hl(`// kmpuiviews, commonMain
+interface SpatialLayout {
+
+    /** Floats a bar off one edge of the window. */
+    @Composable
+    fun FloatingBar(
+        edge: SpatialEdge,
+        content: @Composable () -> Unit,
+    )
+
+    /** Sizes the window, adds a panel each side. */
+    @Composable
+    fun Panels(
+        main: DpSize,
+        start: (@Composable () -> Unit)? = null,
+        end: (@Composable () -> Unit)? = null,
+    )
+}
+
+val LocalSpatialLayout =
+    staticCompositionLocalOf<SpatialLayout?> { null }`);
+$('#c2').innerHTML=hl(`// kmpuiviews:xr, Android only (types trimmed)
+object XrSpatialLayout : SpatialLayout {
+
+    @Composable
+    override fun FloatingBar(edge, content) =
+        Orbiter(edge.toOrbiterPosition()) { content() }
+
+    @Composable
+    override fun Panels(main, start, end) {
+        Subspace {
+            SpatialCurvedRow {
+                start?.let { SpatialPanel(side) { it() } }
+                SpatialMainPanel(
+                    SubspaceModifier
+                        .width(main.width)
+                        .height(main.height)
+                )
+                end?.let { SpatialPanel(side) { it() } }
+            }
+        }
+    }
+}`);
+$('#files').innerHTML=[['New','kmpuiviews/xr','Module: XrSpatialLayout, SpaceSwitch, Surroundings, XrVideoSurface'],['New','SpatialLayout.kt','kmpuiviews core: the slot above'],['New','SpreadPager.kt','mangaworld/shared'],['New','XrPlayer, SubtitlePanel, EpisodePanel','animeworld/shared, Android only'],
+['Edit','BaseMainActivity.kt','Fill the slot when in Full Space'],['Edit','HomeNav.kt','Rail can float'],['Edit','DetailsLandscape.kt','Panes can separate'],['Edit','ReaderCompose.kt, twice','Manga and novel: drawer and bars can float'],['Edit','VideoPlayerCompose.android.kt','Choose the flat or XR player'],['Edit','Three app manifests','XR optional, handle size changes'],['Edit','Version catalog','XR Compose 1.1.0-alpha01']].map(f=>`<div><dt class="${f[0]=='New'?'n':''}">${f[0]}</dt><dd><code>${f[1]}</code><small>${f[2]}</small></dd></div>`).join('');
+let scr='manga',full=true,sel=0,els={};
+$('#segs').innerHTML=`<fieldset><legend>Screen</legend><div class="seg">${Object.entries(V).map(([k,v])=>`<button id="s-${k}" data-s="${k}">${v.n}</button>`).join('')}</div></fieldset><fieldset><legend>Layout</legend><div class="seg"><button id="m-flat" data-m="0">Tablet</button><button id="m-full" data-m="1">Full Space</button></div></fieldset>`;
+const word={reused:'Reused as is',moved:'Same code, moved',new:'New'};
+function build(){$('#world').innerHTML='';els=V[scr].p.map((p,i)=>{const b=document.createElement('button');b.className='pc '+(p[7]?'bar':'');b.onclick=()=>{sel=i;draw()};$('#world').append(b);return b})}
+function draw(){const v=V[scr];$('#stage').classList.toggle('flat',!full);
+v.p.forEach((p,i)=>{const e=els[i],f=p[5],g=p[6],show=full||f;let kind=p[1],name=p[0],sub=p[2];
+if(!full){kind='reused';if(name=='SpreadPager'){name='HorizontalPager';sub='One page'}if(name=='SpatialExternalSurface'){name='PlayerView';sub='Video'}if(name=='SubtitlePanel')name='SubtitleView'}
+e.className='pc '+kind+(p[7]?' bar':'')+(sel==i?' sel':'');e.innerHTML=`<b>${name}</b><span>${sub}</span>`+(full?`<span>${word[kind]}</span>`:'');if(p[7]&&g[4]>200)e.innerHTML=`<b>${name}</b><span>${sub}${full?' · '+word[kind].toLowerCase():''}</span>`;
+const w=full?g[4]:f?f[2]:g[4],h=full?g[5]:f?f[3]:g[5],x=full?g[0]:f?f[0]-512+f[2]/2:g[0],y=full?g[1]:f?f[1]-360+f[3]/2:g[1],z=full?g[2]:f?i:-80,r=full?g[3]:0;
+Object.assign(e.style,{width:w+'px',height:h+'px',opacity:show?1:0,transform:`translate3d(${x-w/2}px,${y-h/2}px,${z}px) rotateY(${r}deg)`});e.inert=!show});
+const p=v.p[sel];$('#what').textContent=`${p[0]}: ${word[p[1]].toLowerCase()}`;$('#where').innerHTML=`<code>${p[3]}</code>`;$('#note').textContent=p[4];$('#cfile').textContent=v.c;$('#code').innerHTML=hl(v.s);
+document.querySelectorAll('[data-s]').forEach(b=>b.setAttribute('aria-pressed',b.dataset.s==scr));document.querySelectorAll('[data-m]').forEach(b=>b.setAttribute('aria-pressed',!!+b.dataset.m==full))}
+$('#segs').onclick=e=>{const b=e.target.closest('button');if(!b)return;if(b.dataset.s){scr=b.dataset.s;sel=scr=='details'?1:0;build()}else full=!!+b.dataset.m;draw()};
+$('#copy').onclick=async()=>{try{await navigator.clipboard.writeText(V[scr].s);$('#copy').textContent='Copied'}catch{$('#copy').textContent='Select and copy'}setTimeout(()=>$('#copy').textContent='Copy',1500)};
+const ro=new ResizeObserver(()=>{const w=$('#stage').clientWidth,s=Math.min(.78,w/1760);$('#world').style.transform=`scale3d(${s},${s},${s})`;$('#stage').style.height=Math.max(250,s*980)+'px'});ro.observe($('#stage'));build();draw();
+}</script></body></html>
