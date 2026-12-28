@@ -117,6 +117,8 @@ internal fun InstalledPane(
                                     onClick = { if (row.untrusted == null) currentSourceRepository.tryEmit(api) },
                                     onTrust = { viewModel.trust(row.info) },
                                     onUpdate = { row.update?.let(viewModel::install) },
+                                    onContinue = { row.update?.let { viewModel.showInstallPrompt(it.downloadLink) } },
+                                    onAllowed = viewModel::installRefused,
                                     onSettings = if (api is KmpConfigurableApiService) {
                                         { navActions.navigate(Screen.SourcePreferences(api.serviceName)) }
                                     } else {

@@ -99,6 +99,7 @@ import otakuworld.kmpuiviews.generated.resources.app_update_turn_on
 import otakuworld.kmpuiviews.generated.resources.app_update_undo
 import otakuworld.kmpuiviews.generated.resources.app_update_up_to_date
 import otakuworld.kmpuiviews.generated.resources.app_update_waiting
+import com.programmersbox.kmpuiviews.utils.InstallPermission
 
 private fun Long.megabytes(): String {
     val tenths = (this / 1_048_576.0 * 10).roundToInt()

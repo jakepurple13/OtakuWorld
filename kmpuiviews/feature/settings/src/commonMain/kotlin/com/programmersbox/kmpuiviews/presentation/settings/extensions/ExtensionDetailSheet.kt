@@ -109,6 +109,11 @@ internal fun RemoteItemSheet(
 
                     is RemoteItemState.Installing -> {
                         InstallProgress(s.status, Modifier.width(200.dp))
+                        InstallAction(
+                            status = s.status,
+                            onContinue = { viewModel.showInstallPrompt(remote.downloadLink) },
+                            onAllowed = viewModel::installRefused,
+                        )
                         if (s.status is DownloadAndInstallStatus.Error) {
                             Button(onClick = { viewModel.install(remote) }) { Text("Try again") }
                         }
