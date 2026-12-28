@@ -1,7 +1,12 @@
 package com.programmersbox.lnreader.runtime
 
+import com.programmersbox.lnreader.InstalledLnPlugin
+import com.programmersbox.lnreader.LnChapterCache
+import com.programmersbox.lnreader.LnReaderApiService
+import com.programmersbox.lnreader.repo.LnPluginEntry
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
+import java.nio.file.Files
 import java.util.Collections
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -108,6 +113,50 @@ class RealPluginTest {
             "--$boundary\r\nContent-Disposition: form-data; name=\"inputContent\"\r\n\r\ncafé\r\n--$boundary--\r\n",
             search.body!!.decodeToString(),
         )
+    }
+
+    @Test
+    fun `service reads a novel with one page and one with more`() = runTest {
+        fun novel(chapters: Int) = """
+            <h1 class="novel-title">Test Novel</h1><figure class="cover"><img data-src="/c.jpg"></figure>
+            <div class="author"><a><span>Jane Doe</span></a></div><div class="categories"><ul><li>Action</li><li>Drama</li></ul></div>
+            <div class="header-stats"><span><strong>$chapters</strong></span><span><strong>Ongoing</strong></span></div>
+        """
+        fun chapterPage(path: String, vararg numbers: Int) = numbers.joinToString("", """<ul class="chapter-list">""", "</ul>") {
+            """<li><a href="/$path/chapter-$it"><span class="chapter-no">$it</span><strong class="chapter-title">Title</strong>
+                <time class="chapter-update" datetime="2024-01-02T03:04:05Z"></time></a></li>"""
+        }
+        val site = "https://www.lightnovelcave.com"
+        val rt = runtime(
+            LnPluginFixture.lightNovelCave,
+            mapOf(
+                "$site/browse/all/popular/all/1" to """<div class="novel-item"><img data-src="/c.jpg"><h4 class="novel-title"><a href="/novel/short">Test Novel</a></h4></div>""",
+                "$site/novel/short" to novel(2),
+                "$site/novel/short/chapters/page-1" to chapterPage("novel/short", 1, 2),
+                "$site/novel/long" to novel(102),
+                "$site/novel/long/chapters/page-1" to chapterPage("novel/long", 1, 100),
+                "$site/novel/long/chapters/page-2" to chapterPage("novel/long", 101, 102),
+                "$site/novel/long/chapter-102" to """<div id="chapter-container"><p>Text</p></div>""",
+            ),
+        )
+        val dir = Files.createTempDirectory("lnreal").toFile()
+        try {
+            val entry = LnPluginEntry("lightnovelcave", "LightNovelCave", "$site/", "English", "1.0.2", "https://plugins.test/a.js")
+            val service = LnReaderApiService(InstalledLnPlugin("repo", entry, rt.info()), rt, LnChapterCache(dir), "TestAgent")
+
+            val item = service.recent(1).single()
+            assertEquals("$site/novel/short#lnr=novel%2Fshort", item.url)
+            assertEquals("$site/c.jpg", item.imageUrl)
+            val short = service.itemInfo(item)
+            assertEquals(listOf("Chapter 2 - Title", "Chapter 1 - Title"), short.chapters.map { it.name })
+            assertEquals(listOf("Action", "Drama"), short.genres)
+
+            val long = service.itemInfo(service.sourceByUrl("$site/novel/long#lnr=novel%2Flong"))
+            assertEquals(listOf(102, 101, 100, 1), long.chapters.map { it.name.split(' ')[1].toInt() })
+            assertEquals("<p>Text</p>", service.chapterInfo(long.chapters.first()).single().link)
+        } finally {
+            dir.deleteRecursively()
+        }
     }
 
     @Test

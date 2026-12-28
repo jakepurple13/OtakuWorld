@@ -35,7 +35,7 @@ class LnPluginRuntime(
     private val callTimeout: Duration = 60.seconds,
     private val evalTimeout: Duration = 30.seconds,
     private val gracePeriod: Duration = 2.seconds,
-) {
+) : LnPluginCalls {
     private val json = Json { ignoreUnknownKeys = true }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
@@ -56,18 +56,18 @@ class LnPluginRuntime(
 
     suspend fun info(): LnPluginInfo = call("info", JsonPrimitive("showLatestNovels" in code))
 
-    suspend fun popularNovels(page: Int, latest: Boolean): List<LnNovelItem> =
+    override suspend fun popularNovels(page: Int, latest: Boolean): List<LnNovelItem> =
         call("popularNovels", JsonPrimitive(page), JsonPrimitive(latest))
 
-    suspend fun searchNovels(term: String, page: Int): List<LnNovelItem> =
+    override suspend fun searchNovels(term: String, page: Int): List<LnNovelItem> =
         call("searchNovels", JsonPrimitive(term), JsonPrimitive(page))
 
-    suspend fun parseNovel(path: String): LnNovel = call("parseNovel", JsonPrimitive(path))
+    override suspend fun parseNovel(path: String): LnNovel = call("parseNovel", JsonPrimitive(path))
 
-    suspend fun parsePage(path: String, page: String): List<LnChapter> =
+    override suspend fun parsePage(path: String, page: String): List<LnChapter> =
         call("parsePage", JsonPrimitive(path), JsonPrimitive(page))
 
-    suspend fun parseChapter(path: String): String = call("parseChapter", JsonPrimitive(path))
+    override suspend fun parseChapter(path: String): String = call("parseChapter", JsonPrimitive(path))
 
     /**
      * Fails the running calls and frees the context. The runtime cannot be used again. If native work holds the thread,
