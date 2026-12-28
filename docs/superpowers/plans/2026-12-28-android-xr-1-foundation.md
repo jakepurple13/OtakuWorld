@@ -333,3 +333,31 @@ internal class XrSpaceController(
 - [ ] **Step 6: Record the APK size change** for one app, before and after, in the PR text.
 - [ ] **Step 7: Write the changelog entry.** It says "Experimental" and "tested on the emulator only".
 - [ ] **Step 8: Commit.** `docs: describe Android XR support`
+
+## Findings from Task 1
+
+Checked with a throwaway spike on the XR emulator (`android-xr-preview-playstore`, API 34). The registry works as designed: moving forward, back, and starting back then cancelling it always show the right window size, panels and bars.
+
+**For Task 2**
+
+- `rememberSaveable` inside a side panel or bar is lost when the panel leaves, both on a space switch and on navigation. State that matters stays in the screen or its view model.
+- During a back gesture, the screen being revealed registers at once, so the window takes its size before the gesture is finished and changes back on cancel.
+
+**For Task 3**
+
+- Resizing without `configChanges` neither crashed nor restarted the activity on this image. Keep the attribute anyway: Google documents the crash.
+
+**For Task 4**
+
+- **Empty a side panel's content yourself when it leaves.** XR Compose 1.1.0-alpha01 only detaches a removed `SpatialPanel`; its content keeps running, and its menus and tooltips still open. Hold a `present` state, set it to false in `onDispose`, and draw nothing when it is false.
+- **Wrap slot content in `key(registration)`.** Otherwise the next screen's panel inherits the last one's remembered state, and for a moment its view model.
+- **Give the `SpatialCurvedRow` a `requiredWidth`** of the window plus its side panels. The `Subspace` is only about 1384 dp wide by default and squeezes the last panel.
+- **Keep the window centered.** With one side panel, put a `SpatialSpacer` of the same size on the other side. Without it the window sits off center, and moves further with every switch between the spaces.
+- **Locals that come from the panel:** `LocalView` (or menus and tooltips open in the app window), `LocalFocusManager` (or clearing focus does nothing) and `LocalWindowInfo` (or the panel never counts as focused). Do not take `LocalConfiguration` from the panel: its value is out of date.
+- Neither `LocalConfiguration` nor `LocalWindowInfo.containerSize` gives a side panel's size. Content that needs it must measure itself.
+- Dialogs opened from a side panel appear in the app window whatever the locals, which is what the design wants.
+- **Never pass a stored lambda straight to `Orbiter(content = …)`.** It keeps the first one it gets. Pass a lambda that reads the registry.
+- A bar can't be wider than the window. A start bar is hidden behind a start panel, so a screen with a start panel needs another place for the rail's actions.
+- Side panels change about 0.3 s before the system finishes resizing the window, and overlap it meanwhile. Fade new panels in once the window has its new size.
+- `requestFullSpace()` can return `Success` at once while the app is still leaving Full Space. Run one request at a time and trust only `isSpatialUiEnabled`.
+- Compose the `Subspace` and the `Orbiter`s only while `isSpatialUiEnabled` is true, next to the content and not around it. The window's remembered state then survives the switch, and Home Space gets its old window size back.
