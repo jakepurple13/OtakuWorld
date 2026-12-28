@@ -1436,4 +1436,14 @@
         <item quantity="other">%1$d sources didn't respond.</item>
     </plurals>
     <string name="gs_change_languages">Change languages</string>
+    <string name="xr_headset_title">XR headset</string>
+    <string name="xr_experimental">Experimental</string>
+    <string name="xr_space_title">Space</string>
+    <string name="xr_open_in_title">Open in</string>
+    <string name="xr_surroundings_title">Surroundings</string>
+    <string name="xr_home_space">Home Space</string>
+    <string name="xr_full_space">Full Space</string>
+    <string name="xr_my_room">My room</string>
+    <string name="xr_virtual">Virtual</string>
+    <string name="xr_works_in_full_space">Works in Full Space</string>
 </resources>

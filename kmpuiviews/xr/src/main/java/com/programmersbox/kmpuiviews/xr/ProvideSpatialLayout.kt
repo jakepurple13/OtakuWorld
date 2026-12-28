@@ -14,6 +14,7 @@ import androidx.xr.compose.platform.SpaceRequestResult
 import androidx.xr.compose.platform.SpatialConfiguration
 import androidx.xr.compose.platform.requestFullSpace
 import androidx.xr.compose.platform.requestHomeSpace
+import com.programmersbox.kmpuiviews.spatial.ApplyOpenIn
 import com.programmersbox.kmpuiviews.spatial.LocalSpaceController
 import com.programmersbox.kmpuiviews.spatial.LocalSpatialLayout
 import com.programmersbox.kmpuiviews.spatial.RegisteringSpatialLayout
@@ -59,6 +60,7 @@ private fun XrHost(content: @Composable () -> Unit) {
         LocalSpatialLayout provides layout.takeIf { inFullSpace },
     ) {
         content()
+        ApplyOpenIn(controller)
         // Beside the content, so that switching never rebuilds the app's screens.
         if (inFullSpace) XrSpatialRoot(slots)
     }

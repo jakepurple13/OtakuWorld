@@ -16,13 +16,14 @@ import com.mikepenz.iconics.utils.icon
 import com.programmersbox.anime.shared.link.TvLink
 import com.programmersbox.anime.shared.videoplayer.upscaling.AndroidUpscalingSupport
 import com.programmersbox.anime.shared.videos.VideoViewerRoute
+import com.programmersbox.kmpuiviews.xr.xrModule
 import com.programmersbox.uiviews.OtakuApp
 import org.koin.android.ext.android.get
 import org.koin.core.module.Module
 import org.koin.dsl.module
 
 class AnimeApp : OtakuApp() {
-    override val buildModules: Module = module { includes(appModule) }
+    override val buildModules: Module = module { includes(appModule, xrModule) }
 
     override fun onCreate() {
         super.onCreate()

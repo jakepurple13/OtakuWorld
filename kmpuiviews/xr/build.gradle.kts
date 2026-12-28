@@ -10,6 +10,7 @@ android {
 dependencies {
     api(projects.kmpuiviews)
     implementation(projects.kmpuiviews.designsystem)
+    implementation(projects.kmpuiviews.feature.settings)
     implementation(platform(commonLibs.koin.bom))
     implementation(commonLibs.bundles.koinKmp)
     implementation(commonLibs.compose.material3)
