@@ -222,7 +222,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val genericInfo = koinInject<GenericInfo>()
     val storageHolder = koinInject<StorageHolder>()
     val subtitleSettings = koinInject<SubtitleSettingsRepository>()
-    // Application context: the ViewModel outlives the Activity across the forced rotation.
+    // Application context: the ViewModel outlives an Activity recreated by a configuration change.
     val downloadReadMarker = koinInject<DownloadReadMarker>()
     val continueWatching = koinInject<ContinueWatchingLog>()
     val viewModel: VideoViewModel = viewModel {
@@ -230,6 +230,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     }
     val activity = LocalActivity.current
     val navController = LocalNavActions.current
+    val isXrDevice = remember(context) { context.isXrDevice() }
 
     // The loading overlay stays up until the player has drawn a frame where it will stay: in landscape, or wherever
     // the landscape request is ignored (multi-window, large screens). See shouldFinishHandoff.
@@ -237,7 +238,7 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val smallestWidthDp = configuration.smallestScreenWidthDp
     LaunchedEffect(isLandscape, smallestWidthDp) {
-        if (shouldFinishHandoff(isLandscape, activity?.isInMultiWindowMode == true, smallestWidthDp)) {
+        if (shouldFinishHandoff(isLandscape, activity?.isInMultiWindowMode == true, smallestWidthDp, isXrDevice)) {
             // Each frame callback runs only after the previous frame was drawn.
             withFrameNanos { }
             withFrameNanos { }
@@ -252,34 +253,42 @@ private fun VideoPlayerContent(videoScreen: VideoScreen) {
     HideNavBarWhileOnScreen()
     RecordTimeSpentDoing()
 
+    fun requestLandscape() {
+        if (!isXrDevice) activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+    }
+
+    fun resetOrientationAndBrightness() {
+        if (isXrDevice) return
+        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        activity?.let(::resetWindowBrightness)
+    }
+
     LifecycleEventEffect(Lifecycle.Event.ON_CREATE) {
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestLandscape()
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_START) {
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestLandscape()
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
-        activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        requestLandscape()
     }
 
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         if (activity?.isChangingConfigurations != true) {
             // Home or screen off: nothing is on screen to control playback, so don't keep playing.
             viewModel.exoPlayer?.pause()
-            activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+            resetOrientationAndBrightness()
             audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalAudioLevel, 0)
-            activity?.let(::resetWindowBrightness)
         }
     }
 
     DisposableEffect(Unit) {
         onDispose {
             if (activity?.isChangingConfigurations != true) {
-                activity?.requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+                resetOrientationAndBrightness()
                 audioManager.setStreamVolume(AudioManager.STREAM_MUSIC, originalAudioLevel, 0)
-                activity?.let(::resetWindowBrightness)
             }
         }
     }
@@ -634,7 +643,7 @@ fun VideoPlayer(
         newPlayer(mode, position, playWhenReady, carryOver)
     }
 
-    // Kept in the ViewModel across the forced rotation, so the stream is only prepared once; a rebuild replaces it.
+    // Kept in the ViewModel when the activity is recreated, so the stream is only prepared once; a rebuild replaces it.
     val exoPlayer = viewModel.exoPlayer ?: remember {
         newPlayer(initialUpscaling, viewModel.loadPosition(), playWhenReady = true, carryOver = null)
     }
@@ -843,7 +852,7 @@ fun VideoPlayer(
             // A finished episode resumes from the start next time, not at its end.
             val ended = player.playbackState == Player.STATE_ENDED
             viewModel.savePosition(if (ended) 0L else player.currentPosition)
-            // A rotation keeps the player in the ViewModel for the recreated screen; it releases it if never reused.
+            // A recreated activity takes the player from the ViewModel, which releases it if never reused.
             if (activity?.isChangingConfigurations != true) {
                 player.release()
                 viewModel.exoPlayer = null
@@ -1171,6 +1180,7 @@ fun GestureBox(
     val activity = LocalActivity.current
 
     val audioManager = remember { context.audioManager }
+    val isXrDevice = remember(context) { context.isXrDevice() }
 
     val coroutineScope = rememberCoroutineScope()
 
@@ -1225,7 +1235,7 @@ fun GestureBox(
 
                     when {
                         //brightness == start
-                        mDownX < size.width * 0.3f -> {
+                        mDownX < size.width * 0.3f -> if (!isXrDevice) {
                             val brightnessValue = (mGestureDownBrightness + fraction * 255f).coerceIn(0f, 255f)
                             activity?.let { setWindowBrightness(it, brightnessValue) }
                             seekJob = coroutineScope.launch {

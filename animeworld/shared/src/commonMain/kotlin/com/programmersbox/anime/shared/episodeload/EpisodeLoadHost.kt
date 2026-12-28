@@ -125,7 +125,7 @@ internal fun EpisodeLoadHost(loader: EpisodeLoader, diveMs: Int) {
         ) {
             // The overlay is opaque, so the window's own dim and enter animation would only show as a separate state.
             PlainOverlayWindow(passThrough = closing)
-            // The player's rotation recreates the activity mid hand-off; the new overlay must cover it at once, not animate again.
+            // An overlay first shown mid hand-off (its activity was recreated) must cover the player at once, not animate again.
             val contentEnter = remember {
                 MutableTransitionState(shown.step == EpisodeLoadStep.OpeningPlayer).apply { targetState = true }
             }

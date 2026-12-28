@@ -62,6 +62,10 @@ abstract class BaseMainActivity : FragmentActivity() {
     @Composable
     protected open fun BottomBarAdditions() = Unit
 
+    /** Wraps the whole app, so an XR device can provide a spatial layout to it. */
+    @Composable
+    protected open fun SpatialHost(content: @Composable () -> Unit) = content()
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setupRepository.setup(lifecycleScope)
@@ -133,11 +137,13 @@ abstract class BaseMainActivity : FragmentActivity() {
         if (savedInstanceState == null) intent.data?.let { handleDeepLink(it) }
 
         setContent {
-            HomeNav(
-                activity = this,
-                customPreferences = customPreferences,
-                bottomBarAdditions = { BottomBarAdditions() }
-            )
+            SpatialHost {
+                HomeNav(
+                    activity = this,
+                    customPreferences = customPreferences,
+                    bottomBarAdditions = { BottomBarAdditions() }
+                )
+            }
             ReportDrawn()
         }
     }

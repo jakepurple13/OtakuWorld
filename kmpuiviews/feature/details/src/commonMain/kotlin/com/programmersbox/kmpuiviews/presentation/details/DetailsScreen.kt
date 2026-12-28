@@ -23,6 +23,7 @@ import com.programmersbox.kmpuiviews.presentation.components.placeholder.Placeho
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.m3placeholder
 import com.programmersbox.kmpuiviews.presentation.components.placeholder.shimmer
 import com.programmersbox.kmpuiviews.utils.LocalNavHostPadding
+import com.programmersbox.kmpuiviews.utils.composables.SaveableLayout
 import androidx.compose.animation.core.tween
 import com.materialkolor.material3.ktx.animateColorScheme
 import androidx.compose.ui.graphics.painter.BitmapPainter
@@ -531,55 +532,57 @@ private fun DetailContent(
         details.imageBitmap?.let(::BitmapPainter) ?: details.blurHash
     }
 
-    when (windowSize.widthSizeClass) {
-        WindowWidthSizeClass.Expanded -> {
-            DetailsViewLandscape(
-                info = state.info,
-                isSaved = isSaved,
-                shareChapter = shareChapter,
-                isFavorite = state.action is DetailFavoriteAction.Remove,
-                chapters = details.chapters,
-                description = details.description,
-                onTranslateDescription = details::translateDescription,
-                showDownloadButton = { showDownload },
-                canNotify = details.dbModel?.shouldCheckForUpdate == true,
-                onPaletteSet = { details.palette = it },
-                blurHash = coverPlaceholder,
-                // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
-                onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
-                detailsActions = detailsActions,
-                notesVm = notesVm,
-                downloadStates = details.downloadStates,
-                translationStates = details.translationStates,
-                canTranslate = canTranslate,
-                tldr = tldr,
-                moods = moodUi,
-            )
-        }
+    SaveableLayout(windowSize.widthSizeClass == WindowWidthSizeClass.Expanded) {
+        when (windowSize.widthSizeClass) {
+            WindowWidthSizeClass.Expanded -> {
+                DetailsViewLandscape(
+                    info = state.info,
+                    isSaved = isSaved,
+                    shareChapter = shareChapter,
+                    isFavorite = state.action is DetailFavoriteAction.Remove,
+                    chapters = details.chapters,
+                    description = details.description,
+                    onTranslateDescription = details::translateDescription,
+                    showDownloadButton = { showDownload },
+                    canNotify = details.dbModel?.shouldCheckForUpdate == true,
+                    onPaletteSet = { details.palette = it },
+                    blurHash = coverPlaceholder,
+                    // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
+                    onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
+                    detailsActions = detailsActions,
+                    notesVm = notesVm,
+                    downloadStates = details.downloadStates,
+                    translationStates = details.translationStates,
+                    canTranslate = canTranslate,
+                    tldr = tldr,
+                    moods = moodUi,
+                )
+            }
 
-        else -> {
-            DetailsView(
-                info = state.info,
-                isSaved = isSaved,
-                shareChapter = shareChapter,
-                isFavorite = state.action is DetailFavoriteAction.Remove,
-                chapters = details.chapters,
-                description = details.description,
-                onTranslateDescription = details::translateDescription,
-                showDownloadButton = { showDownload },
-                canNotify = details.dbModel?.shouldCheckForUpdate == true,
-                onPaletteSet = { details.palette = it },
-                // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
-                onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
-                blurHash = coverPlaceholder,
-                detailsActions = detailsActions,
-                notesVm = notesVm,
-                downloadStates = details.downloadStates,
-                translationStates = details.translationStates,
-                canTranslate = canTranslate,
-                tldr = tldr,
-                moods = moodUi,
-            )
+            else -> {
+                DetailsView(
+                    info = state.info,
+                    isSaved = isSaved,
+                    shareChapter = shareChapter,
+                    isFavorite = state.action is DetailFavoriteAction.Remove,
+                    chapters = details.chapters,
+                    description = details.description,
+                    onTranslateDescription = details::translateDescription,
+                    showDownloadButton = { showDownload },
+                    canNotify = details.dbModel?.shouldCheckForUpdate == true,
+                    onPaletteSet = { details.palette = it },
+                    // Keep the cover handed off by the card so the palette isn't rebuilt from the same image
+                    onBitmapSet = { if (details.imageBitmap == null) details.imageBitmap = it },
+                    blurHash = coverPlaceholder,
+                    detailsActions = detailsActions,
+                    notesVm = notesVm,
+                    downloadStates = details.downloadStates,
+                    translationStates = details.translationStates,
+                    canTranslate = canTranslate,
+                    tldr = tldr,
+                    moods = moodUi,
+                )
+            }
         }
     }
 }

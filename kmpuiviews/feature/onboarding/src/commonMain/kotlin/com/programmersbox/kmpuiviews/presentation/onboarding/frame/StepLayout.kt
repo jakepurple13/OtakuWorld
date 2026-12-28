@@ -29,6 +29,7 @@ import com.programmersbox.kmpuiviews.utils.HeroShape
 import com.programmersbox.kmpuiviews.utils.OnboardingStepSpec
 import com.programmersbox.kmpuiviews.presentation.onboarding.OnboardingTags
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
+import com.programmersbox.kmpuiviews.utils.composables.SaveableLayout
 
 /** Hero size shared by [StoryStepsScaffold] (which draws it) and [StepLayout] (which reserves its space). */
 internal fun heroSizeFor(expanded: Boolean): Dp = if (expanded) 104.dp else 64.dp
@@ -77,40 +78,42 @@ fun StepLayout(
     controls: @Composable ColumnScope.() -> Unit,
 ) {
     val reserve = if (spec.shape == HeroShape.Hidden) 0.dp else heroReserveFor(expanded)
-    if (expanded) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(32.dp),
-            modifier = Modifier.fillMaxSize().testTag(OnboardingTags.TwoPane),
-        ) {
-            Column(Modifier.weight(0.45f).fillMaxSize()) {
-                Spacer(Modifier.height(reserve))
-                StepHeading(spec, expanded = true)
+    SaveableLayout(expanded) {
+        if (expanded) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(32.dp),
+                modifier = Modifier.fillMaxSize().testTag(OnboardingTags.TwoPane),
+            ) {
+                Column(Modifier.weight(0.45f).fillMaxSize()) {
+                    Spacer(Modifier.height(reserve))
+                    StepHeading(spec, expanded = true)
+                }
+                LazyColumn(
+                    state = rememberLazyListState(),
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.weight(0.55f).fillMaxSize(),
+                ) {
+                    stepBody(preview, controls)
+                }
+            }
+        } else {
+            val listState = rememberLazyListState()
+            val heroScroll = LocalHeroScroll.current
+            if (heroScroll != null) {
+                DisposableEffect(heroScroll, spec.id, listState) {
+                    heroScroll.states[spec.id] = listState
+                    onDispose { if (heroScroll.states[spec.id] === listState) heroScroll.states.remove(spec.id) }
+                }
             }
             LazyColumn(
-                state = rememberLazyListState(),
+                state = listState,
                 verticalArrangement = Arrangement.spacedBy(12.dp),
-                modifier = Modifier.weight(0.55f).fillMaxSize(),
+                modifier = Modifier.fillMaxSize().testTag(OnboardingTags.SinglePane),
             ) {
+                item(key = "hero_space") { Spacer(Modifier.height(reserve).animateItem()) }
+                item(key = "heading") { StepHeading(spec, expanded = false, modifier = Modifier.animateItem()) }
                 stepBody(preview, controls)
             }
-        }
-    } else {
-        val listState = rememberLazyListState()
-        val heroScroll = LocalHeroScroll.current
-        if (heroScroll != null) {
-            DisposableEffect(heroScroll, spec.id, listState) {
-                heroScroll.states[spec.id] = listState
-                onDispose { if (heroScroll.states[spec.id] === listState) heroScroll.states.remove(spec.id) }
-            }
-        }
-        LazyColumn(
-            state = listState,
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxSize().testTag(OnboardingTags.SinglePane),
-        ) {
-            item(key = "hero_space") { Spacer(Modifier.height(reserve).animateItem()) }
-            item(key = "heading") { StepHeading(spec, expanded = false, modifier = Modifier.animateItem()) }
-            stepBody(preview, controls)
         }
     }
 }

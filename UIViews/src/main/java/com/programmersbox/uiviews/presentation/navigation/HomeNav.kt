@@ -12,6 +12,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.testTagsAsResourceId
 import com.programmersbox.kmpuiviews.presentation.HomeNav
+import com.programmersbox.kmpuiviews.spatial.LocalSpatialLayout
+import com.programmersbox.kmpuiviews.spatial.spatialWindowSize
 import com.programmersbox.kmpuiviews.utils.ComposeSettingsDsl
 import com.programmersbox.kmpuiviews.utils.LocalWindowSizeClass
 import com.programmersbox.uiviews.GenericInfo
@@ -27,7 +29,7 @@ fun HomeNav(
     bottomBarAdditions: @Composable () -> Unit,
     genericInfo: GenericInfo = koinInject(),
 ) {
-    val windowSize = calculateWindowSizeClass(activity = activity)
+    val windowSize = spatialWindowSize(calculateWindowSizeClass(activity = activity), LocalSpatialLayout.current)
 
     CompositionLocalProvider(
         LocalWindowSizeClass provides windowSize,

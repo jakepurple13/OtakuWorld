@@ -27,4 +27,9 @@ class HandoffRuleTest {
         assertTrue(shouldFinishHandoff(isLandscape = false, inMultiWindow = false, smallestWidthDp = 600))
         assertTrue(shouldFinishHandoff(isLandscape = false, inMultiWindow = false, smallestWidthDp = 840))
     }
+
+    @Test
+    fun xrDeviceFinishesInAnyWindowSize() {
+        assertTrue(shouldFinishHandoff(isLandscape = false, inMultiWindow = false, smallestWidthDp = 360, isXrDevice = true))
+    }
 }
