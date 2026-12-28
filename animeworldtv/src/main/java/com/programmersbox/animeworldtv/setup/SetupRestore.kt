@@ -176,7 +176,10 @@ class SetupRestore(
     suspend fun repoLinks(file: File): List<String> = withContext(Dispatchers.IO) {
         var links = emptyList<String>()
         eachPart(file, setOf(TV_SETTINGS_KEY)) { name, part -> canRead(name) { links = readSettings(part).repos } }
-        links.distinct().filter { it.startsWith("https://") || it.startsWith("http://") }
+        links.distinct().filter {
+            // A phone's keyboard likes to begin with a capital letter
+            it.startsWith("https://", ignoreCase = true) || it.startsWith("http://", ignoreCase = true)
+        }
     }
 
     /** What is in [file]. Nothing if it isn't a backup, or isn't there. */

@@ -257,6 +257,7 @@ class RestoreTest {
         settings.autoplayNextEpisode.set(false)
         settings.dailyOverviewTime.set(600)
         tv.settings.addCustomUrl("https://repo.example/index.json")
+        tv.settings.addCustomUrl("Https://typed.example/index.json")
         tv.settings.markReadOnDownload.set(true)
         val file = save()
 
@@ -274,7 +275,7 @@ class RestoreTest {
         assertFalse(settings.autoplayNextEpisode.get())
         assertEquals(600, settings.dailyOverviewTime.get())
         assertTrue(tv.settings.markReadOnDownload.get())
-        assertEquals(listOf("https://repo.example/index.json"), test.restore.repoLinks(file))
+        assertEquals(listOf("https://repo.example/index.json", "Https://typed.example/index.json"), test.restore.repoLinks(file))
         assertEquals(TvThemeColor.entries.last(), tvThemeColor.get())
         assertEquals(TvCardSize.Small, tvCardSize.get())
         assertEquals("ABCD-1234", settings.tvDownloadDrive.get())
