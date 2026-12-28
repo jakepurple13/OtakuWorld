@@ -157,10 +157,15 @@ enum class BackupStatus {
 
 // region TV to phone
 
-/** The phone is let in. [token] only comes after a [PairRequest]. */
+/** The phone is let in. [token] and [tvId] only come after a [PairRequest] or a [MatchRequest]. */
 @Serializable
 @SerialName("Welcome")
-data class Welcome(val tvName: String, val token: String? = null) : LinkMessage {
+data class Welcome(
+    val tvName: String,
+    val token: String? = null,
+    /** What the TV announces too, where anybody can say it. Null from an older TV. */
+    val tvId: String? = null,
+) : LinkMessage {
     override fun toString() = "Welcome(tvName=$tvName)"
 }
 

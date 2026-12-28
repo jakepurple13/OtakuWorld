@@ -2,6 +2,9 @@ package com.programmersbox.animeworldtv.link
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import com.programmersbox.anime.shared.link.BackupReply
+import com.programmersbox.anime.shared.link.BackupStart
+import com.programmersbox.anime.shared.link.BackupStatus
 import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LINK_PATH
@@ -9,6 +12,7 @@ import com.programmersbox.anime.shared.link.LinkChannel
 import com.programmersbox.anime.shared.link.LinkInvite
 import com.programmersbox.anime.shared.link.LinkMessage
 import com.programmersbox.anime.shared.link.LinkMode
+import com.programmersbox.anime.shared.link.LinkPlayRequest
 import com.programmersbox.anime.shared.link.LinkRefusal
 import com.programmersbox.anime.shared.link.LinkTransport
 import com.programmersbox.anime.shared.link.Login
@@ -16,8 +20,15 @@ import com.programmersbox.anime.shared.link.MatchConfirmed
 import com.programmersbox.anime.shared.link.MatchRequest
 import com.programmersbox.anime.shared.link.OpenResult
 import com.programmersbox.anime.shared.link.PairRequest
+import com.programmersbox.anime.shared.link.Play
 import com.programmersbox.anime.shared.link.PlayFailed
+import com.programmersbox.anime.shared.link.PlayerState
+import com.programmersbox.anime.shared.link.SetupData
 import com.programmersbox.anime.shared.link.SetupEnd
+import com.programmersbox.anime.shared.link.SetupOffer
+import com.programmersbox.anime.shared.link.SetupPassword
+import com.programmersbox.anime.shared.link.SetupStart
+import com.programmersbox.anime.shared.link.TypeText
 import com.programmersbox.anime.shared.link.Welcome
 import com.programmersbox.anime.shared.link.loginKey
 import com.programmersbox.anime.shared.link.openAsPhone
@@ -69,6 +80,8 @@ import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.Instant
+
+private const val WEB_SOCKET_KEY = "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ=="
 
 /** A real server on 127.0.0.1, with the client library that the phone uses. */
 @RunWith(RobolectricTestRunner::class)
@@ -153,7 +166,7 @@ class LinkServerTest {
     }
 
     private fun Socket.upgrade() {
-        write("GET $LINK_PATH HTTP/1.1\r\nHost: tv\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==\r\nSec-WebSocket-Version: 13\r\n\r\n".toByteArray())
+        write("GET $LINK_PATH HTTP/1.1\r\nHost: tv\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n$WEB_SOCKET_KEY\r\nSec-WebSocket-Version: 13\r\n\r\n".toByteArray())
         val answer = StringBuilder()
         while (!answer.endsWith("\r\n\r\n")) answer.append(getInputStream().read().also { check(it >= 0) }.toChar())
         // The example of RFC 6455
@@ -207,6 +220,7 @@ class LinkServerTest {
         untilConnected("pixel")
         val known = phones.find("pixel")!!
         assertEquals("Phone pixel", known.name)
+        assertFalse(known.isComputer)
         assertEquals(now.toEpochMilliseconds(), known.linkedAt)
         paired.channel.close()
         untilConnected()
@@ -410,9 +424,10 @@ class LinkServerTest {
         untilConnected("computer")
         assertNull(server.question.value)
         assertEquals(emptySet<String>(), server.takeBackups.value)
+        assertEquals(server.tvId, welcome.tvId)
         val token = welcome.token!!
-        assertEquals(LinkedPhone("computer", "Mac", token, asking.secret, now.toEpochMilliseconds()), phones.find("computer"))
-        asking.channel.send(SetupEnd)
+        assertEquals(LinkedPhone("computer", "Mac", token, asking.secret, now.toEpochMilliseconds(), isComputer = true), phones.find("computer"))
+        asking.channel.send(Control(LinkAction.Stop))
         while (received.isEmpty()) yield()
         assertEquals("computer", received.single().phoneId)
         asking.channel.close()
@@ -427,6 +442,84 @@ class LinkServerTest {
 
     @Test
     fun links_when_both_confirm_the_tv_first() = linksWhenBothConfirm(isComputerFirst = false)
+
+    /** Both say yes. */
+    private suspend fun Asking.link(): Welcome {
+        channel.send(MatchConfirmed)
+        question.answer(link = true)
+        return channel.incoming.first() as Welcome
+    }
+
+    private val play = Play(LinkPlayRequest("Hoshi", "1", null, "https://hoshi.example/1.mp4", null, emptyMap(), emptyList(), null, 0))
+
+    /** A whole setup, a backup's answer, and what only the TV says. */
+    private val notForComputers = listOf(
+        SetupStart(SetupOffer(setOf("favorites.json"), 3, emptyList(), emptyList(), emptyList(), null, id = 1)),
+        SetupData(ByteArray(3)),
+        SetupEnd,
+        SetupPassword("password", id = 1),
+        BackupReply(1, BackupStatus.Saved),
+        BackupStart(1, "backup.zip", 3),
+        PlayerState(null),
+        Welcome("Bedroom"),
+    )
+
+    /** Sends everything, and returns what the TV took. The connection has to survive it. */
+    private suspend fun taken(channel: LinkChannel): List<LinkMessage> {
+        received.clear()
+        val last = Control(LinkAction.SeekTo, positionMs = Random.nextLong())
+        (notForComputers + play + Control(LinkAction.TogglePlay) + TypeText(1, "ho", done = false) + last).forEach { assertTrue(channel.send(it)) }
+        while (received.lastOrNull()?.message != last) yield()
+        return received.map { it.message }.dropLast(1)
+    }
+
+    private val forComputers = listOf(play, Control(LinkAction.TogglePlay), TypeText(1, "ho", done = false))
+
+    @Test
+    fun a_computer_only_plays_controls_and_types() = test {
+        startForComputers()
+        val asking = ask()
+        val token = asking.link().token!!
+        untilConnected("computer")
+        assertEquals(forComputers, taken(asking.channel))
+        asking.channel.close()
+        untilConnected()
+
+        // Whatever its login says
+        val again = enter("computer", loginKey(asking.secret, token), Login(token, takesBackups = true))!!
+        untilConnected("computer")
+        assertEquals(forComputers, taken(again.channel))
+        assertEquals(emptySet<String>(), server.takeBackups.value)
+    }
+
+    // The user has shown the code to it
+    @Test
+    fun a_computer_that_scans_a_code_is_a_phone_from_then_on() = test {
+        startForComputers()
+        ask().link()
+        val invite = server.invite()!!
+        val phone = enter("computer", pairingKey(invite.secret), PairRequest(invite.code, "Mac", takesBackups = true))!!
+        server.takeBackups.first { it == setOf("computer") }
+        assertFalse(phones.phones.first().single().isComputer)
+        assertEquals(notForComputers + forComputers, taken(phone.channel))
+    }
+
+    @Test
+    fun a_phone_that_compares_a_number_is_a_computer_from_then_on() = test {
+        startForComputers()
+        val invite = server.invite()!!
+        val before = enter("pixel", pairingKey(invite.secret), PairRequest(invite.code, "Pixel", takesBackups = true))!!
+        server.takeBackups.first { it == setOf("pixel") }
+        val asking = ask("pixel")
+        asking.link()
+        server.takeBackups.first { it.isEmpty() }
+        assertTrue(phones.phones.first().single().isComputer)
+        assertEquals(forComputers, taken(asking.channel))
+        // Its older connection has ended, and its key opens nothing anymore
+        assertEquals(emptyList<LinkMessage>(), before.channel.incoming.toList())
+        val token = before.welcome.token!!
+        assertNull(enter("pixel", loginKey(invite.secret, token), Login(token)))
+    }
 
     @Test
     fun not_without_the_computers_confirmation() = test {
@@ -871,6 +964,25 @@ class LinkServerTest {
 
         assertNotNull(pair("good"))
         assertTrue(received.isEmpty())
+    }
+
+    // Only a web page sends one, whatever it is
+    @Test
+    fun a_web_page_is_refused_before_the_upgrade() = test {
+        startServer()
+        listOf("Origin: https://hoshi.example", "origin: null", "ORIGIN:").forEach { origin ->
+            for (headers in listOf(listOf(origin, WEB_SOCKET_KEY), listOf(WEB_SOCKET_KEY, origin))) {
+                val socket = rawSocket()
+                socket.write("GET $LINK_PATH HTTP/1.1\r\nHost: tv\r\n${headers.joinToString("\r\n")}\r\n\r\n".toByteArray())
+                val answer = try {
+                    socket.getInputStream().read()
+                } catch (_: java.net.SocketException) {
+                    -1
+                }
+                assertEquals(origin, -1, answer)
+            }
+        }
+        rawSocket().upgrade()
     }
 
     @Test

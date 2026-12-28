@@ -58,7 +58,8 @@ class TvLinkTest {
         patience: Duration = 10.seconds,
         retryAfter: List<Duration> = listOf(1.milliseconds, 20.milliseconds),
         answerTime: Duration = 1.hours,
-    ) = TvLink(tvs, finder, scope, { "Pixel 9" }, patience, retryAfter, answerTime, localAddress = { it })
+        takesBackups: Boolean = true,
+    ) = TvLink(tvs, finder, scope, { "Pixel 9" }, patience, retryAfter, answerTime, takesBackups, localAddress = { it })
 
     private val link by lazy { link() }
 
@@ -253,6 +254,58 @@ class TvLinkTest {
         assertEquals(MatchRequest("Pixel 9"), tv.firsts.first())
         assertEquals("living-room", until<LinkStatus.Connected>().tv.deviceId)
         assertIs<Login>(tv.firsts.last())
+    }
+
+    /** Lets the computer in once it has said yes, and says this ID. */
+    private fun TestTv.says(tvId: String?) {
+        question = { channel, _ -> Welcome(name, token, tvId).takeIf { channel.incoming.firstOrNull() == MatchConfirmed } }
+    }
+
+    // Anybody can announce a TV under another ID
+    @Test
+    fun theTvItselfSaysItsId() = test {
+        val tv = TestTv().start()
+        tv.says(tv.id)
+        tvs.add(tv.linked.copy(token = "an-old-token"))
+        link.setForeground(true)
+        val linked = link.match(tv.open.copy(deviceId = "announced")) { true }.getOrThrow()
+        assertEquals(tv.linked, linked)
+        assertEquals(listOf(linked), tvs.tvs.first())
+        // At the address of this connection, because nothing is found under the ID
+        assertEquals(tv.id, until<LinkStatus.Connected>().tv.deviceId)
+    }
+
+    @Test
+    fun anOlderTvKeepsTheIdItAnnounced() = test {
+        val tv = TestTv().start()
+        tv.says(null)
+        assertEquals("announced", link.match(tv.open.copy(deviceId = "announced")) { true }.getOrThrow().deviceId)
+        assertEquals("announced", tvs.tvs.first().single().deviceId)
+    }
+
+    @Test
+    fun anIdThatNoTvHasIsNotSaved() = test {
+        val tv = TestTv().start()
+        listOf("", "living\nroom", "living room", "x".repeat(65)).forEach {
+            tv.says(it)
+            assertEquals(linkingFailed, matchFailure(tv.open).message)
+        }
+    }
+
+    @Test
+    fun itsLoginSaysWhetherItTakesBackups() = test {
+        for (takesBackups in listOf(true, false)) {
+            val tv = TestTv("tv-$takesBackups").start()
+            tvs.add(tv.linked)
+            finder.tvs.value = listOf(tv.open)
+            val link = link(takesBackups = takesBackups)
+            link.setForeground(true)
+            until<LinkStatus.Connected>(link)
+            assertEquals(Login(tv.token!!, takesBackups), tv.firsts.single())
+            link.setForeground(false)
+            assertTrue(link.pair(tv.invite()).isSuccess)
+            assertEquals(takesBackups, (tv.firsts.last() as PairRequest).takesBackups)
+        }
     }
 
     @Test

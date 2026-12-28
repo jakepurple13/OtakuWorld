@@ -7,12 +7,14 @@ import mockwebserver3.MockWebServer
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.junit.Assume.assumeTrue
+import java.io.DataInputStream
 import java.io.File
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetSocketAddress
 import java.net.NetworkInterface
 import java.net.Socket
+import java.net.SocketTimeoutException
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
@@ -23,6 +25,8 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 class CastMediaServerTest {
 
@@ -41,6 +45,7 @@ class CastMediaServerTest {
 
     @AfterTest
     fun tearDown() {
+        sockets.forEach(Socket::close)
         server.stop()
         upstream.close()
         folder.deleteRecursively()
@@ -241,6 +246,89 @@ class CastMediaServerTest {
         assertEquals("AnimeWorld/test", upstream.takeRequest().headers["User-Agent"])
         assertEquals("Source/1", upstream.takeRequest().headers["User-Agent"])
     }
+
+    // region Many connections
+
+    private val sockets = mutableListOf<Socket>()
+
+    private fun connect() = Socket("127.0.0.1", server.baseUrl!!.substringAfterLast(':').toInt()).also {
+        it.soTimeout = 15_000
+        sockets += it
+    }
+
+    /** Whether the server closes it, rather than say nothing for [time]. */
+    private fun Socket.isClosedWithin(time: Int): Boolean = try {
+        soTimeout = time
+        getInputStream().read() < 0
+    } catch (_: SocketTimeoutException) {
+        false
+    } catch (_: IOException) {
+        true
+    }
+
+    /** Asks for [url] and reads the start of the answer. */
+    private fun Socket.ask(url: String) {
+        getOutputStream().write("GET ${url.removePrefix(server.baseUrl!!)} HTTP/1.1\r\nHost: phone\r\n\r\n".toByteArray())
+        assertEquals("HTTP/1.1 200", String(ByteArray(12).also { DataInputStream(getInputStream()).readFully(it) }))
+    }
+
+    /** Fails if the ended connections haven't given their places back in a few seconds. */
+    private fun assertAnswersSoon(url: String) {
+        val end = TimeSource.Monotonic.markNow() + 4.seconds
+        while (true) {
+            val answer = runCatching { get(url, mapOf("Range" to "bytes=0-3", "Connection" to "close")).use { it.body.string() } }
+            if (answer.getOrNull() == "0123") return
+            assertTrue(end.hasNotPassedNow(), "$answer")
+            Thread.yield()
+        }
+    }
+
+    /** More than fits into the buffers of a connection. */
+    private fun bigFile() = File(folder, "big.mp4").also { file -> file.writeText("0123456789".repeat(2_000_000)) }
+
+    @Test
+    fun aFloodOfConnectionsIsClosedAndGivesItsPlacesBack() {
+        val url = server.registerFile(bigFile())
+        val first = List(32) { connect() }
+        val more = List(20) { connect() }
+        assertTrue(more.all { it.isClosedWithin(3_000) })
+        // The others are still served
+        first.last().ask(url)
+        first.forEach(Socket::close)
+        assertAnswersSoon(url)
+    }
+
+    @Test
+    fun whoSaysNothingGivesThePlaceBack() {
+        val url = server.registerFile(bigFile())
+        val silent = List(32) { connect() }
+        // NanoHTTPD waits 5 s for a request
+        assertTrue(silent.all { it.isClosedWithin(15_000) })
+        assertAnswersSoon(url)
+    }
+
+    @Test
+    fun seekingGivesThePlacesBack() {
+        val file = server.registerFile(bigFile())
+        repeat(3) { upstream.enqueue(MockResponse.Builder().body("0123456789".repeat(2_000_000)).build()) }
+        val stream = server.registerStream(upstream.url("/v.mp4").toString(), emptyMap())
+        // Each leaves in the middle of its answer, which waits for it.
+        repeat(3) {
+            List(29) { connect().apply { ask(file) } }.plus(connect().apply { ask(stream) }).forEach(Socket::close)
+            assertAnswersSoon(file)
+        }
+    }
+
+    @Test
+    fun aPlayerCanSeekWhileOthersAreOpen() {
+        val url = server.registerFile(bigFile())
+        val open = List(8) { connect().apply { ask(url) } }
+        repeat(100) { get(url, mapOf("Range" to "bytes=${it * 10}-${it * 10 + 3}")).use { answer -> assertEquals("0123", answer.body.string()) } }
+        // They get the rest too
+        open.forEach { DataInputStream(it.getInputStream().buffered()).readFully(ByteArray(20_000_000)) }
+    }
+
+    // endregion
 
     @Test
     fun webmFileServedAsWebm() {

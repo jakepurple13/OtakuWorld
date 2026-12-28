@@ -68,6 +68,7 @@ class LinkMessagesTest {
         SetupPassword("hidden-password", id = 7),
         Welcome("Living room"),
         Welcome("Living room", token = "hidden-token"),
+        Welcome("Living room", token = "hidden-token", tvId = "living-room"),
         PlayerState(null),
         PlayerState(
             LinkPlayerState(
@@ -142,6 +143,10 @@ class LinkMessagesTest {
             decodeLinkMessage("""{"type":"PairRequest","code":"1","phoneName":"Pixel"}""".encodeToByteArray()),
         )
         assertEquals("""{"type":"Login","token":"t"}""", Login("t").encode().decodeToString())
+        assertEquals(
+            Welcome("Living room", "t", tvId = null),
+            decodeLinkMessage("""{"type":"Welcome","tvName":"Living room","token":"t"}""".encodeToByteArray()),
+        )
     }
 
     @Test

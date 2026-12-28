@@ -1,6 +1,7 @@
 package com.programmersbox.animeworldtv.link
 
 import android.util.Log
+import com.programmersbox.anime.shared.link.Control
 import com.programmersbox.anime.shared.link.LinkChannel
 import com.programmersbox.anime.shared.link.LinkInvite
 import com.programmersbox.anime.shared.link.LinkMessage
@@ -11,7 +12,9 @@ import com.programmersbox.anime.shared.link.MatchConfirmed
 import com.programmersbox.anime.shared.link.MatchRequest
 import com.programmersbox.anime.shared.link.OpenResult
 import com.programmersbox.anime.shared.link.PairRequest
+import com.programmersbox.anime.shared.link.Play
 import com.programmersbox.anime.shared.link.TvAnswer
+import com.programmersbox.anime.shared.link.TypeText
 import com.programmersbox.anime.shared.link.Welcome
 import com.programmersbox.anime.shared.link.loginKey
 import com.programmersbox.anime.shared.link.newLinkSecret
@@ -228,7 +231,7 @@ class LinkServer(
 
     private val _messages = MutableSharedFlow<FromPhone>(extraBufferCapacity = MAX_WAITING_MESSAGES)
 
-    /** A collector that takes long holds up the phones. */
+    /** Without what a computer may not send. A collector that takes long holds up the phones. */
     val messages: SharedFlow<FromPhone> = _messages.asSharedFlow()
 
     /**
@@ -394,7 +397,7 @@ class LinkServer(
         val first = opened.channel.incoming.firstOrNull()
         opened.match?.let { match ->
             val name = cleanName((first as? MatchRequest ?: return null).name, "Computer")
-            val phone = LinkedPhone(opened.phoneId, name, newLinkSecret(), match.secret, clock.now().toEpochMilliseconds())
+            val phone = LinkedPhone(opened.phoneId, name, newLinkSecret(), match.secret, clock.now().toEpochMilliseconds(), isComputer = true)
             return Computer(phone, match.number, opened.channel)
         }
         val invite = invited
@@ -460,7 +463,7 @@ class LinkServer(
         var isWelcome = false
         try {
             phones.add(phone)
-            isWelcome = channel.send(Welcome(tvName, phone.token))
+            isWelcome = channel.send(Welcome(tvName, phone.token, tvId))
         } finally {
             if (!isWelcome) withContext(NonCancellable) { phones.undo(phone, before) }
         }
@@ -494,7 +497,8 @@ class LinkServer(
     // region Phones that are let in
 
     private suspend fun talk(run: Run, stranger: Stranger, link: LinkSocket, guest: Guest) {
-        val connection = Connection(guest.phone, guest.takesBackups, currentCoroutineContext().job)
+        // A computer gets no backup, whatever it says
+        val connection = Connection(guest.phone, guest.takesBackups && !guest.phone.isComputer, currentCoroutineContext().job)
         val older = synchronized(lock) {
             if (this.run !== run) return
             strangers -= stranger
@@ -512,7 +516,7 @@ class LinkServer(
             if (!isLinked(guest.phone)) return
             _joined.tryEmit(guest.phone.id)
             guest.channel.incoming.collect { message ->
-                if (message !is PairRequest && message !is Login && message !is MatchRequest && message !is MatchConfirmed) _messages.emit(FromPhone(guest.phone.id, message))
+                if (message.isAllowedFrom(guest.phone)) _messages.emit(FromPhone(guest.phone.id, message))
             }
         } finally {
             helpers.forEach(Job::cancel)
@@ -520,6 +524,11 @@ class LinkServer(
             guest.channel.close()
         }
     }
+
+    /** Of a computer only what is listed here, so that a new kind of message isn't allowed by accident. */
+    private fun LinkMessage.isAllowedFrom(phone: LinkedPhone) =
+        if (phone.isComputer) this is Play || this is Control || this is TypeText
+        else this !is PairRequest && this !is Login && this !is MatchRequest && this !is MatchConfirmed
 
     private suspend fun keepPinging(link: LinkSocket) {
         while (true) {

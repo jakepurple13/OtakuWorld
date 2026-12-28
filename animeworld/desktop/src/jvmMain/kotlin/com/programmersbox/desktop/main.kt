@@ -261,7 +261,7 @@ fun main(args: Array<String>) {
             } bind SubtitleGenerator::class
 
             single { desktopLinkedTvs(File(get<AppDirs>().getUserDataDir(), "tv-link")) }
-            single { TvLink(get(), JmdnsTvFinder(), CoroutineScope(SupervisorJob() + Dispatchers.IO), ::computerName) }
+            single { TvLink(get(), JmdnsTvFinder(), CoroutineScope(SupervisorJob() + Dispatchers.IO), ::computerName, takesBackups = false) }
             single {
                 val link = get<TvLink>()
                 val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main)

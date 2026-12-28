@@ -106,6 +106,7 @@ class LinkException(override val message: String, val why: LinkRefusal? = null) 
  * @param retryAfter how long to wait before each new try; the last one counts for all that follow
  * @param answerTime how long [match] waits for the people. The TV stops asking after 60 s and may take 10 s more to save. A TV
  * that stops reading can add one [patience]
+ * @param takesBackups whether this device knows what to do with a backup of the TV
  * @param localAddress null for an address that must not be connected to; only tests need another one
  */
 class TvLink(
@@ -116,6 +117,7 @@ class TvLink(
     private val patience: Duration = 10.seconds,
     private val retryAfter: List<Duration> = listOf(1.seconds, 2.seconds, 4.seconds, 8.seconds),
     private val answerTime: Duration = 70.seconds,
+    private val takesBackups: Boolean = true,
     private val localAddress: (String) -> String? = ::localAddress,
 ) {
     /**
@@ -277,7 +279,7 @@ class TvLink(
 
     private suspend fun link(invite: LinkInvite): LinkedTv {
         val address = localAddress(invite.address) ?: throw LinkException("This code isn't from a TV in your network.")
-        return dial(address, invite.port, LinkMode.Pair, pairingKey(invite.secret), PairRequest(invite.code, phoneName(), takesBackups = true)) { answer ->
+        return dial(address, invite.port, LinkMode.Pair, pairingKey(invite.secret), PairRequest(invite.code, phoneName(), takesBackups)) { answer ->
             val welcome = when (answer) {
                 is Answer.Welcomed -> answer.welcome
                 is Answer.Refused -> throw LinkException(answer.why.explain(), answer.why)
@@ -302,7 +304,10 @@ class TvLink(
             // The TV doesn't say whether its user declined or didn't answer
             val welcome = withTimeoutOrNull(answerTime) { confirm(open, compare) } ?: throw LinkException("The TV wasn't linked.")
             val token = welcome.usableToken() ?: throw LinkException(LINKING_FAILED)
-            LinkedTv(tv.deviceId, cleanTvName(welcome.tvName), token, open.match.secret).also { remember(it, address, tv.port) }
+            // Anybody can announce this TV's address under another ID. An older TV doesn't say its own
+            val tvId = welcome.tvId ?: tv.deviceId
+            if (!linkIds.matches(tvId)) throw LinkException(LINKING_FAILED)
+            LinkedTv(tvId, cleanTvName(welcome.tvName), token, open.match.secret).also { remember(it, address, tv.port) }
         }
     }
 
@@ -482,7 +487,7 @@ class TvLink(
     /** Returns when the connection has ended, or with the reason why there was none. */
     private suspend fun connect(tv: LinkedTv, at: OpenTv, linked: StateFlow<List<LinkedTv>>): Answer {
         show(LinkStatus.Connecting(tv), linked)
-        return dial(at.address, at.port, LinkMode.Login, loginKey(tv.secret, tv.token), Login(tv.token, takesBackups = true)) { answer ->
+        return dial(at.address, at.port, LinkMode.Login, loginKey(tv.secret, tv.token), Login(tv.token, takesBackups)) { answer ->
             if (answer is Answer.Welcomed) talk(tv.copy(name = answer.welcome.tvName), at.address, answer.channel, linked)
             answer
         }

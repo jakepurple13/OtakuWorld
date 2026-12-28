@@ -1,5 +1,7 @@
 package com.programmersbox.animeworldtv.link
 
+import com.programmersbox.anime.shared.link.Control
+import com.programmersbox.anime.shared.link.LinkAction
 import com.programmersbox.anime.shared.link.LinkException
 import com.programmersbox.anime.shared.link.LinkStatus
 import com.programmersbox.anime.shared.link.LinkedTv
@@ -9,6 +11,8 @@ import com.programmersbox.anime.shared.link.PlayFailed
 import com.programmersbox.anime.shared.link.SetupEnd
 import com.programmersbox.anime.shared.link.TvFinder
 import com.programmersbox.anime.shared.link.TvLink
+import com.programmersbox.animeworldtv.data.BackupPlace
+import com.programmersbox.animeworldtv.data.PhoneBackups
 import com.programmersbox.animeworldtv.player.TestPreferences
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.CoroutineStart
@@ -49,12 +53,16 @@ class TvLinkToServerTest {
         server.stop()
     }
 
-    private suspend fun talk() = coroutineScope {
+    private suspend fun talk(maySetUp: Boolean) = coroutineScope {
         link.status.first { it is LinkStatus.Connected }
         server.connected.first { it == setOf(tvs.phoneId()) }
         val atTv = async(start = CoroutineStart.UNDISPATCHED) { server.messages.first() }
+        // The TV skips what this device may not send
         assertTrue(link.send(SetupEnd))
-        assertEquals(SetupEnd, atTv.await().message)
+        assertTrue(link.send(Control(LinkAction.Stop)))
+        assertEquals(if (maySetUp) SetupEnd else Control(LinkAction.Stop), atTv.await().message)
+        val backups = PhoneBackups(server, phones)
+        if (maySetUp) backups.phones.first { it.isNotEmpty() } else assertEquals(emptyList<BackupPlace.Phone>(), backups.phones.first())
         val atPhone = async(start = CoroutineStart.UNDISPATCHED) { link.messages.first() }
         server.send(PlayFailed("no"))
         assertEquals(PlayFailed("no"), atPhone.await())
@@ -71,11 +79,11 @@ class TvLinkToServerTest {
     private fun openTv(name: String = "Living room") = OpenTv(server.tvId!!, name, "127.0.0.1", server.port!!)
 
     /** Compares the numbers, with the answers of both users. The one at the TV is the first. */
-    private suspend fun match(atTv: Boolean, atComputer: Boolean): Result<LinkedTv> {
+    private suspend fun match(atTv: Boolean, atComputer: Boolean, announcedId: String? = null): Result<LinkedTv> {
         server.mayAsk = { true }
         server.start("127.0.0.1")
         link.setForeground(true)
-        return link.match(openTv()) { number ->
+        return link.match(openTv().run { copy(deviceId = announcedId ?: deviceId) }) { number ->
             val question = server.question.filterNotNull().first()
             assertEquals(question.number, number)
             assertEquals("Pixel 9", question.name)
@@ -99,10 +107,25 @@ class TvLinkToServerTest {
             assertEquals(server.tvId, tv.deviceId)
             assertEquals(tv, tvs.tvs.first().single())
             assertEquals(tvs.phoneId(), phones.phones.first().single().id)
-            talk()
+            // Its login says that it takes backups, as a changed desktop app could
+            talk(maySetUp = false)
             // It logs in with what both have stored
             reopenTv()
-            talk()
+            talk(maySetUp = false)
+        }
+        Unit
+    }
+
+    // Anybody can announce this TV's address under an ID of their own
+    @Test
+    fun a_computer_saves_the_id_that_the_tv_says() = runBlocking(Dispatchers.Default) {
+        withTimeout(60.seconds) {
+            val tv = match(atTv = true, atComputer = true, announcedId = "announced").getOrThrow()
+            assertEquals(server.tvId, tv.deviceId)
+            assertEquals(tv, tvs.tvs.first().single())
+            talk(maySetUp = false)
+            reopenTv()
+            talk(maySetUp = false)
         }
         Unit
     }
@@ -132,9 +155,9 @@ class TvLinkToServerTest {
             assertEquals(server.tvId, tv.deviceId)
             assertEquals("Pixel 9", phones.phones.first().single().name)
 
-            talk()
+            talk(maySetUp = true)
             reopenTv()
-            talk()
+            talk(maySetUp = true)
 
             link.setForeground(false)
             server.connected.first { it.isEmpty() }

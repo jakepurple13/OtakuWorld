@@ -133,6 +133,10 @@ class CastMediaServer(
         }
 
     private inner class Server(host: String?) : NanoHTTPD(host, port) {
+        init {
+            setAsyncRunner(LimitedRunner())
+        }
+
         override fun serve(session: IHTTPSession): Response {
             if (session.method == Method.OPTIONS) {
                 return newFixedLengthResponse(Response.Status.NO_CONTENT, null, "").also {
@@ -234,8 +238,19 @@ class CastMediaServer(
         }
     }
 
+    /** A thread for each connection, as by default, but not for any number of them: anybody in the network can connect. */
+    private class LimitedRunner : NanoHTTPD.DefaultAsyncRunner() {
+        // Only the thread that accepts them calls it. NanoHTTPD calls closed for each one, however it ends.
+        override fun exec(clientHandler: NanoHTTPD.ClientHandler) {
+            if (running.size < MAX_CONNECTIONS) super.exec(clientHandler) else clientHandler.close()
+        }
+    }
+
     private companion object {
         const val TAG = "CastMediaServer"
+
+        /** A player has several, and some that it left while seeking take a moment to end. */
+        const val MAX_CONNECTIONS = 32
         const val SUBTITLE_TIMEOUT_S = 5L
         val hlsTypes = setOf("application/vnd.apple.mpegurl", "application/x-mpegurl")
 

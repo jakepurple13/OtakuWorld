@@ -15,7 +15,15 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Serializable
-data class LinkedPhone(val id: String, val name: String, val token: String, val secret: String, val linkedAt: Long) {
+data class LinkedPhone(
+    val id: String,
+    val name: String,
+    val token: String,
+    val secret: String,
+    val linkedAt: Long,
+    /** Linked by comparing a number. It may only play, control and type. False for one that was saved before this was known. */
+    val isComputer: Boolean = false,
+) {
     override fun toString() = "LinkedPhone(name=$name)"
 }
 
